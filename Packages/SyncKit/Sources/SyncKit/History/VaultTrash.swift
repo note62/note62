@@ -15,7 +15,10 @@ public struct TrashItem: Sendable, Equatable {
     /// because of a name collision, `a 2.md`, stays in the name).
     public var originalPath: String
     public var size: Int64
-    /// When the file got into the trash.
+    /// When the file got into the trash. For a file that lay in a folder which was trashed as a whole, and for a file
+    /// in a subfolder of the trash, it is the latest change of the file or of the folders above it in the trash, so
+    /// it may be later than the real time (never earlier): a trashed folder is not emptied at once because its
+    /// notes are old.
     public var trashedAt: Date
 }
 
@@ -23,8 +26,8 @@ public struct TrashItem: Sendable, Equatable {
 /// history), and what lies there longer than `retentionDays` (30) is emptied. The trash is local and is not
 /// synchronized, because VaultKit ignores `.trash/` on purpose.
 ///
-/// VaultKit moves files into the trash (`Vault.moveToTrash`) but has no API to take them out, so this type works
-/// on the folder directly, with plain renames inside the vault (never across volumes, never over an existing file).
+/// VaultKit moves files into the trash (`Vault.moveToTrash`) and back (`Vault.restoreFromTrash`, one atomic rename
+/// that never replaces); this type lists, restores one file under a free name, and deletes.
 public struct VaultTrash: Sendable {
     private let vault: Vault
     public let retentionDays: Int
@@ -41,15 +44,31 @@ public struct VaultTrash: Sendable {
         guard FileManager.default.fileExists(atPath: trashURL.path) else { return [] }
         let enumerator = FileManager.default.enumerator(atPath: trashURL.path)
         var result: [TrashItem] = []
+        var folderChanges: [String: Date?] = [:]
         while let relative = enumerator?.nextObject() as? String {
             let url = trashURL.appendingPathComponent(relative)
             guard let info = Self.status(of: url), info.isFile else { continue }
+            // Moving a folder changes the folder, not the files in it.
+            var folders: [Date] = []
+            var folder = VaultPath.parent(of: relative)
+            while !folder.isEmpty {
+                if folderChanges[folder] == nil {
+                    folderChanges[folder] = .some(Self.status(of: trashURL.appendingPathComponent(folder))?.changed)
+                }
+                if let change = folderChanges[folder] ?? nil { folders.append(change) }
+                folder = VaultPath.parent(of: folder)
+            }
             result.append(
                 TrashItem(
                     trashPath: Vault.trashFolderName + "/" + relative, originalPath: relative, size: info.size,
-                    trashedAt: info.changed))
+                    trashedAt: Self.trashedAt(file: info.changed, folders: folders)))
         }
         return result.sorted { $0.trashedAt > $1.trashedAt }
+    }
+
+    /// The time a file is counted as trashed: the latest of the change of the file and of the folders above it.
+    static func trashedAt(file: Date, folders: [Date]) -> Date {
+        folders.reduce(file) { max($0, $1) }
     }
 
     /// Moves the file back. When something is at the original path now, the file comes back as
@@ -64,16 +83,12 @@ public struct VaultTrash: Sendable {
         }
         for counter in 0..<1000 {
             let path = counter == 0 ? item.originalPath : Self.numbered(item.originalPath, counter)
-            let destination = try vault.url(for: path)  // validates the path, refuses links
-            if FileManager.default.fileExists(atPath: destination.path) { continue }
-            let parent = VaultPath.parent(of: path)
-            if !parent.isEmpty { try vault.createDirectory(at: parent) }
             do {
-                try FileManager.default.moveItem(at: source, to: destination)  // a rename, fails if it exists
+                // One atomic rename: when the name is taken (also a moment ago) it fails and nothing is replaced.
+                try vault.restoreFromTrash(item.trashPath, to: path)
                 return path
-            } catch {
-                if FileManager.default.fileExists(atPath: destination.path) { continue }  // lost a race
-                throw VaultError.io(path: path, message: error.localizedDescription)
+            } catch VaultError.alreadyExists {
+                continue
             }
         }
         throw VaultError.noFreeName(item.originalPath)
@@ -87,16 +102,33 @@ public struct VaultTrash: Sendable {
     }
 
     /// Deletes what has been in the trash for more than `retentionDays`. Returns the number of files. Empty folders
-    /// left behind are removed too.
+    /// left behind are removed too. A file that cannot be deleted does not stop the others; the first failure is
+    /// thrown at the end.
     @discardableResult
     public func emptyExpired(now: Date = Date()) throws -> Int {
         let limit = now.addingTimeInterval(-Double(retentionDays) * 86400)
+        return try delete(try items().filter { $0.trashedAt < limit })
+    }
+
+    /// Deletes everything in the trash (the "Vysypat koš" action). Returns the number of files.
+    @discardableResult
+    public func emptyAll() throws -> Int {
+        try delete(try items())
+    }
+
+    private func delete(_ doomed: [TrashItem]) throws -> Int {
         var removed = 0
-        for item in try items() where item.trashedAt < limit {
-            try deletePermanently(item)
-            removed += 1
+        var failure: Error?
+        for item in doomed {
+            do {
+                try deletePermanently(item)
+                removed += 1
+            } catch {
+                failure = failure ?? error
+            }
         }
         removeEmptyFolders()
+        if let failure { throw failure }
         return removed
     }
 
