@@ -107,6 +107,8 @@ public actor SyncEngine {
             // The cursor of the store before the encryption layer says nothing about the one behind it.
             state.remoteToken = nil
             state.remoteTokenScope = nil
+            // What the store before the encryption layer left out says nothing about the one behind it.
+            state.listingIssues = nil
             stateCarriedOver = true
         } else {
             if loaded != nil { report.stateWasReset = true }
@@ -115,6 +117,12 @@ public actor SyncEngine {
         // A carried-over state keeps its old identifier until the listing confirms it: a run that fails before
         // that saves it as it was, and the next engine carries it over (and checks it) again.
         if !stateCarriedOver { state.remoteIdentifier = adapter.identifier }
+        // A cursor without the issues found up to it would make a name that was left out disappear from the report
+        // (an incremental listing does not show an unchanged name again): list everything once.
+        if state.listingIssues == nil {
+            state.remoteToken = nil
+            state.remoteTokenScope = nil
+        }
     }
 
     private func run() async throws {
@@ -180,11 +188,30 @@ public actor SyncEngine {
         return "2|\(options.maximumFileSize)|" + patterns.joined(separator: "\n")
     }
 
+    /// Names of plain paths (not in NFC, colliding) concern the user only when the filter synchronizes the path and
+    /// the vault's ignore rules do not leave it out (``SyncLocalStore/isIgnored(_:)``); the
+    /// other kinds name opaque objects of an encrypted store, which are no paths of the vault.
+    private func concernsSynchronizedPath(_ issue: ListingIssue) -> Bool {
+        switch issue.kind {
+        case .nameNotNFC, .duplicateName:
+            options.filter.isSyncable(VaultPath.normalized(issue.name))
+                && !local.isIgnored(VaultPath.normalized(issue.name))
+        case .foreignName, .unopenableName: true
+        }
+    }
+
     private func listRemote() async throws -> RemoteListing {
         let useToken = adapter.capabilities.contains(.changeToken)
         // A token taken under another filter or size limit would skip changes that were left out then.
         if state.remoteToken != nil && state.remoteTokenScope != tokenScope { state.remoteToken = nil }
         let listing = try await adapter.list(since: useToken ? state.remoteToken : nil)
+        // The state keeps everything the listings left out: a rule that ignores a path may be removed later, and an
+        // incremental listing would not show the unchanged name again. Only the report is limited to what this run
+        // synchronizes.
+        state.listingIssues = ListingIssue.updated(
+            state.listingIssues ?? [], with: await adapter.listingProblems(), complete: listing.isComplete)
+        report.listingIssues = (state.listingIssues ?? []).filter(concernsSynchronizedPath)
+        report.listingWasComplete = listing.isComplete
         var view = RemoteView()
         view.isComplete = listing.isComplete
         for entry in listing.entries {

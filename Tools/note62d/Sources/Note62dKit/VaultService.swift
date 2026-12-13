@@ -177,6 +177,7 @@ final class VaultService: Sendable {
             store: store, changes: changes, maxRequestBytes: server.maxRequestBytes, version: NoteServer.version,
             features: offersAgents ? ["changes", "notify", "acp"] : ["changes", "notify"])
         endpoint.beforeChanges = { await monitor.refresh() }
+        endpoint.beforeRootListing = { await monitor.refresh(force: true) }
         endpoint.transport = transport
         // A locked server refuses the whole synchronization interface, the notifications included.
         if case .locked = transport { return (endpoint, nil) }
@@ -227,6 +228,10 @@ final class VaultService: Sendable {
         await withTaskCancellationHandler {
             do {
                 let stream = forgettingLockedNotes(in: changeFeed(of: try watcher.startStream()))
+                // From here on the versions of the folders can be trusted for what others change; not any more once
+                // the watcher is gone, whatever the reason (a failure, the end of the server).
+                store.folderVersions.setFollowing(true)
+                defer { store.folderVersions.setFollowing(false) }
                 await cleaner.setWork { [self] in await forgetLockedNotesAtStart() }
                 Task { await cleaner.request() }
                 let markersTask = Task { await watchMarkers() }
@@ -247,7 +252,11 @@ final class VaultService: Sendable {
                         let began = clock.now
                         if let report = try? await indexer.sync() {
                             metrics.indexRan(seconds: Self.seconds(since: began, clock))
-                            if report.changedAnything { await state.noteChange() }
+                            if report.changedAnything {
+                                // Something changed that the watcher did not tell: where is not known.
+                                store.folderVersions.changedEverything()
+                                await state.noteChange()
+                            }
                         } else {
                             metrics.indexFailed()
                         }
@@ -280,7 +289,7 @@ final class VaultService: Sendable {
     /// Passes the batches of the watcher on to the indexer and writes what they say into the log of changes
     /// (what the clients of WebDAV ask for). Only visible paths go in; the echo of a write made through WebDAV is not
     /// a change of its own; a `rescan` (events may have been lost) makes every cursor given out so far a `reset`.
-    private func changeFeed(of stream: AsyncStream<[VaultChange]>) -> AsyncStream<[VaultChange]> {
+    func changeFeed(of stream: AsyncStream<[VaultChange]>) -> AsyncStream<[VaultChange]> {
         guard dav != nil else { return stream }
         let (output, continuation) = AsyncStream<[VaultChange]>.makeStream(bufferingPolicy: .unbounded)
         let changes = changes
@@ -292,9 +301,13 @@ final class VaultService: Sendable {
                     switch change {
                     case .rescan:
                         await changes.invalidate()
+                        store.folderVersions.changedEverything()
                     case .subtreeChanged(let path):
                         // A folder's version does not depend on what is below it: never an echo.
-                        if store.isVisible(path) { paths.append(path) }
+                        if store.isVisible(path) {
+                            paths.append(path)
+                            store.recordExternalChange(path, subtree: true)
+                        }
                     case .changed(let path):
                         guard store.isVisible(path) else { continue }
                         let entry = try? await store.lookup(path)
@@ -302,6 +315,7 @@ final class VaultService: Sendable {
                             continue
                         }
                         paths.append(path)
+                        store.recordExternalChange(path)
                     }
                 }
                 if !paths.isEmpty { await changes.record(paths) }

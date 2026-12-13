@@ -14,6 +14,8 @@ public struct FaultInjectingAdapter: SyncAdapter {
     public var identifier: String { base.identifier }
     public var capabilities: SyncCapabilities { base.capabilities }
 
+    public func listingProblems() async -> [ListingIssue] { await base.listingProblems() }
+
     private func run<T: Sendable>(
         _ operation: String, _ path: String, _ body: @Sendable () async throws -> T
     ) async throws -> T {

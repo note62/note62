@@ -346,6 +346,8 @@ struct DocumentBuilder {
         case "view": .view
         case "mermaid": .mermaid
         case "plantuml": .plantuml
+        case "dot", "graphviz": .graphviz
+        case "markmap": .markmap
         default: .other
         }
     }

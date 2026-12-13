@@ -131,24 +131,37 @@ struct WindowStatusBar: View {
 
 /// A fact of the status bar that can be clicked: the same muted text as the others, a hover tile under it.
 private struct StatusItemButton<Label: View>: View {
-    let help: LocalizedStringKey
+    let help: Text
     let action: () -> Void
     @ViewBuilder let label: () -> Label
     @Environment(\.chrome) private var chrome
+    @Environment(\.isEnabled) private var isEnabled
     @State private var hovering = false
+
+    init(help: LocalizedStringKey, action: @escaping () -> Void, @ViewBuilder label: @escaping () -> Label) {
+        self.init(helpText: Text(help), action: action, label: label)
+    }
+
+    /// For a tooltip that is already a finished text (not a key of the catalog).
+    init(helpText: Text, action: @escaping () -> Void, @ViewBuilder label: @escaping () -> Label) {
+        help = helpText
+        self.action = action
+        self.label = label
+    }
 
     var body: some View {
         Button(action: action) {
             label()
-                .foregroundStyle(hovering ? chrome.text : chrome.muted)
+                .foregroundStyle(hovering && isEnabled ? chrome.text : chrome.muted)
+                .opacity(isEnabled ? 1 : 0.5)
                 .padding(.horizontal, 5)
                 .frame(height: 20)
-                .background(RoundedRectangle(cornerRadius: 5).fill(hovering ? chrome.hover : .clear))
+                .background(RoundedRectangle(cornerRadius: 5).fill(hovering && isEnabled ? chrome.hover : .clear))
                 .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
         .onHover { hovering = $0 }
-        .help(Text(help))
+        .help(help)
     }
 }
 
@@ -173,17 +186,49 @@ private struct IndexingStatus: View {
     }
 }
 
-/// The state of the agent as an icon with a tooltip; a click shows its card.
+/// The state of the agent as an icon with a tooltip; a click shows its card. Behind the icon is a short text with the
+/// limits the active agent has reported (the fill of the context, the window of the subscription and when it
+/// renews), with the details in the tooltip, and the icon that reads them again. An agent that reported nothing
+/// shows nothing but the icon.
 private struct AgentStatusButton: View {
     let model: AgentPanelModel
     let action: () -> Void
 
     var body: some View {
-        let activity = model.activity
-        StatusItemButton(help: Self.help(activity), action: action) {
-            Image(systemName: Self.symbol(activity)).font(.system(size: 11.5)).frame(width: 14)
+        // The text and the age in the tooltip move on with the time, also when nothing else changes.
+        TimelineView(.periodic(from: .now, by: 30)) { context in
+            let now = context.date
+            let summary = model.quotaSummary(at: now)
+            let activity = Self.help(model.activity)
+            HStack(spacing: 0) {
+                StatusItemButton(helpText: Self.tooltip(activity, summary, now, model), action: action) {
+                    HStack(spacing: 6) {
+                        Image(systemName: Self.symbol(model.activity)).font(.system(size: 11.5)).frame(width: 14)
+                        if let text = summary.flatMap({ AgentQuotaText.compact($0, now: now) }) {
+                            Text(verbatim: text)
+                        }
+                    }
+                }
+                .accessibilityLabel(Self.tooltip(activity, summary, now, model))
+                if let summary {
+                    StatusItemButton(
+                        helpText: Text(
+                            verbatim: AgentQuotaText.refreshHelp(summary, now: now, canRefresh: model.canRefreshQuota)),
+                        action: { model.refreshQuota() },
+                        label: { Image(systemName: "arrow.clockwise").font(.system(size: 10.5)).frame(width: 12) }
+                    )
+                    .disabled(!model.canRefreshQuota)
+                }
+            }
         }
-        .accessibilityLabel(Text(Self.help(activity)))
+    }
+
+    private static func tooltip(
+        _ activity: LocalizedStringKey, _ summary: AgentQuotaSummary?, _ now: Date, _ model: AgentPanelModel
+    ) -> Text {
+        guard let summary else { return Text(activity) }
+        let detail = AgentQuotaText.detail(summary, now: now, canRefresh: model.canRefreshQuota)
+        return Text(activity) + Text(verbatim: "\n" + detail)
     }
 
     private static func symbol(_ activity: AgentActivity) -> String {

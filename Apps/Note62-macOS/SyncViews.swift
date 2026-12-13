@@ -218,6 +218,7 @@ struct SyncPopover: View {
                 }
             }
             if !service.collisions.isEmpty { CollisionRows(groups: service.collisions) }
+            ListingIssueRows(groups: service.listingIssueGroups)
             if let last = service.lastRun {
                 row("Last Sync", Text(last, format: .relative(presentation: .named)))
                 if let report = service.lastReport { ReportRows(report: report) }
