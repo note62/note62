@@ -204,8 +204,14 @@ public actor ACPClient {
         } catch is CancellationError {
             eventSink.yield(.turnEnded(sessionID: sessionID, .cancelled))
             return .cancelled
+        } catch {
+            // A failed prompt ends the turn too: this marks the end of its updates in the stream, so whoever reads
+            // `events` knows it has them all before it reports the failure.
+            eventSink.yield(.turnEnded(sessionID: sessionID, .other("error")))
+            throw error
         }
         guard let reason = result["stopReason"]?.stringValue else {
+            eventSink.yield(.turnEnded(sessionID: sessionID, .other("error")))
             throw ACPError.malformed("The response to session/prompt has no stop reason.")
         }
         let stop = ACPStopReason(wire: reason)
