@@ -9,6 +9,7 @@ struct ConflictDetailView: View {
     let model: ConflictsModel
     let id: String
     @State private var side = Side.mine
+    @Environment(\.dismiss) private var dismiss
     @Environment(\.themePalette) private var palette
 
     enum Side: Hashable {
@@ -27,6 +28,11 @@ struct ConflictDetailView: View {
         .background(palette.background)
         .navigationBarTitleDisplayMode(.inline)
         .task(id: id) { await model.select(id) }
+        // Settling or taking back a conflict moves the selection of the model to another one (or none): this screen
+        // is for `id` only, so it gives way to the list, which shows the new state.
+        .onChange(of: model.selection) { _, selection in
+            if selection != id { dismiss() }
+        }
     }
 
     private func content(_ row: ConflictRow) -> some View {
