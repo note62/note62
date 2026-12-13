@@ -14,6 +14,8 @@ final class ACPHost: @unchecked Sendable {
     private let running = ACPRunning()
     /// How often a session looks at whether its token is still valid.
     var recheckInterval: Duration = .seconds(5)
+    /// Told the resources object of every session (a test watches that it is released).
+    var resourcesObserver: (@Sendable (AnyObject) -> Void)?
 
     /// - Parameters:
     ///   - vaultRoots: the folders of the vaults; the folder of the working copies must not lie in one of them.

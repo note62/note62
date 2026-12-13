@@ -248,3 +248,34 @@ struct AgentDescriptorTests {
         #expect(Set(counter.closed) == Set(counter.opened) && counter.closed.count == counter.opened.count)
     }
 }
+
+private final class Watched: @unchecked Sendable {
+    private let lock = NSLock()
+    private var objects: [() -> AnyObject?] = []
+    func watch(_ object: AnyObject) {
+        lock.withLock { objects.append({ [weak object] in object }) }
+    }
+    var alive: Int { lock.withLock { objects.filter { $0() != nil }.count } }
+    var count: Int { lock.withLock { objects.count } }
+}
+
+struct ACPSessionMemoryTests {
+    @Test(.timeLimit(.minutes(1))) func theResourcesOfAnEndedSessionAreReleased() async throws {
+        let watched = Watched()
+        var hooks = NoteServer.Hooks()
+        hooks.acpObserveResources = { watched.watch($0) }
+        let env = try await Env.withAgent(hooks: hooks)
+        try await env.live { port in
+            for _ in 0..<2 {
+                try await connectAgent(port: port) { link in
+                    try await link.begin(permission: "write")
+                    try await link.open()
+                    _ = try await link.prompt("write Memory.md kept")
+                }
+            }
+        }
+        try await env.sessionsEnded()
+        #expect(watched.count == 2)
+        try await eventually(seconds: 20, "the resources of a session are still held") { watched.alive == 0 }
+    }
+}

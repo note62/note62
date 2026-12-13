@@ -68,6 +68,7 @@ public final class NoteServer: Sendable {
         var inotifyLimit: Int? = WatchLimit.inotifyLimit()
         var environment: [String: String] = ProcessInfo.processInfo.environment
         var acpRecheck: Duration = .seconds(5)
+        var acpObserveResources: (@Sendable (AnyObject) -> Void)?
     }
 
     init(
@@ -106,6 +107,7 @@ public final class NoteServer: Sendable {
             configuration: configuration.acp, vaultRoots: services.map { $0.vault.rootURL },
             environment: hooks.environment, log: log)
         host.recheckInterval = hooks.acpRecheck
+        host.resourcesObserver = hooks.acpObserveResources
         agents = host
         servicesByName = Dictionary(uniqueKeysWithValues: services.map { ($0.name, $0) })
         defaultService = configuration.defaultVault.flatMap { name in services.first { $0.name == name } }

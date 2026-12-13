@@ -94,6 +94,7 @@ struct ACPSession: Sendable {
         }
         host.sessionBegan()
         let resources = Resources()
+        host.resourcesObserver?(resources)
         var failure: (any Error)?
         do {
             try await converse(inbound, outbound, resources)
@@ -242,7 +243,11 @@ struct ACPSession: Sendable {
             var writeBack = ACPWriteBack(
                 service: service, tokenName: request.token.name, agentName: agent.name, limits: limits, log: log)
             // Asked before every change and inside its commit: a revocation stops a batch that is already running.
-            writeBack.authorized = { [self] in !resources.discardChanges && tokenIsValid() }
+            // `resources` is held weakly: the closure belongs to what `resources` owns, and must not keep it alive.
+            writeBack.authorized = { [weak resources, session = self] in
+                guard let resources, !resources.discardChanges else { return false }
+                return session.tokenIsValid()
+            }
             resources.writeBack = writeBack
         }
         host.log(
@@ -358,6 +363,10 @@ struct ACPSession: Sendable {
                     host.log("the working copy of a session could not be removed, it is left for the next start")
                 }
             }
+            // Nothing of the session stays reachable from what outlives it.
+            resources.writeBack = nil
+            resources.copy = nil
+            resources.process = nil
             await host.release(request.reservations)
             host.sessionEnded()
         }.value
