@@ -48,20 +48,20 @@ struct PhoneTabs: View {
             Tab("Tasks", systemImage: "checkmark.circle", value: PhoneTab.tasks) {
                 PhoneTasksTab(
                     session: session, host: host, mode: $mode, isActive: tab == .tasks,
-                    memory: $memory
+                    memory: $memory, newNote: startNote
                 )
                 .environment(\.openOwner, owner(for: .tasks))
             }
             Tab("Search", systemImage: "magnifyingglass", value: PhoneTab.search) {
                 PhoneSearchTab(
                     session: session, search: search, host: host, mode: $mode, isActive: tab == .search,
-                    memory: $memory
+                    memory: $memory, newNote: startNote
                 )
                 .environment(\.openOwner, owner(for: .search))
             }
             Tab("Today", systemImage: "calendar", value: PhoneTab.today) {
                 PhoneTodayTab(
-                    session: session, host: host, mode: $mode, isActive: tab == .today
+                    session: session, host: host, mode: $mode, isActive: tab == .today, newNote: startNote
                 )
                 .environment(\.openOwner, owner(for: .today))
             }
@@ -98,6 +98,16 @@ extension PhoneTabs {
             park: { path, line in
                 memory.park(path, line: line, for: target)
             })
+    }
+
+    /// A new note from the "+" of a tab other than Notes: made in the folder of the Notes tab, which then shows it
+    /// (the note is parked for that tab until it is chosen).
+    func startNote() {
+        Task {
+            let name = String(localized: "Untitled")
+            let created = await OpenOwner.run(owner(for: .notes)) { await session.createNote(named: name, in: folder) }
+            if created != nil { tab = .notes }
+        }
     }
 
     /// Opens the note that the tab showed last; a note that is gone sends the tab back to its list.
@@ -138,6 +148,7 @@ struct PhoneTasksTab: View {
     @Binding var mode: ViewMode
     let isActive: Bool
     @Binding var memory: NoteTabMemory<PhoneTab>
+    let newNote: () -> Void
     @State private var path: [PhoneNoteRoute] = []
     @State private var missing = false
 
@@ -153,6 +164,7 @@ struct PhoneTasksTab: View {
                     missing = true
                 }
             }
+            .quickCapture(session: session, newNote: newNote)
             .navigationDestination(for: PhoneNoteRoute.self) { _ in
                 PhoneNoteDestination(session: session, host: host, mode: $mode, isActive: isActive)
             }
@@ -182,6 +194,7 @@ struct PhoneSearchTab: View {
     @Binding var mode: ViewMode
     let isActive: Bool
     @Binding var memory: NoteTabMemory<PhoneTab>
+    let newNote: () -> Void
     @State private var path: [PhoneNoteRoute] = []
     @State private var missing = false
     @Environment(\.openOwner) private var owner
@@ -223,6 +236,7 @@ struct PhoneSearchTab: View {
                 text: $search.query, placement: .navigationBarDrawer(displayMode: .always),
                 prompt: Text("Search Vault")
             )
+            .quickCapture(session: session, newNote: newNote)
             .navigationDestination(for: PhoneNoteRoute.self) { _ in
                 PhoneNoteDestination(session: session, host: host, mode: $mode, isActive: isActive)
             }
@@ -244,6 +258,7 @@ struct PhoneTodayTab: View {
     let host: PreviewHost
     @Binding var mode: ViewMode
     let isActive: Bool
+    let newNote: () -> Void
     @State private var failed = false
     @Environment(\.openOwner) private var owner
 
@@ -259,6 +274,7 @@ struct PhoneTodayTab: View {
                 }
             }
             .navigationBarTitleDisplayMode(.inline)
+            .quickCapture(session: session, newNote: newNote)
         }
         .task(id: isActive) {
             guard isActive else { return }
