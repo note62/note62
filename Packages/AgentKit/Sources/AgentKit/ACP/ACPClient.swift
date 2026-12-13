@@ -301,10 +301,23 @@ public actor ACPClient {
                 return
             }
             if sessions[sessionID]?.replaying == true { return }
-            eventSink.yield(.update(sessionID: sessionID, ACPSessionUpdate(update)))
+            let parsed = ACPSessionUpdate(update)
+            eventSink.yield(.update(sessionID: sessionID, parsed))
+            yieldLimits(of: parsed, update: update, params: params, sessionID: sessionID)
         default:
             // `$/…` notifications and extensions are optional for the receiver.
             if !method.hasPrefix("$/") { eventSink.yield(.diagnostic("Ignored notification \(method).")) }
+        }
+    }
+
+    /// A window of a subscription may ride on any update (or on the notification); `usage_update` carries its own.
+    private func yieldLimits(
+        of parsed: ACPSessionUpdate, update: JSONValue, params: JSONValue?, sessionID: ACPSessionID
+    ) {
+        var windows = AgentLimitWindow.windows(inMeta: params?["_meta"])
+        if case .usage = parsed {} else { windows += AgentLimitWindow.windows(inMeta: update["_meta"]) }
+        if !windows.isEmpty {
+            eventSink.yield(.quota(sessionID: sessionID, AgentQuotaUpdate(windows: windows)))
         }
     }
 
