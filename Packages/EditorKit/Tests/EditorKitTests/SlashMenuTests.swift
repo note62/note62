@@ -45,12 +45,88 @@ private func ids(_ query: String, lineStart: Bool = true, templates: [SlashTempl
     }
 }
 
+private func separators(_ query: String, lineStart: Bool = true, templates: [SlashTemplate] = []) -> Set<Int> {
+    SlashMenu.separators(
+        in: SlashMenu.items(matching: query, isLineStart: lineStart, templates: templates).map { Optional($0.group) })
+}
+
+@Suite struct SlashGroupsTests {
+    @Test func everyCommandHasTheGroupOfTheDesign() {
+        let groups = Dictionary(uniqueKeysWithValues: SlashMenu.items.map { ($0.id, $0.group) })
+        #expect(groups["h1"] == .headings && groups["h3"] == .headings)
+        #expect(groups["task"] == .lists && groups["numbers"] == .lists)
+        #expect(groups["quote"] == .blocks && groups["plantuml"] == .blocks && groups["toc"] == .blocks)
+        #expect(groups["date"] == .inserts && groups["badge"] == .inserts && groups["link"] == .inserts)
+    }
+
+    @Test func theMenuIsOrderedByGroup() {
+        let groups = SlashMenu.items.map(\.group)
+        #expect(groups == groups.sorted())
+    }
+
+    @Test func plantUMLComesRightBehindMermaid() {
+        let all = ids("")
+        #expect(all.firstIndex(of: "plantuml") == (all.firstIndex(of: "mermaid") ?? -2) + 1)
+    }
+
+    @Test func plantUMLIsFoundByItsNameAndKeywords() {
+        #expect(ids("uml") == ["plantuml"])
+        #expect(ids("plant") == ["plantuml"])
+        #expect(ids("diagram") == ["mermaid", "plantuml"])
+        #expect(ids("graf").contains("plantuml"))
+    }
+
+    @Test func theEmptyQueryHasALineBetweenEveryTwoGroups() {
+        let all = ids("")
+        let expected = Set(
+            [("h3", "task"), ("numbers", "quote"), ("toc", "date")].compactMap { before, after in
+                all.firstIndex(of: after).flatMap { $0 - 1 == all.firstIndex(of: before) ? $0 : nil }
+            })
+        #expect(expected.count == 3)
+        #expect(separators("") == expected)
+    }
+
+    @Test func templatesFormALastGroup() {
+        let all = ids("", templates: [SlashTemplate(name: "A", path: "T/A.md")])
+        #expect(all.last == "template:T/A.md")
+        #expect(separators("", templates: [SlashTemplate(name: "A", path: "T/A.md")]).contains(all.count - 1))
+    }
+
+    @Test func aFilterThatKeepsTheOrderKeepsTheLines() {
+        // "list" finds the lists by name and "Link to a note" nowhere: only one group, no line
+        #expect(separators("seznam").isEmpty)
+        // "nadpis" and "poznamk": headings, then a callout (blocks) and a link (inserts) by keyword or name
+        let found = ids("poznamk")
+        #expect(found == ["callout-note", "link"])
+        #expect(separators("poznamk") == [1])
+    }
+
+    @Test func aFilterThatBreaksTheOrderHasNoLines() {
+        // "nadpis" matches the headings by name; by name "Dnešní datum" does not start with "d" of "diagram"…
+        // "t" lists names starting with t first (Task, Table, Tip…), the keyword matches follow out of order
+        let found = SlashMenu.items(matching: "t", isLineStart: true)
+        let groups = found.map(\.group)
+        #expect(groups != groups.sorted())
+        #expect(separators("t").isEmpty)
+    }
+
+    @Test func midLineThereIsOnlyOneGroup() {
+        #expect(separators("", lineStart: false).isEmpty)
+        #expect(Set(SlashMenu.items(matching: "", isLineStart: false).map(\.group)) == [.inserts])
+    }
+
+    @Test func otherSuggestionsNeverGetALine() {
+        #expect(SlashMenu.separators(in: [nil, nil, nil]).isEmpty)
+        #expect(SlashMenu.separators(in: [.lists, nil]).isEmpty)
+    }
+}
+
 @Suite struct SlashItemsTests {
     @Test func everyRequiredCommandExists() {
         let all = Set(ids(""))
         for id in [
             "h1", "h2", "h3", "task", "bullets", "numbers", "quote", "callout-note", "table", "code", "mermaid",
-            "math", "divider", "toc", "date", "badge", "link",
+            "plantuml", "math", "divider", "toc", "date", "badge", "link",
         ] {
             #expect(all.contains(id), "\(id)")
         }
@@ -143,6 +219,7 @@ private func ids(_ query: String, lineStart: Bool = true, templates: [SlashTempl
     @Test func fencesPutTheCaretInside() throws {
         #expect(try apply("code", in: "/‸") == "```\n‸\n```")
         #expect(try apply("mermaid", in: "/‸") == "```mermaid\n‸\n```")
+        #expect(try apply("plantuml", in: "/‸") == "```plantuml\n@startuml\n‸\n@enduml\n```")
         #expect(try apply("math", in: "/‸") == "$$\n‸\n$$")
     }
 
@@ -267,6 +344,46 @@ import AppKit
         controller.textView.setSelectedRange(NSRange(location: 3, length: 0))
         await type(controller, "/")
         #expect(controller.popup == nil)
+    }
+}
+
+@MainActor @Suite struct SlashPopupGroupsTests {
+    private func model(_ query: String) -> CompletionPopupModel {
+        let model = CompletionPopupModel()
+        model.suggestions = SlashMenu.items(matching: query, isLineStart: true).map {
+            LinkSuggestion(kind: .command, title: $0.id, insertText: $0.id, symbol: $0.symbol, group: $0.group)
+        }
+        return model
+    }
+
+    @Test func movingTheSelectionVisitsEveryCommandAndNeverALine() {
+        let model = model("")
+        var visited: [String] = []
+        for _ in model.suggestions {
+            visited.append(model.suggestions[model.selected].insertText)
+            model.move(by: 1)
+        }
+        #expect(visited == model.suggestions.map(\.insertText))
+        #expect(model.selected == 0)
+        model.move(by: -1)
+        #expect(model.suggestions[model.selected].insertText == model.suggestions.last?.insertText)
+    }
+
+    @Test func theHeightCountsTheLinesOfTheVisibleRows() {
+        let view = CompletionPopupView(frame: .zero)
+        view.model.suggestions = model("").suggestions
+        let rows = CompletionPopupView.visibleRows
+        let lines = view.model.separators.filter { $0 < rows }.count
+        #expect(lines == 2)
+        let expected = CGFloat(rows) * CompletionPopupView.rowHeight + 2 * CompletionPopupView.separatorHeight + 8
+        #expect(view.height == expected)
+    }
+
+    @Test func otherSuggestionsKeepTheirHeight() {
+        let view = CompletionPopupView(frame: .zero)
+        view.model.suggestions = (0..<3).map { LinkSuggestion(kind: .note, title: "n\($0)") }
+        #expect(view.model.separators.isEmpty)
+        #expect(view.height == 3 * CompletionPopupView.rowHeight + 8)
     }
 }
 
