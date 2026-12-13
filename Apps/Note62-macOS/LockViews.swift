@@ -8,27 +8,6 @@ import VaultKit
 // Locked notes in the window (docs/16): the screen of a locked note, the dialogs for locking and unlocking, and the
 // automatic locking (inactivity, sleep, locked screen, closing the window).
 
-/// What the lock dialog is about.
-enum LockFlow: Identifiable, Equatable {
-    case lock(path: String, isFolder: Bool)
-    case unlockForGood(path: String, isFolder: Bool)
-    case recoveryKey
-    /// Unlocks all password protected notes of the vault (the lock in the ribbon, File menu).
-    case unlockAll
-    /// The way back with the recovery key (Settings): the unlock dialog with that part opened.
-    case resetPassword
-
-    var id: String {
-        switch self {
-        case .lock(let path, _): "lock:" + path
-        case .unlockForGood(let path, _): "unlock:" + path
-        case .recoveryKey: "recovery"
-        case .unlockAll: "unlockAll"
-        case .resetPassword: "resetPassword"
-        }
-    }
-}
-
 extension FocusedValues {
     @Entry var lockFlow: Binding<LockFlow?>?
 }
@@ -38,126 +17,43 @@ extension EnvironmentValues {
     @Entry var lockFlowBinding: Binding<LockFlow?>?
 }
 
-/// Texts of lock failures. They never contain a password or a key.
-enum LockText {
-    static func message(_ error: any Error) -> String {
-        switch error {
-        case let error as LockModelError: message(error)
-        case let error as NoteLockFailure: message(error)
-        default: String(localized: "Something went wrong.")
-        }
-    }
-
-    /// The vault uses the post-quantum key protection (X-Wing) of macOS 26 and newer.
-    static var hybridUnsupported: String {
-        String(
-            localized: """
-                This vault uses a newer key protection that this system cannot use. Open it on macOS or iOS 26 or newer. \
-                Nothing was changed.
-                """)
-    }
-
-    private static func message(_ error: LockModelError) -> String {
-        switch error {
-        case .notConfigured: String(localized: "This vault has no keys for locked notes yet.")
-        case .alreadyConfigured:
-            String(localized: "Locked notes were set up in this vault in the meantime. Unlock with that password.")
-        case .orphanKeys:
-            String(localized: "The vault has key files but no index of them. Nothing was created over them.")
-        case .emptyPassword: String(localized: "Enter a password.")
-        case .wrongPassword: String(localized: "The password is wrong.")
-        case .wrongRecoveryKey, .invalidRecoveryKey:
-            String(localized: "The recovery key is not valid. Check all 24 words.")
-        case .noRecoveryKey: String(localized: "No recovery key was created for this vault.")
-        case .notUnlocked: String(localized: "Unlock the notes first.")
-        case .interrupted: String(localized: "The notes were locked while they were being unlocked. Try again.")
-        case .biometricsUnavailable:
-            String(localized: "Touch ID is not available for this vault yet. Unlock with the password once.")
-        case .hybridUnsupported: LockText.hybridUnsupported
-        case .downgradeRefused:
-            String(localized: "The action would move a key to a weaker protection, so it was refused.")
-        case .failed: String(localized: "The keys could not be used.")
-        }
-    }
-
-    private static func message(_ error: NoteLockFailure) -> String {
-        switch error {
-        case .notConfigured: String(localized: "This vault has no keys for locked notes yet.")
-        case .notUnlocked: String(localized: "Unlock the notes first.")
-        case .notAvailable(let path): String(localized: "“\(path)” cannot be locked or unlocked.")
-        case .destinationExists(let path): String(localized: "“\(path)” already exists. Nothing was replaced.")
-        case .sourceChanged(let path):
-            String(
-                localized: """
-                    The note changed while it was processed. Both files were kept; “\(path)” holds the earlier text.
-                    """)
-        case .conflict: String(localized: "Settle the conflict with the file on disk first.")
-        case .unreadable(let path): String(localized: "“\(path)” cannot be read.")
-        case .hybridUnsupported: LockText.hybridUnsupported
-        case .failed: String(localized: "The note could not be processed.")
-        }
-    }
-}
-
 // MARK: - Dialog
 
 /// Confirmation (and the first set-up of the password) for locking and unlocking for good, and the recovery key.
 struct LockFlowSheet: View {
     let session: VaultSession
-    let flow: LockFlow
     let onClose: () -> Void
 
-    @State private var password = ""
-    @State private var repeated = ""
-    @State private var withRecovery = true
-    @State private var busy = false
-    @State private var error: String?
-    @State private var recovery: RecoveryKey?
-    @State private var summary: String?
-    /// The lock was done and the dialog stays open only to tell about the Keychain.
-    @State private var finished = false
-
+    @State private var model: LockFlowModel
     @Environment(\.chrome) private var chrome
     private var locks: VaultLockModel { session.locks }
-    private var needsSetUp: Bool {
-        if case .lock = flow { return locks.state == .notConfigured }
-        return false
+
+    init(session: VaultSession, flow: LockFlow, onClose: @escaping () -> Void) {
+        self.session = session
+        self.onClose = onClose
+        _model = State(initialValue: LockFlowModel(session: session, flow: flow))
     }
 
     var body: some View {
         VStack(alignment: .leading, spacing: 14) {
-            if isUnlockAll {
+            if model.isUnlockAll {
                 unlockAll
-            } else if let recovery {
-                RecoveryKeyView(key: recovery, summary: summary, onDone: onClose)
+            } else if let recovery = model.recovery {
+                RecoveryKeyView(key: recovery, summary: model.summary, onDone: onClose)
             } else {
                 form
             }
-            if locks.deviceKeyStoreFailed, !isUnlockAll { DeviceKeyNotice() }
+            if locks.deviceKeyStoreFailed, !model.isUnlockAll { DeviceKeyNotice() }
         }
         .padding(24)
         .frame(width: 440)
     }
 
-    @State private var needsSetUpWasShown = false
-
-    private var startsWithRecovery: Bool {
-        if case .resetPassword = flow { return true }
-        return false
-    }
-
-    private var isUnlockAll: Bool {
-        switch flow {
-        case .unlockAll, .resetPassword: return true
-        default: return false
-        }
-    }
-
     @ViewBuilder private var unlockAll: some View {
-        Text(title).font(.headline)
+        Text(model.title).font(.headline)
         Text("Touch ID or the password unlocks all password protected notes of this vault until they lock again.")
             .fixedSize(horizontal: false, vertical: true)
-        UnlockPanel(session: session, startsWithRecovery: startsWithRecovery)
+        UnlockPanel(session: session, startsWithRecovery: model.startsWithRecovery)
         HStack {
             Spacer()
             Button("Cancel", role: .cancel) { onClose() }
@@ -168,9 +64,10 @@ struct LockFlowSheet: View {
     }
 
     @ViewBuilder private var form: some View {
-        Text(title).font(.headline)
-        Text(message).fixedSize(horizontal: false, vertical: true)
-        if needsSetUp {
+        @Bindable var model = model
+        Text(model.title).font(.headline)
+        Text(model.message).fixedSize(horizontal: false, vertical: true)
+        if model.needsSetUp {
             Text(
                 """
                 Choose a password for the locked notes of this vault. It is not stored anywhere. \
@@ -178,131 +75,30 @@ struct LockFlowSheet: View {
                 """
             )
             .font(.callout).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
-            SecureField("Password", text: $password).textFieldStyle(.roundedBorder)
-            SecureField("Repeat the password", text: $repeated).textFieldStyle(.roundedBorder)
-            Toggle("Create a recovery key (24 words)", isOn: $withRecovery)
+            SecureField("Password", text: $model.password).textFieldStyle(.roundedBorder)
+            SecureField("Repeat the password", text: $model.repeated).textFieldStyle(.roundedBorder)
+            Toggle("Create a recovery key (24 words)", isOn: $model.withRecovery)
         }
-        if let summary {
+        if let summary = model.summary {
             Text(summary).font(.callout).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
         }
-        if let error {
+        if let error = model.error {
             Text(error).font(.callout).foregroundStyle(.red).fixedSize(horizontal: false, vertical: true)
         }
         HStack {
             Spacer()
-            Button(summary == nil && !finished ? "Cancel" : "Done", role: .cancel) { onClose() }
+            Button(model.isDone ? "Done" : "Cancel", role: .cancel) { onClose() }
                 .keyboardShortcut(.cancelAction)
                 .buttonStyle(AppButtonStyle(.secondary, palette: chrome))
-            if summary == nil && !finished {
-                Button(actionTitle) { Task { await perform() } }
-                    .keyboardShortcut(.defaultAction)
-                    .buttonStyle(AppButtonStyle(.primary, palette: chrome))
-                    .disabled(busy || (needsSetUp && (password.isEmpty || password != repeated)))
+            if !model.isDone {
+                Button(model.actionTitle) {
+                    Task { if await model.perform() { onClose() } }
+                }
+                .keyboardShortcut(.defaultAction)
+                .buttonStyle(AppButtonStyle(.primary, palette: chrome))
+                .disabled(!model.canPerform)
             }
         }
-    }
-
-    private var title: String {
-        switch flow {
-        case .lock(let path, let isFolder):
-            if isFolder {
-                return String(localized: "Protect the folder “\(VaultPath.name(of: path))” with a password?")
-            }
-            return String(localized: "Protect “\(LockedNoteName.stem(VaultPath.name(of: path)))” with a password?")
-        case .unlockForGood(let path, let isFolder):
-            if isFolder {
-                return String(localized: "Remove the password protection of the folder “\(VaultPath.name(of: path))”?")
-            }
-            return String(
-                localized: "Remove the password protection of “\(LockedNoteName.stem(VaultPath.name(of: path)))”?")
-        case .recoveryKey: return String(localized: "Create a recovery key")
-        case .unlockAll: return String(localized: "Unlock all password protected notes")
-        case .resetPassword: return String(localized: "Reset the password with the recovery key")
-        }
-    }
-
-    private var message: String {
-        switch flow {
-        case .lock:
-            String(
-                localized: """
-                    The text is encrypted and the plain file is removed from the vault. Copies outside Note62 stay: \
-                    backups, file versions of a server, the history of a synchronization. \
-                    Delete those if they held sensitive text. A saved conversation with the agent that held the text \
-                    of this note is encrypted too and opens only while the notes are unlocked. The records an agent \
-                    program keeps on its own and what an API provider received are out of the reach of Note62.
-                    """)
-        case .unlockForGood:
-            String(localized: "The notes are decrypted and stored as plain Markdown files again.")
-        case .unlockAll, .resetPassword: ""
-        case .recoveryKey:
-            String(
-                localized: """
-                    A recovery key opens the locked notes when you forget the password. It replaces an earlier one. \
-                    Keep it somewhere safe and offline.
-                    """)
-        }
-    }
-
-    private var actionTitle: String {
-        switch flow {
-        case .lock: String(localized: "Protect")
-        case .unlockForGood: String(localized: "Remove Protection")
-        case .recoveryKey: String(localized: "Create")
-        case .unlockAll, .resetPassword: String(localized: "Unlock")
-        }
-    }
-
-    private func perform() async {
-        busy = true
-        defer { busy = false }
-        error = nil
-        do {
-            switch flow {
-            case .lock(let path, let isFolder):
-                var created: RecoveryKey?
-                needsSetUpWasShown = needsSetUp
-                if needsSetUp {
-                    created = try await locks.setUp(password: password, withRecovery: withRecovery)
-                    password = ""
-                    repeated = ""
-                }
-                var result = FolderLockResult()
-                if isFolder {
-                    result = try await session.lockFolder(path)
-                } else {
-                    try await session.lockNote(path)
-                }
-                summary = Self.summary(result)
-                recovery = created
-                if created == nil && summary == nil {
-                    // After the set-up the dialog tells that Touch ID is not available, instead of closing silently.
-                    if locks.deviceKeyStoreFailed && needsSetUpWasShown { finished = true } else { onClose() }
-                }
-            case .unlockForGood(let path, let isFolder):
-                var result = FolderLockResult()
-                if isFolder {
-                    result = try await session.unlockFolderPermanently(path)
-                } else {
-                    try await session.unlockNotePermanently(path)
-                }
-                summary = Self.summary(result)
-                if summary == nil { onClose() }
-            case .recoveryKey:
-                recovery = try locks.addRecoveryKey()
-            case .unlockAll, .resetPassword:
-                break
-            }
-        } catch {
-            self.error = LockText.message(error)
-        }
-    }
-
-    /// What went wrong in a folder, `nil` when all went well.
-    private static func summary(_ result: FolderLockResult) -> String? {
-        guard !result.failures.isEmpty else { return nil }
-        let first = LockText.message(result.failures[0].reason)
-        return String(localized: "\(result.failures.count) notes could not be processed. First: \(first)")
     }
 }
 

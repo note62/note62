@@ -1,0 +1,218 @@
+import Foundation
+@_spi(Testing) import LockKit
+import Testing
+import VaultKit
+
+@testable import SharedUI
+
+/// The models behind the unlock panel and the lock dialog, which both apps draw (docs/16).
+@MainActor
+@Suite struct LockPanelModelsTests {
+    // MARK: - Unlock panel
+
+    @Test func theRightPasswordUnlocksAndIsForgotten() async throws {
+        let folder = try lockNotesFolder()
+        let session = try await makeLockSession(folder, services: lockServices())
+        defer { session.stop() }
+        _ = try await session.locks.setUp(password: "pw", withRecovery: false)
+        session.lockNotes()
+        let panel = UnlockPanelModel(locks: session.locks)
+
+        #expect(!panel.canUnlockWithPassword)
+        panel.password = "pw"
+        #expect(panel.canUnlockWithPassword)
+        await panel.unlockWithPassword()
+        #expect(session.locks.state == .unlocked)
+        #expect(panel.password.isEmpty)
+        #expect(panel.error == nil && panel.hint == nil)
+    }
+
+    @Test func aWrongPasswordShowsAnErrorWithoutTheSecret() async throws {
+        let folder = try lockNotesFolder()
+        let session = try await makeLockSession(folder, services: lockServices())
+        defer { session.stop() }
+        _ = try await session.locks.setUp(password: "pw", withRecovery: false)
+        session.lockNotes()
+        let panel = UnlockPanelModel(locks: session.locks)
+
+        panel.password = "wrong-password"
+        await panel.unlockWithPassword()
+        #expect(session.locks.state == .locked)
+        #expect(panel.error == LockText.message(LockModelError.wrongPassword))
+        #expect(panel.error?.contains("wrong-password") == false)
+        #expect(panel.password.isEmpty)
+        #expect(panel.hint == nil)
+    }
+
+    @Test func biometricsWithNothingStoredIsAHintNotAnError() async throws {
+        let folder = try lockNotesFolder()
+        let store = MemoryKeyStore()
+        let session = try await makeLockSession(folder, services: lockServices(store: store))
+        defer { session.stop() }
+        _ = try await session.locks.setUp(password: "pw", withRecovery: false)
+        session.lockNotes()
+        await store.invalidate()
+        let panel = UnlockPanelModel(locks: session.locks)
+
+        await panel.unlockWithBiometrics()
+        #expect(session.locks.state == .locked)
+        #expect(panel.error == nil)
+        #expect(panel.hint == LockText.message(LockModelError.biometricsUnavailable))
+    }
+
+    @Test func biometricsUnlockWhenTheKeyWasStoredByThePassword() async throws {
+        let folder = try lockNotesFolder()
+        let store = MemoryKeyStore()
+        let session = try await makeLockSession(folder, services: lockServices(store: store))
+        defer { session.stop() }
+        _ = try await session.locks.setUp(password: "pw", withRecovery: false)
+        session.lockNotes()
+        let panel = UnlockPanelModel(locks: session.locks)
+
+        await panel.unlockWithBiometrics()
+        #expect(session.locks.state == .unlocked)
+        #expect(panel.error == nil && panel.hint == nil)
+    }
+
+    @Test func theRecoveryKeyResetsThePassword() async throws {
+        let folder = try lockNotesFolder()
+        let session = try await makeLockSession(folder, services: lockServices())
+        defer { session.stop() }
+        let created = try await session.locks.setUp(password: "pw", withRecovery: true)
+        let recovery = try #require(created)
+        session.lockNotes()
+        let panel = UnlockPanelModel(locks: session.locks)
+
+        #expect(!panel.canReset)
+        panel.phrase = recovery.phrase
+        panel.newPassword = "new-pw"
+        #expect(panel.canReset)
+        await panel.resetPassword()
+        #expect(session.locks.state == .unlocked)
+        #expect(panel.phrase.isEmpty && panel.newPassword.isEmpty)
+        #expect(panel.error == nil)
+
+        session.lockNotes()
+        panel.password = "new-pw"
+        await panel.unlockWithPassword()
+        #expect(session.locks.state == .unlocked)
+    }
+
+    @Test func aWrongRecoveryKeyIsReportedAndCleared() async throws {
+        let folder = try lockNotesFolder()
+        let session = try await makeLockSession(folder, services: lockServices())
+        defer { session.stop() }
+        _ = try await session.locks.setUp(password: "pw", withRecovery: true)
+        session.lockNotes()
+        let panel = UnlockPanelModel(locks: session.locks)
+
+        panel.phrase = "abandon abandon abandon"
+        panel.newPassword = "new-pw"
+        await panel.resetPassword()
+        #expect(session.locks.state == .locked)
+        #expect(panel.error != nil)
+        #expect(panel.phrase.isEmpty && panel.newPassword.isEmpty)
+    }
+
+    // MARK: - Lock dialog
+
+    @Test func theFirstProtectionAsksForAPasswordAndShowsTheRecoveryKey() async throws {
+        let folder = try lockNotesFolder()
+        let session = try await makeLockSession(folder, services: lockServices())
+        defer { session.stop() }
+        let dialog = LockFlowModel(session: session, flow: .lock(path: "Secret.md", isFolder: false))
+
+        #expect(dialog.needsSetUp)
+        #expect(!dialog.canPerform)
+        dialog.password = "pw"
+        dialog.repeated = "other"
+        #expect(!dialog.canPerform, "the two passwords must match")
+        dialog.repeated = "pw"
+        #expect(dialog.canPerform)
+
+        #expect(await dialog.perform() == false, "the recovery key stays on screen")
+        #expect(dialog.recovery != nil)
+        #expect(dialog.password.isEmpty && dialog.repeated.isEmpty)
+        #expect(folder.exists("Secret.md.n62lock") && !folder.exists("Secret.md"))
+    }
+
+    @Test func protectingWithKeysAlreadySetUpClosesTheDialog() async throws {
+        let folder = try lockNotesFolder()
+        let session = try await makeLockSession(folder, services: lockServices())
+        defer { session.stop() }
+        _ = try await session.locks.setUp(password: "pw", withRecovery: false)
+        let dialog = LockFlowModel(session: session, flow: .lock(path: "Secret.md", isFolder: false))
+
+        #expect(!dialog.needsSetUp)
+        #expect(dialog.canPerform)
+        #expect(await dialog.perform())
+        #expect(dialog.error == nil && dialog.recovery == nil && !dialog.isDone)
+        #expect(folder.exists("Secret.md.n62lock"))
+    }
+
+    @Test func aMissingKeyStoreIsToldAfterTheSetUp() async throws {
+        let folder = try lockNotesFolder()
+        let store = MemoryKeyStore()
+        await store.setFailsToStore(true)
+        let session = try await makeLockSession(folder, services: lockServices(store: store))
+        defer { session.stop() }
+        let dialog = LockFlowModel(session: session, flow: .lock(path: "Secret.md", isFolder: false))
+        dialog.password = "pw"
+        dialog.repeated = "pw"
+        dialog.withRecovery = false
+
+        #expect(await dialog.perform() == false)
+        #expect(session.locks.deviceKeyStoreFailed)
+        #expect(dialog.finished && dialog.isDone)
+    }
+
+    @Test func removingTheProtectionOfAFolderRestoresItsNotes() async throws {
+        let folder = try lockNotesFolder()
+        let session = try await makeLockSession(folder, services: lockServices())
+        defer { session.stop() }
+        _ = try await session.locks.setUp(password: "pw", withRecovery: false)
+        _ = try await session.lockFolder("Private")
+        try await session.locks.unlock(password: "pw")
+        let dialog = LockFlowModel(session: session, flow: .unlockForGood(path: "Private", isFolder: true))
+
+        #expect(await dialog.perform())
+        #expect(dialog.summary == nil)
+        #expect(folder.exists("Private/One.md") && !folder.exists("Private/One.md.n62lock"))
+    }
+
+    @Test func removingTheProtectionNeedsTheNotesUnlocked() async throws {
+        let folder = try lockNotesFolder()
+        let session = try await makeLockSession(folder, services: lockServices())
+        defer { session.stop() }
+        _ = try await session.locks.setUp(password: "pw", withRecovery: false)
+        try await session.lockNote("Secret.md")
+        session.lockNotes()
+        let dialog = LockFlowModel(session: session, flow: .unlockForGood(path: "Secret.md.n62lock", isFolder: false))
+
+        #expect(await dialog.perform() == false)
+        #expect(dialog.error == LockText.message(NoteLockFailure.notUnlocked))
+        #expect(folder.exists("Secret.md.n62lock"))
+    }
+
+    @Test func theFlowsDescribeThemselves() async throws {
+        let folder = try lockNotesFolder()
+        let session = try await makeLockSession(folder, services: lockServices())
+        defer { session.stop() }
+        let unlockAll = LockFlowModel(session: session, flow: .unlockAll)
+        #expect(unlockAll.isUnlockAll && !unlockAll.startsWithRecovery)
+        let reset = LockFlowModel(session: session, flow: .resetPassword)
+        #expect(reset.isUnlockAll && reset.startsWithRecovery)
+        let recovery = LockFlowModel(session: session, flow: .recoveryKey)
+        #expect(!recovery.isUnlockAll && !recovery.needsSetUp)
+        #expect(
+            LockFlow.lock(path: "a.md", isFolder: false).id != LockFlow.unlockForGood(path: "a.md", isFolder: false).id)
+        #expect(LockFlow.lock(path: "Secret.md", isFolder: false) == LockFlow.lock(path: "Secret.md", isFolder: false))
+    }
+
+    @Test func biometryKindsHaveASymbolAndATitle() {
+        #expect(BiometryKind.faceID.symbol == "faceid")
+        #expect(BiometryKind.touchID.symbol == "touchid")
+        #expect(BiometryKind.opticID.symbol == "opticid")
+        #expect(BiometryKind.faceID.unlockTitle != BiometryKind.touchID.unlockTitle)
+    }
+}
