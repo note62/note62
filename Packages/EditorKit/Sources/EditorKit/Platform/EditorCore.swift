@@ -144,6 +144,17 @@ final class EditorCore {
         return EditorCommands.edit(command, in: text, selection: selection, context: context)
     }
 
+    /// Whether `command` would change anything at `selection`, to grey out a button. It never reads the
+    /// pasteboard (a link always makes an edit) and never forces the pending tokenization of a long note: when
+    /// the context is not settled yet the answer is yes, and the button works as always when it is tapped.
+    func isAvailable(_ command: EditorCommand, selection: NSRange) -> Bool {
+        if command == .link { return true }
+        guard let kind = highlight.settledLineKind(at: selection.location) else { return true }
+        let text = highlight.storage.string as NSString
+        return EditorCommands.edit(command, in: text, selection: selection, context: EditorContext(lineKind: kind))
+            != nil
+    }
+
     /// The app may do the toggle of a task itself (a recurring task needs its next occurrence).
     private func customToggle(_ text: NSString, at location: Int) -> TextEdit? {
         guard let toggle = configuration.taskToggle,

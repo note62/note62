@@ -211,6 +211,12 @@ final class HighlightController: NSObject, NSTextStorageDelegate {
 
     // MARK: Context
 
+    /// What the line at `location` is, or `nil` while the tokenizer still has work pending: the answer would
+    /// force all of it on the spot. For what only wants a hint (the buttons above the keyboard).
+    func settledLineKind(at location: Int) -> LineKind? {
+        syntax.needsRecompute ? nil : lineKind(at: location)
+    }
+
     /// What the line at `location` is, for the keys.
     func lineKind(at location: Int) -> LineKind {
         finishRecompute()

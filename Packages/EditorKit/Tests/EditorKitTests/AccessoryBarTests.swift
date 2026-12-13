@@ -158,6 +158,12 @@ import Testing
         #expect(run(.insertCodeBlock, "‹a ``` b›") == "```\n‹a ``` b›\n```")
     }
 
+    @Test func theFenceKnowsInnerFencesWithWindowsLineEnds() {
+        #expect(
+            run(.insertCodeBlock, "‹example\r\n```\r\npayload\r\n```›")
+                == "````\r\n‹example\r\n```\r\npayload\r\n```›\r\n````")
+    }
+
     @Test func aCodeBlockUsesTheLineEndsOfTheText() {
         #expect(run(.insertCodeBlock, "a\r\nb‸") == "a\r\nb\r\n```\r\n‸\r\n```")
     }

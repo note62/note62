@@ -144,7 +144,8 @@ extension EditorCommands {
     /// markers), at least three.
     private static func fenceLength(around body: String) -> Int {
         var longest = 2
-        for line in body.split(omittingEmptySubsequences: false, whereSeparator: { $0 == "\n" || $0 == "\r" }) {
+        // `components(separatedBy:)` knows `\r\n` as one line end (a Swift `Character` split would not).
+        for line in body.components(separatedBy: .newlines) {
             let run = line.drop { $0 == " " || $0 == "\t" || $0 == ">" }.prefix { $0 == "`" }.count
             longest = max(longest, run)
         }

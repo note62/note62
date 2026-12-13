@@ -119,6 +119,8 @@ final class EditorController: NSObject, UITextViewDelegate, EditorBuffer {
             }
             return url.absoluteString
         }
+        // The availability of the buttons is a guess while the tokenizer works; it is asked again when it is done.
+        core.highlight.onFullyStyled = { [weak self] in self?.refreshBar() }
         accessoryBar.perform = { [weak self] action in self?.perform(action) }
         keyboardObservers.append(
             HardwareKeyboard.observe { [weak self] in self?.updateAccessoryBar() })
@@ -185,7 +187,7 @@ final class EditorController: NSObject, UITextViewDelegate, EditorBuffer {
         var unavailable: Set<AccessoryAction> = []
         for action in AccessoryAction.allCases where action.fallbackText == nil {
             guard let command = action.command else { continue }
-            if !textView.isEditable || core.edit(for: command, selection: textView.selectedRange) == nil {
+            if !textView.isEditable || !core.isAvailable(command, selection: textView.selectedRange) {
                 unavailable.insert(action)
             }
         }
