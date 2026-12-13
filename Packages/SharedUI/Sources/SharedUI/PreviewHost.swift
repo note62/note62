@@ -16,7 +16,7 @@ import UIKit
 /// click. The web view is created when the preview is shown for the first time.
 @MainActor
 public final class PreviewHost: PreviewControllerDelegate {
-    private weak var session: VaultSession?
+    weak var session: VaultSession?
     private var linkIndex: NoteLinkIndex?
     /// Switches the window to the editor (double click in the preview).
     public var showEditor: () -> Void = {}
