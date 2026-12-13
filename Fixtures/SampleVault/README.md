@@ -39,6 +39,7 @@ Zdroj pravdy je formát v [`docs/02-format.md`](../../docs/02-format.md), úkoly
 | `format/Callouty.md` | všech 10 typů, aliasy, `-` a `+`, bez názvu, velká písmena, neznámý typ, vnořený callout, úkol a odkaz uvnitř, prázdný callout, obyčejná citace | neznámý typ se chová jako `note` |
 | `format/Badge.md` | všech 7 barev, bez barvy, neznámá barva, pořadí tříd, dvě barvy, span bez `.badge`, escapovaný a kódový zápis | bez barvy šedá |
 | `format/Tabulky.md` | GFM zarovnání, colspan (příklad z návrhu i v těle), rowspan `^^` (i přes více řádků), colspan + rowspan, `\|` v buňce, odkazy a badge v buňkách, nepravidelné počty buněk | viz 02 |
+| `format/Graphviz a Markmap.md` | bloky `dot`, `graphviz` (včetně neplatného zdroje) a `markmap` |
 | `format/Dalsi prvky.md` | `${toc}` (i v textu a kódu), mermaid (včetně neplatného), plantuml, KaTeX inline a blok (včetně neplatného a dolarů s mezerami), poznámky pod čarou (i bez definice), `==zvýraznění==`, `%%` komentáře (i víceřádkový s odkazem, tagem a úkolem uvnitř), blokové ID, bloky kódu (` ``` `, `~~~`), povolené a zakázané HTML (`<kbd>`, `<details>` vs. `<script>`, `<iframe>`) | skrytý komentář nic neindexuje |
 | `format/Tagy.md` | platné tagy (pomlčka, podtržítko, číslice, hierarchie, diakritika), neplatné (číslice na začátku, samotné `#`, URL, uvnitř slova, kód, komentář) | musí začínat písmenem, nesmí být v URL ani v nadpisu |
 

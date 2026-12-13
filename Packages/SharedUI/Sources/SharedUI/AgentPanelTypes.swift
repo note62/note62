@@ -27,6 +27,16 @@ public enum AgentFailure: Equatable, Sendable {
     case noteNotAvailable
     case other(String)
 
+    /// Whether sending the same message again can help: not for what only a change of the settings or of the
+    /// message fixes, and not for the failures of quick actions (they have no message to send again).
+    var allowsRetry: Bool {
+        switch self {
+        case .missingAPIKey, .network, .api, .acpLaunch, .acpDisconnected, .onDevice, .other: true
+        case .contextTooLarge, .toolRoundLimit, .acpSandboxed, .acpAgentMissing, .quickAction, .noteNotAvailable:
+            false
+        }
+    }
+
     init(_ error: any Error) {
         if let error = error as? QuickActionError {
             self = .quickAction(error)

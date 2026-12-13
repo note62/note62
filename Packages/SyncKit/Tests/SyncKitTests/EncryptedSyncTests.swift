@@ -99,6 +99,7 @@ import Testing
         let local = await mac.local.data("README.txt")
         #expect(local == nil)
         #expect(created.adapter.listingIssues() == ["README.txt"])
+        #expect(await created.adapter.listingProblems() == [ListingIssue(kind: .foreignName, name: "README.txt")])
     }
 
     // MARK: A server that serves something else
