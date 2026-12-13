@@ -68,7 +68,7 @@ extension SyncService {
     /// secrets that were replaced for it are put back.
     public func save(_ new: SyncAccount, secret: SyncSecret?, headerValues: [String: String] = [:]) async throws {
         try await exclusive {
-            var updated = new
+            var updated = try carryingEncryption(of: account, into: new)
             // Without the result of a test of this connection the synchronization cannot run.
             if !updated.isTested { updated.isEnabled = false }
             // The run that is going works with the old server: it has to be over before the secrets change, or it
@@ -104,10 +104,28 @@ extension SyncService {
                 throw error
             }
             if secret != nil { secretsUntrusted = false }
+            // Another server is another vault: the key of the old one is of no use there (and nobody's business).
+            if account.isEncrypted && !updated.sameConnection(as: account) {
+                try? await keys.removeKey(account: AdapterPreparation.keyAccount(vault.id))
+            }
             account = updated
             // What the popover would show belongs to the old connection.
             clearState()
         }
+    }
+
+    /// `new` with the encryption state of the stored account. Encryption is a property of the server, set only by the
+    /// operations of ``enableEncryption(password:)`` and its siblings: a form never switches it on or off. The
+    /// unconfirmed recovery key belongs to the vault of this server (another server starts without it), and an
+    /// account that waits for the decision about it is not switched on.
+    private func carryingEncryption(of stored: SyncAccount, into new: SyncAccount) throws -> SyncAccount {
+        var updated = new
+        updated.isEncrypted = stored.isEncrypted
+        updated.recoveryKeyPending = new.sameConnection(as: stored) && stored.recoveryKeyPending
+        if updated.isEnabled, updated.recoveryKeyPending {
+            throw SyncSetupError.encryption(.recoveryKeyNotConfirmed)
+        }
+        return updated
     }
 
     /// Puts the secrets back after a failed save; when the Keychain refuses that too, nothing runs until the next
@@ -139,6 +157,8 @@ extension SyncService {
         try await exclusive {
             guard on != account.isEnabled else { return }
             if on {
+                // The service decides, not a form: a vault whose recovery key may never have been saved does not go on.
+                guard !account.recoveryKeyPending else { throw SyncSetupError.encryption(.recoveryKeyNotConfirmed) }
                 guard account.isTested else { throw SyncSetupError.notTested }
                 let stored: SyncSecret?
                 do { stored = try await credentials.secret(for: vault.id) } catch { throw Self.keychain(error) }
@@ -159,9 +179,17 @@ extension SyncService {
             do { try await credentials.removeSecret(for: vault.id) } catch { throw Self.keychain(error) }
             // The values of the extra headers are secrets as well, and a name without a value is of no use.
             do { try await credentials.setHeaderValues([:], for: vault.id) } catch { throw Self.keychain(error) }
-            if !account.customHeaderNames.isEmpty {
+            // Forgetting the account forgets the key: encrypted data on the server stay encrypted, and an account set up
+            // again starts from what the server holds. This is also the only way to stop encrypting (nothing is
+            // converted: the server is not touched).
+            do { try await keys.removeKey(account: AdapterPreparation.keyAccount(vault.id)) } catch {
+                throw Self.keychain(error)
+            }
+            if !account.customHeaderNames.isEmpty || account.isEncrypted || account.recoveryKeyPending {
                 var updated = account
                 updated.customHeaderNames = []
+                updated.isEncrypted = false
+                updated.recoveryKeyPending = false
                 updated.forgetProbe()
                 try accounts.save(updated, vault: vault.id)
                 account = updated

@@ -85,6 +85,8 @@ final class EditorController: NSObject, UITextViewDelegate, EditorBuffer {
     private var changeCount = 0
     /// Redraws the date chips every minute (a time that has come turns the chip overdue).
     private var chipClock: MinuteTicker?
+    private let accessoryBar = AccessoryBar(frame: CGRect(x: 0, y: 0, width: 320, height: 44))
+    private var keyboardObservers: [ObserverBag] = []
 
     init(session: EditorSession, configuration: EditorConfiguration, appearance: Appearance) {
         textView = EditorTextView(usingTextLayoutManager: true)
@@ -117,7 +119,24 @@ final class EditorController: NSObject, UITextViewDelegate, EditorBuffer {
             }
             return url.absoluteString
         }
+        // The availability of the buttons is a guess while the tokenizer works; it is asked again when it is done.
+        core.highlight.onFullyStyled = { [weak self] in self?.refreshBar() }
+        accessoryBar.perform = { [weak self] action in self?.perform(action) }
+        keyboardObservers.append(
+            HardwareKeyboard.observe { [weak self] in self?.updateAccessoryBar() })
+        let undoNotifications: [Notification.Name] = [
+            .NSUndoManagerDidUndoChange, .NSUndoManagerDidRedoChange, .NSUndoManagerDidCloseUndoGroup,
+        ]
+        for name in undoNotifications {
+            let center = NotificationCenter.default
+            let token = center.addObserver(forName: name, object: nil, queue: .main) { [weak self] note in
+                let sender = note.object.map { ObjectIdentifier($0 as AnyObject) }
+                MainActor.assumeIsolated { self?.undoStateChanged(in: sender) }
+            }
+            keyboardObservers.append(ObserverBag([token]))
+        }
         applyStyle()
+        updateAccessoryBar()
         session.attach(self)
     }
 
@@ -140,7 +159,59 @@ final class EditorController: NSObject, UITextViewDelegate, EditorBuffer {
         textView.backgroundColor = style.backgroundColor
         textView.tintColor = style.cursorColor
         textView.typingAttributes = style.baseAttributes
+        accessoryBar.apply(style: style)
         textView.setNeedsLayout()
+    }
+
+    // MARK: Bar above the keyboard
+
+    /// The bar is for the software keyboard; with a hardware keyboard it would float over the text.
+    private func updateAccessoryBar() {
+        let wanted: UIView? = HardwareKeyboard.isConnected ? nil : accessoryBar
+        guard textView.inputAccessoryView !== wanted else { return }
+        textView.inputAccessoryView = wanted
+        if textView.isFirstResponder { textView.reloadInputViews() }
+        refreshBar()
+    }
+
+    /// Greys out the buttons that would do nothing at the selection: those whose command makes no edit and that
+    /// have no text of their own to type instead.
+    private func undoStateChanged(in sender: ObjectIdentifier?) {
+        // Only the undo manager of this editor.
+        guard let manager = textView.undoManager, sender == ObjectIdentifier(manager) else { return }
+        refreshBar()
+    }
+
+    private func refreshBar() {
+        let manager = textView.undoManager
+        var unavailable: Set<AccessoryAction> = []
+        for action in AccessoryAction.allCases where action.fallbackText == nil {
+            guard let command = action.command else { continue }
+            if !textView.isEditable || !core.isAvailable(command, selection: textView.selectedRange) {
+                unavailable.insert(action)
+            }
+        }
+        accessoryBar.update(
+            canUndo: manager?.canUndo ?? false, canRedo: manager?.canRedo ?? false, unavailable: unavailable)
+    }
+
+    /// A button of the bar. The edits are the commands of the shortcuts; undo, redo and the keyboard are the
+    /// text view's own.
+    func perform(_ action: AccessoryAction) {
+        switch action {
+        case .undo: textView.undoManager?.undo()
+        case .redo: textView.undoManager?.redo()
+        case .dismissKeyboard: textView.resignFirstResponder()
+        default:
+            guard let command = action.command else { break }
+            // A command with no edit here (`#` in code) types its text, as the key would.
+            if !run(command), let text = action.fallbackText, textView.isEditable, textView.markedTextRange == nil {
+                isApplying = true
+                textView.insertText(text)
+                isApplying = false
+            }
+        }
+        refreshBar()
     }
 
     // MARK: Editing
@@ -219,6 +290,7 @@ final class EditorController: NSObject, UITextViewDelegate, EditorBuffer {
     // MARK: UITextViewDelegate
 
     func textViewDidChangeSelection(_ textView: UITextView) {
+        refreshBar()
         core.selectionDidChange(to: textView.selectedRange) { [weak self] line in
             guard let self, let manager = self.textView.textLayoutManager,
                 let content = manager.textContentManager,
@@ -232,6 +304,7 @@ final class EditorController: NSObject, UITextViewDelegate, EditorBuffer {
 
     func textViewDidChange(_ textView: UITextView) {
         changeCount += 1
+        refreshBar()
         if !isProgrammatic { core.session.userDidEdit() }
     }
 
