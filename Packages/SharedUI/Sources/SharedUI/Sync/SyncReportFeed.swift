@@ -7,8 +7,9 @@ public struct SyncPull: Sendable, Equatable {
     public var paths: [String]
     /// The saved state was lost, so the run compared everything by content: more may have changed than `paths` lists.
     public var wasReset: Bool
-    /// What the run uploaded: local edits that the server did not have before (a copy of the vault that was made
-    /// earlier, as a remote agent's is, lacks them).
+    /// What the run did on the server: the local edits it uploaded, the renames and deletions it passed on, and the
+    /// merged and conflicting files it wrote there (a copy of the vault made earlier, as a remote agent's is, lacks
+    /// all of it). It is not what came from the server, so no card of changes lists it.
     public var uploaded: [String]
 
     public init(paths: [String], wasReset: Bool = false, uploaded: [String] = []) {
@@ -24,7 +25,17 @@ public struct SyncPull: Sendable, Equatable {
         paths += moves.map(\.from) + report.conflicts.map(\.copyPath)
         var seen = Set<String>()
         self.init(
-            paths: paths.filter { seen.insert($0).inserted }, wasReset: report.stateWasReset, uploaded: report.uploaded)
+            paths: paths.filter { seen.insert($0).inserted }, wasReset: report.stateWasReset,
+            uploaded: Self.sent(report))
+    }
+
+    private static func sent(_ report: SyncReport) -> [String] {
+        let uploadedMoves = report.moved.filter(\.wasUploaded)
+        let all =
+            report.uploaded + report.deletedRemote + uploadedMoves.flatMap { [$0.from, $0.to] } + report.merged
+            + report.conflicts.map(\.path)
+        var seen = Set<String>()
+        return all.filter { seen.insert($0).inserted }
     }
 
     public var isEmpty: Bool { paths.isEmpty && !wasReset }

@@ -182,8 +182,15 @@ extension AgentPanelModel {
     /// connection is made again (a fresh copy), the conversation going on with `session/load` or as context.
     func refreshRemoteSnapshot(_ run: ACPRun, context: AgentContext, turn: Int) async throws {
         guard run.launched.isRemote, acp.remote.localChanges, acp.remote.syncPending != nil else { return }
+        // The flag is cleared only once the synchronization went through: after a failure the next message tries again
+        // (otherwise it would go to the connection with the old copy).
+        do {
+            try await synchronizeBeforeRemoteUse(context: context, turn: turn)
+        } catch {
+            acp.remote.localChanges = true
+            throw error
+        }
         acp.remote.localChanges = false
-        try await synchronizeBeforeRemoteUse(context: context, turn: turn)
         guard acp.remote.snapshotStale, acp.run === run else { return }
         // The message that is being sent is not part of what is handed over (it goes with the prompt).
         let last = entries.lastIndex { if case .user = $0.kind { true } else { false } } ?? entries.endIndex

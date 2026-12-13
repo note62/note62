@@ -148,6 +148,34 @@ import VaultKit
         #expect(setup.answers == ["First.", "Second."])
     }
 
+    @Test func aFailedSynchronizationBetweenMessagesIsTriedAgainWithTheNextOne() async throws {
+        let setup = try await RemoteSetup.make()
+        defer { setup.finish() }
+        let feed = SyncReportFeed()
+        let outcomes = Outcomes([.ready, .failed, .ready])
+        setup.panel.attachSyncRuns(
+            feed.stream(),
+            syncPending: {
+                let outcome = outcomes.next()
+                if outcome == .ready { feed.publish(SyncPull(paths: [], uploaded: ["Garden.md"])) }
+                return outcome
+            })
+        setup.connector.serve(ScriptedACPAgent([[.text("First.")]]))
+        setup.panel.selectBackend(.remote(setup.agentID))
+        #expect(await setup.ask("One"))
+        try setup.folder.write("Garden.md", "# Garden\n\nEdit\n")
+        #expect(await eventually { setup.panel.acp.remote.localChanges })
+        #expect(await setup.ask("Two"))
+        #expect(setup.failures == [.remoteLink(.notSynchronized)])
+        #expect(setup.panel.acp.remote.localChanges)
+        // The edit is still not on the server: the next message synchronizes again and connects with a fresh copy.
+        let second = ScriptedACPAgent([[.text("Second.")]])
+        setup.connector.serve(second)
+        #expect(await setup.ask("Three"))
+        #expect(setup.connector.requests.count == 2)
+        #expect(setup.answers == ["First.", "Second."])
+    }
+
     @Test func withoutALocalEditTheConnectionIsKeptAndNothingIsSynchronized() async throws {
         let setup = try await RemoteSetup.make()
         defer { setup.finish() }
@@ -310,4 +338,11 @@ private final class CallCounter: @unchecked Sendable {
     private var value = 0
     var count: Int { lock.withLock { value } }
     func add() { lock.withLock { value += 1 } }
+}
+
+private final class Outcomes: @unchecked Sendable {
+    private let lock = NSLock()
+    private var items: [SyncReadiness]
+    init(_ items: [SyncReadiness]) { self.items = items }
+    func next() -> SyncReadiness { lock.withLock { items.isEmpty ? .ready : items.removeFirst() } }
 }

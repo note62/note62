@@ -126,6 +126,18 @@ import Testing
         #expect(SyncPull(SyncReport()).isEmpty)
     }
 
+    @Test func whatARunDidOnTheServerIsNotAChangeFromItButMakesACopyOutOfDate() {
+        var report = SyncReport()
+        report.uploaded = ["Mine.md"]
+        report.deletedRemote = ["Gone.md"]
+        report.moved = [SyncReport.Move(from: "L.md", to: "M.md", wasUploaded: true)]
+        report.merged = ["Both.md"]
+        report.conflicts = [SyncReport.Conflict(path: "Clash.md", copyPath: "Clash (conflict).md")]
+        let pull = SyncPull(report)
+        #expect(pull.uploaded == ["Mine.md", "Gone.md", "L.md", "M.md", "Both.md", "Clash.md"])
+        #expect(!pull.paths.contains("Gone.md") && !pull.paths.contains("M.md") && !pull.paths.contains("Mine.md"))
+    }
+
     @Test func theFeedTellsEveryListenerAboutTheRunsThatEndAfterItStarted() async {
         let feed = SyncReportFeed()
         feed.publish(SyncPull(paths: ["Before.md"]))
