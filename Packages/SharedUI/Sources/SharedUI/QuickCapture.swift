@@ -96,8 +96,34 @@ extension VaultSession {
     public func captureTask(_ text: String) async throws -> String {
         guard !text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else { throw QuickCaptureError.empty }
         guard let line = QuickCapture.taskLine(from: text) else { throw QuickCaptureError.failed(message: "") }
-        let folder = captureFolder
-        let path = VaultPath.join(folder, QuickCapture.tasksNote)
+        let path = VaultPath.join(captureFolder, QuickCapture.tasksNote)
+        return try await appendTaskLine(line, to: path)
+    }
+
+    /// Adds one open task to today's daily note (created without opening it) when the daily notes are on, else to
+    /// `Tasks.md` in the Inbox folder like ``captureTask(_:)``. A locked daily note or folder is never written as
+    /// plain text.
+    /// - Returns: the path of the note.
+    @discardableResult
+    public func captureTaskToToday(_ text: String) async throws -> String {
+        guard !text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else { throw QuickCaptureError.empty }
+        vault.refreshFolderRoles(replayingMoves: false)
+        applyFolderRoles(to: loadedSettings)
+        guard dailyNotesEnabled else { return try await captureTask(text) }
+        guard let line = QuickCapture.taskLine(from: text) else { throw QuickCaptureError.failed(message: "") }
+        refreshLockedFolders()
+        let planned = DailyNote.path(for: now(), settings: settings)
+        guard !isInLockedFolder(VaultPath.parent(of: planned)) else { throw QuickCaptureError.locked }
+        guard let path = await openDailyNote(reveal: false), path == planned else {
+            throw QuickCaptureError.failed(message: "")
+        }
+        return try await appendTaskLine(line, to: path)
+    }
+
+    /// Writes `line` as the last line of the note at `path`: through its editor when it is open (nothing typed there
+    /// is lost), else through the file.
+    private func appendTaskLine(_ line: String, to path: String) async throws -> String {
+        let folder = VaultPath.parent(of: path)
         refreshLockedFolders()
         guard !isInLockedFolder(folder), !isLockedPath(path),
             root.item(at: path + "." + LockedFile.pathExtension) == nil

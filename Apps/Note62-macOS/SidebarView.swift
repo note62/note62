@@ -72,6 +72,7 @@ private struct SidebarHeader: View {
                     .accessibilityAddTraits(.isHeader)
                 Spacer(minLength: 0)
                 if section == .views { NewViewMenu(session: session) }
+                if section == .tasks { NewTaskButton(session: session) }
             }
         }
         .padding(.horizontal, 8)
