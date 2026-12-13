@@ -218,9 +218,21 @@ struct EncryptedTransportMarkerTests {
 
     @Test func aCommandOfAnotherUserThanTheOwnerOfTheStateFolderIsRefused() async throws {
         let setup = try await EncryptedEnv()
-        try setup.files.requireOwner()
+        try setup.files.requireOwner(vault: setup.env.root)
         let someoneElse = geteuid() &+ 1
-        #expect(throws: ConfigurationError.self) { try setup.files.requireOwner(effectiveUser: someoneElse) }
+        #expect(throws: ConfigurationError.self) {
+            try setup.files.requireOwner(vault: setup.env.root, effectiveUser: someoneElse)
+        }
+    }
+
+    @Test func withoutAStateFolderTheOwnerOfTheVaultFolderDecides() async throws {
+        let setup = try await EncryptedEnv()
+        try FileManager.default.removeItem(at: setup.files.state)
+        try setup.files.requireOwner(vault: setup.env.root)
+        let someoneElse = geteuid() &+ 1
+        #expect(throws: ConfigurationError.self) {
+            try setup.files.requireOwner(vault: setup.env.root, effectiveUser: someoneElse)
+        }
     }
 
     @Test func statusMakesNothing() async throws {
@@ -290,4 +302,130 @@ struct EncryptedTransportMarkerTests {
             #expect(count == ProbeJanitor.limit)
         }
     }
+
+    // MARK: Review 3
+
+    @Test func aPlaceThatIsLetGoOrLostComesBackOnce() async {
+        let clock = ManualPatience()
+        let gate = CryptoGate(places: 2, sleep: { await clock.sleep($0) })
+        // A ticket that is dropped without being released (the response that would have held it never started).
+        do {
+            let lost = await gate.acquire()
+            #expect(lost != nil)
+        }
+        // A place given back twice is given back once.
+        let released = await gate.acquire()
+        released?.release()
+        released?.release()
+        let first = await gate.acquire()
+        let second = await gate.acquire()
+        #expect(first != nil)
+        #expect(second != nil)
+        let third = Task { await gate.acquire() }
+        await clock.waitUntilSleeping(1)
+        await clock.fire()
+        let thirdResult = await third.value
+        #expect(thirdResult == nil)
+    }
+
+    @Test func aRecoveryNonceChangedOrRemovedOnAnOldHeaderDoesNotBringBackTheOldPassword() async throws {
+        let setup = try await EncryptedEnv()
+        try await setup.env.run { client in
+            let mac = try await TransportDevice(client, name: "Mac")
+            let original = try VaultHeader.parse(try Data(contentsOf: setup.files.header))
+            try await VaultEncryption.changePassword(
+                on: mac.remote, from: transportPassword, to: "a second long password", configuration: cheapEncryption)
+            let current = try await rawRequest(client, .get, VaultHeader.fileName)
+            let etag = try #require(current.headers[.eTag])
+            let currentHeader = try VaultHeader.parse(Data(current.body.readableBytesView))
+
+            var otherRecovery = original
+            otherRecovery.recoveryWrap?.nonce = Data(repeating: 7, count: 12)
+            var withoutRecovery = original
+            withoutRecovery.recoveryWrap = nil
+            var currentWithout = currentHeader
+            currentWithout.recoveryWrap = nil
+            for forged in [otherRecovery, withoutRecovery, currentWithout] {
+                let answer = try await rawRequest(
+                    client, .put, VaultHeader.fileName, headers: [.ifMatch: etag], body: try forged.encoded())
+                #expect(answer.status == .conflict)
+            }
+            let after = try Data(contentsOf: setup.files.header)
+            #expect(try VaultHeader.parse(after) == currentHeader)
+            await #expect(throws: VaultEncryptionError.wrongPassword) {
+                _ = try await TransportDevice(client, name: "Old", password: transportPassword)
+            }
+
+            // What a client really does still works: a new recovery key, then another password.
+            _ = try await VaultEncryption.setRecoveryKey(on: mac.remote, key: mac.key, configuration: cheapEncryption)
+            try await VaultEncryption.changePassword(
+                on: mac.remote, from: "a second long password", to: "a third long password",
+                configuration: cheapEncryption)
+            let phone = try await TransportDevice(client, name: "Phone", password: "a third long password")
+            _ = try await phone.sync()
+        }
+    }
+
+    @Test func theRememberedHeadersAreAppendedNeverRewritten() async throws {
+        let setup = try await EncryptedEnv()
+        try await setup.env.run { client in
+            let mac = try await TransportDevice(client, name: "Mac")
+            var password = transportPassword
+            var previous = Data()
+            for index in 0..<3 {
+                let next = "a long password number \(index)"
+                try await VaultEncryption.changePassword(
+                    on: mac.remote, from: password, to: next, configuration: cheapEncryption)
+                password = next
+                let seen = try Data(contentsOf: setup.files.seen)
+                #expect(seen.count > previous.count)
+                #expect(seen.starts(with: previous))
+                previous = seen
+            }
+        }
+    }
+
+    @Test func theHeaderIsReplacedOnlyAFewTimesAMinute() async throws {
+        let setup = try await EncryptedEnv(adjust: { $0.limits.writesPerMinute = 2 })
+        try await setup.env.run { client in
+            let mac = try await TransportDevice(client, name: "Mac")
+            var password = transportPassword
+            for index in 0..<2 {
+                let next = "a long password number \(index)"
+                try await VaultEncryption.changePassword(
+                    on: mac.remote, from: password, to: next, configuration: cheapEncryption)
+                password = next
+            }
+            await #expect(throws: (any Error).self) {
+                try await VaultEncryption.changePassword(
+                    on: mac.remote, from: password, to: "one more long password", configuration: cheapEncryption)
+            }
+            let current = try await rawRequest(client, .get, VaultHeader.fileName)
+            let etag = try #require(current.headers[.eTag])
+            let stored = try Data(contentsOf: setup.files.header)
+            let answer = try await rawRequest(
+                client, .put, VaultHeader.fileName, headers: [.ifMatch: etag], body: stored)
+            #expect(answer.status == .tooManyRequests)
+        }
+    }
+
+    @Test func theLimitOfHeaderWritesCountsAMinuteAndZeroMeansNone() {
+        let clock = ManualClock(Date(timeIntervalSince1970: 1_800_000_000))
+        let limit = HeaderRateLimit(perMinute: 2, now: { clock.now })
+        #expect(limit.allow())
+        #expect(limit.allow())
+        #expect(!limit.allow())
+        clock.advance(61)
+        #expect(limit.allow())
+        let off = HeaderRateLimit(perMinute: 0, now: { clock.now })
+        for _ in 0..<100 { #expect(off.allow()) }
+    }
+}
+
+final class ManualClock: @unchecked Sendable {
+    private let lock = NSLock()
+    private var moment: Date
+    init(_ start: Date) { moment = start }
+    var now: Date { lock.withLock { moment } }
+    func advance(_ seconds: TimeInterval) { lock.withLock { moment = moment.addingTimeInterval(seconds) } }
 }

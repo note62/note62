@@ -71,6 +71,8 @@ struct TransportSettings: Sendable {
     /// A client may replace the header (change the password) over the network.
     var headerWrites = true
     var policy = VaultEncryptionPolicy.standard
+    /// How many times in a minute the header may be replaced over the network (`[limits] writes_per_minute`).
+    var headerWritesPerMinute = 60
     /// The server empties the folder of the probe and makes it when it starts; a command that only looks (status)
     /// touches nothing.
     var preparesProbe = true
@@ -168,17 +170,43 @@ struct TransportHeader: Sendable {
 
     enum ReplaceFailure: Error {
         case versionMismatch
-        /// The header was stored before (a captured one put back).
+        /// A part of the header was stored before (a captured one put back, wholly or in part).
         case replay
+        /// The header would lose its recovery key; no client does that (it replaces the recovery key by a new one).
+        case recoveryRemoved
         case unavailable
         case unwritable
     }
 
+    /// The two things a client renews, each by itself: the wrapping by the password (the salt of the key derivation
+    /// and the nonce of the wrap) and the wrapping by the recovery key (its nonce, `none` without one).
+    struct Parts: Equatable {
+        var password: String
+        var recovery: String
+
+        init(_ header: VaultHeader) {
+            password = Self.hash([header.kdf.salt, header.passwordWrap.nonce])
+            recovery = header.recoveryWrap.map { Self.hash([$0.nonce]) } ?? "none"
+        }
+
+        private static func hash(_ parts: [Data]) -> String {
+            var bytes = Data()
+            for part in parts {
+                bytes.append(contentsOf: withUnsafeBytes(of: UInt32(part.count).bigEndian) { Array($0) })
+                bytes.append(part)
+            }
+            return ContentHash.sha256Hex(bytes)
+        }
+    }
+
     /// Replaces the header by `new` if the client saw the current one (`tags` hold its ETags; `*` is no version). The
-    /// replaced header goes to the history, and a header that was ever stored is not accepted again. "The same
-    /// header" is meant by what a client always renews (the salt of the key derivation and the nonces of the wraps),
-    /// not by the bytes: other spaces or another order of keys do not make an old header new. The stored bytes are the
-    /// canonical encoding of the parsed header, never the body that came in.
+    /// replaced header goes to the history. A part of a header that was stored before is not taken again: each of the
+    /// two parts (``Parts``) must be new or the same as in the current header, and one of them must differ. A
+    /// change of the password changes the first, a new recovery key the second; an old header with only the
+    /// recovery nonce changed, or the recovery wrap removed, brings back the old password and is refused. "Stored
+    /// before" is meant by the salt and the nonces, not by the bytes: other spaces or another order of keys do not
+    /// make an old header new. The stored bytes are the canonical encoding of the parsed header, never the body that
+    /// came in.
     func replace(with new: VaultHeader, matching tags: [String]) throws -> Version {
         do {
             return try SecretFile.withLock(files.lock) {
@@ -189,15 +217,19 @@ struct TransportHeader: Sendable {
                 guard tags.contains(where: { $0 == currentTag || $0 == "W/" + currentTag }) else {
                     throw ReplaceFailure.versionMismatch
                 }
-                let seen = seenFingerprints(current: current)
-                let fingerprint = Self.fingerprint(of: new)
-                guard !seen.contains(fingerprint) else { throw ReplaceFailure.replay }
+                let now = Parts(new)
+                if let header = try? VaultHeader.parse(current) {
+                    guard header.recoveryWrap == nil || new.recoveryWrap != nil else {
+                        throw ReplaceFailure.recoveryRemoved
+                    }
+                    try checkFresh(now, against: Parts(header))
+                }
                 let name =
                     "\(Int(Date().timeIntervalSince1970 * 1000))-\(ContentHash.sha256Hex(current).prefix(16)).json"
                 try SecretFile.write(current, to: files.history.appendingPathComponent(name), replacing: true)
                 prune()
                 // Remembered for good, before the header is written: a crash in between loses nothing.
-                try remember(fingerprint)
+                try remember(now)
                 try SecretFile.write(try new.encoded(), to: files.header, replacing: true)
                 return try read().version
             }
@@ -208,31 +240,41 @@ struct TransportHeader: Sendable {
         }
     }
 
-    /// What identifies a header as a new one: the salt of the key derivation and the nonces of both wraps.
-    static func fingerprint(of header: VaultHeader) -> String {
-        var bytes = Data()
-        for part in [header.kdf.salt, header.passwordWrap.nonce, header.recoveryWrap?.nonce ?? Data()] {
-            bytes.append(contentsOf: withUnsafeBytes(of: UInt32(part.count).bigEndian) { Array($0) })
-            bytes.append(part)
-        }
-        return ContentHash.sha256Hex(bytes)
-    }
-
-    /// The fingerprints of every header stored so far: the current one, the original and the file that remembers the
-    /// others without a limit (a line of 64 characters per replacement, the history of whole headers is limited).
-    private func seenFingerprints(current: Data) -> Set<String> {
-        var result: Set<String> = []
-        for data in [current, FileManager.default.contents(atPath: files.original.path)] {
-            if let data, let header = try? VaultHeader.parse(data) { result.insert(Self.fingerprint(of: header)) }
+    private func checkFresh(_ now: Parts, against current: Parts) throws {
+        guard now != current else { throw ReplaceFailure.replay }
+        var seen = (password: Set<String>(), recovery: Set<String>())
+        let original = FileManager.default.contents(atPath: files.original.path).flatMap { try? VaultHeader.parse($0) }
+        if let original {
+            seen.password.insert(Parts(original).password)
+            seen.recovery.insert(Parts(original).recovery)
         }
         let text = FileManager.default.contents(atPath: files.seen.path).flatMap { String(bytes: $0, encoding: .utf8) }
-        for line in (text ?? "").split(separator: "\n") { result.insert(String(line)) }
-        return result
+        for line in (text ?? "").split(separator: "\n") {
+            if line.hasPrefix("p ") { seen.password.insert(String(line.dropFirst(2))) }
+            if line.hasPrefix("r ") { seen.recovery.insert(String(line.dropFirst(2))) }
+        }
+        guard now.password == current.password || !seen.password.contains(now.password),
+            now.recovery == current.recovery || !seen.recovery.contains(now.recovery)
+        else { throw ReplaceFailure.replay }
     }
 
-    private func remember(_ fingerprint: String) throws {
-        let existing = FileManager.default.contents(atPath: files.seen.path) ?? Data()
-        try SecretFile.write(existing + Data((fingerprint + "\n").utf8), to: files.seen, replacing: true)
+    /// Appends what is new in the header to the file of what was stored (`O_APPEND`, then `fsync`): a line of about
+    /// 66 characters per change, no limit, and nothing is rewritten.
+    private func remember(_ now: Parts) throws {
+        var lines = ""
+        let current = FileManager.default.contents(atPath: files.header.path).flatMap { try? VaultHeader.parse($0) }
+        if let current {
+            // What the header being replaced held is remembered too (the first header of a vault has no line yet).
+            lines += "p \(Parts(current).password)\nr \(Parts(current).recovery)\n"
+        }
+        lines += "p \(now.password)\nr \(now.recovery)\n"
+        let descriptor = open(files.seen.path, O_WRONLY | O_APPEND | O_CREAT, 0o600)
+        guard descriptor >= 0 else { throw ReplaceFailure.unwritable }
+        defer { close(descriptor) }
+        let bytes = Array(lines.utf8)
+        guard write(descriptor, bytes, bytes.count) == bytes.count, fsync(descriptor) == 0 else {
+            throw ReplaceFailure.unwritable
+        }
     }
 
     /// Only the newest ``historyLimit`` are kept; the names start with the time, so they sort in order.
@@ -245,119 +287,16 @@ struct TransportHeader: Sendable {
     }
 }
 
-/// Limits how many files are sealed or opened at once: each one is in memory twice (readable and encrypted), and
-/// whoever holds a token could otherwise ask for a big file many times at the same moment. A request that finds no
-/// free place waits a little for one (the others are usually quick) and is refused only after that.
-final class CryptoGate: @unchecked Sendable {
-    static let limit = 4
-    /// How long a request waits for a place, in seconds.
-    static let patience: TimeInterval = 5
-
-    private struct Waiter {
-        var id: Int
-        var continuation: CheckedContinuation<Bool, Never>
-        var timer: Task<Void, Never>?
-    }
-
-    private let lock = NSLock()
-    private var running = 0
-    private var waiters: [Waiter] = []
-    private var nextID = 0
-    private let sleep: @Sendable (TimeInterval) async -> Void
-
-    init(sleep: @escaping @Sendable (TimeInterval) async -> Void = { try? await Task.sleep(for: .seconds($0)) }) {
-        self.sleep = sleep
-    }
-
-    /// True when there is a place (at once or after a wait); the caller must `leave()` after. False when none came
-    /// free in ``patience`` seconds.
-    func enter(patience: TimeInterval = CryptoGate.patience) async -> Bool {
-        let id: Int? = lock.withLock {
-            if running < Self.limit {
-                running += 1
-                return nil
-            }
-            nextID += 1
-            return nextID
-        }
-        guard let id else { return true }
-        return await withCheckedContinuation { continuation in
-            let sleep = sleep
-            let timer = Task { [weak self] in
-                await sleep(patience)
-                self?.expire(id)
-            }
-            let resumeNow: Bool = lock.withLock {
-                // A place may have come free between the check and here.
-                if running < Self.limit {
-                    running += 1
-                    return true
-                }
-                waiters.append(Waiter(id: id, continuation: continuation, timer: timer))
-                return false
-            }
-            if resumeNow {
-                timer.cancel()
-                continuation.resume(returning: true)
-            }
-        }
-    }
-
-    func leave() {
-        let next: Waiter? = lock.withLock {
-            guard !waiters.isEmpty else {
-                running -= 1
-                return nil
-            }
-            // The place goes to the one that waited longest.
-            return waiters.removeFirst()
-        }
-        next?.timer?.cancel()
-        next?.continuation.resume(returning: true)
-    }
-
-    private func expire(_ id: Int) {
-        let gone: Waiter? = lock.withLock {
-            guard let index = waiters.firstIndex(where: { $0.id == id }) else { return nil }
-            return waiters.remove(at: index)
-        }
-        gone?.continuation.resume(returning: false)
-    }
-}
-
-/// The folders of the probe of the client are few and short-lived: older ones are removed when a new one comes, and
-/// no more than ``limit`` exist at once, so a client that makes folders without end cannot fill the disk.
-struct ProbeJanitor: Sendable {
-    static let limit = 16
-    static let maximumAge: TimeInterval = 10 * 60
-
-    let directory: URL
-    var now: @Sendable () -> Date = { Date() }
-
-    /// May the folder `name` be used: it exists already, or there is a place for one more after the old ones went.
-    func admit(_ name: String) -> Bool {
-        let manager = FileManager.default
-        let names = (try? manager.contentsOfDirectory(atPath: directory.path)) ?? []
-        var fresh: [String] = []
-        for entry in names {
-            let url = directory.appendingPathComponent(entry)
-            let modified = (try? manager.attributesOfItem(atPath: url.path))?[.modificationDate] as? Date
-            if let modified, now().timeIntervalSince(modified) > Self.maximumAge {
-                try? manager.removeItem(at: url)
-            } else {
-                fresh.append(entry)
-            }
-        }
-        return fresh.contains(name) || fresh.count < Self.limit
-    }
-}
-
 /// The encrypted transport of one vault: the cipher of the key the server holds and the header it gives out.
 struct EncryptedTransport: Sendable {
     let cipher: VaultTransportCipher
     let header: TransportHeader
     let headerWrites: Bool
+    /// Sealing and opening: the readable and the sealed copy of a file are in memory together.
     let gate = CryptoGate()
+    /// Uploads under way: a body that is being read is in memory too, long before it is opened.
+    let uploads = CryptoGate()
+    let headerLimit: HeaderRateLimit
     let probeJanitor: ProbeJanitor
     /// The folder of the probe of the client, as a store of its own (it is not the vault).
     let probeStore: DAVStore
@@ -389,6 +328,7 @@ struct EncryptedTransport: Sendable {
         return EncryptedTransport(
             cipher: try VaultTransportCipher(key: key, header: header, policy: settings.policy),
             header: TransportHeader(files: files), headerWrites: settings.headerWrites,
+            headerLimit: HeaderRateLimit(perMinute: settings.headerWritesPerMinute),
             probeJanitor: ProbeJanitor(directory: files.probe), probeStore: DAVStore(root: files.probe),
             unlistable: unlistable)
     }

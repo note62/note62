@@ -126,7 +126,8 @@ final class VaultService: Sendable {
                 settings: TransportSettings(
                     // The mark in the vault outlives a lost state folder (`note62d encryption init` makes it).
                     required: vaultConfiguration.requiresEncryption || EncryptionMarker.isSet(in: vault.rootURL),
-                    headerWrites: vaultConfiguration.encryptionHeaderWrites, policy: encryptionPolicy),
+                    headerWrites: vaultConfiguration.encryptionHeaderWrites, policy: encryptionPolicy,
+                    headerWritesPerMinute: server.limits.writesPerMinute),
                 metrics: metrics, log: log)
             (dav, notify) = Self.webDAV(
                 vault: vault, store: store, changes: changes, server: server, transport: transport)

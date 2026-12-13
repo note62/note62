@@ -134,6 +134,11 @@ extension DAVEndpoint {
         guard !tags.isEmpty, !tags.contains("*") else {
             return text(.preconditionRequired, "The header is replaced only over a version (If-Match).")
         }
+        guard transport.headerLimit.allow() else {
+            return Response(
+                status: .tooManyRequests, headers: [.retryAfter: "60", .contentType: "text/plain; charset=utf-8"],
+                body: .init(byteBuffer: ByteBuffer(string: "The header was replaced too often; try again later.\n")))
+        }
         var body = Data()
         for try await piece in request.body {
             body.append(contentsOf: piece.readableBytesView)
@@ -156,6 +161,8 @@ extension DAVEndpoint {
             return Response(status: .preconditionFailed)
         } catch TransportHeader.ReplaceFailure.replay {
             return text(.conflict, "This header was stored before.")
+        } catch TransportHeader.ReplaceFailure.recoveryRemoved {
+            return text(.conflict, "The recovery key cannot be removed this way.")
         } catch TransportHeader.ReplaceFailure.unavailable {
             return text(.serviceUnavailable, "The encrypted transport is locked.")
         } catch {
@@ -193,9 +200,9 @@ extension DAVEndpoint {
         defer { reader.close() }
         guard entry.size <= Int64(maxRequestBytes) else { return tooLarge() }
         // The place is kept until the sealed file is sent (a slow reader holds the memory, so it holds the place).
-        guard await transport.gate.enter() else { return busy() }
-        var released = false
-        defer { if !released { transport.gate.leave() } }
+        // The ticket gives the place back when it is let go, also when the response below is never started (the client
+        // went away before the head of the answer was written): the closure holds it, and so does nothing else.
+        guard let ticket = await transport.gate.acquire() else { return busy() }
         var content = Data()
         content.reserveCapacity(Int(entry.size))
         while content.count < Int(entry.size) {
@@ -210,12 +217,10 @@ extension DAVEndpoint {
             return text(.internalServerError, "The file could not be encrypted.")
         }
         headers[.contentLength] = String(sealed.count)
-        released = true
-        let gate = transport.gate
         return Response(
             status: .ok, headers: headers,
             body: ResponseBody(contentLength: sealed.count) { writer in
-                defer { gate.leave() }
+                defer { ticket.release() }
                 try await writer.write(ByteBuffer(bytes: sealed))
                 try await writer.finish(nil)
             })
@@ -227,6 +232,9 @@ extension DAVEndpoint {
         let limit = maxRequestBytes + Int(VaultTransportCipher.fileOverhead)
         if let length = request.headers[.contentLength].flatMap({ Int($0) }), length > limit { return tooLarge() }
         let condition = Self.condition(request)
+        // Few bodies are read at once (each one is in memory while it comes in); the others wait a little.
+        guard let place = await transport.uploads.acquire() else { return busy() }
+        defer { place.release() }
         // The path is checked before the body is read, as in the plain endpoint.
         let upload = try await store.beginUpload(plain)
         do {
@@ -236,11 +244,11 @@ extension DAVEndpoint {
                 sealed.append(contentsOf: piece.readableBytesView)
                 if sealed.count > limit { throw DAVStore.Failure.tooLarge }
             }
-            guard await transport.gate.enter() else {
+            guard let ticket = await transport.gate.acquire() else {
                 await store.abort(upload)
                 return busy()
             }
-            defer { transport.gate.leave() }
+            defer { ticket.release() }
             let content: Data
             do {
                 content = try transport.cipher.open(sealed, path: plain)

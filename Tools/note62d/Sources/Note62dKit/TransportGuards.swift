@@ -46,12 +46,15 @@ extension TransportFiles {
 
     /// The commands write files that the server reads and replaces, so they have to run as the user that owns the
     /// state folder (the user of the server): as another one (root, typically) the files would belong to that one and
-    /// the server would no longer read them, or could not clean a folder the command made.
-    func requireOwner(effectiveUser: uid_t = geteuid()) throws {
+    /// the server would no longer read them, or could not clean a folder the command made. A state folder that does
+    /// not exist yet is made by the first command: its owner would be the user of the command, so the owner of the
+    /// vault folder (which the server user can write) stands in for it.
+    func requireOwner(vault: URL, effectiveUser: uid_t = geteuid()) throws {
         var info = stat()
-        guard stat(state.path, &info) == 0, info.st_uid != effectiveUser else { return }
+        let place = stat(state.path, &info) == 0 ? state : vault
+        guard place == state || stat(vault.path, &info) == 0, info.st_uid != effectiveUser else { return }
         throw ConfigurationError(
-            "The state folder belongs to another user (\(info.st_uid)) than the one that runs this command "
+            "The folder \(place.path) belongs to another user (\(info.st_uid)) than the one that runs this command "
                 + "(\(effectiveUser)): run it as the user of the server, otherwise the server could not read "
                 + "or replace the files.")
     }

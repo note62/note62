@@ -44,7 +44,7 @@ public enum EncryptionCommands {
     ) throws -> Created {
         let opened = try NoteServer.openedVault(configuration, named: name)
         let files = TransportFiles(state: opened.state, keyFile: opened.configuration.encryptionKeyFile)
-        try files.requireOwner()
+        try files.requireOwner(vault: opened.vault.rootURL)
         guard !FileManager.default.fileExists(atPath: files.header.path),
             !FileManager.default.fileExists(atPath: files.original.path)
         else {
@@ -166,8 +166,9 @@ public enum EncryptionCommands {
         configuration: ServerConfiguration, vault name: String? = nil, newPassword: String,
         encryption: VaultEncryptionConfiguration = .standard
     ) throws -> String {
-        let files = try self.files(configuration, vault: name)
-        try files.requireOwner()
+        let opened = try NoteServer.openedVault(configuration, named: name)
+        let files = TransportFiles(state: opened.state, keyFile: opened.configuration.encryptionKeyFile)
+        try files.requireOwner(vault: opened.vault.rootURL)
         guard newPassword.precomposedStringWithCanonicalMapping.count >= minimumPasswordLength else {
             throw ConfigurationError("The password must have at least \(minimumPasswordLength) characters.")
         }
@@ -192,7 +193,7 @@ public enum EncryptionCommands {
     public static func disable(configuration: ServerConfiguration, vault name: String? = nil) throws -> [String] {
         let opened = try NoteServer.openedVault(configuration, named: name)
         let files = TransportFiles(state: opened.state, keyFile: opened.configuration.encryptionKeyFile)
-        try files.requireOwner()
+        try files.requireOwner(vault: opened.vault.rootURL)
         let marked = EncryptionMarker.isSet(in: opened.vault.rootURL)
         guard FileManager.default.fileExists(atPath: files.header.path) || marked else {
             throw ConfigurationError("The encrypted transport is not set up (no header at \(files.header.path)).")
