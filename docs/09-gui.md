@@ -146,7 +146,7 @@ Zkratky půjdou přemapovat v nastavení (pozdější verze).
 | Editor | písmo, velikost, šířka řádku, čísla řádků (Mac: přepínač v Nastavení › Editor, ve výchozím stavu zapnuto, uložené v `editorLineNumbers`), zalamování, párování znaků, pravopis |
 | Vault | denní poznámky, šablony, přílohy (umístění, HEIC, EXIF), vyloučené složky |
 | Vault (Mac) | role složek: výběr složky nejvyšší úrovně pro Inbox, Projekty, Oblasti, Zdroje, Archiv a Deník, ve stejném tlačítkovém stylu jako ostatní výběry (`AppButtonStyle`). Nahoře jsou kurzívou volby, které nejsou složky („Nepřiřazeno“, u Deníku i „Nepoužívat“), čarou oddělené od složek s ikonou složky; složka příloh (`attachments`), skryté, systémové a ignorované složky (pravidla `ignore` vaultu) se nenabízejí. „Nepoužívat“ u Deníku vypne denní poznámky (ikona v ribbonu, příkazy a zkratky) a tlačítko „Vytvořit strukturu PARA“ s názvy podle jazyka aplikace; role se týká vaultu otevřeného v okně, které bylo aktivní naposled. Dialog „New Vault…“ má zaškrtávátko „Vytvořit strukturu PARA“ (výchozí vypnuto) |
-| Zabezpečení (Mac) | zamknutí po nečinnosti, klíč pro obnovení (vytvořit, obnovit heslo); u poznámek chráněných heslem také Face ID / Touch ID |
+| Zabezpečení | zamknutí po nečinnosti, klíč pro obnovení (vytvořit, obnovit heslo); u poznámek chráněných heslem také Face ID / Touch ID. Na Macu v Nastavení, na iPhonu a iPadu v nabídce vaultu (Ochrana heslem…) |
 | Hledání a AI | sémantické hledání, OCR, přepis hlasových poznámek, AI v zařízení |
 | Úkoly | přepínač notifikací, výchozí čas notifikací, notifikace bez času, délka odložení, Připomínky a Kalendář (Mac: pane Úkoly, zatím bez Připomínek a Kalendáře) |
 | Synchronizace | služba, účet, šifrování, vyloučené soubory, historie verzí (hotová část: server, přihlášení, test, zapnutí, viz níže) |
@@ -244,7 +244,8 @@ Panel agenta (záložka Agent): hlavička s výběrem agenta, tlačítkem modelu
   - **Nová složka:** tlačítko v liště seznamu poznámek se zeptá na název a vytvoří složku v aktuální složce (`makeFolder`, při obsazeném názvu přidá číslo; neplatný název a chybu zápisu hlásí zvlášť).
   - **iPad:** složka zobrazeného seznamu následuje přejmenování a přesun a při smazání ustoupí své nadřazené složce (`PathChange.followed`).
   - **Paměť záložek iPhonu:** `NoteTabMemory` sleduje `VaultSession.pathChange` (přesuny a smazání): záložka, jejíž poznámka se přejmenovala nebo přesunula, ji otevře na nové cestě, smazaná poznámka (i složka s ní) se zapomene.
-- Zatím chybí rychlé zachycení „+“, vrácení přejmenování a přesunu (na Macu ⌘Z), přílohy, zamčené poznámky a motivy z vaultu (viz issue F5).
+- **Poznámky chráněné heslem (F5-8, [16](16-zamcene-poznamky.md)):** zamčená poznámka v seznamu má zámek; po otevření ukáže sloupec poznámky zámek, tlačítko Face ID (Touch ID, Optic ID podle zařízení) a pole pro heslo, pod „Zapomněli jste heslo?“ obnovení klíčem. Stav a akce jsou modely ze `SharedUI` (`UnlockPanelModel`, `LockFlowModel`), pohledy jen kreslí. Chránit poznámku nebo složku a zrušit ochranu jde z kontextové nabídky řádku (u zrušení ochrany musí být poznámky odemčené). Nabídka vaultu (jméno vaultu v záhlaví) má ve vaultu s klíči Zamknout poznámky / Odemknout poznámky… a Ochrana heslem… (zamknutí po nečinnosti, klíč pro obnovení, stav ochrany klíčů). Zamykání a zakrytí obsahu v přepínači aplikací viz [16](16-zamcene-poznamky.md#stav-na-iphonu-a-ipadu-f5-8).
+- Zatím chybí rychlé zachycení „+“, vrácení přejmenování a přesunu (na Macu ⌘Z), přílohy a motivy z vaultu (viz issue F5).
 
 ## Prázdné stavy a onboarding
 
