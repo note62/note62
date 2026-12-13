@@ -1,0 +1,529 @@
+[
+ {
+  "name": "plain include",
+  "source": "@startuml\n!include a.puml\nA -> B\n@enduml",
+  "includes": [
+   "!include a.puml"
+  ]
+ },
+ {
+  "name": "include after leading spaces",
+  "source": "@startuml\n   !include a.puml\nA -> B\n@enduml",
+  "includes": [
+   "!include a.puml"
+  ]
+ },
+ {
+  "name": "two includes and a repeated one",
+  "source": "@startuml\n!include a.puml\n!include b.puml\n!include a.puml\nA -> B\n@enduml",
+  "includes": [
+   "!include a.puml",
+   "!include b.puml"
+  ]
+ },
+ {
+  "name": "line comment hides include",
+  "source": "@startuml\n' !include a.puml\n!include b.puml\nA -> B\n@enduml",
+  "includes": [
+   "!include b.puml"
+  ]
+ },
+ {
+  "name": "indented line comment hides include",
+  "source": "@startuml\n   ' !include a.puml\n!include b.puml\nA -> B\n@enduml",
+  "includes": [
+   "!include b.puml"
+  ]
+ },
+ {
+  "name": "block comment hides include",
+  "source": "@startuml\n/'\n!include a.puml\n'/\n!include b.puml\nA -> B\n@enduml",
+  "includes": [
+   "!include b.puml"
+  ]
+ },
+ {
+  "name": "block comment opened with text on the line",
+  "source": "@startuml\n/' note\n!include a.puml\n'/\n!include b.puml\nA -> B\n@enduml",
+  "includes": [
+   "!include b.puml"
+  ]
+ },
+ {
+  "name": "indented block comment",
+  "source": "@startuml\n   /' c\n!include a.puml\n'/\n!include b.puml\nA -> B\n@enduml",
+  "includes": [
+   "!include b.puml"
+  ]
+ },
+ {
+  "name": "block comment closed on its opening line",
+  "source": "@startuml\n/' c '/\n!include a.puml\nA -> B\n@enduml",
+  "includes": [
+   "!include a.puml"
+  ]
+ },
+ {
+  "name": "block comment closed on its opening line with text after",
+  "source": "@startuml\n/' c '/ title z\n!include a.puml\nA -> B\n@enduml",
+  "includes": [
+   "!include a.puml"
+  ]
+ },
+ {
+  "name": "closing marker with trailing spaces",
+  "source": "@startuml\n/' c\n!include a.puml\n'/   \n!include b.puml\nA -> B\n@enduml",
+  "includes": [
+   "!include b.puml"
+  ]
+ },
+ {
+  "name": "closing marker with text after it",
+  "source": "@startuml\n/' c\n!include a.puml\n'/ title z\n!include b.puml\nA -> B\n@enduml",
+  "includes": []
+ },
+ {
+  "name": "closing marker after text",
+  "source": "@startuml\n/' c\n!include a.puml\ntitle y '/\n!include b.puml\nA -> B\n@enduml",
+  "includes": [
+   "!include b.puml"
+  ]
+ },
+ {
+  "name": "closing marker on the include line",
+  "source": "@startuml\n/' c\n!include a.puml '/\n!include b.puml\nA -> B\n@enduml",
+  "includes": [
+   "!include b.puml"
+  ]
+ },
+ {
+  "name": "unclosed block comment runs to the end",
+  "source": "@startuml\n/'\n!include a.puml\nA -> B\n@enduml",
+  "includes": []
+ },
+ {
+  "name": "open marker in the middle of a code line",
+  "source": "@startuml\ntitle t /' open\n!include a.puml\ntitle y '/\n!include b.puml\nA -> B\n@enduml",
+  "includes": [
+   "!include a.puml",
+   "!include b.puml"
+  ]
+ },
+ {
+  "name": "open marker after code, close at line start",
+  "source": "@startuml\ntitle t /' open\n!include a.puml\n'/\n!include b.puml\nA -> B\n@enduml",
+  "includes": [
+   "!include a.puml",
+   "!include b.puml"
+  ]
+ },
+ {
+  "name": "string with open marker",
+  "source": "@startuml\n!$marker = \"/'\"\n!include a.puml\nA -> B\n@enduml",
+  "includes": [
+   "!include a.puml"
+  ]
+ },
+ {
+  "name": "string with close marker",
+  "source": "@startuml\n!$marker = \"'/\"\n!include a.puml\nA -> B\n@enduml",
+  "includes": [
+   "!include a.puml"
+  ]
+ },
+ {
+  "name": "string with both markers",
+  "source": "@startuml\n!$marker = \"/' '/\"\n!include a.puml\nA -> B\n@enduml",
+  "includes": [
+   "!include a.puml"
+  ]
+ },
+ {
+  "name": "string with apostrophe",
+  "source": "@startuml\n!$m = \"it's\"\n!include a.puml\nA -> B\n@enduml",
+  "includes": [
+   "!include a.puml"
+  ]
+ },
+ {
+  "name": "string with apostrophe and open marker",
+  "source": "@startuml\n!$m = \"it's /'\"\n!include a.puml\nA -> B\n@enduml",
+  "includes": [
+   "!include a.puml"
+  ]
+ },
+ {
+  "name": "escaped quote then open marker in the string",
+  "source": "@startuml\ntitle \"a\\\" /' b\"\n!include a.puml\nA -> B\n@enduml",
+  "includes": [
+   "!include a.puml"
+  ]
+ },
+ {
+  "name": "escaped quote, string ends, then open marker",
+  "source": "@startuml\ntitle \"a\\\"b\" /' c\n!include a.puml\n'/\n!include b.puml\nA -> B\n@enduml",
+  "includes": [
+   "!include a.puml",
+   "!include b.puml"
+  ]
+ },
+ {
+  "name": "single quoted string with marker",
+  "source": "@startuml\n!$m = '/'\n!include a.puml\nA -> B\n@enduml",
+  "includes": [
+   "!include a.puml"
+  ]
+ },
+ {
+  "name": "string with open marker in a label",
+  "source": "@startuml\nparticipant \"/'\" as P\n!include a.puml\nA -> B\n@enduml",
+  "includes": [
+   "!include a.puml"
+  ]
+ },
+ {
+  "name": "unbalanced quote then block comment line",
+  "source": "@startuml\ntitle \"abc\n/' c\n!include a.puml\n'/\n!include b.puml\nA -> B\n@enduml",
+  "includes": [
+   "!include b.puml"
+  ]
+ },
+ {
+  "name": "string inside a block comment",
+  "source": "@startuml\n/' \"'/\"\n!include a.puml\nA -> B\n@enduml",
+  "includes": [
+   "!include a.puml"
+  ]
+ },
+ {
+  "name": "close marker in a string inside a block comment",
+  "source": "@startuml\n/' c\ntitle \"'/\"\n!include a.puml\n'/\n!include b.puml\nA -> B\n@enduml",
+  "includes": [
+   "!include b.puml"
+  ]
+ },
+ {
+  "name": "line comment with open marker",
+  "source": "@startuml\n' /'\n!include a.puml\nA -> B\n@enduml",
+  "includes": [
+   "!include a.puml"
+  ]
+ },
+ {
+  "name": "code then line comment with open marker",
+  "source": "@startuml\ntitle t ' /'\n!include a.puml\nA -> B\n@enduml",
+  "includes": [
+   "!include a.puml"
+  ]
+ },
+ {
+  "name": "trailing line comment on an include",
+  "source": "@startuml\n!include a.puml ' note\nA -> B\n@enduml",
+  "includes": [
+   "!include a.puml ' note"
+  ]
+ },
+ {
+  "name": "trailing closed block comment on an include",
+  "source": "@startuml\n!include a.puml /' c '/\nA -> B\n@enduml",
+  "includes": [
+   "!include a.puml /' c '/"
+  ]
+ },
+ {
+  "name": "trailing open block comment on an include",
+  "source": "@startuml\n!include a.puml /' c\n!include b.puml\n'/\n!include c.puml\nA -> B\n@enduml",
+  "includes": [
+   "!include a.puml /' c",
+   "!include b.puml",
+   "!include c.puml"
+  ]
+ },
+ {
+  "name": "include inside a string",
+  "source": "@startuml\n!$m = \"!include a.puml\"\n!include b.puml\nA -> B\n@enduml",
+  "includes": [
+   "!include b.puml"
+  ]
+ },
+ {
+  "name": "include inside a note body",
+  "source": "@startuml\nnote left\n!include a.puml\nend note\nA -> B\n@enduml",
+  "includes": [
+   "!include a.puml"
+  ]
+ },
+ {
+  "name": "include in the middle of a line",
+  "source": "@startuml\ntitle !include a.puml\n!include b.puml\nA -> B\n@enduml",
+  "includes": [
+   "!include b.puml"
+  ]
+ },
+ {
+  "name": "tab after the keyword",
+  "source": "@startuml\n!include\ta.puml\nA -> B\n@enduml",
+  "includes": [
+   "!include\ta.puml"
+  ]
+ },
+ {
+  "name": "no space after the keyword",
+  "source": "@startuml\n!includea.puml\n!include b.puml\nA -> B\n@enduml",
+  "includes": [
+   "!include b.puml"
+  ]
+ },
+ {
+  "name": "quoted argument",
+  "source": "@startuml\n!include \"a.puml\"\nA -> B\n@enduml",
+  "includes": [
+   "!include \"a.puml\""
+  ]
+ },
+ {
+  "name": "include_once",
+  "source": "@startuml\n!include_once a.puml\nA -> B\n@enduml",
+  "includes": [
+   "!include_once a.puml"
+  ]
+ },
+ {
+  "name": "include_many",
+  "source": "@startuml\n!include_many a.puml\nA -> B\n@enduml",
+  "includes": [
+   "!include_many a.puml"
+  ]
+ },
+ {
+  "name": "includesub with an id",
+  "source": "@startuml\n!includesub a.puml!ID\nA -> B\n@enduml",
+  "includes": [
+   "!includesub a.puml!ID"
+  ]
+ },
+ {
+  "name": "includeurl with a relative file",
+  "source": "@startuml\n!includeurl a.puml\nA -> B\n@enduml",
+  "includes": [
+   "!includeurl a.puml"
+  ]
+ },
+ {
+  "name": "standard library",
+  "source": "@startuml\n!include <C4/C4_Container>\nA -> B\n@enduml",
+  "includes": [
+   "!include <C4/C4_Container>"
+  ]
+ },
+ {
+  "name": "if true branch",
+  "source": "@startuml\n!if (1==1)\n!include a.puml\n!endif\nA -> B\n@enduml",
+  "includes": [
+   "!include a.puml"
+  ],
+  "conditional": [
+   "!include a.puml"
+  ]
+ },
+ {
+  "name": "if false branch",
+  "source": "@startuml\n!if (1==0)\n!include a.puml\n!endif\n!include b.puml\nA -> B\n@enduml",
+  "includes": [
+   "!include b.puml"
+  ],
+  "conditional": [
+   "!include a.puml"
+  ]
+ },
+ {
+  "name": "if false with else",
+  "source": "@startuml\n!if (1==0)\n!include a.puml\n!else\n!include b.puml\n!endif\nA -> B\n@enduml",
+  "includes": [
+   "!include b.puml"
+  ],
+  "conditional": [
+   "!include a.puml",
+   "!include b.puml"
+  ]
+ },
+ {
+  "name": "if with elseif",
+  "source": "@startuml\n!if (1==0)\n!include a.puml\n!elseif (1==1)\n!include b.puml\n!else\n!include c.puml\n!endif\nA -> B\n@enduml",
+  "includes": [
+   "!include b.puml"
+  ],
+  "conditional": [
+   "!include a.puml",
+   "!include b.puml",
+   "!include c.puml"
+  ]
+ },
+ {
+  "name": "ifdef undefined",
+  "source": "@startuml\n!ifdef FOO\n!include a.puml\n!endif\n!include b.puml\nA -> B\n@enduml",
+  "includes": [
+   "!include b.puml"
+  ],
+  "conditional": [
+   "!include a.puml"
+  ]
+ },
+ {
+  "name": "ifndef undefined",
+  "source": "@startuml\n!ifndef FOO\n!include a.puml\n!endif\nA -> B\n@enduml",
+  "includes": [
+   "!include a.puml"
+  ],
+  "conditional": [
+   "!include a.puml"
+  ]
+ },
+ {
+  "name": "ifdef defined",
+  "source": "@startuml\n!define FOO\n!ifdef FOO\n!include a.puml\n!endif\nA -> B\n@enduml",
+  "includes": [
+   "!include a.puml"
+  ],
+  "conditional": [
+   "!include a.puml"
+  ]
+ },
+ {
+  "name": "ifndef defined",
+  "source": "@startuml\n!define FOO\n!ifndef FOO\n!include a.puml\n!endif\n!include b.puml\nA -> B\n@enduml",
+  "includes": [
+   "!include b.puml"
+  ],
+  "conditional": [
+   "!include a.puml"
+  ]
+ },
+ {
+  "name": "nested if inside a false branch",
+  "source": "@startuml\n!if (1==0)\n!if (1==1)\n!include a.puml\n!endif\n!endif\n!include b.puml\nA -> B\n@enduml",
+  "includes": [
+   "!include b.puml"
+  ],
+  "conditional": [
+   "!include a.puml"
+  ]
+ },
+ {
+  "name": "condition with a marker string",
+  "source": "@startuml\n!if (\"/'\" == \"x\")\n!include a.puml\n!endif\n!include b.puml\nA -> B\n@enduml",
+  "includes": [
+   "!include b.puml"
+  ],
+  "conditional": [
+   "!include a.puml"
+  ]
+ },
+ {
+  "name": "line continuation inside a path",
+  "source": "@startuml\n!include a\\\n.puml\n!include b.puml\nA -> B\n@enduml",
+  "includes": [
+   "!include a\\",
+   "!include b.puml"
+  ]
+ },
+ {
+  "name": "line continuation after an include",
+  "source": "@startuml\n!include a.puml \\\n!include b.puml\n!include c.puml\nA -> B\n@enduml",
+  "includes": [
+   "!include a.puml \\",
+   "!include b.puml",
+   "!include c.puml"
+  ]
+ },
+ {
+  "name": "line continuation in a line comment",
+  "source": "@startuml\n' c \\\n!include a.puml\n!include b.puml\nA -> B\n@enduml",
+  "includes": [
+   "!include a.puml",
+   "!include b.puml"
+  ]
+ },
+ {
+  "name": "line continuation in a block comment",
+  "source": "@startuml\n/' a \\\n!include a.puml\n'/\n!include b.puml\nA -> B\n@enduml",
+  "includes": [
+   "!include b.puml"
+  ]
+ },
+ {
+  "name": "upper-case directive",
+  "source": "@startuml\n!INCLUDE a.puml\nA -> B\n@enduml",
+  "includes": []
+ },
+ {
+  "name": "include with a network address",
+  "source": "@startuml\n!include https://example.invalid/x.puml\nA -> B\n@enduml",
+  "includes": [],
+  "hostOnly": [
+   "!include https://example.invalid/x.puml"
+  ]
+ },
+ {
+  "name": "includeurl with a network address",
+  "source": "@startuml\n!includeurl https://example.invalid/x.puml\nA -> B\n@enduml",
+  "includes": [],
+  "hostOnly": [
+   "!includeurl https://example.invalid/x.puml"
+  ]
+ },
+ {
+  "name": "include after a one line comment on the same line",
+  "source": "@startuml\n/' c '/ !include a.puml\n!include b.puml\nA -> B\n@enduml",
+  "includes": [
+   "/' c '/ !include a.puml",
+   "!include b.puml"
+  ],
+  "notAnswered": [
+   "/' c '/ !include a.puml"
+  ]
+ },
+ {
+  "name": "inline comment, code, then an open marker",
+  "source": "@startuml\n/' c '/ title a /' b\n!include a.puml\nA -> B\n@enduml",
+  "includes": [
+   "!include a.puml"
+  ]
+ },
+ {
+  "name": "comment opener that closes itself",
+  "source": "@startuml\n/'/\n!include a.puml\n'/\n!include b.puml\nA -> B\n@enduml",
+  "includes": [
+   "!include a.puml",
+   "!include b.puml"
+  ]
+ },
+ {
+  "name": "open marker inside a block comment does not nest",
+  "source": "@startuml\n/'\n/'\n'/\n!include a.puml\nA -> B\n@enduml",
+  "includes": [
+   "!include a.puml"
+  ]
+ },
+ {
+  "name": "stray closing marker outside a comment",
+  "source": "@startuml\ntitle x\n'/\n!include a.puml\nA -> B\n@enduml",
+  "includes": [
+   "!include a.puml"
+  ]
+ },
+ {
+  "name": "string at the start of a line",
+  "source": "@startuml\n\"/' x\" -> B\n!include a.puml\nA -> B\n@enduml",
+  "includes": [
+   "!include a.puml"
+  ]
+ },
+ {
+  "name": "the marker string before a vault include",
+  "source": "@startuml\n!$marker = \"/'\"\n!include style.puml\nA -> B\n@enduml",
+  "includes": [
+   "!include style.puml"
+  ]
+ }
+]

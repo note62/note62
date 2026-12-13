@@ -35,6 +35,16 @@ struct PlantUMLIncludeDirective: Equatable {
     /// page computes the same).
     static func key(of line: Substring) -> String { line.trimmingCharacters(in: .whitespacesAndNewlines) }
 
+    /// The engine drops a closed `/' … '/` from a line before it reads the argument (an unclosed one stays).
+    private static func withoutInlineComments(_ text: Substring) -> String {
+        var result = String(text)
+        while let open = result.range(of: "/'") {
+            guard let close = result.range(of: "'/", range: open.upperBound..<result.endIndex) else { break }
+            result.removeSubrange(open.lowerBound..<close.upperBound)
+        }
+        return result
+    }
+
     static func parse(_ line: Substring) -> Self? {
         let trimmed = key(of: line)
         guard trimmed.hasPrefix("!include") else { return nil }
@@ -46,7 +56,7 @@ struct PlantUMLIncludeDirective: Equatable {
             break
         }
         guard let first = rest.first, first == " " || first == "\t" else { return nil }
-        let argument = rest.trimmingCharacters(in: .whitespaces)
+        let argument = withoutInlineComments(rest).trimmingCharacters(in: .whitespaces)
         return argument.isEmpty ? nil : Self(argument: argument, isSub: isSub)
     }
 }

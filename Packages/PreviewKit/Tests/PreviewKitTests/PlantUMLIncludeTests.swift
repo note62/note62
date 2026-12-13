@@ -363,7 +363,7 @@ struct PlantUMLIncludeTests {
             }
         }
         #expect(kind("!include a") == "include")
-        #expect(kind("/' start") == "other")
+        #expect(kind("/' start") == "comment")
         #expect(kind("!include a") == "comment")
         #expect(kind("end '/") == "comment")
         #expect(kind("!include a") == "include")

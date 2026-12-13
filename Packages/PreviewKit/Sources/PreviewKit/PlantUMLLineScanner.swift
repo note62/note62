@@ -1,9 +1,14 @@
 import Foundation
 
 /// Walks the lines of a PlantUML source and tells which `!include` lines are real. PlantUML ignores a line inside a
-/// block comment (`/' … '/`), and a line in a branch that is not taken (`!if`, `!ifdef`, `!ifndef`) is skipped
-/// without being read. The host cannot evaluate the conditions, so it treats an `!include` below any of them as
-/// conditional: when it cannot be answered, the engine is told to fail only if the branch is taken.
+/// block comment, and a line in a branch that is not taken (`!if`, `!ifdef`, `!ifndef`) is skipped without being
+/// read. The host cannot evaluate the conditions, so it treats an `!include` below any of them as conditional: when
+/// it cannot be answered, the engine is told to fail only if the branch is taken.
+///
+/// The engine reads comments by lines, not by characters (`Fixtures/Conformance/plantuml-includes.json` is the table
+/// of what the bundled engine does, checked in `Web/test`): a block comment starts on a line that begins with `/'`
+/// and runs to a line that ends with `'/`. A `/'` or a `'/` anywhere else (in a string, after code, before text) is
+/// nothing, so a quote never has to be tracked. A line that begins with `/'` and holds `'/` too is closed at once.
 struct PlantUMLLineScanner {
     enum Kind {
         /// Inside a block comment.
@@ -17,9 +22,16 @@ struct PlantUMLLineScanner {
 
     mutating func scan(_ line: Substring) -> Kind {
         let trimmed = PlantUMLIncludeDirective.key(of: line)
-        let wasInComment = isInComment
-        if wasInComment || !trimmed.hasPrefix("'") { trackComments(in: trimmed) }
-        if wasInComment { return .comment }
+        if isInComment {
+            if trimmed.hasSuffix("'/") { isInComment = false }
+            return .comment
+        }
+        if trimmed.hasPrefix("/'") {
+            // `/'/` closes itself: the closing mark may share the slash with the opening one
+            if trimmed.dropFirst().contains("'/") { return .other }
+            isInComment = true
+            return .comment
+        }
         if trimmed.hasPrefix("!endif") {
             depth = max(0, depth - 1)
         } else if Self.opensBranch(trimmed) {
@@ -35,15 +47,5 @@ struct PlantUMLLineScanner {
         guard line.hasPrefix("!if") else { return false }
         let next = line.dropFirst(3).first
         return next == nil || next == " " || next == "\t" || next == "("
-    }
-
-    private mutating func trackComments(in line: String) {
-        var rest = line[...]
-        while true {
-            let marker = isInComment ? "'/" : "/'"
-            guard let range = rest.range(of: marker) else { return }
-            isInComment.toggle()
-            rest = rest[range.upperBound...]
-        }
     }
 }
