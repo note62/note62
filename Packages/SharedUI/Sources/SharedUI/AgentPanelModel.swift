@@ -33,6 +33,9 @@ public final class AgentPanelModel {
     public internal(set) var isRunning = false
     /// The tokens of the conversation so far.
     public internal(set) var usage = TokenUsage()
+    /// The limits the agent of the panel reported (context, cost, windows of a subscription or of the API key); `nil`
+    /// until it reports any. They belong to this agent and conversation, so they end with them.
+    public internal(set) var quota: AgentQuota?
     /// The open note and its selection as last read.
     public private(set) var context = AgentComposerContext()
 
@@ -57,6 +60,8 @@ public final class AgentPanelModel {
     /// The excluded folders `quickProposals` was made with.
     @ObservationIgnored var quickExcludedFolders: [String] = []
     @ObservationIgnored let settings: AgentSettingsModel
+    /// The time stamped on the reports of limits (tests set a fixed one).
+    @ObservationIgnored var clock: @MainActor () -> Date = { Date() }
     @ObservationIgnored let acpLauncher: ACPAgentLauncher
     @ObservationIgnored let isSandboxed: Bool
     @ObservationIgnored let acpMCPServers: @MainActor (ACPAgentCapabilities) -> [ACPMCPServer]
@@ -369,6 +374,7 @@ public final class AgentPanelModel {
         interruptUnfinishedSteps()
         isRunning = false
         cancelRequested = false
+        quota = nil
         if let old = built {
             Task {
                 await old.session.cancel()
@@ -463,6 +469,8 @@ public final class AgentPanelModel {
             if !known { append(.skipped(path: path)) }
         case .usage(let total):
             usage = total
+        case .quota(let update):
+            recordQuota(update)
         case .finished(let reason):
             noteFinish(reason)
         }
