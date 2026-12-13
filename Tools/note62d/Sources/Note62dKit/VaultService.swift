@@ -1,6 +1,7 @@
 import Foundation
 import IndexKit
 import MCPKit
+import SyncKit
 import VaultKit
 
 /// Everything of one vault: the vault, its index, state, MCP sessions, calendar cache, WebDAV store and change log.
@@ -46,7 +47,8 @@ final class VaultService: Sendable {
     init(
         configuration vaultConfiguration: VaultConfiguration, vault: Vault, indexDirectory: URL,
         stateDirectory: URL, server: ServerConfiguration, registry: TokenRegistry, extraTools: [MCPTool],
-        inotifyLimit: Int? = WatchLimit.inotifyLimit(), log: @escaping @Sendable (String) -> Void
+        inotifyLimit: Int? = WatchLimit.inotifyLimit(), encryptionPolicy: VaultEncryptionPolicy = .standard,
+        log: @escaping @Sendable (String) -> Void
     ) throws {
         name = vaultConfiguration.name
         let prefix = server.vaults.count > 1 ? "[\(vaultConfiguration.name)] " : ""
@@ -119,22 +121,56 @@ final class VaultService: Sendable {
         if server.davEnabled {
             // Temporary files a crash left behind; nothing is being written yet.
             store.removeOrphanedTemporaryFiles()
-            (dav, notify) = Self.webDAV(vault: vault, store: store, changes: changes, server: server)
+            let transport = Self.transport(
+                TransportFiles(state: stateDirectory, keyFile: vaultConfiguration.encryptionKeyFile),
+                settings: TransportSettings(
+                    // The mark in the vault outlives a lost state folder (`note62d encryption init` makes it).
+                    required: vaultConfiguration.requiresEncryption || EncryptionMarker.isSet(in: vault.rootURL),
+                    headerWrites: vaultConfiguration.encryptionHeaderWrites, policy: encryptionPolicy,
+                    headerWritesPerMinute: server.limits.writesPerMinute),
+                metrics: metrics, log: log)
+            (dav, notify) = Self.webDAV(
+                vault: vault, store: store, changes: changes, server: server, transport: transport)
         } else {
             dav = nil
             notify = nil
         }
     }
 
+    /// The mode of the encrypted transport (ADR 0008), decided by the files `note62d encryption init` made; what the
+    /// start found is said in the log, a locked one loudly.
+    private static func transport(
+        _ files: TransportFiles, settings: TransportSettings, metrics: VaultMetrics,
+        log: @escaping @Sendable (String) -> Void
+    ) -> TransportMode {
+        let names = UnlistableNames(log: log) { metrics.unlistableNames($0) }
+        let mode = TransportMode.load(files, settings: settings, unlistable: { names.note($0) }, log: log)
+        switch mode {
+        case .off: break
+        case .encrypted:
+            metrics.unlistableNames(0)
+            log("encrypted transport: on (the clients see an encrypted store, the files stay readable here)")
+        case .locked(let reason):
+            // The reason names paths; it belongs to the log, the clients get a generic text.
+            log(
+                "ENCRYPTED TRANSPORT LOCKED: \(reason). The synchronization interface refuses every request until "
+                    + "this is fixed (key file: \(files.keyFile.path)); it never falls back to a plain store.")
+        }
+        return mode
+    }
+
     /// The WebDAV endpoint with the notifications of the vault.
     private static func webDAV(
-        vault: Vault, store: DAVStore, changes: ChangeLog, server: ServerConfiguration
-    ) -> (DAVEndpoint, NotifyEndpoint) {
+        vault: Vault, store: DAVStore, changes: ChangeLog, server: ServerConfiguration, transport: TransportMode
+    ) -> (DAVEndpoint, NotifyEndpoint?) {
         let monitor = IgnoredPathsMonitor(vault: vault, store: store, changes: changes)
         var endpoint = DAVEndpoint(
             store: store, changes: changes, maxRequestBytes: server.maxRequestBytes, version: NoteServer.version,
             features: ["changes", "notify"])
         endpoint.beforeChanges = { await monitor.refresh() }
+        endpoint.transport = transport
+        // A locked server refuses the whole synchronization interface, the notifications included.
+        if case .locked = transport { return (endpoint, nil) }
         let notify = NotifyEndpoint(changes: changes, limit: server.limits.notifyConnectionsPerToken)
         endpoint.notify = notify
         return (endpoint, notify)

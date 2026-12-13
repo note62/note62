@@ -45,7 +45,7 @@ extension VaultSession {
 
     /// A note was opened in the active tab (a tab is created when there is none): it goes into its history.
     func navigate(to path: String) {
-        guard !pathsBeingLocked.contains(VaultPath.normalized(path)) else { return }
+        guard !isHeldByMove(path) else { return }
         // A note that another tab shows is not opened twice: that tab is activated.
         if let existing = tabShowing(path), existing != activeTabID {
             focusTab(existing, line: nil)
@@ -155,7 +155,7 @@ extension VaultSession {
     private func present(_ model: ViewPanelModel) {
         // The index may have been opened while the view was in a tab that was not shown.
         model.index = index
-        model.isBeingLocked = { [weak self] in self?.pathsBeingLocked.contains($0) ?? false }
+        model.isBeingLocked = { [weak self] in self?.isHeldByMove($0) ?? false }
         openView = model
         selection = nil
         Task { await model.reload() }
@@ -269,6 +269,27 @@ extension VaultSession {
                 showEmpty()
             } else {
                 let next = tabs[min(index, tabs.count - 1)]
+                activeTabID = next.id
+                if let location = next.history.current { showLocation(location) } else { showEmpty() }
+            }
+        }
+        persistWorkspace()
+    }
+
+    /// Closes the tabs `ids` at once (their note went to the trash). When the active tab is among them, the tab that
+    /// took its place is shown, or the empty window when no tab is left.
+    func closeTabs(_ ids: Set<UUID>) {
+        guard !ids.isEmpty else { return }
+        let activeIsClosed = activeTabID.map(ids.contains) ?? false
+        let position = activeTabIndex.map { index in tabs[..<index].filter { !ids.contains($0.id) }.count } ?? 0
+        tabs.removeAll { ids.contains($0.id) }
+        pruneDrafts()
+        if activeIsClosed {
+            if tabs.isEmpty {
+                activeTabID = nil
+                showEmpty()
+            } else {
+                let next = tabs[min(position, tabs.count - 1)]
                 activeTabID = next.id
                 if let location = next.history.current { showLocation(location) } else { showEmpty() }
             }

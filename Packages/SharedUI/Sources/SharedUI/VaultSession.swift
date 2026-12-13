@@ -181,6 +181,8 @@ public final class VaultSession {
     let autosaveDelay: Duration
     let indexLocation: IndexLocation
     let recentsStore: (any NoteRecentsStore)?
+    /// When the trash was emptied last; without it the trash is never emptied by the session (tests, tools).
+    let trashSweepStore: (any TrashSweepStore)?
     @ObservationIgnored private var watcher: (any VaultWatcher)?
     @ObservationIgnored private var watchTask: Task<Void, Never>?
     @ObservationIgnored let savedViewsWatch = SavedViewsWatch()
@@ -225,7 +227,10 @@ public final class VaultSession {
     /// Opens an attachment that a link points to (the app knows how: preview or the system).
     @ObservationIgnored public var attachmentOpener: (@MainActor (String) -> Void)?
     /// The last rename or move, which ⌘Z takes back as long as nothing was edited after it.
-    public internal(set) var lastRefactor: RefactorOutcome?
+    public internal(set) var lastRefactor: RefactorOutcome? {
+        // One way back at a time: a rename or a move replaces the offer to take the last trash back.
+        didSet { if lastRefactor != nil { dismissLastTrashed() } }
+    }
     /// Pinned notes, the last note put into the trash and the last paths that changed (``VaultSession/pinnedNotes``).
     let items = ItemTracking()
     /// A line to show once the note at `path` is in the editor.
@@ -243,7 +248,8 @@ public final class VaultSession {
         vault: Vault, scope: SecurityScope? = nil, watcherBackend: VaultWatchBackend = .automatic,
         autosaveDelay: Duration = .seconds(1), indexLocation: IndexLocation = .none,
         recentsStore: (any NoteRecentsStore)? = nil, workspaceStore: (any WorkspaceStore)? = nil,
-        lockServices: LockServices = LockServices(), sync: SyncServices? = nil,
+        trashSweepStore: (any TrashSweepStore)? = nil, lockServices: LockServices = LockServices(),
+        sync: SyncServices? = nil,
         dayNotifications: NotificationCenter = .default
     ) {
         self.vault = vault
@@ -256,6 +262,7 @@ public final class VaultSession {
         self.autosaveDelay = autosaveDelay
         self.indexLocation = indexLocation
         self.recentsStore = recentsStore
+        self.trashSweepStore = trashSweepStore
         self.recentPaths = recentsStore?.load(vault: vault.id) ?? []
         self.root = .emptyRoot(name: vault.name)
         locks.willLock = { [weak self] in self?.prepareToLock() ?? true }
@@ -293,6 +300,7 @@ public final class VaultSession {
         if scanFailure == nil { restoreWorkspace() }
         isLoading = false
         startIndexing()
+        startTrashSweep()
         startSavedViewsWatch()
         startFolderRolesWatch()
         syncAttached = sync != nil
@@ -331,6 +339,8 @@ public final class VaultSession {
         indexFollowTask?.cancel()
         indexFollowTask = nil
         stopEnrichment()
+        items.sweepTask?.cancel()
+        items.sweepTask = nil
         indexEvents?.finish()
         indexEvents = nil
         finishChangeObservers()
@@ -484,7 +494,7 @@ public final class VaultSession {
 
     /// Shows the note `path` (a line, when given, is selected once the note is in the editor).
     func startOpening(_ path: String, line: Int? = nil) {
-        guard !pathsBeingLocked.contains(VaultPath.normalized(path)) else { return }
+        guard !isHeldByMove(path) else { return }
         openAttachmentPath = nil
         taskView = nil
         openView = nil

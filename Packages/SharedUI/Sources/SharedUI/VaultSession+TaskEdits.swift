@@ -16,7 +16,7 @@ extension VaultSession {
         guard !isLockedPath(path) else { throw ViewEditError.taskNotFound(path: path, line: line) }
         // A note that is being encrypted is replaced by its locked file: an edit written now would be deleted with the
         // plain file without being in the encrypted copy.
-        guard !pathsBeingLocked.contains(VaultPath.normalized(path)) else {
+        guard !isHeldByMove(path) else {
             throw ViewEditError.noteBeingLocked(path: path)
         }
         let edit = ViewEdit.updateTask(notePath: path, line: line, expectedSource: source, change: change)

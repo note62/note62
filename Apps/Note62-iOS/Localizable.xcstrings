@@ -17,6 +17,22 @@
         }
       }
     },
+    "%@ Trying again in %lld s.": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ Další pokus za %lld s."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ Trying again in %lld s."
+          }
+        }
+      }
+    },
     "`view: tag` needs a `tag` key": {
       "localizations": {
         "cs": {
@@ -141,6 +157,22 @@
           "stringUnit": {
             "state": "translated",
             "value": "All"
+          }
+        }
+      }
+    },
+    "An unencrypted address (ws://, http://) works only for this computer. Use wss://.": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Nešifrovaná adresa (ws://, http://) funguje jen pro tento počítač. Použijte wss://."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "An unencrypted address (ws://, http://) works only for this computer. Use wss://."
           }
         }
       }
@@ -289,6 +321,70 @@
         }
       }
     },
+    "Connected. The agent answers.": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Připojeno. Agent odpovídá."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Connected. The agent answers."
+          }
+        }
+      }
+    },
+    "Connected. The agent “%@” answers.": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Připojeno. Agent „%@“ odpovídá."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Connected. The agent “%@” answers."
+          }
+        }
+      }
+    },
+    "Connecting to the agent (attempt %lld)…": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Připojuji se k agentovi (pokus %lld)…"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Connecting to the agent (attempt %lld)…"
+          }
+        }
+      }
+    },
+    "Connecting to the agent…": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Připojuji se k agentovi…"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Connecting to the agent…"
+          }
+        }
+      }
+    },
     "Create": {
       "localizations": {
         "cs": {
@@ -321,50 +417,82 @@
         }
       }
     },
-    "Delete": {
+    "Delete all %lld items permanently?": {
       "localizations": {
         "cs": {
           "stringUnit": {
             "state": "translated",
-            "value": "Smazat"
+            "value": "Smazat natrvalo všechny položky (%lld)?"
           }
         },
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Delete"
+            "value": "Delete all %lld items permanently?"
           }
         }
       }
     },
-    "Delete “%@”?": {
+    "Delete Permanently": {
       "localizations": {
         "cs": {
           "stringUnit": {
             "state": "translated",
-            "value": "Smazat „%@“?"
+            "value": "Smazat natrvalo"
           }
         },
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Delete “%@”?"
+            "value": "Delete Permanently"
           }
         }
       }
     },
-    "Deleted “%@”": {
+    "Delete “%@” permanently": {
       "localizations": {
         "cs": {
           "stringUnit": {
             "state": "translated",
-            "value": "Smazáno: „%@“"
+            "value": "Smazat „%@“ natrvalo"
           }
         },
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Deleted “%@”"
+            "value": "Delete “%@” permanently"
+          }
+        }
+      }
+    },
+    "Delete “%@” permanently?": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Smazat „%@“ natrvalo?"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Delete “%@” permanently?"
+          }
+        }
+      }
+    },
+    "Deleted for good in %lld d": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Smaže se natrvalo za %lld d"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Deleted for good in %lld d"
           }
         }
       }
@@ -433,6 +561,22 @@
         }
       }
     },
+    "Empty Trash": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Vysypat koš"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Empty Trash"
+          }
+        }
+      }
+    },
     "empty value of `%@`": {
       "localizations": {
         "cs": {
@@ -445,6 +589,22 @@
           "stringUnit": {
             "state": "translated",
             "value": "empty value of `%@`"
+          }
+        }
+      }
+    },
+    "Enter the address of the server.": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Zadejte adresu serveru."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Enter the address of the server."
           }
         }
       }
@@ -577,6 +737,22 @@
         }
       }
     },
+    "Items stay here for %lld days, then they are deleted for good.": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Položky zůstanou v koši %lld dní, pak se smažou natrvalo."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Items stay here for %lld days, then they are deleted for good."
+          }
+        }
+      }
+    },
     "Keep My Version": {
       "localizations": {
         "cs": {
@@ -673,18 +849,18 @@
         }
       }
     },
-    "Locked notes cannot be deleted from here.": {
+    "Locked notes cannot be moved to the trash from here.": {
       "localizations": {
         "cs": {
           "stringUnit": {
             "state": "translated",
-            "value": "Zamčené poznámky se odsud mazat nedají."
+            "value": "Zamčené poznámky se odsud do koše přesunout nedají."
           }
         },
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Locked notes cannot be deleted from here."
+            "value": "Locked notes cannot be moved to the trash from here."
           }
         }
       }
@@ -753,6 +929,22 @@
         }
       }
     },
+    "Move to Trash": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Přesunout do koše"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Move to Trash"
+          }
+        }
+      }
+    },
     "Move “%@”": {
       "localizations": {
         "cs": {
@@ -765,6 +957,22 @@
           "stringUnit": {
             "state": "translated",
             "value": "Move “%@”"
+          }
+        }
+      }
+    },
+    "Move “%@” to the trash?": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Přesunout „%@“ do koše?"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Move “%@” to the trash?"
           }
         }
       }
@@ -1021,6 +1229,22 @@
           "stringUnit": {
             "state": "translated",
             "value": "No tasks here"
+          }
+        }
+      }
+    },
+    "No token is stored for this agent.": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Pro tohoto agenta není uložený token."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "No token is stored for this agent."
           }
         }
       }
@@ -1425,6 +1649,38 @@
         }
       }
     },
+    "Restore": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Obnovit"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Restore"
+          }
+        }
+      }
+    },
+    "Restore “%@”": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Obnovit „%@“"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Restore “%@”"
+          }
+        }
+      }
+    },
     "Saved": {
       "localizations": {
         "cs": {
@@ -1633,6 +1889,118 @@
         }
       }
     },
+    "The address has no host name.": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Adresa nemá jméno serveru."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The address has no host name."
+          }
+        }
+      }
+    },
+    "The address is not valid.": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Adresa není platná."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The address is not valid."
+          }
+        }
+      }
+    },
+    "The address must not contain a fragment (#).": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Adresa nesmí obsahovat fragment (#)."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The address must not contain a fragment (#)."
+          }
+        }
+      }
+    },
+    "The address must not contain a query. Enter the token below.": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Adresa nesmí obsahovat dotaz (část za ?). Token zadejte níže."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The address must not contain a query. Enter the token below."
+          }
+        }
+      }
+    },
+    "The address must not contain a user name or a password. Enter the token below.": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Adresa nesmí obsahovat jméno ani heslo. Token zadejte níže."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The address must not contain a user name or a password. Enter the token below."
+          }
+        }
+      }
+    },
+    "The agent name may contain only letters, digits, dot, dash and underscore.": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Název agenta smí obsahovat jen písmena, číslice, tečku, pomlčku a podtržítko."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The agent name may contain only letters, digits, dot, dash and underscore."
+          }
+        }
+      }
+    },
+    "The agent speaks another version of ACP than this Note62.": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Agent mluví jinou verzí ACP než tato Note62."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The agent speaks another version of ACP than this Note62."
+          }
+        }
+      }
+    },
     "The attachment “%@” stays where it is.": {
       "localizations": {
         "cs": {
@@ -1661,6 +2029,22 @@
           "stringUnit": {
             "state": "translated",
             "value": "The change could not be made"
+          }
+        }
+      }
+    },
+    "The connection was lost.": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Spojení se přerušilo."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The connection was lost."
           }
         }
       }
@@ -1793,6 +2177,22 @@
         }
       }
     },
+    "The item is already being moved to the trash.": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Položka se už přesouvá do koše."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The item is already being moved to the trash."
+          }
+        }
+      }
+    },
     "The keys of the protected notes cannot be read.": {
       "localizations": {
         "cs": {
@@ -1921,18 +2321,18 @@
         }
       }
     },
-    "The note could not be saved, so it was not deleted.": {
+    "The note could not be saved, so it was not moved to the trash.": {
       "localizations": {
         "cs": {
           "stringUnit": {
             "state": "translated",
-            "value": "Poznámku se nepodařilo uložit, a proto se nesmazala."
+            "value": "Poznámku se nepodařilo uložit, a proto se do koše nepřesunula."
           }
         },
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "The note could not be saved, so it was not deleted."
+            "value": "The note could not be saved, so it was not moved to the trash."
           }
         }
       }
@@ -1985,6 +2385,22 @@
         }
       }
     },
+    "The note is being protected with a password. Try again in a moment.": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Poznámka se právě chrání heslem. Zkuste to za chvíli."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The note is being protected with a password. Try again in a moment."
+          }
+        }
+      }
+    },
     "The note no longer exists.": {
       "localizations": {
         "cs": {
@@ -2029,6 +2445,182 @@
           "stringUnit": {
             "state": "translated",
             "value": "The note was replaced by something else, so it is not saved over. Your text is kept and saved beside it on closing."
+          }
+        }
+      }
+    },
+    "The server accepted the token but does not allow this agent or vault.": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Server token přijal, ale tohoto agenta nebo vault nepovoluje."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The server accepted the token but does not allow this agent or vault."
+          }
+        }
+      }
+    },
+    "The server cannot be reached. Check the address and the network.": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Server není dostupný. Zkontrolujte adresu a síť."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The server cannot be reached. Check the address and the network."
+          }
+        }
+      }
+    },
+    "The server cannot enforce the permission level and the excluded folders. Update it.": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Server neumí vynutit úroveň oprávnění a vyloučené složky. Aktualizujte ho."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The server cannot enforce the permission level and the excluded folders. Update it."
+          }
+        }
+      }
+    },
+    "The server closed the connection.": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Server spojení ukončil."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The server closed the connection."
+          }
+        }
+      }
+    },
+    "The server did not answer in time. It may not be a Note62 agent server.": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Server neodpověděl včas. Možná to není server agentů Note62."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The server did not answer in time. It may not be a Note62 agent server."
+          }
+        }
+      }
+    },
+    "The server did not start the agent or it did not answer in time.": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Server agenta nespustil, nebo neodpověděl včas."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The server did not start the agent or it did not answer in time."
+          }
+        }
+      }
+    },
+    "The server refused the connection (%lld). Check the address.": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Server spojení odmítl (%lld). Zkontrolujte adresu."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The server refused the connection (%lld). Check the address."
+          }
+        }
+      }
+    },
+    "The server refused the token. Check that it is correct and has not expired.": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Server token odmítl. Zkontrolujte, že je správný a nevypršel."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The server refused the token. Check that it is correct and has not expired."
+          }
+        }
+      }
+    },
+    "The server sent something Note62 does not accept.": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Server poslal něco, co Note62 nepřijímá."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The server sent something Note62 does not accept."
+          }
+        }
+      }
+    },
+    "The server speaks another version of the protocol. Update Note62 or the server.": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Server mluví jinou verzí protokolu. Aktualizujte Note62 nebo server."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The server speaks another version of the protocol. Update Note62 or the server."
+          }
+        }
+      }
+    },
+    "The stored token contains characters that cannot be sent. Enter it again.": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Uložený token obsahuje znaky, které nejdou odeslat. Zadejte ho znovu."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The stored token contains characters that cannot be sent. Enter it again."
           }
         }
       }
@@ -2081,6 +2673,54 @@
         }
       }
     },
+    "The trash could not be changed": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Koš se nepodařilo změnit"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The trash could not be changed"
+          }
+        }
+      }
+    },
+    "The trash could not be read": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Koš se nepodařilo přečíst"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The trash could not be read"
+          }
+        }
+      }
+    },
+    "The trash is empty": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Koš je prázdný"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The trash is empty"
+          }
+        }
+      }
+    },
     "The vault folder cannot be read.": {
       "localizations": {
         "cs": {
@@ -2109,6 +2749,22 @@
           "stringUnit": {
             "state": "translated",
             "value": "There are no notes in this folder yet."
+          }
+        }
+      }
+    },
+    "This cannot be undone.": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Nelze vrátit zpět."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "This cannot be undone."
           }
         }
       }
@@ -2225,6 +2881,54 @@
         }
       }
     },
+    "Trash": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Koš"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Trash"
+          }
+        }
+      }
+    },
+    "Trash…": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Koš…"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Trash…"
+          }
+        }
+      }
+    },
+    "Try Again": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Zkusit znovu"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Try Again"
+          }
+        }
+      }
+    },
     "Undo": {
       "localizations": {
         "cs": {
@@ -2301,6 +3005,22 @@
           "stringUnit": {
             "state": "translated",
             "value": "Upcoming"
+          }
+        }
+      }
+    },
+    "Use an address that starts with wss://.": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Použijte adresu, která začíná wss://."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Use an address that starts with wss://."
           }
         }
       }
@@ -2481,18 +3201,18 @@
         }
       }
     },
-    "“%@” exists again. The deleted item stays in the trash of the vault.": {
+    "“%@” exists again. The item stays in the trash of the vault.": {
       "localizations": {
         "cs": {
           "stringUnit": {
             "state": "translated",
-            "value": "„%@“ už zase existuje. Smazaná položka zůstává v koši vaultu."
+            "value": "„%@“ už zase existuje. Položka zůstává v koši vaultu."
           }
         },
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "“%@” exists again. The deleted item stays in the trash of the vault."
+            "value": "“%@” exists again. The item stays in the trash of the vault."
           }
         }
       }
@@ -2513,6 +3233,22 @@
         }
       }
     },
+    "“%@” moved to the trash": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "„%@“ je v koši"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "“%@” moved to the trash"
+          }
+        }
+      }
+    },
     "“%@” no longer exists.": {
       "localizations": {
         "cs": {
@@ -2525,454 +3261,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "“%@” no longer exists."
-          }
-        }
-      }
-    },
-    "Enter the address of the server.": {
-      "localizations": {
-        "cs": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Zadejte adresu serveru."
-          }
-        },
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Enter the address of the server."
-          }
-        }
-      }
-    },
-    "The address is not valid.": {
-      "localizations": {
-        "cs": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Adresa není platná."
-          }
-        },
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "The address is not valid."
-          }
-        }
-      }
-    },
-    "Use an address that starts with wss://.": {
-      "localizations": {
-        "cs": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Použijte adresu, která začíná wss://."
-          }
-        },
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Use an address that starts with wss://."
-          }
-        }
-      }
-    },
-    "An unencrypted address (ws://, http://) works only for this computer. Use wss://.": {
-      "localizations": {
-        "cs": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Nešifrovaná adresa (ws://, http://) funguje jen pro tento počítač. Použijte wss://."
-          }
-        },
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "An unencrypted address (ws://, http://) works only for this computer. Use wss://."
-          }
-        }
-      }
-    },
-    "The address must not contain a user name or a password. Enter the token below.": {
-      "localizations": {
-        "cs": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Adresa nesmí obsahovat jméno ani heslo. Token zadejte níže."
-          }
-        },
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "The address must not contain a user name or a password. Enter the token below."
-          }
-        }
-      }
-    },
-    "The address must not contain a query. Enter the token below.": {
-      "localizations": {
-        "cs": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Adresa nesmí obsahovat dotaz (část za ?). Token zadejte níže."
-          }
-        },
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "The address must not contain a query. Enter the token below."
-          }
-        }
-      }
-    },
-    "The address must not contain a fragment (#).": {
-      "localizations": {
-        "cs": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Adresa nesmí obsahovat fragment (#)."
-          }
-        },
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "The address must not contain a fragment (#)."
-          }
-        }
-      }
-    },
-    "The address has no host name.": {
-      "localizations": {
-        "cs": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Adresa nemá jméno serveru."
-          }
-        },
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "The address has no host name."
-          }
-        }
-      }
-    },
-    "The agent name may contain only letters, digits, dot, dash and underscore.": {
-      "localizations": {
-        "cs": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Název agenta smí obsahovat jen písmena, číslice, tečku, pomlčku a podtržítko."
-          }
-        },
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "The agent name may contain only letters, digits, dot, dash and underscore."
-          }
-        }
-      }
-    },
-    "No token is stored for this agent.": {
-      "localizations": {
-        "cs": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Pro tohoto agenta není uložený token."
-          }
-        },
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "No token is stored for this agent."
-          }
-        }
-      }
-    },
-    "The stored token contains characters that cannot be sent. Enter it again.": {
-      "localizations": {
-        "cs": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Uložený token obsahuje znaky, které nejdou odeslat. Zadejte ho znovu."
-          }
-        },
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "The stored token contains characters that cannot be sent. Enter it again."
-          }
-        }
-      }
-    },
-    "The server accepted the token but does not allow this agent or vault.": {
-      "localizations": {
-        "cs": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Server token přijal, ale tohoto agenta nebo vault nepovoluje."
-          }
-        },
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "The server accepted the token but does not allow this agent or vault."
-          }
-        }
-      }
-    },
-    "The server refused the token. Check that it is correct and has not expired.": {
-      "localizations": {
-        "cs": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Server token odmítl. Zkontrolujte, že je správný a nevypršel."
-          }
-        },
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "The server refused the token. Check that it is correct and has not expired."
-          }
-        }
-      }
-    },
-    "The server cannot be reached. Check the address and the network.": {
-      "localizations": {
-        "cs": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Server není dostupný. Zkontrolujte adresu a síť."
-          }
-        },
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "The server cannot be reached. Check the address and the network."
-          }
-        }
-      }
-    },
-    "The server refused the connection (%lld). Check the address.": {
-      "localizations": {
-        "cs": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Server spojení odmítl (%lld). Zkontrolujte adresu."
-          }
-        },
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "The server refused the connection (%lld). Check the address."
-          }
-        }
-      }
-    },
-    "The server closed the connection.": {
-      "localizations": {
-        "cs": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Server spojení ukončil."
-          }
-        },
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "The server closed the connection."
-          }
-        }
-      }
-    },
-    "The server did not answer in time. It may not be a Note62 agent server.": {
-      "localizations": {
-        "cs": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Server neodpověděl včas. Možná to není server agentů Note62."
-          }
-        },
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "The server did not answer in time. It may not be a Note62 agent server."
-          }
-        }
-      }
-    },
-    "The server speaks another version of the protocol. Update Note62 or the server.": {
-      "localizations": {
-        "cs": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Server mluví jinou verzí protokolu. Aktualizujte Note62 nebo server."
-          }
-        },
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "The server speaks another version of the protocol. Update Note62 or the server."
-          }
-        }
-      }
-    },
-    "The server sent something Note62 does not accept.": {
-      "localizations": {
-        "cs": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Server poslal něco, co Note62 nepřijímá."
-          }
-        },
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "The server sent something Note62 does not accept."
-          }
-        }
-      }
-    },
-    "The connection was lost.": {
-      "localizations": {
-        "cs": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Spojení se přerušilo."
-          }
-        },
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "The connection was lost."
-          }
-        }
-      }
-    },
-    "Connected. The agent “%@” answers.": {
-      "localizations": {
-        "cs": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Připojeno. Agent „%@“ odpovídá."
-          }
-        },
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Connected. The agent “%@” answers."
-          }
-        }
-      }
-    },
-    "Connected. The agent answers.": {
-      "localizations": {
-        "cs": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Připojeno. Agent odpovídá."
-          }
-        },
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Connected. The agent answers."
-          }
-        }
-      }
-    },
-    "The agent speaks another version of ACP than this Note62.": {
-      "localizations": {
-        "cs": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Agent mluví jinou verzí ACP než tato Note62."
-          }
-        },
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "The agent speaks another version of ACP than this Note62."
-          }
-        }
-      }
-    },
-    "The server did not start the agent or it did not answer in time.": {
-      "localizations": {
-        "cs": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Server agenta nespustil, nebo neodpověděl včas."
-          }
-        },
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "The server did not start the agent or it did not answer in time."
-          }
-        }
-      }
-    },
-    "Connecting to the agent (attempt %lld)…": {
-      "localizations": {
-        "cs": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Připojuji se k agentovi (pokus %lld)…"
-          }
-        },
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Connecting to the agent (attempt %lld)…"
-          }
-        }
-      }
-    },
-    "Connecting to the agent…": {
-      "localizations": {
-        "cs": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Připojuji se k agentovi…"
-          }
-        },
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Connecting to the agent…"
-          }
-        }
-      }
-    },
-    "%@ Trying again in %lld s.": {
-      "localizations": {
-        "cs": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "%@ Další pokus za %lld s."
-          }
-        },
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "%@ Trying again in %lld s."
-          }
-        }
-      }
-    },
-    "The server cannot enforce the permission level and the excluded folders. Update it.": {
-      "localizations": {
-        "cs": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Server neumí vynutit úroveň oprávnění a vyloučené složky. Aktualizujte ho."
-          }
-        },
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "The server cannot enforce the permission level and the excluded folders. Update it."
           }
         }
       }

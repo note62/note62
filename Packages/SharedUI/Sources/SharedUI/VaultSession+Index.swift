@@ -329,6 +329,7 @@ extension VaultSession {
     /// Returns its path, or `nil` when it could not be written.
     @discardableResult
     public func createNote(named name: String, in folder: String = "", text: String = "") async -> String? {
+        guard !isHeldByMove(folder) else { return nil }
         let vault = vault
         // A locked folder: the note is written encrypted, and never as plain text when the keys cannot be read.
         guard let key = keyForNewNote(in: folder) else { return nil }
