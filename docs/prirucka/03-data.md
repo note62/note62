@@ -11,7 +11,7 @@ flowchart LR
         meta[".note62/<br/>vault.json, settings.json,<br/>lock-keys/, locked.json,<br/>locked-folders/, views/, themes/"]
         trash[".trash/<br/>+ .trash-times.json/.log"]
     end
-    subgraph support["Application Support/Note62/&lt;vaultID&gt;/ (jen toto zařízení)"]
+    subgraph support["Application Support/Note62/(vaultID)/ – jen toto zařízení"]
         index["index/index.sqlite"]
         sync["sync/account.json<br/>sync/state-…/"]
         history["history/"]
