@@ -60,7 +60,7 @@ public actor ACPClient {
     let connection: ACPConnection
     let eventSink: AsyncStream<ACPEvent>.Continuation
     let access: AgentNoteAccess
-    private let proposals: ProposalStore
+    let proposals: ProposalStore
     private let permissionHandler: any ACPPermissionHandler
     let configuration: ACPClientConfiguration
     private let rootPath: String
@@ -77,7 +77,7 @@ public actor ACPClient {
     private var ownProposals: [UUID: String] = [:]
     var closed = false
     /// The end of the connection in progress (`connectionEnded`), for a second caller to wait for.
-    private var endTask: Task<Void, Never>?
+    var endTask: Task<Void, Never>?
     /// Test hook: runs right after a proposal of `fs/write_text_file` is made.
     var afterProposalCreated: (@Sendable () async -> Void)?
 
@@ -321,26 +321,6 @@ public actor ACPClient {
         }
     }
 
-    fileprivate func handle(notification method: String, params: JSONValue?) async {
-        switch method {
-        case "session/update":
-            guard let sessionID = params?["sessionId"]?.stringValue, let update = params?["update"] else {
-                eventSink.yield(.diagnostic("A session/update without a session or an update."))
-                return
-            }
-            eventSink.yield(.update(sessionID: sessionID, ACPSessionUpdate(update)))
-            if update["sessionUpdate"]?.stringValue == "current_mode_update",
-                let mode = update["currentModeId"]?.stringValue
-            {
-                // Not awaited: the answer to `session/set_mode` arrives through the loop that delivers this notification.
-                Task { await self.modeChanged(sessionID, to: mode) }
-            }
-        default:
-            // `$/…` notifications and extensions are optional for the receiver.
-            if !method.hasPrefix("$/") { eventSink.yield(.diagnostic("Ignored notification \(method).")) }
-        }
-    }
-
     private func invalid(_ message: String) -> ACPError {
         .rpc(code: ACPErrorCode.invalidParams, message: message)
     }
@@ -501,36 +481,6 @@ public actor ACPClient {
     }
 
     // MARK: - Ending
-
-    private func connectionEnded(_ reason: ACPError) async {
-        // A second caller waits until the first has rejected the proposals and announced the end.
-        guard !closed else {
-            await endTask?.value
-            return
-        }
-        closed = true
-        let waiting = sessions
-        var rejected: [UUID] = []
-        for (id, state) in waiting {
-            for wait in state.permissions.values {
-                wait.resolver.resolve(.cancelled)
-                wait.task.cancel()
-            }
-            rejected.append(contentsOf: state.proposals)
-            sessions[id]?.proposals = []
-        }
-        // The proposals are rejected before the end is announced, so whoever sees `.disconnected` sees them settled.
-        let ids = rejected
-        let task = Task { [proposals, eventSink] in
-            for proposal in ids { try? await proposals.reject(id: proposal) }
-            // What the agent changed before the end is told before the end.
-            await self.settleChanges()
-            eventSink.yield(.disconnected(reason))
-            eventSink.finish()
-        }
-        endTask = task
-        await task.value
-    }
 
     /// Hands the messages of the connection to the client without a retain cycle.
     private final class ClientHandler: ACPMessageHandler, @unchecked Sendable {
