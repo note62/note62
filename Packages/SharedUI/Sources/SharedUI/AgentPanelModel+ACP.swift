@@ -17,6 +17,8 @@ final class ACPRun {
     let excludedFolders: [String]
     /// Whether the agent was started with the right to propose changes (the permission level then).
     let allowsWrites: Bool
+    /// The permission level the agent was started with: its mode and its answers to permission requests follow it.
+    let level: AgentPermissionLevel
     var eventTask: Task<Void, Never>?
     /// The failure of this agent was shown (the turn and the event of the connection both report it).
     var failureShown = false
@@ -27,7 +29,7 @@ final class ACPRun {
 
     init(
         id: UUID, client: ACPClient, launched: ACPLaunchedAgent, sessionID: ACPSessionID, proposals: ProposalStore,
-        excludedFolders: [String], allowsWrites: Bool
+        excludedFolders: [String], allowsWrites: Bool, level: AgentPermissionLevel
     ) {
         self.id = id
         self.client = client
@@ -36,6 +38,7 @@ final class ACPRun {
         self.proposals = proposals
         self.excludedFolders = excludedFolders
         self.allowsWrites = allowsWrites
+        self.level = level
     }
 }
 
@@ -51,6 +54,8 @@ final class ACPState {
     var earlyCancelled: Set<UUID> = []
     /// The proposals that came from the agent's `fs/write_text_file`.
     var agentWrites: Set<UUID> = []
+    /// The client of the last run, kept after the agent is gone: it still holds what the agent changed and can undo it.
+    var changeClient: ACPClient?
 }
 
 /// Hands the permission requests of the client to the panel: a card with the agent's choices, answered by the user.
@@ -271,15 +276,17 @@ extension AgentPanelModel {
         let excluded = effective.excludedFolders
         let proposals = ProposalStore(vault: vault, excludedFolders: excluded)
         let runID = UUID()
-        let bridge = ACPPermissionBridge(model: self, runID: runID)
+        let level = effective.permission
+        let bridge = levelHandler(wrapping: ACPPermissionBridge(model: self, runID: runID), level: level)
         var configuration = ACPClientConfiguration()
-        let allowsWrites = effective.permission.allowsProposals
+        let allowsWrites = level.allowsProposals
         configuration.allowsWrites = allowsWrites
         let client = ACPClient(
             transport: launched.transport, access: AgentNoteAccess(vault: vault, excludedFolders: excluded),
             proposals: proposals, permissionHandler: bridge, configuration: configuration)
         let events = client.events
         var restart = false
+        var restriction = ACPModeRestriction.notEnforced(.noModes)
         do {
             let capabilities = try await client.initialize().capabilities
             let session: ACPSessionID
@@ -289,8 +296,9 @@ extension AgentPanelModel {
                 // The agent cannot connect to this kind of MCP server: it works without it.
                 session = try await client.newSession(mcpServers: [])
             }
+            restriction = await client.restrictMode(session: session, intent: level.modeIntent)
             guard turn == generation, !isShutDown else { throw CancellationError() }
-            guard excluded == effective.excludedFolders, allowsWrites == effective.permission.allowsProposals else {
+            guard excluded == effective.excludedFolders, level == effective.permission else {
                 // The excluded folders or the permission changed while the agent was starting. `applySettings()` cannot see a run that
                 // is not published yet, so this one (with the old restrictions) is dropped and started again.
                 restart = true
@@ -298,7 +306,7 @@ extension AgentPanelModel {
             }
             let run = ACPRun(
                 id: runID, client: client, launched: launched, sessionID: session, proposals: proposals,
-                excludedFolders: excluded, allowsWrites: allowsWrites)
+                excludedFolders: excluded, allowsWrites: allowsWrites, level: level)
             run.eventTask = Task { [weak self, weak run] in
                 defer { run?.eventsFinished = true }
                 for await event in events {
@@ -308,6 +316,8 @@ extension AgentPanelModel {
                 }
             }
             acp.run = run
+            acp.changeClient = client
+            noteRestriction(restriction)
             return run
         } catch {
             await client.shutdown()
@@ -382,7 +392,9 @@ extension AgentPanelModel {
             append(.proposal(proposal, problem: nil, isBusy: false))
         case .externalChange(let change):
             flushText()
-            noteExternalChange(change)
+            noteExternalPaths(change.paths, rescan: change.needsRescan)
+        case .changesSettled(let changes):
+            noteSettledChanges(changes)
         case .turnEnded:
             run.endedTurns += 1
         case .diagnostic:
@@ -498,22 +510,22 @@ extension AgentPanelModel {
 
     // MARK: Changes outside ACP
 
-    private func noteExternalChange(_ change: ACPExternalChange) {
-        let paths = change.paths.filter { path in
+    func noteExternalPaths(_ changed: [String], rescan needsRescan: Bool = false) {
+        let paths = changed.filter { path in
             let parts = VaultPath.components(path)
             // Not the index folder, and not the temporary file of an atomic write (`Name.md.sb-1a2b-c3d4`).
             return !parts.contains { $0.lowercased() == ".note62" } && !(parts.last?.contains(".sb-") ?? false)
         }
-        guard !paths.isEmpty || change.needsRescan else { return }
+        guard !paths.isEmpty || needsRescan else { return }
         let turnStart = entries.lastIndex { if case .user = $0.kind { true } else { false } } ?? -1
         let existing = entries.indices.last { index in
             index > turnStart && { if case .externalChanges = entries[index].kind { true } else { false } }()
         }
         if let existing, case .externalChanges(let known, let rescan) = entries[existing].kind {
             let merged = known + paths.filter { !known.contains($0) }
-            entries[existing].kind = .externalChanges(paths: merged, rescan: rescan || change.needsRescan)
+            entries[existing].kind = .externalChanges(paths: merged, rescan: rescan || needsRescan)
         } else {
-            append(.externalChanges(paths: paths, rescan: change.needsRescan))
+            append(.externalChanges(paths: paths, rescan: needsRescan))
         }
     }
 
@@ -583,9 +595,4 @@ extension AgentPanelModel {
             entries[index].kind = .proposal(fresh, problem: problem, isBusy: busy)
         }
     }
-}
-
-/// What goes wrong before a conversation with an ACP agent starts.
-enum ACPPanelError: Error, Equatable {
-    case agentMissing
 }

@@ -131,7 +131,7 @@ private struct CardButtonStyle: ButtonStyle {
 }
 
 /// The changed lines of a proposal in the monospaced system font, red and green as in the design.
-private struct DiffView: View {
+struct DiffView: View {
     let diff: [DiffLine]
     /// The card shows a part of a long diff; whoever approves has to be able to see all of it.
     @State private var showsAll = false

@@ -421,15 +421,26 @@ private struct PermissionSection: View {
         } header: {
             Text("Permission Level")
         } footer: {
-            Text("A change applies at once.")
+            VStack(alignment: .leading, spacing: 4) {
+                Text(
+                    // swiftlint:disable:next line_length
+                    "A local agent (Claude Code, Codex, …) has tools of its own that can write to your notes without Note62. Note62 refuses their requests below the level Write and asks the agent for a mode that does not write, but it cannot stop an agent that writes without asking. It shows such changes with a diff you can undo (not for very large notes)."
+                )
+                Text("A change applies at once.")
+            }
         }
     }
 
     private func description(_ level: AgentPermissionLevel) -> LocalizedStringKey {
         switch level {
-        case .read: "The agent reads and searches your notes and changes nothing."
-        case .drafts: "The agent reads, and it can write drafts of changes that only you apply."
-        case .write: "The agent proposes changes to your notes and you confirm each one."
+        case .read:
+            "The agent reads and searches your notes and changes nothing. A local agent’s own tools that write are refused."
+        case .drafts:
+            // swiftlint:disable:next line_length
+            "The agent reads, and it proposes changes that only you apply, one by one. A local agent’s own tools that write are refused, so it has to propose."
+        case .write:
+            // swiftlint:disable:next line_length
+            "As Drafts, and you may allow a local agent to write with its own tools: its request shows a card, and every change is shown with a diff you can undo."
         }
     }
 }

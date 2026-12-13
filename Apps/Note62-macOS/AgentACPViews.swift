@@ -315,6 +315,91 @@ struct AgentExternalChangesCard: View {
     private func isNote(_ path: String) -> Bool { path.lowercased().hasSuffix(".md") }
 }
 
+// MARK: - Notes changed by the agent's own tools
+
+/// A note the agent changed with its own tools: the diff against the text before the turn, and the way back.
+struct AgentFileChangeCard: View {
+    let change: AgentFileChange
+    let model: AgentPanelModel
+    let session: VaultSession
+    @Environment(\.chrome) private var chrome
+
+    var body: some View {
+        VStack(spacing: 0) {
+            header
+            if change.isRevertible {
+                chrome.hairline.opacity(0.6).frame(height: 1)
+                DiffView(diff: change.diff)
+            }
+            footer
+        }
+        .modifier(CardBackground())
+        .accessibilityElement(children: .contain)
+    }
+
+    private var header: some View {
+        VStack(alignment: .leading, spacing: 4) {
+            Label(title, systemImage: "exclamationmark.triangle.fill")
+                .chromeFont(11.5, .semibold).foregroundStyle(chrome.dangerText)
+            Text(change.path).chromeFont(11).foregroundStyle(chrome.text).lineLimit(2).truncationMode(.middle)
+            if !change.isRevertible {
+                Text("Too large to compare. Check the note yourself: nothing can be undone here.")
+                    .chromeFont(11).foregroundStyle(chrome.muted).fixedSize(horizontal: false, vertical: true)
+            }
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .padding(.horizontal, 12)
+        .padding(.vertical, 10)
+    }
+
+    private var title: LocalizedStringKey {
+        switch change.kind {
+        case .created: "Created without your approval"
+        case .deleted: "Deleted without your approval"
+        case .modified, .changed: "Changed without your approval"
+        }
+    }
+
+    @ViewBuilder
+    private var footer: some View {
+        if change.isRevertible {
+            VStack(alignment: .leading, spacing: 8) {
+                switch change.state {
+                case .pending:
+                    HStack(spacing: 8) {
+                        Button {
+                            Task { await model.undoChange(path: change.path) }
+                        } label: {
+                            Text("Undo the Change").chromeFont(11.5, .semibold).frame(
+                                maxWidth: .infinity, minHeight: 30)
+                        }
+                        .buttonStyle(AgentChoiceButtonStyle(prominent: true))
+                        if change.kind != .deleted {
+                            Button("Open Note") { session.open(change.path) }.controlSize(.small)
+                        }
+                    }
+                case .undone:
+                    Label("Change undone", systemImage: "arrow.uturn.backward.circle.fill")
+                        .chromeFont(11.5, .medium).foregroundStyle(chrome.addedText)
+                case .conflict:
+                    Label(
+                        "The note changed again since. Nothing was undone.",
+                        systemImage: "exclamationmark.triangle.fill"
+                    )
+                    .chromeFont(11.5, .medium).foregroundStyle(chrome.dangerText)
+                case .failed:
+                    Label("The change could not be undone.", systemImage: "exclamationmark.triangle.fill")
+                        .chromeFont(11.5, .medium).foregroundStyle(chrome.dangerText)
+                }
+            }
+            .padding(.horizontal, 12)
+            .padding(.vertical, 10)
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .overlay(alignment: .top) { chrome.hairline.opacity(0.6).frame(height: 1) }
+        }
+    }
+}
+
 // MARK: - Choosing the agent
 
 /// The agent of the conversation, chosen in the header: the direct APIs that are set up and the ACP agents that are

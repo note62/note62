@@ -25,7 +25,7 @@ public struct AgentSettings: Sendable, Codable, Equatable {
     /// The basic instructions of the agent (the system prompt); `nil` is the default text (`AgentInstructions`).
     public var instructions: String?
     /// What the tools of Note62 let the agent do (`AgentPermissionLevel`).
-    public var permission = AgentPermissionLevel.write
+    public var permission = AgentPermissionLevel.standard
     /// Agents the person switched off for the panel, by `AgentChoiceKey` (`acp:<id>`, `api:<provider>`, `device`).
     public var disabledAgents: [String] = []
 
@@ -48,7 +48,7 @@ public struct AgentSettings: Sendable, Codable, Equatable {
         // Settings of an older version have none of these: the defaults apply.
         instructions = (try? container.decodeIfPresent(String.self, forKey: .instructions))
             .flatMap { AgentInstructions.stored($0) }
-        permission = (try? container.decodeIfPresent(AgentPermissionLevel.self, forKey: .permission)) ?? .write
+        permission = (try? container.decodeIfPresent(AgentPermissionLevel.self, forKey: .permission)) ?? .standard
         disabledAgents = (try? container.decodeIfPresent([String].self, forKey: .disabledAgents)) ?? []
     }
 }

@@ -1,0 +1,75 @@
+import AgentKit
+import Foundation
+
+// What the panel does about an ACP agent that writes with its own tools (docs/08, "Zápis mimo Note62"): the requests
+// the permission level refuses, the warning when the agent could not be restricted, and the diffs with the way back.
+// The protocol and the comparison of files are in `ACPClient`; this file only turns them into entries of the panel.
+
+extension AgentPanelModel {
+    /// The handler of the permission requests of a run: the level of the settings first, the person second.
+    func levelHandler(wrapping bridge: ACPPermissionBridge, level: AgentPermissionLevel) -> ACPLevelPermissionHandler {
+        ACPLevelPermissionHandler(
+            inner: bridge, level: level,
+            visibility: { [weak self] in await MainActor.run { self?.stepVisibility() } },
+            denied: { [weak self] reason in await MainActor.run { self?.noteRefusedWrite(reason) } })
+    }
+
+    /// Says once in a row that a request of the agent was refused (the agent may ask again and again).
+    func noteRefusedWrite(_ reason: ACPPermissionDenial) {
+        flushText()
+        if let last = entries.last, case .notice(.agentWriteRefused(let known)) = last.kind, known == reason { return }
+        append(.notice(.agentWriteRefused(reason)))
+    }
+
+    /// Tells that the agent has modes but could not be put into one that does not write without asking. An agent with no
+    /// modes at all is covered by the note of the empty panel and the settings, not by a notice on every conversation.
+    func noteRestriction(_ result: ACPModeRestriction) {
+        guard case .notEnforced(let reason) = result, reason != .noModes else { return }
+        append(.notice(.agentNotRestricted(acpAgentName ?? "")))
+    }
+
+    /// The notes the agent changed with its own tools: one entry each, with the diff.
+    func noteSettledChanges(_ changes: [ACPFileChange]) {
+        flushText()
+        for change in changes {
+            if let index = entries.indices.last(where: { index in
+                if case .fileChange(let known) = entries[index].kind { known.path == change.path } else { false }
+            }), case .fileChange(let known) = entries[index].kind, known.state == .pending {
+                entries[index].kind = .fileChange(AgentFileChange(change))
+            } else {
+                append(.fileChange(AgentFileChange(change)))
+            }
+        }
+        noteExternalPaths(changes.map(\.path))
+    }
+
+    /// Puts a note the agent changed back as it was before the turn. The note must still be what the diff shows.
+    public func undoChange(path: String) async {
+        guard let client = acp.changeClient,
+            let index = entries.indices.last(where: { index in
+                if case .fileChange(let known) = entries[index].kind { known.path == path } else { false }
+            }),
+            case .fileChange(var change) = entries[index].kind, change.state == .pending, change.isRevertible
+        else { return }
+        do {
+            try await client.revert(path: path)
+            change.state = .undone
+        } catch ACPRevertError.conflict {
+            change.state = .conflict
+        } catch {
+            change.state = .failed
+        }
+        // The entries may have been replaced while the undo ran.
+        guard
+            let current = entries.indices.last(where: { index in
+                if case .fileChange(let known) = entries[index].kind { known.path == path } else { false }
+            })
+        else { return }
+        entries[current].kind = .fileChange(change)
+    }
+}
+
+/// What goes wrong before a conversation with an ACP agent starts.
+enum ACPPanelError: Error, Equatable {
+    case agentMissing
+}

@@ -304,7 +304,7 @@ public final class AgentPanelModel {
             resetConversation(notice: entries.isEmpty ? nil : .foldersChanged)
             return
         }
-        if let run = acp.run, run.allowsWrites != effective.permission.allowsProposals {
+        if let run = acp.run, run.level != effective.permission {
             resetConversation(notice: entries.isEmpty ? nil : .permissionChanged)
             return
         }

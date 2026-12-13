@@ -149,7 +149,14 @@ private struct AgentEmptyState: View {
         case .ownTools:
             String(
                 localized:
-                    "This agent may also change notes with its own tools. Note62 lists such changes, and you can review them."
+                    // swiftlint:disable:next line_length
+                    "This agent may write with its own tools if you allow it. Note62 shows every such change with a diff, and you can undo it."
+            )
+        case .ownToolsRefused:
+            String(
+                localized:
+                    // swiftlint:disable:next line_length
+                    "Note62 refuses this agent’s own requests to write, so it has to propose changes. An agent that writes without asking cannot be stopped: Note62 then shows the change with a diff, and you can undo it."
             )
         case .approval:
             String(
@@ -347,6 +354,8 @@ private struct EntryView: View {
             AgentPermissionCardView(card: card, model: model)
         case .externalChanges(let paths, let rescan):
             AgentExternalChangesCard(paths: paths, rescan: rescan, session: session)
+        case .fileChange(let change):
+            AgentFileChangeCard(change: change, model: model, session: session)
         }
     }
 
@@ -372,6 +381,27 @@ private struct EntryView: View {
             String(localized: "The open note could not be saved, so the message was not sent.")
         case .turnLimit: String(localized: "The agent stopped at its limit of requests in one turn.")
         case .onDeviceFallback(let fallback): QuickActionText.fallback(fallback)
+        case .agentWriteRefused(let reason):
+            switch reason {
+            case .write:
+                String(
+                    localized:
+                        "A write by the agent’s own tool was refused. At this permission level the agent has to propose changes in Note62."
+                )
+            case .readOnly:
+                String(localized: "A write by the agent’s own tool was refused: the permission level is Read.")
+            case .protected:
+                String(
+                    localized:
+                        "A write to a locked note, an excluded folder or the internal folder of the vault was refused."
+                )
+            }
+        case .agentNotRestricted(let name):
+            String(
+                localized:
+                    // swiftlint:disable:next line_length
+                    "\(name) could not be put into a mode that does not write. Its own tools may change notes: Note62 shows such changes, and you can undo them."
+            )
         }
     }
 }

@@ -75,6 +75,10 @@ public enum AgentNotice: Equatable, Sendable {
     case turnLimit
     /// A quick action did not run on the device; the provider of the settings did (docs/17).
     case onDeviceFallback(QuickActionFallback)
+    /// The permission level refused a request of the agent's own tool to write (docs/08, "Zápis mimo Note62").
+    case agentWriteRefused(ACPPermissionDenial)
+    /// The agent could not be put into a mode that does not write without asking; its own tools may change notes.
+    case agentNotRestricted(String)
 }
 
 /// What goes wrong when a proposal is approved, apart from a conflict (that is the status of the proposal).
@@ -110,6 +114,8 @@ public struct AgentChatEntry: Identifiable, Equatable, Sendable {
         /// Notes that changed in the vault during the turn and not through ACP: the agent wrote them with its own
         /// tools (docs/08, "Riziko"). `rescan` says the watcher lost events, so there may be more.
         case externalChanges(paths: [String], rescan: Bool)
+        /// A note the agent changed with its own tools, with the diff and the way back (`AgentFileChange`).
+        case fileChange(AgentFileChange)
     }
 
     public let id: Int

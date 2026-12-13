@@ -35,7 +35,9 @@ public final class ScriptedACPAgent: @unchecked Sendable {
         case toolCall(id: String, title: String, kind: String, status: String, rawInput: JSONValue? = nil)
         case toolUpdate(id: String, status: String, text: String?)
         /// `session/request_permission`; the choice is recorded as `permission:<option id>` (or `permission:cancelled`).
-        case permission(title: String, options: [Choice])
+        case permission(title: String, options: [Choice], kind: String = "edit", rawInput: JSONValue? = nil)
+        /// The agent writes a file with its own tools, outside ACP (a path relative to the vault).
+        case ownWrite(path: String, content: String)
         /// `fs/write_text_file` with a vault-relative path; waits for the answer and records `write:ok` or
         /// `write:error:<message>`.
         case write(path: String, content: String)
@@ -61,11 +63,15 @@ public final class ScriptedACPAgent: @unchecked Sendable {
     private var cancelled = false
     private var directory = ""
     private var servers: [JSONValue] = []
+    private let modes: JSONValue?
     private var readTask: Task<Void, Never>?
 
     /// - Parameter prompts: the steps of each `session/prompt`, in order.
-    public init(_ prompts: [[Step]]) {
+    /// - Parameter modes: the `modes` of the answer to `session/new` (`nil`: the agent has none). A `session/set_mode` is
+    ///   recorded as `mode:<id>`.
+    public init(_ prompts: [[Step]], modes: JSONValue? = nil) {
         self.prompts = prompts
+        self.modes = modes
         let toAgent = Pipe()
         let toClient = Pipe()
         transport = PipeTransport(input: toClient.fileHandleForReading, output: toAgent.fileHandleForWriting)
@@ -133,7 +139,15 @@ public final class ScriptedACPAgent: @unchecked Sendable {
                 directory = params["cwd"]?.stringValue ?? ""
                 servers = params["mcpServers"]?.arrayValue ?? []
             }
-            Task { await reply(id, ["sessionId": "scripted-1"]) }
+            var result: JSONValue = ["sessionId": "scripted-1"]
+            if let modes, case .object(var fields) = result {
+                fields["modes"] = modes
+                result = .object(fields)
+            }
+            Task { [result] in await reply(id, result) }
+        case "session/set_mode":
+            record("mode:\(params["modeId"]?.stringValue ?? "")")
+            Task { await reply(id, [:]) }
         case "session/prompt":
             let steps: [Step] = lock.withLock {
                 cancelled = false
@@ -189,7 +203,7 @@ public final class ScriptedACPAgent: @unchecked Sendable {
 
     // MARK: Script
 
-    // swiftlint:disable:next cyclomatic_complexity
+    // swiftlint:disable:next cyclomatic_complexity function_body_length
     private func play(_ steps: [Step], id: JSONValue?) async {
         for step in steps {
             switch step {
@@ -221,12 +235,19 @@ public final class ScriptedACPAgent: @unchecked Sendable {
                     update["content"] = [["type": "content", "content": ["type": "text", "text": .string(text)]]]
                 }
                 await self.update(.object(update))
-            case .permission(let title, let options):
+            case .permission(let title, let options, let kind, let rawInput):
+                var toolCall: JSONValue = [
+                    "toolCallId": "permission-1", "title": .string(title), "kind": .string(kind),
+                ]
+                if let rawInput, case .object(var fields) = toolCall {
+                    fields["rawInput"] = rawInput
+                    toolCall = .object(fields)
+                }
                 let response = await call(
                     "session/request_permission",
                     [
                         "sessionId": "scripted-1",
-                        "toolCall": ["toolCallId": "permission-1", "title": .string(title), "kind": "edit"],
+                        "toolCall": toolCall,
                         "options": .array(
                             options.map {
                                 ["optionId": .string($0.id), "name": .string($0.name), "kind": .string($0.kind)]
@@ -248,6 +269,11 @@ public final class ScriptedACPAgent: @unchecked Sendable {
                 } else {
                     record("write:ok")
                 }
+            case .ownWrite(let path, let content):
+                let url = URL(fileURLWithPath: workingDirectory).appendingPathComponent(path)
+                try? FileManager.default.createDirectory(
+                    at: url.deletingLastPathComponent(), withIntermediateDirectories: true)
+                try? Data(content.utf8).write(to: url)
             case .pause(let duration):
                 try? await Task.sleep(for: duration)
             case .hang:
