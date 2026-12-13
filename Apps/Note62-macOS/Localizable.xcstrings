@@ -19056,6 +19056,582 @@
           }
         }
       }
+    },
+    "Enter the address of the server.": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Zadejte adresu serveru."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Enter the address of the server."
+          }
+        }
+      }
+    },
+    "The address is not valid.": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Adresa není platná."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The address is not valid."
+          }
+        }
+      }
+    },
+    "Use an address that starts with wss://.": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Použijte adresu, která začíná wss://."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Use an address that starts with wss://."
+          }
+        }
+      }
+    },
+    "An unencrypted address (ws://, http://) works only for this computer. Use wss://.": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Nešifrovaná adresa (ws://, http://) funguje jen pro tento počítač. Použijte wss://."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "An unencrypted address (ws://, http://) works only for this computer. Use wss://."
+          }
+        }
+      }
+    },
+    "The address must not contain a user name or a password. Enter the token below.": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Adresa nesmí obsahovat jméno ani heslo. Token zadejte níže."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The address must not contain a user name or a password. Enter the token below."
+          }
+        }
+      }
+    },
+    "The address must not contain a query. Enter the token below.": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Adresa nesmí obsahovat dotaz (část za ?). Token zadejte níže."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The address must not contain a query. Enter the token below."
+          }
+        }
+      }
+    },
+    "The address must not contain a fragment (#).": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Adresa nesmí obsahovat fragment (#)."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The address must not contain a fragment (#)."
+          }
+        }
+      }
+    },
+    "The address has no host name.": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Adresa nemá jméno serveru."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The address has no host name."
+          }
+        }
+      }
+    },
+    "The agent name may contain only letters, digits, dot, dash and underscore.": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Název agenta smí obsahovat jen písmena, číslice, tečku, pomlčku a podtržítko."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The agent name may contain only letters, digits, dot, dash and underscore."
+          }
+        }
+      }
+    },
+    "No token is stored for this agent.": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Pro tohoto agenta není uložený token."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "No token is stored for this agent."
+          }
+        }
+      }
+    },
+    "The stored token contains characters that cannot be sent. Enter it again.": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Uložený token obsahuje znaky, které nejdou odeslat. Zadejte ho znovu."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The stored token contains characters that cannot be sent. Enter it again."
+          }
+        }
+      }
+    },
+    "The server accepted the token but does not allow this agent or vault.": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Server token přijal, ale tohoto agenta nebo vault nepovoluje."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The server accepted the token but does not allow this agent or vault."
+          }
+        }
+      }
+    },
+    "The server refused the token. Check that it is correct and has not expired.": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Server token odmítl. Zkontrolujte, že je správný a nevypršel."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The server refused the token. Check that it is correct and has not expired."
+          }
+        }
+      }
+    },
+    "The server cannot be reached. Check the address and the network.": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Server není dostupný. Zkontrolujte adresu a síť."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The server cannot be reached. Check the address and the network."
+          }
+        }
+      }
+    },
+    "The server refused the connection (%lld). Check the address.": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Server spojení odmítl (%lld). Zkontrolujte adresu."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The server refused the connection (%lld). Check the address."
+          }
+        }
+      }
+    },
+    "The server closed the connection.": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Server spojení ukončil."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The server closed the connection."
+          }
+        }
+      }
+    },
+    "The server did not answer in time. It may not be a Note62 agent server.": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Server neodpověděl včas. Možná to není server agentů Note62."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The server did not answer in time. It may not be a Note62 agent server."
+          }
+        }
+      }
+    },
+    "The server speaks another version of the protocol. Update Note62 or the server.": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Server mluví jinou verzí protokolu. Aktualizujte Note62 nebo server."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The server speaks another version of the protocol. Update Note62 or the server."
+          }
+        }
+      }
+    },
+    "The server sent something Note62 does not accept.": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Server poslal něco, co Note62 nepřijímá."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The server sent something Note62 does not accept."
+          }
+        }
+      }
+    },
+    "The connection was lost.": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Spojení se přerušilo."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The connection was lost."
+          }
+        }
+      }
+    },
+    "Connected. The agent “%@” answers.": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Připojeno. Agent „%@“ odpovídá."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Connected. The agent “%@” answers."
+          }
+        }
+      }
+    },
+    "Connected. The agent answers.": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Připojeno. Agent odpovídá."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Connected. The agent answers."
+          }
+        }
+      }
+    },
+    "The agent speaks another version of ACP than this Note62.": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Agent mluví jinou verzí ACP než tato Note62."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The agent speaks another version of ACP than this Note62."
+          }
+        }
+      }
+    },
+    "The server did not start the agent or it did not answer in time.": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Server agenta nespustil, nebo neodpověděl včas."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The server did not start the agent or it did not answer in time."
+          }
+        }
+      }
+    },
+    "Connecting to the agent (attempt %lld)…": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Připojuji se k agentovi (pokus %lld)…"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Connecting to the agent (attempt %lld)…"
+          }
+        }
+      }
+    },
+    "Connecting to the agent…": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Připojuji se k agentovi…"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Connecting to the agent…"
+          }
+        }
+      }
+    },
+    "%@ Trying again in %lld s.": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ Další pokus za %lld s."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ Trying again in %lld s."
+          }
+        }
+      }
+    },
+    "Token": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Token"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Token"
+          }
+        }
+      }
+    },
+    "Remove Token": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Odebrat token"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Remove Token"
+          }
+        }
+      }
+    },
+    "Testing…": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Zkouším…"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Testing…"
+          }
+        }
+      }
+    },
+    "Remote Agents": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Vzdálení agenti"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Remote Agents"
+          }
+        }
+      }
+    },
+    "Agent on the server": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Agent na serveru"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Agent on the server"
+          }
+        }
+      }
+    },
+    "The token could not be changed in the Keychain.": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Token se v Klíčence nepodařilo změnit."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The token could not be changed in the Keychain."
+          }
+        }
+      }
+    },
+    "The token contains characters that cannot be sent.": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Token obsahuje znaky, které nejdou odeslat."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The token contains characters that cannot be sent."
+          }
+        }
+      }
+    },
+    "A remote agent runs on your own server over the copy of the vault there. Note62 connects over an encrypted WebSocket (wss://) with a token that stays in the Keychain of this Mac. The permission level and the folders excluded from agents are passed to the server, which has to enforce them; a server that cannot is not used.": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Vzdálený agent běží na vašem serveru nad tamní kopií vaultu. Note62 se připojuje šifrovaným WebSocketem (wss://) s tokenem, který zůstává v Klíčence tohoto Macu. Úroveň oprávnění a složky vyloučené z agentů se předají serveru, který je musí vynutit; server, který to neumí, se nepoužije."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "A remote agent runs on your own server over the copy of the vault there. Note62 connects over an encrypted WebSocket (wss://) with a token that stays in the Keychain of this Mac. The permission level and the folders excluded from agents are passed to the server, which has to enforce them; a server that cannot is not used."
+          }
+        }
+      }
+    },
+    "The server cannot enforce the permission level and the excluded folders. Update it.": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Server neumí vynutit úroveň oprávnění a vyloučené složky. Aktualizujte ho."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The server cannot enforce the permission level and the excluded folders. Update it."
+          }
+        }
+      }
     }
   },
   "version": "1.0"
