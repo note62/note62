@@ -8,7 +8,7 @@ import VaultKit
 /// One action on an item of the vault.
 struct NoteAction: Identifiable {
     /// The actions are shown in groups, a divider between them.
-    enum Group: Int, CaseIterable { case manage, protection, remove }
+    enum Group: Int, CaseIterable { case manage, protection, export, remove }
     /// The menus that offer the action.
     enum Place: Hashable { case noteMenu, contextMenu, tabMenu, fileMenu }
 
@@ -35,6 +35,9 @@ struct NoteActionList {
     var withShortcut = false
     /// ⌃⌘A does not collide with text editing, so the list of the open note may have it as well.
     var archiveShortcut = false
+    /// Exports the open note to a PDF (asks where to save it): only the menu "…" of the note bar passes it, and it
+    /// is nil for a note that may not be exported (a locked one).
+    var exportPDF: (@MainActor @Sendable () -> Void)?
 
     /// Archive: a move into the folder with the role Archive. Without such a folder the action stays and explains how
     /// to get one; for a locked note, or one that is busy, it is disabled; for what is in the archive already it is
@@ -98,6 +101,12 @@ struct NoteActionList {
                 ) { lockFlow?.wrappedValue = .unlockForGood(path: path, isFolder: true) })
         case .attachment:
             break
+        }
+        if item.kind == .note, path == session.openNotePath, let exportPDF {
+            list.append(
+                NoteAction(id: "exportPDF", group: .export, title: "Export as PDF…", places: [.noteMenu]) {
+                    exportPDF()
+                })
         }
         if item.kind != .attachment {
             list.append(
