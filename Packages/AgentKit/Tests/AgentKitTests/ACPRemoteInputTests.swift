@@ -76,6 +76,23 @@ struct ACPRemoteInputTests {
         await rig.link.close()
     }
 
+    @Test func framesWithoutAMessageAreCountedInARowNotInTotal() async throws {
+        let rig = try LinkRig.make(options: options(maxIgnored: 3))
+        let (socket, transport) = try await connected(rig)
+        for _ in 0..<5 {
+            for _ in 0..<3 { socket.pushBinary() }
+            socket.push("{}")
+        }
+        var received = 0
+        for try await _ in transport.messages {
+            received += 1
+            if received == 5 { break }
+        }
+        #expect(received == 5)
+        #expect(socket.closedWith.isEmpty)
+        await rig.link.close()
+    }
+
     @Test func aFloodIsReportedAsWhatItIsNotAsALongLine() async throws {
         let rig = try LinkRig.make(options: options(maxIgnored: 3))
         let (socket, transport) = try await connected(rig)
