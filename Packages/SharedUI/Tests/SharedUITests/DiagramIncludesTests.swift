@@ -35,6 +35,19 @@ import VaultKit
         #expect(includes["!include ../lib/common.puml"]?.text == "skinparam z 3")
     }
 
+    @Test func anUnclosedFenceInAQuoteDoesNotSwallowTheNextBlock() async throws {
+        let folder = try TempFolder()
+        try folder.write("a.puml", "A")
+        try folder.write("b.puml", "B")
+        let session = try await makeSession(folder)
+        defer { session.stop() }
+        // the quote ends the first fence; the page draws the second block, so it must get its answer
+        let text = "> ```plantuml\n> !include a.puml\n\n```plantuml\n!include b.puml\n```\n"
+        let includes = await session.diagramIncludes(in: text, notePath: "N.md")
+        #expect(includes["!include a.puml"]?.text == "A")
+        #expect(includes["!include b.puml"]?.text == "B")
+    }
+
     @Test func aTextWithoutIncludesReadsNothing() async throws {
         let folder = try TempFolder()
         let session = try await makeSession(folder)

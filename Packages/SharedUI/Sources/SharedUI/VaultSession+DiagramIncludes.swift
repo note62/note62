@@ -1,5 +1,6 @@
 import Foundation
 import LockKit
+import MarkdownKit
 import PreviewKit
 import VaultKit
 
@@ -32,7 +33,7 @@ extension VaultSession {
     func diagramIncludes(in text: String, notePath: String) async -> [String: PreviewDiagramInclude] {
         guard PlantUMLIncludeResolver.mayContainInclude(text) else { return [:] }
         let resolver = includeResolver()
-        return await OffMain.job { resolver.resolve(in: text, from: notePath) }.value
+        return await OffMain.job { resolver.resolve(blocks: Self.plantUMLBlocks(in: text), from: notePath) }.value
     }
 
     /// The answers for everything the page draws from `text` (the note `path`) and from the notes and diagram files it
@@ -54,6 +55,13 @@ extension VaultSession {
         return Self.includeAnswers(includeResolver(), text: text, path: path, embedded: embedded)
     }
 
+    /// The PlantUML blocks of a note, found by the Markdown parser of the app (`Fixtures/Conformance/plantuml-blocks.json`
+    /// checks that they are the ones the page draws), so a quote, a list item or an unclosed fence is not guessed again.
+    nonisolated static func plantUMLBlocks(in text: String) -> [String] {
+        guard PlantUMLIncludeResolver.mayContainInclude(text) else { return [] }
+        return MarkdownDocument(text).codeBlocks.filter { $0.kind == .plantuml }.map(\.content)
+    }
+
     private nonisolated static func mayInclude(text: String, embedded: [String: String]) -> Bool {
         let may = PlantUMLIncludeResolver.mayContainInclude
         return may(text) || embedded.values.contains(where: may)
@@ -66,9 +74,9 @@ extension VaultSession {
         for (embedPath, source) in embedded where PlantUMLIncludeResolver.mayContainInclude(source) {
             // a diagram file is embedded as a note of its own; its includes are relative to the file
             let file = DiagramFile.filePath(fromEmbedPath: embedPath) ?? embedPath
-            answers[embedPath] = resolver.resolve(in: source, from: file)
+            answers[embedPath] = resolver.resolve(blocks: plantUMLBlocks(in: source), from: file)
         }
-        answers[path] = resolver.resolve(in: text, from: path)
+        answers[path] = resolver.resolve(blocks: plantUMLBlocks(in: text), from: path)
         return answers
     }
 }

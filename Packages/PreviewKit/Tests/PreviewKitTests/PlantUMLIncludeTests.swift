@@ -43,7 +43,7 @@ struct PlantUMLIncludeTests {
             Issue.record("nothing may be read")
             return .notFound
         }
-        #expect(resolver.resolve(in: "```plantuml\nA -> B\n```\n", from: "N.md").isEmpty)
+        #expect(resolver.resolve(blocks: ["A -> B\n"], from: "N.md").isEmpty)
     }
 
     @Test func everyDistinctLineIsAnsweredOnce() {
@@ -266,8 +266,8 @@ struct PlantUMLIncludeTests {
     // MARK: what the page sees of the note
 
     @Test func linesInAQuoteOrACalloutAreAnsweredLikeThePageSeesThem() {
-        let source = "> [!note] C4\n> ```plantuml\n> !include <C4/C4_Container>\n>> !include a.puml\n> ```\n"
-        let results = text(["a.puml": "A"]).resolve(in: source, from: "N.md")
+        let source = "> !include <C4/C4_Container>\n>> !include a.puml\n"
+        let results = text(["a.puml": "A"]).resolve(blocks: [source], from: "N.md")
         #expect(Set(results.keys) == ["!include <C4/C4_Container>", "!include a.puml"])
         #expect(results["!include <C4/C4_Container>"]?.text?.contains("Person(") == true)
         #expect(results["!include a.puml"]?.text == "A")
@@ -335,68 +335,20 @@ struct PlantUMLIncludeTests {
     // MARK: blocks of a note
 
     @Test func eachBlockIsReadOnItsOwnAndProseBeforeItSaysNothing() {
-        let note = """
-            The token `/'` starts a comment and `'/` is how it ends. Here only /' is written.
-
-            ```plantuml
-            !include a.puml
-            ```
-
-            ```plantuml
-            /'
-            !include b.puml
-            ```
-
-            ```plantuml
-            !include c.puml
-            ```
-            """
-        let results = text(["a.puml": "A", "b.puml": "B", "c.puml": "C"]).resolve(in: note, from: "N.md")
-        #expect(results["!include a.puml"]?.text == "A", "a comment mark in a sentence is not in the diagram")
+        // the blocks come from the Markdown parser, so what is between them (prose with a comment mark) never arrives
+        let blocks = ["!include a.puml\n", "/'\n!include b.puml\n", "!include c.puml\n"]
+        let results = text(["a.puml": "A", "b.puml": "B", "c.puml": "C"]).resolve(blocks: blocks, from: "N.md")
+        #expect(results["!include a.puml"]?.text == "A")
         #expect(results["!include b.puml"]?.text == "!include b.puml", "it is a comment up to the end of its block")
         #expect(results["!include c.puml"]?.text == "C", "a comment does not run into the next block")
-    }
-
-    @Test func onlyPlantUMLBlocksAreRead() {
-        let note = """
-            ```swift
-            !include code.puml
-            ```
-
-            ~~~plantuml
-            !include tilde.puml
-            ~~~
-
-            - ```plantuml
-              !include list.puml
-              ```
-
-            ````plantuml
-            ```
-            !include long.puml
-            ````
-
-            ```plantuml
-            !include open.puml
-            """
-        let files = ["tilde.puml": "T", "list.puml": "L", "long.puml": "G", "open.puml": "O", "code.puml": "X"]
-        let results = text(files).resolve(in: note, from: "N.md")
-        #expect(
-            Set(results.keys) == [
-                "!include tilde.puml", "!include list.puml", "!include long.puml", "!include open.puml",
-            ])
-        #expect(results["!include long.puml"]?.text == "G", "a shorter fence does not close a longer one")
-        #expect(results["!include open.puml"]?.text == "O", "a block that is never closed runs to the end")
     }
 
     @Test func aDiagramFileIsReadAsAWholeAndItsStateStaysInIt() {
         let resolver = text(["a.puml": "A"])
         let source = "@startuml\n!include a.puml\n@enduml\n"
         #expect(resolver.resolve(diagramSource: source, from: "d.puml")["!include a.puml"]?.text == "A")
-        // the same file as the preview shows it (wrapped in a block) gives the same answers
-        let wrapped = "```plantuml\n" + source + "```\n"
-        #expect(
-            resolver.resolve(in: wrapped, from: "d.puml") == resolver.resolve(diagramSource: source, from: "d.puml"))
+        let asBlock = resolver.resolve(blocks: [source], from: "d.puml")
+        #expect(asBlock == resolver.resolve(diagramSource: source, from: "d.puml"))
     }
 
     // MARK: the scanner

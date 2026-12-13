@@ -11,7 +11,11 @@ import WebKit
     typealias Includes = [String: [String: PreviewDiagramInclude]]
 
     private func resolve(_ note: String, files: [String: String], path: String) -> [String: PreviewDiagramInclude] {
-        PlantUMLIncludeResolver { files[$0].map { .text($0) } ?? .notFound }.resolve(in: note, from: path)
+        // The host takes the blocks from the Markdown parser (SharedUI); these notes are plain enough to split.
+        let blocks = note.components(separatedBy: "```plantuml\n").dropFirst().map {
+            $0.components(separatedBy: "```").first ?? ""
+        }
+        return PlantUMLIncludeResolver { files[$0].map { .text($0) } ?? .notFound }.resolve(blocks: blocks, from: path)
     }
 
     private func scoped(_ note: String, files: [String: String] = [:], path: String = "N.md") -> Includes {

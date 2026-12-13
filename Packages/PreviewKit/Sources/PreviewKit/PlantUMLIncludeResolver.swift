@@ -78,22 +78,22 @@ public struct PlantUMLIncludeResolver: Sendable {
     /// Whether `text` can hold an `!include` line at all (a cheap test before anything is read).
     public static func mayContainInclude(_ text: String) -> Bool { text.contains("!include") }
 
-    /// The result for every distinct `!include` line of the ```` ```plantuml ```` blocks of the Markdown `text`, by the
-    /// line (``PlantUMLIncludeDirective/key(of:)``). Every block is read on its own: what comes before it in the note
-    /// (an unclosed comment mark in a sentence) says nothing about it. `notePath` is the vault path of the note.
-    public func resolve(in text: String, from notePath: String) -> [String: PreviewDiagramInclude] {
-        guard Self.mayContainInclude(text) else { return [:] }
+    /// The result for every distinct `!include` line of the PlantUML blocks `blocks` (the text of each block as the
+    /// page sees it, without the markers of quotes and list items: the host takes them from the Markdown parser, so
+    /// they are the blocks the page draws), by the line (``PlantUMLIncludeDirective/key(of:)``). Every block is read
+    /// on its own: what comes before it in the note (an unclosed comment mark in a sentence) says nothing about it.
+    /// `notePath` is the vault path of the note that holds the blocks.
+    public func resolve(blocks: [String], from notePath: String) -> [String: PreviewDiagramInclude] {
         var results: [String: (rank: Int, answer: PreviewDiagramInclude)] = [:]
-        for block in Self.plantUMLBlocks(in: text) { collect(block, from: notePath, into: &results) }
+        for block in blocks where Self.mayContainInclude(block) {
+            collect(Self.lines(of: block).map(Self.withoutQuoteMarks), from: notePath, into: &results)
+        }
         return results.mapValues(\.answer)
     }
 
-    /// Like ``resolve(in:from:)`` for a source that is a diagram as a whole (a diagram file read as it is).
+    /// Like ``resolve(blocks:from:)`` for a source that is one diagram as a whole.
     public func resolve(diagramSource: String, from path: String) -> [String: PreviewDiagramInclude] {
-        guard Self.mayContainInclude(diagramSource) else { return [:] }
-        var results: [String: (rank: Int, answer: PreviewDiagramInclude)] = [:]
-        collect(Self.lines(of: diagramSource).map(Self.withoutQuoteMarks), from: path, into: &results)
-        return results.mapValues(\.answer)
+        resolve(blocks: [diagramSource], from: path)
     }
 
     /// Scans the lines of one diagram. An answer that counts: a real include beats a conditional one, which beats a

@@ -8,6 +8,7 @@ Soubory, ze kterých testy `SpecConformanceTests` a `MarkdownItDifferentialTests
 | `gfm-0.29-extensions.json` | 28 příkladů rozšíření GFM 0.29-gfm (tabulky, úkoly, přeškrtnutí, rozšířené autolinky, zakázané HTML) ve stejném tvaru | oficiální stránka https://github.github.com/gfm/, příklady vyčte `scripts/gfm-spec-examples.py` |
 | `note62-extras.json` | vlastní příklady Note62 (alerty, poznámky pod čarou, matematika, Obsidian syntax, úkoly) s očekávaným počtem prvků | psáno ručně |
 | `markdown-it-signatures.json` | počty prvků, které náhled (markdown-it s konfigurací náhledu) najde v příkladech a v `Fixtures/SampleVault` | generuje `Web/scripts/conformance-signatures.mjs`, `npm test` v `Web/` hlídá, že je aktuální |
+| `plantuml-blocks.json` | bloky `plantuml` v poznámce (nezavřený fence v citaci či seznamu, vnořené citace, delší fence, `~~~`, odsazený kód, HTML blok, atributy v info řetězci); `Web/test/plantuml-blocks.test.js` je ověřuje proti markdown-it, `PlantUMLBlocksTests` v MarkdownKitu proti parseru, z něhož `!include` bere bloky | psáno ručně |
 | `known-differences.json` | známé rozdíly MarkdownKitu proti referenci, s kategorií | psáno testy (`CONFORMANCE_WRITE=1`) a ručně |
 | `LICENSE-CC-BY-SA-4.0.txt` | text licence Creative Commons Attribution-ShareAlike 4.0 International | https://creativecommons.org/licenses/by-sa/4.0/legalcode.txt |
 
