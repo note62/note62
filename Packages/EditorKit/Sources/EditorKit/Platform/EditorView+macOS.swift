@@ -537,7 +537,7 @@ public struct EditorView: NSViewRepresentable {
     }
 
     public static func dismantleNSView(_ view: NSScrollView, coordinator: Coordinator) {
-        coordinator.controller?.core.session.detach()
+        if let controller = coordinator.controller { controller.core.session.detach(controller) }
     }
 
     @MainActor
