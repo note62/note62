@@ -15,6 +15,7 @@ struct FolderColumn: View {
     @Binding var section: ContentSection
     @Binding var column: NavigationSplitViewColumn
     @Environment(\.chooseFolder) private var chooseFolder
+    @State private var trashBrowser: TrashModel?
 
     var body: some View {
         @Bindable var search = search
@@ -32,6 +33,9 @@ struct FolderColumn: View {
         .toolbarTitleMenu { vaultMenu }
         .toolbar {
             ToolbarItem(placement: .topBarTrailing) { SyncToolbarButton(session: session) }
+        }
+        .sheet(item: $trashBrowser) { model in
+            TrashSheet(model: model) { trashBrowser = nil }
         }
     }
 
@@ -52,6 +56,7 @@ struct FolderColumn: View {
         Button("Open Vault…") { chooseFolder(create: false) }
         Button("New Vault…") { chooseFolder(create: true) }
         Divider()
+        Button("Trash…") { trashBrowser = session.makeTrashModel() }
         Button("Close Vault") { model.closeVault() }
     }
 }

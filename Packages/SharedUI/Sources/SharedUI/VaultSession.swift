@@ -181,6 +181,8 @@ public final class VaultSession {
     let autosaveDelay: Duration
     let indexLocation: IndexLocation
     let recentsStore: (any NoteRecentsStore)?
+    /// When the trash was emptied last; without it the trash is never emptied by the session (tests, tools).
+    let trashSweepStore: (any TrashSweepStore)?
     @ObservationIgnored private var watcher: (any VaultWatcher)?
     @ObservationIgnored private var watchTask: Task<Void, Never>?
     @ObservationIgnored let savedViewsWatch = SavedViewsWatch()
@@ -243,7 +245,8 @@ public final class VaultSession {
         vault: Vault, scope: SecurityScope? = nil, watcherBackend: VaultWatchBackend = .automatic,
         autosaveDelay: Duration = .seconds(1), indexLocation: IndexLocation = .none,
         recentsStore: (any NoteRecentsStore)? = nil, workspaceStore: (any WorkspaceStore)? = nil,
-        lockServices: LockServices = LockServices(), sync: SyncServices? = nil,
+        trashSweepStore: (any TrashSweepStore)? = nil, lockServices: LockServices = LockServices(),
+        sync: SyncServices? = nil,
         dayNotifications: NotificationCenter = .default
     ) {
         self.vault = vault
@@ -256,6 +259,7 @@ public final class VaultSession {
         self.autosaveDelay = autosaveDelay
         self.indexLocation = indexLocation
         self.recentsStore = recentsStore
+        self.trashSweepStore = trashSweepStore
         self.recentPaths = recentsStore?.load(vault: vault.id) ?? []
         self.root = .emptyRoot(name: vault.name)
         locks.willLock = { [weak self] in self?.prepareToLock() ?? true }
@@ -293,6 +297,7 @@ public final class VaultSession {
         if scanFailure == nil { restoreWorkspace() }
         isLoading = false
         startIndexing()
+        startTrashSweep()
         startSavedViewsWatch()
         startFolderRolesWatch()
         syncAttached = sync != nil
@@ -331,6 +336,8 @@ public final class VaultSession {
         indexFollowTask?.cancel()
         indexFollowTask = nil
         stopEnrichment()
+        items.sweepTask?.cancel()
+        items.sweepTask = nil
         indexEvents?.finish()
         indexEvents = nil
         finishChangeObservers()

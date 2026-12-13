@@ -9,6 +9,6 @@ enum AppModelFactory {
         AppModel(
             store: UserDefaultsVaultStore(), welcomeNote: { WelcomeNote.localized() }, indexLocation: .standard,
             recentsStore: UserDefaultsNoteRecentsStore(), workspaceStore: UserDefaultsWorkspaceStore(),
-            syncServices: .live())
+            trashSweepStore: UserDefaultsTrashSweepStore(), syncServices: .live())
     }
 }
