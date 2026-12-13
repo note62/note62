@@ -27,6 +27,9 @@ struct RemoteVaultFreshness: Equatable {
     private(set) var generation = 0
     /// The generation the server's copy was made at; `nil` while there is none (or none that can be trusted).
     private(set) var copy: Int?
+    /// The files the synchronization left off the server, as far as the copy goes: a message that attaches one of them
+    /// does not go to this connection, whatever the generation says. Valid for the generation of `copy`.
+    private(set) var unsynchronized: Set<String> = []
     private var started = 0
     private var tolerated = 0
     private var inOwnSync = false
@@ -54,6 +57,8 @@ struct RemoteVaultFreshness: Equatable {
         syncFailed = failed
     }
 
+    mutating func record(unsynchronized paths: Set<String>) { unsynchronized = paths }
+
     /// The server made its copy (the connection is open).
     mutating func copyMade() { copy = started + tolerated }
 
@@ -68,6 +73,7 @@ struct RemoteVaultFreshness: Equatable {
     /// No connection (or none that the copy belongs to): everything starts again at the next one.
     mutating func reset() {
         copy = nil
+        unsynchronized = []
         inOwnSync = false
         syncInFlight = false
         syncFailed = false

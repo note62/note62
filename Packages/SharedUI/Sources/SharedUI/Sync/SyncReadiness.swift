@@ -12,6 +12,17 @@ public enum SyncReadiness: Equatable, Sendable {
 
     /// Whether a connection to a server that takes its copy of the vault now may be made, with `note` (the path of the
     /// note the agent is told about) in it.
+    /// The files this result says are not on the server (`failed` says nothing about single files).
+    var unsynchronized: Set<String> {
+        if case .failedFiles(let paths) = self { paths } else { [] }
+    }
+
+    /// Whether every one of `paths` (what a message attaches) is on the server, judged by `left`, the files that
+    /// the synchronization left off it.
+    static func allows(_ paths: [String], left: Set<String>) -> Bool {
+        !paths.contains { path in left.contains { VaultPathMatch.same($0, path) } }
+    }
+
     func allows(note: String?) -> Bool {
         switch self {
         case .ready: return true

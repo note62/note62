@@ -48,6 +48,19 @@ extension AgentPanelModel {
         acp.remote.syncPending != nil && acp.remote.freshness.copy != acp.remote.freshness.generation
     }
 
+    // MARK: What a message attaches
+
+    /// Every note a message names (the selection, the open note, the mentioned ones) has to be on the server: the
+    /// connection keeps the files that the synchronization left off it (`RemoteVaultFreshness.unsynchronized`), valid
+    /// for its generation, and each message is checked against them, a retry as well. A file that is mended changes the
+    /// vault, so the generation moves and the next message synchronizes again.
+    func checkContextIsOnServer(_ context: AgentContext) throws {
+        let left = acp.remote.freshness.unsynchronized
+        if !SyncReadiness.allows(context.mentionedPaths, left: left) {
+            throw RemoteAgentLaunchError(issue: .notSynchronized)
+        }
+    }
+
     // MARK: Synchronizing
 
     /// The synchronization that a new connection begins with. What it reports is in the copy the server makes next.
@@ -65,7 +78,11 @@ extension AgentPanelModel {
     /// Before a message to an open connection: when its copy is not known to be the vault, the vault is synchronized,
     /// and when it still differs the connection is made again (a fresh copy), the conversation going on.
     func refreshRemoteSnapshot(_ run: ACPRun, context: AgentContext, turn: Int) async throws {
-        guard run.launched.isRemote, acp.remote.syncPending != nil, !acp.remote.freshness.isCurrent else { return }
+        guard run.launched.isRemote, acp.remote.syncPending != nil else { return }
+        guard !acp.remote.freshness.isCurrent else {
+            try checkContextIsOnServer(context)
+            return
+        }
         acp.remote.freshness.syncBegan()
         do {
             try await synchronizeBeforeRemoteUse(context: context, turn: turn)
@@ -108,5 +125,12 @@ extension AgentPanelModel {
         guard let run = acp.run, run.launched.isRemote, remoteRulesDiffer else { return false }
         resetConversation(notice: entries.isEmpty ? nil : .permissionChanged)
         return true
+    }
+}
+
+extension AgentContext {
+    /// The notes a prompt names: the selection's note, the open note and the mentioned ones.
+    var mentionedPaths: [String] {
+        [selection?.path, currentNote].compactMap { $0 } + attachedNotes
     }
 }
