@@ -63,7 +63,7 @@ extension Vault {
 
     var moveLockPath: String { rootURL.path + "/" + Self.metadataFolderName + "/move.lock" }
 
-    private func mapMoveFailure(_ failure: POSIXFailure, source: String, destination: String) -> VaultError {
+    func mapMoveFailure(_ failure: POSIXFailure, source: String, destination: String) -> VaultError {
         switch failure.code {
         case EEXIST, ENOTEMPTY: return .alreadyExists(destination)
         case ENOENT: return .notFound(source)

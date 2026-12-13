@@ -1,0 +1,66 @@
+import Foundation
+
+#if canImport(Darwin)
+import Darwin
+#elseif canImport(Glibc)
+import Glibc
+#endif
+
+extension Vault {
+    /// Moves a file or a folder back out of `.trash/` (the way back of ``moveToTrash(_:)``): `trashPath` is the
+    /// path below the vault root as ``moveToTrash(_:)`` returned it (`.trash/Notes/a.md`), `destination` the
+    /// vault path it comes to (usually where it was). Missing parent folders of the destination are created.
+    ///
+    /// Like ``move(from:to:)`` this is one atomic rename that never replaces: when something is at the destination
+    /// (also one that appeared a moment ago), it fails with ``VaultError/alreadyExists(_:)`` and the item stays in
+    /// the trash. There is no window between a check of the destination and the move.
+    ///
+    /// - Parameter roles: the roles (journal, inbox, ...) that the folder, or folders below it, had before the trash
+    ///   took them away, with their paths *as they are after the restore*. A role comes back only when it has no
+    ///   folder now, is not switched off and the folder has no other role: nobody's later choice is overridden.
+    ///   Failing to write the roles is not an error of the restore (the move has happened).
+    /// - Throws: ``VaultError/invalidPath(_:)`` when `trashPath` is not inside `.trash/` or the destination cannot be
+    ///   used (the trash and `.note62/` are not destinations), ``VaultError/notFound(_:)``,
+    ///   ``VaultError/alreadyExists(_:)``, ``VaultError/symbolicLink(_:)``.
+    public func restoreFromTrash(
+        _ trashPath: String, to destination: String, roles: [FolderRole: String] = [:]
+    ) throws {
+        let sourceParts = try VaultPath.validatedComponents(trashPath)
+        guard sourceParts.count >= 2, VaultPath.folded(sourceParts[0]) == Self.trashFolderName else {
+            throw VaultError.invalidPath(trashPath)
+        }
+        // The destination is checked like the one of a move: not `.trash` or `.note62`, no link on the way; a link
+        // in the last place is an occupied name.
+        _ = try resolve(destination, allowTrash: false, finalMayBeLink: true)
+        let destinationParts = try VaultPath.validatedComponents(destination)
+        let fromDirectory = try openDirectory(Array(sourceParts.dropLast()), create: false, path: trashPath)
+        defer { close(fromDirectory) }
+        let from = AtomicMove.Location(directory: fromDirectory, name: sourceParts[sourceParts.count - 1])
+        var sourceInfo = stat()
+        guard fstatat(from.directory, from.name, &sourceInfo, AT_SYMLINK_NOFOLLOW) == 0 else {
+            throw VaultError.notFound(trashPath)
+        }
+        let toDirectory = try openDirectory(Array(destinationParts.dropLast()), create: true, path: destination)
+        defer { close(toDirectory) }
+        let to = AtomicMove.Location(directory: toDirectory, name: destinationParts[destinationParts.count - 1])
+        do {
+            try AtomicMove.renameWithoutReplacing(
+                from: from, to: to, isDirectory: sourceInfo.st_mode & mode_t(S_IFMT) == mode_t(S_IFDIR),
+                lockPath: moveLockPath)
+        } catch let failure as POSIXFailure {
+            throw mapMoveFailure(failure, source: trashPath, destination: destination)
+        }
+        if !roles.isEmpty { giveBackFolderRoles(roles) }
+    }
+
+    private func giveBackFolderRoles(_ roles: [FolderRole: String]) {
+        try? updateFolderRoles { current in
+            for role in FolderRole.allCases {
+                guard let path = roles[role], current[role] == nil, !current.isUnused(role),
+                    current.role(of: path) == nil
+                else { continue }
+                try? current.set(role, to: actualSpelling(of: path))
+            }
+        }
+    }
+}
