@@ -85,13 +85,29 @@ final class AgentProcess: @unchecked Sendable {
     ///   the server by the caller); the standard output is never given to it.
     init(
         command: String, arguments: [String], workingDirectory: String, environment: [String: String],
-        maxLineBytes: Int, maxPendingBytes: Int = 64 * 1_048_576, onError: @escaping @Sendable (String) -> Void
+        maxLineBytes: Int, maxPendingBytes: Int = 64 * 1_048_576, plumbing: Plumbing = Plumbing(),
+        onError: @escaping @Sendable (String) -> Void
     ) throws {
         self.maxLineBytes = maxLineBytes
         self.maxPendingBytes = maxPendingBytes
-        let toAgent = try Self.makePipe()
-        let fromAgent = try Self.makePipe()
-        let errors = try Self.makePipe()
+        // Every pipe that was made is closed again on every way out before the process owns its ends.
+        var made: [Int32] = []
+        func pipe() throws -> (read: Int32, write: Int32) {
+            let ends = try plumbing.makePipe()
+            made += [ends.read, ends.write]
+            return ends
+        }
+        let toAgent: (read: Int32, write: Int32)
+        let fromAgent: (read: Int32, write: Int32)
+        let errors: (read: Int32, write: Int32)
+        do {
+            toAgent = try pipe()
+            fromAgent = try pipe()
+            errors = try pipe()
+        } catch {
+            for descriptor in made { plumbing.close(descriptor) }
+            throw error
+        }
         let (stream, continuation) = AsyncStream<Data>.makeStream(bufferingPolicy: .unbounded)
         lines = stream
         linesContinuation = continuation
@@ -100,13 +116,13 @@ final class AgentProcess: @unchecked Sendable {
         let spawned = Self.spawn(
             arguments: argv, environment: environment, input: toAgent.read, output: fromAgent.write,
             errors: errors.write)
-        close(toAgent.read)
-        close(fromAgent.write)
-        close(errors.write)
+        plumbing.close(toAgent.read)
+        plumbing.close(fromAgent.write)
+        plumbing.close(errors.write)
         guard case .success(let child) = spawned else {
-            close(toAgent.write)
-            close(fromAgent.read)
-            close(errors.read)
+            plumbing.close(toAgent.write)
+            plumbing.close(fromAgent.read)
+            plumbing.close(errors.read)
             continuation.finish()
             if case .failure(let failure) = spawned { throw failure }
             throw Failure.spawn(-1)
@@ -127,7 +143,14 @@ final class AgentProcess: @unchecked Sendable {
 
     // MARK: Starting
 
-    private static func makePipe() throws -> (read: Int32, write: Int32) {
+    /// How the descriptors of the pipes are made and closed (a parameter, so that a test can fail the third pipe and
+    /// count what was closed).
+    struct Plumbing: Sendable {
+        var makePipe: @Sendable () throws -> (read: Int32, write: Int32) = { try AgentProcess.makePipe() }
+        var close: @Sendable (Int32) -> Void = { closeDescriptor($0) }
+    }
+
+    fileprivate static func makePipe() throws -> (read: Int32, write: Int32) {
         // Close-on-exec from the start: a second agent that is started at this moment must not inherit the ends.
         var descriptors: [Int32] = [0, 0]
         guard n62_pipe_cloexec(&descriptors) == 0 else { throw Failure.spawn(errno) }
@@ -357,3 +380,5 @@ final class AgentProcess: @unchecked Sendable {
         await waitForExit()
     }
 }
+
+private func closeDescriptor(_ descriptor: Int32) { _ = close(descriptor) }

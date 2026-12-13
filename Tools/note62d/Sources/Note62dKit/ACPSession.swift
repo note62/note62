@@ -239,8 +239,11 @@ struct ACPSession: Sendable {
             return nil
         }
         if permission == .write {
-            resources.writeBack = ACPWriteBack(
+            var writeBack = ACPWriteBack(
                 service: service, tokenName: request.token.name, agentName: agent.name, limits: limits, log: log)
+            // Asked before every change and inside its commit: a revocation stops a batch that is already running.
+            writeBack.authorized = { [self] in !resources.discardChanges && tokenIsValid() }
+            resources.writeBack = writeBack
         }
         host.log(
             "agent session started: vault \(service.name), agent \(agent.name), token \(request.token.name), "

@@ -174,4 +174,63 @@ struct ACPWriteBackConflictTests {
         #expect(!FileManager.default.fileExists(atPath: harness.copy.url(of: "Big.md").path))
         #expect(fits == 10)
     }
+
+    @Test(.timeLimit(.minutes(1))) func aRevocationStopsABatchThatIsRunning() async throws {
+        let env = try await Env.withAgent()
+        var harness = try Harness(
+            env,
+            prepare: { root in
+                for name in ["A", "B", "C"] { try Env.write(root, "\(name).md", "# \(name)\n") }
+            })
+        let live = Flag(true)
+        harness.writeBack.authorized = { live.value }
+        harness.writeBack.beforeCommit = { path in if path == "B.md" { live.value = false } }
+        for name in ["A", "B", "C"] { try harness.agentWrites("\(name).md", "# \(name) by the agent\n") }
+        let report = await harness.writeBack.apply(harness.copy, final: true)
+        #expect(report.written == 1)
+        #expect(harness.vaultText("A.md") == "# A by the agent\n")
+        #expect(harness.vaultText("B.md") == "# B\n")
+        #expect(harness.vaultText("C.md") == "# C\n")
+        // Not a conflict: nothing of it is saved next to the notes, and the audit log names what was dropped.
+        let names = try FileManager.default.contentsOfDirectory(atPath: env.root.path)
+        #expect(!names.contains { $0.contains("konflikt") })
+        #expect(harness.auditText.contains("the token was revoked"))
+    }
+
+    @Test(.timeLimit(.minutes(1))) func aRevocationBeforeTheFolderIsMadeCreatesNothing() async throws {
+        let env = try await Env.withAgent()
+        var harness = try Harness(env)
+        let live = Flag(true)
+        harness.writeBack.authorized = { live.value }
+        harness.writeBack.beforeCommit = { _ in live.value = false }
+        try FileManager.default.createDirectory(
+            at: harness.copy.url(of: "Fresh"), withIntermediateDirectories: false)
+        try harness.agentWrites("Fresh/New.md", "# New\n")
+        _ = await harness.writeBack.apply(harness.copy, final: true)
+        #expect(!harness.vaultHas("Fresh"))
+    }
+
+    @Test(.timeLimit(.minutes(1))) func aNoteTheAgentMadeAgainIsNotDeleted() async throws {
+        let env = try await Env.withAgent()
+        var harness = try Harness(env)
+        let copy = harness.copy
+        try FileManager.default.removeItem(at: copy.url(of: "Plán.md"))
+        harness.writeBack.beforeCommit = { path in
+            // The agent puts the file back between the look at it and the deletion.
+            try? "# back\n".write(to: copy.url(of: path), atomically: false, encoding: .utf8)
+        }
+        let report = await harness.writeBack.apply(copy, final: false)
+        #expect(report.deleted == 0)
+        #expect(harness.vaultHas("Plán.md"))
+    }
+}
+
+private final class Flag: @unchecked Sendable {
+    private let lock = NSLock()
+    private var current: Bool
+    init(_ value: Bool) { current = value }
+    var value: Bool {
+        get { lock.withLock { current } }
+        set { lock.withLock { current = newValue } }
+    }
 }

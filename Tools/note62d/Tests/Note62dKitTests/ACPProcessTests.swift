@@ -204,3 +204,47 @@ struct ACPProcessTests {
         #expect(!text.contains("Plán"))
     }
 }
+
+/// Counts the descriptors a start of an agent makes and closes.
+private final class Descriptors: @unchecked Sendable {
+    private let lock = NSLock()
+    private(set) var opened: [Int32] = []
+    private(set) var closed: [Int32] = []
+    var pipes = 0
+    func plumbing(failingAt failing: Int?) -> AgentProcess.Plumbing {
+        var plumbing = AgentProcess.Plumbing()
+        let real = plumbing
+        plumbing.makePipe = { [self] in
+            let number = lock.withLock { () -> Int in
+                pipes += 1
+                return pipes
+            }
+            if number == failing { throw AgentProcess.Failure.spawn(24) }
+            let ends = try real.makePipe()
+            lock.withLock { opened += [ends.read, ends.write] }
+            return ends
+        }
+        plumbing.close = { [self] descriptor in
+            lock.withLock { closed += [descriptor] }
+            real.close(descriptor)
+        }
+        return plumbing
+    }
+}
+
+struct AgentDescriptorTests {
+    @Test(arguments: [1, 2, 3]) func aPipeThatCannotBeMadeLeavesNoDescriptorOpen(failing: Int) {
+        let counter = Descriptors()
+        var failed = false
+        do {
+            _ = try AgentProcess(
+                command: "/bin/true", arguments: [], workingDirectory: "/", environment: [:], maxLineBytes: 1000,
+                plumbing: counter.plumbing(failingAt: failing), onError: { _ in })
+        } catch {
+            failed = true
+        }
+        #expect(failed)
+        #expect(counter.opened.count == (failing - 1) * 2)
+        #expect(Set(counter.closed) == Set(counter.opened) && counter.closed.count == counter.opened.count)
+    }
+}

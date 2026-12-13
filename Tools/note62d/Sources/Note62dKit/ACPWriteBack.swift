@@ -43,6 +43,9 @@ struct ACPWriteBack: Sendable {
     let log: @Sendable (String) -> Void
     var clock: @Sendable () -> Date = { Date() }
     /// Called just before a note is committed (the place where another client can still get in between).
+    /// Whether the agent may still change the vault (the token is valid and nothing was said to be discarded). Asked
+    /// before every change and again inside the commit of it, so a revocation stops a batch that is running.
+    var authorized: @Sendable () -> Bool = { true }
     var beforeCommit: @Sendable (String) async -> Void = { _ in }
 
     private static let tool = "acp_write"
@@ -123,13 +126,17 @@ struct ACPWriteBack: Sendable {
         // content, a refused one or one in conflict leaves the room for the next. Attempts are limited per sync only.
         var index = 0
         var attempts = 0
-        while index < writes.count, copy.applied < cap, final || attempts < batch {
+        while index < writes.count, copy.applied < cap, final || attempts < batch, authorized() {
             await write(writes[index], scanned: files[writes[index]], in: copy, report: &report)
             index += 1
             attempts += 1
         }
         let rest = writes[index...]
         guard !rest.isEmpty else { return }
+        guard authorized() else {
+            await discardRevoked(rest, report: &report)
+            return
+        }
         guard copy.applied >= cap else {
             report.deferred += rest.count
             return
@@ -152,12 +159,16 @@ struct ACPWriteBack: Sendable {
         let cap = max(0, limits.maxDeletesPerSync)
         let before = report.deleted
         var index = 0
-        while index < deletes.count, report.deleted - before < cap {
+        while index < deletes.count, report.deleted - before < cap, authorized() {
             await delete(deletes[index], in: copy, report: &report)
             index += 1
         }
         let rest = deletes[index...]
         guard !rest.isEmpty else { return }
+        guard authorized() else {
+            await discardRevoked(rest, report: &report)
+            return
+        }
         if final {
             for path in rest {
                 await record(path, .refused, "not deleted, more than \(cap) deletions in one go")
@@ -165,6 +176,15 @@ struct ACPWriteBack: Sendable {
             }
         } else {
             report.deferred += rest.count
+        }
+    }
+
+    /// The trust in the agent ended (the token was revoked or changed): what is left is not applied, not a conflict,
+    /// and every path is named in the audit log.
+    private func discardRevoked(_ paths: ArraySlice<String>, report: inout ACPSyncReport) async {
+        for path in paths {
+            await record(path, .refused, "not applied, the token was revoked or changed")
+            report.refused += 1
         }
     }
 
@@ -219,8 +239,8 @@ struct ACPWriteBack: Sendable {
                 return
             }
             preserved = precondition.version
-            if existing == nil { try await ensureFolders(of: path) }
             await beforeCommit(path)
+            if existing == nil { try await ensureFolders(of: path) }
             try await upload(path, data, condition: precondition.condition)
             copy.setBase(path, hash: hash, of: file)
             copy.clearConflict(path)
@@ -296,8 +316,11 @@ struct ACPWriteBack: Sendable {
             }
             preserved = try await service.agentHistory.preserve(path: path, data: current, tool: Self.tool)
             let version = preserved
+            await beforeCommit(path)
             try await service.store.delete(
-                path, condition: .matches([existing.etag]), allowed: allowed(path))
+                path, condition: .matches([existing.etag]),
+                // The agent may have made the file again since it was looked at: then it is not a deletion.
+                allowed: allowed(path, also: { copy.isAbsent(path) }))
             copy.dropBase(path)
             report.deleted += 1
             await record(path, .applied, "deleted a note", version)
@@ -318,6 +341,10 @@ struct ACPWriteBack: Sendable {
     /// Saves the agent's version of every note that conflicted next to it, once, when the session ends.
     private func saveConflicts(of copy: ACPWorkingCopy, report: inout ACPSyncReport) async {
         for path in copy.conflicts {
+            guard authorized() else {
+                await discardRevoked([path][...], report: &report)
+                continue
+            }
             let limit = limits.maxFileBytes
             guard let data = await blockingWork({ copy.readFile(path, limit: limit)?.data }),
                 Self.problem(with: data) == nil, refusal(path, in: copy) == nil
@@ -398,6 +425,8 @@ struct ACPWriteBack: Sendable {
     }
 
     private func ensureFolders(of path: String) async throws {
+        let rules = service.guardRules
+        let live = authorized
         var folder = ""
         for part in VaultPath.components(path).dropLast() {
             folder = VaultPath.join(folder, part)
@@ -406,7 +435,8 @@ struct ACPWriteBack: Sendable {
                 continue
             }
             do {
-                try await service.store.makeFolder(folder)
+                let place = VaultPath.join(folder, "x.md")
+                try await service.store.makeFolder(folder, allowed: { live() && (try? rules.check(place)) != nil })
             } catch {
                 // Made by somebody else in the meantime (405); anything else is a real failure.
                 guard (error as? DAVStore.Failure) == .notAllowed else { throw error }
@@ -416,9 +446,12 @@ struct ACPWriteBack: Sendable {
 
     /// The rules of the write tools for a path, asked again inside the commit (a note can be locked, or its folder
     /// protected, by another client while the agent's change is being prepared).
-    private func allowed(_ path: String) -> @Sendable () -> Bool {
+    private func allowed(
+        _ path: String, also extra: @escaping @Sendable () -> Bool = { true }
+    ) -> @Sendable () -> Bool {
         let rules = service.guardRules
-        return { (try? rules.check(path)) != nil }
+        let live = authorized
+        return { live() && (try? rules.check(path)) != nil && extra() }
     }
 
     private func upload(_ path: String, _ data: Data, condition: DAVStore.Condition) async throws {

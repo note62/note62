@@ -408,10 +408,11 @@ final class DAVStore: Sendable {
     }
 
     /// Creates a folder (not its parents).
-    func makeFolder(_ path: String) async throws {
+    func makeFolder(_ path: String, allowed: (@Sendable () -> Bool)? = nil) async throws {
         try await run(on: changes) { [self] in
             guard let parts = Self.components(of: path), !parts.isEmpty else { throw Failure.notAllowed }
             if isHidden(parts) { throw Failure.forbidden }
+            if let allowed, !allowed() { throw Failure.forbidden }
             let url = try resolve(parts)
             guard let folder = try attributes(try resolve(Array(parts.dropLast())), path: ""), folder.isDirectory else {
                 throw Failure.conflict
