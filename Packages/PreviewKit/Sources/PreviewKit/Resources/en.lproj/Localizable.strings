@@ -13,6 +13,8 @@
 "task.done" = "Completed task";
 "task.cancelled" = "Cancelled task";
 "diagram.error" = "Diagram error";
+"diagram.zoom" = "Show diagram at full size";
+"diagram.zoom.close" = "Close";
 "frontmatter.properties" = "Properties";
 "transclusion.limit" = "Embedded note not rendered (cycle or too deep)";
 "tasks.placeholder" = "Task view";

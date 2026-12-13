@@ -13,6 +13,8 @@
 "task.done" = "Hotový úkol";
 "task.cancelled" = "Zrušený úkol";
 "diagram.error" = "Chyba v diagramu";
+"diagram.zoom" = "Zobrazit diagram v plné velikosti";
+"diagram.zoom.close" = "Zavřít";
 "frontmatter.properties" = "Vlastnosti";
 "transclusion.limit" = "Vložená poznámka se nevykreslí (cyklus nebo velká hloubka)";
 "tasks.placeholder" = "Pohled na úkoly";

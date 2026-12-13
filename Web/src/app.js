@@ -13,6 +13,7 @@ import { LineIndex } from "./lineindex.js";
 import { markOverdue, markOverdueIn } from "./hydrate.js";
 import { applyPatch, validTheme } from "./bridge.js";
 import { describeContext, sourceLine, viewTaskRef } from "./context-menu.js";
+import { initDiagramZoom } from "./diagram-zoom.js";
 import "./preview.css";
 
 const content = document.getElementById("content");
@@ -33,6 +34,8 @@ function systemTheme() {
 }
 
 let labels = {};
+// a shrunk diagram opens at full size on click
+initDiagramZoom(content, () => labels);
 let shown = { rev: null, note: "" };
 
 /** Messages that refer to source lines say which revision of which note the page was rendered from. */
