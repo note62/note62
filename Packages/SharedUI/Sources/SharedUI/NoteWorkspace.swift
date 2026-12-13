@@ -136,6 +136,12 @@ public struct NoteWorkspace: View {
         return result
     }
 
+    /// The search the commands of the window (⌘F, ⌘G) drive: none while the note is only covered (by the task view)
+    /// and not on screen, so that they never open a bar nobody sees or move the selection of a hidden text.
+    public static func searchable(_ find: EditorFind, covered: Bool) -> EditorFind? {
+        covered ? nil : find
+    }
+
     /// The editor. Alone under the preview it is hidden for AppKit too: a view that is only transparent keeps its
     /// cursor rects, and its I-beam would flash over the hand of a task circle in the preview above it.
     private func editorView(shown: ViewMode) -> EditorView {

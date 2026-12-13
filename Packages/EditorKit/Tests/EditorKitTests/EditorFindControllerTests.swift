@@ -100,5 +100,15 @@ private func backgrounds(of controller: EditorController) -> [NSRange] {
         session.find.close()
         #expect(controller.textView.window?.firstResponder === controller.textView)
     }
+
+    @Test func escapeInTheTextClosesTheBar() {
+        let (controller, session) = makeController("a")
+        let escape = #selector(NSResponder.cancelOperation(_:))
+        #expect(!controller.textView(controller.textView, doCommandBy: escape))
+        session.find.open()
+        #expect(controller.textView(controller.textView, doCommandBy: escape))
+        #expect(!session.find.isVisible)
+        #expect(!controller.textView(controller.textView, doCommandBy: escape))
+    }
 }
 #endif

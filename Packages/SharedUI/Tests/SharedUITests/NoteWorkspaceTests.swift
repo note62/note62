@@ -18,6 +18,12 @@ import ThemeKit
         #expect(NoteWorkspace.layout(.preview, width: 100, minimumSplitWidth: 640) == .preview)
     }
 
+    @MainActor @Test func aCoveredNoteOffersNoSearchToTheCommands() {
+        let find = EditorFind()
+        #expect(NoteWorkspace.searchable(find, covered: false) === find)
+        #expect(NoteWorkspace.searchable(find, covered: true) == nil)
+    }
+
     @MainActor @Test func theHiddenEditorOfThePreviewModeTakesNoEdits() {
         let editable = EditorConfiguration(isEditable: true)
         #expect(!NoteWorkspace.visibleConfiguration(editable, shown: .preview).isEditable)

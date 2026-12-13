@@ -400,6 +400,11 @@ final class EditorController: NSObject, NSTextViewDelegate, EditorBuffer {
         case #selector(NSResponder.insertTab(_:)): return run(.indent)
         case #selector(NSResponder.insertBacktab(_:)): return run(.outdent)
         case #selector(NSResponder.deleteBackward(_:)): return run(.deleteBackward)
+        case #selector(NSResponder.cancelOperation(_:)):
+            // Esc closes the search bar also when the keyboard is in the text.
+            guard core.session.find.isVisible else { return false }
+            core.session.find.close()
+            return true
         default: return false
         }
     }
