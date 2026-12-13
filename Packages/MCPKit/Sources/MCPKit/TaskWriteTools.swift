@@ -220,6 +220,7 @@ private struct TaskChange {
                     + " occurrence gets its date from the series. Nothing was changed. Complete it first, then update"
                     + " the next occurrence.")
         }
+        if let reopened = try reopen(item, in: current, target: target) { return reopened }
         let recurring = completes ? TaskItem.completeRecurring(in: current, line: target.line, today: today) : nil
         if let completion = recurring {
             text = completion.text
@@ -247,6 +248,29 @@ private struct TaskChange {
             if priority != nil { parts.append("priority changed") }
         }
         return NoteChange(text: text, summary: "task: " + parts.joined(separator: ", "), extra: extra)
+    }
+
+    /// Reopening a done repeating task takes back its completion: the next occurrence it inserted goes away.
+    private func reopen(_ item: TaskItem, in current: String, target: TaskTarget) throws -> NoteChange? {
+        guard let state, state == .open || state == .inProgress, item.state == .done,
+            var text = TaskItem.reopenRecurring(in: current, line: target.line, to: state, today: today)
+        else { return nil }
+        var parts = ["state done -> \(Self.name(state)), the next occurrence was removed"]
+        if due != nil || priority != nil {
+            let (due, priority) = (due, priority)
+            // the task moved up by the removed line
+            let edited = TaskItem.edit(
+                in: text, line: target.line - 1,
+                { task in
+                    if let due { task.setDue(due) }
+                    if let priority { task.setPriority(priority) }
+                })
+            guard let edited else { throw ToolError("The line is not a task.") }
+            text = edited
+            if due != nil { parts.append("due date changed") }
+            if priority != nil { parts.append("priority changed") }
+        }
+        return NoteChange(text: text, summary: "task: " + parts.joined(separator: ", "), extra: [:])
     }
 
     static func name(_ state: TaskState) -> String {

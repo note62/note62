@@ -21,6 +21,9 @@ enum TaskLineEditor {
                 return completion.text
             }
             if task.state == state { return text }
+            // Reopening a done repeating task takes back its completion, the next occurrence included.
+            let reopened = TaskItem.reopenRecurring(in: text, line: line, to: state, today: today)
+            if let reopened { return reopened }
             return try edited(text, line, path) { $0.setState(state, completedOn: today) }
         case .setDue(let due):
             return try edited(text, line, path) { $0.setDue(due) }

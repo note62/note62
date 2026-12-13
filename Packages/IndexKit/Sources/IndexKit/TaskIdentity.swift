@@ -87,6 +87,7 @@ enum TaskIdentityMatcher {
         matching.applyHints(hints, acceptable: acceptableHints)
         matching.pairUnchangedClosedTasks()
         matching.matchCompletedRecurrences()
+        matching.matchReopenedRecurrences()
         matching.pair(by: { $0.fullKey }, { $0.fullKey })
         matching.pair(by: { $0.text }, { $0.text })
         matching.pairOnTheSameLine()
@@ -209,6 +210,35 @@ enum TaskIdentityMatcher {
                 // The open occurrences are new tasks: they must not take an old id in the steps below.
                 newFree.removeAll { reopened.contains($0) }
             }
+        }
+
+        /// A completed recurring task that was reopened (the undo of the completion): the old done line and the open
+        /// occurrence right above it are now one open line with the due date of the done one. The done one is the
+        /// old task, so it keeps its id, and the occurrence is gone (its id is not taken by the open line).
+        mutating func matchReopenedRecurrences() {
+            for doneIndex in oldFree {
+                let done = old[doneIndex].columns
+                guard done.isDone, done.recurrence != nil, done.doneDate != nil,
+                    let open = oldFree.first(where: { isOccurrence(old[$0], above: old[doneIndex]) }),
+                    // the occurrence has no new line of its own: it was removed, not left alone
+                    !newFree.contains(where: { new[$0].fullKey == old[open].columns.fullKey }),
+                    let line = newFree.first(where: { isReopening(of: done, new[$0]) })
+                else { continue }
+                pair(doneIndex, line)
+                oldFree.removeAll { $0 == open }
+            }
+        }
+
+        /// The open occurrence of `done` (the old line right above it, same text and recurrence, a later date).
+        private func isOccurrence(_ candidate: StoredTask, above done: StoredTask) -> Bool {
+            let columns = candidate.columns
+            return columns.isOpenLike && candidate.line == done.line - 1 && columns.text == done.columns.text
+                && columns.recurrence == done.columns.recurrence && columns.due != done.columns.due
+        }
+
+        private func isReopening(of done: TaskColumns, _ candidate: TaskColumns) -> Bool {
+            candidate.isOpenLike && candidate.text == done.text && candidate.recurrence == done.recurrence
+                && candidate.due == done.due && candidate.doneDate == nil
         }
 
         private func isCompletion(of columns: TaskColumns, _ candidate: TaskColumns) -> Bool {

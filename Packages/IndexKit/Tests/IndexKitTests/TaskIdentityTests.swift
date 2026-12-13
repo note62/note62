@@ -193,6 +193,26 @@ struct TaskIdentityTests {
         #expect(after.first { $0.task.text == "Jiný" }?.id == other)
     }
 
+    @Test func reopeningACompletedRecurringTaskKeepsTheIdentityOfTheOriginal() async throws {
+        try await write("a.md", "- [ ] Vynést bioodpad @2026-12-17 every week\n- [ ] Jiný @2026-12-17 every week\n")
+        let original = try await id("a.md", containing: "bioodpad")
+        let other = try await id("a.md", containing: "Jiný")
+        try await write(
+            "a.md",
+            """
+            - [ ] Vynést bioodpad @2026-12-24 every week
+            - [x] Vynést bioodpad @2026-12-17 every week done:2026-12-17
+            - [ ] Jiný @2026-12-17 every week
+
+            """)
+        // reopened: the done line is open again and the occurrence that its completion inserted is gone
+        try await write("a.md", "- [ ] Vynést bioodpad @2026-12-17 every week\n- [ ] Jiný @2026-12-17 every week\n")
+        let after = try await tasks("a.md")
+        #expect(after.count == 2)
+        #expect(after.first { $0.task.text.contains("bioodpad") }?.id == original)
+        #expect(after.first { $0.task.text == "Jiný" }?.id == other)
+    }
+
     @Test func aRecurringTaskThatJustChangedItsDateIsNotTakenForACompletion() async throws {
         try await write("a.md", "- [ ] Vynést bioodpad @2026-12-17 every week\n")
         let original = try await id("a.md", containing: "bioodpad")

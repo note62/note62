@@ -103,6 +103,10 @@ extension EditorCommands {
             if let recurring { return recurring }
         }
         let target: TaskMarkerState = current == .open || current == .inProgress ? .done : .open
+        if current == .done {
+            let reopened = reopenRecurring(.open, in: text, lineStart: parts.content.location, selection, context)
+            if let reopened { return reopened }
+        }
         let task = TaskLine(text: line, box: box, parts: parts)
         return setState(target, of: task, selection: selection, in: text, context: context)
     }
@@ -116,8 +120,14 @@ extension EditorCommands {
         guard let box = ListLine.parse(line)?.checkbox,
             let current = state(of: Array(line.utf16)[box.lowerBound + 1])
         else { return nil }
+        let result: TaskMarkerState = current == target ? .open : target
+        if current == .done, result == .open || result == .inProgress {
+            let state: TaskState = result == .open ? .open : .inProgress
+            let reopened = reopenRecurring(state, in: text, lineStart: parts.content.location, selection, context)
+            if let reopened { return reopened }
+        }
         let task = TaskLine(text: line, box: box, parts: parts)
-        return setState(current == target ? .open : target, of: task, selection: selection, in: text, context: context)
+        return setState(result, of: task, selection: selection, in: text, context: context)
     }
 
     private static func setState(
@@ -161,6 +171,23 @@ extension EditorCommands {
         else { return nil }
         let caret = min(selection.location, (completion.text as NSString).length)
         return TextEdit.replacing(text as String, with: completion.text, selection: NSRange(location: caret, length: 0))
+    }
+
+    /// Reopens a done recurring task (docs/07, "Opakování"): `TasksKit` also removes the occurrence that the
+    /// completion inserted above it. `nil` when the line is not a done recurring task with such an occurrence (the
+    /// plain change of the marker then applies).
+    private static func reopenRecurring(
+        _ state: TaskState, in text: NSString, lineStart: Int, _ selection: NSRange, _ context: EditorContext
+    ) -> TextEdit? {
+        let line = text.substring(with: text.lineParts(at: lineStart).content)
+        guard let day = TaskDate(context.today), let number = lineNumber(in: text, atOffset: lineStart),
+            let result = TaskItem.reopenRecurring(in: text as String, line: number, to: state, today: day),
+            TaskItem.parseAll(in: text as String).first(where: { $0.lineNumber == number })?.source == line
+        else { return nil }
+        // The caret stays on the task: its line moved up by the removed line.
+        let removed = max(0, (text as String).utf16.count - result.utf16.count)
+        let caret = min(max(0, selection.location - removed), (result as NSString).length)
+        return TextEdit.replacing(text as String, with: result, selection: NSRange(location: caret, length: 0))
     }
 
     /// The 0-based number of the line that starts at `offset`, counting `\n`, `\r\n` and `\r` like `TasksKit`.
