@@ -50,6 +50,8 @@ enum SyncBackgroundRefresh {
         func start() {
             work = Task {
                 await model.restoreLastVault()
+                // Expired while the vault was opening: the model has dropped the open, nothing is left to run.
+                guard !finished, !Task.isCancelled else { return }
                 let session = model.session
                 SyncBackgroundRefresh.schedule(for: session)
                 if let service = session?.sync, service.isEnabled { await service.syncNow() }
