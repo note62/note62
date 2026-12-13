@@ -34,6 +34,16 @@ struct ProposalFormTests {
         #expect(value2 == Data("uno\r\ntwo\r\n".utf8))
     }
 
+    @Test func aHandEditedTextWithoutAFinalNewlineKeepsTheNoteWithoutOne() async throws {
+        let env = try await Env(files: ["Plan.md": "one\r\ntwo"])
+        let proposal = try #require(
+            await env.call("propose_edit", ["path": "Plan.md", "old_text": "one", "new_text": "1", "summary": "s"])
+                .proposal)
+        try await env.proposals.approve(id: proposal.id, editedText: "uno\ntwo")
+        let after = try bytes(env, "Plan.md")
+        #expect(after == Data("uno\r\ntwo".utf8))
+    }
+
     @Test func aNewNoteIsPlain() async throws {
         let env = try await Env(files: [:])
         let proposal = try #require(

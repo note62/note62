@@ -64,7 +64,9 @@ extension NoteText {
         return String(output)
     }
 
-    /// The most pairs of lines (new times old, in the middle that differs) that are matched by a diff.
+    /// The most (new plus old lines) squared in the middle that differs that are matched by a diff (Myers needs time
+    /// and memory that grow with the size of the middle and the number of changes); bigger middles are matched by
+    /// ``cheaplyMatchedLines(_:_:)``.
     private static let diffLimit = 4_000_000
 
     private static let bomBytes: [UInt8] = [0xEF, 0xBB, 0xBF]
@@ -190,8 +192,11 @@ extension NoteText {
         for offset in 0..<tail { source[newLines.count - 1 - offset] = old.contents.count - 1 - offset }
         let newMiddle = Array(newLines[head..<(newLines.count - tail)])
         let oldMiddle = Array(old.contents[head..<(old.contents.count - tail)])
-        if newMiddle.count * oldMiddle.count <= diffLimit {
-            let matched = matchedLines(newMiddle, oldMiddle)
+        if !newMiddle.isEmpty, !oldMiddle.isEmpty {
+            let size = newMiddle.count + oldMiddle.count
+            let matched =
+                size * size <= diffLimit
+                ? matchedLines(newMiddle, oldMiddle) : cheaplyMatchedLines(newMiddle, oldMiddle)
             for (newOffset, oldOffset) in matched { source[head + newOffset] = head + oldOffset }
         }
 
@@ -241,6 +246,38 @@ extension NoteText {
             }
             if oldRun.isEmpty && newRun.isEmpty { break }
             for (removedLine, addedLine) in zip(oldRun, newRun) { matched[addedLine] = removedLine }
+        }
+        return matched
+    }
+
+    /// Like ``matchedLines(_:_:)`` in linear time (and `n log n` for the lookups): every line of `new` is matched,
+    /// in order, with the first line of `old` that has the same content and comes after the previous match; the lines
+    /// between two matches are paired by position. Not as exact as a diff (a moved block is not found), but a line
+    /// that did not change keeps its ending even in a big note.
+    private static func cheaplyMatchedLines(_ new: [[UInt8]], _ old: [[UInt8]]) -> [Int: Int] {
+        var positions: [[UInt8]: [Int]] = [:]
+        for (offset, line) in old.enumerated() { positions[line, default: []].append(offset) }
+        var matched: [Int: Int] = [:]
+        var anchors: [(new: Int, old: Int)] = [(-1, -1)]
+        var next = 0
+        for (offset, line) in new.enumerated() {
+            guard let candidates = positions[line] else { continue }
+            // The first candidate that is not before `next`.
+            var low = 0
+            var high = candidates.count
+            while low < high {
+                let middle = (low + high) / 2
+                if candidates[middle] < next { low = middle + 1 } else { high = middle }
+            }
+            guard low < candidates.count else { continue }
+            matched[offset] = candidates[low]
+            anchors.append((offset, candidates[low]))
+            next = candidates[low] + 1
+        }
+        anchors.append((new.count, old.count))
+        for (before, after) in zip(anchors, anchors.dropFirst()) {
+            let count = min(after.new - before.new - 1, after.old - before.old - 1)
+            if count > 0 { for step in 1...count { matched[before.new + step] = before.old + step } }
         }
         return matched
     }

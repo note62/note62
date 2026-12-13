@@ -517,7 +517,8 @@ public final class OpenNote {
         let local = editor.text
         let base = NoteText.normalized(editor.baseline)
         let ours = NoteText.normalized(local)
-        let merge = Diff3.merge(base: Data(base.utf8), local: Data(ours.utf8), remote: Data(disk.utf8))
+        let merge = Diff3.merge(
+            base: Data(base.utf8), local: Data(ours.utf8), remote: Data(NoteText.normalized(disk).utf8))
         guard case .merged(let data) = merge, var merged = String(data: data, encoding: .utf8) else { return false }
         // The trailing newlines are the editor's own (none, or blank lines the user is typing on), not the file's.
         while merged.hasSuffix("\n") { merged.removeLast() }

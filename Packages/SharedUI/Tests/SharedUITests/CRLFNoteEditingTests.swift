@@ -2,11 +2,12 @@ import EditorKit
 import Foundation
 import Testing
 import VaultKit
+import ViewsKit
 
 @testable import SharedUI
 
-/// An open note whose file has CRLF and a BOM (issue 252): the editor works with `\n` only, the file keeps its form, and
-/// neither the save nor a change by another part of the app makes a false conflict.
+/// An open note whose file has CRLF and a BOM (issue 252): the editor works with `\n` only, the file keeps its form,
+/// and neither the save nor a change by another part of the app makes a false conflict.
 @MainActor
 @Suite struct CRLFNoteEditingTests {
     private static let original = "\u{FEFF}a\r\nb\r\nc\r\n"
@@ -106,5 +107,23 @@ import VaultKit
         #expect(await eventually { note.status == .saved })
         let value3 = try folder.read("B.md")
         #expect(value3 == Data("one\r\ntwo!\r\n".utf8))
+    }
+
+    @Test(.timeLimit(.minutes(1)))
+    func aChangeFromAViewIsMergedIntoANoteWithoutAFinalLineEnding() async throws {
+        let folder = try TempFolder()
+        try folder.writeBytes("C.md", Array("---\nstatus: a\n---\nbody".utf8))
+        let vault = try Vault.open(at: folder.url)
+        let note = OpenNote(
+            vault: vault, path: "C.md", text: try vault.readNote(at: "C.md"), autosaveDelay: .seconds(3600))
+        let buffer = FakeBuffer()
+        note.editor.attach(buffer)
+        buffer.type("!", in: note)
+        let edit = ViewEdit.setProperty(notePath: "C.md", key: "status", value: .text("b"), expected: .any)
+        let changed = try ViewEditor(vault: vault).apply(edit)
+        #expect(changed)
+        _ = note.diskDidChange(try vault.readNote(at: "C.md"))
+        #expect(note.conflict == nil)
+        #expect(note.editor.text == "---\nstatus: b\n---\nbody!")
     }
 }

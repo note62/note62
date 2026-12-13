@@ -93,14 +93,35 @@ import Testing
         #expect(NoteText.stored("a\n", like: original) == Data([0xEF, 0xBB, 0xBF, 0x61, 0x0D, 0x0A]))
     }
 
-    @Test func aBigRewriteOfAMixedNoteGetsTheDominantEnding() {
-        // 20 000 lines, a third of them LF and the rest CRLF, all rewritten: the diff is skipped, the result
-        // has the dominant ending on every line that is not at an end of the file.
+    @Test func aBigRewriteOfAMixedNoteTakesTheEndingsByPosition() {
+        // 20 000 lines, a third of them LF and the rest CRLF, all rewritten: no diff is made (it would take too much
+        // memory), the lines are paired by position and take the endings of the old ones.
         let count = 20_000
         let old = (0..<count).map { "old \($0)" + ($0 % 3 == 0 ? "\n" : "\r\n") }.joined()
         let new = (0..<count).map { "new \($0)\n" }.joined()
         let result = stored(new, like: old)
-        #expect(result == (0..<count).map { "new \($0)\r\n" }.joined())
+        #expect(result == (0..<count).map { "new \($0)" + ($0 % 3 == 0 ? "\n" : "\r\n") }.joined())
+    }
+
+    @Test func unchangedLinesOfABigMixedNoteKeepTheirEndingsWhenTheEndsAreEdited() {
+        // 6 000 lines (over the size that a diff is made for), a third of them LF: the first and the last line are
+        // edited in one write, every other line keeps its own ending.
+        let count = 6_000
+        func ending(_ index: Int) -> String { index % 3 == 0 ? "\n" : "\r\n" }
+        let old = (0..<count).map { "line \($0)" + ending($0) }.joined()
+        var lines = (0..<count).map { "line \($0)" }
+        lines[0] = "first, edited"
+        lines[count - 1] = "last, edited"
+        let result = stored(lines.joined(separator: "\n"), like: old)
+        let expected = lines.enumerated().map { $0.element + ending($0.offset) }.joined()
+        #expect(result == expected)
+    }
+
+    @Test func aTextWithNothingToMatchOnOneSideIsNotDiffed() {
+        let count = 50_000
+        let old = (0..<count).map { "old \($0)" + ($0 % 2 == 0 ? "\n" : "\r\n") }.joined()
+        #expect(stored("", like: old) == "")
+        #expect(stored("x", like: "") == "x\n")
     }
 
     // MARK: - Line endings helpers
