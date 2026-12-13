@@ -138,11 +138,13 @@ public final class PreviewController {
     private var readyWaiters: [CheckedContinuation<Void, Never>] = []
 
     private var lastText: String?
-    private var pendingText: String?
+    var pendingText: String?
     private var pendingNote = ""
     private var pendingRevision = 0
-    private var debounce: Task<Void, Never>?
-    private var isUpdating = false
+    var debounce: Task<Void, Never>?
+    var isUpdating = false
+    /// Callers that wait until no update is pending or running (`waitUntilRendered()`).
+    var renderWaiters: [CheckedContinuation<Void, Never>] = []
 
     /// What the page holds: the text (UTF-16) and the revision it was rendered at.
     private var page: (units: [UInt16], revision: Int)?
@@ -274,7 +276,7 @@ public final class PreviewController {
         setDocument(text: text, notePath: documentNote)
     }
 
-    private func flush() {
+    func flush() {
         guard !isUpdating, let text = pendingText else { return }
         pendingText = nil
         isUpdating = true
@@ -289,7 +291,13 @@ public final class PreviewController {
                 self.reveal()
             }
             self.isUpdating = false
-            if self.pendingText != nil { self.flush() }  // typed more while rendering
+            if self.pendingText != nil {
+                self.flush()  // typed more while rendering
+            } else {
+                let waiters = self.renderWaiters
+                self.renderWaiters = []
+                waiters.forEach { $0.resume() }
+            }
         }
     }
 

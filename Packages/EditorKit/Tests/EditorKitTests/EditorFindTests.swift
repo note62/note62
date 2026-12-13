@@ -241,4 +241,58 @@ private struct PreviewCall {
         #expect(queries == ["word", "word"])
         #expect(find.previewFound == true)
     }
+
+    @Test func replaceActsOnTheSelectedMatchNotOnTheOneSelectedBefore() {
+        let (find, buffer) = makeFind("cat cat")
+        find.open(replace: true)
+        find.query = "cat"
+        find.replacement = "dog"
+        #expect(buffer.selection == NSRange(location: 0, length: 3))
+        buffer.selection = NSRange(location: 4, length: 3)
+        find.selectionDidChange()
+        #expect(find.current == 1)
+        find.replaceCurrent()
+        #expect(buffer.text == "cat dog")
+    }
+
+    @Test func replaceWithTheCaretOutsideAMatchOnlyGoesToTheNextOne() {
+        let (find, buffer) = makeFind("cat x cat")
+        find.open(replace: true)
+        find.query = "cat"
+        find.replacement = "dog"
+        buffer.selection = NSRange(location: 4, length: 0)
+        find.selectionDidChange()
+        #expect(find.current == nil)
+        find.replaceCurrent()
+        #expect(buffer.applied.isEmpty)
+        #expect(buffer.text == "cat x cat")
+        #expect(buffer.selection == NSRange(location: 6, length: 3))
+        find.replaceCurrent()
+        #expect(buffer.text == "cat x dog")
+    }
+
+    @Test func replaceAfterTypingUsesTheMatchesOfTheNewText() {
+        let (find, buffer) = makeFind("cat")
+        find.open(replace: true)
+        find.query = "cat"
+        find.replacement = "dog"
+        // typed in front of the match; the bar was not told yet
+        buffer.text = "the cat"
+        buffer.selection = NSRange(location: 4, length: 3)
+        find.replaceCurrent()
+        #expect(buffer.text == "the dog")
+    }
+
+    @Test func replaceWithAStaleSelectionDoesNotDamageTheText() {
+        let (find, buffer) = makeFind("cat")
+        find.open(replace: true)
+        find.query = "cat"
+        find.replacement = "dog"
+        buffer.text = "xx cat"
+        // the old selection (0, 3) is "xx " now and no match
+        buffer.selection = NSRange(location: 0, length: 3)
+        find.replaceCurrent()
+        #expect(buffer.applied.isEmpty)
+        #expect(buffer.text == "xx cat")
+    }
 }

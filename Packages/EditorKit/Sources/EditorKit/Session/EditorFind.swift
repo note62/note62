@@ -107,9 +107,15 @@ public final class EditorFind {
 
     // MARK: Replacing
 
-    /// Replaces the match the user is at and goes to the next one.
+    /// Replaces the match that is selected in the text and goes to the next one. The matches are found again first
+    /// (the text may have been typed in since), and when the selection is not a match (the caret was moved) it
+    /// only goes to the next match from the caret: nothing is replaced blindly.
     public func replaceCurrent() {
-        guard canReplace, let buffer, let session, let index = current, matches.indices.contains(index) else {
+        guard canReplace, let buffer, let session else { return }
+        refresh(selecting: false)
+        let selection = buffer.currentSelection() ?? NSRange(location: 0, length: 0)
+        guard let index = matches.firstIndex(of: selection) else {
+            if let next = TextSearch.start(from: selection.location, in: matches) { select(next) }
             return
         }
         let range = matches[index]
@@ -138,6 +144,16 @@ public final class EditorFind {
     public func textDidChange() {
         guard isVisible, target == .editor else { return }
         refresh(selecting: false)
+    }
+
+    /// The user moved the selection: the match the bar is at is the one that is selected, if any.
+    public func selectionDidChange() {
+        guard isVisible, target == .editor else { return }
+        let selection = buffer?.currentSelection() ?? NSRange(location: 0, length: 0)
+        let index = matches.firstIndex(of: selection)
+        guard index != current else { return }
+        current = index
+        showMatches()
     }
 
     private func queryDidChange() {

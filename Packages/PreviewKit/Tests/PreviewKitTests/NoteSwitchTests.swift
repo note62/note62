@@ -43,4 +43,15 @@ import Testing
         #expect(heading == "Stará a víc")
         #expect(visible(harness.controller))
     }
+
+    @Test func findWaitsForTheTextThatWasJustTyped() async throws {
+        let harness = try await PageHarness.make()
+        defer { harness.cleanup() }
+        _ = try await harness.render("# Stará\n", note: "A.md")
+        harness.controller.setDocument(text: "# Stará\n\nnovější slovo\n", notePath: "A.md")
+        let found = await harness.controller.find("novější", caseSensitive: false, backwards: false)
+        #expect(found, "the search runs on the new text, not on the one before the delay of the update")
+        let missing = await harness.controller.find("neexistuje", caseSensitive: false, backwards: false)
+        #expect(!missing)
+    }
 }

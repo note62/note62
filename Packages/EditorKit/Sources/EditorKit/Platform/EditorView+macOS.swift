@@ -361,6 +361,7 @@ final class EditorController: NSObject, NSTextViewDelegate, EditorBuffer {
         if popup != nil { validateCompletion() }
         if datePopup != nil { validateDate() }
         lineNumbers?.selectionDidChange()
+        core.session.find.selectionDidChange()
         core.selectionDidChange(to: textView.selectedRange()) { [weak self] line in
             guard let self, let manager = self.textView.textLayoutManager,
                 let content = manager.textContentManager,
