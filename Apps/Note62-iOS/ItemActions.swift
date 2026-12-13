@@ -8,6 +8,10 @@ struct ItemActions {
     var rename: (String) -> Void = { _ in }
     var move: (String) -> Void = { _ in }
     var trash: (String) -> Void = { _ in }
+    /// Moves the item into the folder with the role Archive (or says why it cannot).
+    var archive: (String) -> Void = { _ in }
+    /// Whether the rows offer Archive: not for what is in the archive already.
+    var showsArchive: (String) -> Bool = { _ in false }
     var togglePin: (String) -> Void = { _ in }
 }
 
@@ -76,6 +80,17 @@ struct ItemManagement: ViewModifier {
                     trash(path)
                 }
             },
+            archive: { path in
+                switch session.archiveOffer(for: path) {
+                case .available: refactor = session.archiveModel(for: path)
+                case .unavailable(.noFolder):
+                    failure = String(
+                        localized: "No folder has the role Archive. Set it in the settings of the vault on the Mac.")
+                case .unavailable(let block): failure = block.message
+                case .hidden: break
+                }
+            },
+            showsArchive: { session.shouldOfferArchive($0) },
             togglePin: { path in session.setPinned(path, !session.isPinned(path)) })
     }
 

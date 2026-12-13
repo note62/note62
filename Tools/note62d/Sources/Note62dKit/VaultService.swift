@@ -22,7 +22,13 @@ final class VaultService: Sendable {
     var davAuthenticator: TokenAuthenticator {
         TokenAuthenticator(tokens: registry.tokens(vault: name, scope: .dav))
     }
-    private let registry: TokenRegistry
+    /// The tokens of the remote agent (`<vault>/.note62d/acp`).
+    var acpAuthenticator: TokenAuthenticator {
+        TokenAuthenticator(tokens: registry.tokens(vault: name, scope: .acp))
+    }
+    let registry: TokenRegistry
+    /// The folders the owner excluded from agents (the configuration).
+    let excludedFolders: [String]
     /// What the vault reports to `/metrics`.
     let metrics = VaultMetrics()
     private let inotifyLimit: Int?
@@ -62,6 +68,7 @@ final class VaultService: Sendable {
         // wrong secret here.
         let name = vaultConfiguration.name
         self.registry = registry
+        excludedFolders = vaultConfiguration.excludedFolders
         self.inotifyLimit = inotifyLimit
         var notes = NoteToolsConfiguration(
             vault: vault, index: index, excludedFolders: vaultConfiguration.excludedFolders)
@@ -130,7 +137,8 @@ final class VaultService: Sendable {
                     headerWritesPerMinute: server.limits.writesPerMinute),
                 metrics: metrics, log: log)
             (dav, notify) = Self.webDAV(
-                vault: vault, store: store, changes: changes, server: server, transport: transport)
+                vault: vault, store: store, changes: changes, server: server, transport: transport,
+                offersAgents: !server.acp.agents(for: vaultConfiguration.name).isEmpty)
         } else {
             dav = nil
             notify = nil
@@ -160,13 +168,14 @@ final class VaultService: Sendable {
     }
 
     /// The WebDAV endpoint with the notifications of the vault.
-    private static func webDAV(
-        vault: Vault, store: DAVStore, changes: ChangeLog, server: ServerConfiguration, transport: TransportMode
+    private static func webDAV(  // swiftlint:disable:this function_parameter_count
+        vault: Vault, store: DAVStore, changes: ChangeLog, server: ServerConfiguration, transport: TransportMode,
+        offersAgents: Bool
     ) -> (DAVEndpoint, NotifyEndpoint?) {
         let monitor = IgnoredPathsMonitor(vault: vault, store: store, changes: changes)
         var endpoint = DAVEndpoint(
             store: store, changes: changes, maxRequestBytes: server.maxRequestBytes, version: NoteServer.version,
-            features: ["changes", "notify"])
+            features: offersAgents ? ["changes", "notify", "acp"] : ["changes", "notify"])
         endpoint.beforeChanges = { await monitor.refresh() }
         endpoint.transport = transport
         // A locked server refuses the whole synchronization interface, the notifications included.

@@ -27,17 +27,21 @@ struct RefactorSheet: View {
         .presentationDetents([.medium, .large])
         // While the files change the dialog stays.
         .interactiveDismissDisabled(model.phase == .planning || model.phase == .applying)
+        .task { await model.startIfAutomatic() }
         .onChange(of: model.phase) { if case .done = model.phase { onClose() } }
     }
 
     private var title: LocalizedStringKey {
         switch model.kind {
         case .rename: "Rename “\(model.displayName)”"
-        case .move: "Move “\(model.displayName)”"
+        case .move: model.isArchive ? "Archive “\(model.displayName)”" : "Move “\(model.displayName)”"
         }
     }
 
-    private var actionTitle: LocalizedStringKey { model.kind == .rename ? "Rename" : "Move" }
+    private var actionTitle: LocalizedStringKey {
+        if model.isArchive { return "Move to Archive" }
+        return model.kind == .rename ? "Rename" : "Move"
+    }
 
     @ViewBuilder private var content: some View {
         switch model.phase {
@@ -174,7 +178,7 @@ struct RefactorSheet: View {
                     }
                 }
             }
-            buttons(confirm: { Task { await model.confirm() } }, enabled: true, back: true)
+            buttons(confirm: { Task { await model.confirm() } }, enabled: true, back: model.hasInputStep)
         }
     }
 
@@ -187,7 +191,7 @@ struct RefactorSheet: View {
             HStack(spacing: 8) {
                 Spacer()
                 ActionButton(title: "Close", action: onClose)
-                ActionButton(title: "Back", kind: .primary) { model.back() }
+                if model.hasInputStep { ActionButton(title: "Back", kind: .primary) { model.back() } }
             }
         }
     }
