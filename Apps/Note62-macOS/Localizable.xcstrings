@@ -18512,6 +18512,22 @@
           }
         }
       }
+    },
+    "The conversation was deleted in another window, so a new one started.": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Konverzace byla smazána v jiném okně, proto začala nová."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The conversation was deleted in another window, so a new one started."
+          }
+        }
+      }
     }
   },
   "version": "1.0"

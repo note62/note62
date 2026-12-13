@@ -381,6 +381,8 @@ private struct EntryView: View {
                     messages may quote a note that is protected now.
                     """)
         case .turnLimit: String(localized: "The agent stopped at its limit of requests in one turn.")
+        case .conversationDeleted:
+            String(localized: "The conversation was deleted in another window, so a new one started.")
         case .onDeviceFallback(let fallback): QuickActionText.fallback(fallback)
         }
     }
