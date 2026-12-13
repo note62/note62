@@ -120,6 +120,7 @@ struct ACPRemoteLinkConnectTests {
         let silent = FakeSocket()
         rig.connector.enqueue(silent)
         async let attempt = rig.link.open()
+        await rig.sleeper.waitForSleep(7)
         await rig.sleeper.release(7)
         let down = await rig.states.wait(isReconnecting)
         #expect(down == .reconnecting(attempt: 1, retryIn: 1, reason: .noGreeting))

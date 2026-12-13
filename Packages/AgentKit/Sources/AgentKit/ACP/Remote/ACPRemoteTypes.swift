@@ -41,6 +41,8 @@ public enum ACPRemoteFailure: Sendable, Equatable, CustomStringConvertible {
     public var isPermanent: Bool {
         switch self {
         case .unsupportedProtocol, .missingCapabilities, .rejected(status: 404), .rejected(status: 426): true
+        // A redirect is not followed (the token would go elsewhere), so trying again gets the same answer.
+        case .rejected(let status) where (300..<400).contains(status): true
         default: false
         }
     }

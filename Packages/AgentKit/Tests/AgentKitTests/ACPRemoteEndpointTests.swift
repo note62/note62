@@ -59,10 +59,20 @@ struct ACPRemoteEndpointTests {
     }
 
     @Test func theOriginIsTheSchemeTheHostAndThePort() throws {
-        #expect(try ACPRemoteEndpoint(address: "wss://Agents.Example.com/a/b").origin == "wss://agents.example.com:443")
-        #expect(
-            try ACPRemoteEndpoint(address: "wss://agents.example.com:8443/x").origin == "wss://agents.example.com:8443")
-        #expect(try ACPRemoteEndpoint(address: "ws://localhost/x").origin == "ws://localhost:80")
+        let plain = try ACPRemoteEndpoint(address: "wss://Agents.Example.com/a/b")
+        let port = try ACPRemoteEndpoint(address: "wss://agents.example.com:8443/x")
+        let local = try ACPRemoteEndpoint(address: "ws://localhost/x")
+        #expect(plain.origin == "wss://agents.example.com:443")
+        #expect(port.origin == "wss://agents.example.com:8443")
+        #expect(local.origin == "ws://localhost:80")
+    }
+
+    @Test func aHostOutsideASCIIIsRefused() {
+        for address in ["wss://exämple.com/acp", "wss://пример.рф/acp", "wss://xn--exmple-cua.com/acp\u{200B}"] {
+            #expect(throws: ACPRemoteAddressError.self, "\(address)") { try ACPRemoteEndpoint(address: address) }
+        }
+        #expect(ACPRemoteFailure.rejected(status: 302).isPermanent)
+        #expect(!ACPRemoteFailure.rejected(status: 503).isPermanent)
     }
 
     @Test func validatesTheAgentName() throws {

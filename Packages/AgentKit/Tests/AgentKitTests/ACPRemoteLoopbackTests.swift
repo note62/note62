@@ -50,9 +50,9 @@ private final class RemoteLoopbackServer: @unchecked Sendable {
             return NWProtocolWebSocket.Response(status: .accept, subprotocol: nil)
         }
         let parameters = NWParameters(tls: nil)
-        parameters.requiredInterfaceType = .loopback
+        parameters.requiredLocalEndpoint = .hostPort(host: "127.0.0.1", port: .any)
         parameters.defaultProtocolStack.applicationProtocols.insert(options, at: 0)
-        let listener = try NWListener(using: parameters, on: .any)
+        let listener = try NWListener(using: parameters)
         listener.newConnectionHandler = { [weak self] connection in
             guard let self else { return }
             self.lock.withLock { self.kept.append(connection) }
@@ -66,7 +66,7 @@ private final class RemoteLoopbackServer: @unchecked Sendable {
                 switch state {
                 case .ready:
                     if once.claim() { continuation.resume(returning: listener.port?.rawValue ?? 0) }
-                case .failed(let error):
+                case .failed(let error), .waiting(let error):
                     if once.claim() { continuation.resume(throwing: error) }
                 default: break
                 }
@@ -134,9 +134,9 @@ private final class RawHTTPServer: @unchecked Sendable {
     /// - Parameter response: the bytes sent for each request; `{PORT}` is not replaced here, the caller builds them.
     init(response: @escaping @Sendable () -> String) async throws {
         let parameters = NWParameters.tcp
-        parameters.requiredInterfaceType = .loopback
+        parameters.requiredLocalEndpoint = .hostPort(host: "127.0.0.1", port: .any)
         let queue = queue
-        let listener = try NWListener(using: parameters, on: .any)
+        let listener = try NWListener(using: parameters)
         self.listener = listener
         listener.newConnectionHandler = { [weak self] connection in
             guard let owner = self else { return }
@@ -256,15 +256,13 @@ struct ACPRemoteLoopbackTests {
         let link = try link(port: server.port)
         let states = StateReader(link.states)
         let waiting = Task { try await link.open() }
+        // A redirect is not followed and not tried again: the same address gives the same answer.
         let down = await states.wait {
-            if case .reconnecting = $0 { true } else { false }
+            if case .failed = $0 { true } else { false }
         }
-        guard case .reconnecting(_, _, let reason)? = down else {
-            Issue.record("expected an outage, got \(String(describing: down))")
-            return
-        }
-        #expect(reason == .rejected(status: 302))
-        waiting.cancel()
+        #expect(down == .failed(.rejected(status: 302)))
+        let outcome = await waiting.result
+        if case .success = outcome { Issue.record("a redirect must not give a connection") }
         await link.close()
         #expect(server.requests.count >= 1)
         // Nothing reached the address the redirect named, so the token did not either.
