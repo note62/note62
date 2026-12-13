@@ -229,6 +229,22 @@ struct CodeSpans {
     }
 }
 
+/// The scalars of a line where tags, dates and priorities must not be recognized. Most lines protect nothing, so
+/// the flags are allocated at the first one.
+struct ScanMask {
+    private var bits: [Bool] = []
+
+    subscript(index: Int) -> Bool { bits.isEmpty ? false : bits[index] }
+
+    mutating func protect(_ lo: Int, _ hi: Int, count: Int) {
+        guard lo < hi else { return }
+        if bits.isEmpty { bits = [Bool](repeating: false, count: count) }
+        for i in lo..<hi { bits[i] = true }
+    }
+
+    func isSet(in range: Range<Int>) -> Bool { bits.isEmpty ? false : bits[range].contains(true) }
+}
+
 /// Positions of unescaped `|` in `s[from...]`.
 func unescapedPipes(_ s: Scalars, from: Int) -> [Int] {
     var result: [Int] = []
@@ -263,7 +279,37 @@ func tableCells(_ s: Scalars, from: Int) -> [Range<Int>]? {
 }
 
 /// Number of cells in a table row, nil without any pipe.
-func tableCellCount(_ s: Scalars, from: Int) -> Int? { tableCells(s, from: from)?.count }
+func tableCellCount(_ s: Scalars, from: Int) -> Int? {
+    // Counts what `tableCells` would return without building the arrays: most lines have no pipe at all.
+    var pipes = 0
+    var firstPipe = -1
+    var lastPipe = -1
+    var i = from
+    while i < s.count {
+        if s[i] == "\\" {
+            i += 2
+        } else {
+            if s[i] == "|" {
+                if pipes == 0 { firstPipe = i }
+                lastPipe = i
+                pipes += 1
+            }
+            i += 1
+        }
+    }
+    guard pipes > 0 else { return nil }
+    // The cells are the stretches between the pipes, the line start and the line end; the outer two are dropped
+    // when they hold only spaces.
+    var cells = pipes + 1
+    var lo = from
+    while lo < firstPipe, isSpace(s[lo]) { lo += 1 }
+    if lo == firstPipe { cells -= 1 }
+    var hi = s.count
+    while hi > lastPipe + 1, isSpace(s[hi - 1]) { hi -= 1 }
+    if hi == lastPipe + 1 { cells -= 1 }
+    // A line with a single pipe and nothing else has one empty stretch on each side, both dropped.
+    return cells > 0 ? cells : nil
+}
 
 /// Number of cells when `s[from...]` is a table delimiter row (`| --- | :-: |`), else nil.
 func delimiterCellCount(_ s: Scalars, from: Int) -> Int? {

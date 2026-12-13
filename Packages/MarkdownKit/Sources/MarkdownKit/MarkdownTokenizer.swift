@@ -76,7 +76,7 @@ public struct MarkdownTokenizer: Sendable {
 
     /// Tokenizes `text`.
     public init(_ text: String) {
-        units = Array(text.utf16)
+        units = utf16Units(of: text)
         fullPass()
     }
 
@@ -303,20 +303,7 @@ public struct MarkdownTokenizer: Sendable {
             nextTail: tail, nextLine: next)
         let result = scanner.run()
 
-        let count = decoded.scalars.count
-        var raw: [(token: Token, order: Int)] = []
-        raw.reserveCapacity(result.tokens.count)
-        for (order, token) in result.tokens.enumerated() {
-            let lo = decoded.offsets[min(max(token.lo, 0), count)]
-            let hi = token.hi == toLineEnd ? lines[i].length : decoded.offsets[min(token.hi, count)]
-            if hi > lo { raw.append((Token(kind: token.kind, range: lo..<hi), order)) }
-        }
-        raw.sort {
-            let (a, b) = ($0.token.range, $1.token.range)
-            if a.lowerBound != b.lowerBound { return a.lowerBound < b.lowerBound }
-            if a.upperBound != b.upperBound { return a.upperBound > b.upperBound }
-            return $0.order < $1.order
-        }
+        let tokens = Self.lineTokens(result.tokens, decoded: decoded, lineLength: lines[i].length)
         lines[i].startState = incoming
         lines[i].endState = scanner.state
         lines[i].kind = result.kind
@@ -326,7 +313,7 @@ public struct MarkdownTokenizer: Sendable {
         // The same test the scanner uses to see whether a block goes on in the next line.
         lines[i].continuesParagraph =
             (result.kind == .text || result.kind == .setextHeading) && result.matchedAll && !result.openedContainer
-        lines[i].tokens = raw.map(\.token)
+        lines[i].tokens = tokens
         countLabels(removing: lines[i].defined, adding: result.defined)
         lines[i].defined = result.defined
         lines[i].candidates = result.candidates

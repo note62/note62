@@ -27,6 +27,8 @@ extension InlineScanner {
     /// The live delimiters are a linked list and a closer that found no opener remembers where the next search of
     /// its kind may stop (`openers_bottom`), so a line of `*a*a*a...` is scanned in linear time.
     mutating func processEmphasis(_ d: inout [Delimiter]) {
+        // A pair needs an opener and a closer: most lines have fewer than two delimiters.
+        guard d.count >= 2 else { return }
         var prev = Array(-1..<(d.count - 1))
         var next = Array(1...(d.count + 1))
         var floors: [Int: Int] = [:]

@@ -56,8 +56,9 @@ public struct MarkdownDocument: Sendable {
     /// The frontmatter, nil when the note has none (a frontmatter that is not closed is not one).
     public let frontmatter: Frontmatter?
     public let headings: [Heading]
-    /// Wikilinks, embeds, Markdown links and images, in the order of the text. Links in code and in comments
-    /// are not there. Bare URLs and `<autolinks>` are not links of the vault and not listed.
+    /// Wikilinks, embeds, Markdown links and images, in the order of the text, and the definitions of reference
+    /// links (`[label]: destination`, one for each label, see `Link`; the uses `[text][label]` are not listed). Links
+    /// in code and in comments are not there. Bare URLs and `<autolinks>` are not links of the vault and not listed.
     public let links: [Link]
     public let tags: [Tag]
     public let blockIDs: [BlockID]

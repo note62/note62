@@ -150,6 +150,12 @@ public struct TaskLine: Sendable, Hashable {
 }
 
 /// A link, an embed or an image.
+///
+/// A reference link `[text][label]` has no destination: the link of the model is the definition
+/// `[label]: destination "title"` (one for each label, the first one in the note), a `.markdown` link, or an
+/// `.image` when only images use the label. Its `location` is the definition from `[` to the end of the
+/// destination or the title, `text` is the label, `targetRange` the destination, so what a rename rewrites is in
+/// the span of the link. The uses of the label are not links of the model.
 public struct Link: Sendable, Hashable {
     public enum Kind: Sendable, Hashable {
         /// `[[Note]]`

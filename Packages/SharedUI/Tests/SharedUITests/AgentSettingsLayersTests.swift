@@ -158,6 +158,31 @@ import Testing
         #expect(settings.permission == .write)
     }
 
+    @Test func theAddressFieldWritesOnlyWhatWasEditedInTheScopeItWasLoadedFor() throws {
+        let model = model()
+        let vault = vaultA
+        #expect(model.setOllamaURL("http://localhost:1234", vault: nil))
+        model.setUsesOwnSettings(true, for: vault)
+        #expect(model.setOllamaURL("http://localhost:5678", vault: vault))
+        // The field was loaded for the custom scope; the person switches to Default, the field goes away.
+        model.setUsesOwnSettings(false, for: vault)
+        #expect(
+            model.commitOllamaURL(
+                "http://localhost:5678", loadedText: "http://localhost:5678", loadedOwnSettings: true, vault: vault)
+                == nil)
+        #expect(
+            model.commitOllamaURL("", loadedText: "http://localhost:5678", loadedOwnSettings: true, vault: vault) == nil
+        )
+        #expect(model.ollamaURL.absoluteString == "http://localhost:1234")
+        // An edited field in the scope it was loaded for is written; an untouched one is not.
+        #expect(
+            model.commitOllamaURL("http://localhost:9", loadedText: "", loadedOwnSettings: false, vault: vault) == true)
+        #expect(model.ollamaURL(vault: vault).absoluteString == "http://localhost:9")
+        #expect(
+            model.commitOllamaURL(
+                "http://localhost:9", loadedText: "http://localhost:9", loadedOwnSettings: false, vault: vault) == nil)
+    }
+
     @Test func theAgentListProviderModelsAndOllamaFollowTheScopeOfTheVault() async throws {
         let model = model()
         let vault = UUID()

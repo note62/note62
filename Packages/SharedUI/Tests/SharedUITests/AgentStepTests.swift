@@ -63,8 +63,31 @@ import VaultKit
     }
 
     @Test func aCommandAfterChangeDirectoryUsesThatFolder() {
-        #expect(command("cd Projects && cat Plan.md") == AgentStep(.readNote, [.note("Projects/Plan")]))
+        #expect(command("cd ./Projects && cat Plan.md") == AgentStep(.readNote, [.note("Projects/Plan")]))
         #expect(command("cd /vaults/Main/Projects && ls") == AgentStep(.listFolder, [.folder("Projects")]))
+    }
+
+    @Test func aChangeDirectoryWithAnExpansionIsNotAFolderInTheVault() {
+        for text in [
+            #"cd "$HOME" && cat Plan.md"#, "cd ~ && cat Plan.md", "cd ~/Projects && cat Plan.md",
+            "cd $(pwd)/.. && cat Plan.md", "cd `pwd` && cat Plan.md", "cd Pro* && cat Plan.md", "cd - && cat Plan.md",
+        ] {
+            let step = command(text)
+            #expect(step.action == .runCommand, "\(text)")
+            #expect(!step.showsOutput, "\(text)")
+        }
+    }
+
+    @Test func aChangeDirectoryThatMayGoElsewhereIsNotTrusted() {
+        // `CDPATH` can send a bare name to another folder; `+1`, `-` and `=name` come from the stack of folders.
+        for text in [
+            "cd Projects && cat Plan.md", "cd +1 && cat Plan.md", "cd -2 && cat Plan.md", "cd =Projects && cat Plan.md",
+            "cd Projects && ./run.sh Plan.md",
+        ] {
+            let step = command(text)
+            #expect(step.action == .runCommand, "\(text)")
+            #expect(!step.showsOutput, "\(text)")
+        }
     }
 
     @Test func aShellWrapperIsLookedThrough() {
@@ -507,9 +530,9 @@ extension AgentStepTests {
     }
 
     @Test func aNestedShellInheritsTheDirectoryOfTheOuterCommand() {
-        let step = command("cd Projects && bash -lc 'cat Plan.md'")
+        let step = command("cd ./Projects && bash -lc 'cat Plan.md'")
         #expect(step == AgentStep(.readNote, [.note("Projects/Plan")]))
-        let hidden = command("cd Private && bash -lc 'cat Plan.md'")
+        let hidden = command("cd ./Private && bash -lc 'cat Plan.md'")
         #expect(hidden.isProtected)
         #expect(!hidden.showsOutput)
     }
@@ -525,5 +548,44 @@ extension AgentStepTests {
         let step = AgentStepDescriber.describe(call, visibility: Self.visibility())
         #expect(step.action != .readNote)
         #expect(!step.showsInput && !step.showsOutput)
+    }
+
+    @Test func aCommandArrayThatCannotBeKeptWholeIsNotSafe() {
+        func words(_ count: Int) -> JSONValue {
+            .object(["command": .array(Array(repeating: JSONValue.string("a"), count: count))])
+        }
+        let visibility = Self.visibility()
+        #expect(AgentStepDescriber.isSafeInput(words(AgentStepDescriber.keptItems), visibility: visibility))
+        #expect(!AgentStepDescriber.isSafeInput(words(AgentStepDescriber.keptItems + 1), visibility: visibility))
+    }
+
+    @Test func theVaultRootIsComparedExactlyAndOtherSpellingsByIdentityOnDisk() throws {
+        let parent = FileManager.default.temporaryDirectory.appendingPathComponent("N62Case" + UUID().uuidString)
+        let root = parent.appendingPathComponent("Vault")
+        try FileManager.default.createDirectory(at: root, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: parent) }
+        let resolved = root.resolvingSymlinksInPath()
+        let other = resolved.deletingLastPathComponent().appendingPathComponent("vault")
+        let sensitive = AgentStepVisibility(root: root, isCaseSensitive: true)
+        let insensitive = AgentStepVisibility(root: root, isCaseSensitive: false)
+        #expect(AgentStepDescriber.target(path: resolved.path + "/Plan.md", folder: false, sensitive) == .note("Plan"))
+        // `vault` is another folder on a volume that tells the cases apart.
+        #expect(AgentStepDescriber.target(path: other.path + "/Plan.md", folder: false, sensitive) == .outsideVault)
+        let sameFolder = FileManager.default.fileExists(atPath: other.path)
+        let verdict = AgentStepDescriber.target(path: other.path + "/Plan.md", folder: false, insensitive)
+        #expect(verdict == (sameFolder ? .note("Plan") : .outsideVault))
+        // A spelling of a folder that does not exist is never taken for the vault.
+        let fake = AgentStepVisibility(root: URL(fileURLWithPath: "/vaults/Main"), isCaseSensitive: false)
+        #expect(AgentStepDescriber.target(path: "/vaults/main/Plan.md", folder: false, fake) == .outsideVault)
+    }
+
+    @Test func theCaseRulesAreReadFromTheVolumeOfTheVault() throws {
+        let folder = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: folder) }
+        let expected =
+            try folder.resourceValues(forKeys: [.volumeSupportsCaseSensitiveNamesKey])
+            .volumeSupportsCaseSensitiveNames ?? true
+        #expect(AgentStepVisibility(root: folder).isCaseSensitive == expected)
     }
 }

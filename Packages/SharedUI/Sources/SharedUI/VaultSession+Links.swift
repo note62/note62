@@ -174,13 +174,17 @@ extension VaultSession {
         if inner.hasPrefix("[["), inner.hasSuffix("]]") { inner = String(inner.dropFirst(2).dropLast(2)) }
         let name =
             inner.split(separator: "|", maxSplits: 1, omittingEmptySubsequences: false).first.map(String.init) ?? ""
-        let target =
-            name.split(separator: "#", maxSplits: 1, omittingEmptySubsequences: false).first.map(String.init) ?? ""
-        guard !target.isEmpty, let found = linkIndex.resolve(target, from: from),
-            root.item(at: found.path)?.kind == .note
-        else { return false }
-        open(found.path, inNewTab: inNewTab)
-        return true
+        let parts = name.split(separator: "#", maxSplits: 1, omittingEmptySubsequences: false).map(String.init)
+        let target = parts.first ?? ""
+        let fragment = parts.count > 1 ? parts[1] : ""
+        // The same resolver as the links in the text: file names, paths and then the aliases of the notes, and a
+        // heading or block (`#^id`) is found as for a link in the text.
+        let link = EditorLink(
+            kind: .wikilink, range: NSRange(location: 0, length: 0), target: target,
+            heading: fragment.isEmpty || fragment.hasPrefix("^") ? nil : fragment,
+            blockID: fragment.hasPrefix("^") && fragment.count > 1 ? String(fragment.dropFirst()) : nil)
+        guard !target.isEmpty else { return false }
+        return openLink(link, from: from, inNewTab: inNewTab)
     }
 
     /// The 0-based line of the heading or block a link points into (nothing for a link to the whole note).
