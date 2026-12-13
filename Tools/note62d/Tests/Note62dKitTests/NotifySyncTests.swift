@@ -14,6 +14,7 @@ private final class Device: @unchecked Sendable {
     let engine: SyncEngine
     let connector = TestChangeConnector()
     let runs = RunCounter()
+    let greetings = GreetingCounter()
 
     init(port: Int, name: String) async throws {
         let url = try #require(URL(string: "http://localhost:\(port)/dav/"))
@@ -43,13 +44,34 @@ private final class Device: @unchecked Sendable {
         let notifier = ChangeNotifier(endpoint: endpoint, connector: connector, poll: pollCursor, options: options)
         let engine = engine
         let runs = runs
+        let greetings = greetings
+        // The notifier reads with the greetings on: the server sends `hello` only after it has subscribed to its
+        // changes, so a greeting is the proof that a change made from now on will be told.
+        let (events, notifications) = AsyncStream<Void>.makeStream(bufferingPolicy: .bufferingNewest(1))
         return Task {
-            for await _ in notifier.events() {
+            let watcher = Task {
+                await notifier.watch(greetings: true) { event in
+                    switch event {
+                    case .greeting: greetings.add()
+                    case .changed, .reconnected: notifications.yield()
+                    }
+                }
+                notifications.finish()
+            }
+            defer { watcher.cancel() }
+            for await _ in events {
                 _ = try? await engine.sync()
                 await runs.add()
             }
         }
     }
+}
+
+private final class GreetingCounter: @unchecked Sendable {
+    private let lock = NSLock()
+    private var stored = 0
+    var received: Int { lock.withLock { stored } }
+    func add() { lock.withLock { stored += 1 } }
 }
 
 private actor RunCounter {
@@ -68,21 +90,25 @@ struct NotifySyncTests {
             #expect(await mac.local.text("Ostatní.md") != nil)
             let listening = mac.listen(poll: false)
             defer { listening.cancel() }
-            // The notifier is up when the server has a place taken for it.
-            try await eventually("the notifier never connected") {
-                await env.server.services[0].notify?.limiter.isFull(writeSecretName) == false
-                    && mac.connector.openCount > 0
-            }
+            // The notifier is up when the server has greeted it, which it does after it subscribed to the changes.
+            // (In the app, a change that slips in before the greeting is caught by comparing the cursor of the
+            // greeting with the one of the last run.)
+            try await eventually("the notifier was never greeted") { mac.greetings.received > 0 }
 
             _ = try await phone.adapter.write("Z telefonu.md", data: Data("ahoj".utf8), condition: .createOnly)
             try await eventually("the change did not arrive") { await mac.local.text("Z telefonu.md") == "ahoj" }
 
+            // The run that brought "ahoj" is counted only after it has ended, a moment after the file is there: wait
+            // for it, or the count of the next run would be compared with one that is still to be made.
+            try await eventually("the run of the first change never ended") { await mac.runs.count >= 1 }
             let before = await mac.runs.count
-            let remote = try #require(try await phone.adapter.stat("Z telefonu.md"))
+            let stat = try await phone.adapter.stat("Z telefonu.md")
+            let remote = try #require(stat)
             _ = try await phone.adapter.write(
                 "Z telefonu.md", data: Data("ahoj znovu".utf8), condition: .matches(version: remote.version))
             try await eventually("the rewrite did not arrive") { await mac.local.text("Z telefonu.md") == "ahoj znovu" }
-            #expect(await mac.runs.count > before)
+            // The file is there while its run is still going; the run is counted when it ends.
+            try await eventually("the run of the rewrite never ended") { await mac.runs.count > before }
             try await phone.adapter.delete("Z telefonu.md", ifVersion: nil)
             try await eventually("the deletion did not arrive") { await mac.local.text("Z telefonu.md") == nil }
         }
@@ -173,9 +199,6 @@ struct NotifySyncTests {
         }
     }
 }
-
-/// The name of the token of ``writeSecret`` in the configuration of ``Env``.
-private let writeSecretName = "writer"
 
 #if canImport(Darwin)
 /// The socket of the app itself (`URLSessionWebSocketTask`, macOS and iOS) against the server: the login by header,

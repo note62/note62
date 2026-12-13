@@ -41,6 +41,16 @@ enum AgentSetup {
 enum AgentDemo {
     static var isOn: Bool { UserDefaults.standard.bool(forKey: "N62AgentDemo") }
 
+    /// The history folder of the demos: a folder of the temporary files, so the demo never reads or writes the real one.
+    /// `-N62AgentHistoryDir <path>` chooses it; `nil` outside the demos.
+    static var historyDirectory: URL? {
+        guard isOn || acpMode != nil || UserDefaults.standard.string(forKey: "N62AgentHistoryDir") != nil else {
+            return nil
+        }
+        if let path = UserDefaults.standard.string(forKey: "N62AgentHistoryDir") { return URL(fileURLWithPath: path) }
+        return FileManager.default.temporaryDirectory.appendingPathComponent("note62-demo-history.noindex")
+    }
+
     /// `-N62AgentDemoACP permission|write|changes` starts the panel with an ACP agent played by a script: it asks
     /// for permission, proposes a write, or changes a file with its own tools.
     static var acpMode: String? { UserDefaults.standard.string(forKey: "N62AgentDemoACP") }
@@ -140,7 +150,7 @@ enum AgentDemo {
         await writeOwnFile(vault: vault)
     }
 
-    private static var czech: Bool { Locale.current.language.languageCode?.identifier == "cs" }
+    static var czech: Bool { Locale.current.language.languageCode?.identifier == "cs" }
 
     private static var script: [[ScriptedAgentProvider.Step]] {
         let path = "Projects/Zahrada/Plan.md"

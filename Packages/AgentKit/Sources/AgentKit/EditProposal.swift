@@ -30,6 +30,21 @@ public struct EditProposal: Sendable, Hashable, Identifiable {
     public let proposedText: String
     public internal(set) var status: ProposalStatus
 
+    /// Makes a proposal from what was saved (the panel restores a stored conversation). It is not in any
+    /// `ProposalStore`, so it cannot be approved.
+    public init(
+        id: UUID, kind: ProposalKind, path: String, summary: String, baseText: String, proposedText: String,
+        status: ProposalStatus
+    ) {
+        self.id = id
+        self.kind = kind
+        self.path = path
+        self.summary = summary
+        self.baseText = baseText
+        self.proposedText = proposedText
+        self.status = status
+    }
+
     /// The line diff for the approval card.
     public var diff: [DiffLine] { LineDiff.compute(old: baseText, new: proposedText) }
 }
