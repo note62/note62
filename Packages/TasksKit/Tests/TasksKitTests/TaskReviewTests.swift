@@ -173,7 +173,10 @@ private func due(_ s: String, _ h: Int? = nil, _ m: Int = 0) -> TaskDue {
     let quote = "- [ ] a\n  > - [ ] q\n  plain\n- [ ] z\n"
     #expect(TaskItem.parseAll(in: quote).map(\.parentIndex) == [nil, 0, nil])
     let attached = "- [ ] a\n  continuation\n  - plain\n    deeper\nout\n"
-    #expect(TaskItem.parseAll(in: attached)[0].attachedText.map(\.lineNumber) == [1, 2, 3])
+    // `out` is a lazy continuation of the paragraph of `deeper`: it is still in the item.
+    #expect(TaskItem.parseAll(in: attached)[0].attachedText.map(\.lineNumber) == [1, 2, 3, 4])
+    let ended = "- [ ] a\n  continuation\n  - plain\n    deeper\n\nout\n"
+    #expect(TaskItem.parseAll(in: ended)[0].attachedText.map(\.lineNumber) == [1, 2, 3])
 }
 
 @Test func commentInsideContainers() {
@@ -199,3 +202,63 @@ private func due(_ s: String, _ h: Int? = nil, _ m: Int = 0) -> TaskDue {
 }
 
 // swiftlint:enable identifier_name
+
+// MARK: Containers as in the editor (#172)
+
+@Test func lazyLinesKeepTheContainerOfATask() {
+    // The line without a marker continues the paragraph of the quote, so the next task is still in the quote and
+    // the subtask is still a subtask.
+    let note = "> - [ ] a\nlazy\n>   - [ ] b\n"
+    let tasks = TaskItem.parseAll(in: note)
+    #expect(tasks.map(\.text) == ["a", "b"])
+    #expect(tasks.map(\.parentIndex) == [nil, 0])
+    #expect(tasks[0].attachedText.map(\.lineNumber) == [1])
+    // A line that starts a block is not lazy: the list item, the quote, a heading end the one before.
+    let blocks = TaskItem.parseAll(in: "> - [ ] a\n- [ ] b\n> - [ ] c\n# H\n- [ ] d\n")
+    #expect(blocks.map(\.parentIndex) == [nil, nil, nil, nil])
+    #expect(blocks.map(\.text) == ["a", "b", "c", "d"])
+    // After a blank line or a heading there is no paragraph to continue.
+    #expect(TaskItem.parseAll(in: "- [ ] a\n\nb\n")[0].attachedText.isEmpty)
+    #expect(TaskItem.parseAll(in: "> # - [ ] a\nb\n").isEmpty)
+}
+
+@Test func parenthesisListsAndNumbers() {
+    let tasks = TaskItem.parseAll(in: "1) [ ] a\n2) [x] b\n   1) [ ] c\n")
+    #expect(tasks.map(\.text) == ["a", "b", "c"])
+    #expect(tasks.map(\.parentIndex) == [nil, nil, 1])
+    // An ordered item that does not start with 1 cannot interrupt a paragraph, so it is no task.
+    #expect(TaskItem.parseAll(in: "text\n2. [ ] a\n").isEmpty)
+    #expect(TaskItem.parseAll(in: "text\n1. [ ] a\n").count == 1)
+    #expect(TaskItem.parseAll(in: "text\n\n2. [ ] a\n").count == 1)
+    #expect(TaskItem.parseAll(in: "- a\n2. [ ] b\n").count == 1)
+}
+
+@Test func itemContentIsRelativeToTheContainerAroundIt() {
+    // The quote markers of the second line are narrower than those of the first: the item still continues.
+    let note = "   > > 1.  one\n>>\n>>     - [ ] two\n"
+    #expect(TaskItem.parseAll(in: note).map(\.text) == ["two"])
+    let indented = "   > > 1.  one\n>>\n>>         - [ ] code\n"
+    #expect(TaskItem.parseAll(in: indented).isEmpty)
+}
+
+@Test func blocksThatEndAParagraphEndItForLazyLinesAndNumbers() {
+    // A thematic break and a setext underline are not paragraph text: a numbered item may start a list after them.
+    #expect(TaskItem.parseAll(in: "Text\n\n***\n2. [ ] a\n").count == 1)
+    #expect(TaskItem.parseAll(in: "Nadpis\n=====\n2. [ ] a\n").count == 1)
+    #expect(TaskItem.parseAll(in: "x\n\n---\n3. [ ] a\n").count == 1)
+    #expect(TaskItem.parseAll(in: "x\n2. [ ] a\n").isEmpty)
+    // Nor can a line without indentation continue them lazily: it ends the item.
+    #expect(TaskItem.parseAll(in: "- [ ] a\n  ***\nx\n    - [ ] b\n").count == 1)
+    #expect(TaskItem.parseAll(in: "- [ ] a\n  ***\nx\n  - [ ] b\n").map(\.parentIndex) == [nil, nil])
+}
+
+@Test func tablesAreNotContinuedLazily() {
+    let table = "- [ ] a\n  | h | i |\n  | - | - |\nx\n"
+    #expect(TaskItem.parseAll(in: table + "    - [ ] b\n").count == 1)
+    #expect(TaskItem.parseAll(in: table + "  - [ ] b\n").map(\.parentIndex) == [nil, nil])
+    // Without a delimiter row the line is text of the item and the line after it a subtask.
+    let text = "- [ ] a\n  | h | i |\nx\n  - [ ] b\n"
+    #expect(TaskItem.parseAll(in: text).map(\.parentIndex) == [nil, 0])
+    // A lazy delimiter row makes no table.
+    #expect(TaskItem.parseAll(in: "> a | b\n| - | - |\n- [ ] c\n").count == 1)
+}
