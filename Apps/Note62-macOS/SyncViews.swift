@@ -342,7 +342,9 @@ struct SyncFailureText: View {
         case .suspiciousDeletion:
             "Many files are missing on one side. That looks like a failure, not a deletion, so nothing was deleted."
         case .passwordRequired:
-            "The server holds an encrypted vault and this Mac needs its password. Enter it in Settings."
+            "The server requires encryption. Enter the password of its vault in Settings. Your credentials and notes stay as they are."
+        case .serverNotEncrypted:
+            "The server no longer holds an encrypted vault. Nothing is uploaded. See Settings › Synchronization › Encryption."
         case .encryption:
             "The encrypted data on the server could not be used. Nothing was deleted. The next attempt follows by itself."
         case .other: "The synchronization failed. The next attempt follows by itself."

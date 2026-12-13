@@ -176,7 +176,10 @@ extension ACPCommandGuard {
                 (subcommand == "checkout" && (names.contains("-b") || names.contains("-B")))
                 || (subcommand == "switch"
                     && (names.contains("-c") || names.contains("-C") || names.contains("--create")))
-            if !creates || names.contains("--") { return .unverifiable }
+            // From the current commit only: with another starting point (`git checkout -b x other`) the files of the whole
+            // working tree are replaced, the excluded folders too.
+            let positional = names.filter { !$0.hasPrefix("-") }
+            if !creates || names.contains("--") || positional.count != 1 { return .unverifiable }
             return outcome
         }
         if subcommand == "add" {

@@ -296,7 +296,7 @@ final class DAVStore: Sendable {
                     throw Failure.notFound
                 }
                 guard !entry.isDirectory else { throw Failure.notAllowed }
-                guard let handle = try? FileHandle(forReadingFrom: url) else { throw Failure.io("open") }
+                guard let handle = Self.openRegular(url) else { throw Failure.io("open") }
                 if let again = try attributes(url, path: entry.path), again.etag == entry.etag {
                     return Reader(entry: entry, handle: handle, queue: reads)
                 }
@@ -304,6 +304,21 @@ final class DAVStore: Sendable {
             }
             throw Failure.io("changed while opening")
         }
+    }
+
+    /// Opens a regular file for reading, nil for anything else. The type seen by ``attributes(_:path:)`` is only a
+    /// first look: a pipe put in the place of the file since then must not hold the thread (a blocking open of a
+    /// pipe waits for a writer for ever), and a link must not be followed. So the file is opened without blocking
+    /// and the type is checked on the open descriptor.
+    static func openRegular(_ url: URL) -> FileHandle? {
+        let descriptor = open(url.path, O_RDONLY | O_NOFOLLOW | O_NONBLOCK | O_CLOEXEC)
+        guard descriptor >= 0 else { return nil }
+        var info = stat()
+        guard fstat(descriptor, &info) == 0, info.st_mode & S_IFMT == S_IFREG else {
+            close(descriptor)
+            return nil
+        }
+        return FileHandle(fileDescriptor: descriptor, closeOnDealloc: true)
     }
 
     // MARK: Writing

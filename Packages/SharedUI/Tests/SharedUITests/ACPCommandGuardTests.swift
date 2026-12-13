@@ -66,6 +66,7 @@ import VaultKit
                 "git am x.patch", "git apply x.diff", "git read-tree HEAD", "git checkout-index -a",
                 "git worktree add x",
                 "git submodule update", "git sparse-checkout set x", "git checkout -- .", "git checkout -b x -- .",
+                "git checkout -b x other", "git switch -c x origin/main", "git checkout -B x v1.0",
                 "git clean -fdx", "patch -p1 < x.diff",
             ], .deny(.unverifiable))
         expect(["git checkout -b feat/x", "git switch -c x", "git status", "git log --oneline"], .ask)

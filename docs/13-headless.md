@@ -257,11 +257,44 @@ note62d encryption disable [--vault <jméno>]
 **Co nechrání:**
 
 - data na serveru (ukradený disk, záloha, kompromitovaný server: server drží klíč i čitelná data),
-- **MCP, iCal a spojení vzdálených agentů** šifrované nejsou, jdou jen přes TLS; z nedůvěryhodné sítě je nepoužívej (aplikace by na to měla u vzdáleného agenta upozornit),
+- **MCP, iCal a spojení vzdálených agentů** šifrované nejsou, jdou jen přes TLS; z nedůvěryhodné sítě je nepoužívej (aplikace na to u nastavení vzdáleného agenta trvale upozorní a při šifrovaném účtu synchronizace téhož serveru to zvýrazní jako varování),
 - přístupový token k serveru: prostředník ho vidí. Obsah číst ani podvrhnout nemůže, ale může soubory mazat nebo vracet jejich starší verze; zmírňuje to koš a historie verzí na serveru,
 - zařízení v nedůvěryhodné síti má čitelnou kopii vaultu a klíč.
 
-Klient, který se synchronizoval bez šifrování, po zapnutí režimu odmítne server jako šifrovaný (`remoteIsEncrypted`) a je nutné ho nastavit znovu s heslem.
+Klient, který se synchronizoval bez šifrování, po zapnutí režimu server nejdřív odmítne jako šifrovaný (nic nestáhne ani nenahraje) a v nastavení synchronizace hlásí „Server teď vyžaduje šifrování“ s polem pro heslo. Po zadání hesla se účet převede na šifrovaný bez odebrání přihlašovacích údajů a bez nového stahování: přenese se jen to, co se mezitím změnilo (postup níže, [ADR 0008](adr/0008-sifrovany-prenos-note62d.md), bod 7).
+
+#### Zapnutí na existujícím serveru v kontejneru
+
+Předpoklad: server už běží podle „Docker a compose“, má zapnutý WebDAV a vault s daty, `/data/state` je trvalý svazek (leží v něm klíč vaultu) a před serverem stojí reverzní proxy s TLS. Data na disku zůstávají čitelná, mění se jen to, co vidí klienti.
+
+1. **Záloha.** Zazálohuj vault a stavovou složku (viz „Zálohy“) dřív, než cokoli změníš.
+2. **Heslo do souboru tajemství.** Heslo má mít aspoň 12 znaků a dobře se uhodnout nesmí, hlavička vaultu je pro prostředníka veřejná. Soubor ať je mimo vault a čitelný jen pro uživatele kontejneru (uid 1000):
+
+   ```sh
+   umask 077; mkdir -p secrets
+   read -rs -p 'Heslo vaultu: ' vault_pw; printf '%s' "$vault_pw" > secrets/vault-password; unset vault_pw
+   sudo chown 1000:1000 secrets/vault-password   # v rootless Podmanu místo toho :U za cestou svazku
+   ```
+
+   Do `compose.yaml` přidej do `volumes` jen pro čtení `./secrets/vault-password:/run/secrets/vault-password:ro` a kontejner znovu vytvoř (`docker compose up -d`). Heslo nepiš do příkazové řádky ani do proměnných prostředí (vidí je `docker inspect` a historie shellu).
+3. **`init`.** Příkaz běží v kontejneru pod uživatelem serveru (jiný uživatel, typicky root, dostane chybu):
+
+   ```sh
+   docker compose exec note62d note62d encryption init --password-file /run/secrets/vault-password
+   ```
+
+   Vypíše **klíč pro obnovení (24 slov) jen na konzoli**. Ulož ho hned do správce hesel a mimo server; podruhé se nezobrazí a bez hesla a bez něj se data zařízení, která klíč nemají, neotevřou. Výstup nepřesměrovávej do souboru ani do logu.
+4. **Smaž soubor s heslem** (`rm secrets/vault-password`, svazek z `compose.yaml` odeber). Server heslo nepotřebuje, drží klíč vaultu (`/data/state/encryption/vault.key`, práva `0600`); heslo si ponech jinde, budeš ho zadávat na zařízeních.
+5. **Povinné šifrování.** Přidej do `note62d.toml` `[encryption]` s `required = true` (nebo `NOTE62D_ENCRYPTION_REQUIRED=true`). `init` zapsal do vaultu i značku `.note62/encryption-required`, takže i bez toho server po ztrátě stavové složky naběhne zamčený, ne nešifrovaný; nastavení je druhá pojistka.
+6. **Restart.** `docker compose restart note62d`. Klíč se čte při startu, dřív se režim neprojeví. Zkontroluj `docker compose exec note62d note62d encryption status` (hlavička, klíč, počet nevypsaných názvů) a že klient bez šifrování server odmítá: stará zařízení teď hlásí „Server teď vyžaduje šifrování“.
+7. **Každé zařízení, které se synchronizovalo bez šifrování.** V aplikaci otevři Nastavení › Synchronizace › Šifrování, zadej heslo vaultu a zvol „Odemknout“. Přihlašovací údaje ani adresa se nemění. Změny, které na zařízení vznikly od zapnutí režimu, se nahrají, změny z jiných zařízení stáhnou; nic se nesmaže ani nezdvojí. Zařízení, které nepřevedeš, jen nesynchronizuje: nic na server čitelně neposílá. **Nové zařízení** se připojí obvyklým postupem (adresa a přihlašovací údaje) a aplikace si o heslo řekne sama; nevyzve-li, server šifrovaný není a nic na něj neposílej.
+8. **Zkontroluj, co režim nekryje.** MCP, iCal a vzdálení agenti jdou dál jen přes TLS (viz výše). Přístupový token vidí i prostředník, po podezření ho odvolej (`note62d tokens revoke`).
+
+#### Vypnutí
+
+`docker compose exec note62d note62d encryption disable`, pak odeber `required = true` z konfigurace a server restartuj (vypnutí se projeví hned, ale soubory vaultu se až do restartu obsluhují klíčem v paměti). Příkaz smaže hlavičku, klíč a značku a nesmaže žádná data.
+
+Zařízení s šifrovaným účtem pak hlásí „Server už nemá šifrovaný vault. Nic se nenahrává“ a **nic čitelně nenahraje**, ani nenabídne založit nový vault (server není prázdný). Postup na zařízení je výslovný krok uživatele: odebrat přihlašovací údaje (Nastavení › Synchronizace) a nastavit synchronizaci znovu bez šifrování. Poznámky na zařízení zůstanou a při prvním běhu se porovnají se serverem; shodné soubory se nezdvojí, rozdílné skončí jako konflikt, ve kterém zůstanou obě verze. Než to uděláš, ujisti se, že server a vlastní prostředník jsou důvěryhodné: od té chvíle jde obsah po síti čitelně (jen pod TLS).
 
 ### Za reverzní proxy
 

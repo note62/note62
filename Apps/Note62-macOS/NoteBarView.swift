@@ -3,7 +3,7 @@ import SwiftUI
 import VaultKit
 
 /// The bar of the note under the tabs (docs/09): the path of the note (no back and forward arrows, ⌘[ and ⌘] and
-/// the menu do that), and on the right the password protection of the note and the switch of the view mode.
+/// the menu do that), and on the right the menu "…" of the note and the switch of the view mode.
 struct NoteBarView: View {
     static let height: CGFloat = 34
 
@@ -11,6 +11,7 @@ struct NoteBarView: View {
     @Binding var mode: ViewMode
     @Environment(\.chrome) private var chrome
     @Environment(\.lockFlowBinding) private var lockFlow
+    @Environment(\.itemActions) private var itemActions
 
     private var showsModes: Bool {
         session.openNote != nil && session.taskView == nil && session.openView == nil
@@ -24,7 +25,7 @@ struct NoteBarView: View {
             Spacer(minLength: 8)
             // Only a note has modes: not the tasks, a view, an attachment or an empty tab.
             if showsModes {
-                protectionMenu
+                noteMenu
                 ViewModeSwitch(mode: $mode)
             }
         }
@@ -35,32 +36,30 @@ struct NoteBarView: View {
         .accessibilityElement(children: .contain)
     }
 
-    /// The password protection of the open note (docs/16): a plain note offers "Protect with Password…", a protected
-    /// one shows its state and offers to remove the protection.
-    @ViewBuilder private var protectionMenu: some View {
-        if let path = session.openNotePath, let flow = lockFlow {
+    /// The menu "…" of the open note: its actions (`NoteActionList`: rename, move, password protection, move to the
+    /// trash). A protected note also shows a lock (docs/16).
+    @ViewBuilder private var noteMenu: some View {
+        if let path = session.openNotePath {
+            let actions = NoteActionList(session: session, items: itemActions, lockFlow: lockFlow).actions(for: path)
             let isProtected = LockedNoteName.isLocked(VaultPath.name(of: path))
+            if isProtected {
+                Image(systemName: "lock.fill")
+                    .font(.system(size: 11))
+                    .foregroundStyle(chrome.muted)
+                    .help("Password protected note")
+                    .accessibilityLabel(Text("Password protected note"))
+            }
             Menu {
-                if isProtected {
-                    Text("Protected with a password")
-                    Text(session.locks.state == .unlocked ? "Unlocked for this session" : "Locked")
-                    Divider()
-                    Button("Remove Password Protection…") {
-                        flow.wrappedValue = .unlockForGood(path: path, isFolder: false)
-                    }
-                    .disabled(session.locks.state != .unlocked)
-                } else {
-                    Button("Protect with Password…") { flow.wrappedValue = .lock(path: path, isFolder: false) }
-                }
+                NoteActionButtons(actions: actions, place: .noteMenu)
             } label: {
-                HeaderIcon(symbol: isProtected ? "lock.fill" : "lock.open")
+                HeaderIcon(symbol: "ellipsis")
             }
             .menuStyle(.button)
             .menuIndicator(.hidden)
             .buttonStyle(.plain)
             .fixedSize()
-            .help(isProtected ? "Password protected note" : "Protect with Password…")
-            .accessibilityLabel(Text(isProtected ? "Password protected note" : "Protect with Password…"))
+            .help("Note Actions")
+            .accessibilityLabel(Text("Note Actions"))
         }
     }
 }

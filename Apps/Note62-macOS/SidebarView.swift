@@ -111,7 +111,16 @@ private struct FilesSidebar: View {
     @Environment(\.colorScheme) private var colorScheme
     @Environment(\.colorSchemeContrast) private var contrast
     @Environment(\.chrome) private var chrome
+    @Environment(\.itemActions) private var itemActions
     @FocusState private var focused: Bool
+
+    /// The actions on the selected item, for the File menu while the tree has the focus (⌘⌫ moves it to the trash).
+    private var selectionActions: [NoteAction]? {
+        guard let path = session.selection, !path.isEmpty else { return nil }
+        let list = NoteActionList(session: session, items: itemActions, lockFlow: $lockFlow, withShortcut: true)
+        let actions = list.actions(for: path)
+        return actions.isEmpty ? nil : actions
+    }
 
     var body: some View {
         // The options of the theme that style the tree (docs/14): bold and dimmed folders.
@@ -136,11 +145,17 @@ private struct FilesSidebar: View {
                 .focusable()
                 .focused($focused)
                 .focusEffectDisabled()
+                .focusedValue(\.treeItemActions, focused ? selectionActions : nil)
                 .onKeyPress(characters: ["z"], phases: .down) { press in
-                    // ⌘Z in the tree takes back the last rename or move.
-                    guard press.modifiers == .command, session.lastRefactor != nil, session.openNote?.isDirty != true
-                    else { return .ignored }
-                    Task { try? await session.undoLastRefactor() }
+                    // ⌘Z in the tree takes back the last move to the trash, rename or move.
+                    guard press.modifiers == .command, let undo = session.latestUndo else { return .ignored }
+                    switch undo {
+                    case .trash:
+                        itemActions.undoTrash()
+                    case .refactor:
+                        guard session.openNote?.isDirty != true else { return .ignored }
+                        Task { try? await session.undoLastRefactor() }
+                    }
                     return .handled
                 }
                 .onKeyPress(.rightArrow) {
@@ -207,32 +222,16 @@ private struct FilesSidebar: View {
             Button("Open") { session.open(row.id) }
             Button("Open in New Tab") { session.open(row.id, inNewTab: true) }
             Divider()
-            renameAndMove(row)
-            Divider()
-            if row.item.isLocked {
-                Button("Remove Password Protection…") { lockFlow = .unlockForGood(path: row.id, isFolder: false) }
-                    .disabled(session.locks.state != .unlocked)
-            } else {
-                Button("Protect with Password…") { lockFlow = .lock(path: row.id, isFolder: false) }
-            }
         case .attachment:
             Button("Open") { AttachmentOpener.open(row.id, in: session) }
             Button("Open in Default App") { AttachmentOpener.openInSystem(row.id, in: session) }
             Button("Show in Finder") { AttachmentOpener.showInFinder(row.id, in: session) }
             Divider()
-            renameAndMove(row)
         case .folder:
-            renameAndMove(row)
-            Divider()
-            Button("Protect Folder with Password…") { lockFlow = .lock(path: row.id, isFolder: true) }
-            Button("Remove Folder Password Protection…") { lockFlow = .unlockForGood(path: row.id, isFolder: true) }
-                .disabled(session.locks.state != .unlocked)
+            EmptyView()
         }
-    }
-
-    @ViewBuilder private func renameAndMove(_ row: TreeRow) -> some View {
-        Button("Rename…") { refactor = session.renameModel(for: row.id) }
-        Button("Move…") { refactor = session.moveChooser(for: row.id) }
+        let list = NoteActionList(session: session, items: itemActions, lockFlow: $lockFlow)
+        NoteActionButtons(actions: list.actions(for: row.id), place: .contextMenu)
     }
 
     /// ↑ and ↓ select the previous or next visible row.

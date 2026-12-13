@@ -66,13 +66,15 @@ public enum ItemText {
     public static func message(_ error: ItemError) -> String {
         switch error {
         case .notFound(let path): String(localized: "“\(path)” no longer exists.")
-        case .lockedNote: String(localized: "Locked notes cannot be deleted from here.")
-        case .unsavedChanges: String(localized: "The note could not be saved, so it was not deleted.")
+        case .lockedNote: String(localized: "Locked notes cannot be moved to the trash from here.")
+        case .unsavedChanges: String(localized: "The note could not be saved, so it was not moved to the trash.")
         case .unsavedConflict: String(localized: "Settle the conflict with the file on disk first.")
+        case .beingLocked: String(localized: "The note is being protected with a password. Try again in a moment.")
+        case .beingMoved: String(localized: "The item is already being moved to the trash.")
         case .invalidName: String(localized: "The name cannot be used as a file name.")
         case .alreadyExists(let path): String(localized: "“\(path)” exists already. Nothing was replaced.")
         case .restoreTargetExists(let path):
-            String(localized: "“\(path)” exists again. The deleted item stays in the trash of the vault.")
+            String(localized: "“\(path)” exists again. The item stays in the trash of the vault.")
         case .other(let message): message
         }
     }
