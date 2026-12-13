@@ -219,4 +219,36 @@ import WebKit
                 await harness.js("return document.querySelectorAll('.diagram[data-kind=plantuml] svg').length")) == 1)
         #expect(harness.controller.consoleMessages.isEmpty, "\(harness.controller.consoleMessages)")
     }
+
+    /// A diagram file that a note embeds: the host gives the page the code block of the diagram as the text of an
+    /// embedded note (the path of the page ends with `.md`), so the page draws it like a block of the note.
+    @Test func anEmbeddedDiagramFileIsDrawnLikeABlock() async throws {
+        let harness = try await PageHarness.make()
+        defer { harness.cleanup() }
+        let path = "Docs/tok.puml.n62diagram.md"
+        harness.controller.environment = PreviewEnvironment(
+            links: [
+                "tok.puml": PreviewLinkTarget(path: path),
+                "flow.mermaid": PreviewLinkTarget(path: "flow.mermaid.n62diagram.md"),
+            ],
+            embeddedNotes: [
+                path: "```plantuml\n@startuml\nAlice -> Bob : ahoj\n@enduml\n```\n",
+                "flow.mermaid.n62diagram.md": "```mermaid\nflowchart LR\n  A --> B\n```\n",
+            ])
+        try await harness.render("Před\n\n![[tok.puml]]\n\n![[flow.mermaid]]\n\n![[chybi.puml]]\n", note: "N.md")
+        await harness.diagramsIdle()
+        let drawn =
+            await harness.js(
+                """
+                return JSON.stringify({
+                  plantuml: document.querySelectorAll('.transclusion .diagram[data-kind=plantuml] svg').length,
+                  mermaid: document.querySelectorAll('.transclusion .diagram[data-kind=mermaid] svg').length,
+                  missing: document.querySelectorAll('.wikilink.unresolved.embed').length,
+                  files: document.querySelectorAll('a.embed-file').length
+                })
+                """
+            ) as? String
+        #expect(drawn == "{\"plantuml\":1,\"mermaid\":1,\"missing\":1,\"files\":0}", "\(drawn ?? "?")")
+        #expect(harness.controller.consoleMessages.isEmpty, "\(harness.controller.consoleMessages)")
+    }
 }

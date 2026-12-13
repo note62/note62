@@ -52,7 +52,11 @@ Soubory s příponou `.mermaid`, `.mmd` (Mermaid) a `.puml`, `.plantuml` (PlantU
 
 **Zamčené složky:** šifrují se jen poznámky `.md` (viz [16](16-zamcene-poznamky.md): přílohy zůstávají nešifrované), takže soubor diagramu v zamčené složce zůstane v prostém textu, jako každá jiná příloha. Přípona `.n62lock` za příponou diagramu z něj diagram neudělá.
 
-**Stav:** otevření, editor a náhled jsou hotové (jen Mac). Vložení přes `![[tok.puml]]` do náhledu poznámky, wikiodkaz `[[tok.puml]]` a položka „Nový diagram“ zatím nejsou (navazující práce); iOS je mimo rozsah.
+**Vložení a odkaz:** `![[tok.puml]]` vykreslí v náhledu poznámky diagram ze souboru ([04](04-nahled.md)), `[[tok.puml]]` je odkaz, který soubor otevře v editoru. Přípona se píše vždy (`MarkdownKit` pozná jako přípony diagramu i `.mermaid` a `.plantuml`, delší než šest znaků; běžné názvy poznámek s tečkou, `Verze 1.2`, zůstávají poznámkami). Odkaz se rozlišuje podle názvu jako u jiných příloh (nejbližší složka vyhrává) a není „nevyřešený“. Přejmenování a přesun souboru diagramu přepíšou odkazy i vložení ve všech poznámkách stejně jako u ostatních příloh. Chybějící soubor je nenalezené vložení.
+
+**Nový diagram:** Soubor › „Nový diagram“ (Mermaid, PlantUML), kontextová nabídka složky ve stromu a paleta příkazů založí v aktuální složce (složka vybrané položky) soubor `Untitled.mermaid` nebo `Untitled.puml` (při kolizi `Untitled 2…`, nic se nepřepíše) s minimální kostrou (`flowchart TD` s dvěma uzly, `@startuml` s jednou zprávou `@enduml`) a otevře ho v editoru. V zamčené složce se soubor zapíše nešifrovaný jako každá příloha.
+
+**Stav:** hotové na Macu; na iOS jsou soubory diagramů zatím jen přílohy (nenabízejí se v rychlém otevření a netvoří záložku, `TreeItem.editsDiagrams`), dokud editor iOS nemá režim prostého textu (navazující issue). Kopie při konfliktu uložení si ponechá příponu diagramu (`tok (local copy).puml`); `LockedNoteName.stem` vrací u diagramu celou cestu s příponou.
 
 ## Správa příloh
 

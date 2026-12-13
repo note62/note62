@@ -41,8 +41,19 @@ public struct TreeItem: Identifiable, Hashable, Sendable {
 
     public var isDiagram: Bool { diagramLanguage != nil }
 
-    /// A note or a diagram file: what a tab shows in the editor.
-    public var opensInEditor: Bool { kind == .note || isDiagram }
+    /// A note or a diagram file: what a tab shows in the editor. A diagram file only where the editor has its plain
+    /// text mode (``editsDiagrams``).
+    public var opensInEditor: Bool { kind == .note || (Self.editsDiagrams && isDiagram) }
+
+    /// Whether this platform edits diagram files (docs/05): the editor of the Mac has the plain text mode, the one of
+    /// the iPhone and iPad not yet, so there they stay attachments.
+    public static var editsDiagrams: Bool {
+        #if os(macOS)
+        true
+        #else
+        false
+        #endif
+    }
 
     /// A locked note (`Note.md.n62lock`, docs/16): its name is visible, its content is not.
     public var isLocked: Bool { kind == .note && LockedNoteName.isLocked(name) }
@@ -198,7 +209,7 @@ public enum LockedNoteName {
     /// extension (`flow.puml` and `flow.mmd` are two files, and the extension tells the language).
     public static func stem(_ name: String) -> String {
         if isLocked(name) { return String(name.dropLast(suffix.count)) }
-        if DiagramFile.isDiagram(name) { return (name as NSString).lastPathComponent }
+        if DiagramFile.isDiagram(name) { return name }
         return (name as NSString).deletingPathExtension
     }
 }

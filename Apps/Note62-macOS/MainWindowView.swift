@@ -226,7 +226,10 @@ struct MainWindowView: View {
         guard let note = session.openNote else { return }
         let url = URL(fileURLWithPath: target)
         do {
-            guard let exporter = host.makeExporter(session: session, note: note.path, theme: themes.window) else {
+            guard
+                let exporter = host.makeExporter(
+                    session: session, note: note.path, text: note.text, theme: themes.window)
+            else {
                 throw PreviewExportError.noContent
             }
             try await NoteExport.write(url.pathExtension == "html" ? .html : .pdf, of: note, to: url, using: exporter)
@@ -328,6 +331,8 @@ struct MainWindowView: View {
                 Task { await session.createNote(named: String(localized: "Untitled"), in: session.newNoteFolder) }
             },
             insertBadgeCommand,
+            newDiagramCommand(.mermaid),
+            newDiagramCommand(.plantuml),
             PaletteCommand(id: "newWindow", title: String(localized: "New Window"), shortcut: "⇧⌘N") {
                 openWindow(id: WindowID.main)
             },

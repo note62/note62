@@ -60,7 +60,7 @@ enum NoteExport {
         panel.allowedContentTypes = [format.contentType]
         panel.nameFieldStringValue = fileName(for: note.path, extension: format == .html ? "html" : "pdf")
         guard panel.runModal() == .OK, let url = panel.url else { return }
-        guard let exporter = host.makeExporter(session: session, note: note.path, theme: theme)
+        guard let exporter = host.makeExporter(session: session, note: note.path, text: note.text, theme: theme)
         else { return }
         do {
             try await write(format, of: note, to: url, using: exporter)
@@ -85,7 +85,7 @@ enum NoteExport {
     /// ⌘P: the print panel of the system. Paper is printed with the light appearance of the chosen theme.
     static func printNote(session: VaultSession, host: PreviewHost, theme: ActiveTheme) async {
         guard let note = session.openNote, let window = NSApp.keyWindow,
-            let exporter = host.makeExporter(session: session, note: note.path, theme: theme)
+            let exporter = host.makeExporter(session: session, note: note.path, text: note.text, theme: theme)
         else { return }
         do {
             try await exporter.load(text: note.text, notePath: note.path)

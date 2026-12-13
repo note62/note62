@@ -83,23 +83,55 @@ public struct PlantUMLIncludeResolver: Sendable {
     public func resolve(in text: String, from notePath: String) -> [String: PreviewDiagramInclude] {
         guard Self.mayContainInclude(text) else { return [:] }
         let directory = Self.directory(of: notePath)
-        var results: [String: PreviewDiagramInclude] = [:]
-        for line in Self.lines(of: text) {
-            guard let directive = PlantUMLIncludeDirective.parse(line) else { continue }
+        // An answer that counts: a real include beats a conditional one, which beats a line in a comment.
+        var results: [String: (rank: Int, answer: PreviewDiagramInclude)] = [:]
+        var scanner = PlantUMLLineScanner()
+        for raw in Self.lines(of: text) {
+            // In a quote or a callout the note has `>` before the lines; the page sees the block without them.
+            let line = Self.withoutQuoteMarks(raw)
             let key = PlantUMLIncludeDirective.key(of: line)
-            if results[key] != nil { continue }
-            var state = State()
-            do {
-                results[key] = PreviewDiagramInclude(
-                    text: try expand(directive, scope: .vault(directory), stack: [], state: &state))
-            } catch let failure as PlantUMLIncludeFailure {
-                results[key] = PreviewDiagramInclude(error: failure.message)
-            } catch {
-                results[key] = PreviewDiagramInclude(
-                    error: PlantUMLIncludeFailure.unreadable(directive.argument).message)
+            switch scanner.scan(line) {
+            case .other:
+                continue
+            case .comment:
+                if PlantUMLIncludeDirective.parse(line) != nil, results[key] == nil {
+                    results[key] = (0, PreviewDiagramInclude(text: key))
+                }
+            case .include(let directive, let isConditional):
+                let rank = isConditional ? 1 : 2
+                if let known = results[key], known.rank >= rank { continue }
+                var state = State()
+                do {
+                    let expanded = try expand(
+                        directive, scope: .vault(directory), stack: [], state: &state, isConditional: isConditional)
+                    results[key] = (rank, PreviewDiagramInclude(text: expanded))
+                } catch let failure as PlantUMLIncludeFailure {
+                    results[key] = (rank, Self.answer(for: failure, isConditional: isConditional))
+                } catch {
+                    let failure = PlantUMLIncludeFailure.unreadable(directive.argument)
+                    results[key] = (rank, Self.answer(for: failure, isConditional: isConditional))
+                }
             }
         }
-        return results
+        return results.mapValues(\.answer)
+    }
+
+    private static func answer(for failure: PlantUMLIncludeFailure, isConditional: Bool) -> PreviewDiagramInclude {
+        isConditional
+            ? PreviewDiagramInclude(text: assertion(failure.message)) : PreviewDiagramInclude(error: failure.message)
+    }
+
+    /// A line that makes the engine report `message`, but only when it is run (a branch that is not taken is skipped).
+    static func assertion(_ message: String) -> String {
+        let single = message.replacingOccurrences(of: "\"", with: "'")
+            .components(separatedBy: .newlines).joined(separator: " ")
+        return "!assert 1 == 2 : \"\(single)\""
+    }
+
+    static func withoutQuoteMarks(_ line: Substring) -> Substring {
+        var rest = line.drop { $0 == " " || $0 == "\t" }
+        while rest.first == ">" { rest = rest.dropFirst().drop { $0 == " " || $0 == "\t" } }
+        return rest
     }
 
     // MARK: Expansion
@@ -124,7 +156,7 @@ public struct PlantUMLIncludeResolver: Sendable {
     }
 
     private func expand(
-        _ directive: PlantUMLIncludeDirective, scope: Scope, stack: [String], state: inout State
+        _ directive: PlantUMLIncludeDirective, scope: Scope, stack: [String], state: inout State, isConditional: Bool
     ) throws -> String {
         let argument = directive.argument
         guard stack.count < Self.maxDepth else { throw PlantUMLIncludeFailure.tooDeep }
@@ -132,13 +164,14 @@ public struct PlantUMLIncludeResolver: Sendable {
             throw PlantUMLIncludeFailure.unsupported(argument)
         }
         if let name = libraryName(for: argument, scope: scope) {
-            return try expandLibrary(name, stack: stack, state: &state)
+            return try expandLibrary(name, stack: stack, state: &state, isConditional: isConditional)
         }
         if case .library = scope { throw PlantUMLIncludeFailure.libraryMissing(argument) }
         if argument.hasPrefix("<") { throw PlantUMLIncludeFailure.libraryMissing(argument) }
         if Self.isAddress(argument) { throw PlantUMLIncludeFailure.remote(argument) }
         guard case .vault(let directory) = scope else { throw PlantUMLIncludeFailure.libraryMissing(argument) }
-        return try expandVaultFile(argument, directory: directory, stack: stack, state: &state)
+        return try expandVaultFile(
+            argument, directory: directory, stack: stack, state: &state, isConditional: isConditional)
     }
 
     /// The library file an argument stands for (`<C4/C4_Container>`, a well-known address, and inside the library
@@ -158,17 +191,20 @@ public struct PlantUMLIncludeResolver: Sendable {
         return !scheme.isEmpty && scheme.allSatisfy { $0.isLetter || $0.isNumber || "+-.".contains($0) }
     }
 
-    private func expandLibrary(_ name: String, stack: [String], state: inout State) throws -> String {
+    private func expandLibrary(
+        _ name: String, stack: [String], state: inout State, isConditional: Bool
+    ) throws -> String {
         let id = "library:" + name
         if stack.contains(id) { throw PlantUMLIncludeFailure.cycle(name) }
         guard let text = PlantUMLIncludeLibrary.source(of: name) else {
             throw PlantUMLIncludeFailure.libraryMissing(name)
         }
-        return try expandText(text, scope: .library, stack: stack + [id], state: &state)
+        return try expandText(
+            text, scope: .library, stack: stack + [id], state: &state, isConditional: isConditional)
     }
 
     private func expandVaultFile(
-        _ argument: String, directory: [String], stack: [String], state: inout State
+        _ argument: String, directory: [String], stack: [String], state: inout State, isConditional: Bool
     ) throws -> String {
         let candidates = try Self.candidates(for: argument, from: directory)
         for path in candidates {
@@ -186,7 +222,9 @@ public struct PlantUMLIncludeResolver: Sendable {
                 if stack.contains(id) { throw PlantUMLIncludeFailure.cycle(path) }
                 if text.utf8.count > Self.maxFileBytes { throw PlantUMLIncludeFailure.tooLarge(path) }
                 let folder = Array(path.split(separator: "/").dropLast().map(String.init))
-                return try expandText(text, scope: .vault(folder), stack: stack + [id], state: &state)
+                return try expandText(
+                    Self.diagramBody(of: text), scope: .vault(folder), stack: stack + [id], state: &state,
+                    isConditional: isConditional)
             }
         }
         throw PlantUMLIncludeFailure.notFound(argument)
@@ -226,26 +264,50 @@ public struct PlantUMLIncludeResolver: Sendable {
     }
 
     /// Replaces every `!include` line of `text` by what it stands for.
-    private func expandText(_ text: String, scope: Scope, stack: [String], state: inout State) throws -> String {
+    private func expandText(
+        _ text: String, scope: Scope, stack: [String], state: inout State, isConditional: Bool
+    ) throws -> String {
         state.produced += text.utf8.count
         if state.produced > Self.maxExpandedBytes { throw PlantUMLIncludeFailure.tooLarge(stack.last ?? "") }
         let lines = Self.lines(of: text)
         var output: [Substring] = []
+        var scanner = PlantUMLLineScanner()
         var index = 0
         while index < lines.count {
             if case .library = scope, let (directive, consumed) = Self.relativeIncludeConstruct(lines, at: index) {
-                output.append(Substring(try expand(directive, scope: scope, stack: stack, state: &state)))
+                let expanded = try expand(
+                    directive, scope: scope, stack: stack, state: &state, isConditional: isConditional)
+                output.append(Substring(expanded))
                 index += consumed
                 continue
             }
-            if let directive = PlantUMLIncludeDirective.parse(lines[index]) {
-                output.append(Substring(try expand(directive, scope: scope, stack: stack, state: &state)))
+            if case .include(let directive, let local) = scanner.scan(lines[index]) {
+                let conditional = isConditional || local
+                do {
+                    let expanded = try expand(
+                        directive, scope: scope, stack: stack, state: &state, isConditional: conditional)
+                    output.append(Substring(expanded))
+                } catch let failure as PlantUMLIncludeFailure where conditional {
+                    // a branch that is not taken never reads it; a branch that is taken reports it
+                    output.append(Substring(Self.assertion(failure.message)))
+                }
             } else {
                 output.append(lines[index])
             }
             index += 1
         }
         return output.joined(separator: "\n")
+    }
+
+    /// What an included file contributes: the inside of its first diagram when it has `@start…` / `@end…` lines (like
+    /// the engine does), otherwise the whole file.
+    static func diagramBody(of text: String) -> String {
+        let lines = lines(of: text)
+        let isStart: (Substring) -> Bool = { PlantUMLIncludeDirective.key(of: $0).hasPrefix("@start") }
+        guard let start = lines.firstIndex(where: isStart) else { return text }
+        let rest = lines[(start + 1)...]
+        let end = rest.firstIndex { PlantUMLIncludeDirective.key(of: $0).hasPrefix("@end") } ?? lines.endIndex
+        return lines[(start + 1)..<end].joined(separator: "\n")
     }
 
     /// The files of C4-PlantUML include each other like this, to be run from a checkout or from GitHub:

@@ -89,4 +89,72 @@ import WebKit
         #expect(harness.number(await harness.js("return window.note62.stats().rendered")) == 0)
         #expect(harness.number(await harness.js("return document.querySelectorAll('.diagram svg').length")) == 0)
     }
+
+    @Test func anAnswerThatTurnsIntoAnErrorReplacesTheDrawnDiagramAndThePlaceholder() async throws {
+        let harness = try await PageHarness.make()
+        defer { harness.cleanup() }
+        let note = "```plantuml\n@startuml\n!include style.puml\nAlice -> Bob : hi\n@enduml\n```\n"
+        let line = "!include style.puml"
+        // waiting for the host
+        try await harness.render(note, note: "N.md")
+        await harness.diagramsIdle()
+        #expect(harness.number(await harness.js("return document.querySelectorAll('.diagram svg').length")) == 0)
+        // answered with a file
+        harness.controller.environment = PreviewEnvironment(diagramIncludes: [
+            line: PreviewDiagramInclude(text: "skinparam x 1")
+        ])
+        try await harness.render(note, note: "N.md")
+        await harness.diagramsIdle()
+        #expect(harness.number(await harness.js("return document.querySelectorAll('.diagram svg').length")) == 1)
+        // the file is gone: the picture goes, the message comes
+        harness.controller.environment = PreviewEnvironment(diagramIncludes: [
+            line: PreviewDiagramInclude(error: "chybí")
+        ])
+        try await harness.render(note, note: "N.md")
+        await harness.diagramsIdle()
+        #expect(harness.number(await harness.js("return document.querySelectorAll('.diagram svg').length")) == 0)
+        #expect(harness.number(await harness.js("return document.querySelectorAll('.diagram-error').length")) == 1)
+        // and it comes back
+        harness.controller.environment = PreviewEnvironment(diagramIncludes: [
+            line: PreviewDiagramInclude(text: "skinparam x 2")
+        ])
+        try await harness.render(note, note: "N.md")
+        await harness.diagramsIdle()
+        #expect(harness.number(await harness.js("return document.querySelectorAll('.diagram svg').length")) == 1)
+        #expect(harness.number(await harness.js("return document.querySelectorAll('.diagram-error').length")) == 0)
+        // a pending placeholder is replaced by the message as well
+        let waiting = "```plantuml\n!include other.puml\n```\n"
+        harness.controller.environment = PreviewEnvironment()
+        try await harness.render(waiting, note: "N.md")
+        harness.controller.environment = PreviewEnvironment(
+            diagramIncludes: ["!include other.puml": PreviewDiagramInclude(error: "chybí")])
+        try await harness.render(waiting, note: "N.md")
+        #expect(harness.number(await harness.js("return document.querySelectorAll('.diagram-error').length")) == 1)
+    }
+
+    @Test func includedDiagramFileWithDelimitersAndABranchThatIsNotTakenDrawFine() async throws {
+        let harness = try await PageHarness.make()
+        defer { harness.cleanup() }
+        let note = """
+            > ```plantuml
+            > @startuml
+            > !include whole.puml
+            > !if (1==0)
+            > !include missing.puml
+            > !endif
+            > /'
+            > !include also-missing.puml
+            > '/
+            > @enduml
+            > ```
+            """
+        let files = ["whole.puml": "@startuml\nAlice -> Bob : hi\n@enduml"]
+        harness.controller.environment = PreviewEnvironment(diagramIncludes: resolve(note, files: files))
+        try await harness.render(note, note: "N.md")
+        await harness.diagramsIdle()
+        #expect(harness.number(await harness.js("return document.querySelectorAll('.diagram svg').length")) == 1)
+        #expect(harness.number(await harness.js("return document.querySelectorAll('.diagram-error').length")) == 0)
+        let text = await harness.js("return document.querySelector('.diagram').textContent") as? String
+        #expect(text?.contains("Alice") == true && text?.contains("Assertion") != true, "\(text ?? "")")
+    }
 }

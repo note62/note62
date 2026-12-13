@@ -81,4 +81,43 @@ import VaultKit
         let open = await session.diagramIncludes(in: text, notePath: "N.md")
         #expect(open["!include Private/style.puml"]?.text == "skinparam q 4")
     }
+
+    @Test func theShownPreviewFollowsTheLockStateOfTheNotes() async throws {
+        let folder = try lockNotesFolder()
+        try folder.write("Private/style.puml", "skinparam q 4")
+        let session = try await makeLockSession(folder, services: lockServices())
+        defer { session.stop() }
+        _ = try await session.locks.setUp(password: "pw", withRecovery: false)
+        _ = try await session.lockFolder("Private")
+        try await session.locks.unlock(password: "pw")
+        let line = "!include Private/style.puml"
+        let host = PreviewHost()
+        host.attach(session)
+        host.show(text: note(line), path: "Public.md")
+        #expect(await eventually { host.controller.environment.diagramIncludes?[line]?.text == "skinparam q 4" })
+        // locked: the text that was authorised goes away, even though nothing else changed
+        session.lockNotes()
+        host.refreshTaskViews()
+        #expect(await eventually { host.controller.environment.diagramIncludes?[line]?.error != nil })
+        #expect(host.controller.environment.diagramIncludes?[line]?.text == nil)
+        try await session.locks.unlock(password: "pw")
+        host.refreshTaskViews()
+        #expect(await eventually { host.controller.environment.diagramIncludes?[line]?.text == "skinparam q 4" })
+    }
+
+    @Test func aDiagramFileEmbeddedInANoteGetsItsIncludesAnswered() async throws {
+        let folder = try TempFolder()
+        try folder.write("Docs/seq.puml", "@startuml\n!include common.puml\nA -> B\n@enduml\n")
+        try folder.write("Docs/common.puml", "skinparam e 5")
+        let session = try await makeIndexedSession(folder)
+        defer { session.stop() }
+        let host = PreviewHost()
+        host.attach(session)
+        host.updateLinks(root: session.root, note: "N.md")
+        host.show(text: "![[seq.puml]]\n", path: "N.md")
+        #expect(
+            await eventually {
+                host.controller.environment.diagramIncludes?["!include common.puml"]?.text == "skinparam e 5"
+            })
+    }
 }

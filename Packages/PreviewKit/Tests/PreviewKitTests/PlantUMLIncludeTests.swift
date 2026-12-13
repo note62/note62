@@ -259,6 +259,101 @@ struct PlantUMLIncludeTests {
         #expect(found.text != nil)
     }
 
+    // MARK: what the page sees of the note
+
+    @Test func linesInAQuoteOrACalloutAreAnsweredLikeThePageSeesThem() {
+        let source = "> [!note] C4\n> ```plantuml\n> !include <C4/C4_Container>\n>> !include a.puml\n> ```\n"
+        let results = text(["a.puml": "A"]).resolve(in: source, from: "N.md")
+        #expect(Set(results.keys) == ["!include <C4/C4_Container>", "!include a.puml"])
+        #expect(results["!include <C4/C4_Container>"]?.text?.contains("Person(") == true)
+        #expect(results["!include a.puml"]?.text == "A")
+    }
+
+    @Test func aLineInABlockCommentIsNotReadButTheFileStaysValid() {
+        let source = "@startuml\n/'\n!include missing.puml\n'/\nA -> B\n@enduml"
+        let results = text([:]).resolve(in: source, from: "N.md")
+        #expect(results["!include missing.puml"]?.text == "!include missing.puml", "kept inside the comment")
+        #expect(results["!include missing.puml"]?.error == nil)
+        // a one line comment and a comment that closes on its own line
+        let more = "/' !include one.puml '/\n' /' !include two.puml\n!include three.puml"
+        let found = text(["three.puml": "3"]).resolve(in: more, from: "N.md")
+        #expect(found["!include three.puml"]?.text == "3")
+    }
+
+    @Test func aRealIncludeBeatsTheSameLineInAComment() {
+        let source = "/'\n!include missing.puml\n'/\n!include missing.puml"
+        let results = text([:]).resolve(in: source, from: "N.md")
+        #expect(results["!include missing.puml"]?.error != nil)
+    }
+
+    @Test func aFailureInABranchBecomesAnAssertionThatFailsOnlyWhenTheBranchRuns() {
+        for open in ["!if (1==0)", "!ifdef NOPE", "!ifndef NOPE"] {
+            let source = "\(open)\n!include missing.puml\n!endif\n"
+            let found = text([:]).resolve(in: source, from: "N.md")["!include missing.puml"]
+            #expect(found?.error == nil, Comment(rawValue: open))
+            #expect(found?.text?.hasPrefix("!assert 1 == 2 : \"") == true, Comment(rawValue: open))
+        }
+        // after !endif the include is real again
+        let after = text([:]).resolve(in: "!if (1==0)\n!endif\n!include missing.puml", from: "N.md")
+        #expect(after["!include missing.puml"]?.error != nil)
+        let elseBranch = text([:]).resolve(in: "!if (1==0)\n!else\n!include missing.puml\n!endif", from: "N.md")
+        #expect(elseBranch["!include missing.puml"]?.error == nil)
+    }
+
+    @Test func aFailureInAnIncludedFileFollowsTheSameRules() throws {
+        let files = [
+            "outer.puml": "!if (1==0)\n!include missing.puml\n!endif\n/'\n!include other.puml\n'/\nok",
+            "bad.puml": "!include missing.puml",
+        ]
+        let outer = result("!include outer.puml", in: files)
+        let body = try #require(outer.text, Comment(rawValue: outer.error ?? ""))
+        #expect(body.contains("!assert 1 == 2") && body.contains("!include other.puml") && body.hasSuffix("ok"))
+        #expect(result("!include bad.puml", in: files).error != nil, "a real include in the file still fails")
+        // inside a branch of the includer even a real include of the file only asserts
+        let guarded = result("!ifdef X\n!include bad.puml\n!endif", in: files)
+        #expect(guarded.text?.contains("!assert 1 == 2") == true)
+    }
+
+    @Test func anIncludedDiagramFileContributesItsInside() {
+        let files = [
+            "whole.puml": "@startuml\nskinparam x 1\n@enduml\n@startuml second\nskinparam y 2\n@enduml",
+            "open.puml": "@startuml\nskinparam z 3",
+            "plain.puml": "skinparam w 4",
+            "lines.puml": "' head\n@startuml\n!include plain.puml\n@enduml\n' tail",
+        ]
+        #expect(result("!include whole.puml", in: files).text == "skinparam x 1")
+        #expect(result("!include open.puml", in: files).text == "skinparam z 3")
+        #expect(result("!include plain.puml", in: files).text == "skinparam w 4")
+        #expect(result("!include lines.puml", in: files).text == "skinparam w 4", "nested includes still expand")
+    }
+
+    // MARK: the scanner
+
+    @Test func theScannerKnowsCommentsAndBranches() {
+        var scanner = PlantUMLLineScanner()
+        func kind(_ line: String) -> String {
+            switch scanner.scan(Substring(line)) {
+            case .comment: "comment"
+            case .include(_, let isConditional): isConditional ? "conditional" : "include"
+            case .other: "other"
+            }
+        }
+        #expect(kind("!include a") == "include")
+        #expect(kind("/' start") == "other")
+        #expect(kind("!include a") == "comment")
+        #expect(kind("end '/") == "comment")
+        #expect(kind("!include a") == "include")
+        #expect(kind("!if (x)") == "other")
+        #expect(kind("  !include a") == "conditional")
+        #expect(kind("!if(y)") == "other")
+        #expect(kind("!endif") == "other")
+        #expect(kind("!include a") == "conditional")
+        #expect(kind("!endif") == "other")
+        #expect(kind("!endif") == "other", "too many endif never go below zero")
+        #expect(kind("!iffy") == "other")
+        #expect(kind("!include a") == "include")
+    }
+
     // MARK: messages
 
     @Test func messagesAreLocalisedForBothLanguages() throws {

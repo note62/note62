@@ -1,0 +1,108 @@
+import Foundation
+import PreviewKit
+import Testing
+import VaultKit
+
+@testable import SharedUI
+
+/// `![[flow.puml]]` in a note: the page gets the diagram of the file (docs/04, docs/05).
+@MainActor
+@Suite struct DiagramEmbedTests {
+    private let flow = "flowchart TD\n  A --> B\n"
+    private let sequence = "@startuml\nAlice -> Bob\n@enduml\n"
+
+    private func vaultFolder() throws -> TempFolder {
+        let folder = try TempFolder()
+        try folder.write("Docs/flow.mermaid", flow)
+        try folder.write("Docs/seq.puml", sequence)
+        try folder.write("N.md", "![[flow.mermaid]]\n\n![[seq.puml]]\n\n![[missing.puml]]\n")
+        return folder
+    }
+
+    private func tree(_ vault: Vault) throws -> NoteLinkIndex {
+        let scan = try vault.scan()
+        let root = try #require(scan.root)
+        return NoteLinkIndex(root: TreeItem(node: root))
+    }
+
+    @Test func theTextsAreTheCodeBlocksOfTheFiles() throws {
+        let folder = try vaultFolder()
+        let vault = try Vault.open(at: folder.url)
+        let text = "![[flow.mermaid]] and ![[seq.puml]] and ![[flow.mermaid]] and ![[missing.puml]]"
+        let texts = DiagramEmbeds.texts(in: text, from: "N.md", index: try tree(vault), vault: vault)
+        #expect(
+            texts == [
+                "Docs/flow.mermaid.n62diagram.md": "```mermaid\n\(flow)```\n",
+                "Docs/seq.puml.n62diagram.md": "```plantuml\n\(sequence)```\n",
+            ])
+    }
+
+    @Test func aNoteWithoutDiagramsReadsNothing() throws {
+        let folder = try vaultFolder()
+        let vault = try Vault.open(at: folder.url)
+        let index = try tree(vault)
+        #expect(
+            DiagramEmbeds.texts(
+                in: "# T\n![[photo.png]] [[seq.puml]] ![[Other]]", from: "N.md", index: index, vault: vault
+            ).isEmpty)
+        #expect(!DiagramEmbeds.mightEmbed("[[seq.puml]]"))
+        #expect(DiagramEmbeds.mightEmbed("![[seq.PUML]]"))
+        #expect(DiagramEmbeds.targets(in: "```\n![[seq.puml]]\n```\n").isEmpty)
+    }
+
+    @Test func aFileThatIsTooBigOrNotTextIsAMissingEmbed() throws {
+        let folder = try vaultFolder()
+        try folder.write("big.puml", String(repeating: "A -> B\n", count: DiagramEmbeds.maxBytes / 7 + 10))
+        try folder.writeBytes("bad.mmd", [0xFF, 0xFE, 0xFD])
+        let vault = try Vault.open(at: folder.url)
+        let texts = DiagramEmbeds.texts(
+            in: "![[big.puml]] ![[bad.mmd]]", from: "N.md", index: try tree(vault), vault: vault)
+        #expect(texts.isEmpty)
+    }
+
+    @Test func theLinksOfTheVaultNameDiagramsByTheirEmbedPath() async throws {
+        let folder = try vaultFolder()
+        let session = try await makeIndexedSession(folder)
+        defer { session.stop() }
+        let host = PreviewHost()
+        host.attach(session)
+        host.updateLinks(root: session.root, note: "N.md")
+        let links = host.controller.environment.links
+        #expect(links["seq.puml"]?.path == "Docs/seq.puml.n62diagram.md")
+        #expect(links["Docs/flow.mermaid"]?.path == "Docs/flow.mermaid.n62diagram.md")
+        #expect(links["N"]?.path == "N.md")
+        #expect(DiagramFile.filePath(fromEmbedPath: "Docs/seq.puml.n62diagram.md") == "Docs/seq.puml")
+        #expect(DiagramFile.filePath(fromEmbedPath: "N.md") == nil)
+        #expect(DiagramFile.filePath(fromEmbedPath: ".n62diagram.md") == nil)
+    }
+
+    @Test func theEmbedFollowsTheFileOnDisk() async throws {
+        let folder = try vaultFolder()
+        let session = try await makeIndexedSession(folder)
+        defer { session.stop() }
+        let host = PreviewHost()
+        host.attach(session)
+        host.updateLinks(root: session.root, note: "N.md")
+        host.show(text: "![[seq.puml]]\n", path: "N.md")
+        let key = "Docs/seq.puml.n62diagram.md"
+        #expect(await eventually { host.controller.environment.embeddedNotes[key] != nil })
+        #expect(host.controller.environment.embeddedNotes[key]?.contains("Alice -> Bob") == true)
+        let before = session.diagramRevision
+        try folder.write("Docs/seq.puml", "@startuml\nCarol -> Dave\n@enduml\n")
+        #expect(await eventually { session.diagramRevision > before })
+        host.refreshDiagramEmbeds()
+        #expect(await eventually { host.controller.environment.embeddedNotes[key]?.contains("Carol -> Dave") == true })
+        // The note stops embedding it: the text goes away.
+        host.show(text: "no diagram\n", path: "N.md")
+        #expect(await eventually { host.controller.environment.embeddedNotes.isEmpty })
+    }
+
+    @Test func aChangeOfADiagramFileCountsAsARevision() {
+        #expect(VaultSession.mayTouchDiagram(.changed("Docs/a.mmd")))
+        #expect(VaultSession.mayTouchDiagram(.changed("a.PlantUML")))
+        #expect(!VaultSession.mayTouchDiagram(.changed("a.md")))
+        #expect(!VaultSession.mayTouchDiagram(.changed("a.png")))
+        #expect(VaultSession.mayTouchDiagram(.subtreeChanged("Docs")))
+        #expect(VaultSession.mayTouchDiagram(.rescan))
+    }
+}
