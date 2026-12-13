@@ -122,6 +122,8 @@ struct LockCommand: ParsableCommand, CLIExecutable {
         let storage = LockKeyStorage(vaultRoot: root)
 
         let (publicKey, created) = try resolvePublicKey(storage: storage, environment: environment)
+        // The first step: the suite of the keys must work on this build (no password prompt or index work before).
+        guard publicKey.suite.isSupportedHere else { throw LockError.hybridUnsupported }
         // Decided before anything is written: whether the note is in the index of this vault and under which path.
         let cleanup = try indexCleanup(root: root, source: source)
 
@@ -146,7 +148,13 @@ struct LockCommand: ParsableCommand, CLIExecutable {
                         keptSource: options.keep)))
             return
         }
-        if created { environment.print("Created the key pair \(publicKey.kid) in \(root.lastPathComponent)/.note62") }
+        if created {
+            environment.print("Created the key pair \(publicKey.kid) in \(root.lastPathComponent)/.note62")
+            if publicKey.suite == .classical {
+                environment.print(
+                    "Note: classical X25519 key wrapping (this build has no hybrid post-quantum support, see docs/16)")
+            }
+        }
         environment.print("Locked \(options.file) -> \(destination.lastPathComponent)")
         environment.print("Key pair \(publicKey.kid), fingerprint \(publicKey.fingerprint)")
     }
@@ -169,7 +177,10 @@ struct LockCommand: ParsableCommand, CLIExecutable {
         return try KeySetupLock.withLock(vaultRoot: storage.vaultRoot) {
             if let existing = try existingPublicKey(storage) { return (existing, false) }
             try requireNoOrphanKeys(storage)
-            let pair = try LockKeyFile.create(password: password)
+            // Hybrid post-quantum wrapping wherever this build has it. A build without it (Linux until swift-crypto 4)
+            // creates a classical pair, which `lock` announces, instead of refusing to lock at all.
+            let pair = try LockKeyFile.create(
+                password: password, suite: .preferredForNewPairs)
             // The key file first: with a crash in between the vault has a pair that nothing refers to, not the reverse.
             try storage.save(pair.file)
             try storage.save(try LockedIndex(primaryKid: pair.file.kid))
@@ -259,6 +270,8 @@ struct UnlockCommand: ParsableCommand, CLIExecutable {
         let data: Data
         do { data = try Data(contentsOf: locked) } catch { throw CLIError.failure("cannot read \(options.file)") }
         let kid = try LockedFile.keyID(of: data)
+        // Before the password is asked for.
+        guard try LockedFile.suite(of: data).isSupportedHere else { throw LockError.hybridUnsupported }
 
         let root = try vaultRoot(for: locked, explicit: options.vault)
         let storage = LockKeyStorage(vaultRoot: root)

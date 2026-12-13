@@ -48,6 +48,15 @@ enum LockText {
         }
     }
 
+    /// The vault uses the post-quantum key protection (X-Wing) of macOS 26 and newer.
+    static var hybridUnsupported: String {
+        String(
+            localized: """
+                This vault uses a newer key protection that this system cannot use. Open it on macOS or iOS 26 or newer. \
+                Nothing was changed.
+                """)
+    }
+
     private static func message(_ error: LockModelError) -> String {
         switch error {
         case .notConfigured: String(localized: "This vault has no keys for locked notes yet.")
@@ -64,6 +73,9 @@ enum LockText {
         case .interrupted: String(localized: "The notes were locked while they were being unlocked. Try again.")
         case .biometricsUnavailable:
             String(localized: "Touch ID is not available for this vault yet. Unlock with the password once.")
+        case .hybridUnsupported: LockText.hybridUnsupported
+        case .downgradeRefused:
+            String(localized: "The action would move a key to a weaker protection, so it was refused.")
         case .failed: String(localized: "The keys could not be used.")
         }
     }
@@ -81,6 +93,7 @@ enum LockText {
                     """)
         case .conflict: String(localized: "Settle the conflict with the file on disk first.")
         case .unreadable(let path): String(localized: "“\(path)” cannot be read.")
+        case .hybridUnsupported: LockText.hybridUnsupported
         case .failed: String(localized: "The note could not be processed.")
         }
     }

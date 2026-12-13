@@ -20945,6 +20945,102 @@
         }
       }
     },
+    "This vault uses a newer key protection that this system cannot use. Open it on macOS or iOS 26 or newer. Nothing was changed.": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Tento vault používá novější ochranu klíčů, kterou tento systém neumí. Otevřete ho na macOS nebo iOS 26 či novějších. Nic se nezměnilo."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "This vault uses a newer key protection that this system cannot use. Open it on macOS or iOS 26 or newer. Nothing was changed."
+          }
+        }
+      }
+    },
+    "The action would move a key to a weaker protection, so it was refused.": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Akce by přesunula klíč na slabší ochranu, a proto byla odmítnuta."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The action would move a key to a weaker protection, so it was refused."
+          }
+        }
+      }
+    },
+    "The key protection of this vault is post-quantum (X-Wing).": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ochrana klíčů tohoto vaultu je postkvantová (X-Wing)."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The key protection of this vault is post-quantum (X-Wing)."
+          }
+        }
+      }
+    },
+    "This vault uses classic key protection (X25519), which a future quantum computer could break. Switching to post-quantum protection is not available yet.": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Tento vault používá klasickou ochranu klíčů (X25519), kterou by mohl prolomit budoucí kvantový počítač. Přechod na postkvantovou ochranu zatím není k dispozici."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "This vault uses classic key protection (X25519), which a future quantum computer could break. Switching to post-quantum protection is not available yet."
+          }
+        }
+      }
+    },
+    "This vault uses classic key protection (X25519), which a future quantum computer could break, because this system has no post-quantum protection (macOS 26 or newer).": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Tento vault používá klasickou ochranu klíčů (X25519), kterou by mohl prolomit budoucí kvantový počítač, protože tento systém postkvantovou ochranu nemá (macOS 26 a novější)."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "This vault uses classic key protection (X25519), which a future quantum computer could break, because this system has no post-quantum protection (macOS 26 or newer)."
+          }
+        }
+      }
+    },
+    "Key Protection": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ochrana klíčů"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Key Protection"
+          }
+        }
+      }
+    },
     "Filter": {
       "localizations": {
         "cs": {

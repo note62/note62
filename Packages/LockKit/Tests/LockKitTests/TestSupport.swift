@@ -33,10 +33,13 @@ enum Fixtures {
     static let policy = LockPolicy.testing
     static let kdf = KDFParameters(iterations: 3, salt: Data(repeating: 7, count: 16))
 
+    /// A new key pair; classical unless a test asks for the hybrid suite (which needs macOS / iOS 26 and a CryptoKit with X-Wing).
     static func newKey(
-        password: String = "correct horse", recovery: Bool = false, random: any LockRandom = SystemLockRandom()
+        password: String = "correct horse", recovery: Bool = false, suite: LockKeySuite = .classical,
+        random: any LockRandom = SystemLockRandom()
     ) throws -> LockKeyFile.Created {
-        try LockKeyFile.create(password: password, withRecovery: recovery, kdf: kdf, policy: policy, random: random)
+        try LockKeyFile.create(
+            password: password, suite: suite, withRecovery: recovery, kdf: kdf, policy: policy, random: random)
     }
 
     static func temporaryDirectory() throws -> URL {
@@ -63,4 +66,20 @@ func expectLockError<T>(_ expression: @autoclosure () throws -> T, sourceLocatio
     } catch {
         Issue.record("expected a LockError, got \(error)", sourceLocation: sourceLocation)
     }
+}
+
+/// The metadata line of a locked file as a dictionary.
+func metadata(of data: Data) throws -> [String: String] {
+    let object = try JSONSerialization.jsonObject(with: lines(of: data)[1])
+    guard let fields = object as? [String: String] else { throw LockError.malformedFile("test metadata") }
+    return fields
+}
+
+/// The decoded `encKey` of a locked file.
+func wrappedKey(of data: Data) throws -> Data {
+    let fields = try metadata(of: data)
+    guard let text = fields["encKey"], let bytes = Data(base64Encoded: text) else {
+        throw LockError.malformedFile("test encKey")
+    }
+    return bytes
 }
