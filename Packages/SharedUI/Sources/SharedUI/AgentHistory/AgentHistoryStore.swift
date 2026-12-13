@@ -119,8 +119,7 @@ struct AgentHistoryStore: Sendable {
 
     /// `<Application Support>/Note62/<vaultID>/agent-history.noindex`.
     static func directory(vault: UUID, applicationSupport: URL) -> URL {
-        applicationSupport.appendingPathComponent("Note62", isDirectory: true)
-            .appendingPathComponent(vault.uuidString, isDirectory: true)
+        VaultSupportFolder.root(applicationSupport: applicationSupport, vaultID: vault)
             .appendingPathComponent("agent-history.noindex", isDirectory: true)
     }
 

@@ -73,15 +73,25 @@ public struct LinkSuggestion: Equatable, Sendable, Identifiable {
     public var insertText: String
     /// The SF Symbol of the row, when it is not the one of its kind.
     public var symbol: String?
+    /// The group of a command of the slash menu; the list draws a line where it changes.
+    public var group: SlashItem.Group?
 
     public var id: String { "\(kind)|\(insertText)|\(detail ?? "")" }
 
-    public init(kind: Kind, title: String, detail: String? = nil, insertText: String? = nil, symbol: String? = nil) {
+    public init(
+        kind: Kind,
+        title: String,
+        detail: String? = nil,
+        insertText: String? = nil,
+        symbol: String? = nil,
+        group: SlashItem.Group? = nil
+    ) {
         self.kind = kind
         self.title = title
         self.detail = detail
         self.insertText = insertText ?? title
         self.symbol = symbol
+        self.group = group
     }
 }
 

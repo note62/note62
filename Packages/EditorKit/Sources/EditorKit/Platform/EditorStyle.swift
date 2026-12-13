@@ -41,10 +41,10 @@ final class EditorStyle {
         var italic: Bool
     }
 
-    /// The default size of the editor font: 14 pt on the Mac, 16 pt on iOS (docs/03).
+    /// The default size of the editor font: `TextSize.default` (13 pt) on the Mac, 16 pt on iOS (docs/03).
     static var defaultFontSize: CGFloat {
         #if canImport(AppKit)
-        14
+        CGFloat(TextSize.default)
         #else
         16
         #endif

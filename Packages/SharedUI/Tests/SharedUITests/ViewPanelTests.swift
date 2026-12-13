@@ -33,6 +33,7 @@ private func eventuallyAsync(timeout: Double = 10, _ condition: @MainActor () as
     let deadline = Date().addingTimeInterval(timeout)
     while Date() < deadline {
         if await condition() { return true }
+        if Task.isCancelled { return false }
         try? await Task.sleep(for: .milliseconds(50))
     }
     return await condition()
