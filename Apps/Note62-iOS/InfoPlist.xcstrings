@@ -16,6 +16,22 @@
           }
         }
       }
+    },
+    "NSFaceIDUsageDescription": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Odemkněte chráněné poznámky pomocí Face ID."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Unlock your protected notes with Face ID."
+          }
+        }
+      }
     }
   },
   "version": "1.0"

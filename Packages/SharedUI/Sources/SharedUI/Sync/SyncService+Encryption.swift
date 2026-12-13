@@ -10,7 +10,7 @@ extension SyncService {
     /// The data on the server are encrypted by this client.
     public var isEncrypted: Bool { account.isEncrypted }
 
-    private var keyAccount: String { AdapterPreparation.keyAccount(vault.id) }
+    var keyAccount: String { AdapterPreparation.keyAccount(vault.id) }
 
     /// What the server of the saved account holds. A failure of the server is
     /// ``SyncEncryptionProblem/unreachable(_:)``.
@@ -23,12 +23,13 @@ extension SyncService {
         }
     }
 
-    /// Whether this device has a key that opens the vault on the server of the saved account.
+    /// Whether this device has a key that opens the vault on the server of the saved account. A device without a key
+    /// of its own takes the one iCloud Keychain shares, when it is there and fits (``setKeyShared(_:)``).
     public func hasUsableKey() async throws -> Bool {
-        guard account.isEncrypted else { return false }
+        guard account.isEncrypted else { return try await adoptSharedKey() }
         let key: VaultKey?
         do { key = try await keys.loadKey(account: keyAccount) } catch { throw Self.keychain(error) }
-        guard let key else { return false }
+        guard let key else { return try await adoptSharedKey() }
         do {
             _ = try await mapped {
                 try await VaultEncryption.unlock(try await rawAdapter(), key: key, configuration: encryption)
@@ -173,7 +174,7 @@ extension SyncService {
 
     /// Keeps `key` on this device and marks the account as encrypted; a stale failure is gone. With `holdingSync` the
     /// synchronization is switched off until the caller turns it on (after the user has saved the recovery key).
-    private func adopt(_ key: VaultKey, holdingSync: Bool) async throws {
+    func adopt(_ key: VaultKey, holdingSync: Bool) async throws {
         do { try await keys.saveKey(key, account: keyAccount) } catch { throw Self.keychain(error) }
         var updated = account
         updated.isEncrypted = true
@@ -183,7 +184,7 @@ extension SyncService {
         clearState()
     }
 
-    private func rawAdapter() async throws -> any SyncAdapter {
+    func rawAdapter() async throws -> any SyncAdapter {
         guard account.isTested else { throw SyncSetupError.notTested }
         return try await backend.makeAdapter(account: account, vault: vault)
     }
@@ -196,7 +197,7 @@ extension SyncService {
 
     /// Runs `work` and turns what the encryption layer or the server says into ``SyncSetupError`` (no secret is in
     /// any of them).
-    private func mapped<T>(_ work: () async throws -> T) async throws -> T {
+    func mapped<T>(_ work: () async throws -> T) async throws -> T {
         do {
             return try await work()
         } catch let error as VaultEncryptionError {

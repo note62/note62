@@ -179,10 +179,30 @@ struct NoteListColumn: View {
             }
         }
         Divider()
+        protectionButton(note)
+        Divider()
         Button(role: .destructive) {
             actions.trash(note.id)
         } label: {
             Label("Move to Trash", systemImage: "trash")
+        }
+    }
+
+    /// Protect a note with a password, or remove the protection (which needs the notes unlocked, as on the Mac).
+    @ViewBuilder private func protectionButton(_ note: TreeItem) -> some View {
+        if note.isLocked {
+            Button {
+                actions.lock(.unlockForGood(path: note.id, isFolder: false))
+            } label: {
+                Label("Remove Password Protection…", systemImage: "lock.open")
+            }
+            .disabled(session.locks.state != .unlocked)
+        } else {
+            Button {
+                actions.lock(.lock(path: note.id, isFolder: false))
+            } label: {
+                Label("Protect with Password…", systemImage: "lock")
+            }
         }
     }
 }
