@@ -120,6 +120,8 @@ Pevné pohledy místo dotazovacího jazyka:
 | **Podle tagu** | výběr tagu v postranním panelu |
 | **Hotové** | dokončené za posledních 7/30 dnů podle `done:` |
 
+V postranním panelu na Macu jdou pohledy v pořadí Dnes, Podle oblasti, Po termínu, Rozpracované, Nadcházející, Bez termínu, Hotové a každý má počet úkolů, které po otevření ukáže. Počty se počítají v indexu (`VaultIndex.taskCounts`): Podle oblasti = všechny otevřené a rozpracované úkoly (sjednocení otevřených pohledů), Bez termínu = stav `[ ]` bez termínu, Hotové = stav `[x]` s `done:` v posledních 7 dnech.
+
 - Řazení: termín, potom priorita, potom poznámka. Filtry nad pohledem: složka, tag, priorita.
 - **Upřesnění (TasksKit):**
   - Pohledy jsou čisté funkce nad kolekcí úkolů (úkol + cesta poznámky) s parametrem „dnes“ (`TaskViewContext`: přímo datum, nebo okamžik + časové pásmo, z nichž se vezme kalendářní den). Termíny se porovnávají po dnech, čas termínu jen řadí (bez času před časem téhož dne), takže přechod letního času na pohledy nemá vliv.
