@@ -96,6 +96,8 @@ import Testing
             ("%%\nc\n‸\n%%\ntail", false), ("$$\nx‸\n$$\n\ntail", false),
             ("‹a\n%%\nb›\n%%\ntail", false), ("‹a %% b›\nc %%\ntail", false),
         ]
+        // The caret on the underline of a heading would take the heading of the line above with the block.
+        table += [("Title\n‸===\n\ntail", false), ("Title\n‸---\n\ntail", false), ("‸Title\n===\n\ntail", true)]
         // The caret inside the line, a line at the start of the note, and an empty note.
         table += [("ab‸cd\n\ntail", true), ("‸ab\n\ntail", true), ("‸", true), ("tail\n‸", true)]
         // Windows line ends.

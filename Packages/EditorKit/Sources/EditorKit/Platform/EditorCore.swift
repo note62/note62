@@ -153,6 +153,10 @@ final class EditorCore {
         // The code block is checked with the tokenizer on the whole note when it is made; here it is a guess by
         // the kind of the line, not a read of the note on every move of the caret.
         if command == .insertCodeBlock { return kind == .plain }
+        if command == .insertTask {
+            return kind == .plain
+                && EditorCommands.canInsertTask(in: highlight.storage.string as NSString, selection: selection)
+        }
         let text = highlight.storage.string as NSString
         return EditorCommands.edit(command, in: text, selection: selection, context: EditorContext(lineKind: kind))
             != nil

@@ -102,7 +102,8 @@ extension EditorCommands {
         }
         let index = CodeLines.lineIndex(of: parts.content.location, in: text)
         return CodeBlockPlan(
-            candidates: candidates, build: build, oldFirstLineAfter: restOfLine > 0 ? index : index + 1)
+            candidates: candidates, build: build, keptBefore: index, tailSkip: restOfLine > 0 ? 1 : 0,
+            oldFirstLineAfter: restOfLine > 0 ? index : index + 1)
     }
 
     // MARK: Prefixes
@@ -204,7 +205,7 @@ extension EditorCommands {
         return true
     }
 
-    private static func same(_ old: CodeLines, _ oldIndex: Int, _ new: CodeLines, _ newIndex: Int) -> Bool {
+    static func same(_ old: CodeLines, _ oldIndex: Int, _ new: CodeLines, _ newIndex: Int) -> Bool {
         guard oldIndex < old.blocks.count, newIndex < new.blocks.count else { return false }
         return old.blocks[oldIndex] == new.blocks[newIndex]
     }
@@ -215,6 +216,8 @@ struct CodeLines {
     private(set) var starts: [Int] = []
     private(set) var isCode: [Bool] = []
     private(set) var fenceLines: Set<Int> = []
+    /// The lines that hold the checkbox of a task.
+    private(set) var checkboxLines: Set<Int> = []
     /// The block-level kinds of tokens that cover each line (a comment or a math block over several lines
     /// covers all of them).
     private(set) var blocks: [Set<TokenKind>] = []
@@ -235,6 +238,7 @@ struct CodeLines {
             switch token.kind {
             case .codeBlock: isCode[lineIndex(ofOffset: token.range.lowerBound)] = true
             case .codeFence: fenceLines.insert(lineIndex(ofOffset: token.range.lowerBound))
+            case .taskCheckbox: checkboxLines.insert(lineIndex(ofOffset: token.range.lowerBound))
             default: break
             }
             guard CodeLines.isBlockLevel(token.kind) else { continue }

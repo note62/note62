@@ -70,36 +70,4 @@ extension EditorCommands {
             range: selection, replacement: replacement,
             selection: NSRange(location: selection.location + (replacement as NSString).length, length: 0))
     }
-
-    // MARK: Task
-
-    /// Every line of the selection that is not a task becomes one: a list item gets the checkbox, another line
-    /// gets `- [ ] ` after its indent and quote markers. Lines that already are tasks stay. `nil` when there is
-    /// nothing to change.
-    static func insertTask(in text: NSString, selection: NSRange, context: EditorContext) -> TextEdit? {
-        guard context.lineKind == .plain else { return nil }
-        var replacements: [Replacement] = []
-        for parts in lineRanges(in: text, selection: selection) {
-            let line = text.substring(with: parts.content)
-            let start = parts.content.location
-            // Blank lines of a selection stay blank; the caret on a blank line makes a task of it.
-            if selection.length > 0, isBlankOrQuoteOnly(line) { continue }
-            if let item = ListLine.parse(line) {
-                guard item.checkbox == nil else { continue }
-                replacements.append(
-                    Replacement(range: NSRange(location: start + item.contentStart, length: 0), text: "[ ] "))
-            } else {
-                let units = Array(line.utf16)
-                var index = 0
-                while index < units.count, [0x20, 0x09, 0x3E].contains(units[index]) { index += 1 }
-                replacements.append(Replacement(range: NSRange(location: start + index, length: 0), text: "- [ ] "))
-            }
-        }
-        return combined(replacements, in: text, selection: selection)
-    }
-
-    /// Nothing but whitespace and quote markers.
-    private static func isBlankOrQuoteOnly(_ line: String) -> Bool {
-        line.utf16.allSatisfy { $0 == 0x20 || $0 == 0x09 || $0 == 0x3E }
-    }
 }
