@@ -1,0 +1,114 @@
+import SharedUI
+import SwiftUI
+import VaultKit
+
+// The actions on a note or a folder (docs/09, "Správa poznámek na Macu"). One list feeds the menu "…" of the note
+// bar, the context menu of the tree and the File menu, so a new action is one more entry in `NoteActionList`.
+
+/// One action on an item of the vault.
+struct NoteAction: Identifiable {
+    /// The actions are shown in groups, a divider between them.
+    enum Group: Int, CaseIterable { case manage, protection, remove }
+    /// The menus that offer the action.
+    enum Place: Hashable { case noteMenu, contextMenu, fileMenu }
+
+    let id: String
+    let group: Group
+    let title: LocalizedStringKey
+    var role: ButtonRole?
+    var shortcut: KeyboardShortcut?
+    var places: Set<Place> = [.noteMenu, .contextMenu]
+    var isEnabled = true
+    let perform: () -> Void
+}
+
+/// What the actions need: the session, the things the window does for them (`ItemActions`) and the lock dialog.
+@MainActor
+struct NoteActionList {
+    let session: VaultSession
+    let items: ItemActions
+    let lockFlow: Binding<LockFlow?>?
+    /// The shortcut ⌘⌫ is only for the tree: in the editor it deletes text.
+    var withShortcut = false
+
+    func actions(for path: String) -> [NoteAction] {
+        guard let item = session.root.item(at: path), !path.isEmpty else { return [] }
+        var list: [NoteAction] = [
+            NoteAction(id: "rename", group: .manage, title: "Rename…") { items.rename(path) },
+            NoteAction(id: "move", group: .manage, title: "Move…") { items.move(path) },
+        ]
+        let unlocked = session.locks.state == .unlocked
+        switch item.kind {
+        case .note:
+            if item.isLocked {
+                list.append(
+                    NoteAction(
+                        id: "unprotect", group: .protection, title: "Remove Password Protection…",
+                        isEnabled: unlocked && lockFlow != nil
+                    ) { lockFlow?.wrappedValue = .unlockForGood(path: path, isFolder: false) })
+            } else {
+                list.append(
+                    NoteAction(
+                        id: "protect", group: .protection, title: "Protect with Password…", isEnabled: lockFlow != nil
+                    ) { lockFlow?.wrappedValue = .lock(path: path, isFolder: false) })
+            }
+        case .folder:
+            list.append(
+                NoteAction(
+                    id: "protect", group: .protection, title: "Protect Folder with Password…",
+                    isEnabled: lockFlow != nil
+                ) { lockFlow?.wrappedValue = .lock(path: path, isFolder: true) })
+            list.append(
+                NoteAction(
+                    id: "unprotect", group: .protection, title: "Remove Folder Password Protection…",
+                    isEnabled: unlocked && lockFlow != nil
+                ) { lockFlow?.wrappedValue = .unlockForGood(path: path, isFolder: true) })
+        case .attachment:
+            break
+        }
+        if item.kind != .attachment {
+            list.append(
+                NoteAction(
+                    id: "trash", group: .remove, title: "Move to Trash", role: .destructive,
+                    shortcut: withShortcut ? KeyboardShortcut(.delete, modifiers: .command) : nil,
+                    places: [.noteMenu, .contextMenu, .fileMenu]
+                ) { items.trash(path) })
+        }
+        return list
+    }
+}
+
+/// The buttons of a list of actions, a divider between the groups. Only the actions of `place` are shown.
+struct NoteActionButtons: View {
+    let actions: [NoteAction]
+    let place: NoteAction.Place
+
+    var body: some View {
+        let shown = actions.filter { $0.places.contains(place) }
+        ForEach(Array(NoteAction.Group.allCases.enumerated()), id: \.element) { position, group in
+            let members = shown.filter { $0.group == group }
+            if !members.isEmpty {
+                if position > 0, shown.contains(where: { $0.group.rawValue < group.rawValue }) { Divider() }
+                ForEach(members) { action in
+                    Button(role: action.role, action: action.perform) { Text(action.title) }
+                        .optionalShortcut(action.shortcut)
+                        .disabled(!action.isEnabled)
+                }
+            }
+        }
+    }
+}
+
+extension View {
+    /// `keyboardShortcut` with an optional shortcut.
+    @ViewBuilder fileprivate func optionalShortcut(_ shortcut: KeyboardShortcut?) -> some View {
+        if let shortcut { keyboardShortcut(shortcut) } else { self }
+    }
+}
+
+extension FocusedValues {
+    /// The actions on the item selected in the tree, while the tree has the focus (File menu, ⌘⌫).
+    @Entry var treeItemActions: [NoteAction]?
+    /// The actions on the open note, for the File menu while the focus is elsewhere (no shortcut).
+    @Entry var openNoteActions: [NoteAction]?
+}

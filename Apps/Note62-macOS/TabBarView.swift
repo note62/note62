@@ -131,6 +131,8 @@ private struct TabItemView: View {
     let closeOthers: () -> Void
     let canCloseOthers: Bool
     @Environment(\.chrome) private var chrome
+    @Environment(\.itemActions) private var itemActions
+    @Environment(\.lockFlowBinding) private var lockFlow
     @State private var hovering = false
 
     /// The title and the icon of a tab that shows a view: a view of tasks has its localized name, a saved view its own.
@@ -217,6 +219,11 @@ private struct TabItemView: View {
         .contextMenu {
             Button("Close Tab", action: close)
             Button("Close Other Tabs", action: closeOthers).disabled(!canCloseOthers)
+            if let path = tab.path {
+                Divider()
+                let list = NoteActionList(session: session, items: itemActions, lockFlow: lockFlow)
+                NoteActionButtons(actions: list.actions(for: path).filter { $0.id == "trash" }, place: .contextMenu)
+            }
         }
         .accessibilityElement(children: .combine)
         .accessibilityAddTraits(isActive ? [.isButton, .isSelected] : .isButton)

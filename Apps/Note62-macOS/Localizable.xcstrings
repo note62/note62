@@ -673,6 +673,54 @@
         }
       }
     },
+    "Locked notes cannot be deleted from here.": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Zamčené poznámky se odsud mazat nedají."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Locked notes cannot be deleted from here."
+          }
+        }
+      }
+    },
+    "Move to Trash": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Přesunout do koše"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Move to Trash"
+          }
+        }
+      }
+    },
+    "Move “%@” to the trash?": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Přesunout „%@“ do koše?"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Move “%@” to the trash?"
+          }
+        }
+      }
+    },
     "No grouping": {
       "localizations": {
         "cs": {
@@ -701,6 +749,22 @@
           "stringUnit": {
             "state": "translated",
             "value": "No limit"
+          }
+        }
+      }
+    },
+    "Note Actions": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Akce poznámky"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Note Actions"
           }
         }
       }
@@ -749,6 +813,22 @@
           "stringUnit": {
             "state": "translated",
             "value": "Property"
+          }
+        }
+      }
+    },
+    "Put it back (⌘Z in the sidebar)": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Vrátit zpět (⌘Z v levém panelu)"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Put it back (⌘Z in the sidebar)"
           }
         }
       }
@@ -13297,6 +13377,22 @@
         }
       }
     },
+    "The change could not be made": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Změnu se nepodařilo provést"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The change could not be made"
+          }
+        }
+      }
+    },
     "The Conflicts Could Not Be Read": {
       "localizations": {
         "cs": {
@@ -13373,6 +13469,22 @@
           "stringUnit": {
             "state": "translated",
             "value": "The file is too large to compare here. Choose the version to keep."
+          }
+        }
+      }
+    },
+    "The folder and its notes (%lld) go to the trash of the vault.": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Složka a její poznámky (%lld) se přesunou do koše vaultu."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The folder and its notes (%lld) go to the trash of the vault."
           }
         }
       }
@@ -14525,6 +14637,22 @@
           "stringUnit": {
             "state": "translated",
             "value": "The note could not be processed."
+          }
+        }
+      }
+    },
+    "The note could not be saved, so it was not deleted.": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Poznámku se nepodařilo uložit, a proto se nesmazala."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The note could not be saved, so it was not deleted."
           }
         }
       }
@@ -16449,6 +16577,22 @@
         }
       }
     },
+    "Undo Move to Trash": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Vrátit přesun do koše"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Undo Move to Trash"
+          }
+        }
+      }
+    },
     "Undo Rename or Move": {
       "localizations": {
         "cs": {
@@ -17473,6 +17617,22 @@
         }
       }
     },
+    "“%@” exists again. The deleted item stays in the trash of the vault.": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "„%@“ už zase existuje. Smazaná položka zůstává v koši vaultu."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "“%@” exists again. The deleted item stays in the trash of the vault."
+          }
+        }
+      }
+    },
     "“%@” exists already. Nothing was replaced.": {
       "localizations": {
         "cs": {
@@ -17485,6 +17645,22 @@
           "stringUnit": {
             "state": "translated",
             "value": "“%@” exists already. Nothing was replaced."
+          }
+        }
+      }
+    },
+    "“%@” moved to the trash": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "„%@“ je v koši"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "“%@” moved to the trash"
           }
         }
       }

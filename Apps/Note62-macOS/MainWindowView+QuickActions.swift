@@ -4,6 +4,34 @@ import SharedUI
 import SwiftUI
 
 extension MainWindowView {
+    /// The board and the calendar of tasks, like the icons of the ribbon.
+    var viewCommands: [PaletteCommand] {
+        [
+            PaletteCommand(id: "taskBoard", title: String(localized: "Kanban Board of Tasks")) {
+                session.openFixedView(.taskBoard)
+            },
+            PaletteCommand(id: "taskCalendar", title: String(localized: "Calendar of Tasks")) {
+                session.openFixedView(.calendar)
+            },
+        ]
+    }
+
+    /// Move to Trash (the open note) and its undo (docs/09).
+    var trashCommands: [PaletteCommand] {
+        [
+            PaletteCommand(
+                id: "trashNote", title: String(localized: "Move to Trash"), isEnabled: session.openNotePath != nil
+            ) {
+                if let path = session.openNotePath { trashing.request(path, in: session) }
+            },
+            PaletteCommand(
+                id: "undoTrash", title: String(localized: "Undo Move to Trash"), isEnabled: session.lastTrashed != nil
+            ) {
+                trashing.undo(in: session)
+            },
+        ]
+    }
+
     /// Insert Badge: inserts a badge at the caret of the editor and asks for its color (docs/03).
     var insertBadgeCommand: PaletteCommand {
         PaletteCommand(

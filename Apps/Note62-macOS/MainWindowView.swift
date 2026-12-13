@@ -22,6 +22,7 @@ struct MainWindowView: View {
     @State private var host = PreviewHost()
     @State private var lockFlow: LockFlow?
     @State private var refactor: RefactorModel?
+    @State var trashing = ItemTrashing()
     /// The text the search of the vault starts with (a tag clicked in the right panel).
     @State private var searchSeed = ""
     @AppStorage(EditorSetting.lineNumbersKey) private var lineNumbers = true
@@ -136,6 +137,7 @@ struct MainWindowView: View {
             RefactorSheet(session: session, model: item) { refactor = nil }
         }
         .trashBrowser(of: session)
+        .itemManagement(session, model: trashing, refactor: $refactor)
         .lockLifecycle(session: session)
         // Again over everything: the panels laid over the window (search, palette), the undo bar and the sheets
         // are outside the first one and would fall back to the light colors (docs/09).
@@ -317,18 +319,6 @@ struct MainWindowView: View {
         return modes + themes
     }
 
-    /// The board and the calendar of tasks, like the icons of the ribbon.
-    private var viewCommands: [PaletteCommand] {
-        [
-            PaletteCommand(id: "taskBoard", title: String(localized: "Kanban Board of Tasks")) {
-                session.openFixedView(.taskBoard)
-            },
-            PaletteCommand(id: "taskCalendar", title: String(localized: "Calendar of Tasks")) {
-                session.openFixedView(.calendar)
-            },
-        ]
-    }
-
     /// The commands of the palette (docs/09): everything the menus offer, with the shortcuts.
     private var commands: [PaletteCommand] {
         let hasNote = session.openNote != nil
@@ -424,7 +414,7 @@ struct MainWindowView: View {
             PaletteCommand(id: "settings", title: String(localized: "Settings…"), shortcut: "⌘,") {
                 openSettings()
             },
-        ] + themeCommands + viewCommands + quickActionCommands + [
+        ] + themeCommands + viewCommands + trashCommands + quickActionCommands + [
             PaletteCommand(
                 id: "lineNumbers",
                 title: lineNumbers ? String(localized: "Hide Line Numbers") : String(localized: "Show Line Numbers")
