@@ -59,13 +59,16 @@ struct ACPAccessTests {
     @Test(.timeLimit(.minutes(1))) func aRefusedTokenIsClosedWithTheCodeOfTheProtocol() async throws {
         let env = try await Env.withAgent { configuration in
             configuration.tokens.append(
-                AccessToken(name: "other", secret: "other-secret-0123456789abcdefgh", permission: .read, scopes: [.acp]))
+                AccessToken(name: "other", secret: "other-secret-0123456789abcdefgh", permission: .read, scopes: [.acp])
+            )
         }
         try await env.live { port in
             // No token and a wrong one: 4401.
             let code1 = try await connectAgent(port: port, token: nil) { try await drain($0) }
             #expect(code1 == 4401)
-            let code2 = try await connectAgent(port: port, token: "wrong-secret-0123456789abcdef") { try await drain($0) }
+            let code2 = try await connectAgent(port: port, token: "wrong-secret-0123456789abcdef") {
+                try await drain($0)
+            }
             #expect(code2 == 4401)
             // A token that is valid but not for the agent (the scope is mcp and dav): 4403.
             let code3 = try await connectAgent(port: port, token: writeSecret) { try await drain($0) }
@@ -76,7 +79,9 @@ struct ACPAccessTests {
             let code5 = try await connectAgent(port: port, agent: "bad name!") { try await drain($0) }
             #expect(code5 == 4403)
             // Without the version of the protocol it is not a client of the agent.
-            await #expect(throws: (any Error).self) { try await connectAgent(port: port, version: nil) { try await drain($0) } }
+            await #expect(throws: (any Error).self) {
+                try await connectAgent(port: port, version: nil) { try await drain($0) }
+            }
             // The secret in the address is never read.
             let inAddress = try await connectAgent(
                 port: port, token: nil, path: "/.note62d/acp?token=\(acpWriteSecret)"
@@ -101,7 +106,9 @@ struct ACPAccessTests {
             configuration.acp.agents[0].vaults = nil
         }
         try await env.live { port in
-            let code6 = try await connectAgent(port: port, token: "second-secret-0123456789abcdefg") { try await drain($0) }
+            let code6 = try await connectAgent(port: port, token: "second-secret-0123456789abcdefg") {
+                try await drain($0)
+            }
             #expect(code6 == 4403)
             let reached = await connectedHello(port: port, token: acpWriteSecret, path: "/v/second/.note62d/acp")
             #expect(reached == nil)
@@ -172,7 +179,8 @@ struct ACPProtocolTests {
                 let initialized = try await link.request("initialize", #"{"protocolVersion":1}"#)
                 #expect(initialized.result?["agentInfo"]?["name"]?.stringValue == "fake")
                 // A message with line breaks between its tokens reaches the agent as one line.
-                try await link.send("{\n \"jsonrpc\": \"2.0\",\n \"id\": 7,\n \"method\": \"ping\",\n \"params\": {}\n}")
+                try await link.send(
+                    "{\n \"jsonrpc\": \"2.0\",\n \"id\": 7,\n \"method\": \"ping\",\n \"params\": {}\n}")
                 let created = try await link.request("session/new", #"{"cwd":"/","mcpServers":[]}"#)
                 #expect(created.result?["sessionId"]?.stringValue == "s1")
                 let answer = try await link.prompt("list")

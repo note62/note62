@@ -63,7 +63,7 @@ Kdo synchronizuje přes iCloud a chce MCP pro mobily, potřebuje `note62d` na Ma
 
 - MCP resources: `note62://note/<cesta>` pro poznámky, aby je klient mohl připojit jako kontext.
 - Bez GUI není schvalování zápisů jako v aplikaci. Ochrana: oprávnění tokenu, vyloučené složky, **každý zápis se uloží do historie verzí** a do auditního logu (kdo – token, kdy, co), takže jde vrátit. Volitelně režim „jen návrhy“ (viz níže).
-- Headless může zároveň sloužit jako **vzdálený ACP agent pro iOS** (08): `note62-bridge` běží vedle a vault má lokálně. Klient je hotový (F7-2b); protokol, který od serveru očekává (WebSocket `…/.note62d/acp`, hlavička `Authorization: Bearer`, první zpráva `hello`, rámcování, kódy zavření 4401 a 4403, heartbeat), je v [08](08-agent.md#vzdálení-agenti-f7-2b-klient-hotový-server-zbývá). Serverová část zatím chybí, `X-Note62-Features` proto `acp` zatím nenese.
+- Headless může zároveň sloužit jako **vzdálený ACP agent pro iOS** (08): server spustí agenta, který nad vaultem pracuje, a předává mu zprávy z WebSocketu `…/.note62d/acp`. Ve výchozím stavu je to **vypnuté**; zapíná se konfigurací `[acp]` a tokenem s rozsahem `acp`, viz „Vzdálení ACP agenti“ níže.
 
 ### Zápisové nástroje (F6-4)
 
@@ -155,7 +155,9 @@ Soubor `--config <cesta>` (jinak `$NOTE62D_CONFIG`, jinak `./note62d.toml`, poku
 | `[server] public_path` | `NOTE62D_PUBLIC_PATH` | – | předpona, kterou proxy v cestě ponechává (server ji z cesty odebere a dává ji do adres v odpovědích) |
 | `[dav] enabled` | `NOTE62D_DAV` | `false` | zapnout WebDAV (viz „WebDAV sync server“: potřebuje token s rozsahem `dav`) |
 | `[dav] max_request_bytes` | `NOTE62D_DAV_MAX_REQUEST_BYTES` | 104857600 | největší soubor v jednom `PUT`; větší dostane `413` s textem |
-| `[[tokens]] name, token, permission, vaults, scopes` | `NOTE62D_TOKENS` | – | tokeny, `permission` je `read`, `write` nebo `propose`, `vaults` vaulty, které token otevírá, `scopes` k čemu slouží (`mcp`, `dav`; bez nich jen `mcp`); v proměnné `jméno[@vault+vault][#mcp+dav]:read\|write\|propose:tajemství,…` |
+| `[[tokens]] name, token, permission, vaults, scopes` | `NOTE62D_TOKENS` | – | tokeny, `permission` je `read`, `write` nebo `propose`, `vaults` vaulty, které token otevírá, `scopes` k čemu slouží (`mcp`, `dav`, `acp`; bez nich jen `mcp`); v proměnné `jméno[@vault+vault][#mcp+dav+acp]:read\|write\|propose:tajemství,…` |
+| `[acp] connections, connections_per_token, configure_timeout_seconds, terminate_grace_seconds, max_snapshot_files, max_snapshot_bytes, max_file_bytes, max_changes_per_sync, work_dir` | – | 4, 2, 10, 5, 50000, 512 MiB, 8 MiB, 500, adresář pro dočasné soubory | vzdálení ACP agenti: limity spojení a pracovní kopie, viz „Vzdálení ACP agenti“ |
+| `[[acp.agents]] name, command, args, env, pass_env, vaults, default` | – | – (bez agenta je funkce vypnutá) | agenti, které server smí spustit |
 | `[[ical.feeds]] name, token, vault, folder, tag, event_minutes, alarm_minutes, completed_days, basic_auth` | `NOTE62D_ICAL_FEEDS` | – | kanály iCal; v proměnné `jméno:tajemství,…` (všechny úkoly); `basic_auth = true` čte kanál přes Basic bez tajemství v adrese |
 | `[server] token_store` | `NOTE62D_TOKEN_STORE` | – | soubor s tokeny, které spravuje `note62d tokens` (jen otisky); bez něj se příkaz ani první token nepoužijí; musí ležet mimo každý obsluhovaný vault (jinak start skončí chybou) |
 | `[monitoring] metrics, token, healthz_public` | `NOTE62D_METRICS`, `NOTE62D_METRICS_TOKEN`, `NOTE62D_HEALTHZ_PUBLIC` | `false`, –, `true` | `/metrics` (potřebuje vlastní `token`) a to, zda `/healthz` smí kdokoli |
@@ -220,6 +222,53 @@ vault = "main"
 - **Rozšíření Note62:** `OPTIONS` vrací `X-Note62-Server: note62d/<verze>` a `X-Note62-Features: changes, notify`. `GET <dav>/.note62d/changes?since=<kurzor>` vrátí `{"cursor":…,"paths":[…],"reset":false}` s cestami, které se od kurzoru změnily (zápisy přes WebDAV, změny na disku, které vidí sledování vaultu, a změny v cestách s pravidly `ignore`, které sledování nehlásí a server je proto při každém dotazu porovná sám (nejvýš jednou za sekundu); vlastní zápis se neopakuje, vyloučené a dočasné cesty se nezapisují). `reset: true` (kurzor chybí, je z jiného běhu serveru, starší než ohraničený log, sledování mohlo přijít o události, nebo selhala indexace a sledování se zastavilo: pak dostává `reset` každý kurzor až do restartu serveru) znamená „vypiš všechno“.
 - **Oznámení o změně (`notify`):** WebSocket `<dav>/.note62d/notify` (pro vault `/v/<jméno>/…` na jeho adrese). Vyžaduje stejný token a rozsah `dav` jako WebDAV, ověřuje se při navázání spojení hlavičkou `Authorization`. Prohlížeč ji ze stránky poslat neumí, ale má-li uložené přihlášení Basic k tomuto serveru (zadal ho pro WebDAV), přiloží je k navázání spojení z libovolné stránky, proto se kontroluje i `Origin`: navázání s hlavičkou `Origin`, která neodpovídá hostu požadavku ani není v `allowed_origins`, se odmítne (stejně jako u MCP). Navázání bez `Origin` (aplikace, příkazová řádka) projde. Server pošle `{"event":"hello","cursor":"…"}` a pak při každé změně `{"event":"changed","cursor":"…"}`; zprávy se slučují (nejvýš jedna za 100 ms) a **nenesou cesty**, jen „něco se změnilo“ a kurzor, takže nic neprozradí o chráněných ani vyloučených položkách. Klient si změny vyzvedne přes `changes`. Oznámení přijde jen pro změny, které server zná hned (zápisy přes WebDAV a změny na disku, které vidí sledování vaultu): změny v cestách s pravidly `ignore` zjistí server až při dotazu `changes`, takže se k nim klient dostane nejpozději při dalším pravidelném běhu. Na jeden token a vault je nejvýš 8 souběžných spojení (`[limits] notify_connections_per_token`), další dostane `429`. Obyčejné `GET` na stejnou adresu bez upgradu dostane `401` (bez tokenu), `426` (upgrade chybí) nebo `429`. Odmítnuté navázání spojení knihovna WebSocketu vyřizuje přesměrováním, ne `401`, klient to bere jako selhání spojení. Bez WebSocketu (starý server, proxy, která upgrade nepustí) klient pravidelně volá `changes`.
 - **Velikost:** `max_request_bytes` omezuje jeden `PUT`; větší soubor dostane `413` a text s limitem, aplikace to hlásí jako příliš velký soubor. Nastav ho nejvýš na limit proxy před serverem.
+
+### Vzdálení ACP agenti
+
+Server umí pro aplikaci (iOS) spustit agenta ACP a předávat mu zprávy přes WebSocket. Protokol, který klient očekává (hlavičky, `hello`, `configure`, rámcování, kódy zavření), je v [08](08-agent.md#vzdálení-agenti-f7-2b-klient-hotový-server-zbývá); tady je, co dělá a hlídá server.
+
+**Zapnutí.** Ve výchozím stavu je vypnuté: bez `[[acp.agents]]` je cesta `<adresa vaultu>/.note62d/acp` `404` a `X-Note62-Features` neobsahuje `acp`. Agent s `vaults` se nabízí jen těm vaultům, které jmenuje; `default = true` označí agenta, kterého server použije, když klient nepošle `X-Note62-Agent` (nejvýš jeden na vault; bez výchozího se vezme první nabízený agent v pořadí souboru).
+
+```toml
+[acp]
+# work_dir = "/var/lib/note62d/acp"       # kde vznikají pracovní kopie; mimo každý vault, rychlý disk
+# connections = 4                         # souběžných relací celkem
+# connections_per_token = 2               # a na jeden token
+
+[[acp.agents]]
+name = "coder"                            # to, co klient posílá v X-Note62-Agent
+command = "/usr/local/bin/my-acp-agent"   # program, který mluví ACP přes stdio (cesta nebo název v PATH)
+args = ["--acp"]                          # {cwd} v argumentech a v env nahradí pracovní složka relace
+pass_env = ["ANTHROPIC_API_KEY"]          # co z prostředí serveru agent dostane
+# vaults = ["main"]
+# default = true
+
+[acp.agents.env]
+MODE = "headless"
+```
+
+**Token.** Rozsah `acp` je **samostatný**: token s ním nečte MCP ani WebDAV a token `mcp` nebo `dav` neotevře agenta. Důvod: agent běží s právy serveru, kdežto MCP a WebDAV jsou čistě API nad vaultem, a kdo může spustit agenta, má víc moci než kdo čte poznámky. Úroveň `read` tokenu znamená, že agent nesmí nic zapsat; `write` dovolí zápis podle `configure`. Token `propose` s rozsahem `acp` je chyba konfigurace (zápisy agenta nejdou přes návrhy, viz níže). Odvolaný nebo smazaný token ukončí spojení během pár sekund (kód 4401).
+
+**Spojení.** `hello` pošle server hned po ověření tokenu, agenta spustí až po `configure` (první zpráva klienta; do `configure_timeout_seconds` jinak zavře kódem 1008). Spuštění, které selže, je 4500. Nad limit spojení je 4429, špatný nebo nedostatečný token 4401 resp. 4403 (spojení se přijme a hned zavře, protože odmítnutí upgradu knihovna vyřizuje přesměrováním). Zpráva nad 16 MiB v kterémkoli směru ukončí spojení (1009), zpráva, která není objekt JSON, nebo jiná událost než `configure` je 1008. Server předává zprávy beze změn s těmito výjimkami: `cwd` v `session/new`, `session/load`, `session/resume` a `session/fork` je vždy pracovní složka relace, `mcpServers` je vždy prázdný seznam (klient nesmí na serveru spustit příkaz přes agenta) a `additionalDirectories` se odstraní. Zpráva klienta se zapíše znovu jako jeden řádek (stdio rámuje po řádcích). Řádek agenta, který není objekt JSON, se zahodí; řádek nad 16 MiB ukončí spojení kódem 4500. Při zavření spojení i při zastavení serveru se agent ukončí: zavře se jeho vstup, celé skupině procesů jde SIGTERM a po `terminate_grace_seconds` SIGKILL, proces se vždy počká (žádný zombie) a pracovní kopie se smaže.
+
+**Co vidí agent: pracovní kopie.** Agent běží v pracovní složce relace (`work_dir`, podadresář `note62d-acp-<pid>-<uuid>`), do které server na začátku **zkopíruje** soubory vaultu, které smí vidět. Vyloučené věci se do kopie nedostanou, takže pro agenta neexistují; nespoléhá se na prompt ani na dobrou vůli agenta. Nekopíruje se: složky z `exclude` serveru a složky z `configure` klienta (bez ohledu na velikost písmen a zápis cesty), `.note62d`, `.note62` a koš, dočasné soubory serveru, chráněné složky a zamčené poznámky (`*.md.n62lock` i soubory, které se tváří jako zamčené), symbolické odkazy (nikdy se nenásledují) a vše nad limity (`max_snapshot_files`, `max_snapshot_bytes`, `max_file_bytes`: příliš velký vault odmítne relaci kódem 4500, soubor nad `max_file_bytes` se přeskočí). Kopie se pořizuje **jednou** a neobnovuje se: agent vidí vault, jaký byl při navázání. `TMPDIR` agenta je ve složce relace.
+
+**Zápis zpět.**
+
+- Úroveň je nejnižší z úrovně tokenu a úrovně v `configure`. **`read` nezapíše do vaultu nikdy nic** (kopie se zahodí). **`drafts` se na serveru chová stejně jako `read`** (přísnější varianta): server nemá pojem konceptu ani složku, kam by koncept patřil, a zápis „jen do konceptů“ by musel hádat.
+- **`write`:** po každém dokončeném tahu agenta (odpověď na `session/prompt`, ještě před tím, než ji klient dostane) a naposledy při ukončení relace server projde kopii a změny **použije přes vlastní zápisovou cestu** (`DAVStore`: fronta a zámek procesu, soubor zapsaný vedle a přejmenovaný, podmínka na verzi), po uložení původního textu do **historie verzí** a se záznamem v **auditním logu** (nástroj `acp_write`, token, cesta, výsledek, nikdy text poznámky). Použijí se jen poznámky Markdown (`*.md`), které smí vidět; ostatní soubory (přílohy, `*.txt`, …) a vše v kopii zůstávající z nich se **neuplatní** a při konci se zahodí. Zápis do vyloučené složky, do `.note62d`, `.note62`, koše, na cestu zamčené poznámky nebo na cestu s odkazem se odmítne (do auditu jako `refused`). Nejvýš `max_changes_per_sync` změn na jedno použití, zbytek při dalším.
+- **Konflikt.** Změněná nebo smazaná poznámka se použije jen tehdy, když má vault pořád ten obsah, který agent dostal (porovnává se otisk SHA-256 a podmínka `ETag` při zápisu). Jinak se vault **nepřepíše**; při ukončení relace se verze agenta uloží vedle poznámky jako `<název> (konflikt <agent> <datum>).md` (stejně jako to dělá synchronizační klient) a do auditu jde `conflict`. Nová poznámka na cestě, kde mezitím vznikla jiná, je také konflikt. Klient se o konfliktu v protokolu nedozví (ví o něm audit, log a konfliktní kopie). Oznámit ho klientovi by vyžadovalo novou událost v protokolu (změna klienta), proto je to zatím mimo rozsah.
+- Symbolické odkazy, které agent v kopii vytvoří, se při použití změn nikdy nečtou (nic mimo kopii se do vaultu nedostane).
+
+**Co server nezaručuje (omezení).** Pracovní kopie je pohled na soubory, **ne izolace procesu**. Agent běží pod stejným uživatelem jako server, takže agent, který umí spustit shell, může přečíst všechno, co smí číst ten uživatel: **vault na disku pod absolutní cestou, konfiguraci, index, historii verzí a auditní log**. Vynucení vyloučených složek a úrovně oprávnění tedy platí pro to, co agent dostane za soubory v kopii a co se z ní vrátí do vaultu, a **chrání před chybou agenta, ne před zlým agentem**. Má-li být hranice tvrdá:
+
+- Pusť agenta v **kontejneru bez práv** (výchozí cesta nasazení): vault, konfigurace a stav serveru do kontejneru agenta vůbec nepřipoj, nebo ať ho spouští **samostatný uživatel** s vlastními právy, který k vaultu nemá přístup. Image `note62d` agenta **neobsahuje**: vlastní image odvozený od `note62d` agenta přidává, nebo se agent do kontejneru připojí (`volumes`, jen ke čtení) a jeho `command` ukazuje na tu cestu. Poznámky `*.md.n62lock` jsou šifrované a klíč server nemá.
+- Do `command` lze dát **obalový program** (např. `bwrap`, `nsjail` nebo skript), který agenta spustí s omezeným souborovým systémem; `{cwd}` v argumentech je pracovní složka relace. Obalový program je věc nasazení, server ho nezkoumá.
+- Agent má **síť** (volá model) a vlastní proměnné prostředí: dostane jen malý seznam proměnných serveru (`PATH`, `HOME`, `LANG`, `TZ`, proxy, certifikáty), `env` a `pass_env`. **`NOTE62D_*` se nikdy nepředá** (jsou v nich tokeny) a konfigurace s nimi v `env` nebo `pass_env` se odmítne. Údaje agenta (klíč k modelu) dej do `pass_env`, ne do konfigurace nebo argumentů.
+- Agent může vyčerpat **procesor, paměť a disk** serveru. Limity spojení a kopie to zmírňují, tvrdě je omezí až kontejner (`cpus`, `mem_limit`, `pids_limit`) a diskový limit adresáře `work_dir`.
+- Mezi dvěma tahy agent vidí jen svou kopii; změny jiných klientů vault jeho kopie neobnovuje. Z toho plynou konflikty výše.
+
+**Logy.** Server zapisuje začátek a konec relace (vault, agent, token podle jména, úroveň) a počty změn. Výstup agenta na stderr se zapisuje po řádcích s předponou `agent <název>` (prvních 200 řádků relace, vyčištěný) – agent v něm nesmí vypisovat obsah poznámek ani tajemství; zprávy ACP, cesty a obsah poznámek server nezapisuje nikdy.
 
 ### Za reverzní proxy
 
@@ -395,6 +444,7 @@ Image má pevné značky `<verze>` (a `latest` jen pro vydané verze). Aktualiza
 
 - **TLS:** nikdy nevystavuj `note62d` do internetu bez TLS, tokeny jdou v hlavičce a v URL kanálů iCal. Port publikuj jen na `127.0.0.1` (nebo na vnitřní síť) a ven pouštěj jen proxy.
 - **Tokeny:** dlouhé náhodné (`openssl rand -hex 24`), každý klient svůj, nejmenší oprávnění (`read` pro čtení agentů, `propose` pro zápis ke schválení). Do image ani do repa je nevkládej. Preferuj soubor `note62d.toml` připojený jen ke čtení (práva `600`) před proměnnou `NOTE62D_TOKENS`: proměnné prostředí kontejneru jsou vidět v `docker inspect`. Ještě lépe tokeny uložené jako otisk (`note62d tokens`, viz „Provoz a monitoring“): uniklý soubor pak nedá použitelný token a odvolání platí hned, bez restartu.
+- **Vzdálený ACP agent je ve výchozím stavu vypnutý** (bez `[[acp.agents]]` ho server nenabízí). Agent běží s právy serveru; pracovní kopie ho před chybami chrání, ne před zlým agentem (viz „Vzdálení ACP agenti“), proto ho pouštěj v kontejneru bez přístupu k vaultu, ke konfiguraci a ke stavu serveru. Token `acp` je samostatný a nic jiného neotevírá.
 - **WebDAV je ve výchozím stavu vypnutý** (`[dav] enabled = false`). Zapni ho jen, když ho aplikace Note62 potřebuje, a dej mu vlastní token s `scopes = ["dav"]` (čte a zapisuje celý vault).
 - **Kontejner:** běží bez root práv, bez tajemství v image; vault ať je jediná zapisovatelná data (index a stav zvlášť). Chceš-li, přidej `cap_drop: [ALL]` a `security_opt: ["no-new-privileges:true"]` (CI to netestuje).
 - **Logy:** server nezapisuje tokeny ani URL kanálů ani adresy klientů; proxy ale URL do svých logů zapisuje, proto kanály iCal mají vlastní token odlišný od MCP, nebo se čtou přes Basic (`basic_auth`), a v adrese tajemství není.

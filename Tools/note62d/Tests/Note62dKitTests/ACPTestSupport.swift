@@ -12,6 +12,7 @@ import WSClient
 let acpWriteSecret = "acp-write-secret-0123456789abcdef"
 let acpReadSecret = "acp-read-secret-0123456789abcdef"
 
+// swiftlint:disable line_length
 /// A small agent for the tests: a shell script that answers the few messages of ACP the tests use and does what a prompt
 /// says (`list`, `cat`, `write`, `delete`, `link`, `env`, `pid`, `spawn`). Written for a plain POSIX shell, which every
 /// system has, and for the compact JSON with sorted keys that the server writes.
@@ -56,6 +57,8 @@ enum FakeAgent {
         # With `ignore-term` the agent does not even end when its input is closed: only SIGKILL ends it.
         [ "$mode" = "ignore-term" ] && while :; do sleep 1; done
         """#
+
+    // swiftlint:enable line_length
 
     /// Writes the script into a new folder and returns its path.
     static func install(into folder: URL) throws -> String {

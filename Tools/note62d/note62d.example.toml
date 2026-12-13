@@ -79,7 +79,8 @@ token = "change-me-read-token-from-openssl"   # or a digest: "sha256:<printf %s 
 permission = "read"           # read: read-only tools, WebDAV read; write: all tools, WebDAV write;
                               # propose: (no dav scope allowed) write tools only leave a proposal with a diff in Inbox/
 # vaults = ["main"]           # the vaults the token opens (required with several vaults)
-# scopes = ["mcp"]            # mcp (default) or dav; give the sync token of the app its own token with ["dav"]
+# scopes = ["mcp"]            # mcp (default), dav or acp; give the sync token of the app its own token with ["dav"],
+                              # and a remote agent its own with ["acp"] (never with propose)
 
 # Calendar feeds: GET /ical/<token>/tasks.ics (events) and /ical/<token>/tasks-vtodo.ics (to-dos).
 # The token is in the URL, so it must differ from the MCP tokens. NOTE62D_ICAL_FEEDS="name:<secret>,…"
@@ -97,3 +98,27 @@ folder = "Work"               # only notes in this folder
 event_minutes = 30            # length of an event with a time (default 15)
 alarm_minutes = 10            # reminder before an event with a time (default: none)
 completed_days = 7            # keep tasks done in the last 7 days (default: leave them out)
+
+# Remote ACP agent for the iOS app (docs/13). OFF unless at least one agent is listed here and a token has the "acp"
+# scope. The agent runs with the rights of this server, on a copy of the vault without the excluded folders; run it in
+# a container that cannot see the vault, the configuration or the state of the server.
+# [acp]
+# work_dir = "/var/lib/note62d/acp"   # working copies of the sessions; outside every vault
+# connections = 4                     # sessions in all
+# connections_per_token = 2
+# configure_timeout_seconds = 10
+# terminate_grace_seconds = 5         # SIGTERM, then SIGKILL, to the whole process group of the agent
+# max_snapshot_files = 50000
+# max_snapshot_bytes = 536870912
+# max_file_bytes = 8388608
+# max_changes_per_sync = 500
+#
+# [[acp.agents]]
+# name = "coder"                      # what the app sends in X-Note62-Agent
+# command = "/usr/local/bin/my-acp-agent"
+# args = ["--acp"]                    # {cwd} is the working folder of the session
+# pass_env = ["API_KEY"]              # variables of the server given to the agent (NOTE62D_* never)
+# vaults = ["main"]                   # default: all vaults
+# default = true
+# [acp.agents.env]
+# MODE = "headless"

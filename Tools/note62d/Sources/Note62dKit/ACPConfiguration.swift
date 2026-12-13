@@ -123,7 +123,8 @@ extension ServerConfiguration {
         else { throw ConfigurationError("Every [[acp.agents]] entry needs name and command.") }
         guard ACPAgentConfiguration.isValidName(name) else {
             throw ConfigurationError(
-                "Agent '\(name)': the name has 1 to 64 letters, digits, '.', '-' and '_' (the client sends it in a header).")
+                "Agent '\(name)': the name has 1 to 64 letters, digits, '.', '-' and '_' (the client sends it in a header)."
+            )
         }
         guard !command.isEmpty, !command.contains("\0"), !command.hasPrefix("-") else {
             throw ConfigurationError("Agent '\(name)': the command must be a program, not empty and not an option.")
@@ -142,12 +143,14 @@ extension ServerConfiguration {
             }
             guard !variable.hasPrefix("NOTE62D_") else {
                 throw ConfigurationError(
-                    "Agent '\(name)': the variables NOTE62D_* hold the secrets of the server and are never given to an agent.")
+                    "Agent '\(name)': the variables NOTE62D_* hold the secrets of the server and are never given to an agent."
+                )
             }
         }
         return ACPAgentConfiguration(
             name: name, command: command, arguments: try strings("args", in: item, "[[acp.agents]]") ?? [],
-            environment: environment, passEnvironment: passed, vaults: try strings("vaults", in: item, "[[acp.agents]]"),
+            environment: environment, passEnvironment: passed,
+            vaults: try strings("vaults", in: item, "[[acp.agents]]"),
             isDefault: try bool("default", in: item, "[[acp.agents]]") ?? false)
     }
 

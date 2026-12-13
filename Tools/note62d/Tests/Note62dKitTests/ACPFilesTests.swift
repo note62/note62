@@ -85,7 +85,9 @@ struct ACPViewTests {
         let stale = folder.appendingPathComponent("\(ACPWorkingCopy.folderPrefix)99999999-\(UUID().uuidString)")
         let own = folder.appendingPathComponent("\(ACPWorkingCopy.folderPrefix)\(getpid())-\(UUID().uuidString)")
         let other = folder.appendingPathComponent("unrelated")
-        for url in [stale, own, other] { try FileManager.default.createDirectory(at: url, withIntermediateDirectories: true) }
+        for url in [stale, own, other] {
+            try FileManager.default.createDirectory(at: url, withIntermediateDirectories: true)
+        }
         ACPWorkingCopy.removeStale(in: folder)
         #expect(!FileManager.default.fileExists(atPath: stale.path))
         #expect(FileManager.default.fileExists(atPath: own.path))
