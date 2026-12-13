@@ -67,6 +67,18 @@ private let labels = AgentExportLabels(
         #expect(text == expected)
     }
 
+    @Test func aStepThatTouchedSeveralNotesNamesThem() {
+        let step = AgentStep(.readNote, [.note("A"), .note("B"), .note("Sub/C"), .protected])
+        let item = AgentStepItem(id: 1, step: step, state: .done, input: "cat secret", output: "secret text")
+        let text = AgentConversationExport.stepText(item)
+        #expect(text.hasPrefix(item.title + ": "))
+        #expect(text.contains("A") && text.contains("B") && text.contains("Sub/C"))
+        #expect(!text.contains("secret"))
+        let one = AgentStep(.readNote, [.note("A")])
+        let single = AgentStepItem(id: 2, step: one, state: .done, input: nil, output: nil)
+        #expect(AgentConversationExport.stepText(single) == single.title)
+    }
+
     @Test func aStepIsOneLineWhateverItContains() {
         let text = AgentConversationExport.markdown(
             parts: [.step("Ran ls\nsecret output")], labels: labels, date: moment, timeZone: utc)
@@ -155,6 +167,19 @@ private let labels = AgentExportLabels(
         #expect(found.contains(.acp("two")))
         #expect(!found.contains(.acp("one")))
         #expect(setup.panel.startChoices { _ in false }.allSatisfy { if case .acp = $0 { false } else { true } })
+    }
+
+    @Test func theSoleAgentCanBeStartedWhenTheEmptyPanelUsesAnother() async throws {
+        let setup = try await setup(agents: ["one"])
+        defer { finish(setup) }
+        let panel = setup.panel
+        panel.selectBackend(.api)
+        #expect(panel.entries.isEmpty)
+        #expect(panel.isCurrent(.acp("one")) == false)
+        #expect(panel.isCurrent(.provider(panel.provider)))
+        panel.startConversation(with: .acp("one"))
+        #expect(panel.isCurrent(.acp("one")))
+        #expect(!panel.isCurrent(.provider(.anthropic)))
     }
 
     @Test func aNewConversationStartsEmptyWithTheChosenAgent() async throws {

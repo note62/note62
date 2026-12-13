@@ -51,6 +51,14 @@ extension AgentPanelModel {
         }
     }
 
+    /// Whether the conversation runs with this agent (a new conversation with it would change nothing).
+    public func isCurrent(_ choice: AgentStartChoice) -> Bool {
+        switch choice {
+        case .provider(let provider): isSelected(provider)
+        case .acp(let id): backend == .acp(id)
+        }
+    }
+
     /// Whether the conversation has a message to save as a note.
     public var canSaveConversation: Bool {
         entries.contains {
@@ -69,7 +77,7 @@ extension AgentPanelModel {
         for line in stepLines(entries) {
             switch line {
             case .steps(let row):
-                parts += row.items.map { .step($0.title) }
+                parts += row.items.map { .step(AgentConversationExport.stepText($0)) }
             case .entry(let entry):
                 switch entry.kind {
                 case .user(let text, _, _): parts.append(.user(text))

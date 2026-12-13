@@ -153,7 +153,7 @@ struct AgentNewConversationButton: View {
                     AgentHeaderIcon(systemName: "plus")
                 }
                 .buttonStyle(.plain)
-                .disabled(model.entries.isEmpty && !model.isRunning)
+                .disabled(model.entries.isEmpty && !model.isRunning && model.isCurrent(choice))
             case .choose(let choices):
                 Menu {
                     ForEach(choices, id: \.self) { choice in

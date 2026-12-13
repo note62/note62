@@ -60,6 +60,14 @@ public enum AgentConversationExport {
         return result.isEmpty ? "agent" : result
     }
 
+    /// A step as one line of the note: its title, and for a call that touched several notes or folders the targets
+    /// too (`Read 3 notes: A, B, C`). A protected target has no name (the step says so), and the input and the output
+    /// of the call are never used.
+    public static func stepText(_ item: AgentStepItem) -> String {
+        let targets = item.objects
+        return targets.isEmpty ? item.title : "\(item.title): \(targets.joined(separator: ", "))"
+    }
+
     /// The time stamp of a file name, `2026-12-13-2145` (no characters a file system dislikes).
     public static func stamp(_ date: Date, timeZone: TimeZone) -> String {
         let parts = components(of: date, timeZone: timeZone)
