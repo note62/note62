@@ -25,6 +25,7 @@ enum RefactorText {
         case .invalidName: String(localized: "The name cannot be used as a file name.")
         case .unsavedConflict: String(localized: "Settle the conflict with the file on disk first.")
         case .lockedNote: String(localized: "Locked notes cannot be renamed or moved.")
+        case .noteBeingLocked: String(localized: "The note is being locked, so nothing was written.")
         case .refactor(let failure): message(failure)
         case .other(let message): message
         }
