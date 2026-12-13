@@ -118,13 +118,19 @@ private struct Notified {
         #expect(await eventually { setup.service.indicator == .synced })
         #expect(await eventually { !setup.connector.sockets.isEmpty })
         let runs = setup.service.runCount
+        // The stream goes on until a run has started (the cap only keeps a pause that never ends from hanging the
+        // test). The notifications that come while that run goes ask for one more, so how many runs there are by the
+        // time of the check depends on the speed of the machine: the point is that the first one started.
         var sent = 0
         while setup.service.runCount == runs && sent < 400 {
             setup.connector.sockets[0].changed()
             sent += 1
             try await Task.sleep(for: .milliseconds(20))
         }
-        #expect(setup.service.runCount == runs + 1)
+        #expect(setup.service.runCount > runs)
+        // The run started because the pause ran out while notifications were still coming, not because the cap ended
+        // the loop (a pause that grew with every notification).
+        #expect(sent < 400)
         setup.service.stop()
     }
 
