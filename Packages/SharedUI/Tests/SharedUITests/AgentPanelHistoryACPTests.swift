@@ -266,6 +266,50 @@ import VaultKit
         #expect(!sent.contains(secret))
     }
 
+    /// An agent that cannot load sessions starts a new one: a note that another window protected while it was starting
+    /// (this window has not heard of it) must not travel on in the text handed over from the opened conversation.
+    @Test func aNoteProtectedWhileAnAgentWithoutLoadStartsDoesNotReachItAsHandedOverText() async throws {
+        let folder = try lockNotesFolder()
+        let session = try await makeLockSession(folder, services: lockServices(), indexed: true)
+        let settings = AgentSettingsModel(store: MemoryAgentSettingsStore(), secrets: InMemorySecretStore())
+        settings.addACPAgent(preset: ACPAgentCommand(id: "fake", name: "Fake Agent", executable: "fake-acp"))
+        settings.setDefaultAgent("fake")
+        let history = folder.url.deletingLastPathComponent().appendingPathComponent("history-" + UUID().uuidString)
+        func make(
+            _ agent: ScriptedACPAgent, servers: @escaping @MainActor (ACPAgentCapabilities) -> [ACPMCPServer]
+        ) -> AgentPanelModel {
+            AgentPanelModel(
+                session: session, settings: settings,
+                acpLauncher: { command, directory in
+                    try await agent.launcher(command, directory)
+                }, isSandboxed: false, mcpServers: servers, historyDirectory: history)
+        }
+        let first = make(ScriptedACPAgent([[.read(path: "Secret.md"), .text("It says \(secret).")]])) { _ in [] }
+        #expect(await ask(first, "Read Secret"))
+        first.newConversation()
+        first.shutdown()
+
+        let agent = ScriptedACPAgent([[.text("Fresh.")]])
+        // Another window protects the note while `session/new` is being prepared; only the registry of the folder knows.
+        let second = make(agent) { _ in
+            AgentHistoryStore.noteProtected(["Secret.md" + Vault.lockedSuffix], for: history)
+            return []
+        }
+        defer {
+            second.shutdown()
+            session.stop()
+            try? FileManager.default.removeItem(at: history)
+        }
+        await second.refreshHistory()
+        #expect(second.openConversation(try #require(second.historyItems.first?.id)) == .opened)
+        #expect(await ask(second, "Next question"))
+        let sent = promptText(agent)
+        #expect(sent.contains("Next question"))
+        #expect(!sent.contains("Read Secret"))
+        #expect(!sent.contains(secret))
+        #expect(filesContaining(secret, below: history).isEmpty)
+    }
+
     private func evidence(
         _ panel: AgentPanelModel, locations: [String], input: JSONValue? = nil, kind: AgentToolCard.Kind = .read
     ) -> (named: [String], unknown: Bool) {

@@ -230,6 +230,10 @@ extension AgentPanelModel {
                     isRestored = false
                     guard turn == generation, !isShutDown else { throw CancellationError() }
                 }
+            } else {
+                // No session was loaded, but the text that is handed over from the conversation is as much of it:
+                // another window may have protected a note it quotes while the session was being made.
+                adoptSealingByAnotherWindow(endingTurn: false)
             }
             guard turn == generation, !isShutDown else { throw CancellationError() }
             guard excluded == effective.excludedFolders, allowsWrites == effective.permission.allowsProposals else {
