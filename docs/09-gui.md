@@ -139,9 +139,15 @@ Zkratky půjdou přemapovat v nastavení (pozdější verze).
 
 **Jazyk aplikace (Mac, Nastavení › Obecné):** výchozí je „Podle systému“: aplikace běží v jazyce systému, pokud ho má (čeština, angličtina), jinak anglicky (development region `en`, `CFBundleDevelopmentRegion`). Nabídka English / Čeština / Podle systému (`AppLanguage`, volba v `appLanguage`). English a Čeština nastaví `AppleLanguages` v doméně aplikace, „Podle systému“ ho smaže. macOS čte jazyky aplikace při jejím spuštění, proto se změna projeví po novém spuštění; Nastavení to řekne a nabídne „Restartovat“. Aplikace se sama nerestartuje a jazyk nevynucuje. Všechny řetězce jdou přes katalogy (`Localizable.xcstrings` aplikací, `Localizable.strings` balíčků), anglicky a česky; kontrola, že žádný řetězec nechybí v češtině, je součástí PR (chyběly jen „Personal“ a „No free name was found.“).
 
+**Výchozí režim zobrazení a spuštění (Mac, Nastavení › Obecné, #330):** karta má tři sekce: jazyk, „Otevírat poznámky v režimu“ a „Při spuštění Note62“ (popup `AppPopup` v `Form` `.grouped`, jako ostatní karty). Logika je v `SharedUI` (`DefaultViewMode`, `StartupBehavior`, `GeneralPreferences.swift`), volby jsou v `UserDefaults` pod klíči `defaultViewMode` a `startupBehavior`.
+
+- **Režim zobrazení:** režim střední části (Editor / Vedle sebe / Náhled) je jedna hodnota okna (`viewMode`), ne vlastnost poznámky, a pamatuje se mezi spuštěními. Volba „Naposledy použitý“ (výchozí) toto chování nemění. Volba Editor, Vedle sebe nebo Náhled nastaví režim pokaždé, když se v okně otevře jiná poznámka než dosud (včetně první po otevření vaultu nebo po pohledu či prázdné kartě; `DefaultViewMode.mode(current:previousPath:newPath:)`, uplatňuje `DefaultViewModeApplier`). Režim zvolený ručně (přepínač, ⌘E, ⇧⌘E) platí, dokud se neotevře další poznámka. Změna cesty té samé poznámky (přejmenování) režim nemění. Režim se neukládá po poznámkách.
+- **Spuštění:** „Obnovit poslední vault a karty“ (výchozí) otevře vault použitý naposledy a obnoví jeho karty a rozbalené složky (viz „Obnovení po spuštění“ u karet); „Začít prázdným oknem“ ukáže uvítací okno se seznamem vaultů a nic neotevře (poslední vault se přitom nezapomene, takže po přepnutí zpět se obnoví jako dřív, a karty vaultu zůstanou uložené pro další otevření). Volba se čte při spuštění okna; nemění `AppModel.restoreLastVault` ani zavírání vaultu.
+- **Mimo kartu:** velikost textu a čísla řádků jsou v kartě Editor, motiv v kartě Vzhled, jazyk zůstává zde.
+
 | Panel | Obsah |
 | --- | --- |
-| Obecné | jazyk aplikace (viz níže), výchozí režim zobrazení, spouštění |
+| Obecné | jazyk aplikace (viz níže), výchozí režim zobrazení poznámky a chování při spuštění (viz „Obecné“ níže) |
 | Vzhled | téma pro světlý a tmavý režim, akcent, volby tématu, editor témat, CSS úryvky pro náhled |
 | Editor | písmo, velikost, šířka řádku, čísla řádků (Mac: přepínač v Nastavení › Editor, ve výchozím stavu zapnuto, uložené v `editorLineNumbers`), zalamování, párování znaků, pravopis |
 | Vault | denní poznámky, šablony, přílohy (umístění, HEIC, EXIF), vyloučené složky |
