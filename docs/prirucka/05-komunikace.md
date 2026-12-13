@@ -189,7 +189,7 @@ Směrování `NoteServer.route` (`Tools/note62d/Sources/Note62dKit/NoteServer.sw
 
 - `DAV: 1`, bez `LOCK`. `OPTIONS` vrací `X-Note62-Server: note62d/0.1.0` a `X-Note62-Features: changes, notify`, u vaultu s nabízeným agentem navíc `acp` (`VaultService.swift`).
 - `PROPFIND` jen `Depth` 0 nebo 1 (chybějící = nekonečno → `403`); tělo požadavku se ignoruje.
-- ETag `"<velikost hex>-<mtime hex>-<inode hex>"` – silný, mění se při každém přepsání (nový inode). ETag složek je mělký.
+- ETag `"<velikost hex>-<mtime hex>-<inode hex>"` – silný, mění se při každém přepsání (nový inode). ETag složek je hluboký: mění se při změně kdekoli pod složkou (viz [13-headless](../13-headless.md)).
 - Zápis streamem do `.n62d-tmp-*`, `fsync`, `rename`; všechny změny v jedné frontě pod `write.lock`. `If-Match`, `If-None-Match: *` → `412`; `MOVE` respektuje `Overwrite` a `If-Match`.
 - Skryté: `.note62/`, vyloučené složky, `.note62d`, `.n62d-tmp-*`, symbolické odkazy.
 - Log změn je v paměti (kurzor `<epocha>:<n>`, nová epocha po každém startu, nejvýš 10 000 změn, ozvěny vlastních zápisů potlačené 5 s); `reset` při cizí epoše, starém kurzoru nebo přeskenování.

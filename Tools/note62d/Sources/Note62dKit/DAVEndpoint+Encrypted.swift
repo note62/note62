@@ -54,7 +54,11 @@ extension DAVEndpoint {
         // Few folders and not for long: a client that makes them without end gets a refusal, not the disk.
         let folder = String(path.split(separator: "/").first ?? "")
         let creates = ["PUT", "MKCOL"].contains(method)
-        if creates && !transport.probeJanitor.admit(folder) { return busy() }
+        if creates {
+            guard transport.probeJanitor.admit(folder) else { return busy() }
+            // The janitor removes old folders from the disk behind the store's back.
+            transport.probeStore.folderVersions.changedEverything()
+        }
         switch method {
         case "GET", "HEAD": return try await probing.get(path, headOnly: method == "HEAD", request)
         case "PROPFIND": return try await probing.propfind(path, request, base: base)
@@ -279,6 +283,7 @@ extension DAVEndpoint {
     ) async throws -> Response {
         guard let depth = Self.finiteDepth(of: request) else { return Self.infiniteDepthRefusal() }
         let isRoot = plain.isEmpty
+        if isRoot { await beforeRootListing?() }
         guard let found = try await store.lookup(plain) ?? (isRoot ? Self.rootEntry : nil) else {
             return Response(status: .notFound)
         }
