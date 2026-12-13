@@ -1,7 +1,19 @@
 import Foundation
 import WebKit
 
+extension PreviewControllerDelegate {
+    public func preview(_ preview: PreviewController, detailsOf task: PreviewTaskTarget) -> PreviewTaskDetails? { nil }
+    public func preview(_ preview: PreviewController, change: PreviewTaskChange, of task: PreviewTaskTarget) {}
+}
+
 extension PreviewController {
+    /// Asks the host what the task under the pointer has (to check the current choices), then shows the menu.
+    func presentContextMenu(for context: PreviewMenuContext, stamp: DocumentStamp) {
+        var shown = context
+        shown.task?.details = context.task.flatMap { delegate?.preview(self, detailsOf: $0.target) }
+        showContextMenu(for: shown, stamp: stamp)
+    }
+
     /// The web view of the preview. On the Mac the page is told to ask for the menu of the app; on iOS the system
     /// menu stays.
     static func makeWebView(_ configuration: WKWebViewConfiguration) -> WKWebView {
@@ -83,6 +95,9 @@ extension PreviewController {
             }
             entry.state = isChecked ? .on : .off
             return entry
+        case .taskSubmenu(let submenu, let choices):
+            guard let target = context.task?.target else { return nil }
+            return taskSubmenuItem(submenu, choices: choices, target: target, stamp: stamp)
         case .openLink, .copyLink:
             guard let link = context.link else { return nil }
             if item == .openLink { return entry("menu.openLink") { [weak self] in self?.open(link) } }
@@ -91,6 +106,37 @@ extension PreviewController {
             return copyItem(item, context: context)
         case .editNote:
             return entry("menu.editNote") { [weak self] in self?.editNote(context, stamp: stamp) }
+        }
+    }
+
+    /// A submenu of a task: the current choice is checked. The checked entry of a repeat written by hand has no
+    /// action (it is what the task has).
+    private func taskSubmenuItem(
+        _ submenu: PreviewTaskSubmenu, choices: [PreviewTaskChoice], target: PreviewTaskTarget, stamp: DocumentStamp
+    ) -> NSMenuItem {
+        let parent = NSMenuItem(title: Self.menuTitle("menu.task.\(submenu.rawValue)"), action: nil, keyEquivalent: "")
+        let children = NSMenu()
+        children.autoenablesItems = false
+        for choice in choices {
+            let title = choice.customTitle ?? Self.menuTitle(Self.titleKey(of: choice.change))
+            let entry = ActionMenuItem(title: title) { [weak self] in
+                guard let self, self.isCurrent(stamp), choice.customTitle == nil else { return }
+                self.delegate?.preview(self, change: choice.change, of: target)
+            }
+            entry.state = choice.isCurrent ? .on : .off
+            children.addItem(entry)
+            if case .priority(.none) = choice.change { children.addItem(.separator()) }
+        }
+        parent.submenu = children
+        return parent
+    }
+
+    /// The key in `Localizable.strings` of the title of a choice.
+    nonisolated static func titleKey(of change: PreviewTaskChange) -> String {
+        switch change {
+        case .priority(let value): "menu.task.priority.\(value.rawValue)"
+        case .recurrence(let value): "menu.task.recurrence.\(value.rawValue)"
+        case .due(let value): "menu.task.due.\(value.rawValue)"
         }
     }
 

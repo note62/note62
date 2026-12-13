@@ -476,6 +476,10 @@ private struct AgentComposer: View {
                     }
                 }
             }
+            if attached.currentNote == nil, model.openNoteIsOffLimits {
+                Text("This note is locked or excluded from the agent.")
+                    .chromeFont(10.5).foregroundStyle(chrome.muted)
+            }
             HStack(alignment: .bottom, spacing: 8) {
                 TextField("Ask the agent…", text: $model.draft, axis: .vertical)
                     .textFieldStyle(.plain)

@@ -22,7 +22,7 @@ extension AgentPanelModel {
             context: { [weak session] in
                 guard let note = session?.openNote else { return AgentComposerContext() }
                 let selection = note.selectedText.map { AgentContext.Selection(path: note.path, text: $0) }
-                return AgentComposerContext(note: note.path, selection: selection)
+                return AgentComposerContext(note: note.path, selection: selection, noteToken: ObjectIdentifier(note))
             },
             willSend: { [weak session] path in
                 // `saveNow()` only queues the write; the agent reads the file, so the write has to be done.
