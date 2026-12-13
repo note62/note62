@@ -160,7 +160,7 @@ public final class SyncService {
 
     public init(
         vault: Vault, accounts: any SyncAccountStore, credentials: any SyncCredentialStore,
-        backend: any SyncBackend, keys: any VaultKeyStore = InMemoryVaultKeyStore(),
+        backend: any SyncBackend, keys: any VaultKeyStore,
         encryption: VaultEncryptionConfiguration = .standard,
         schedule: SyncSchedule = SyncSchedule(), clock: @escaping @Sendable () -> Date = { Date() }
     ) {
@@ -377,7 +377,9 @@ public final class SyncService {
             failure = failed
             consecutiveFailures += 1
             // The next run must not reuse an engine that may have been built from a state that failed.
-            if failed.kind == .notConfigured { engine = nil }
+            // A vault that was set up again on the server (or a key that no longer fits) is not found by the old engine
+            // either: the password brings a new one.
+            if [.notConfigured, .passwordRequired, .encryption].contains(failed.kind) { engine = nil }
             if failed.retriesAutomatically {
                 arm(after: schedule.backoff(afterFailures: consecutiveFailures))
             } else {
@@ -520,7 +522,7 @@ public struct SyncServices: Sendable {
 
     public init(
         accounts: any SyncAccountStore, credentials: any SyncCredentialStore, backend: any SyncBackend,
-        keys: any VaultKeyStore = InMemoryVaultKeyStore(), encryption: VaultEncryptionConfiguration = .standard,
+        keys: any VaultKeyStore, encryption: VaultEncryptionConfiguration = .standard,
         schedule: SyncSchedule = SyncSchedule()
     ) {
         self.accounts = accounts

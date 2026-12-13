@@ -164,7 +164,8 @@ import VaultKit
         let service = SyncService(
             vault: rig.vault,
             services: SyncServices(
-                accounts: rig.stores, credentials: rig.stores, backend: backend, schedule: fastSchedule))
+                accounts: rig.stores, credentials: rig.stores, backend: backend, keys: InMemoryVaultKeyStore(),
+                schedule: fastSchedule))
         service.start()
         await service.syncNow()
         #expect(backend.confirmations == [false])

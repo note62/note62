@@ -133,7 +133,8 @@ private struct WatchedBackend: SyncBackend {
         SyncService(
             vault: rig.vault,
             services: SyncServices(
-                accounts: rig.stores, credentials: rig.stores, backend: backend, schedule: fastSchedule))
+                accounts: rig.stores, credentials: rig.stores, backend: backend, keys: InMemoryVaultKeyStore(),
+                schedule: fastSchedule))
     }
 
     @Test func theNotifierOfTheOldAccountHasEndedBeforeTheSecretsAreReplaced() async throws {

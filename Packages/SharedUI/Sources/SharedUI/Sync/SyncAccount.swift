@@ -45,11 +45,16 @@ public struct SyncAccount: Codable, Equatable, Sendable {
     /// when the server is set up (or joined) as an encrypted vault and never off for the same account: turning
     /// encryption off means setting the account up again.
     public var isEncrypted: Bool
+    /// The recovery key of the encrypted vault was made but the user has not confirmed that they saved it (it is set
+    /// before the vault is created or the key renewed, and cleared by the confirmation). While it is set, the key is
+    /// renewed and shown again before the synchronization is turned on, so a key nobody saw never stays the only one.
+    public var recoveryKeyPending: Bool
 
     public init(
         kind: SyncAdapterKind = .webDAV, isEnabled: Bool = false, webDAVURL: String = "", s3Endpoint: String = "",
         s3Region: String = "", s3Bucket: String = "", s3Prefix: String = "", s3PathStyle: Bool = true,
-        customHeaderNames: [String] = [], isEncrypted: Bool = false
+        customHeaderNames: [String] = [], isEncrypted: Bool = false,
+        recoveryKeyPending: Bool = false
     ) {
         self.kind = kind
         self.isEnabled = isEnabled
@@ -61,11 +66,12 @@ public struct SyncAccount: Codable, Equatable, Sendable {
         self.s3PathStyle = s3PathStyle
         self.customHeaderNames = customHeaderNames
         self.isEncrypted = isEncrypted
+        self.recoveryKeyPending = recoveryKeyPending
     }
 
     private enum CodingKeys: String, CodingKey {
         case kind, isEnabled, webDAVURL, s3Endpoint, s3Region, s3Bucket, s3Prefix, s3PathStyle
-        case webDAVProfile, s3Profile, protection, testedAt, customHeaderNames, isEncrypted
+        case webDAVProfile, s3Profile, protection, testedAt, customHeaderNames, isEncrypted, recoveryKeyPending
     }
 
     // An account saved before the headers or the encryption existed lacks those fields: none, not an unreadable file.
@@ -85,6 +91,7 @@ public struct SyncAccount: Codable, Equatable, Sendable {
         testedAt = try container.decodeIfPresent(Date.self, forKey: .testedAt)
         customHeaderNames = try container.decodeIfPresent([String].self, forKey: .customHeaderNames) ?? []
         isEncrypted = try container.decodeIfPresent(Bool.self, forKey: .isEncrypted) ?? false
+        recoveryKeyPending = try container.decodeIfPresent(Bool.self, forKey: .recoveryKeyPending) ?? false
     }
 
     /// True when the fields that decide where the files go are the same (the probe result is still valid).

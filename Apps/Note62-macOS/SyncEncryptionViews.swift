@@ -12,6 +12,7 @@ struct SyncEncryptionSection: View {
     @Bindable var model: SyncSettingsModel
     let service: SyncService
     @State private var sheet: PasswordSheet.Mode?
+    @State private var confirmsRenewal = false
     @Environment(\.chrome) private var chrome
 
     var body: some View {
@@ -20,8 +21,15 @@ struct SyncEncryptionSection: View {
                 encrypted
             } else {
                 Toggle("Encrypt the data on the server", isOn: $model.encryptServer)
-                if model.encryptServer { newPasswordFields }
+                    .disabled(service.isEnabled)
+                if service.isEnabled {
+                    Text("To encrypt, turn the synchronization off first and use an empty server.")
+                        .font(.callout)
+                        .foregroundStyle(.secondary)
+                }
+                if model.encryptServer && !service.isEnabled { newPasswordFields }
             }
+            if model.encryptionStep == .needsNewVault { newVaultPrompt }
             if needsPassword { passwordPrompt }
         } header: {
             Text("Encryption")
@@ -29,7 +37,16 @@ struct SyncEncryptionSection: View {
             footer
         }
         .sheet(item: $sheet) { mode in
-            PasswordSheet(model: model, mode: mode) { sheet = nil }
+            PasswordSheet(model: model, mode: mode) {
+                model.dismissSetupError()
+                sheet = nil
+            }
+        }
+        .confirmationDialog("Create a new recovery key?", isPresented: $confirmsRenewal) {
+            Button("Create New Key") { Task { await model.renewRecoveryKey() } }
+            Button("Cancel", role: .cancel) {}
+        } message: {
+            Text("The current recovery key stops working.")
         }
         .sheet(isPresented: showsRecoveryKey) {
             RecoveryKeySheet(model: model)
@@ -49,10 +66,17 @@ struct SyncEncryptionSection: View {
 
     @ViewBuilder private var encrypted: some View {
         Label("The data on the server are encrypted.", systemImage: "lock.fill")
+        if service.account.recoveryKeyPending {
+            Label(
+                "The recovery key of this vault was not confirmed as saved. Create a new one.",
+                systemImage: "exclamationmark.triangle.fill"
+            )
+            .foregroundStyle(.orange)
+        }
         HStack {
             Button("Change Password…") { sheet = .change }
                 .buttonStyle(AppButtonStyle(.secondary, palette: chrome))
-            Button("New Recovery Key…") { Task { await model.renewRecoveryKey() } }
+            Button("New Recovery Key…") { confirmsRenewal = true }
                 .buttonStyle(AppButtonStyle(.secondary, palette: chrome))
             Button("Forgot the password?") { sheet = .recover }
                 .buttonStyle(AppButtonStyle(.secondary, palette: chrome))
@@ -71,6 +95,16 @@ struct SyncEncryptionSection: View {
             Image(systemName: "exclamationmark.triangle.fill").foregroundStyle(.orange)
         }
         Toggle("I understand that a lost password cannot be recovered", isOn: $model.understandsPasswordLoss)
+    }
+
+    /// The account is encrypted but the server holds no vault: a new one with a new password.
+    @ViewBuilder private var newVaultPrompt: some View {
+        Text("There is no encrypted vault on this server. Set up a new one with a new password.")
+            .foregroundStyle(.secondary)
+        newPasswordFields
+        Button("Create Encrypted Vault") { Task { await model.createVault() } }
+            .buttonStyle(AppButtonStyle(.primary, palette: chrome))
+            .disabled(model.encryptionPassword.isEmpty)
     }
 
     @ViewBuilder private var passwordPrompt: some View {
@@ -158,6 +192,7 @@ private struct PasswordSheet: View {
         }
         .padding(20)
         .frame(width: 420)
+        .onAppear { model.dismissSetupError() }
     }
 
     private func save() async {
@@ -188,7 +223,7 @@ private struct RecoveryKeySheet: View {
                     columns: Array(repeating: GridItem(.flexible(), alignment: .leading), count: 3), spacing: 6
                 ) {
                     ForEach(Array(key.words.enumerated()), id: \.offset) { index, word in
-                        Text("\(index + 1). \(word)").font(.body.monospaced()).textSelection(.enabled)
+                        Text(verbatim: "\(index + 1). \(word)").font(.body.monospaced()).textSelection(.enabled)
                     }
                 }
                 .padding(10)
@@ -218,7 +253,11 @@ private struct RecoveryKeySheet: View {
     private static func copy(_ text: String) {
         let pasteboard = NSPasteboard.general
         pasteboard.clearContents()
+        // Marked as concealed, so that clipboard managers do not keep it.
+        let concealed = NSPasteboard.PasteboardType("org.nspasteboard.ConcealedType")
+        pasteboard.declareTypes([.string, concealed], owner: nil)
         pasteboard.setString(text, forType: .string)
+        pasteboard.setString("", forType: concealed)
         let count = pasteboard.changeCount
         DispatchQueue.main.asyncAfter(deadline: .now() + 120) {
             if NSPasteboard.general.changeCount == count { NSPasteboard.general.clearContents() }
@@ -236,6 +275,7 @@ struct EncryptionProblemText: View {
             Text("The password is too weak: use at least 12 characters, and not only a few different ones.")
         case .passwordsDiffer: Text("The passwords differ.")
         case .lossNotAcknowledged: Text("Confirm that you understand a lost password cannot be recovered.")
+        case .turnOffFirst: Text("Turn the synchronization off before you turn encryption on.")
         case .wrongPassword: Text("The password is wrong. Nothing was changed.")
         case .wrongRecoveryKey: Text("The recovery key does not belong to this vault.")
         case .invalidRecoveryKey: Text("The recovery key is not valid. Check all 24 words.")

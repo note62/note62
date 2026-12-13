@@ -93,6 +93,11 @@ public final class SyncSettingsModel {
         password = ""
         secretKey = ""
         encryptServer = account.isEncrypted
+        // What was typed for a set-up that did not end (also after the credentials were removed) is not kept.
+        encryptionPassword = ""
+        encryptionPasswordRepeat = ""
+        understandsPasswordLoss = false
+        if encryptionStep == .needsPassword || encryptionStep == .needsNewVault { encryptionStep = .idle }
         headers = account.customHeaderNames.map { HeaderRow(name: $0) }
         storedKind = stored?.kind
         storedIdentity = stored?.identity ?? ""
@@ -105,6 +110,11 @@ public final class SyncSettingsModel {
         loading = false
         tested = account.isTested ? account : nil
         testState = account.protection.map { .passed($0) } ?? .idle
+    }
+
+    /// Forgets the error of the last action (a dialog that opens or closes starts clean).
+    public func dismissSetupError() {
+        setupError = nil
     }
 
     /// Whether the Keychain already holds a value for a header of this name (the form never shows it).
@@ -242,6 +252,12 @@ public final class SyncSettingsModel {
     /// Stores the form (after a test of the connection) and keeps the switch as it is.
     public func apply(enable: Bool? = nil) async {
         setupError = nil
+        // Encryption is set up only on a server the synchronization has not touched yet: a running plain one would
+        // upload the vault readable to the new server before anything could be encrypted.
+        if encryptServer, !service.account.isEncrypted, enable ?? service.isEnabled {
+            setupError = .encryption(.turnOffFirst)
+            return
+        }
         if tested == nil { await test() }
         guard var account = tested, case .passed = testState else { return }
         account.isEnabled = enable ?? service.account.isEnabled

@@ -51,6 +51,9 @@ extension SyncService {
         return try await exclusive {
             await quiesce()
             defer { resume() }
+            // Before the header exists: a crash or a refusing Keychain after it must not leave a vault whose recovery
+            // key nobody saw (the flag makes the next turning on renew and show the key).
+            try setRecoveryKeyPending(true)
             let created = try await mapped {
                 try await VaultEncryption.create(
                     on: try await rawAdapter(), password: password, configuration: encryption)
@@ -114,6 +117,7 @@ extension SyncService {
             let key: VaultKey?
             do { key = try await keys.loadKey(account: keyAccount) } catch { throw Self.keychain(error) }
             guard let key else { throw SyncSetupError.encryption(.passwordRequired) }
+            try setRecoveryKeyPending(true)
             return try await mapped {
                 try await VaultEncryption.setRecoveryKey(
                     on: try await rawAdapter(), key: key, configuration: encryption)
@@ -121,7 +125,20 @@ extension SyncService {
         }
     }
 
+    /// The user confirmed that they saved the recovery key that was shown last.
+    public func confirmRecoveryKeySaved() async throws {
+        try await exclusive { try setRecoveryKeyPending(false) }
+    }
+
     // MARK: Internals
+
+    private func setRecoveryKeyPending(_ pending: Bool) throws {
+        guard account.recoveryKeyPending != pending else { return }
+        var updated = account
+        updated.recoveryKeyPending = pending
+        try accounts.save(updated, vault: vault.id)
+        account = updated
+    }
 
     /// Keeps `key` on this device and marks the account as encrypted; a stale failure is gone. With `holdingSync` the
     /// synchronization is switched off until the caller turns it on (after the user has saved the recovery key).
@@ -153,6 +170,9 @@ extension SyncService {
             return try await work()
         } catch let error as VaultEncryptionError {
             throw SyncSetupError.encryption(SyncEncryptionProblem(error))
+        } catch SyncAdapterError.unauthorized {
+            // The server refused the login of the account: that is not a problem of the encryption.
+            throw SyncSetupError.missingCredentials
         } catch let error as SyncAdapterError {
             let failure = SyncFailure(error)
             throw SyncSetupError.encryption(

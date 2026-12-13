@@ -115,9 +115,11 @@ Vše označeno **K POTVRZENÍ**; do potvrzení platí zvolená konzervativní va
 10. **Klíč v Keychainu** jen na tomto zařízení (`AfterFirstUnlockThisDeviceOnly`, bez iCloud Keychain a zálohy): nové zařízení vždy chce heslo (nebo klíč pro obnovení).
 11. **Síla hesla:** nejméně 12 znaků a 5 různých, bez generované fráze; hranici lze zpřísnit.
 12. **Vypnutí šifrování nejde** a nic se nepřevádí; konec = odebrat přihlašovací údaje a nastavit účet znovu.
-13. **Synchronizace po založení vaultu čeká na potvrzení uloženého klíče pro obnovení.**
-14. **Příznak `isEncrypted` je v `account.json`** (nejde o tajemství) a přežije změnu adresy serveru, klíč starého vaultu při ní mizí.
-15. **Oznámení `note62d`, dotaz na kurzor a zkouška spojení** jdou mimo vrstvu, protože nenesou data vaultu (tabulka v „Zapojení do aplikace“).
+13. **Synchronizace po založení vaultu čeká na potvrzení uloženého klíče pro obnovení** a nepotvrzený klíč se při dalším zapnutí vytvoří a ukáže znovu (trvalý příznak).
+14. **Šifrování nejde zapnout za běhu nešifrované synchronizace** (nejdřív vypnout).
+15. **Nový klíč pro obnovení** vyžaduje potvrzení, protože starý hned přestane platit.
+16. **Příznak `isEncrypted` je v `account.json`** (nejde o tajemství) a přežije změnu adresy serveru, klíč starého vaultu při ní mizí.
+17. **Oznámení `note62d`, dotaz na kurzor a zkouška spojení** jdou mimo vrstvu, protože nenesou data vaultu (tabulka v „Zapojení do aplikace“).
 
 ## Důsledky
 
@@ -155,13 +157,14 @@ Adaptér vzniká jen v `SyncBackend` (`LiveSyncBackend`, `MemorySyncBackend`) a 
 ### Klíč, heslo, klíč pro obnovení
 
 - **Keychain** (**K POTVRZENÍ:** jen toto zařízení, bez iCloud Keychain) (`KeychainVaultKeyStore`): jedna položka obecného hesla na vault (`com.note62.sync.key`, účet = UUID vaultu), data protection keychain, `AfterFirstUnlockThisDeviceOnly` (bez iCloud Keychain a bez zálohy), stejný vzor jako ostatní tajemství synchronizace. Klíč se nikdy nepíše do souboru ani do `UserDefaults`; synchronizace nic nelogguje.
-- **Zapnutí** při zakládání účtu: nejdřív se účet uloží (synchronizace ještě vypnutá) a zjistí se, co server obsahuje (`VaultEncryption.inspect`): prázdný server a volba „Šifrovat“ → `create` (heslo dvakrát, potvrzení rizika ztráty); šifrovaný server → vyžádá se heslo (`unlock`, špatné heslo nic nezapíše); server se soubory bez hlavičky a volba „Šifrovat“ → odmítnuto (`serverNotEmpty`).
-- **Synchronizace se po založení vaultu zapne až po potvrzení klíče pro obnovení** (**K POTVRZENÍ**) („Uložil(a) jsem si ho“): do té doby je hlavička na serveru, klíč v Keychainu a nic se nenahrává. Zavře-li uživatel aplikaci uprostřed, nový klíč pro obnovení jde vytvořit z nastavení (nahrazuje starý).
+- **Zapnutí** při zakládání účtu: u účtu, který šifrovat nechce, se synchronizace zapne hned jako dřív (guard nepustí nic na šifrovaný server; šifrovaný server si vyžádá heslo tlačítkem „Odemknout“, špatné heslo nic nezapíše). U účtu, který šifrovat chce (nebo už šifrovaný je), se účet uloží s vypnutou synchronizací a zjistí se, co server obsahuje (`VaultEncryption.inspect`): prázdný server → `create` (heslo dvakrát, potvrzení rizika ztráty); šifrovaný server → heslo (`unlock`); server se soubory bez hlavičky → odmítnuto (`serverNotEmpty`). Server, na který se nedá dosáhnout, nechá šifrovaný účet vypnutý: dokud se neví, co na serveru je, nic se nenahrává.
+- **Šifrování nejde zapnout za běhu nešifrované synchronizace** (**K POTVRZENÍ**): běžící nešifrovaná synchronizace by po změně adresy nahrála vault čitelně na nový server dřív, než by se stihlo zašifrovat. Volba „Šifrovat“ je při zapnuté synchronizaci zakázaná a „Použít změny“ i vypínač to odmítnou (`turnOffFirst`): nejdřív synchronizaci vypnout, pak nastavit nový prázdný server se šifrováním.
+- **Synchronizace se po založení vaultu zapne až po potvrzení klíče pro obnovení** (**K POTVRZENÍ**) („Uložil(a) jsem si ho“): do té doby je hlavička na serveru, klíč v Keychainu a nic se nenahrává. Příznak `recoveryKeyPending` v `account.json` se nastaví **před** zápisem hlavičky (a před výměnou klíče pro obnovení) a smaže ho až potvrzení. Dokud je nastavený, další zapnutí (po selhání Keychainu, pádu nebo zavření okna) vyžádá heslo, vytvoří a ukáže nový klíč pro obnovení a teprve po potvrzení synchronizaci zapne; v nastavení je u vaultu upozornění. Starý, nikdy neviděný klíč tak nezůstane jediný.
 - **Síla hesla** (**K POTVRZENÍ**): nejméně 12 znaků (po normalizaci do NFC) a nejméně 5 různých znaků; kontroluje se jen u nového hesla. Hlavička je pro server veřejná, takže slabé heslo chrání jen KDF.
 - **Změna hesla** vyžaduje staré heslo, zapíše jen hlavičku (`changePassword`), ostatní zařízení s klíčem pokračují. **Zapomenuté heslo:** 24 slov otevře vault, nastaví nové heslo (`resetPassword`) a klíč uloží do Keychainu.
-- **Změna adresy serveru** u šifrovaného účtu příznak zachová (nic se tiše nestane nešifrovaným) a smaže klíč starého vaultu; na novém serveru se postupuje znovu (heslo, nebo nový vault na prázdném serveru).
+- **Změna adresy serveru** u šifrovaného účtu příznak zachová (nic se tiše nestane nešifrovaným) a smaže klíč starého vaultu; na novém serveru se postupuje znovu: šifrovaný server chce heslo, **prázdný server nabídne nový vault** („Založit šifrovaný vault“, nové heslo a potvrzení, nový klíč pro obnovení; krok `needsNewVault`), server se soubory se odmítne. Totéž nabídne „Odemknout“, když server hlášený jako šifrovaný žádný vault nemá.
 - **Vypnutí šifrování nejde** (**K POTVRZENÍ**; návrh o něm mlčí): nic se nepřevádí, data na serveru zůstanou zašifrovaná. „Odebrat přihlašovací údaje“ smaže klíč i příznak účtu; synchronizace se pak nastaví znovu jako nový účet (nešifrovaný jen na prázdném nebo nešifrovaném serveru).
-- **Chyby:** `SyncFailure.Kind.passwordRequired` (server je šifrovaný, zařízení nemá klíč: nezkouší se znovu, čeká na heslo) a `.encryption` (hlavička chybí, jiný vault, poškozená data: zkouší se znovu s odkladem, nic se nemaže). Chyby jedné cesty zůstávají v `failedFiles`.
+- **Chyby:** `SyncFailure.Kind.passwordRequired` (server je šifrovaný a zařízení nemá klíč, **nebo na serveru leží jiný vault** (`vaultChanged`, prohraný souběh při zakládání `alreadyEncrypted`): nezkouší se znovu a starý engine se zahodí, čeká na heslo nového vaultu) a `.encryption` (hlavička chybí, poškozená data: zkouší se znovu s odkladem s novým engine, nic se nemaže). Chyby jedné cesty zůstávají v `failedFiles`. Odmítnuté přihlášení k serveru při práci s hlavičkou je „zadejte údaje“, ne chyba šifrování.
 
 ### Mimo rozsah části 2
 

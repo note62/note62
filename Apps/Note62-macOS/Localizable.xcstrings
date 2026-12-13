@@ -19520,6 +19520,134 @@
           }
         }
       }
+    },
+    "To encrypt, turn the synchronization off first and use an empty server.": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Pro šifrování nejdřív vypněte synchronizaci a použijte prázdný server."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "To encrypt, turn the synchronization off first and use an empty server."
+          }
+        }
+      }
+    },
+    "There is no encrypted vault on this server. Set up a new one with a new password.": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Na tomto serveru není šifrovaný vault. Založte nový s novým heslem."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "There is no encrypted vault on this server. Set up a new one with a new password."
+          }
+        }
+      }
+    },
+    "Create Encrypted Vault": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Založit šifrovaný vault"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Create Encrypted Vault"
+          }
+        }
+      }
+    },
+    "The recovery key of this vault was not confirmed as saved. Create a new one.": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "U tohoto vaultu nebylo potvrzeno uložení klíče pro obnovení. Vytvořte nový."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The recovery key of this vault was not confirmed as saved. Create a new one."
+          }
+        }
+      }
+    },
+    "Create a new recovery key?": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Vytvořit nový klíč pro obnovení?"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Create a new recovery key?"
+          }
+        }
+      }
+    },
+    "Create New Key": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Vytvořit nový klíč"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Create New Key"
+          }
+        }
+      }
+    },
+    "The current recovery key stops working.": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Dosavadní klíč pro obnovení přestane platit."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The current recovery key stops working."
+          }
+        }
+      }
+    },
+    "Turn the synchronization off before you turn encryption on.": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Než zapnete šifrování, vypněte synchronizaci."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Turn the synchronization off before you turn encryption on."
+          }
+        }
+      }
     }
   },
   "version": "1.0"

@@ -13,6 +13,9 @@ public enum SyncEncryptionProblem: Error, Equatable, Sendable {
     case passwordsDiffer
     /// The user did not confirm that they know a lost password cannot be recovered.
     case lossNotAcknowledged
+    /// Encryption is set up on an account whose synchronization is off: a running plain one would have uploaded
+    /// the vault readable to the new server first.
+    case turnOffFirst
     case wrongPassword
     case wrongRecoveryKey
     /// The words are not a recovery key (wrong count, an unknown word, a bad checksum).
@@ -38,7 +41,9 @@ public enum SyncEncryptionProblem: Error, Equatable, Sendable {
         case .noRecoveryKey: self = .noRecoveryKey
         case .remoteNotEmpty: self = .serverNotEmpty
         case .remoteNotEncrypted: self = .serverNotEncrypted
-        case .remoteIsEncrypted, .keyDoesNotMatch: self = .passwordRequired
+        // Another vault now sits on the server (it was set up again, or this device lost a race to set it up): the
+        // key of this device is of no use, only the password of the vault that is there now.
+        case .remoteIsEncrypted, .keyDoesNotMatch, .vaultChanged, .alreadyEncrypted: self = .passwordRequired
         case .headerChanged: self = .headerChanged
         case .emptyPassword: self = .weakPassword
         default: self = .other(error.description)

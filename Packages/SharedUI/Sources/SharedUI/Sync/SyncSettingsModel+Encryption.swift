@@ -7,49 +7,55 @@ public enum EncryptionStep: Equatable, Sendable {
     case idle
     /// The server holds an encrypted vault and this device has no key for it: the password is needed.
     case needsPassword
+    /// The account is encrypted but there is no vault on the server (a new empty one): a new vault with a new
+    /// password can be set up.
+    case needsNewVault
     /// The vault was just set up (or the key renewed): the recovery key is shown once, until the user confirms they
     /// saved it.
     case recoveryKey(RecoveryKey)
 }
 
 extension SyncSettingsModel {
-    /// What turning the synchronization on needs when the server may be (or become) encrypted: the account is saved
-    /// first (the synchronization still off), then the server is looked at, then the password is used to set up or to
-    /// open the vault, and only then the synchronization is switched on. A wrong password, a server that is not empty
-    /// and the like stop here with ``setupError``, and nothing is written to the server.
+    /// What turning the synchronization on needs when the server may be (or become) encrypted. An account that is not
+    /// encrypted and does not want to be is saved and switched on at once, as it always was; the server is looked at
+    /// then, and an encrypted one asks for its password. An account that is or wants to be encrypted is saved with the
+    /// synchronization off, the server is looked at, the password sets up or opens the vault, the recovery key is
+    /// shown, and only then the synchronization goes on (a server that cannot be reached leaves it off: nothing is
+    /// uploaded before the state of the server is known). A wrong password, a server that is not empty and the like
+    /// stop with ``setupError``, and nothing is written to the server.
     func enableSynchronization() async {
-        await apply(enable: false)
-        guard setupError == nil, !hasChanges, service.account.isTested else { return }
-        let remote: RemoteEncryptionState
-        do { remote = try await service.inspectRemote() } catch {
-            fail(error)
+        if encryptServer, !service.account.isEncrypted, service.isEnabled {
+            setupError = .encryption(.turnOffFirst)
             return
         }
         let wantsEncryption = encryptServer || service.account.isEncrypted
+        await apply(enable: !wantsEncryption)
+        guard setupError == nil, !hasChanges, service.account.isTested else { return }
         do {
-            switch remote {
+            switch try await service.inspectRemote() {
             case .encrypted:
-                if !(try await service.hasUsableKey()) {
-                    guard !encryptionPassword.isEmpty else {
-                        encryptionStep = .needsPassword
-                        return
-                    }
-                    try await service.unlockEncryption(password: encryptionPassword)
-                }
-                try await finishEnabling()
+                try await openEncryptedServer()
             case .empty where wantsEncryption:
-                try validateNewPassword()
-                guard understandsPasswordLoss else { throw SyncSetupError.encryption(.lossNotAcknowledged) }
-                let recovery = try await service.enableEncryption(password: encryptionPassword)
-                enablesAfterRecoveryKey = true
-                clearTypedPasswords()
-                encryptionStep = .recoveryKey(recovery)
-            case .empty:
-                try await finishEnabling()
+                try await setUpNewVault()
             case .plainWithFiles where wantsEncryption:
                 throw SyncSetupError.encryption(.serverNotEmpty)
-            case .plainWithFiles:
+            case .empty, .plainWithFiles:
                 try await finishEnabling()
+            }
+        } catch {
+            fail(error)
+        }
+    }
+
+    /// Sets up a new encrypted vault on the (empty) server of the account, for an encrypted account whose server has
+    /// no vault (the address changed, the server was reset). The password and the confirmation are typed first.
+    public func createVault() async {
+        setupError = nil
+        do {
+            switch try await service.inspectRemote() {
+            case .empty: try await setUpNewVault()
+            case .plainWithFiles: throw SyncSetupError.encryption(.serverNotEmpty)
+            case .encrypted: encryptionStep = .needsPassword
             }
         } catch {
             fail(error)
@@ -60,6 +66,12 @@ extension SyncSettingsModel {
     /// synchronization on now; a renewed one only closes the dialog.
     public func confirmRecoveryKeySaved() async {
         guard case .recoveryKey = encryptionStep else { return }
+        do {
+            try await service.confirmRecoveryKeySaved()
+        } catch {
+            fail(error)
+            return
+        }
         encryptionStep = .idle
         let enable = enablesAfterRecoveryKey
         enablesAfterRecoveryKey = false
@@ -67,8 +79,9 @@ extension SyncSettingsModel {
         encryptServer = service.account.isEncrypted
     }
 
-    /// Opens the encrypted server with the password typed (the synchronization failed with ``SyncFailure/Kind/passwordRequired``
-    /// or the user is turning it on). A wrong password changes nothing.
+    /// Opens the encrypted server with the password typed (the synchronization failed with
+    /// ``SyncFailure/Kind/passwordRequired`` or the user is turning it on). A wrong password changes nothing. A server
+    /// that holds no vault any more asks for a new one (``EncryptionStep/needsNewVault``).
     public func unlock() async {
         setupError = nil
         guard !encryptionPassword.isEmpty else {
@@ -79,7 +92,13 @@ extension SyncSettingsModel {
             try await service.unlockEncryption(password: encryptionPassword)
             clearTypedPasswords()
             encryptionStep = .idle
-            if service.isEnabled { await service.syncNow() }
+            if service.account.recoveryKeyPending {
+                try await showRenewedRecoveryKey(thenEnable: false)
+            } else if service.isEnabled {
+                await service.syncNow()
+            }
+        } catch SyncSetupError.encryption(.serverNotEncrypted) {
+            encryptionStep = .needsNewVault
         } catch {
             fail(error)
         }
@@ -116,15 +135,50 @@ extension SyncSettingsModel {
     public func renewRecoveryKey() async {
         setupError = nil
         do {
-            let recovery = try await service.renewRecoveryKey()
-            enablesAfterRecoveryKey = false
-            encryptionStep = .recoveryKey(recovery)
+            try await showRenewedRecoveryKey(thenEnable: false)
         } catch {
             fail(error)
         }
     }
 
     // MARK: Internals
+
+    /// The server holds an encrypted vault: open it with the key of this device or the password, show a recovery key
+    /// nobody confirmed (a set-up that ended before the user saw it), and turn the synchronization on.
+    private func openEncryptedServer() async throws {
+        if !(try await service.hasUsableKey()) {
+            guard !encryptionPassword.isEmpty else {
+                encryptionStep = .needsPassword
+                return
+            }
+            try await service.unlockEncryption(password: encryptionPassword)
+        }
+        if service.account.recoveryKeyPending {
+            clearTypedPasswords()
+            try await showRenewedRecoveryKey(thenEnable: true)
+            return
+        }
+        try await finishEnabling()
+    }
+
+    private func setUpNewVault() async throws {
+        if service.account.isEncrypted, encryptionPassword.isEmpty, encryptionPasswordRepeat.isEmpty {
+            encryptionStep = .needsNewVault
+            return
+        }
+        try validateNewPassword()
+        guard understandsPasswordLoss else { throw SyncSetupError.encryption(.lossNotAcknowledged) }
+        let recovery = try await service.enableEncryption(password: encryptionPassword)
+        enablesAfterRecoveryKey = true
+        clearTypedPasswords()
+        encryptionStep = .recoveryKey(recovery)
+    }
+
+    private func showRenewedRecoveryKey(thenEnable: Bool) async throws {
+        let recovery = try await service.renewRecoveryKey()
+        enablesAfterRecoveryKey = thenEnable
+        encryptionStep = .recoveryKey(recovery)
+    }
 
     private func finishEnabling() async throws {
         clearTypedPasswords()

@@ -30,9 +30,7 @@ import VaultKit
         #expect(second.service.isEnabled && second.service.isEncrypted)
         await second.service.syncNow()
         #expect(second.service.failure == nil)
-        #expect(
-            try String(contentsOf: second.folder.url.appendingPathComponent("Projects/Secret plan.md"), encoding: .utf8)
-                == plan)
+        #expect(second.text("Projects/Secret plan.md") == plan)
 
         // The other way, and a rename: the server learns neither the text nor the names.
         try second.folder.write("Ideas.md", "# Ideas\nsecond mac says marmalade\n")
@@ -70,24 +68,24 @@ import VaultKit
         await second.model.setEnabled(true)
         // The server is encrypted and this Mac has no key: the form asks for the password, nothing else happens.
         #expect(second.model.encryptionStep == .needsPassword)
-        #expect(!second.service.isEnabled)
+        // The account is switched on like any plain one, and its runs fail until the password is given: the guard
+        // lets nothing reach the encrypted server.
         second.model.encryptionPassword = otherVaultPassword
-        await second.model.setEnabled(true)
+        await second.model.unlock()
         #expect(second.model.setupError == .encryption(.wrongPassword))
-        #expect(!second.service.isEnabled && !second.service.isEncrypted)
-        #expect(try await second.storedKey() == nil)
+        #expect(!second.service.isEncrypted)
+        #expect(await second.keyIsStored() == false)
         #expect(await server.snapshot == before)
         #expect(!second.folder.exists("A.md"))
-        #expect(
-            try String(contentsOf: second.folder.url.appendingPathComponent("Mine.md"), encoding: .utf8) == "# Mine\n")
+        #expect(second.text("Mine.md") == "# Mine\n")
 
         // The first Mac is not harmed, and the right password still works.
         await first.service.syncNow()
         #expect(first.service.failure == nil)
         second.model.encryptionPassword = testVaultPassword
-        await second.model.setEnabled(true)
+        await second.model.unlock()
         #expect(second.model.setupError == nil)
-        #expect(second.service.isEnabled)
+        #expect(second.service.isEnabled && second.service.isEncrypted)
         await second.service.syncNow()
         #expect(second.folder.exists("A.md"))
     }
@@ -141,7 +139,7 @@ import VaultKit
         #expect(first.service.isEnabled)
         await first.service.syncNow()
         #expect(first.service.failure == nil)
-        #expect(try await first.storedKey() != nil)
+        #expect(await first.keyIsStored())
     }
 
     @Test func encryptionCanOnlyBeSetUpOnAnEmptyServer() async throws {
@@ -155,7 +153,7 @@ import VaultKit
         #expect(client.model.setupError == .encryption(.serverNotEmpty))
         #expect(!client.service.isEnabled && !client.service.isEncrypted)
         #expect(client.model.encryptionStep == .idle)
-        #expect(try await client.storedKey() == nil)
+        #expect(await client.keyIsStored() == false)
         #expect(await server.snapshot == before)
     }
 
@@ -184,7 +182,7 @@ import VaultKit
         // Nothing reached the server and the vault key does not exist.
         #expect(await server.paths().isEmpty)
         #expect(!client.service.isEncrypted && !client.service.isEnabled)
-        #expect(try await client.storedKey() == nil)
+        #expect(await client.keyIsStored() == false)
     }
 
     @Test func theSynchronizationWaitsUntilTheRecoveryKeyIsConfirmed() async throws {
@@ -283,10 +281,10 @@ import VaultKit
         let client = try EncryptionClient(server: server, files: ["A.md": plan])
         client.service.start()
         _ = try await client.setUpEncryption()
-        #expect(try await client.storedKey() != nil)
+        #expect(await client.keyIsStored())
         try await client.service.removeCredentials()
         #expect(!client.service.isEnabled && !client.service.isEncrypted)
-        #expect(try await client.storedKey() == nil)
+        #expect(await client.keyIsStored() == false)
         // The server is untouched: its data stay encrypted.
         #expect(await server.paths() == ["n62-vault.json"])
     }
@@ -301,7 +299,7 @@ import VaultKit
         #expect(client.service.account.webDAVURL == "https://example.test/other/")
         // The account stays encrypted (nothing silently turns into a plain one), the old key is gone.
         #expect(client.service.isEncrypted)
-        #expect(try await client.storedKey() == nil)
+        #expect(await client.keyIsStored() == false)
     }
 
     @Test func anAccountFileWithoutTheFlagIsNotEncrypted() throws {
@@ -326,7 +324,8 @@ import VaultKit
         await second.service.syncNow()
         _ = await second.model.changePassword(current: otherVaultPassword, new: "x", repeated: "y")
 
-        let key = try #require(try await first.storedKey())
+        let stored = try await first.storedKey()
+        let key = try #require(stored)
         var secrets = [testVaultPassword, otherVaultPassword, recovery.phrase, "correct-horse-battery"]
         secrets.append(recovery.words.prefix(3).joined(separator: " "))
         let keyBytes = key.exportedBytes()

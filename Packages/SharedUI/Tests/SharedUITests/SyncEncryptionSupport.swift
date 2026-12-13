@@ -20,12 +20,15 @@ struct EncryptionClient {
     let support: TempFolder
     let vault: Vault
     let stores = InMemorySyncStores()
-    let keys = InMemoryVaultKeyStore()
+    let keys: any VaultKeyStore
     let backend: MemorySyncBackend
     let service: SyncService
     let model: SyncSettingsModel
 
-    init(server: InMemoryRemoteServer, files: [String: String] = [:]) throws {
+    init(
+        server: InMemoryRemoteServer, files: [String: String] = [:], keys: any VaultKeyStore = InMemoryVaultKeyStore()
+    ) throws {
+        self.keys = keys
         folder = try TempFolder()
         support = try TempFolder()
         for (path, text) in files { try folder.write(path, text) }
@@ -64,6 +67,27 @@ struct EncryptionClient {
         try await keys.loadKey(account: vault.id.uuidString.lowercased())
     }
 
+    /// Whether this device holds a vault key.
+    func keyIsStored() async -> Bool {
+        let key = try? await storedKey()
+        return key != nil
+    }
+
+    /// The text of a file of the vault, `nil` when there is none.
+    func text(_ path: String) -> String? {
+        try? String(contentsOf: folder.url.appendingPathComponent(path), encoding: .utf8)
+    }
+
+    /// A service and a form like the ones a new start of the app makes: the same account file, secrets and keys.
+    func restarted() -> (service: SyncService, model: SyncSettingsModel) {
+        let service = SyncService(
+            vault: vault,
+            services: SyncServices(
+                accounts: FileSyncAccountStore(applicationSupport: support.url), credentials: stores,
+                backend: backend, keys: keys, encryption: fastEncryption, schedule: fastSchedule))
+        return (service, SyncSettingsModel(service: service))
+    }
+
     /// Sets the vault up as encrypted on an empty server and returns the recovery key shown.
     func setUpEncryption(password: String = testVaultPassword) async throws -> RecoveryKey {
         await begin()
@@ -79,7 +103,7 @@ struct EncryptionClient {
         await begin()
         await model.setEnabled(true)
         model.encryptionPassword = password
-        await model.setEnabled(true)
+        await model.unlock()
     }
 }
 
@@ -88,4 +112,21 @@ struct EncryptionSetupFailure: Error {}
 /// Whether `data` holds the bytes of `text`.
 func contains(_ data: Data, _ text: String) -> Bool {
     data.range(of: Data(text.utf8)) != nil
+}
+
+/// A key store whose Keychain refuses to write for a while (an unsigned build, a locked keychain).
+actor RefusingKeyStore: VaultKeyStore {
+    private let inner = InMemoryVaultKeyStore()
+    private var refuses = true
+
+    func allowWrites() { refuses = false }
+
+    func loadKey(account: String) async throws -> VaultKey? { try await inner.loadKey(account: account) }
+
+    func saveKey(_ key: VaultKey, account: String) async throws {
+        if refuses { throw SyncSetupError.keychain("refused") }
+        await inner.saveKey(key, account: account)
+    }
+
+    func removeKey(account: String) async { await inner.removeKey(account: account) }
 }
