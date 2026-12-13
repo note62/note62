@@ -20,18 +20,24 @@ enum ACPWriteCheck: Equatable {
 struct ACPCommandGuard {
     let visibility: AgentStepVisibility
 
-    private struct Word {
+    struct Word {
         var text = ""
         /// The shell would change the word before use (`$`, a glob, `{a,b}`, a leading `~`, a substitution).
         var dynamic = false
+        /// Besides the glob characters, something else changes it (a variable, a substitution, `~`, braces).
+        var expands = false
+        /// It has glob characters (`*`, `?`, `[`).
+        var glob = false
+        /// The commands inside `$( … )` and backticks: they run, so each is looked at as a command of its own.
+        var substitutions: [String] = []
     }
 
-    private struct Simple {
+    struct Simple {
         var words: [Word] = []
         var redirects: [Word] = []
     }
 
-    private struct Reading {
+    struct Reading {
         var commands: [Simple] = []
         /// A construct the reader does not follow (a group, a subshell, an unclosed quote).
         var opaque = false
@@ -43,18 +49,112 @@ struct ACPCommandGuard {
 
     // MARK: Reading
 
-    /// `"$(cat <<'EOF' … EOF)"`: the text of a commit message is data, not a command.
-    private static let quotedHeredocSubstitution = try? NSRegularExpression(
-        pattern: #"\$\(\s*cat\s+<<-?\s*(['"])([A-Za-z_][A-Za-z0-9_]*)\1[ \t]*\n(.*?)\n[ \t]*\2[ \t]*\n?\s*\)"#,
-        options: [.dotMatchesLineSeparators])
+    // swiftlint:disable cyclomatic_complexity
+    /// The text inside `( … )` that starts at `start` (just after the opening bracket), and the place of the closing
+    /// one. Quotes are skipped, and so is the text of a heredoc (it may hold any bracket or quote).
+    static func parenthesized(_ characters: [Character], from start: Int) -> (inner: String, end: Int)? {
+        var depth = 1
+        var index = start
+        var inner = ""
+        var heredoc: String?
+        func copyQuoted(_ open: Character) {
+            inner.append(open)
+            index += 1
+            while index < characters.count, characters[index] != open {
+                if open == "\"", characters[index] == "\\", index + 1 < characters.count {
+                    inner.append(characters[index])
+                    index += 1
+                }
+                inner.append(characters[index])
+                index += 1
+            }
+            if index < characters.count {
+                inner.append(open)
+                index += 1
+            }
+        }
+        while index < characters.count {
+            let character = characters[index]
+            if character == "\\", index + 1 < characters.count {
+                inner.append(character)
+                inner.append(characters[index + 1])
+                index += 2
+            } else if character == "'" || character == "\"" {
+                copyQuoted(character)
+            } else if isHeredocStart(characters, index) {
+                inner += "<<"
+                index += 2
+                if index < characters.count, characters[index] == "-" {
+                    inner.append("-")
+                    index += 1
+                }
+                while index < characters.count, characters[index] == " " {
+                    inner.append(" ")
+                    index += 1
+                }
+                var delimiter = ""
+                while index < characters.count, !" \t\n;|&<>()".contains(characters[index]) {
+                    inner.append(characters[index])
+                    if !"'\"\\".contains(characters[index]) { delimiter.append(characters[index]) }
+                    index += 1
+                }
+                heredoc = delimiter
+            } else if character == "\n", let delimiter = heredoc {
+                inner.append("\n")
+                index += 1
+                while index < characters.count {
+                    var line = ""
+                    while index < characters.count, characters[index] != "\n" {
+                        line.append(characters[index])
+                        index += 1
+                    }
+                    inner += line
+                    if index < characters.count {
+                        inner.append("\n")
+                        index += 1
+                    }
+                    if line.trimmingCharacters(in: .whitespaces) == delimiter { break }
+                }
+                heredoc = nil
+            } else {
+                if character == "(" { depth += 1 }
+                if character == ")" {
+                    depth -= 1
+                    if depth == 0 { return (inner, index) }
+                }
+                inner.append(character)
+                index += 1
+            }
+        }
+        return nil
+    }
+    // swiftlint:enable cyclomatic_complexity
+
+    private static func isHeredocStart(_ characters: [Character], _ index: Int) -> Bool {
+        characters[index] == "<" && index + 2 < characters.count && characters[index + 1] == "<"
+            && characters[index + 2] != "<"
+    }
+
+    /// The text between backticks that start at `start` (just after the first one), and the place of the second.
+    static func backticked(_ characters: [Character], from start: Int) -> (inner: String, end: Int)? {
+        var index = start
+        var inner = ""
+        while index < characters.count {
+            if characters[index] == "\\", index + 1 < characters.count {
+                inner.append(characters[index + 1])
+                index += 2
+            } else if characters[index] == "`" {
+                return (inner, index)
+            } else {
+                inner.append(characters[index])
+                index += 1
+            }
+        }
+        return nil
+    }
 
     // swiftlint:disable:next cyclomatic_complexity function_body_length
-    private func read(_ line: String) -> Reading {
-        var text = line
-        if let expression = Self.quotedHeredocSubstitution {
-            let range = NSRange(text.startIndex..., in: text)
-            text = expression.stringByReplacingMatches(in: text, range: range, withTemplate: "HEREDOC")
-        }
+    func read(_ text: String) -> Reading {
         var reading = Reading()
         let characters = Array(text)
         var current = Simple()
@@ -82,19 +182,36 @@ struct ACPCommandGuard {
         func peek(_ offset: Int = 1) -> Character? {
             index + offset < characters.count ? characters[index + offset] : nil
         }
-        func skipSubstitution() {
-            // `$( … )`: taken as text of a changing word, up to the closing bracket.
-            var depth = 0
-            while index < characters.count {
-                if characters[index] == "(" { depth += 1 }
-                if characters[index] == ")" {
-                    depth -= 1
-                    if depth == 0 { return }
+        /// `$(`, `${` and `$name` at `index`; the substitution is a command of its own.
+        func dollar() {
+            word.dynamic = true
+            word.expands = true
+            hasWord = true
+            if peek() == "(" {
+                guard let found = Self.parenthesized(characters, from: index + 2) else {
+                    reading.opaque = true
+                    word.text.append("$")
+                    return
                 }
-                word.text.append(characters[index])
-                index += 1
+                word.substitutions.append(found.inner)
+                word.text += "$(" + found.inner + ")"
+                index = found.end
+            } else {
+                word.text.append("$")
             }
-            reading.opaque = true
+        }
+        func backtick() {
+            word.dynamic = true
+            word.expands = true
+            hasWord = true
+            guard let found = Self.backticked(characters, from: index + 1) else {
+                reading.opaque = true
+                word.text.append("`")
+                return
+            }
+            word.substitutions.append(found.inner)
+            word.text += "`" + found.inner + "`"
+            index = found.end
         }
 
         while index < characters.count {
@@ -105,8 +222,11 @@ struct ACPCommandGuard {
                 } else if open == "\"", character == "\\", let next = peek(), "\"\\$`".contains(next) {
                     word.text.append(next)
                     index += 1
+                } else if open == "\"", character == "$" {
+                    dollar()
+                } else if open == "\"", character == "`" {
+                    backtick()
                 } else {
-                    if open == "\"", character == "`" || character == "$" { word.dynamic = true }
                     word.text.append(character)
                 }
                 index += 1
@@ -147,6 +267,7 @@ struct ACPCommandGuard {
                 if !hasWord, peek() == " " || peek() == "\n" || peek() == nil { reading.opaque = true }
                 word.text.append(character)
                 word.dynamic = true
+                word.expands = true
                 hasWord = true
             case "<":
                 if peek() == "<", peek(2) != "<" {
@@ -170,7 +291,12 @@ struct ACPCommandGuard {
                     endWord()
                 }
             case ">":
-                if hasWord, word.text.allSatisfy(\.isNumber) { word = Word(); hasWord = false } else { endWord() }
+                if hasWord, word.text.allSatisfy(\.isNumber) {
+                    word = Word()
+                    hasWord = false
+                } else {
+                    endWord()
+                }
                 if peek() == ">" || peek() == "|" { index += 1 }
                 if peek() == "&", let target = peek(2), target.isNumber || target == "-" {
                     // `2>&1`: no file.
@@ -179,23 +305,19 @@ struct ACPCommandGuard {
                     redirectNext = true
                 }
             case "`":
-                word.dynamic = true
-                word.text.append(character)
-                hasWord = true
+                backtick()
             case "$":
-                word.dynamic = true
-                word.text.append(character)
-                hasWord = true
-                if peek() == "(" {
-                    index += 1
-                    skipSubstitution()
-                }
+                dollar()
             case "*", "?", "[", "]":
                 word.dynamic = true
+                word.glob = true
                 word.text.append(character)
                 hasWord = true
             case "~":
-                if !hasWord { word.dynamic = true }
+                if !hasWord {
+                    word.dynamic = true
+                    word.expands = true
+                }
                 word.text.append(character)
                 hasWord = true
             case "#":
@@ -239,193 +361,5 @@ struct ACPCommandGuard {
         }
         pending = []
         return index
-    }
-}
-
-// MARK: Looking at what a command does
-
-extension ACPCommandGuard {
-    /// Programs that run what they are given, or whose effect depends on what is made at run time.
-    private static let opaquePrograms: Set<String> = ["xargs", "eval", "source", ".", "parallel"]
-    /// Programs that run another one: what follows them is the command.
-    private static let wrappers: Set<String> = [
-        "env", "nohup", "time", "command", "builtin", "exec", "sudo", "nice", "timeout",
-    ]
-    private static let interpreters: Set<String> = [
-        "python", "python2", "python3", "perl", "ruby", "node", "deno", "bun", "php", "lua", "osascript",
-    ]
-    private static let shells: Set<String> = ["sh", "bash", "zsh", "dash", "ksh"]
-    private static let findActions: Set<String> = [
-        "-delete", "-exec", "-execdir", "-ok", "-okdir", "-fprint", "-fprint0", "-fprintf", "-fls",
-    ]
-    /// `git` commands that only record, show or send: their operands are not looked at (`git add .` is usual).
-    private static let plainGit: Set<String> = [
-        "status", "diff", "log", "show", "add", "commit", "push", "pull", "fetch", "branch", "tag", "remote",
-        "rev-parse", "rev-list", "blame", "describe", "ls-files", "shortlog", "grep",
-    ]
-    /// `git` commands that rewrite the working tree wherever it differs: not checked word by word, refused.
-    private static let rewritingGit: Set<String> = ["clean", "checkout", "reset", "stash", "restore", "switch"]
-    /// Programs that work on a whole folder at once: a folder operand reaches what is in it.
-    private static let bulkPrograms: Set<String> = [
-        "rm", "rmdir", "mv", "cp", "rsync", "chmod", "chown", "chgrp", "tar", "zip", "unzip", "ditto", "trash", "shred",
-        "srm", "truncate", "ln",
-    ]
-    /// Programs whose words are text, not paths (only what they redirect to is).
-    private static let textPrograms: Set<String> = ["echo", "printf", "true", "false", "date", "sleep", "test"]
-
-    fileprivate func check(_ command: String, depth: Int) -> ACPWriteCheck {
-        guard depth < 3, command.count <= AgentStepDescriber.textLimit else { return .unverifiable }
-        let reading = read(command)
-        var outcome = ACPWriteCheck.fine
-        if reading.opaque { outcome = .unverifiable }
-        var folder = ""
-        for simple in reading.commands {
-            outcome = merge(outcome, examine(simple, folder: &folder, depth: depth))
-        }
-        return outcome
-    }
-
-    private func merge(_ first: ACPWriteCheck, _ second: ACPWriteCheck) -> ACPWriteCheck {
-        if first == .protected || second == .protected { return .protected }
-        return first == .unverifiable || second == .unverifiable ? .unverifiable : .fine
-    }
-
-    // swiftlint:disable:next cyclomatic_complexity
-    private func examine(_ simple: Simple, folder: inout String, depth: Int) -> ACPWriteCheck {
-        var outcome = ACPWriteCheck.fine
-        for redirect in simple.redirects {
-            outcome = merge(outcome, operand(redirect, folder: folder))
-        }
-        var words = simple.words[...]
-        // `VAR=value command`
-        while let first = words.first, Self.isAssignment(first.text) { words = words.dropFirst() }
-        while let first = words.first, Self.wrappers.contains(Self.basename(first.text)), !first.dynamic {
-            words = words.dropFirst()
-            while let next = words.first, Self.isWrapperArgument(next.text) { words = words.dropFirst() }
-        }
-        guard let head = words.first else { return outcome }
-        if head.dynamic { return .unverifiable }
-        let program = Self.basename(head.text)
-        let rest = Array(words.dropFirst())
-        if program == "cd" {
-            guard rest.count == 1, !rest[0].dynamic, rest[0].text != "-" else { return .unverifiable }
-            let path = rest[0].text.hasPrefix("/") ? rest[0].text : AgentStepDescriber.join(folder, rest[0].text)
-            folder = path
-            return merge(outcome, operand(Word(text: path), folder: "", descend: false))
-        }
-        if Self.opaquePrograms.contains(program) { return .unverifiable }
-        if Self.shells.contains(program) {
-            if let flag = rest.firstIndex(where: { AgentStepDescriber.isShellFlag($0.text) }) {
-                guard flag + 1 < rest.count, !rest[flag + 1].dynamic else { return .unverifiable }
-                return merge(outcome, check(rest[flag + 1].text, depth: depth + 1))
-            }
-        }
-        if Self.interpreters.contains(program), rest.contains(where: { Self.runsInlineCode($0.text) }) {
-            return .unverifiable
-        }
-        if program == "find", rest.contains(where: { Self.findActions.contains($0.text) }) { return .unverifiable }
-        if program == "rsync", rest.contains(where: { Self.isRsyncDeletion($0.text) }) { return .unverifiable }
-        if program == "git" {
-            let sub = Self.gitSubcommand(rest)
-            if Self.rewritingGit.contains(sub ?? "") { return .unverifiable }
-            if let sub, Self.plainGit.contains(sub) { return outcome }
-        }
-        if Self.textPrograms.contains(program) { return outcome }
-        let bulk = Self.bulkPrograms.contains(program) || (program == "git" && Self.gitSubcommand(rest) != nil)
-        for word in rest {
-            outcome = merge(outcome, operand(word, folder: folder, descend: bulk))
-        }
-        return outcome
-    }
-
-    /// One path (a redirect, an operand of a command): protected, outside the vault, or fine.
-    private func operand(_ word: Word, folder: String, descend: Bool = false) -> ACPWriteCheck {
-        let text = word.text
-        if Self.isURL(text) { return .fine }
-        if word.dynamic { return .unverifiable }
-        var outcome = ACPWriteCheck.fine
-        for candidate in Self.candidates(of: text) where !Self.isHarmless(candidate) && !Self.isURL(candidate) {
-            let path =
-                candidate.hasPrefix("/") || candidate.hasPrefix("~")
-                ? candidate : AgentStepDescriber.join(folder, candidate)
-            switch AgentStepDescriber.target(path: path, folder: false, visibility) {
-            case .protected:
-                return .protected
-            case .outsideVault:
-                if !Self.isTemporary(path) { outcome = .unverifiable }
-            case .folder(let relative), .file(let relative):
-                // A name that does not exist yet (or is not a folder now) is still checked: a file has nothing below it.
-                if descend, holdsProtected(relative) { return .protected }
-            default:
-                break
-            }
-        }
-        return outcome
-    }
-
-    /// Whether a folder (or the vault itself) holds a protected place: a command that works on the whole of it would
-    /// reach that place without naming it.
-    private func holdsProtected(_ relative: String) -> Bool {
-        let folded = VaultPath.components(relative).map(VaultPath.folded).joined(separator: "/")
-        return visibility.protectedNames.contains { name in
-            folded.isEmpty || name == folded || name.hasPrefix(folded + "/")
-        }
-    }
-
-    private static func isWrapperArgument(_ word: String) -> Bool {
-        word.hasPrefix("-") || isAssignment(word) || Double(word) != nil
-    }
-
-    private static func isRsyncDeletion(_ word: String) -> Bool {
-        word.hasPrefix("--del") || word.hasPrefix("--remove-source")
-    }
-
-    private static func isAssignment(_ word: String) -> Bool {
-        guard let equals = word.firstIndex(of: "="), equals != word.startIndex else { return false }
-        return word[..<equals].allSatisfy { $0.isLetter || $0.isNumber || $0 == "_" }
-    }
-
-    private static func basename(_ word: String) -> String { (word as NSString).lastPathComponent }
-
-    /// `-c`, `-e`, `-pe`, `-E`: the program runs the text that follows.
-    private static func runsInlineCode(_ word: String) -> Bool {
-        guard word.hasPrefix("-"), !word.hasPrefix("--"), word.count > 1 else { return false }
-        return word.dropFirst().contains { "ceE".contains($0) }
-    }
-
-    private static func gitSubcommand(_ words: [Word]) -> String? {
-        var index = 0
-        while index < words.count {
-            let text = words[index].text
-            if text == "-C" || text == "-c" { index += 2; continue }
-            if text.hasPrefix("-") { index += 1; continue }
-            return text
-        }
-        return nil
-    }
-
-    /// `https://…` is an address, not a path (`file://` is one).
-    private static func isURL(_ text: String) -> Bool {
-        text.contains("://") && !text.lowercased().hasPrefix("file://")
-    }
-
-    private static func isHarmless(_ path: String) -> Bool { path.isEmpty || path == "/dev/null" }
-
-    private static func isTemporary(_ path: String) -> Bool {
-        let roots = ["/tmp", "/private/tmp", "/var/folders", "/private/var/folders", NSTemporaryDirectory()]
-        return roots.contains { path == $0 || path.hasPrefix($0.hasSuffix("/") ? $0 : $0 + "/") }
-    }
-
-    /// The word itself and what follows an option letter, `=`, `@`, `:` or `,` (`-ofile`, `--output=file`, `@file`).
-    private static func candidates(of word: String) -> [String] {
-        var result: [String] = []
-        var plain = Substring(word)
-        while plain.hasPrefix("-") { plain = plain.dropFirst() }
-        result.append(String(plain))
-        if word.hasPrefix("-"), !word.hasPrefix("--"), word.count > 2 { result.append(String(word.dropFirst(2))) }
-        for piece in plain.split(whereSeparator: { "=@:,".contains($0) }) where piece.count < plain.count {
-            result.append(String(piece))
-        }
-        return result
     }
 }

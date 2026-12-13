@@ -18440,6 +18440,22 @@
           }
         }
       }
+    },
+    "The agent kept leaving its restricted mode, so the turn was cancelled.": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Agent stále opouštěl omezený režim, proto byl tah zrušen."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The agent kept leaving its restricted mode, so the turn was cancelled."
+          }
+        }
+      }
     }
   },
   "version": "1.0"

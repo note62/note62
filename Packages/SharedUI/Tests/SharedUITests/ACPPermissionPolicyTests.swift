@@ -120,7 +120,7 @@ import VaultKit
     private let strict = AgentStepVisibility(
         root: AgentStepTests.root,
         isHidden: { VaultPath.folded($0).hasPrefix("deník") || VaultPath.folded($0) == "projects/locked.md" },
-        protectedNames: ["Deník", "Archiv", "Projects/locked"])
+        protectedNames: ["Deník", "Archiv", "Projects/locked.md"])
 
     private func writeVerdict(_ command: String) -> ACPPermissionVerdict {
         ACPPermissionPolicy.verdict(level: .write, request: shell(command), visibility: strict)
@@ -159,7 +159,7 @@ import VaultKit
     @Test func atTheWriteLevelTheUsualWorkIsLeftToThePerson() {
         let usual = [
             "git commit -m \"$(cat <<'EOF'\nFix the plan?\n\n- one [x]\n- two ~ three\nEOF\n)\"",
-            "git add . && git commit -m 'Archivuj stará data' && git push", "git add -A", "git status",
+            "git add Plan.md && git commit -m 'Archivuj stará data' && git push", "git status",
             "git push origin main",
             "curl https://example.com/api?q=1", "curl -s https://example.com/x -o /tmp/x.json",
             "wget https://example.com/a.zip",

@@ -79,8 +79,8 @@ enum ACPPermissionPolicy {
         if let command = AgentStepDescriber.commandString(call.rawInput) {
             return ACPCommandGuard.check(command, visibility: visibility)
         }
-        // Leaving a mode names nothing to change.
-        if call.kind == .switchMode { return .fine }
+        // Leaving a mode names nothing to change, unless the call carries paths or text to write.
+        if call.kind == .switchMode, step.targets.isEmpty, !carriesText(call.rawInput) { return .fine }
         // A call with no command: its targets are the paths of the call. Without any, nothing is known.
         var known = false
         for target in step.targets {
@@ -139,9 +139,11 @@ enum ACPPermissionPolicy {
         }
     }
 
+    /// The name an MCP client gives a tool of the Note62 server: `mcp__note62__<tool>` or `note62: <tool>`, exactly.
     private static func hasQualifiedNote62Name(_ call: ACPToolCall) -> Bool {
-        [call.name, call.title].compactMap { $0?.lowercased() }.contains {
-            $0.contains("note62") && AgentStepDescriber.note62Tool([$0]) != nil
+        [call.name, call.title].compactMap { $0?.lowercased() }.contains { text in
+            guard let tool = AgentStepDescriber.note62Tool([text]) else { return false }
+            return text == "mcp__note62__" + tool || text == "note62: " + tool
         }
     }
 

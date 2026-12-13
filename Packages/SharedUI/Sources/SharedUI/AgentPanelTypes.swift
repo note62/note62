@@ -83,6 +83,8 @@ public enum AgentNotice: Equatable, Sendable {
     case agentChangesUnknown
     /// The agent left the mode it was put in; `restored` says whether Note62 put it back.
     case agentModeLeft(restored: Bool)
+    /// The agent kept leaving its mode, so the turn was cancelled.
+    case agentModeLoop
 }
 
 /// What goes wrong when a proposal is approved, apart from a conflict (that is the status of the proposal).

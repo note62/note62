@@ -441,7 +441,8 @@ enum AgentStepDescriber {
                 if words.count >= 3, shells.contains(basename(words[0])), isShellFlag(words[1]) {
                     return words[2]
                 }
-                return words.map { $0.contains(" ") ? "'\($0)'" : $0 }.joined(separator: " ")
+                // Every word is quoted, so that a `#`, a `;` or a space in one stays part of it.
+                return words.map { "'" + $0.replacingOccurrences(of: "'", with: "'\\''") + "'" }.joined(separator: " ")
             }
         }
         return nil

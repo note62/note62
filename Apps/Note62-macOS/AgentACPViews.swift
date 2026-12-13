@@ -220,9 +220,14 @@ struct AgentPermissionCardView: View {
                     .frame(maxWidth: .infinity, alignment: .leading)
             }
             if let detail = card.detail, detail != card.title {
-                Text(detail).font(.system(size: 11, design: .monospaced)).foregroundStyle(chrome.muted)
-                    .lineLimit(8).textSelection(.enabled)
-                    .frame(maxWidth: .infinity, alignment: .leading)
+                // The whole of it, as the agent wrote it: the person decides on what will run, not on a part of it.
+                ScrollView(.vertical) {
+                    Text(detail).font(.system(size: 11, design: .monospaced)).foregroundStyle(chrome.text)
+                        .textSelection(.enabled).fixedSize(horizontal: false, vertical: true)
+                        .frame(maxWidth: .infinity, alignment: .leading).padding(6)
+                }
+                .frame(maxHeight: 160)
+                .background(chrome.background, in: RoundedRectangle(cornerRadius: 6))
             }
             switch card.state {
             case .pending:

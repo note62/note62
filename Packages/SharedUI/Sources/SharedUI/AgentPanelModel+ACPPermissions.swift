@@ -75,12 +75,12 @@ extension AgentPanelModel {
     /// The command, or the paths, of a request (shortened): what the person is allowing.
     static func permissionDetail(_ call: ACPToolCall) -> String? {
         if let command = AgentStepDescriber.commandString(call.rawInput) {
-            return AgentStepText.shortened(command, limit: 600)
+            return command
         }
         var paths = (call.locations ?? []).map(\.path)
         for key in ["file_path", "filePath", "path", "notebook_path", "source", "from", "to", "destination"] {
             if let value = call.rawInput?[key]?.stringValue, !paths.contains(value) { paths.append(value) }
         }
-        return paths.isEmpty ? nil : AgentStepText.shortened(paths.joined(separator: "\n"), limit: 600)
+        return paths.isEmpty ? nil : paths.joined(separator: "\n")
     }
 }

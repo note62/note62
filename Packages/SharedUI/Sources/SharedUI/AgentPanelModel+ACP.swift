@@ -403,6 +403,9 @@ extension AgentPanelModel {
             noteChangesUnknown()
         case .modeLeft(_, let restored):
             noteModeLeft(restored: restored)
+        case .modeLoopStopped:
+            flushText()
+            append(.notice(.agentModeLoop))
         case .turnEnded:
             run.endedTurns += 1
         case .diagnostic:

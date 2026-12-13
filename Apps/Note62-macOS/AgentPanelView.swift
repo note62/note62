@@ -381,7 +381,7 @@ private struct EntryView: View {
             String(localized: "The open note could not be saved, so the message was not sent.")
         case .turnLimit: String(localized: "The agent stopped at its limit of requests in one turn.")
         case .onDeviceFallback(let fallback): QuickActionText.fallback(fallback)
-        case .agentWriteRefused, .agentChangesUnknown, .agentModeLeft, .agentNotRestricted:
+        case .agentWriteRefused, .agentChangesUnknown, .agentModeLeft, .agentModeLoop, .agentNotRestricted:
             agentText(of: notice)
         }
     }
@@ -416,6 +416,8 @@ private struct EntryView: View {
                     // swiftlint:disable:next line_length
                     "The notes could not be compared after the turn, so it is not known whether the agent changed any with its own tools. Check your notes."
             )
+        case .agentModeLoop:
+            String(localized: "The agent kept leaving its restricted mode, so the turn was cancelled.")
         case .agentModeLeft(let restored):
             if restored {
                 String(localized: "The agent left its restricted mode. Note62 put it back.")
