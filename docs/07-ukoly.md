@@ -13,20 +13,23 @@
 ## Gramatika
 
 ```
-úkol      = odsazení ("-" | "*" | "+" | číslo ".") " [" stav "] " text { " " token }
+úkol      = odsazení ("-" | "*" | "+" | číslo ("." | ")")) " [" stav "]" [ " " text { " " token } ]
 stav      = " " | "@" | "x" | "X" | "-"
 token     = termín | priorita | opakování | tag | hotovo
 termín    = "@" YYYY "-" MM "-" DD [ " " HH ":" MM ]
 priorita  = "!" | "!!" | "!!!"
-opakování = "every" " " [ číslo " " ] ( "day" | "week" | "month" | "year" ) [ "s" ]
+opakování = "every" " " [ počet " " ] ( "day" | "week" | "month" | "year" ) [ "s" ]
             | "every" " " den_v_týdnu { "," den_v_týdnu }        ; every mon,thu
+počet     = 1 až 4 číslice, hodnota alespoň 1                    ; every 99999 days neplatí
+den_v_týdnu = "mon" | "tue" | "wed" | "thu" | "fri" | "sat" | "sun"
+            | "monday" … "sunday"                                ; jen anglicky, česká jména ne
 tag       = "#" písmeno { písmeno | číslice | "-" | "_" | "/" }
 hotovo    = "done:" YYYY "-" MM "-" DD
 ```
 
 - Tokeny se hledají kdekoli v textu úkolu, pořadí je libovolné. Text úkolu je zbytek bez tokenů.
 - `@` se bere jako termín, jen když za ním následuje platné datum. Takže `napsat @petrovi` je obyčejný text a e-maily nevadí.
-- `!` se bere jako priorita, jen když je samostatné slovo (`!!`), takže „Hurá!“ prioritu nemá.
+- `!` se bere jako priorita, jen když je samostatné slovo (`!!`), takže „Hurá!“ prioritu nemá. Za vykřičníky musí následovat mezera nebo konec řádku: `!!,` priorita není.
 - **Úkol v citaci nebo calloutu** (`> - [ ] …`) je úkol (objeví se v pohledech). Úkol v kódovém bloku nebo v komentáři `%% %%` úkol není.
 - **Více termínů** v jednom úkolu: platí první, další jsou obyčejný text (editor je označí varováním).
 - **Čas** musí následovat po datu přesně jednou mezerou. Hodina může být bez úvodní nuly (`9:30`); když aplikace řádek upravuje, zapíše `09:30`. Dvě a více mezer = čas k termínu nepatří.
@@ -37,7 +40,7 @@ hotovo    = "done:" YYYY "-" MM "-" DD
 - **Tagy:** písmena, číslice, kombinující znaky (rozložené `e` + U+0301) a `- _ /`; zapisují se v normalizaci NFC.
 - **Opakované tokeny:** u priority, opakování a `done:` platí první výskyt, další jsou obyčejný text (stejně jako u více termínů). Tagů může být víc.
 - **Kde se tokeny nehledají:** uvnitř inline kódu (`` `…` `` i s více zpětnými apostrofy), odkazů `[text](url)` a referenčních odkazů (`[text][štítek]`, `[štítek][]`, `[štítek]`, i obrázků), jejichž štítek je v poznámce definovaný (`[štítek]: /url`, stejně jako v editoru, viz [02](02-format.md)), `[[wikilinků]]`, `<autolinků>`, holých URL a inline komentářů `%% … %%`. Token musí začínat na začátku textu nebo za mezerou.
-- **Odrážka:** `-`, `*`, `+` nebo číslo s tečkou (`1.`); za `]` musí následovat mezera. Blokové ID `^id` na konci řádku není součást textu a `done:` i nové tokeny se vkládají před něj.
+- **Odrážka:** `-`, `*`, `+` nebo číslo s tečkou či závorkou (`1.`, `1)`; nejvýš 9 číslic). Za `]` musí následovat mezera nebo konec řádku (`- [ ]` bez textu je platný úkol). Blokové ID `^id` na konci řádku není součást textu a `done:` i nové tokeny se vkládají před něj.
 - **Úprava řádku** mění jen dotčený token (stav, termín, priorita, `done:`); zbytek řádku včetně konce řádku (`\n`, `\r\n`) zůstane beze změny. Nový token se přidá na konec textu.
 - **Podúkoly a text pod úkolem:** podúkol je úkol s větším odsazením než nejbližší předchozí úkol; počet hotových se počítá z přímých podúkolů (stav `[x]`). Odsazené řádky bez checkboxu (a prázdné řádky mezi nimi) patří k nejbližšímu předchozímu úkolu s menším odsazením.
 - Podúkoly = odsazené úkoly pod úkolem. Rodič se nezavírá automaticky, v pohledech se ukáže počet hotových podúkolů (2/5).
@@ -63,7 +66,7 @@ Exporty (iCal, Připomínky, Kalendář) a notifikace potřebují stabilní ID �
 
 - Každá poznámka má v indexu stabilní ID (UUID), které přežije přejmenování i přesun (index přesun pozná podle obsahu, z aplikace se předává přímo).
 - Pokud má úkol na konci blokové ID `^id` (formát 02), identita úkolu je `ID poznámky + ^id`. Bloková ID nemusí být unikátní v celém vaultu, jen v rámci poznámky (stejně jako odkaz `[[Poznámka#^id]]`), takže dvě poznámky se stejným `^id` mají různé identity. Jinak ID přidělí index (UUID) při prvním výskytu úkolu a uloží ho v databázi, **ne do souboru** (Markdown zůstává čistý).
-- Po změně souboru se staré úkoly přiřadí novým postupně: (1) stejný text i tokeny, (2) stejný text bez tokenů (změnil se termín, stav, priorita), (3) stejná pozice v souboru a podobný text (úprava textu). Při více shodách rozhoduje pořadí v souboru, takže dva úkoly se stejným textem mají vždy různá ID. Nepřiřazený úkol = nové ID.
+- Po změně souboru se staré úkoly přiřadí novým postupně: (1) blokové ID (`ID poznámky + ^id`), (2) nápověda od aplikace (ID předané přímo), (3) dokončení opakovaného úkolu na jiném zařízení (viz Opakování), (4) stejný text i tokeny, (5) stejný text bez tokenů (změnil se termín, stav, priorita), (6) stejný řádek a podobný text (úprava textu), (7) stejné pořadí a podobný text (řádek se posunul, protože se nad něj něco vložilo). Texty jsou podobné, když je alespoň polovina slov kratšího z nich i v druhém (`TaskIdentity.swift`). Při více shodách rozhoduje pořadí v souboru, takže dva úkoly se stejným textem mají vždy různá ID. Nepřiřazený úkol = nové ID.
 - Přesun úkolu do jiné poznámky (vyjmout / vložit) se přiřadí v rámci jednoho běhu indexace podle textu a tokenů napříč soubory.
 - **Opakování:** hotový výskyt si ponechá původní ID, nově vložený výskyt dostane nové ID. Na zařízení, kde se úkol odškrtl, to zařídí rovnou `TasksKit`. Na ostatních zařízeních (změna přišla synchronizací) index pozná dokončení opakovaného úkolu podle vzoru: starý otevřený úkol s opakováním → dva řádky se stejným textem, jeden s `done:` a **stejným termínem** jako starý úkol, druhý otevřený s posunutým termínem. Původní ID pak dostane hotový výskyt (shoda termínu má přednost před pořadím v souboru) a otevřený výskyt nové ID. Totéž platí pro opakovaný úkol odškrtnutý v jiném editoru.
 - Úpravy z aplikace (editor, pohledy, notifikace, widget) ID předávají přímo, odhad se uplatní jen u změn mimo aplikaci (jiný editor, synchronizace).
@@ -75,7 +78,7 @@ Exporty (iCal, Připomínky, Kalendář) a notifikace potřebují stabilní ID �
 - Po označení opakovaného úkolu jako hotového aplikace:
   1. nechá hotový řádek s `done:` (historie),
   2. **nad něj** vloží nový otevřený řádek se stejným textem, tagy a prioritou a s posunutým termínem.
-- Nový termín se počítá **od původního termínu** (návrh). Když je i tak v minulosti, posune se na první budoucí výskyt, aby nevznikla řada zmeškaných úkolů.
+- Nový termín se počítá **od původního termínu** (návrh). Když je i tak v minulosti, posune se na první výskyt, který není před dneškem (dnešek se počítá), aby nevznikla řada zmeškaných úkolů.
 - Měsíční opakování z 31. jde na poslední den kratšího měsíce.
 - Čas termínu se zachová.
 - Opakovaný úkol bez termínu: termín se dopočítá od data dokončení.

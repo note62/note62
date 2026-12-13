@@ -2,6 +2,8 @@
 
 Stav: návrh k potvrzení. Issue #12, kód a zprávy z běhu v `Prototypes/Sandbox/`.
 
+Poznámka o aktuálním stavu (#335): předvolba agenta Claude Code v kódu spouští `claude-agent-acp` (`ACPAgentProcess.swift`), ne `claude-code-acp`; nastavení zmiňuje obě jména. Doporučená cesta přes `NSUserUnixTask` (varianta Mac App Store) není implementovaná: sandboxovaný build lokální agenty nespustí, ACP funguje v přímé verzi `Note62-macOS-Direct` ([08](../08-agent.md)).
+
 ## Kontext
 
 `docs/08-agent.md` počítá s tím, že Mac přímá verze spouští CLI agenty (Claude Code, Codex, Gemini CLI, Copilot CLI) přes `Process` a mluví s nimi ACP přes stdio. U Mac App Store verze je to otevřená otázka (`docs/08`, `docs/11`): App Sandbox je povinný, takže bylo třeba zjistit, zda sandboxovaná aplikace smí spustit CLI agenta z `PATH` uživatele, jestli má agent přístup do vaultu, do domova a na síť a co se stane s binárkou uvnitř bundlu.
