@@ -40,13 +40,17 @@ extension FrontmatterEditing.Layout {
         if start > 0, lines[start - 1].trimmingCharacters(in: .whitespacesAndNewlines) == "?" { return .unsure }
         var end = start + 1
         var trailingIndentedComment = false
+        var blockStarted = false
         var line = start + 1
         while line < limit {
             let text = lines[line].trimmingCharacters(in: .whitespacesAndNewlines)
             let indented = lines[line].first.map { $0 == " " || $0 == "\t" } ?? false
             if entry.scalarStyle == .block {
                 if text.isEmpty { line += 1; continue }
+                // Comments before the header (on its own line) or before the first line of text are skipped.
+                if !blockStarted, text.hasPrefix("#") { line += 1; continue }
                 if !indented { break }
+                blockStarted = true
                 end = line + 1
             } else if !text.isEmpty, !text.hasPrefix("#") {
                 end = line + 1
@@ -61,10 +65,15 @@ extension FrontmatterEditing.Layout {
         if trailingIndentedComment, entry.scalarStyle != .plain {
             // Indented `#` lines after a quoted or nested value may be the end of a scalar; only a quoted
             // string that closes on its own line is known to be over.
-            guard entry.scalarStyle == .quoted, let value, Self.closingQuote(in: value) != nil else { return .unsure }
+            guard entry.scalarStyle == .quoted, let value, Self.closingQuote(in: Self.trimmed(value)) != nil else {
+                return .unsure
+            }
         }
         return .found(range: range, comment: keptComment(entry, range: range, value: value))
     }
+
+    /// `text` without the blanks at its start.
+    private static func trimmed(_ text: Substring) -> Substring { text.drop { $0 == " " || $0 == "\t" } }
 
     /// A line that starts with `?` and a blank (or nothing): the indicator of a complex mapping key.
     static func isComplexKeyIndicator(_ line: String) -> Bool {
@@ -82,7 +91,7 @@ extension FrontmatterEditing.Layout {
 
     private func keptComment(_ entry: FrontmatterEntry, range: Range<Int>, value: Substring?) -> String? {
         guard let value else { return nil }
-        let trimmed = value.drop { $0 == " " || $0 == "\t" }
+        let trimmed = Self.trimmed(value)
         guard let first = trimmed.first, trimmed.startIndex > value.startIndex else { return nil }
         if first == "#" { return String(value) }  // an empty value: the comment is all that follows the key
         guard range.count == 1 else { return nil }

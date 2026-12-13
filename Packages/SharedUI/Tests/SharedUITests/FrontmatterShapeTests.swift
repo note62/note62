@@ -12,6 +12,8 @@ import Testing
         /// What may follow `a: nova` on the first line after the edit; nil when the edit has to be refused.
         var tail: String?
         var before = ""
+        /// The lines after the first one that stay as they are (comments after the value).
+        var kept = ""
     }
 
     private static let shapes: [Shape] = [
@@ -39,6 +41,14 @@ import Testing
         Shape(source: "a: |  # c\n  text", tail: ""),
         Shape(source: "a:\n  |\n    \"unclosed", tail: ""),
         Shape(source: "a:\n  - |\n    \"literal", tail: ""),
+        Shape(source: "a: \"x\"\n  # keep", tail: "", kept: "\n  # keep"),
+        Shape(source: "a: 'x'\n# keep\n  # keep too", tail: "", kept: "\n# keep\n  # keep too"),
+        Shape(source: "a: plain\n  # keep", tail: "", kept: "\n  # keep"),
+        Shape(source: "a:\n# comment\n  |\n    content", tail: ""),
+        Shape(source: "a:\n  # comment\n\n  |\n    # content", tail: ""),
+        Shape(source: "a: [1,\n# c\n\n  2]", tail: ""),
+        Shape(source: "a:\n# c\n  - 1\n\n  - 2", tail: ""),
+        Shape(source: "a: \"two\n\n  lines\"", tail: ""),
         Shape(source: "a:\n  - |\n    # x", tail: nil),
         Shape(source: "a: # c\n  - 1\n  - 2", tail: " # c"),
         Shape(source: "a: \"hello\n? world\nend\"", tail: nil),
@@ -63,7 +73,9 @@ import Testing
             // The property itself is edited to the exact result, or refused; never damaged.
             let edited = FrontmatterEditing.setting(.text("nova"), for: "a", in: original)
             if let tail = shape.tail {
-                #expect(edited == note("a: nova" + tail + "\nb: 1\n"), "edit of a in \(shape.source) (\(eol.count))")
+                #expect(
+                    edited == note("a: nova" + tail + shape.kept + "\nb: 1\n"),
+                    "edit of a in \(shape.source) (\(eol.count))")
             } else {
                 #expect(edited == nil, "edit of a in \(shape.source)")
             }
@@ -73,5 +85,13 @@ import Testing
     @Test func aCommentThatIsPartOfABlockScalarIsNotKept() {
         let text = "---\na: |\n  x # not a comment\nb: 1\n---\n"
         #expect(FrontmatterEditing.setting(.text("nova"), for: "a", in: text) == "---\na: nova\nb: 1\n---\n")
+    }
+
+    @Test func removingAQuotedValueKeepsTheCommentThatFollowsIt() {
+        let text = "---\na: \"x\"\n  # keep\nb: 1\n---\n"
+        #expect(FrontmatterEditing.removing("a", from: text) == "---\n  # keep\nb: 1\n---\n")
+        let header = "---\na:\n# comment\n  |\n    content\nb: 1\n---\n"
+        #expect(FrontmatterEditing.removing("a", from: header) == "---\nb: 1\n---\n")
+        #expect(FrontmatterEditing.setting(.text("new"), for: "a", in: header) == "---\na: new\nb: 1\n---\n")
     }
 }
