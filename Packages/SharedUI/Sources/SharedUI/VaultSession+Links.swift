@@ -29,7 +29,7 @@ extension VaultSession {
             self?.templates.map { SlashTemplate(name: $0.name, path: $0.path) } ?? []
         }
         editor.templateText = { [weak self] templatePath in
-            self?.insertableTemplateText(at: templatePath, noteTitle: VaultPath.name(of: path))
+            self?.insertableTemplateText(at: templatePath, noteTitle: LockedNoteName.stem(VaultPath.name(of: path)))
         }
         editor.suggestionAccepted = { [weak self] suggestion in
             guard suggestion.kind == .create else { return }
@@ -38,8 +38,9 @@ extension VaultSession {
         editor.linkStatesDidChange()
     }
 
-    /// The text of the template at `path` for pasting into a note: variables filled in, the frontmatter and the
-    /// `{{cursor}}` mark left out (the caret goes behind the text). `nil` when it cannot be read.
+    /// The text of the template at `path` for pasting into a note: variables filled in (`{{title}}` is the name of
+    /// the note without its extension, as for a new note), the frontmatter and the `{{cursor}}` mark left out (the
+    /// caret goes behind the text). `nil` when it cannot be read.
     func insertableTemplateText(at path: String, noteTitle: String) -> String? {
         guard let source = try? vault.readNote(at: path) else { return nil }
         let moment = now()
@@ -48,10 +49,10 @@ extension VaultSession {
         return text.trimmingCharacters(in: .newlines)
     }
 
-    private static func withoutFrontmatter(_ text: String) -> String {
-        let lines = text.components(separatedBy: "\n")
-        guard lines.first == "---", let end = lines.dropFirst().firstIndex(of: "---") else { return text }
-        return lines[(end + 1)...].joined(separator: "\n")
+    /// The text without its frontmatter, as the parser of the notes sees it (`---` or `...` closes it, LF or CRLF).
+    static func withoutFrontmatter(_ text: String) -> String {
+        guard let end = MarkdownDocument(text).frontmatter?.location.range.upperBound else { return text }
+        return (text as NSString).substring(from: min(end, (text as NSString).length))
     }
 
     /// The index has new content: aliases and titles are read again.

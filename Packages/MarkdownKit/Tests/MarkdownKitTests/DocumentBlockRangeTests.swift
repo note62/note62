@@ -6,10 +6,12 @@ import Testing
 private func blocks(_ text: String) -> [ClosedRange<Int>] { MarkdownDocument(text).blockIDs.map(\.blockLines) }
 
 @Test func blockRangeStopsAtContainerBoundaries() {
-    // List item, then a paragraph outside of it (no lazy continuation).
-    #expect(blocks("- first\nSecond ^id") == [1...1])
-    // Quote, then a paragraph.
-    #expect(blocks("> quote\nSecond ^id") == [1...1])
+    // A list item or a quote, then a line that does not continue it: lazy continuation of its paragraph.
+    #expect(blocks("- first\nSecond ^id") == [0...1])
+    #expect(blocks("> quote\nSecond ^id") == [0...1])
+    // After a blank line it is a paragraph outside of them.
+    #expect(blocks("- first\n\nSecond ^id") == [2...2])
+    #expect(blocks("> quote\n\nSecond ^id") == [2...2])
     // Paragraph, then a quote or a list item.
     #expect(blocks("para\n> quote ^id") == [1...1])
     #expect(blocks("para\n- item ^id") == [1...1])
@@ -39,10 +41,13 @@ private func blocks(_ text: String) -> [ClosedRange<Int>] { MarkdownDocument(tex
     func lines(_ text: String) -> [ClosedRange<Int>] { MarkdownDocument(text).callouts.map(\.location.lines) }
     // The next list item and a quote after the paragraph that follows are not part of the callout.
     #expect(lines("- > [!tip] A\n  > body\n- > plain quote\n") == [0...1])
-    #expect(lines("> [!note] A\n> body\ntext\n> other") == [0...1])
+    #expect(lines("> [!note] A\n> body\n\ntext\n> other") == [0...1])
+    // A line that is lazy text of the paragraph stays in the callout.
+    #expect(lines("> [!note] A\n> body\ntext\n> other") == [0...3])
     #expect(lines("> [!note] A\n>\n> body\n\n> [!tip] B") == [0...2, 4...4])
     #expect(lines("- a\n  > [!note] A\n  > body\n- b\n  > x") == [1...2])
-    #expect(lines("> > [!note] A\n> > body\n> outer\n") == [0...1])
+    #expect(lines("> > [!note] A\n> > body\n>\n> outer\n") == [0...1])
+    #expect(lines("> > [!note] A\n> > body\n> lazy\n") == [0...2])
 }
 
 @Test func blockRangeNeverCrossesAContainer() {

@@ -187,7 +187,7 @@ public struct TreeItem: Identifiable, Hashable, Sendable {
 
 /// File names of locked notes: `Note.md.n62lock` is a note whose content is encrypted.
 public enum LockedNoteName {
-    private static let suffix = ".md." + LockedFile.pathExtension
+    static let suffix = ".md." + LockedFile.pathExtension
 
     /// True for `Note.md.n62lock` (the vault scan reports it as a plain file).
     public static func isLocked(_ name: String) -> Bool {

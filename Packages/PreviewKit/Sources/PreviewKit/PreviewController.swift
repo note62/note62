@@ -167,11 +167,11 @@ public final class PreviewController {
         didSet { if isReady, fontSize != oldValue { applyTheme() } }
     }
 
-    private var theme = PreviewTheme()
-    private var colorScheme = PreviewColorScheme.system
+    var theme = PreviewTheme()
+    var colorScheme = PreviewColorScheme.system
     private var scrollSuppressedUntil = Date.distantPast
     /// The line the next render puts the page at (sent with the text, applied before the page is shown).
-    private var pendingScrollLine: Double?
+    private(set) var pendingScrollLine: Double?
     /// Whether the web view has been shown: it stays invisible until the first document is rendered, so that it never
     /// appears empty or at the wrong place.
     private var isRevealed = false
@@ -375,9 +375,17 @@ public final class PreviewController {
         // follows; a newer render of the same note (the environment changed) only refines this one
         if update.notePath == documentNote { reveal() }
         sentEnvironmentVersion = version
-        if let line = restoreLine {
+        // Only the render of the document that is shown now uses what was queued while it was on its way: a line
+        // queued for the next note stays for the render of that note. It is newer than the line to restore.
+        if update.notePath == documentNote {
+            let restore = restoreLine
             restoreLine = nil
-            scroll(toLine: line)
+            if let line = pendingScrollLine {
+                pendingScrollLine = nil
+                moveToLine(line)
+            } else if let line = restore {
+                moveToLine(line)
+            }
         }
         func number(_ key: String) -> Double { (result[key] as? NSNumber)?.doubleValue ?? 0 }
         return PreviewRenderReport(
@@ -401,8 +409,10 @@ public final class PreviewController {
     /// a document is scrolled at once as well.
     public func scrollWithNextRender(toLine line: Double) {
         guard line.isFinite, line >= 0, line <= Double(BridgeMessage.maxLine) else { return }
+        // A page that shows a document is scrolled at once; the line stays queued only for a render that follows
+        // (it is dropped as soon as the reader or a later call moves the page, so it cannot move it back).
+        if page != nil { moveToLine(line) }
         pendingScrollLine = line
-        if page != nil { scroll(toLine: line) }
     }
 
     private func hide() { setRevealed(false) }
@@ -433,7 +443,15 @@ public final class PreviewController {
     }
 
     /// Scrolls the preview so that this (fractional) source line is at the top.
+    /// Before the first render the line is queued for it instead (the newest line wins); once the page shows a
+    /// document, a line queued for a render that may follow is out of date.
     public func scroll(toLine line: Double) {
+        guard line.isFinite, line >= 0, line <= Double(BridgeMessage.maxLine) else { return }
+        pendingScrollLine = page == nil ? line : nil
+        moveToLine(line)
+    }
+
+    private func moveToLine(_ line: Double) {
         guard line.isFinite, line >= 0, line <= Double(BridgeMessage.maxLine) else { return }
         scrollSuppressedUntil = Date().addingTimeInterval(Self.scrollEchoWindow)
         webView.evaluateJavaScript(
@@ -444,28 +462,6 @@ public final class PreviewController {
     public func firstVisibleLine() async -> Double? {
         await waitUntilReady()
         return (try? await callJS("return window.note62.firstVisibleLine()") as? NSNumber)?.doubleValue
-    }
-
-    // MARK: theme
-
-    /// Applies the app theme to the page (CSS variables `--n62-*`) and sets light or dark rendering (by default the
-    /// `color-scheme` the theme CSS names, otherwise the system setting).
-    public func setTheme(_ theme: PreviewTheme, colorScheme: PreviewColorScheme? = nil) {
-        self.theme = theme
-        self.colorScheme = colorScheme ?? theme.colorScheme ?? .system
-        if isReady { applyTheme() }
-    }
-
-    private func applyTheme() {
-        var variables = theme.variables
-        variables["--n62-content-top"] = "\(Int(contentTopInset))px"
-        variables["--n62-font-size"] = "\(Int(fontSize.rounded()))px"
-        let scheme = colorScheme.rawValue
-        Task { [weak self] in
-            _ = try? await self?.callJS(
-                "window.note62.setThemeVariables(variables); window.note62.setTheme(scheme); return true",
-                arguments: ["variables": variables, "scheme": scheme])
-        }
     }
 
     // MARK: JavaScript
@@ -580,7 +576,11 @@ public final class PreviewController {
         case .openURL(let url):
             delegate?.preview(self, openURL: url)
         case .scrolled(let line):
-            if Date() >= scrollSuppressedUntil { delegate?.preview(self, didScrollToLine: line) }
+            if Date() >= scrollSuppressedUntil {
+                // The reader moved the page: a line queued for the next render is out of date.
+                pendingScrollLine = nil
+                delegate?.preview(self, didScrollToLine: line)
+            }
         default:
             break
         }

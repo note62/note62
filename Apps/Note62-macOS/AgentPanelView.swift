@@ -45,6 +45,7 @@ private struct AgentHeader: View {
             AgentPicker(model: model, openSettings: openSettings)
             if model.offersModelChoice { AgentModelButton(model: model) }
             Spacer(minLength: 0)
+            if model.hasHistory { AgentHistoryButton(model: model) }
             Button {
                 model.newConversation()
             } label: {
@@ -370,7 +371,18 @@ private struct EntryView: View {
             String(localized: "The permission level changed, so a new conversation started.")
         case .noteNotSaved:
             String(localized: "The open note could not be saved, so the message was not sent.")
+        case .readOnlyHistory:
+            String(
+                localized: "This conversation was saved with other excluded folders, so it is shown for reading only.")
+        case .freshAgentContext:
+            String(
+                localized: """
+                    The agent gets nothing from this conversation: it starts with a new context, because the earlier \
+                    messages may quote a note that is protected now.
+                    """)
         case .turnLimit: String(localized: "The agent stopped at its limit of requests in one turn.")
+        case .conversationDeleted:
+            String(localized: "The conversation was deleted in another window, so a new one started.")
         case .onDeviceFallback(let fallback): QuickActionText.fallback(fallback)
         }
     }
