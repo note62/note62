@@ -83,8 +83,8 @@ struct AgentSheet: View {
     /// The agent of the conversation; the settings are always in the menu, so keys can be replaced or removed.
     private var providerMenu: some View {
         Menu {
-            let providers = model.offeredProviders(.iOS)
-            if providers.count > 1 {
+            let providers = model.providerMenuChoices(.iOS)
+            if !providers.isEmpty {
                 ForEach(providers, id: \.self) { choice in
                     Button {
                         model.selectProvider(choice)
@@ -100,7 +100,7 @@ struct AgentSheet: View {
             }
             Button("Settings", systemImage: "gearshape") { showsSettings = true }
         } label: {
-            if model.offeredProviders(.iOS).count > 1 {
+            if !model.providerMenuChoices(.iOS).isEmpty {
                 Text(model.provider.displayName)
             } else {
                 Image(systemName: "gearshape")

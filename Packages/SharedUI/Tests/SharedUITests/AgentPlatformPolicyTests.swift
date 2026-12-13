@@ -166,4 +166,79 @@ private final class DeviceModel: OnDeviceModel, @unchecked Sendable {
         #expect(setup.panel.hasConfiguredAgent(.iOS))
         #expect(setup.panel.offeredProviders(.iOS) == [.openAI])
     }
+
+    // MARK: The provider menu
+
+    @Test func twoConfiguredProvidersAreBothListed() async throws {
+        let setup = try await setup(provider: .openAI)
+        defer { finish(setup) }
+        _ = await setup.settings.saveKey("a", for: .openAI)
+        _ = await setup.settings.saveKey("b", for: .gemini)
+        #expect(setup.panel.providerMenuChoices(.iOS) == [.openAI, .gemini])
+    }
+
+    @Test func aSingleProviderThatIsAlreadySelectedHasNothingToChoose() async throws {
+        let setup = try await setup(provider: .openAI)
+        defer { finish(setup) }
+        _ = await setup.settings.saveKey("a", for: .openAI)
+        #expect(setup.panel.providerMenuChoices(.iOS).isEmpty)
+    }
+
+    @Test func theRemainingProviderIsOfferedWhenTheSelectedOneHasNoKey() async throws {
+        let setup = try await setup()
+        defer { finish(setup) }
+        _ = await setup.settings.saveKey("b", for: .gemini)
+        #expect(setup.panel.provider == .anthropic)
+        #expect(setup.panel.providerMenuChoices(.iOS) == [.gemini])
+    }
+
+    @Test func aRunningConversationIsNeverSwitchedButTheRemainingProviderStaysSelectable() async throws {
+        let setup = try await setup(provider: .openAI)
+        defer { finish(setup) }
+        _ = await setup.settings.saveKey("a", for: .openAI)
+        _ = await setup.settings.saveKey("b", for: .gemini)
+        setup.panel.selectProvider(.openAI)
+        setup.panel.append(.assistant(text: "Said so far."))
+        await setup.settings.removeKey(for: .openAI)
+
+        setup.panel.conform(to: .iOS)
+        // Nothing moved by itself: the text said so far goes to another recipient only when the person chooses it.
+        #expect(setup.panel.provider == .openAI)
+        #expect(setup.panel.entries.count == 1)
+        #expect(setup.panel.providerMenuChoices(.iOS) == [.gemini])
+
+        setup.panel.selectProvider(.gemini)
+        #expect(setup.panel.provider == .gemini)
+    }
+
+    @Test func anEmptyConversationFollowsTheRemainingProvider() async throws {
+        let setup = try await setup(provider: .openAI)
+        defer { finish(setup) }
+        _ = await setup.settings.saveKey("a", for: .openAI)
+        _ = await setup.settings.saveKey("b", for: .gemini)
+        setup.panel.selectProvider(.openAI)
+        await setup.settings.removeKey(for: .openAI)
+        setup.panel.conform(to: .iOS)
+        #expect(setup.panel.provider == .gemini)
+        #expect(setup.panel.providerMenuChoices(.iOS).isEmpty)
+    }
+
+    @Test func theModelOfTheDeviceIsListedBesideAProviderAndNotAloneWhenSelected() async throws {
+        let setup = try await setup(provider: .appleOnDevice)
+        defer { finish(setup) }
+        #expect(setup.panel.backend == .onDevice)
+        #expect(setup.panel.providerMenuChoices(.iOS).isEmpty)
+        _ = await setup.settings.saveKey("b", for: .gemini)
+        #expect(setup.panel.providerMenuChoices(.iOS) == [.gemini, .appleOnDevice])
+    }
+
+    @Test func aProviderStaysSelectableWhenTheChosenDeviceModelIsUnavailable() async throws {
+        let setup = try await setup(provider: .appleOnDevice, device: .unavailable(.appleIntelligenceNotEnabled))
+        defer { finish(setup) }
+        _ = await setup.settings.saveKey("b", for: .gemini)
+        setup.panel.append(.assistant(text: "Said so far."))
+        setup.panel.conform(to: .iOS)
+        #expect(setup.panel.backend == .onDevice)
+        #expect(setup.panel.providerMenuChoices(.iOS) == [.gemini])
+    }
 }

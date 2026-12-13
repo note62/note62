@@ -62,6 +62,16 @@ extension AgentPanelModel {
         }
     }
 
+    /// The choices the provider menu of the sheet lists: the offered providers, and only when at least one of them is
+    /// not the one the conversation talks to now (otherwise there is nothing to choose). This holds while a
+    /// conversation runs too: when the key of the active provider was removed, the one that is left stays selectable.
+    /// The panel never switches a running conversation by itself (`conform(to:)` only moves an empty one), because the
+    /// text said so far would go to another recipient; choosing in this menu (`selectProvider`) is the person's decision.
+    public func providerMenuChoices(_ policy: AgentPlatformPolicy) -> [ProviderChoice] {
+        let offered = offeredProviders(policy)
+        return offered.contains { !isSelected($0) } ? offered : []
+    }
+
     /// Whether the person has set up any agent the platform offers; the empty state sends them to the settings when not.
     public func hasConfiguredAgent(_ policy: AgentPlatformPolicy) -> Bool {
         !offeredProviders(policy).isEmpty
