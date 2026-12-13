@@ -13,12 +13,63 @@ import VaultKit
         let setup = try await RemoteSetup.make()
         defer { setup.finish() }
         let order = Order()
-        setup.panel.attachSyncRuns(SyncReportFeed().stream(), syncPending: { order.note("sync") })
+        setup.panel.attachSyncRuns(
+            SyncReportFeed().stream(),
+            syncPending: {
+                order.note("sync")
+                return .ready
+            })
         setup.connector.serve(ScriptedACPAgent([[.text("Seen.")]]))
         setup.connector.onFirstConnect { order.note("connect") }
         setup.panel.selectBackend(.remote(setup.agentID))
         #expect(await setup.ask("Look"))
         #expect(order.events == ["sync", "connect"])
+    }
+
+    @Test func aFailedSynchronizationStopsTheStartAndNothingConnects() async throws {
+        let setup = try await RemoteSetup.make()
+        defer { setup.finish() }
+        setup.panel.attachSyncRuns(SyncReportFeed().stream(), syncPending: { .failed })
+        setup.connector.serve(ScriptedACPAgent([[.text("Never.")]]))
+        setup.panel.selectBackend(.remote(setup.agentID))
+        #expect(await setup.ask("Look"))
+        #expect(setup.failures == [.remoteLink(.notSynchronized)])
+        #expect(setup.connector.requests.isEmpty)
+    }
+
+    @Test func aNoteThatCouldNotBeSynchronizedStopsTheStartButAnotherOneDoesNot() async throws {
+        let setup = try await RemoteSetup.make()
+        defer { setup.finish() }
+        setup.session.open("Garden.md")
+        #expect(await eventually { setup.session.openNote?.path == "Garden.md" })
+        setup.panel.refreshContext()
+        setup.panel.attachSyncRuns(SyncReportFeed().stream(), syncPending: { .failedFiles(["Garden.md"]) })
+        setup.panel.selectBackend(.remote(setup.agentID))
+        #expect(await setup.ask("Look"))
+        #expect(setup.failures == [.remoteLink(.notSynchronized)])
+        #expect(setup.connector.requests.isEmpty)
+        setup.panel.attachSyncRuns(SyncReportFeed().stream(), syncPending: { .failedFiles(["Other.md"]) })
+        setup.connector.serve(ScriptedACPAgent([[.text("Seen.")]]))
+        #expect(await setup.ask("Again"))
+        #expect(setup.answers == ["Seen."])
+    }
+
+    @Test func aChangeOfTheAgentOnTheServerEndsTheConnectionAndTheNextMessageGoesToTheNewOne() async throws {
+        let setup = try await RemoteSetup.make()
+        defer { setup.finish() }
+        let first = setup.connector.serve(ScriptedACPAgent([[.text("First.")]]))
+        setup.panel.selectBackend(.remote(setup.agentID))
+        #expect(await setup.ask("One"))
+        try await setup.settings.updateRemoteAgent(
+            setup.agentID, name: "Server Agent", address: panelRemoteAddress, agentID: "other")
+        setup.panel.applySettings()
+        #expect(setup.panel.acp.run == nil)
+        #expect(await eventually { first.closedWith.contains(ACPRemoteCloseCode.normal) })
+        setup.connector.serve(ScriptedACPAgent([[.text("Second.")]]))
+        #expect(await setup.ask("Two"))
+        #expect(setup.connector.requests.count == 2)
+        #expect(setup.connector.requests.last?.headers["X-Note62-Agent"] == "other")
+        #expect(setup.answers == ["First.", "Second."])
     }
 
     @Test func aLocalChangeDuringARemoteTurnIsNotTheAgents() async throws {
@@ -111,5 +162,15 @@ extension ACPToolCall {
             "toolCallId": "t", "title": .string(title), "locations": [["path": .string(location)]],
         ]
         return ACPToolCall(value)!
+    }
+}
+
+@Suite struct SyncReadinessTests {
+    @Test func onlyAFailureOfTheNoteTheAgentIsToldAboutStopsTheStart() {
+        #expect(SyncReadiness.ready.allows(note: "A.md"))
+        #expect(!SyncReadiness.failed.allows(note: nil))
+        #expect(SyncReadiness.failedFiles(["B.md"]).allows(note: "A.md"))
+        #expect(SyncReadiness.failedFiles(["B.md"]).allows(note: nil))
+        #expect(!SyncReadiness.failedFiles(["A.md"]).allows(note: "A.md"))
     }
 }

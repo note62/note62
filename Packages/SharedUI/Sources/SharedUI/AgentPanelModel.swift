@@ -360,7 +360,7 @@ public final class AgentPanelModel {
             resetConversation(notice: entries.isEmpty ? nil : .permissionChanged)
             return
         }
-        if endRemoteConversationIfRulesChanged() { return }
+        if endRemoteConversationIfRulesChanged() || endRemoteRunIfTargetChanged() { return }
         if quickProposals != nil, quickExcludedFolders != effective.excludedFolders {
             resetConversation(notice: entries.isEmpty ? nil : .foldersChanged)
             return

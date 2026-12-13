@@ -194,7 +194,13 @@ extension AgentPanelModel {
     /// The running agent of the conversation, started on the first message: the process, `initialize` and
     /// `session/new` with the working directory of the vault and the MCP server of Note62.
     private func ensureACPRun(turn: Int) async throws -> ACPRun {
-        if let run = acp.run { return run }
+        if let run = acp.run {
+            if !remoteTargetChanged(run) { return run }
+            // Never talk to the server of the old settings (`applySettings` ends such a run first; this is the net below
+            // it): the run is replaced by one made to the current ones.
+            conversation?.acpResume = nil
+            endACPConversation()
+        }
         let launched = try await launchACPAgent()
         let excluded = effective.excludedFolders
         let proposals = ProposalStore(vault: vault, excludedFolders: excluded)

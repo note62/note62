@@ -16,15 +16,24 @@ final class RemotePanelState {
     var link: ACPRemoteLink?
     /// The rules the server was given when the link last connected.
     var policy: ACPRemotePolicy?
+    /// Where the link last connected: a change of the address or the agent makes the connection stale.
+    var target: RemoteTarget?
     var tracker = RemoteChangeTracker()
     /// Listens to the synchronization runs of the vault.
     var feedTask: Task<Void, Never>?
     /// Asks for a synchronization run (when the agent's turn ended, so its changes come without waiting).
     var requestSync: (@MainActor () -> Void)?
     /// Runs synchronization and returns when it ended (before a connection: the server's copy has to hold the notes).
-    var syncPending: (@MainActor () async -> Void)?
+    var syncPending: (@MainActor () async -> SyncReadiness)?
     /// Maps the paths of the server's working copy to the vault.
     var paths = RemotePathMapper()
+}
+
+/// What a connection was made to.
+struct RemoteTarget: Equatable {
+    var id: String
+    var address: String
+    var agentID: String?
 }
 
 /// The remote agent cannot be reached for a reason that is not an error of the link.
@@ -124,8 +133,14 @@ extension AgentPanelModel {
         // turn opens after), and the consumer of the runs has handled them by the time this returns (it was resumed
         // before this task was).
         if let syncPending = acp.remote.syncPending {
-            await syncPending()
+            let readiness = await syncPending()
             await Task.yield()
+            // A copy without the latest text of the note the agent is told about would answer about an older one, and
+            // the server does not refresh it: better to stop than to answer from that.
+            if !readiness.allows(note: attachedContext.currentNote) {
+                let issue = RemoteAgentIssue.notSynchronized
+                throw RemoteAgentLaunchError(issue: issue)
+            }
         }
         acp.remote.paths.reset()
         beginRemoteTurn()
@@ -137,6 +152,7 @@ extension AgentPanelModel {
         do {
             let transport = try await link.open()
             acp.remote.policy = recorder.policy
+            acp.remote.target = RemoteTarget(id: id, address: agent.address, agentID: agent.agentID)
             return ACPLaunchedAgent(transport: transport, isRemote: true, terminate: { await transport.close() })
         } catch {
             if acp.remote.link === link { acp.remote.link = nil }
@@ -172,7 +188,7 @@ extension AgentPanelModel {
     /// the conversation as context, the same as when the person switches to another agent. What goes out is what is
     /// allowed now: the transcript is checked against the excluded folders and the protected notes before every
     /// message (`endStaleTranscript`), so a conversation that holds text that may not go out has ended by then.
-    func remoteConnectionLost(run: ACPRun) {
+    func remoteConnectionLost(run: ACPRun, issue: RemoteAgentIssue = .sessionEnded) {
         guard !run.failureShown else { return }
         run.failureShown = true
         acp.remote.tracker.turnEnded()
@@ -184,7 +200,7 @@ extension AgentPanelModel {
                 of: Array(entries[freshContextStart...]), limit: Self.handoffLimit(backend: backend, provider: provider)
             )
         }
-        append(.failure(.remoteLink(.sessionEnded)))
+        append(.failure(.remoteLink(issue)))
     }
 
     /// The server was told another policy than the settings have now (changed while the agent was starting): the
@@ -199,10 +215,34 @@ extension AgentPanelModel {
         acp.remote.tracker.reset()
         acp.remote.paths.reset()
         acp.remote.policy = nil
+        acp.remote.target = nil
         remoteConnection.reset()
         guard let link = acp.remote.link else { return }
         acp.remote.link = nil
         Task { await link.close() }
+    }
+
+    /// The address or the agent of the settings differ from what the connection was made to: messages would go to the
+    /// old server. The connection ends and the conversation goes on with the next message, to the new one.
+    func remoteTargetChanged(_ run: ACPRun) -> Bool {
+        guard run.launched.isRemote, let told = acp.remote.target, case .remote(let id) = backend else { return false }
+        guard let agent = remoteAgent(id) else { return true }
+        return told != RemoteTarget(id: id, address: agent.address, agentID: agent.agentID)
+    }
+
+    /// Ends the running connection whose target changed (in the settings) and prepares the hand-over of the talk.
+    @discardableResult
+    func endRemoteRunIfTargetChanged() -> Bool {
+        guard let run = acp.run, remoteTargetChanged(run) else { return false }
+        if isRunning {
+            resetConversation(notice: nil)
+            return true
+        }
+        remoteConnectionLost(run: run, issue: .settingsChanged)
+        // The session belongs to the old server: the new one gets the conversation as text.
+        conversation?.acpResume = nil
+        endACPConversation()
+        return true
     }
 
     /// The permission level or the excluded folders differ from what the server was told: the connection does not learn
@@ -233,7 +273,7 @@ extension AgentPanelModel {
     /// right after) is shown as changed without approval. `requestSync` starts a run when the agent's turn ended.
     public func attachSyncRuns(
         _ runs: AsyncStream<SyncPull>, requestSync: (@MainActor () -> Void)? = nil,
-        syncPending: (@MainActor () async -> Void)? = nil
+        syncPending: (@MainActor () async -> SyncReadiness)? = nil
     ) {
         acp.remote.feedTask?.cancel()
         acp.remote.requestSync = requestSync

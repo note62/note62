@@ -23,6 +23,10 @@ public enum RemoteAgentIssue: Equatable, Sendable {
     case failure(ACPRemoteFailure)
     /// The connection of a conversation that was running broke: the next message connects again.
     case sessionEnded
+    /// The address or the agent of the settings changed while a connection was open: the next message connects to the new one.
+    case settingsChanged
+    /// What was edited could not be synchronized, so the server would work with an older copy (it never refreshes it).
+    case notSynchronized
 
     public init(_ failure: ACPRemoteFailure) {
         switch failure {
@@ -47,7 +51,8 @@ public enum RemoteAgentIssue: Equatable, Sendable {
     public var needsSettings: Bool {
         switch self {
         case .invalidAddress, .authentication, .notOffered: true
-        case .notIsolated, .incompatible, .agentNotStarted, .failure, .sessionEnded: false
+        case .notIsolated, .incompatible, .agentNotStarted, .failure, .sessionEnded, .settingsChanged, .notSynchronized:
+            false
         }
     }
 }

@@ -37,10 +37,10 @@ extension AgentPanelModel {
         if let sync = session.sync {
             attachSyncRuns(
                 sync.reports.stream(), requestSync: { [weak sync] in Task { await sync?.syncNow() } },
-                // Twice: a run that was going when it is called may have looked at the vault before the last edit.
+                // Twice inside: a run that was going when it is called may have looked at the vault before the last edit.
                 syncPending: { [weak sync] in
-                    await sync?.syncNow()
-                    await sync?.syncNow()
+                    guard let sync else { return .ready }
+                    return await sync.synchronizeBeforeConnecting()
                 })
         }
     }

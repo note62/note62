@@ -29,6 +29,18 @@ extension RemoteAgentText {
                     The connection to the agent was lost. Send a message to connect again: the conversation goes on, \
                     and the agent gets it as context if it cannot take up the old session.
                     """)
+        case .settingsChanged:
+            String(
+                localized: """
+                    The address or the agent of the server changed. Send a message to connect to the new one: the \
+                    conversation goes on, and the agent gets it as context.
+                    """)
+        case .notSynchronized:
+            String(
+                localized: """
+                    Your latest changes could not be synchronized, so the agent on the server would work with an \
+                    older copy of the notes. Check the synchronization and send the message again.
+                    """)
         }
     }
 
