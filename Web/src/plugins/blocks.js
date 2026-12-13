@@ -1,13 +1,16 @@
 // Block-level glue: data-line, block IDs (`^id`), fenced blocks (diagrams, tasks, views), link and
 // image rewriting, badge colours, tags.
 
-import { hashString, resolveRelative, vaultURL } from "../util.js";
+import { hashString, own, resolveRelative, vaultURL } from "../util.js";
 import { tokenRegExp } from "../task-grammar.js";
 
 const BLOCK_ID = tokenRegExp("blockId");
 const TAG = tokenRegExp("tag", "");
 
 const esc = (s) => String(s).replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
+
+/** Info string -> diagram kind (`dot` and `graphviz` are the same engine). */
+const DIAGRAM_KINDS = { mermaid: "mermaid", plantuml: "plantuml", dot: "graphviz", graphviz: "graphviz", markmap: "markmap" };
 
 const BADGE_COLORS = ["gray", "blue", "green", "yellow", "orange", "red", "purple"];
 
@@ -59,10 +62,14 @@ export function fencesPlugin(md) {
     const lang = tok.info.trim().split(/\s+/)[0].toLowerCase();
     const line = tok.attrGet("data-line");
     const lineAttr = line === null ? "" : ` data-line="${line}" data-line-end="${tok.attrGet("data-line-end")}"`;
-    if (lang === "mermaid" || lang === "plantuml") {
+    const kind = own(DIAGRAM_KINDS, lang);
+    if (kind) {
       const src = tok.content;
+      // a map's links resolve against the note it is in, so the note is part of what the picture depends on
+      const noteKey = kind === "markmap" ? ((env && env.notePath) || "") + "\n" : undefined;
+      const noteAttr = noteKey === undefined ? "" : ` data-note="${esc(noteKey.slice(0, -1))}"`;
       return (
-        `<div class="diagram" data-kind="${lang}" data-hash="${hashString(lang + "\n" + src)}"${lineAttr}>` +
+        `<div class="diagram" data-kind="${kind}" data-hash="${hashString(kind + "\n" + (noteKey ?? "") + src)}"${noteAttr}${lineAttr}>` +
         `<div class="diagram-body"><pre class="diagram-pending"><code>${esc(src)}</code></pre></div></div>\n`
       );
     }
