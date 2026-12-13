@@ -215,8 +215,14 @@ public struct Link: Sendable, Hashable {
         case pdf
         case audio
         case video
+        /// A diagram source: `.mermaid`, `.mmd`, `.puml`, `.plantuml` (drawn as a diagram, docs/05).
+        case diagram
         case other
     }
+
+    /// The extensions of the diagram sources. The same as `VaultKit.DiagramFile.allExtensions` (a test of
+    /// `IndexKit` checks it; `MarkdownKit` does not depend on `VaultKit`).
+    static let diagramExtensions: Set<String> = ["mermaid", "mmd", "puml", "plantuml"]
 
     /// The extension when it is one (up to six letters and digits, at least one letter), else empty.
     private static func plausibleExtension(_ ext: String) -> String {
@@ -233,7 +239,11 @@ public struct Link: Sendable, Hashable {
         // A dot in a note name (`Verze 1.2`) is not an extension: it has to look like one.
         let fileName = target.split(separator: "/", omittingEmptySubsequences: false).last ?? ""
         let parts = fileName.split(separator: ".", omittingEmptySubsequences: false)
-        let ext = parts.count > 1 ? Self.plausibleExtension(String(parts[parts.count - 1]).lowercased()) : ""
+        let last = parts.count > 1 ? String(parts[parts.count - 1]).lowercased() : ""
+        // `.mermaid` and `.plantuml` are longer than what `plausibleExtension` accepts, and a file name that ends
+        // with one of them is a diagram (a name with a dot, `Verze 1.2`, is still a note).
+        if diagramExtensions.contains(last), !(parts.dropLast().joined(separator: ".")).isEmpty { return .diagram }
+        let ext = parts.count > 1 ? Self.plausibleExtension(last) : ""
         switch ext {
         case "", "md", "markdown": return .note
         case "png", "jpg", "jpeg", "gif", "webp", "svg", "heic", "heif", "avif", "bmp", "tiff", "tif": return .image
