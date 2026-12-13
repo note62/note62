@@ -52,6 +52,38 @@ describe("describeContext", () => {
     expect(describeContext(at("a[data-external]"), {}, "").link).toEqual({ url: "https://example.com/a" });
   });
 
+  it("names a Markdown link and an embedded file by their resolved path", () => {
+    const d2 = page(
+      render("[Other](Other.md#Sek) ![[a.zip]]\n", { links: { "a.zip": "files/a.zip" }, notes: {} }),
+    );
+    const md = d2.querySelector("a.md-link");
+    const fromMd = describeContext(md, {}, "").link;
+    expect(fromMd.path).toBe("Other.md");
+    expect(fromMd.target).toBe("Other");
+    expect(fromMd.fragment).toBe("Sek");
+    const file = d2.querySelector("a.embed-file");
+    expect(file).not.toBeNull();
+    expect(describeContext(file, {}, "").link).toEqual({ target: "files/a.zip", path: "files/a.zip", fragment: "" });
+  });
+
+  it("offers no link for anchors inside the page, unresolved or empty links and plain anchors", () => {
+    const d2 = page(
+      '<a class="wikilink self" href="#sekce" data-fragment="Sekce">x</a><a class="wikilink unresolved" data-target="">y</a>' +
+        '<sup><a href="#fn1">1</a></sup><a href="https://e.com">raw</a><a class="md-link" data-path="">z</a>',
+    );
+    for (const a of d2.querySelectorAll("a")) expect(describeContext(a, {}, "").link).toBeUndefined();
+  });
+
+  it("keeps an unresolved wikilink that has a name, so the host can try to resolve it", () => {
+    const d2 = page('<a class="wikilink unresolved" data-target="Nic" data-fragment="">x</a>');
+    expect(describeContext(d2.querySelector("a"), {}, "").link).toEqual({ target: "Nic", path: null, fragment: "" });
+  });
+
+  it("does not turn tags into links", () => {
+    const d2 = page('<span class="tag">#kolo</span>');
+    expect(describeContext(d2.querySelector(".tag"), {}, "").link).toBeUndefined();
+  });
+
   it("describes an image, a selection and the block line", () => {
     const image = at("img");
     expect(image).not.toBeNull();
@@ -81,5 +113,22 @@ describe("tasks of a ```tasks block", () => {
     expect(describeContext(li, { taskViews: {} }, "").task).toBeUndefined();
     expect(describeContext(li, {}, "").task).toBeUndefined();
     expect(viewTaskRef(li, { k: { items: [{ path: 5, line: 1 }] } })).toBeNull();
+  });
+});
+
+describe("notes of a view block", () => {
+  const html = '<div class="view-block" data-view-block="b"><a class="view-note" href="note62://vault/A/B.md" data-view-note="1">B</a></div>';
+  const viewBlocks = { b: { notes: ["X.md", "A/B.md"] } };
+
+  it("takes the note from what Swift supplied", () => {
+    const a = page(html).querySelector("a");
+    expect(describeContext(a, { viewBlocks }, "").link).toEqual({ target: "A/B", path: "A/B.md", fragment: "" });
+  });
+
+  it("offers nothing when Swift does not know the block or the index", () => {
+    const a = page(html).querySelector("a");
+    expect(describeContext(a, { viewBlocks: {} }, "").link).toBeUndefined();
+    expect(describeContext(a, {}, "").link).toBeUndefined();
+    expect(describeContext(a, { viewBlocks: { b: { notes: ["X.md"] } } }, "").link).toBeUndefined();
   });
 });

@@ -131,7 +131,7 @@ enum BridgeMessage {
 
     private static func menuLink(_ body: [String: Any]) -> PreviewMenuLink? {
         if let address = body["url"] as? String { return openableURL(address).map(PreviewMenuLink.web) }
-        guard case .openNote(let path, let target, let fragment)? = openNote(body) else { return nil }
+        guard case .openNote(let path, let target, let fragment)? = openNote(body), !target.isEmpty else { return nil }
         var atLine: Int?
         if let line = body["atLine"] {
             guard let line = integer(line, in: 0...maxLine) else { return nil }

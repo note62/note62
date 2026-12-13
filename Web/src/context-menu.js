@@ -26,6 +26,39 @@ export function viewTaskRef(viewItem, taskViews) {
   return null;
 }
 
+/** The name a note is linked by when the link has none of its own: its path without `.md` (`[[Other]]`). */
+function targetOfPath(path) {
+  return path.replace(/\.md$/i, "");
+}
+
+/**
+ * The link `link` stands for, as the click would act on it, or null when it opens nothing (in-page anchors such as
+ * footnotes, the table of contents and `[[#Heading]]`, unresolved or empty links, plain raw-HTML anchors). The path of
+ * a link of a view block comes from what Swift supplied, never from the DOM.
+ */
+function describeLink(link, env) {
+  const href = link.getAttribute("href") || "";
+  if (link.dataset.external) return { url: href };
+  if (href.startsWith("#")) return null;
+  const viewBlock = link.classList.contains("view-note") ? link.closest(".view-block") : null;
+  if (viewBlock) {
+    const views = env && env.viewBlocks;
+    const key = viewBlock.dataset.viewBlock;
+    const data = typeof key === "string" && views && Object.hasOwn(views, key) ? views[key] : null;
+    const path = data && Array.isArray(data.notes) ? data.notes[Number(link.dataset.viewNote)] : null;
+    return typeof path === "string" && path !== "" ? { target: targetOfPath(path), path, fragment: "" } : null;
+  }
+  if (!(link.classList.contains("wikilink") || link.classList.contains("md-link") || link.classList.contains("embed-file"))) return null;
+  const path = link.dataset.path || null;
+  // `[text](Other.md)` and embedded files carry only the resolved path; the name to copy comes from it
+  const name = link.dataset.target || (path ? targetOfPath(path) : "");
+  if (name === "") return null;
+  const out = { target: name, path, fragment: link.dataset.fragment || "" };
+  const taskLine = link.classList.contains("task-note") ? Number(link.dataset.taskLine) : NaN;
+  if (Number.isInteger(taskLine) && taskLine >= 0) out.atLine = taskLine;
+  return out;
+}
+
 /**
  * The description of the spot `target` for the host: `{task?, link?, image?, selection, line?}`.
  * `env` is what Swift supplied (`taskViews`); `selectionText` is the selected text of the page.
@@ -53,18 +86,8 @@ export function describeContext(target, env, selectionText) {
 
   const link = target.closest("a");
   if (link) {
-    const href = link.getAttribute("href") || "";
-    if (link.dataset.external) {
-      out.link = { url: href };
-    } else if (link.classList.contains("wikilink") || link.classList.contains("md-link") || link.classList.contains("embed-file")) {
-      const taskLine = link.classList.contains("task-note") ? Number(link.dataset.taskLine) : NaN;
-      out.link = {
-        target: link.dataset.target || "",
-        path: link.dataset.path || null,
-        fragment: link.dataset.fragment || "",
-      };
-      if (Number.isInteger(taskLine) && taskLine >= 0) out.link.atLine = taskLine;
-    }
+    const described = describeLink(link, env);
+    if (described) out.link = described;
   }
 
   const image = target.closest("img");
