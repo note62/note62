@@ -461,6 +461,22 @@
         }
       }
     },
+    "Archive “%@”": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Archivovat „%@“"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Archive “%@”"
+          }
+        }
+      }
+    },
     "Back": {
       "localizations": {
         "cs": {
@@ -2029,6 +2045,22 @@
         }
       }
     },
+    "Move to Archive": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Archivovat"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Move to Archive"
+          }
+        }
+      }
+    },
     "Move to Trash": {
       "localizations": {
         "cs": {
@@ -2345,6 +2377,22 @@
           "stringUnit": {
             "state": "translated",
             "value": "No Date"
+          }
+        }
+      }
+    },
+    "No folder has the role Archive. Set it in the settings of the vault on the Mac.": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Žádná složka nemá roli Archiv. Nastavte ji v nastavení vaultu na Macu."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "No folder has the role Archive. Set it in the settings of the vault on the Mac."
           }
         }
       }
@@ -4189,6 +4237,22 @@
         }
       }
     },
+    "The folder has a role, or contains a folder that has one. Assign the role to another folder first.": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Složka má roli, nebo obsahuje složku s rolí. Nejdřív roli přiřaďte jiné složce."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The folder has a role, or contains a folder that has one. Assign the role to another folder first."
+          }
+        }
+      }
+    },
     "The folder is made in “%@”.": {
       "localizations": {
         "cs": {
@@ -4233,6 +4297,22 @@
           "stringUnit": {
             "state": "translated",
             "value": "The item is already being moved to the trash."
+          }
+        }
+      }
+    },
+    "The item is being moved to the trash, so nothing was written.": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Položka se přesouvá do koše, takže se nic nezapsalo."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The item is being moved to the trash, so nothing was written."
           }
         }
       }

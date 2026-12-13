@@ -31,6 +31,9 @@ public struct AccessToken: Sendable, Equatable {
     public enum Scope: String, Sendable, Equatable, CaseIterable {
         case mcp
         case dav
+        /// The remote ACP agent (`<vault>/.note62d/acp`, docs/08). A scope of its own: the agent runs on the server and
+        /// reads a copy of the vault, so it is never granted by the scopes of MCP or of the sync client.
+        case acp
     }
 
     public init(
@@ -192,6 +195,8 @@ public struct ServerConfiguration: Sendable, Equatable {
     public var monitoring = MonitoringConfiguration()
     /// Limits of requests and of failed logins (`[rate_limit]`).
     public var rateLimit = RateLimitConfiguration()
+    /// The remote ACP agents (`[acp]`, `[[acp.agents]]`); none by default, which means the endpoint does not exist.
+    public var acp = ACPConfiguration()
     /// The file with the tokens `note62d tokens` manages (only their digests); nil when there is none.
     public var tokenStore: String?
 
@@ -245,7 +250,7 @@ public struct ServerConfiguration: Sendable, Equatable {
             unknown: file,
             allowed: [
                 "vault", "vaults", "server", "dav", "audit", "limits", "tokens", "ical", "monitoring", "rate_limit",
-                "encryption",
+                "acp", "encryption",
             ],
             in: "the file")
 
@@ -292,10 +297,12 @@ public struct ServerConfiguration: Sendable, Equatable {
             file: file, writesPerMinute: env("WRITES_PER_MINUTE"), historyBytes: env("HISTORY_MAX_BYTES"), to: &result)
 
         try applyOperations(file: file, server: server, env: env, to: &result)
+        try applyACP(file: file, to: &result)
         try applyEncryption(file: file, env: env, to: &result)
         result.tokens = try tokens(file["tokens"], environment: env("TOKENS"))
         result.feeds = try feeds(file["ical"], environment: env("ICAL_FEEDS"))
         try result.validateVaultReferences()
+        try result.validateACPVaults()
         try result.validateSecrets()
         return result
     }
