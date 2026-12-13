@@ -217,25 +217,24 @@ private func workingServer(version: Int = 1) -> ScriptedSocket {
         #expect(!(model.remoteTokenError ?? "").contains(token))
     }
 
-    // Scenario A of the review: an agent removed from the global settings, a vault that went back to them, a new
-    // agent for another server: nothing of the old token may be left to send there.
+    // Scenario A of the review: an agent removed from the global settings, a vault that kept its copy, a new agent
+    // for another server: nothing of the old token may be left to send there.
     @Test func aNewAgentNeverInheritsTheTokenOfAnOldOne() async throws {
         let secrets = InMemorySecretStore()
         let model = model(secrets: secrets)
         let vault = UUID()
         let old = try await model.addRemoteAgent(name: "A", address: "wss://a.example.com/acp")
         _ = await model.saveRemoteToken(token, agent: old)
-        model.setUsesOwnSettings(true, for: vault)
+        model.ensureOwnSettings(for: vault)
+        await model.settleTokens()
         await model.removeRemoteAgent(old)
-        // The copy in the settings of the vault has its own scope: it has no token and uses none of the global one.
+        // The copy in the settings of the vault has its own scope and its own copy of the token.
         #expect(model.remoteAgent(old, for: vault) != nil)
-        #expect(!model.hasRemoteToken(agent: old, for: vault))
-        _ = await model.saveRemoteToken("vault-token-1", agent: old, for: vault)
-        model.setUsesOwnSettings(false, for: vault)
-        // The tokens of the settings the vault gave up are deleted (the cleaning runs as a task of its own).
+        #expect(model.hasRemoteToken(agent: old, for: vault))
+        #expect(!model.hasRemoteToken(agent: old))
+        await model.removeRemoteAgent(old, for: vault)
         let account = "acp-remote.\(vault.uuidString.lowercased()).\(old).token"
-        let dropped = await eventuallyQuery { await secrets.secret(for: account) == nil }
-        #expect(dropped)
+        #expect(await secrets.secret(for: account) == nil)
         let new = try await model.addRemoteAgent(name: "B", address: "wss://b.example.com/acp")
         #expect(new != old)
         let connector = ScriptedConnector([workingServer()])
@@ -253,10 +252,11 @@ private func workingServer(version: Int = 1) -> ScriptedSocket {
         let vault = UUID()
         let id = try await model.addRemoteAgent(name: "A", address: "wss://a.example.com/acp")
         _ = await model.saveRemoteToken(token, agent: id)
-        model.setUsesOwnSettings(true, for: vault)
+        model.ensureOwnSettings(for: vault)
+        await model.settleTokens()
         try await model.updateRemoteAgent(
             id, name: "A", address: "wss://evil.example.com/acp", agentID: nil, for: vault)
-        // The copy has no token, and the global one is untouched.
+        // The token of the copy was entered for another origin, so it is gone; the global one is untouched.
         #expect(!model.hasRemoteToken(agent: id, for: vault))
         #expect(model.hasRemoteToken(agent: id))
         _ = await model.saveRemoteToken("copy-token", agent: id, for: vault)
@@ -325,17 +325,16 @@ private func workingServer(version: Int = 1) -> ScriptedSocket {
         #expect(model.hasRemoteToken(agent: id))
     }
 
-    @Test func theScopeOfTheEditorsChangesWithDefaultAndCustom() async throws {
+    @Test func theScopeOfTheEditorsChangesWhenTheVaultGetsItsOwnSettings() async throws {
         let model = model()
         let vault = UUID()
         let id = try await model.addRemoteAgent(name: "A", address: address)
         let global = model.remoteScope(for: vault)
-        model.setUsesOwnSettings(true, for: vault)
+        model.ensureOwnSettings(for: vault)
         // The copy has the same ID, so the editors are told apart by the scope.
         #expect(model.remoteAgent(id, for: vault)?.id == id)
         #expect(model.remoteScope(for: vault) != global)
-        model.setUsesOwnSettings(false, for: vault)
-        #expect(model.remoteScope(for: vault) == global)
+        #expect(model.remoteScope(for: vault) == vault.uuidString.lowercased())
     }
 
     @Test func aTokenSavedWhileTheAddressChangesIsNotDeletedByAStaleCheck() async throws {
@@ -359,95 +358,13 @@ private func workingServer(version: Int = 1) -> ScriptedSocket {
         #expect(stored?.contains("new-token") == true)
     }
 
-    @Test func switchingTheScopeWhileAnAgentIsRemovedDoesNotRemoveTheOtherScopesAgent() async throws {
-        let secrets = GatedStore()
-        let model = model(secrets: secrets)
-        let vault = UUID()
-        let id = try await model.addRemoteAgent(name: "A", address: address)
-        _ = await model.saveRemoteToken(token, agent: id)
-        model.setUsesOwnSettings(true, for: vault)
-        await secrets.gateNextRemoval()
-        let removal = Task { await model.removeRemoteAgent(id, for: vault) }
-        await secrets.waitUntilBlocked()
-        model.setUsesOwnSettings(false, for: vault)
-        await secrets.release()
-        await removal.value
-        await model.settleTokens()
-        // The agent and the token of the global settings are untouched.
-        #expect(model.remoteAgent(id) != nil)
-        #expect(model.hasRemoteToken(agent: id))
-        let stored = await secrets.secret(for: model.remoteTokenAccount(agent: id))
-        #expect(stored != nil)
-    }
-
-    @Test func switchingTheScopeWhileAnAgentIsAddedAddsNothingToTheOtherScope() async throws {
-        let secrets = GatedStore()
-        let model = model(secrets: secrets)
-        let vault = UUID()
-        model.setUsesOwnSettings(true, for: vault)
-        await secrets.gateNextRemoval()
-        let adding = Task { try await model.addRemoteAgent(name: "A", address: address, for: vault) }
-        await secrets.waitUntilBlocked()
-        model.setUsesOwnSettings(false, for: vault)
-        await secrets.release()
-        let outcome = await adding.result
-        if case .failure(let error) = outcome {
-            #expect(error is CancellationError)
-        } else {
-            Issue.record("the agent must not be added")
-        }
-        #expect(model.settings.remoteAgents.isEmpty)
-    }
-
-    @Test func aTokenSavedWhileTheScopeSwitchesIsNotLeftBehind() async throws {
-        let secrets = GatedStore()
-        let model = model(secrets: secrets)
-        let vault = UUID()
-        let id = try await model.addRemoteAgent(name: "A", address: address)
-        model.setUsesOwnSettings(true, for: vault)
-        await secrets.gateNextWrite()
-        let saving = Task { await model.saveRemoteToken(token, agent: id, for: vault) }
-        await secrets.waitUntilBlocked()
-        model.setUsesOwnSettings(false, for: vault)
-        await secrets.release()
-        let saved = await saving.value
-        #expect(!saved)
-        await model.settleTokens()
-        let left = await secrets.secret(for: "acp-remote.\(vault.uuidString.lowercased()).\(id).token")
-        #expect(left == nil)
-        #expect(!model.hasRemoteToken(agent: id))
-    }
-
-    @Test func aTokenWaitingForTheCleaningIsNotMovedToAnotherScope() async throws {
-        let secrets = GatedStore()
-        let model = model(secrets: secrets)
-        let vault = UUID()
-        let id = try await model.addRemoteAgent(name: "A", address: address)
-        model.setUsesOwnSettings(true, for: vault)
-        // Going back to the global settings starts a cleaning of the tokens of the vault; it is held in the Keychain.
-        await secrets.gateNextRemoval()
-        model.setUsesOwnSettings(false, for: vault)
-        await secrets.waitUntilBlocked()
-        model.setUsesOwnSettings(true, for: vault)
-        let saving = Task { await model.saveRemoteToken(token, agent: id, for: vault) }
-        await Task.yield()
-        model.setUsesOwnSettings(false, for: vault)
-        await secrets.release()
-        let saved = await saving.value
-        await model.settleTokens()
-        #expect(!saved)
-        let global = await secrets.secret(for: model.remoteTokenAccount(agent: id))
-        #expect(global == nil)
-        #expect(!model.hasRemoteToken(agent: id))
-    }
-
     @Test func theStoredTokensFollowTheScopeAndALateReadingOfTheOldOneIsDropped() async throws {
         let secrets = GatedStore()
         let model = model(secrets: secrets)
         let (first, second) = (UUID(), UUID())
         let id = try await model.addRemoteAgent(name: "A", address: address)
-        model.setUsesOwnSettings(true, for: first)
-        model.setUsesOwnSettings(true, for: second)
+        model.ensureOwnSettings(for: first)
+        model.ensureOwnSettings(for: second)
         _ = await model.saveRemoteToken("token-one", agent: id, for: first)
         _ = await model.saveRemoteToken("token-two", agent: id, for: second)
         // A fresh model knows nothing yet; the reading for the first vault is stuck in the Keychain.

@@ -28,19 +28,23 @@ extension AgentPanelChoicesTests {
 
         setup.panel.selectModel("claude-opus-5-5")
         #expect(setup.panel.selectedModel == "claude-opus-5-5")
-        #expect(setup.settings.settings.model == "claude-opus-5-5")
+        let vault = setup.session.vault.id
+        #expect(setup.settings.settings(for: vault).model == "claude-opus-5-5")
+        // The choice is the vault's own: the shared settings stay as they were.
+        #expect(setup.settings.settings.model != "claude-opus-5-5")
         #expect(setup.panel.entries.count == before)
-        #expect(setup.settings.selection(for: .anthropic, vault: nil).model == "claude-opus-5-5")
+        #expect(setup.settings.selection(for: .anthropic, vault: vault).model == "claude-opus-5-5")
     }
 
     @Test func theEffortFollowsTheLevelsOfTheModel() async throws {
         let setup = try await setup()
         defer { finish(setup) }
+        let vault = setup.session.vault.id
         setup.panel.selectBackend(.api)
         setup.panel.selectModel("claude-opus-5-5")
         setup.panel.selectEffort(.xhigh)
         #expect(setup.panel.selectedEffort == .xhigh)
-        #expect(setup.settings.selection(for: .anthropic, vault: nil).effort == .xhigh)
+        #expect(setup.settings.selection(for: .anthropic, vault: vault).effort == .xhigh)
 
         // The 4.6 models have no `xhigh`: the nearest level is taken.
         setup.panel.selectModel("claude-sonnet-4-6")
@@ -50,7 +54,7 @@ extension AgentPanelChoicesTests {
         // A model without the setting hides the row.
         setup.panel.selectModel("claude-haiku-4-5")
         #expect(setup.panel.selectedEffort == nil)
-        #expect(setup.settings.selection(for: .anthropic, vault: nil).effort == nil)
+        #expect(setup.settings.selection(for: .anthropic, vault: vault).effort == nil)
     }
 
     @Test func theModelOfAnotherProviderIsKeptApart() async throws {
@@ -59,8 +63,9 @@ extension AgentPanelChoicesTests {
         setup.panel.selectBackend(.api)
         setup.panel.selectProvider(.openAI)
         setup.panel.selectModel("gpt-5")
-        #expect(setup.settings.settings.providerModels["openai"] == "gpt-5")
-        #expect(setup.settings.settings.model != "gpt-5")
+        let own = setup.settings.settings(for: setup.session.vault.id)
+        #expect(own.providerModels["openai"] == "gpt-5")
+        #expect(own.model != "gpt-5")
         #expect(setup.panel.effortLevels == [.low, .medium, .high])
     }
 
@@ -68,7 +73,7 @@ extension AgentPanelChoicesTests {
         let setup = try await setup()
         defer { finish(setup) }
         let vault = setup.session.vault.id
-        setup.settings.setUsesOwnSettings(true, for: vault)
+        setup.settings.ensureOwnSettings(for: vault)
         setup.panel.selectBackend(.api)
         let changes = ChangeCounter()
         withObservationTracking {

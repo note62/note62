@@ -35,12 +35,32 @@ public indirect enum FrontmatterValue: Sendable, Hashable {
     }
 }
 
+/// How the YAML parser read a scalar value: the text of the file cannot tell this reliably (tags, anchors, a
+/// header on its own line), so an editor that works on lines asks the parser.
+public enum FrontmatterScalarStyle: Sendable, Hashable {
+    /// Without quotes (it may continue on the next lines).
+    case plain
+    /// In apostrophes or double quotes (it may continue on the next lines).
+    case quoted
+    /// A block scalar (`|` or `>`): its indented lines are text, whatever they look like.
+    case block
+}
+
 /// A key of the top level of the frontmatter with its value, in the order of the file.
 public struct FrontmatterEntry: Sendable, Hashable {
     public var key: String
     public var value: FrontmatterValue
     /// The line of the key (0-based, in the note).
     public var line: Int
+    /// The style of the value when it is a scalar; nil for a list, a mapping or an alias to one.
+    public var scalarStyle: FrontmatterScalarStyle?
+
+    public init(key: String, value: FrontmatterValue, line: Int, scalarStyle: FrontmatterScalarStyle? = nil) {
+        self.key = key
+        self.value = value
+        self.line = line
+        self.scalarStyle = scalarStyle
+    }
 }
 
 /// Why the YAML of a frontmatter is not valid. The position is where the parser stopped.
@@ -130,6 +150,7 @@ enum FrontmatterParser {
         var value: FrontmatterValue
         /// 1-based line of the key in the YAML text.
         var line: Int
+        var scalarStyle: FrontmatterScalarStyle?
     }
 
     /// The entries of the top level mapping, with the 1-based line of each key in the YAML text.
@@ -158,9 +179,20 @@ enum FrontmatterParser {
         for (keyNode, valueNode) in mapping {
             guard let key = try converter.key(keyNode) else { continue }
             result.append(
-                Entry(key: key, value: try converter.convert(valueNode, depth: 1), line: keyNode.mark?.line ?? 1))
+                Entry(
+                    key: key, value: try converter.convert(valueNode, depth: 1), line: keyNode.mark?.line ?? 1,
+                    scalarStyle: scalarStyle(of: valueNode)))
         }
         return result
+    }
+
+    private static func scalarStyle(of node: Node) -> FrontmatterScalarStyle? {
+        guard case .scalar(let scalar) = node else { return nil }
+        switch scalar.style {
+        case .literal, .folded: return .block
+        case .singleQuoted, .doubleQuoted: return .quoted
+        default: return .plain
+        }
     }
 
     /// Flow collections (`[[[[`) nest as deep as the text allows, and the parser recurses on them. This counts
