@@ -347,20 +347,26 @@ extension VaultSession {
     /// Locked notes are encrypted files that the trash would keep as they are, but their folders carry marks and
     /// keys that this move does not follow: they stay where they are for now.
     func refuseLocked(_ path: String) throws {
-        // A note that is being encrypted still has its plain name; a window that does not run the locking does not
-        // know. A move that is on its way holds the item too.
-        for window in [self] + siblingSessions() {
-            let overlaps = { (other: String) in
-                VaultPath.isDescendant(other, of: path) || VaultPath.isDescendant(path, of: other)
-            }
-            if window.pathsBeingLocked.contains(where: overlaps) { throw ItemError.beingLocked }
-            if window.items.beingTrashed.contains(where: overlaps) { throw ItemError.beingMoved }
-        }
+        if let busy = busyError(for: path) { throw busy }
         refreshLockedFolders()
         let holdsLockedFolder = lockedFolders.contains { VaultPath.isDescendant($0, of: path) }
         if isLockedPath(path) || isInLockedFolder(path) || holdsLockedFolder || containsLockedNote(path) {
             throw ItemError.lockedNote
         }
+    }
+
+    /// A note that is being encrypted still has its plain name, and a window that does not run the locking does not
+    /// know; a move to the trash that is on its way holds the item too. `nil` when nothing holds `path` (or an item
+    /// below it, or a folder above it) in any window of the vault.
+    func busyError(for path: String) -> ItemError? {
+        for window in [self] + siblingSessions() {
+            let overlaps = { (other: String) in
+                VaultPath.isDescendant(other, of: path) || VaultPath.isDescendant(path, of: other)
+            }
+            if window.pathsBeingLocked.contains(where: overlaps) { return .beingLocked }
+            if window.items.beingTrashed.contains(where: overlaps) { return .beingMoved }
+        }
+        return nil
     }
 
     private func containsLockedNote(_ path: String) -> Bool {

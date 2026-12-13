@@ -34,6 +34,10 @@ public final class RefactorModel: Identifiable {
     public private(set) var phase: Phase = .input
     /// The plan is made as soon as the dialog shows (a drop has chosen the folder already).
     public var autoSubmit = false
+    /// The move is the archive action: the destination is the folder of the role Archive and is not chosen.
+    public internal(set) var isArchive = false
+    /// There is a page to type the name or choose the folder; an archive has none, so the views offer no way back to it.
+    public var hasInputStep: Bool { !isArchive }
 
     @ObservationIgnored private weak var session: VaultSession?
 
@@ -72,6 +76,12 @@ public final class RefactorModel: Identifiable {
         }
     }
 
+    /// Called when the dialog shows: a model whose destination was chosen already (a drop, the archive) makes its plan
+    /// at once, without asking for anything.
+    public func startIfAutomatic() async {
+        if autoSubmit, phase == .input { await submit() }
+    }
+
     /// Makes the plan. A change that touches no other note is done at once; otherwise the preview is shown.
     public func submit() async {
         guard let session, canSubmit, phase == .input || isFailed else { return }
@@ -103,7 +113,7 @@ public final class RefactorModel: Identifiable {
     /// Back from the preview or from an error to the input.
     public func back() {
         switch phase {
-        case .preview, .failed: phase = .input
+        case .preview, .failed: if hasInputStep { phase = .input }
         default: break
         }
     }

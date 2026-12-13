@@ -20,11 +20,15 @@ public struct LockServices: Sendable {
     public var policy: LockPolicy
     /// Parameters of the password KDF for new key pairs (`nil`: the standard ones).
     public var kdf: KDFParameters?
+    /// Whether this device can use the hybrid post-quantum suite (docs/16). New key pairs are hybrid when it can and
+    /// classical otherwise; the model says which. Tests set it to simulate an older system.
+    public var hybridSupported: Bool
 
     public init(
         keyStore: (any LockDeviceKeyStore)? = nil, biometrics: (any LockBiometricAuthenticator)? = nil,
         now: @escaping @Sendable () -> Date = { Date() }, idleTimeout: TimeInterval = 300,
-        policy: LockPolicy = .standard, kdf: KDFParameters? = nil
+        policy: LockPolicy = .standard, kdf: KDFParameters? = nil,
+        hybridSupported: Bool = LockKeySuite.hybrid.isSupportedHere
     ) {
         self.keyStore = keyStore
         self.biometrics = biometrics
@@ -32,6 +36,7 @@ public struct LockServices: Sendable {
         self.idleTimeout = idleTimeout
         self.policy = policy
         self.kdf = kdf
+        self.hybridSupported = hybridSupported
     }
 }
 
@@ -62,6 +67,10 @@ public enum LockModelError: Error, Equatable, Sendable {
     case interrupted
     /// Touch ID is not available, nothing is stored for it (or the biometry set changed), or it was cancelled.
     case biometricsUnavailable
+    /// The vault (or a file) uses the hybrid post-quantum protection and this device or system cannot do it.
+    case hybridUnsupported
+    /// The action would move a hybrid key to a classical one, which is never done.
+    case downgradeRefused
     case failed(String)
 
     static func from(_ error: any Error) -> LockModelError {
@@ -73,6 +82,8 @@ public enum LockModelError: Error, Equatable, Sendable {
         case .invalidRecoveryKey: return .invalidRecoveryKey
         case .noRecoveryKey: return .noRecoveryKey
         case .emptyPassword: return .emptyPassword
+        case .hybridUnsupported: return .hybridUnsupported
+        case .downgradeRefused: return .downgradeRefused
         default: return .failed(String(describing: lock))
         }
     }
@@ -89,6 +100,11 @@ public final class VaultLockModel {
     public private(set) var state: VaultLockState = .notConfigured
     /// The primary key pair has a recovery key.
     public private(set) var hasRecoveryKey = false
+    /// The suite of the primary key pair (`nil`: no keys yet). `.classical` means the notes are not protected against a
+    /// future quantum computer; the settings say so.
+    public private(set) var suite: LockKeySuite?
+    /// Whether this device can use the hybrid suite (a new pair is hybrid only then).
+    public var hybridSupported: Bool { services.hybridSupported }
     /// Set when the key files cannot be read (damaged, newer format); the notes stay locked.
     public private(set) var problem: String?
     /// The last locking was postponed because the open note could not be saved.
@@ -136,6 +152,7 @@ public final class VaultLockModel {
                 state = .notConfigured
                 session = nil
                 hasRecoveryKey = false
+                suite = nil
                 problem = nil
                 return
             }
@@ -144,6 +161,7 @@ public final class VaultLockModel {
                 throw LockError.invalidKeyFile("the primary key file is missing")
             }
             hasRecoveryKey = primary.hasRecoveryKey
+            suite = primary.suite
             problem = nil
             if let session, session.primary.kid == primary.kid {
                 state = .unlocked
@@ -182,12 +200,14 @@ public final class VaultLockModel {
         let storage = storage
         let kdf = services.kdf
         let policy = services.policy
+        // Hybrid where the device can, classical otherwise; never silent: `suite` and the settings show which.
+        let suite: LockKeySuite = services.hybridSupported ? .hybrid : .classical
         let created: LockKeyFile.Created
         let requests = lockRequests
         do {
             created = try await OffMain.job {
                 let pair = try LockKeyFile.create(
-                    password: password, withRecovery: withRecovery, kdf: kdf, policy: policy)
+                    password: password, suite: suite, withRecovery: withRecovery, kdf: kdf, policy: policy)
                 try KeySetupLock.withLock(vaultRoot: storage.vaultRoot) {
                     // Read again after the lock was taken: two first set-ups must end with one pair.
                     if try storage.loadIndex() != nil { throw LockModelError.alreadyConfigured }
@@ -225,6 +245,8 @@ public final class VaultLockModel {
     public func unlockWithBiometrics() async throws {
         guard biometricsAvailable, let store = services.keyStore else { throw LockModelError.biometricsUnavailable }
         let (file, files) = try loadForUnlock()
+        // Before the cached key is touched: a pair this system cannot use is not a stale item to forget.
+        guard file.suite.isSupportedHere else { throw LockModelError.hybridUnsupported }
         let requests = lockRequests
         let raw: Data?
         do { raw = try await store.load(kid: file.kid) } catch { throw LockModelError.biometricsUnavailable }
@@ -322,6 +344,7 @@ public final class VaultLockModel {
         session = LockSession(primary: key, keyFiles: files)
         state = .unlocked
         hasRecoveryKey = files.first { $0.kid == key.kid }?.hasRecoveryKey ?? false
+        suite = key.suite
         problem = nil
         lockBlocked = false
         lastActivity = services.now()

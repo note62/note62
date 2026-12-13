@@ -10,7 +10,7 @@ extension DAVStore {
         let asideName = Self.asidePrefix + UUID().uuidString
         let aside = parent.appendingPathComponent(asideName)
         let note = parent.appendingPathComponent(asideName + Self.asideNoteSuffix)
-        let noteDescriptor = open(note.path, O_WRONLY | O_CREAT | O_EXCL | O_NOFOLLOW, 0o600)
+        let noteDescriptor = open(note.path, O_WRONLY | O_CREAT | O_EXCL | O_NOFOLLOW | O_CLOEXEC, 0o600)
         guard noteDescriptor >= 0 else { throw Failure.io("note") }
         let noteHandle = FileHandle(fileDescriptor: noteDescriptor, closeOnDealloc: true)
         do {
