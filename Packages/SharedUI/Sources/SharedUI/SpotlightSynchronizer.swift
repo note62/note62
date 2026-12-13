@@ -1,5 +1,6 @@
 import Foundation
 import IndexKit
+import LockKit
 import VaultKit
 
 /// The system index as the synchronizer sees it. The app implements it with Core Spotlight; the tests with a list.
@@ -59,6 +60,12 @@ public final class SpotlightSynchronizer {
     /// Closed vaults whose entries have to be cleaned after a change of the settings and were not yet (a failed
     /// cleanup stays here, so the next notification tries again).
     private var pendingCleanups: Set<UUID> = []
+    /// The folder of every vault that has entries, so the protection of notes can be read from the disk even after the
+    /// last window of the vault closed.
+    private var handles: [UUID: Vault] = [:]
+    /// Vaults whose entries could not be checked or removed after a change of protection: everything of them goes
+    /// as soon as the index allows, before anything else is done for the vault.
+    private var pendingPurges: Set<UUID> = []
     /// Every session that asked for a run (weakly), so a change of the settings reaches all open windows.
     private var tracked: [Tracked] = []
     /// The settings the system index matches.
@@ -131,6 +138,7 @@ public final class SpotlightSynchronizer {
         guard running.insert(vault).inserted else { return }
         defer { running.remove(vault) }
         while let batch = queues.removeValue(forKey: vault), !batch.isEmpty {
+            if pendingPurges.contains(vault) { await removeEverything(of: vault) }
             var sessions: [VaultSession] = []
             var wantsCleanup = false
             var removesVault = false
@@ -146,9 +154,12 @@ public final class SpotlightSynchronizer {
                 continue
             }
             if wantsCleanup { await cleanup(vault) }
-            if let session = sessions.last { await run(session, vault: vault) }
-            // A window that closed mid-run may have left entries the settings do not allow now.
-            if !hasLiveSession(for: vault) { _ = await removeDisallowed(from: vault) }
+            var published: [String] = []
+            if let session = sessions.last { published = await run(session, vault: vault) }
+            // What was captured before a change of protection (a note locked, a folder locked or excluded, a note
+            // deleted or renamed) may have been published after it: check it against the disk now, also when the
+            // window that started the run is gone.
+            await settle(vault, published: published)
         }
     }
 
@@ -166,18 +177,46 @@ public final class SpotlightSynchronizer {
         }
     }
 
-    /// Takes out of the system index what the settings do not allow; `states` follows what the index confirmed.
-    private func removeDisallowed(from vault: UUID) async -> Bool {
-        guard let state = states[vault] else { return true }
-        let ids = SpotlightPlanner.idsToRemove(indexed: Array(state.keys), settings: settings())
-        guard !ids.isEmpty else { return true }
+    /// The note is a plain note on the disk now (not deleted, renamed or locked).
+    private nonisolated static func isPlainNote(_ path: String, in root: URL) -> Bool {
+        let manager = FileManager.default
+        let file = root.path + "/" + path
+        return manager.fileExists(atPath: file) && !manager.fileExists(atPath: file + "." + LockedFile.pathExtension)
+    }
+
+    /// Removes from the system index what must not be there: what the settings do not allow, what is in a locked
+    /// folder and, for the entries just `published`, the notes that are not plain notes any more. When that cannot be
+    /// done (the index refuses), the whole vault is purged as soon as possible.
+    private func settle(_ vault: UUID, published: [String]) async {
+        if pendingPurges.contains(vault) {
+            await removeEverything(of: vault)
+            return
+        }
+        guard let state = states[vault] else { return }
+        let handle = handles[vault]
+        let locked = handle.map { Set(LockedFolderStorage(vaultRoot: $0.rootURL).paths()) } ?? []
+        var ids = SpotlightPlanner.idsToRemove(indexed: Array(state.keys), settings: settings(), lockedFolders: locked)
+        if let root = handle?.rootURL {
+            let mine = published.filter { state[$0] != nil }
+            ids += SpotlightPlanner.idsToRemove(
+                indexed: mine, settings: settings(), lockedFolders: locked,
+                isPresent: { Self.isPlainNote($0, in: root) })
+        }
+        ids = Array(Set(ids))
+        guard !ids.isEmpty else { return }
         do {
             try await indexer.remove(ids: ids)
             for id in ids { states[vault]?[id] = nil }
-            return true
         } catch {
-            return false
+            pendingPurges.insert(vault)
+            await removeEverything(of: vault)
         }
+    }
+
+    /// Takes out of the system index what the settings do not allow; `states` follows what the index confirmed.
+    private func removeDisallowed(from vault: UUID) async -> Bool {
+        await settle(vault, published: [])
+        return !pendingPurges.contains(vault)
     }
 
     @discardableResult
@@ -187,38 +226,52 @@ public final class SpotlightSynchronizer {
             states[vault] = nil
             registry.remove(vault)
             pendingCleanups.remove(vault)
+            pendingPurges.remove(vault)
             return true
         } catch {
             return false
         }
     }
 
-    private func run(_ session: VaultSession, vault: UUID) async {
-        guard !session.isStopped, let index = session.index else { return }
+    /// One run for the vault. Returns the identifiers of the entries it published, for ``settle(_:published:)``.
+    private func run(_ session: VaultSession, vault: UUID) async -> [String] {
+        guard !session.isStopped, let index = session.index else { return [] }
+        handles[vault] = session.vault
         let settings = settings()
         if states[vault] == nil {
-            do { try await indexer.removeAll(vault: vault) } catch { return }
+            do { try await indexer.removeAll(vault: vault) } catch { return [] }
             states[vault] = [:]
             registry.add(vault)
         }
         // A search index that cannot be read now says nothing: no entry is removed because of that.
-        guard let candidates = settings.isEnabled ? await Self.candidates(index: index) : [] else { return }
+        guard let candidates = settings.isEnabled ? await Self.candidates(index: index) : [] else { return [] }
         let plan = SpotlightPlanner.plan(
             vault: vault, candidates: candidates, lockedFolders: session.markedFolders, settings: settings,
             indexed: states[vault] ?? [:])
-        guard !plan.isEmpty, !session.isStopped else { return }
+        guard !plan.isEmpty, !session.isStopped else { return [] }
         if !plan.toRemove.isEmpty {
-            do { try await indexer.remove(ids: plan.toRemove) } catch { return }
+            do { try await indexer.remove(ids: plan.toRemove) } catch { return [] }
             for id in plan.toRemove { states[vault]?[id] = nil }
         }
         let reader = session.vault
+        var published: [String] = []
         for start in stride(from: 0, to: plan.toIndex.count, by: Self.batchSize) {
             let batch = Array(plan.toIndex[start..<min(start + Self.batchSize, plan.toIndex.count)])
             let items = await OffMain.job { Self.items(vault: vault, batch: batch, reader: reader) }.value
             guard !items.isEmpty, !session.isStopped else { continue }
-            do { try await indexer.index(items) } catch { return }
-            for item in items { states[vault]?[item.id] = item.fingerprint }
+            do {
+                try await indexer.index(items)
+            } catch {
+                // What the system took before it failed is unknown: it cannot be checked, so the vault is purged.
+                pendingPurges.insert(vault)
+                return published
+            }
+            for item in items {
+                states[vault]?[item.id] = item.fingerprint
+                published.append(item.id)
+            }
         }
+        return published
     }
 
     /// The notes of the search index with their tags.

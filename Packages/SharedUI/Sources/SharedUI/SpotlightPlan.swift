@@ -121,13 +121,18 @@ public enum SpotlightPlanner {
         return plan
     }
 
-    /// The entries of a vault that are not allowed under `settings`, judged by their identifiers alone (no session of
-    /// the vault is needed): all of them when indexing is off, those in excluded folders otherwise. Locked folders
-    /// are not known here; they are handled when the vault is open again.
-    public static func idsToRemove(indexed: [String], settings: SpotlightSettings) -> [String] {
+    /// The entries of a vault that are not allowed now, judged by their identifiers alone (no session of the vault is
+    /// needed): all of them when indexing is off, those in excluded or locked folders otherwise. With `isPresent`
+    /// also those whose note is not there as a plain note any more (deleted, renamed, locked): that is for entries
+    /// that were being published while the note changed.
+    public static func idsToRemove(
+        indexed: [String], settings: SpotlightSettings, lockedFolders: Set<String> = [],
+        isPresent: ((String) -> Bool)? = nil
+    ) -> [String] {
         indexed.filter { id in
             guard let parsed = SpotlightIdentifier.parse(id) else { return true }
-            return !isIndexable(path: parsed.path, lockedFolders: [], settings: settings)
+            guard isIndexable(path: parsed.path, lockedFolders: lockedFolders, settings: settings) else { return true }
+            return isPresent.map { !$0(parsed.path) } ?? false
         }.sorted()
     }
 

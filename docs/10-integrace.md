@@ -61,6 +61,9 @@ Z libovolné aplikace přes Sdílet → Note62.
 
 - Rozhodování je čistá logika `SpotlightPlanner` (co se indexuje, co se má přidat a odebrat), čtení a volání systému dělá `SpotlightSynchronizer` přes protokol `SpotlightIndexing`; Core Spotlight je jen v tenkém obalu `CoreSpotlightIndexer` v aplikaci.
 - Synchronizace běží po každé změně indexu vaultu. Systém si index pamatuje, aplikace ne: první běh pro vault po spuštění proto položky vaultu smaže a založí znovu, další běhy posílají jen rozdíl (podle hashe textu, názvu a tagů).
+- Všechny operace nad indexem jednoho vaultu (synchronizace, úklid po změně nastavení, odebrání vaultu) jdou jednou frontou, takže se nepřekrývají a otisky v paměti odpovídají tomu, co v indexu je.
+- Ochrana má přednost před rychlostí: úryvek se čte před voláním systému, takže po každém běhu (i když se okno mezitím zavřelo nebo přepnul vault) se publikované položky porovnají s diskem. Poznámka, která je mezitím zamčená (`.n62lock`), v zamčené nebo vyloučené složce, smazaná nebo přejmenovaná, se z indexu odebere. Když to nejde (systém odebrání odmítne, nebo selže zápis a nezná se jeho účinek), smažou se všechny položky vaultu a další běh je založí znovu.
+- Ukončení aplikace uprostřed zápisu do systému nejde zachytit: položka může zůstat do prvního běhu vaultu po dalším spuštění, ten nejdřív smaže všechny položky vaultu. Evidence vaultů (`spotlight.vaults`) připravuje půdu pro úklid i bez otevření vaultu (#368).
 - Identifikátor položky je `<id vaultu>:<cesta>`, doména `com.note62.vault.<id vaultu>`. Klepnutí otevře poznámku stejnou cestou jako obnova okna (přepne vault, když je jiný).
 - Nastavení (`SpotlightSettings`: zapnuto, vyloučené složky) se čte z `UserDefaults` (klíč `spotlight.settings`); obrazovka pro jeho úpravu zatím není.
 
