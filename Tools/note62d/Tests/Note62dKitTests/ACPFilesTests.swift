@@ -13,13 +13,6 @@ private extension Env {
         FileManager.default.fileExists(atPath: root.appendingPathComponent(path).path)
     }
 
-    /// Waits until every session has ended and the working copies are gone.
-    func sessionsEnded() async throws {
-        try await eventually(seconds: 20, "the sessions did not end") {
-            server.agents.activeSessions == 0 && workingCopies.isEmpty
-        }
-    }
-
     /// The vault of the tests with what the agent must not see added to it.
     func addHiddenThings() throws {
         try Env.write(root, "Secret/Plan.md", "# Secret plan\n")

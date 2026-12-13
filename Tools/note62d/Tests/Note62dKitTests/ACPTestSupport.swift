@@ -19,7 +19,8 @@ enum FakeAgent {
     static let script = #"""
         #!/bin/sh
         # The first argument is a mode: `ignore-term` makes the agent ignore SIGTERM.
-        [ "$1" = "ignore-term" ] && trap '' TERM
+        mode=$1
+        [ "$mode" = "ignore-term" ] && trap '' TERM
         echo "diagnostics of the agent" >&2
         reply() { printf '%s\n' "$1"; }
         update() { printf '{"jsonrpc":"2.0","method":"session/update","params":{"sessionId":"s1","update":{"content":{"text":"%s","type":"text"},"sessionUpdate":"agent_message_chunk"}}}\n' "$1"; }
@@ -52,6 +53,8 @@ enum FakeAgent {
             reply "{\"id\":$id,\"jsonrpc\":\"2.0\",\"result\":{\"stopReason\":\"end_turn\"}}" ;;
           esac
         done
+        # With `ignore-term` the agent does not even end when its input is closed: only SIGKILL ends it.
+        [ "$mode" = "ignore-term" ] && while :; do sleep 1; done
         """#
 
     /// Writes the script into a new folder and returns its path.
@@ -95,6 +98,13 @@ extension Env {
     var workingCopies: [String] {
         ((try? FileManager.default.contentsOfDirectory(atPath: workFolder.path)) ?? []).filter {
             $0.hasPrefix(ACPWorkingCopy.folderPrefix)
+        }
+    }
+
+    /// Waits until every session has ended and the working copies are gone.
+    func sessionsEnded() async throws {
+        try await eventually(seconds: 20, "the sessions did not end") {
+            server.agents.activeSessions == 0 && workingCopies.isEmpty
         }
     }
 

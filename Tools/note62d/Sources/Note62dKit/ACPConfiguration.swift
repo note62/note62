@@ -125,8 +125,8 @@ extension ServerConfiguration {
             throw ConfigurationError(
                 "Agent '\(name)': the name has 1 to 64 letters, digits, '.', '-' and '_' (the client sends it in a header).")
         }
-        guard !command.isEmpty, !command.contains("\0") else {
-            throw ConfigurationError("Agent '\(name)': the command must not be empty.")
+        guard !command.isEmpty, !command.contains("\0"), !command.hasPrefix("-") else {
+            throw ConfigurationError("Agent '\(name)': the command must be a program, not empty and not an option.")
         }
         var environment: [String: String] = [:]
         if let value = item["env"] {
