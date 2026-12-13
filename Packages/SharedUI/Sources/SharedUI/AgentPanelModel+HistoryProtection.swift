@@ -1,4 +1,5 @@
 import Foundation
+import LockKit
 import OSLog
 import VaultKit
 
@@ -9,12 +10,15 @@ import VaultKit
 extension AgentPanelModel {
     private static let log = Logger(subsystem: "app.note62", category: "agent-history")
 
-    /// Notes are about to be protected: what holds their text is encrypted first.
-    func willProtect(_ paths: [String]) {
-        guard !paths.isEmpty else { return }
+    /// Notes are about to be protected: what holds their text is encrypted first. With `mayDelete` `false` nothing is
+    /// deleted; the conversations that cannot be encrypted are left as they are and counted in the result, so that the
+    /// person can be asked (docs/16).
+    @discardableResult
+    func willProtect(_ paths: [String], mayDelete: Bool) -> Int {
+        guard !paths.isEmpty else { return 0 }
         let added = Set(paths.map { ConversationEvidence.plain($0) + Vault.lockedSuffix })
         if let directory = historyStore?.directory { AgentHistoryStore.noteProtected(added, for: directory) }
-        sealAffected(protected: protectedPaths().union(added))
+        return sealAffected(protected: protectedPaths().union(added), mayDelete: mayDelete)
     }
 
     /// Looks at the history when what is protected has changed since it was last looked at (a note protected by a
@@ -38,10 +42,14 @@ extension AgentPanelModel {
     }
 
     /// Encrypts every conversation that may hold the text of a note of `protected`: the open one and the ones in the
-    /// history. What cannot be encrypted is deleted, and the list says so (`historyRemovals`); a file of a version this
-    /// one does not know is never deleted, it is left as it is.
-    private func sealAffected(protected: Set<String>) {
-        guard let store = historyStore, let config = historyConfig else { return }
+    /// history. What cannot be encrypted is deleted when `mayDelete` (the note is protected already, or the person
+    /// agreed), and the list says so (`historyRemovals`); otherwise it is left as it is. Returns how many conversations
+    /// could not be encrypted and were not deleted. A file of a version this one does not know is never deleted, it is
+    /// left as it is (and not counted).
+    @discardableResult
+    private func sealAffected(protected: Set<String>, mayDelete: Bool = true) -> Int {
+        guard let store = historyStore, let config = historyConfig else { return 0 }
+        var unsealable = 0
         let digests = ProtectionDigest.set(protected)
         let exists = Self.existence(in: vault)
         var changed = false
@@ -50,8 +58,9 @@ extension AgentPanelModel {
             let evidence = currentEvidence(state)
             let isAffected = evidence.isAffected(protected: protected, started: state.started, exists: exists)
             if !state.isSealed && isAffected {
-                sealOpenConversation(state, protected: protected, store: store, config: config)
-                changed = true
+                let sealed = sealOpenConversation(
+                    state, protected: protected, store: store, config: config, mayDelete: mayDelete)
+                if sealed { changed = true } else { unsealable += 1 }
             }
         }
         viewed?.started.formIntersection(digests)
@@ -80,29 +89,45 @@ extension AgentPanelModel {
             return found
         }
         if !affected.isEmpty {
-            let key = config.publicKey()
-            let outcome = historyQueue.sync { () -> (removed: Int, kept: Int) in
-                var removed = 0
-                var kept = 0
-                for entry in affected {
-                    if let key, (try? store.seal(entry.id, key: key)) != nil { continue }
-                    if entry.known {
-                        store.delete(entry.id)
-                        removed += 1
-                    } else {
-                        kept += 1
-                    }
-                }
-                return (removed, kept)
-            }
-            historyRemovals += outcome.removed
-            if outcome.kept > 0 {
-                Self.log.error("\(outcome.kept) saved conversation(s) of an unknown format could not be encrypted")
-            }
+            unsealable += sealStored(affected, store: store, key: config.publicKey(), mayDelete: mayDelete)
             changed = true
         }
         closeViewedConversationIfGone(store: store)
         if changed { refreshHistoryLater() }
+        return unsealable
+    }
+
+    /// Encrypts the conversations of the history that are affected; what cannot be encrypted is deleted when `mayDelete`.
+    /// Returns how many could not be encrypted and were left.
+    private func sealStored(
+        _ affected: [(id: UUID, known: Bool)], store: AgentHistoryStore, key: LockPublicKey?, mayDelete: Bool
+    ) -> Int {
+        let outcome = historyQueue.sync { () -> SealOutcome in
+            var outcome = SealOutcome()
+            for entry in affected {
+                if let key, (try? store.seal(entry.id, key: key)) != nil { continue }
+                if !entry.known {
+                    outcome.kept += 1
+                } else if mayDelete {
+                    store.delete(entry.id)
+                    outcome.removed += 1
+                } else {
+                    outcome.left += 1
+                }
+            }
+            return outcome
+        }
+        historyRemovals += outcome.removed
+        if outcome.kept > 0 {
+            Self.log.error("\(outcome.kept) saved conversation(s) of an unknown format could not be encrypted")
+        }
+        return outcome.left
+    }
+
+    private struct SealOutcome {
+        var removed = 0
+        var kept = 0
+        var left = 0
     }
 
     /// What is shown for reading only leaves the screen when its file was encrypted or removed: it may hold the text of a
@@ -148,10 +173,15 @@ extension AgentPanelModel {
             state, protected: protectedPaths().union(registered), store: store, config: config, endingTurn: endingTurn)
     }
 
+    /// Returns `false` when the conversation cannot be encrypted and was left as it is (`mayDelete` is `false`).
+    @discardableResult
     private func sealOpenConversation(
         _ state: ConversationState, protected: Set<String>, store: AgentHistoryStore, config: AgentHistoryConfiguration,
-        endingTurn: Bool = true
-    ) {
+        endingTurn: Bool = true, mayDelete: Bool = true
+    ) -> Bool {
+        // Without the right to delete, the conversation is first written encrypted as it is, before anything about it
+        // changes: when that fails, it stays exactly as it was (the turn goes on, the agent keeps its context).
+        if !mayDelete, !writeEncryptedCopy(of: state, store: store, config: config) { return false }
         dropAgentContext(of: state, protected: protected, endingTurn: endingTurn)
         let key = config.publicKey()
         let snapshot = makeSnapshot(state)
@@ -161,10 +191,21 @@ extension AgentPanelModel {
         }
         if written {
             state.isDirty = false
-        } else {
+        } else if mayDelete {
             // It cannot be encrypted: no plain text of it stays on the disk.
             if historyQueue.sync(execute: { store.delete(state.id) }) { historyRemovals += 1 }
         }
+        // Otherwise the encrypted copy is on the disk already and the next save writes the newest state.
+        return true
+    }
+
+    private func writeEncryptedCopy(
+        of state: ConversationState, store: AgentHistoryStore, config: AgentHistoryConfiguration
+    ) -> Bool {
+        // Nothing to write before the first message.
+        guard let snapshot = makeSnapshot(state) else { return true }
+        guard let key = config.publicKey() else { return false }
+        return historyQueue.sync { (try? store.writeLocked(snapshot.record, key: key)) != nil }
     }
 
     /// The paths of the evidence follow the notes that were moved or renamed in the app.

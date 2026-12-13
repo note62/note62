@@ -41,8 +41,12 @@ public final class LockFlowModel {
     public private(set) var summary: String?
     /// The lock was done and the dialog stays open only to tell about the Keychain.
     public private(set) var finished = false
+    /// The number of saved conversations that cannot be encrypted: the dialog asks whether to delete them and protect
+    /// the notes, or to leave everything as it is (`answerHistoryLoss`). `nil` when nothing is asked.
+    public internal(set) var historyLoss: Int?
+    @ObservationIgnored var historyLossAnswer: CheckedContinuation<HistoryLossChoice, Never>?
 
-    @ObservationIgnored private let session: VaultSession
+    @ObservationIgnored let session: VaultSession
     private var locks: VaultLockModel { session.locks }
 
     public init(session: VaultSession, flow: LockFlow) {
@@ -151,6 +155,9 @@ public final class LockFlowModel {
             case .unlockAll, .resetPassword:
                 return false
             }
+        } catch NoteLockFailure.cancelled {
+            // The person chose to leave everything as it is.
+            return true
         } catch {
             self.error = LockText.message(error)
             return false
@@ -166,6 +173,8 @@ public final class LockFlowModel {
             repeated = ""
         }
         var result = FolderLockResult()
+        let removePrompt = installHistoryLossPrompt()
+        defer { removePrompt() }
         if isFolder {
             result = try await session.lockFolder(path)
         } else {
