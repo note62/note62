@@ -230,7 +230,7 @@ private struct DocumentScan {
     }
 
     mutating func run() {
-        for number in lines.indices { process(number) }
+        for number in lines.indices.dropFirst(frontmatterLength(of: lines)) { process(number) }
         if mathDepth != nil, let opener = mathOpener { unclosedMath.insert(opener) }
         unclosedOpener = inComment ? opener : nil
     }
@@ -262,6 +262,7 @@ private struct DocumentScan {
 
         // 4. New containers.
         var itemBullet: Int?
+        var lists = 0
         var opened = false
         while true {
             let next = skipSpaces(s, cursor)
@@ -287,6 +288,7 @@ private struct DocumentScan {
                 let content = blankRest || spaces == 0 || spaces > 4 ? bulletEnd + 1 : bulletEnd + spaces
                 stack.append(Container(isQuote: false, content: content - cursor.column))
                 itemBullet = next.index
+                lists += 1
                 opened = true
                 cursor = move(s, Cursor(index: end, column: bulletEnd), toColumn: content)
                 previousParagraph = false
@@ -303,7 +305,8 @@ private struct DocumentScan {
         if endsParagraph(number, line, pendingText: pendingText, pendingHeader: pendingHeader) { return }
         toggleComments(number)
         let text = TextContext(
-            from: cursor.index, textAt: indent < 4 ? first.index : nil, inTableBody: inTable && line.matchedAll)
+            from: cursor.index, textAt: first.index, indented: indent >= 4, lists: lists,
+            inTableBody: inTable && line.matchedAll)
         finishTextLine(number, itemBullet: itemBullet, text)
     }
 
@@ -381,8 +384,8 @@ private struct DocumentScan {
         let first = skipSpaces(s, cursor)
         toggleComments(number)
         let text = TextContext(
-            from: cursor.index, textAt: first.column - cursor.column < 4 ? first.index : nil, inTableBody: false,
-            lazy: true)
+            from: cursor.index, textAt: first.index, indented: first.column - cursor.column >= 4, lists: 0,
+            inTableBody: false, lazy: true)
         finishTextLine(number, itemBullet: nil, text)
         return true
     }
@@ -491,7 +494,12 @@ private struct DocumentScan {
     /// Where the text of a line starts and what is known about it for a table.
     private struct TextContext {
         var from: Int
-        var textAt: Int?
+        /// Where the text starts, behind the markers and the indentation.
+        var textAt: Int
+        /// The text is indented by 4 or more columns: a continuation of the paragraph, it starts no heading.
+        var indented: Bool
+        /// The list items that the line opens (`- - a` is two); a definition is read on the first one only.
+        var lists: Int
         /// The line continues a table body (all containers matched, none opened).
         var inTableBody: Bool
         var lazy = false
@@ -517,16 +525,16 @@ private struct DocumentScan {
         } else {
             attach(number)
         }
-        let key = text.textAt.flatMap { at in
-            previousParagraph ? nil : referenceDefinitionKey(s, from: at, startsItem: itemBullet != nil)
-        }
+        let key =
+            previousParagraph || text.lists > 1
+            ? nil : referenceDefinitionKey(s, from: text.textAt, startsItem: itemBullet != nil)
         if let key {
             definedLabels.insert(key)
             inTable = false
             previousParagraph = false
             return
         }
-        if let at = text.textAt, isHeading(s, at: at) {
+        if !text.indented, isHeading(s, at: text.textAt) {
             inTable = false
             previousParagraph = false
             return
@@ -537,8 +545,8 @@ private struct DocumentScan {
             return
         }
         // A `${toc}` line and a footnote are not paragraph text for a heading underline or a table.
-        if itemBullet == nil, text.textAt.map({ isTocLine(s, from: $0) }) ?? false { return }
-        if text.textAt.map({ isFootnoteDefinition(s, $0) }) ?? false {
+        if itemBullet == nil, isTocLine(s, from: text.textAt) { return }
+        if text.lists <= 1, isFootnoteDefinition(s, text.textAt) {
             inTable = false
             return
         }

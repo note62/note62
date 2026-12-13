@@ -3,6 +3,27 @@ import Foundation
 // The block helpers of the scanner that `MarkdownKit` has too (tables, setext underlines, `${toc}`): the two have
 // to agree on what a line is, or a task that the editor shows would be missing in the list.
 
+/// The number of lines that the frontmatter of the note takes (0 without one), as in `MarkdownKit`: it starts with a
+/// `---` on the first line (after a BOM) and ends with the next `---` or `...`. One that is never closed is plain
+/// text. A task in it (a YAML block scalar) is no task: the lines stay in place, only the scan starts after them.
+func frontmatterLength(of lines: [SourceLine]) -> Int {
+    guard let first = lines.first?.content else { return 0 }
+    let bom = first.first == "\u{FEFF}" ? 1 : 0
+    guard isFrontmatterBoundary(first, from: bom, closing: false) else { return 0 }
+    for number in lines.indices.dropFirst() where isFrontmatterBoundary(lines[number].content, from: 0, closing: true) {
+        return number + 1
+    }
+    return 0
+}
+
+/// `---` (opening), or `---` / `...` (closing), with only spaces after it.
+private func isFrontmatterBoundary(_ s: Scalars, from: Int, closing: Bool) -> Bool {
+    guard s.count >= from + 3 else { return false }
+    let head = s[from]
+    guard head == "-" || (closing && head == ".") else { return false }
+    return s[from + 1] == head && s[from + 2] == head && s[(from + 3)...].allSatisfy(isSpace)
+}
+
 /// An ATX heading (`#` to `######` and a space or the line end) at `i`.
 func isHeading(_ s: Scalars, at i: Int) -> Bool {
     guard s[i] == "#" else { return false }
