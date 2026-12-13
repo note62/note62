@@ -2,18 +2,29 @@ import SharedUI
 import SwiftUI
 import VaultKit
 
-/// An open vault: folders, the notes of a folder and the open note. Three columns on the tablet; on the phone the
-/// same `NavigationSplitView` collapses into a stack (folders → notes → note), see docs/09.
+/// What the middle column of the tablet shows: the notes of a folder or the tasks.
+enum ContentSection: Hashable {
+    case notes
+    case tasks
+}
+
+/// An open vault: folders, the notes of a folder and the open note. Three columns on the tablet; on the phone
+/// (compact width) a tab bar with Notes, Tasks, Search and Today, see docs/09.
 struct VaultView: View {
     let session: VaultSession
     let model: AppModel
     /// The folder whose notes the middle column lists (`""` is the top level of the vault).
     @State private var folder = ""
+    @State private var section = ContentSection.notes
     @State private var column = NavigationSplitViewColumn.sidebar
     @State private var visibility = NavigationSplitViewVisibility.automatic
     @AppStorage("viewMode") private var mode = ViewMode.editor
     @State private var host = PreviewHost()
     @State private var search: VaultSearchModel
+    @State private var phoneTab = PhoneTab.notes
+    /// The phone gets the tab bar, whatever its orientation; the tablet always the columns (they fold by themselves
+    /// in a narrow window).
+    private let isPhone = UIDevice.current.userInterfaceIdiom == .phone
 
     init(session: VaultSession, model: AppModel) {
         self.session = session
@@ -22,14 +33,16 @@ struct VaultView: View {
     }
 
     var body: some View {
-        NavigationSplitView(columnVisibility: $visibility, preferredCompactColumn: $column) {
-            FolderColumn(session: session, model: model, search: search, folder: $folder, column: $column)
-                .navigationSplitViewColumnWidth(min: 240, ideal: 280, max: 320)
-        } content: {
-            NoteListColumn(session: session, folder: folder, column: $column)
-                .navigationSplitViewColumnWidth(min: 280, ideal: 320, max: 400)
-        } detail: {
-            NoteColumn(session: session, host: host, mode: $mode)
+        Group {
+            if isPhone {
+                PhoneTabs(
+                    session: session, model: model, host: host, mode: $mode, search: search, folder: $folder,
+                    section: $section, column: $column, visibility: $visibility, tab: $phoneTab)
+            } else {
+                NotesSplitView(
+                    session: session, model: model, host: host, mode: $mode, search: search, isPhone: false,
+                    showsNote: true, folder: $folder, section: $section, column: $column, visibility: $visibility)
+            }
         }
         .onAppear {
             host.showEditor = { mode = .editor }
@@ -48,9 +61,63 @@ struct VaultView: View {
         }
         // The list of notes follows the note that was opened from a link or from the search.
         .onChange(of: session.openNotePath) {
-            if let path = session.openNotePath { folder = VaultPath.parent(of: path) }
+            if let path = session.openNotePath, !isPhone || phoneTab == .notes { folder = VaultPath.parent(of: path) }
         }
         .onChange(of: session.indexRevision) { search.refresh() }
         .onChange(of: session.searchRevision) { search.refresh() }
+    }
+}
+
+/// The three columns: folders, the notes of a folder (or the tasks) and the note. On the phone this is the Notes
+/// tab, where the same `NavigationSplitView` collapses into a stack (folders → notes → note).
+struct NotesSplitView: View {
+    let session: VaultSession
+    let model: AppModel
+    let host: PreviewHost
+    @Binding var mode: ViewMode
+    let search: VaultSearchModel
+    let isPhone: Bool
+    /// Whether the note column shows the editor: only one tab at a time does, because there is one open note.
+    let showsNote: Bool
+    @Binding var folder: String
+    @Binding var section: ContentSection
+    @Binding var column: NavigationSplitViewColumn
+    @Binding var visibility: NavigationSplitViewVisibility
+
+    var body: some View {
+        NavigationSplitView(columnVisibility: $visibility, preferredCompactColumn: $column) {
+            FolderColumn(
+                session: session, model: model, search: search, isPhone: isPhone, folder: $folder,
+                section: $section, column: $column
+            )
+            .navigationSplitViewColumnWidth(min: 240, ideal: 280, max: 320)
+        } content: {
+            switch isPhone ? .notes : section {
+            case .notes:
+                NoteListColumn(session: session, folder: folder, column: $column)
+                    .navigationSplitViewColumnWidth(min: 280, ideal: 320, max: 400)
+            case .tasks:
+                TasksView(session: session) { row in
+                    session.open(row.notePath, line: row.line)
+                    column = .detail
+                }
+                .navigationSplitViewColumnWidth(min: 280, ideal: 320, max: 400)
+            }
+        } detail: {
+            if showsNote {
+                NoteColumn(session: session, host: host, mode: $mode)
+            } else {
+                PhoneNotePlaceholder()
+            }
+        }
+    }
+}
+
+/// Stands in for the note column of a tab that is not shown: the open note has one editor, in the tab on screen.
+struct PhoneNotePlaceholder: View {
+    @Environment(\.themePalette) private var palette
+
+    var body: some View {
+        palette.background.ignoresSafeArea()
     }
 }
