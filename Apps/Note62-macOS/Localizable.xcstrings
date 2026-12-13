@@ -14337,6 +14337,22 @@
         }
       }
     },
+    "The conflict could not be settled and the note could not be put back as it was. The conflict is still open; the note stays as the failed step left it, and its previous version is in the history.": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Konflikt se nepodařilo vyřešit a poznámku se nepodařilo vrátit do původní podoby. Konflikt zůstává otevřený; poznámka je tak, jak ji nechal nezdařený krok, a její předchozí verze je v historii."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The conflict could not be settled and the note could not be put back as it was. The conflict is still open; the note stays as the failed step left it, and its previous version is in the history."
+          }
+        }
+      }
+    },
     "The note could not be exported": {
       "localizations": {
         "cs": {
