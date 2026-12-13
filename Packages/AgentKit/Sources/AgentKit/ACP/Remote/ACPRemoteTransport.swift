@@ -62,6 +62,9 @@ public final class ACPRemoteTransport: ACPTransport, @unchecked Sendable {
                                 .failed(.protocolViolation), code: ACPRemoteCloseCode.policyViolation,
                                 error: .malformed("The server sent messages faster than they were read."))
                             return
+                        } else {
+                            // The limit counts frames in a row that carry no message.
+                            ignored = 0
                         }
                     case .binary:
                         ignored += 1

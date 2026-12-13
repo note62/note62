@@ -20,6 +20,8 @@ struct RemoteAgentsSection: View {
         Section {
             ForEach(current.remoteAgents) { agent in
                 RemoteAgentEditor(agentID: agent.id, vaultID: vaultID, tester: tester)
+                    // Default and Custom hold copies with the same IDs: the editor starts over with the scope.
+                    .id("\(settings.remoteScope(for: vaultID))-\(agent.id)")
             }
             LabeledContent("Address") {
                 TextField("Address", text: $address, prompt: Text(verbatim: "wss://agents.example.com/…"))

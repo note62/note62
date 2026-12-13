@@ -169,6 +169,10 @@ public final class AgentSettingsModel {
     public internal(set) var overrideRevision = 0
     /// The cleaning of tokens of a scope that was given up; token operations wait for it.
     @ObservationIgnored var pendingTokenWork: Task<Void, Never>?
+    /// Token operations run one at a time (`withTokenLock`), so that a read and the write that depends on it
+    /// cannot be interleaved with another write.
+    @ObservationIgnored var tokenLockHeld = false
+    @ObservationIgnored var tokenLockWaiters: [CheckedContinuation<Void, Never>] = []
     @ObservationIgnored public let secrets: any SecretStore
     @ObservationIgnored let store: any AgentSettingsStore
     /// The settings of the vaults read so far (`nil`: the vault has none).

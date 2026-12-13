@@ -325,6 +325,61 @@ private func workingServer(version: Int = 1) -> ScriptedSocket {
         #expect(model.hasRemoteToken(agent: id))
     }
 
+    @Test func theScopeOfTheEditorsChangesWithDefaultAndCustom() async throws {
+        let model = model()
+        let vault = UUID()
+        let id = try await model.addRemoteAgent(name: "A", address: address)
+        let global = model.remoteScope(for: vault)
+        model.setUsesOwnSettings(true, for: vault)
+        // The copy has the same ID, so the editors are told apart by the scope.
+        #expect(model.remoteAgent(id, for: vault)?.id == id)
+        #expect(model.remoteScope(for: vault) != global)
+        model.setUsesOwnSettings(false, for: vault)
+        #expect(model.remoteScope(for: vault) == global)
+    }
+
+    @Test func aTokenSavedWhileTheAddressChangesIsNotDeletedByAStaleCheck() async throws {
+        let secrets = GatedStore()
+        let model = model(secrets: secrets)
+        let id = try await model.addRemoteAgent(name: "A", address: "wss://a.example.com/acp")
+        _ = await model.saveRemoteToken(token, agent: id)
+        await secrets.gateNextRead()
+        let change = Task {
+            try await model.updateRemoteAgent(id, name: "A", address: "wss://b.example.com/acp", agentID: nil)
+        }
+        await secrets.waitUntilBlocked()
+        // The check of the old token is stuck in the Keychain; a token for the new origin is saved meanwhile.
+        let save = Task { await model.saveRemoteToken("new-token", agent: id) }
+        await secrets.release()
+        try await change.value
+        let saved = await save.value
+        #expect(saved)
+        #expect(model.hasRemoteToken(agent: id))
+        let stored = await secrets.secret(for: model.remoteTokenAccount(agent: id))
+        #expect(stored?.contains("new-token") == true)
+    }
+
+    @Test func switchingTheScopeWhileAnAgentIsRemovedDoesNotRemoveTheOtherScopesAgent() async throws {
+        let secrets = GatedStore()
+        let model = model(secrets: secrets)
+        let vault = UUID()
+        let id = try await model.addRemoteAgent(name: "A", address: address)
+        _ = await model.saveRemoteToken(token, agent: id)
+        model.setUsesOwnSettings(true, for: vault)
+        await secrets.gateNextRemoval()
+        let removal = Task { await model.removeRemoteAgent(id, for: vault) }
+        await secrets.waitUntilBlocked()
+        model.setUsesOwnSettings(false, for: vault)
+        await secrets.release()
+        await removal.value
+        await model.settleTokens()
+        // The agent and the token of the global settings are untouched.
+        #expect(model.remoteAgent(id) != nil)
+        #expect(model.hasRemoteToken(agent: id))
+        let stored = await secrets.secret(for: model.remoteTokenAccount(agent: id))
+        #expect(stored != nil)
+    }
+
     @Test func aRecordForAnotherOriginIsNeverHandedOut() async throws {
         let secrets = InMemorySecretStore()
         let model = model(secrets: secrets)
@@ -374,6 +429,56 @@ private func workingServer(version: Int = 1) -> ScriptedSocket {
         await transport.close()
         await link.close()
         #expect(model.remoteLink(for: "nobody") == nil)
+    }
+}
+
+/// A store that holds one read or one removal until the test lets it go, to force an interleaving.
+private actor GatedStore: SecretStore {
+    private var values: [String: String] = [:]
+    private var gateRead = false
+    private var gateRemoval = false
+    private var blocked: CheckedContinuation<Void, Never>?
+    private var announce: CheckedContinuation<Void, Never>?
+    private var isBlocked = false
+
+    func gateNextRead() { gateRead = true }
+    func gateNextRemoval() { gateRemoval = true }
+
+    func waitUntilBlocked() async {
+        if isBlocked { return }
+        await withCheckedContinuation { announce = $0 }
+    }
+
+    func release() {
+        blocked?.resume()
+        blocked = nil
+        isBlocked = false
+    }
+
+    private func hold() async {
+        isBlocked = true
+        announce?.resume()
+        announce = nil
+        await withCheckedContinuation { blocked = $0 }
+    }
+
+    func secret(for account: String) async -> String? {
+        let value = values[account]
+        if gateRead {
+            gateRead = false
+            await hold()
+        }
+        return value
+    }
+
+    func setSecret(_ value: String, for account: String) { values[account] = value }
+
+    func removeSecret(for account: String) async throws {
+        if gateRemoval {
+            gateRemoval = false
+            await hold()
+        }
+        values[account] = nil
     }
 }
 
