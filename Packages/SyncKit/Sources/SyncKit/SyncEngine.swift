@@ -185,6 +185,8 @@ public actor SyncEngine {
         // A token taken under another filter or size limit would skip changes that were left out then.
         if state.remoteToken != nil && state.remoteTokenScope != tokenScope { state.remoteToken = nil }
         let listing = try await adapter.list(since: useToken ? state.remoteToken : nil)
+        report.listingIssues = await adapter.listingProblems()
+        report.listingWasComplete = listing.isComplete
         var view = RemoteView()
         view.isComplete = listing.isComplete
         for entry in listing.entries {

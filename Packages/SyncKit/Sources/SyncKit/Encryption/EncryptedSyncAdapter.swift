@@ -43,7 +43,10 @@ public struct EncryptedSyncAdapter: SyncAdapter {
 
     /// Names on the server that were left out of listings since the adapter was created: not an encrypted name of
     /// this vault (a file of another client, a folder moved by the server).
-    public func listingIssues() -> [String] { state.issues() }
+    public func listingIssues() -> [String] { state.issues().map(\.description) }
+
+    /// The same as ``listingIssues()``, with the kind of each, and what the store underneath left out.
+    public func listingProblems() async -> [ListingIssue] { await inner.listingProblems() + state.issues() }
 
     // MARK: SyncAdapter
 
@@ -63,8 +66,9 @@ public struct EncryptedSyncAdapter: SyncAdapter {
                 continue
             }
             guard let path = decrypted(entry.path) else {
-                state.noteIssue(entry.path)
-                if Self.looksLikeToken(entry.path) { lostNames = true }
+                let unopenable = Self.looksLikeToken(entry.path)
+                state.noteIssue(ListingIssue(kind: unopenable ? .unopenableName : .foreignName, name: entry.path))
+                if unopenable { lostNames = true }
                 continue
             }
             // A file too short to be an encrypted one is shown with size 0 and refused when it is read: hiding it
@@ -244,15 +248,15 @@ public struct EncryptedSyncAdapter: SyncAdapter {
     private final class State: @unchecked Sendable {
         private let lock = NSLock()
         private var version: String?
-        private var skipped: [String] = []
+        private var skipped: [ListingIssue] = []
 
-        func noteIssue(_ name: String) {
+        func noteIssue(_ issue: ListingIssue) {
             lock.lock()
             defer { lock.unlock() }
-            if skipped.count < 100, !skipped.contains(name) { skipped.append(name) }
+            if skipped.count < 100, !skipped.contains(issue) { skipped.append(issue) }
         }
 
-        func issues() -> [String] {
+        func issues() -> [ListingIssue] {
             lock.lock()
             defer { lock.unlock() }
             return skipped
@@ -291,6 +295,7 @@ public struct PlaintextGuardAdapter: SyncAdapter {
     }
 
     public func stat(_ path: String) async throws -> RemoteFileInfo? { try await inner.stat(path) }
+    public func listingProblems() async -> [ListingIssue] { await inner.listingProblems() }
     public func read(_ path: String) async throws -> RemoteFile { try await inner.read(path) }
 
     public func write(_ path: String, data: Data, condition: WriteCondition) async throws -> RemoteFileInfo {
