@@ -105,6 +105,68 @@ extension LockJournalSyncTests {
         #expect(kept == [encrypted("other edit\n")])
     }
 
+    @Test func aReadableUploadAfterTheLockOfAnotherDeviceWasAppliedStaysEncrypted() async throws {
+        let mac = device("Mac")
+        let phone = device("Phone")
+        await mac.local.put("Secret.md", "one\n")
+        try await mac.sync()
+        try await phone.sync()
+        try await lock(phone, "Secret.md", as: "phone")
+        try await phone.sync()
+        try await mac.sync()  // applied and acknowledged: the readable file is gone here, with its base
+        #expect(await mac.local.text("Secret.md") == nil)
+        // An offline device uploads a readable edit of the original path afterwards.
+        await server.put("Secret.md", "late edit\n")
+
+        try await mac.sync()
+        #expect(await mac.local.text("Secret.md") == nil, "never downloaded readable")
+        #expect(await server.data("Secret.md") == nil)
+        var kept: [Data] = []
+        for path in await mac.local.paths() where path.contains("konflikt") {
+            if let data = await mac.local.data(path) { kept.append(data) }
+        }
+        #expect(kept.contains(encrypted("late edit\n")))
+        #expect(await mac.local.trashed.isEmpty)
+    }
+
+    @Test func aReadableNoteRecreatedAfterAnUnlockIsNotTouchedByTheLockOfBefore() async throws {
+        let mac = device("Mac")
+        let phone = device("Phone")
+        await mac.local.put("Secret.md", "one\n")
+        try await mac.sync()
+        try await phone.sync()
+        try await lock(phone, "Secret.md", as: "phone")
+        try await phone.sync()
+        try await mac.sync()
+        // The note is unlocked for good elsewhere: the readable file is back and the twin is gone.
+        let unlocking = try LockJournalRecord.transition(
+            .unlock, items: [.init(from: "Secret.md.n62lock", to: "Secret.md", mode: .inPlace)], device: "phone",
+            time: Date(timeIntervalSince1970: clock.now + 100))
+        await server.put(unlocking.relativePath, try encoded(unlocking))
+        await server.put("Secret.md", "back again\n")
+        await server.remove("Secret.md.n62lock")
+        try await mac.sync()
+        #expect(await mac.local.text("Secret.md") == "back again\n")
+        #expect(await server.data("Secret.md") == Data("back again\n".utf8))
+    }
+
+    @Test func anUnlockThatArrivesOverTwoListingsIsNotAMassDeletion() async throws {
+        let capabilities: SyncCapabilities = [.conditionalWrite, .changeToken]
+        let mac = TestDevice("Mac", server: server, clock: clock, capabilities: capabilities)
+        let names = ["Secret.md"] + (1...10).map { "attachments/a\($0).png" }
+        for name in names { await mac.local.put(name + ".n62lock", cipher) }
+        try await mac.sync()
+        try await mac.sync()
+        // First listing: the readable replacements arrive, the encrypted sources are still there.
+        for name in names { await server.put(name, "plain \(name)\n") }
+        try await mac.sync()
+        // Second listing: only the deletions of the encrypted sources.
+        for name in names { await server.remove(name + ".n62lock") }
+        let report = try await mac.sync()
+        #expect(report.failed.isEmpty)
+        for name in names { #expect(await mac.local.text(name) == "plain \(name)\n") }
+    }
+
     @Test func aLockStartedHereWaitsWhenTheServerCannotRefuseADeletionOfAChangedSource() async throws {
         let hooks = AdapterHooks()
         let adapter = InMemorySyncAdapter(server: server, capabilities: [.changeToken], hooks: hooks)

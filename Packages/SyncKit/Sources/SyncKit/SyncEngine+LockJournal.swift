@@ -56,7 +56,7 @@ extension SyncEngine {
             seen = LockJournalAcks.processed(in: data, device: lock.deviceID)
         }
         var processed = Set<String>()
-        try await applyOwnLocks(in: records, cancelled: cancelled, support: lock)
+        try await applyLockedSources(in: records, cancelled: cancelled, unlocks: unlocks, support: lock)
         for record in records where record.device != lock.deviceID {
             // Applied once: a record this device has acknowledged is not looked at again.
             guard !seen.contains(record.id) else { continue }
@@ -93,15 +93,22 @@ extension SyncEngine {
         return result
     }
 
-    /// The locks this device started: its readable file is gone here, and a version the other devices changed
-    /// meanwhile must not come back readable next to the encrypted file.
-    private func applyOwnLocks(
-        in records: [LockJournalRecord], cancelled: Set<String>, support: SyncLockSupport
+    /// The locks that are done here (by this device, or by another one that this device already applied): the
+    /// readable file is gone here, and a version another device uploads meanwhile or later must not come back
+    /// readable next to the encrypted file. A later unlock of the note ends the lock; a file that exists here again
+    /// is never touched (`applyOwnLock` needs the readable file to be absent).
+    private func applyLockedSources(
+        in records: [LockJournalRecord], cancelled: Set<String>, unlocks: [String: (time: Date, id: String)],
+        support: SyncLockSupport
     ) async throws {
-        for record in records where record.device == support.deviceID {
-            guard record.kind == .transition, record.direction == .lock else { continue }
+        for record in records where record.kind == .transition && record.direction == .lock {
             for item in record.items where item.mode == .inPlace {
                 guard !cancelled.contains(Self.cancelKey(record.id, item.from)) else { continue }
+                if let unlock = unlocks[VaultPath.normalized(item.to)],
+                    (unlock.time, unlock.id) > (record.time, record.id)
+                {
+                    continue
+                }
                 try await applyOwnLock(item, support: support)
             }
         }

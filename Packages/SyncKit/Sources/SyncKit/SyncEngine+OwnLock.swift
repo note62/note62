@@ -3,7 +3,8 @@ import LockKit
 import VaultKit
 
 extension SyncEngine {
-    /// `item.from` was locked on this device (`from` is gone here, `to` is the encrypted file) while another device
+    /// `item.from` was locked (here, or by another device and already applied here: `from` is gone, `to` is the
+    /// encrypted file) while another device
     /// uploaded a different version of `from`. The ordinary decision would download it and leave a readable file
     /// next to the encrypted one. The other version is kept encrypted as a conflict copy and the readable file on
     /// the server is deleted (only if it is still that version). A server version that equals the base is left to
@@ -14,9 +15,10 @@ extension SyncEngine {
         guard to == from + "." + LockedFile.pathExtension, inScope(from), !skippedPaths.contains(from),
             !handled.contains(from)
         else { return }
+        // The cheap check first (this runs for every item of every lock record): the readable file is on the server.
+        guard case .present = initialRemote(from) else { return }
         guard case .absent = try await localState(from, fresh: true).state,
-            case .present = try await localState(to, fresh: true).state,
-            case .present = initialRemote(from)
+            case .present = try await localState(to, fresh: true).state
         else { return }
         // Without a base (the lock was synchronized and the base went with it) a readable file on the server is a
         // late upload of another device; the encrypted twin on the server tells the lock is still in force (an

@@ -262,7 +262,7 @@ public actor SyncEngine {
         // with many attachments is not a mass deletion in either direction.
         let missing = tracked.filter {
             remoteView.entries[$0] == nil && (remoteView.isComplete || remoteView.deleted.contains($0))
-                && !Self.isReplacedByLockTransition($0, remote: remoteView)
+                && !isReplacedByLockTransition($0)
         }.count
         if missing >= 10 && missing * 2 >= known {
             throw SyncError.suspiciousRemoteDeletion(missing: missing, known: known)
@@ -270,11 +270,14 @@ public actor SyncEngine {
     }
 
     /// A path the other device locked or unlocked: `X` whose twin `X.n62lock` is on the server, or `X.n62lock` whose
-    /// readable `X` is. The lock journal checks that before anything is erased here; it is not a deletion.
-    static func isReplacedByLockTransition(_ path: String, remote: RemoteView) -> Bool {
+    /// readable `X` is. The lock journal checks that before anything is erased here; it is not a deletion. An
+    /// incremental listing names only what changed: a twin that is known from the base and was not deleted since is
+    /// still on the server (a transition can arrive over two listings).
+    func isReplacedByLockTransition(_ path: String) -> Bool {
         let suffix = "." + LockedFile.pathExtension
-        if path.hasSuffix(suffix) { return remote.entries[String(path.dropLast(suffix.count))] != nil }
-        return remote.entries[path + suffix] != nil
+        let twin = path.hasSuffix(suffix) ? String(path.dropLast(suffix.count)) : path + suffix
+        if remoteView.entries[twin] != nil { return true }
+        return !remoteView.isComplete && state.entries[twin] != nil && !remoteView.deleted.contains(twin)
     }
 
     /// Paths the local store ignores on purpose are not decided about, whatever the base and the server say.
