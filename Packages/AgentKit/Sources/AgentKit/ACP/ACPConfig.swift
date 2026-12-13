@@ -134,6 +134,16 @@ extension ACPConfigChoice {
 }
 
 extension ACPClient {
+    /// `config_option_update`: keeps the list of the session (the legacy model stays) and passes the merged one on.
+    /// Returns whether `update` was one.
+    func handleConfigOptionsUpdate(_ update: ACPSessionUpdate, sessionID: ACPSessionID) -> Bool {
+        guard case .configOptions(let options) = update else { return false }
+        let merged = ACPConfigOption.merged(update: options, previous: sessions[sessionID]?.configOptions ?? [])
+        sessions[sessionID]?.configOptions = merged
+        eventSink.yield(.update(sessionID: sessionID, .configOptions(merged)))
+        return true
+    }
+
     /// The options the agent announced for the session and their current values (empty when it announced none).
     public func configOptions(session sessionID: ACPSessionID) -> [ACPConfigOption] {
         sessions[sessionID]?.configOptions ?? []

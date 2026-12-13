@@ -45,28 +45,43 @@ public struct NoteWorkspace: View {
             let shown = Self.layout(mode, width: geometry.size.width, minimumSplitWidth: minimumSplitWidth)
             let split = shown == .split
             let half = geometry.size.width / 2
-            ZStack(alignment: .leading) {
-                editorView(obscured: shown == .preview)
-                    .frame(width: split ? half : geometry.size.width)
-                    .opacity(shown == .preview ? 0 : 1)
-                    .allowsHitTesting(shown != .preview)
-                    .accessibilityHidden(shown == .preview)
-                if shown != .editor {
-                    HStack(spacing: 0) {
-                        if split { Divider() }
-                        PreviewView(controller: host.controller)
-                    }
-                    .frame(width: split ? half : geometry.size.width)
-                    .frame(maxWidth: .infinity, alignment: .trailing)
+            VStack(spacing: 0) {
+                #if canImport(AppKit)
+                if let palette = findPalette, note.editor.find.isVisible {
+                    FindBar(find: note.editor.find, palette: palette)
                 }
-            }
-            .onChange(of: split, initial: true) {
-                host.editorScrollListenerDidChange = { [self] in installEditorScroll(sync: split) }
-                setScrollSync(split)
+                #endif
+                ZStack(alignment: .leading) {
+                    editorView(shown: shown)
+                        .frame(width: split ? half : geometry.size.width)
+                        .opacity(shown == .preview ? 0 : 1)
+                        .allowsHitTesting(shown != .preview)
+                        .accessibilityHidden(shown == .preview)
+                    if shown != .editor {
+                        HStack(spacing: 0) {
+                            if split { Divider() }
+                            PreviewView(controller: host.controller)
+                        }
+                        .frame(width: split ? half : geometry.size.width)
+                        .frame(maxWidth: .infinity, alignment: .trailing)
+                    }
+                }
+                .frame(maxHeight: .infinity)
+                .onChange(of: split, initial: true) {
+                    host.editorScrollListenerDidChange = { [self] in installEditorScroll(sync: split) }
+                    setScrollSync(split)
+                }
+                .onChange(of: shown, initial: true) { connectFind(preview: shown == .preview) }
             }
         }
-        .onDisappear { stopScrollSync() }
-        .onAppear { refreshPreview() }
+        .onDisappear {
+            stopScrollSync()
+            note.editor.find.detachPreview()
+        }
+        .onAppear {
+            connectFind(preview: mode == .preview)
+            refreshPreview()
+        }
         .onChange(of: mode) {
             #if canImport(UIKit)
             // The keyboard belongs to the editor.
@@ -94,12 +109,46 @@ public struct NoteWorkspace: View {
         }
     }
 
+    /// The search of the note (⌘F) looks in the editor, or in the preview when only that is on screen; the preview
+    /// is touched only when the search asks for it.
+    private func connectFind(preview: Bool) {
+        let find = note.editor.find
+        let path = note.path
+        find.previewSearch = { [weak host] query, caseSensitive, backwards in
+            await host?.controller.find(query, caseSensitive: caseSensitive, backwards: backwards, inNote: path)
+                ?? false
+        }
+        find.focusPreview = { [weak host] in host?.controller.focus() }
+        find.target = preview ? .preview : .editor
+    }
+
+    #if canImport(AppKit)
+    private var findPalette: DatePanelPalette? {
+        theme.theme.resolved(theme.appearance, accent: theme.accent).map { DatePanelPalette(tokens: $0) }
+    }
+    #endif
+
+    /// The editor that is only hidden (the preview mode) stays mounted, but it must not take any edit: it is
+    /// read-only while it is not on screen, whoever gives it the keyboard.
+    static func visibleConfiguration(_ configuration: EditorConfiguration, shown: ViewMode) -> EditorConfiguration {
+        var result = configuration
+        if shown == .preview { result.isEditable = false }
+        return result
+    }
+
+    /// The search the commands of the window (⌘F, ⌘G) drive: none while the note is only covered (by the task view)
+    /// and not on screen, so that they never open a bar nobody sees or move the selection of a hidden text.
+    public static func searchable(_ find: EditorFind, covered: Bool) -> EditorFind? {
+        covered ? nil : find
+    }
+
     /// The editor. Alone under the preview it is hidden for AppKit too: a view that is only transparent keeps its
     /// cursor rects, and its I-beam would flash over the hand of a task circle in the preview above it.
-    private func editorView(obscured: Bool) -> EditorView {
-        var view = EditorView(session: note.editor, configuration: configuration(theme))
+    private func editorView(shown: ViewMode) -> EditorView {
+        let configuration = Self.visibleConfiguration(configuration(theme), shown: shown)
+        var view = EditorView(session: note.editor, configuration: configuration)
         #if os(macOS)
-        view.isObscured = obscured
+        view.isObscured = shown == .preview
         #endif
         return view
     }

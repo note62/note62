@@ -72,6 +72,8 @@ public final class ScriptedACPAgent: @unchecked Sendable {
         case plan([PlanEntry])
         case toolCall(id: String, title: String, kind: String, status: String, rawInput: JSONValue? = nil)
         case toolUpdate(id: String, status: String, text: String?)
+        /// Any `session/update` as the agent would send it (a `usage_update`, one with a `_meta`).
+        case update(JSONValue)
         /// `session/request_permission`; the choice is recorded as `permission:<option id>` (or `permission:cancelled`).
         case permission(title: String, options: [Choice])
         /// `fs/write_text_file` with a vault-relative path; waits for the answer and records `write:ok` or
@@ -323,7 +325,7 @@ public final class ScriptedACPAgent: @unchecked Sendable {
 
     // MARK: Script
 
-    // swiftlint:disable:next cyclomatic_complexity
+    // swiftlint:disable:next cyclomatic_complexity function_body_length
     private func play(_ steps: [Step], id: JSONValue?) async {
         for step in steps {
             switch step {
@@ -355,6 +357,8 @@ public final class ScriptedACPAgent: @unchecked Sendable {
                     update["content"] = [["type": "content", "content": ["type": "text", "text": .string(text)]]]
                 }
                 await self.update(.object(update))
+            case .update(let value):
+                await update(value)
             case .permission(let title, let options):
                 let response = await call(
                     "session/request_permission",

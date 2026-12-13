@@ -37,6 +37,11 @@ public struct SyncReport: Sendable, Equatable {
     public var failed: [Failure] = []
     /// Paths still changing on the remote side while the run tried to write them; the next run decides again.
     public var deferred: [String] = []
+    /// What the remote listings left out, as the state knows it after this run (see ``ListingIssue``): a complete
+    /// listing replaces it, an incremental one only adds to it.
+    public var listingIssues: [ListingIssue] = []
+    /// The listing of this run covered the whole remote tree.
+    public var listingWasComplete = true
     /// The saved state was unreadable or belonged to another remote, so everything was compared by content.
     public var stateWasReset = false
 

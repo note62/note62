@@ -23,7 +23,7 @@ public actor S3Adapter: SyncAdapter {
     private let session: S3Session
     private let excludedFolderNames: Set<String>
     private let pageSize: Int?
-    private var issues: [String] = []
+    private var issues: [ListingIssue] = []
 
     /// - Parameters:
     ///   - profile: the result of ``probe(configuration:credentials:transport:now:)``, saved with the account.
@@ -45,7 +45,10 @@ public actor S3Adapter: SyncAdapter {
     }
 
     /// Keys that were skipped in the last listing (not in NFC).
-    public func listingIssues() -> [String] { issues }
+    public func listingIssues() -> [String] { issues.map(\.description) }
+
+    /// The same as ``listingIssues()``, with the kind of each.
+    public func listingProblems() async -> [ListingIssue] { issues }
 
     // MARK: SyncAdapter
 
@@ -83,7 +86,7 @@ public actor S3Adapter: SyncAdapter {
         if folders.contains(where: { excludedFolderNames.contains(String($0)) }) { return }
         // Compared by scalars: Swift's `==` would call NFC and NFD spellings equal.
         guard path.unicodeScalars.elementsEqual(path.precomposedStringWithCanonicalMapping.unicodeScalars) else {
-            issues.append("name not in NFC on the server: \(path)")
+            issues.append(ListingIssue(kind: .nameNotNFC, name: path))
             return
         }
         files.append(RemoteFileInfo(path: path, version: S3Session.quoted(object.etag), size: object.size))

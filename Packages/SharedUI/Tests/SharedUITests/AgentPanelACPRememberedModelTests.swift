@@ -148,4 +148,28 @@ import Testing
         #expect(await helper.ask(setup, "Again"))
         #expect(setup.agent.outcomes.contains("model:gpt-b"))
     }
+
+    @Test func aRetryGoesWithTheModelThatWasChosen() async throws {
+        let setup = try await base.setup(
+            [[.text("Half"), .fail(code: -32000, message: "Busy")], [.text("Fine.")]], configOptions: base.options)
+        defer { helper.finish(setup) }
+        #expect(await helper.ask(setup, "Go"))
+        // The agent announced its options with the first (failed) turn; the user chooses between the turns.
+        setup.panel.selectACPChoice(option: "model", value: "deep")
+        #expect(await eventually { setup.panel.acpModelOption?.currentValue == "deep" })
+        let failed = setup.panel.entries.last { if case .failure = $0.kind { true } else { false } }
+        #expect(setup.panel.canRetry(failure: try #require(failed).id))
+
+        setup.panel.retryLastMessage()
+        #expect(
+            await eventually {
+                !setup.panel.isRunning && setup.panel.entries.contains { $0.kind == .assistant(text: "Fine.") }
+            })
+        let prompts = setup.agent.messages.filter { $0["method"]?.stringValue == "session/prompt" }
+        #expect(prompts.count == 2)
+        // The change was made once, before the retried message, and nothing set the model back.
+        #expect(setup.agent.outcomes.filter { $0.hasPrefix("config:") } == ["config:model=deep"])
+        #expect(setup.panel.acpModelTitle == "Deep · Low")
+        #expect(setup.settings.settings(for: setup.session.vault.id).acpChoices["fake"]?["model"] == "deep")
+    }
 }

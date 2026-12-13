@@ -28,9 +28,10 @@ extension AgentPanelModel {
         acp.options = options
         acp.announced = true
         guard case .acp(let agent) = backend else { return }
-        settings.updateSettings(for: vault.id) { settings in
-            settings.acpOffers[agent] = options.isEmpty ? nil : options
-        }
+        // Nothing new to remember: the vault does not need settings of its own for it.
+        let offer = options.isEmpty ? nil : options
+        guard effective.acpOffers[agent] != offer else { return }
+        settings.updateSettings(for: vault.id) { $0.acpOffers[agent] = offer }
     }
 
     /// The session is gone: the remembered options are shown again.
