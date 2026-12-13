@@ -128,6 +128,9 @@ private struct Notified {
             try await Task.sleep(for: .milliseconds(20))
         }
         #expect(setup.service.runCount > runs)
+        // The run started because the pause ran out while notifications were still coming, not because the cap ended
+        // the loop (a pause that grew with every notification).
+        #expect(sent < 400)
         setup.service.stop()
     }
 
