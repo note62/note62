@@ -213,6 +213,53 @@ final class FakeBookmarks: @unchecked Sendable {
         #expect(store.recents.count == 1)
     }
 
+    /// Waits (without a clock) until the request to open has started and the model is waiting for the vault.
+    private func openingStarted(_ model: AppModel) async {
+        while true {
+            if case .opening = model.phase { return }
+            await Task.yield()
+        }
+    }
+
+    @Test func shutdownDuringOpeningCreatesNoSession() async throws {
+        let folder = try TempFolder()
+        let store = InMemoryVaultStore()
+        let model = makeModel(store: store)
+        let opening = Task { await model.open(folder: folder.url) }
+        await openingStarted(model)
+        model.shutdown()
+        await opening.value
+        #expect(model.session == nil)
+        if case .welcome = model.phase {} else { Issue.record("expected the welcome screen") }
+    }
+
+    @Test func closingVaultDuringOpeningCreatesNoSession() async throws {
+        let folder = try TempFolder()
+        let model = makeModel()
+        let opening = Task { await model.open(folder: folder.url) }
+        await openingStarted(model)
+        model.closeVault()
+        await opening.value
+        #expect(model.session == nil)
+        if case .welcome = model.phase {} else { Issue.record("expected the welcome screen") }
+    }
+
+    @Test func shutdownDuringRestoreCreatesNoSession() async throws {
+        let folder = try TempFolder()
+        let store = InMemoryVaultStore()
+        let bookmarks = FakeBookmarks()
+        let first = makeModel(store: store, bookmarks: bookmarks)
+        await first.open(folder: folder.url)
+        first.shutdown()
+        let model = makeModel(store: store, bookmarks: bookmarks)
+        let restoring = Task { await model.restoreLastVault() }
+        await openingStarted(model)
+        model.shutdown()
+        await restoring.value
+        #expect(model.session == nil)
+        #expect(store.lastVaultID != nil)  // shutdown does not forget the last vault
+    }
+
     @Test func forgetRemovesEntry() async throws {
         let folder = try TempFolder()
         let store = InMemoryVaultStore()

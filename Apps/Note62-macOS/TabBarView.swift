@@ -150,8 +150,7 @@ private struct TabItemView: View {
         case .tasks(let kind): return shortened(TaskViewTitle.string(kind), limit: limit)
         case .saved(let name): return shortened(name, limit: limit)
         case .draft(let id):
-            return shortened(
-                session.draftModel(id).map { ViewText.title(of: $0) } ?? String(localized: "New View"), limit: limit)
+            return shortened(session.draftTitle(id), limit: limit)
         case nil: break
         }
         guard let path = tab.path else { return String(localized: "New Tab") }

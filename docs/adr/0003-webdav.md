@@ -130,7 +130,7 @@ Bez bodů 5 a 6 server funguje, ale adaptér nemůže zaručit ochranu proti př
 - **Neověřeno:** zda jiná databáze/cache u Nextcloudu nebo jiná verze mění ETag i při zápisech v téže sekundě (testováno SQLite, jedna verze).
 - Netestovány souběžní klienti ve stejné milisekundě (jen sekvenční zápisy).
 - K rozhodnutí: zobrazovat servery bez `If-Match` jako „podporováno s omezením“ (návrh), nebo je blokovat?
-- K rozhodnutí: přidat do CI opakovatelný test kompatibility (service kontejnery v GitHub Actions) pro „Testy kompatibility“ z [06-sync.md](../06-sync.md); zatím nepřidáno.
+- K rozhodnutí: přidat do CI opakovatelný test kompatibility (service kontejnery v GitHub Actions) pro „Testy kompatibility“ z [06-sync.md](../06-sync.md). Doplněno: job „WebDAV (integration)“ v `.github/workflows/ci.yml` testuje proti Apache `mod_dav` a rclone; Nextcloud a nginx v CI nejsou.
 
 ## Doplnění z implementace adaptéru (F4-2, issue #40)
 

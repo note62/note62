@@ -3,8 +3,8 @@ import SwiftUI
 import ThemeKit
 import ViewsKit
 
-/// Columns and grouping of a table.
-struct TableControls: View {
+/// The columns of a table.
+struct TableColumnsControls: View {
     let query: ViewQueryEditorModel
     let table: TableLayout
     @Environment(\.chrome) private var chrome
@@ -26,6 +26,15 @@ struct TableControls: View {
                 Text("Title and modified are shown.").foregroundStyle(chrome.muted)
             }
         }
+    }
+}
+
+/// The grouping of a table.
+struct TableGroupControls: View {
+    let query: ViewQueryEditorModel
+    let table: TableLayout
+
+    var body: some View {
         QueryRow(title: "Group by") {
             HStack(spacing: 6) {
                 QueryTextField(placeholder: "No grouping", value: table.group?.column ?? "", width: 120) { text in
