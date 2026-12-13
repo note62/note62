@@ -541,7 +541,7 @@ private struct ConflictRig {
 
     // MARK: When an action fails halfway
 
-    @Test func aFailureAfterTheFileWasReplacedShowsWhatIsTrueNow() async throws {
+    @Test func aFailureAfterTheFileWasReplacedPutsTheFileBack() async throws {
         let rig = try await ConflictRig()
         let copy = try await rig.copyPath()
         let model = rig.model()
@@ -552,11 +552,11 @@ private struct ConflictRig {
         }
         await model.resolve(.keepRemote)
         #expect(model.problem == .changedMeanwhile(copy))
-        // The remote version already replaced the file; the conflict is still open and the preview says so.
+        // The engine took the replacement back: the file is as before and the conflict is still open.
         #expect(model.open.count == 1)
-        #expect(await rig.local.text("Notes/a.md") == "a\nMAC\nc\n")
-        #expect(model.preview?.mine == .text("a\nMAC\nc\n"))
-        #expect(model.preview?.mineChangedSinceConflict == true)
+        #expect(await rig.local.text("Notes/a.md") == "a\nPHONE\nc\n")
+        #expect(model.preview?.mine == .text("a\nPHONE\nc\n"))
+        #expect(model.preview?.mineChangedSinceConflict != true)
         #expect(await rig.history.inner.records.contains { $0.data == Data("a\nPHONE\nc\n".utf8) })
     }
 

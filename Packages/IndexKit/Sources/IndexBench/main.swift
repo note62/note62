@@ -19,6 +19,7 @@ import VaultKit
 
 let usage =
     "usage: index-bench <vault folder> [--index-dir <folder>] [--tsv <file>] [--prepare] [--semantic [seconds]]"
+    + " [--long-notes]  (--prepare and --long-notes write notes into the vault folder itself, run them on a copy)"
 var arguments = Array(CommandLine.arguments.dropFirst())
 var semanticSeconds: Double?
 if let position = arguments.firstIndex(of: "--semantic") {
@@ -37,6 +38,7 @@ if let position = arguments.firstIndex(of: "--semantic") {
 }
 let indexDirectory = takeOption("--index-dir").map { URL(fileURLWithPath: $0) }
 let tsvPath = takeOption("--tsv")
+let withLongNotes = arguments.firstIndex(of: "--long-notes").map { arguments.remove(at: $0) } != nil
 let prepareOnly = arguments.firstIndex(of: "--prepare").map { arguments.remove(at: $0) } != nil
 guard let folder = arguments.first else {
     print(usage)
@@ -109,6 +111,30 @@ func writeBenchNotes(to root: URL) throws {
     try Data(small.utf8).write(to: folder.appendingPathComponent("Small note.md"))
 }
 
+/// The notes of the snippet benchmark (`--long-notes`, issue 225): a word only at the end of a 1 MB note, a word only
+/// in the title of a 1 MB note, and 50 notes of about 60 KB (just under the size where the snippet is made by
+/// `SnippetBuilder`).
+func writeLongNotes(to root: URL) throws {
+    let block = "Odstavec o servisu kola a zahradě, žluťoučký kůň a další slova řádku, která nic nehledají.\n"
+    func body(_ bytes: Int) -> String {
+        var text = ""
+        while text.utf8.count < bytes { text += block }
+        return text
+    }
+    let folder = root.appendingPathComponent("Bench", isDirectory: true)
+    let medium = folder.appendingPathComponent("Medium", isDirectory: true)
+    try FileManager.default.createDirectory(at: medium, withIntermediateDirectories: true)
+    let large = body(1_000_000)
+    try Data(("# Pozdní shoda\n\n" + large + "\nZvlastnislovo je až na konci.\n").utf8)
+        .write(to: folder.appendingPathComponent("Late match.md"))
+    // No heading and no frontmatter: the title is the name of the file, so the word is not in the text at all.
+    try Data(large.utf8).write(to: folder.appendingPathComponent("Titulkovyvyraz.md"))
+    let sixty = body(60_000)
+    for number in 1...50 {
+        try Data("# Střední \(number)\n\n\(sixty)".utf8).write(to: medium.appendingPathComponent("Note \(number).md"))
+    }
+}
+
 func medianMilliseconds(_ runs: Int, _ body: () async throws -> Void) async rethrows -> Double {
     var times: [Double] = []
     for _ in 0..<runs {
@@ -130,6 +156,8 @@ if prepareOnly {
         exit(1)
     }
 }
+
+if withLongNotes { try writeLongNotes(to: URL(fileURLWithPath: folder)) }
 
 do {
     recordMemory("at start")
@@ -162,7 +190,8 @@ do {
     // of most words) and one that matches nothing.
     let typical = ["ukol", "zahrada kolo", "servis", "\"plán\""]
     let worst = ["viz", "souhrn do na", "s", "se", "ser", "nenalezeno"]
-    for (group, queries) in [("typical", typical), ("worst", worst)] {
+    let long = withLongNotes ? ["zvlastnislovo", "titulkovyvyraz", "s", "servis"] : []
+    for (group, queries) in [("typical", typical), ("worst", worst), ("long", long)] {
         for query in queries {
             let median = try await medianMilliseconds(20) { _ = try await index.search(query) }
             record("search \(group) \"\(query)\" (median of 20)", median, "ms")
