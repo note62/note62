@@ -50,6 +50,29 @@ import VaultKit
         #expect(suffix.keys.sorted() == ["Other/Docs/flow.mermaid.n62diagram.md"])
     }
 
+    @Test func everyWrittenTargetOfAnEmbedGetsALinkEntry() throws {
+        let folder = try TempFolder()
+        try folder.write("Other/Docs/flow.puml", sequence)
+        try folder.write("Other/Docs/old.mmd", flow)
+        let vault = try Vault.open(at: folder.url)
+        let index = try tree(vault)
+        let text = """
+            ![[/Docs/flow.puml]] ![[Docs/FLOW.plantuml]] ![[Docs/flow.puml|Flow]] ![[Docs/flow.puml#x]]
+            ![[ /Docs/old.mmd ]] ![[Docs/old.MERMAID]]
+            """
+        let files = DiagramEmbeds.files(in: text, from: "N.md", index: index)
+        #expect(
+            files == [
+                "/Docs/flow.puml": "Other/Docs/flow.puml", "Docs/flow.puml": "Other/Docs/flow.puml",
+                "/Docs/old.mmd": "Other/Docs/old.mmd",
+            ])
+        let links = DiagramEmbeds.links(of: files)
+        #expect(links["/Docs/flow.puml"]?.path == "Other/Docs/flow.puml.n62diagram.md")
+        #expect(links["/Docs/old.mmd"]?.path == "Other/Docs/old.mmd.n62diagram.md")
+        let texts = DiagramEmbeds.texts(of: files, vault: vault)
+        #expect(Set(texts.keys) == ["Other/Docs/flow.puml.n62diagram.md", "Other/Docs/old.mmd.n62diagram.md"])
+    }
+
     @Test func aNoteWithoutDiagramsReadsNothing() throws {
         let folder = try vaultFolder()
         let vault = try Vault.open(at: folder.url)

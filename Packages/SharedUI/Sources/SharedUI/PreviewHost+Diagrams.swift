@@ -29,17 +29,39 @@ enum DiagramEmbeds {
         }
     }
 
+    /// The diagram file each target of the note's embeds, as written (`/Docs/flow.puml`, `docs/FLOW.puml`), points
+    /// to. The page looks the written target up in its link map, so it needs an entry for each of them, also when
+    /// the file is named by a path that the link map holds no key for.
+    static func files(in text: String, from note: String, index: NoteLinkIndex) -> [String: String] {
+        var result: [String: String] = [:]
+        for target in targets(in: text) {
+            if let found = index.resolveAttachment(target, from: note), DiagramFile.isDiagram(found.path) {
+                result[target] = found.path
+            }
+        }
+        return result
+    }
+
+    /// The link entries of the targets from ``files(in:from:index:)``, by the path of the page.
+    static func links(of files: [String: String]) -> [String: PreviewLinkTarget] {
+        files.mapValues { PreviewLinkTarget(path: DiagramFile.embedPath(for: $0), isAmbiguous: false) }
+    }
+
     /// The text the page needs for each diagram file that `text` (the note `note`) embeds: the code block of the
     /// diagram, by the path of the page. A file that is missing, too big or not text has no entry, so the page shows
     /// the embed as not found.
     static func texts(in text: String, from note: String, index: NoteLinkIndex, vault: Vault) -> [String: String] {
+        texts(of: files(in: text, from: note, index: index), vault: vault)
+    }
+
+    /// The same for files that are resolved already.
+    static func texts(of files: [String: String], vault: Vault) -> [String: String] {
         var result: [String: String] = [:]
-        for target in targets(in: text) {
-            guard let found = index.resolveAttachment(target, from: note),
-                let language = DiagramFile(fileName: found.path),
-                let source = try? vault.readNote(at: found.path, maxBytes: maxBytes)
+        for path in Set(files.values) {
+            guard let language = DiagramFile(fileName: path),
+                let source = try? vault.readNote(at: path, maxBytes: maxBytes)
             else { continue }
-            result[DiagramFile.embedPath(for: found.path)] = language.previewMarkdown(for: source)
+            result[DiagramFile.embedPath(for: path)] = language.previewMarkdown(for: source)
         }
         return result
     }
@@ -53,13 +75,19 @@ extension PreviewHost {
         guard hasContent, let session, let index = linkIndex else { return }
         let (text, note, vault) = (shownText, shownPath, session.vault)
         guard DiagramEmbeds.mightEmbed(text) || !controller.environment.embeddedNotes.isEmpty else { return }
+        let base = baseLinks
         diagramTask = Task { [weak self] in
-            let texts = await OffMain.job {
-                DiagramEmbeds.texts(in: text, from: note, index: index, vault: vault)
+            let (files, texts) = await OffMain.job {
+                let files = DiagramEmbeds.files(in: text, from: note, index: index)
+                return (files, DiagramEmbeds.texts(of: files, vault: vault))
             }.value
-            guard let self, !Task.isCancelled, controller.environment.embeddedNotes != texts else { return }
+            let links = DiagramEmbeds.links(of: files)
+            guard let self, !Task.isCancelled else { return }
+            guard controller.environment.embeddedNotes != texts || diagramLinks != links else { return }
+            diagramLinks = links
             var environment = controller.environment
             environment.embeddedNotes = texts
+            environment.links = base.merging(links) { _, diagram in diagram }
             controller.environment = environment
         }
     }
