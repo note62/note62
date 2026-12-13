@@ -258,10 +258,16 @@ extension AgentSettingsModel {
         if let vault, usesOwnSettings(vault) {
             accounts += settings(for: vault).remoteAgents.map { remoteTokenAccount(agent: $0.id, for: vault) }
         }
+        // Only the newest reading counts: when the vault (the scope) changes while an older one is still waiting for
+        // the Keychain, the older result is dropped, so it cannot show the tokens of the scope that was left.
+        remoteRefreshGeneration += 1
+        let mine = remoteRefreshGeneration
         await settleTokens()
         await withTokenLock {
+            guard mine == remoteRefreshGeneration else { return }
             var stored = Set<String>()
             for account in accounts where (try? await secrets.secret(for: account)) != nil { stored.insert(account) }
+            guard mine == remoteRefreshGeneration else { return }
             remoteTokensStored = stored
         }
     }
