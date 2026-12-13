@@ -19,14 +19,16 @@ struct TaskRowView: View {
     private var isClosed: Bool { task.state == .done || task.state == .cancelled }
 
     var body: some View {
-        // One line per task: the marker, the text (it gives way to the rest), the date, tags and repeat, and the
-        // note at the right end.
+        // One line per task: the marker, the text (it gives way first), the date, tags and repeat, and the note at
+        // the right end. The note link is never hidden: when the row is narrow the text gives way, then the folder
+        // of the link; the name of the note stays.
         HStack(alignment: .center, spacing: 8) {
             TaskCircle(state: task.state, label: stateLabel) { model.toggle(row) }
             textLine.layoutPriority(-1)
             details
             Spacer(minLength: 0)
-            NoteLink(name: row.noteName) { model.open(row) }
+            NoteLink(link: row.noteLink) { model.open(row) }
+                .layoutPriority(1)
         }
         .frame(minHeight: 26)
         .padding(.horizontal, 8)
@@ -203,7 +205,7 @@ struct TaskRowView: View {
         var parts: [String] = []
         if let due = task.due { parts.append(TaskDueText.text(due)) }
         if let priority = task.priority { parts.append(priority.token) }
-        parts.append(row.noteName)
+        parts.append(row.noteLink.fullPath)
         return Text(verbatim: parts.joined(separator: ", "))
     }
 }
@@ -264,27 +266,32 @@ struct TaskCircle: View {
     }
 }
 
-/// The name of the note a task is from; a click opens the note on the line of the task.
+/// The link to the note a task is from, `Folder/Name` (the name only for a note in the root of the vault); a click
+/// opens the note on the line of the task. The folder is cut at its start when there is no room, the name last.
 private struct NoteLink: View {
-    let name: String
+    let link: TaskNoteLink
     let action: () -> Void
     @Environment(\.chrome) private var chrome
     @State private var hovering = false
 
     var body: some View {
         Button(action: action) {
-            HStack(spacing: 4) {
-                Image(systemName: "doc.text").chromeFont(10.5)
-                Text(verbatim: name).lineLimit(1).truncationMode(.middle)
+            HStack(spacing: 0) {
+                Image(systemName: "doc.text").chromeFont(10.5).padding(.trailing, 4)
+                if let prefix = link.folderPrefix {
+                    Text(verbatim: prefix).lineLimit(1).truncationMode(.head).layoutPriority(-1)
+                }
+                Text(verbatim: link.name).lineLimit(1).truncationMode(.middle).layoutPriority(1)
             }
             .chromeFont(11.5)
             .foregroundStyle(hovering ? chrome.accentText : chrome.muted)
             .underline(hovering)
-            .frame(maxWidth: 160, alignment: .trailing)
+            .frame(maxWidth: 280, alignment: .trailing)
         }
         .buttonStyle(.plain)
         .onHover { hovering = $0 }
-        .help(Text("Open the note on the line of the task"))
-        .accessibilityLabel(Text("Open note \(name)"))
+        .help(Text("Open note \(link.fullPath)"))
+        .accessibilityLabel(Text("Open note \(link.fullPath)"))
+        .accessibilityHint(Text("Open the note on the line of the task"))
     }
 }
