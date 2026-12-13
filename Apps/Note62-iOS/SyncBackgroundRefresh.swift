@@ -35,7 +35,8 @@ enum SyncBackgroundRefresh {
         run.start()
     }
 
-    /// One execution of the task. It completes the task exactly once.
+    /// One execution of the task. Every way out (done, failed, no vault, expired at any `await`) goes through
+    /// ``finish(success:)``, which completes the task exactly once and leaves no work of this task behind.
     @MainActor
     private final class Run {
         private let task: BGTask
@@ -54,14 +55,23 @@ enum SyncBackgroundRefresh {
                 guard !finished, !Task.isCancelled else { return }
                 let session = model.session
                 SyncBackgroundRefresh.schedule(for: session)
-                if let service = session?.sync, service.isEnabled { await service.syncNow() }
-                finish(success: !Task.isCancelled && session?.sync?.failure == nil)
+                guard let service = session?.sync, service.isEnabled else { return finish(success: true) }
+                await service.syncNow()
+                // Expired while the run was going: `expire()` has finished the task and interrupted the run.
+                guard !finished, !Task.isCancelled else { return }
+                finish(success: service.failure == nil)
             }
         }
 
-        /// The time is up: the run stops (it leaves the state consistent, the next one continues).
+        /// The time is up. The run is cancelled even when a scene keeps the service attached (the scene is not
+        /// stopped in the background, so letting go of this session would not stop it); the service stays started
+        /// and the foreground can run it again. Does nothing after the task has finished: a run that is going by
+        /// then is not ours.
         func expire() {
+            guard !finished else { return }
             work?.cancel()
+            // The session of this task, also while it is still starting (its start has begun the first run).
+            model.session?.sync?.interruptRun()
             finish(success: false)
         }
 

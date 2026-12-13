@@ -152,7 +152,7 @@ private struct FolderList: View {
         Button(role: .destructive) {
             actions.trash(path)
         } label: {
-            Label("Delete", systemImage: "trash")
+            Label("Move to Trash", systemImage: "trash")
         }
     }
 

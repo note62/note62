@@ -957,22 +957,6 @@
         }
       }
     },
-    "Delete": {
-      "localizations": {
-        "cs": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Smazat"
-          }
-        },
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Delete"
-          }
-        }
-      }
-    },
     "Delete all %lld items permanently?": {
       "localizations": {
         "cs": {
@@ -1037,22 +1021,6 @@
         }
       }
     },
-    "Delete “%@”?": {
-      "localizations": {
-        "cs": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Smazat „%@“?"
-          }
-        },
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Delete “%@”?"
-          }
-        }
-      }
-    },
     "Deleted": {
       "localizations": {
         "cs": {
@@ -1081,22 +1049,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "Deleted for good in %lld d"
-          }
-        }
-      }
-    },
-    "Deleted “%@”": {
-      "localizations": {
-        "cs": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Smazáno: „%@“"
-          }
-        },
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Deleted “%@”"
           }
         }
       }
@@ -1725,6 +1677,22 @@
         }
       }
     },
+    "Items stay here for %lld days, then they are deleted for good.": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Položky zůstanou v koši %lld dní, pak se smažou natrvalo."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Items stay here for %lld days, then they are deleted for good."
+          }
+        }
+      }
+    },
     "Keep Both": {
       "localizations": {
         "cs": {
@@ -1753,22 +1721,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "Keep Mine"
-          }
-        }
-      }
-    },
-    "Items stay here for %lld days, then they are deleted for good.": {
-      "localizations": {
-        "cs": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Položky zůstanou v koši %lld dní, pak se smažou natrvalo."
-          }
-        },
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Items stay here for %lld days, then they are deleted for good."
           }
         }
       }
@@ -1965,18 +1917,18 @@
         }
       }
     },
-    "Locked notes cannot be deleted from here.": {
+    "Locked notes cannot be moved to the trash from here.": {
       "localizations": {
         "cs": {
           "stringUnit": {
             "state": "translated",
-            "value": "Zamčené poznámky se odsud mazat nedají."
+            "value": "Zamčené poznámky se odsud do koše přesunout nedají."
           }
         },
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Locked notes cannot be deleted from here."
+            "value": "Locked notes cannot be moved to the trash from here."
           }
         }
       }
@@ -2077,6 +2029,22 @@
         }
       }
     },
+    "Move to Trash": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Přesunout do koše"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Move to Trash"
+          }
+        }
+      }
+    },
     "Move “%@”": {
       "localizations": {
         "cs": {
@@ -2089,6 +2057,22 @@
           "stringUnit": {
             "state": "translated",
             "value": "Move “%@”"
+          }
+        }
+      }
+    },
+    "Move “%@” to the trash?": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Přesunout „%@“ do koše?"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Move “%@” to the trash?"
           }
         }
       }
@@ -3277,22 +3261,6 @@
         }
       }
     },
-    "Save": {
-      "localizations": {
-        "cs": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Uložit"
-          }
-        },
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Save"
-          }
-        }
-      }
-    },
     "Restore": {
       "localizations": {
         "cs": {
@@ -3321,6 +3289,22 @@
           "stringUnit": {
             "state": "translated",
             "value": "Restore “%@”"
+          }
+        }
+      }
+    },
+    "Save": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Uložit"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Save"
           }
         }
       }
@@ -4061,22 +4045,6 @@
         }
       }
     },
-    "The server no longer holds an encrypted vault. Nothing is uploaded. Check the encryption in the sync settings.": {
-      "localizations": {
-        "cs": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Server už nedrží šifrovaný vault. Nic se nenahrává. Zkontroluj šifrování v nastavení synchronizace."
-          }
-        },
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "The server no longer holds an encrypted vault. Nothing is uploaded. Check the encryption in the sync settings."
-          }
-        }
-      }
-    },
     "The encrypted data on the server could not be used. Nothing was deleted. The next attempt follows by itself.": {
       "localizations": {
         "cs": {
@@ -4253,6 +4221,22 @@
         }
       }
     },
+    "The item is already being moved to the trash.": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Položka se už přesouvá do koše."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The item is already being moved to the trash."
+          }
+        }
+      }
+    },
     "The Keychain refused to store the credentials.": {
       "localizations": {
         "cs": {
@@ -4413,18 +4397,18 @@
         }
       }
     },
-    "The note could not be saved, so it was not deleted.": {
+    "The note could not be saved, so it was not moved to the trash.": {
       "localizations": {
         "cs": {
           "stringUnit": {
             "state": "translated",
-            "value": "Poznámku se nepodařilo uložit, a proto se nesmazala."
+            "value": "Poznámku se nepodařilo uložit, a proto se do koše nepřesunula."
           }
         },
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "The note could not be saved, so it was not deleted."
+            "value": "The note could not be saved, so it was not moved to the trash."
           }
         }
       }
@@ -4473,6 +4457,22 @@
           "stringUnit": {
             "state": "translated",
             "value": "The note is being locked, so nothing was written."
+          }
+        }
+      }
+    },
+    "The note is being protected with a password. Try again in a moment.": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Poznámka se právě chrání heslem. Zkuste to za chvíli."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The note is being protected with a password. Try again in a moment."
           }
         }
       }
@@ -4701,6 +4701,22 @@
         }
       }
     },
+    "The server no longer holds an encrypted vault. Nothing is uploaded. Check the encryption in the sync settings.": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Server už nedrží šifrovaný vault. Nic se nenahrává. Zkontroluj šifrování v nastavení synchronizace."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The server no longer holds an encrypted vault. Nothing is uploaded. Check the encryption in the sync settings."
+          }
+        }
+      }
+    },
     "The synchronization failed. The next attempt follows by itself.": {
       "localizations": {
         "cs": {
@@ -4797,38 +4813,6 @@
         }
       }
     },
-    "The unlocked keys cannot open this version.": {
-      "localizations": {
-        "cs": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Odemčené klíče tuto verzi neotevřou."
-          }
-        },
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "The unlocked keys cannot open this version."
-          }
-        }
-      }
-    },
-    "The user name and the password are kept in the Keychain of this device, never in a file or in a log. Locked notes are sent only as encrypted files.": {
-      "localizations": {
-        "cs": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Jméno a heslo jsou uložené v klíčence (Keychain) tohoto zařízení, nikdy v souboru ani v logu. Zamčené poznámky se posílají jen jako šifrované soubory."
-          }
-        },
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "The user name and the password are kept in the Keychain of this device, never in a file or in a log. Locked notes are sent only as encrypted files."
-          }
-        }
-      }
-    },
     "The trash could not be changed": {
       "localizations": {
         "cs": {
@@ -4873,6 +4857,38 @@
           "stringUnit": {
             "state": "translated",
             "value": "The trash is empty"
+          }
+        }
+      }
+    },
+    "The unlocked keys cannot open this version.": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Odemčené klíče tuto verzi neotevřou."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The unlocked keys cannot open this version."
+          }
+        }
+      }
+    },
+    "The user name and the password are kept in the Keychain of this device, never in a file or in a log. Locked notes are sent only as encrypted files.": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Jméno a heslo jsou uložené v klíčence (Keychain) tohoto zařízení, nikdy v souboru ani v logu. Zamčené poznámky se posílají jen jako šifrované soubory."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The user name and the password are kept in the Keychain of this device, never in a file or in a log. Locked notes are sent only as encrypted files."
           }
         }
       }
@@ -5677,18 +5693,18 @@
         }
       }
     },
-    "“%@” exists again. The deleted item stays in the trash of the vault.": {
+    "“%@” exists again. The item stays in the trash of the vault.": {
       "localizations": {
         "cs": {
           "stringUnit": {
             "state": "translated",
-            "value": "„%@“ už zase existuje. Smazaná položka zůstává v koši vaultu."
+            "value": "„%@“ už zase existuje. Položka zůstává v koši vaultu."
           }
         },
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "“%@” exists again. The deleted item stays in the trash of the vault."
+            "value": "“%@” exists again. The item stays in the trash of the vault."
           }
         }
       }
@@ -5705,6 +5721,22 @@
           "stringUnit": {
             "state": "translated",
             "value": "“%@” exists already. Nothing was replaced."
+          }
+        }
+      }
+    },
+    "“%@” moved to the trash": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "„%@“ je v koši"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "“%@” moved to the trash"
           }
         }
       }
