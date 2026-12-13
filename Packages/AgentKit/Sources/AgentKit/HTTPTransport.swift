@@ -76,18 +76,28 @@ public struct URLSessionTransport: HTTPTransport {
     }
 }
 
-private final class StreamingDelegate: NSObject, URLSessionDataDelegate, @unchecked Sendable {
+final class StreamingDelegate: NSObject, URLSessionDataDelegate, @unchecked Sendable {
     private let lock = NSLock()
     private let body: AsyncThrowingStream<Data, any Error>.Continuation
     private var headContinuation: CheckedContinuation<HTTPResponseHead, any Error>?
     private var headDone = false
+    /// A result that arrived before the continuation was registered (cancellation can complete the task first).
+    private var earlyHead: Result<HTTPResponseHead, any Error>?
 
     init(body: AsyncThrowingStream<Data, any Error>.Continuation) {
         self.body = body
     }
 
     func setHeadContinuation(_ continuation: CheckedContinuation<HTTPResponseHead, any Error>) {
-        lock.withLock { headContinuation = continuation }
+        let early: Result<HTTPResponseHead, any Error>? = lock.withLock {
+            if let early = earlyHead {
+                earlyHead = nil
+                return early
+            }
+            headContinuation = continuation
+            return nil
+        }
+        if let early { continuation.resume(with: early) }
     }
 
     private func resumeHead(_ result: Result<HTTPResponseHead, any Error>) {
@@ -95,6 +105,7 @@ private final class StreamingDelegate: NSObject, URLSessionDataDelegate, @unchec
             guard !headDone else { return nil }
             headDone = true
             defer { headContinuation = nil }
+            if headContinuation == nil { earlyHead = result }
             return headContinuation
         }
         continuation?.resume(with: result)

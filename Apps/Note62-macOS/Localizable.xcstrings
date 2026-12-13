@@ -11809,18 +11809,18 @@
         }
       }
     },
-    "Show in the panel": {
+    "Show %@ in the panel": {
       "localizations": {
         "cs": {
           "stringUnit": {
             "state": "translated",
-            "value": "Zobrazit v panelu"
+            "value": "Zobrazit agenta %@ v panelu"
           }
         },
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Show in the panel"
+            "value": "Show %@ in the panel"
           }
         }
       }
@@ -12289,18 +12289,18 @@
         }
       }
     },
-    "Start a new conversation with this agent": {
+    "Start a new conversation with %@": {
       "localizations": {
         "cs": {
           "stringUnit": {
             "state": "translated",
-            "value": "Začít novou konverzaci s tímto agentem"
+            "value": "Začít novou konverzaci s agentem %@"
           }
         },
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Start a new conversation with this agent"
+            "value": "Start a new conversation with %@"
           }
         }
       }
@@ -14333,6 +14333,22 @@
           "stringUnit": {
             "state": "translated",
             "value": "The note changed while the conflict was being settled. The conflict is still open and shows what the note is now; the version that was replaced is in the history."
+          }
+        }
+      }
+    },
+    "The conflict could not be settled and the note could not be put back as it was. The conflict is still open; the note stays as the failed step left it, and its previous version is in the history.": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Konflikt se nepodařilo vyřešit a poznámku se nepodařilo vrátit do původní podoby. Konflikt zůstává otevřený; poznámka je tak, jak ji nechal nezdařený krok, a její předchozí verze je v historii."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The conflict could not be settled and the note could not be put back as it was. The conflict is still open; the note stays as the failed step left it, and its previous version is in the history."
           }
         }
       }

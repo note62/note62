@@ -176,7 +176,9 @@ extension AgentSettingsModel {
         clean.name = agent.name.trimmingCharacters(in: .whitespacesAndNewlines)
         clean.executable = agent.executable.trimmingCharacters(in: .whitespacesAndNewlines)
         clean.secretVariables = agents[position].secretVariables
-        clean.environment = agent.environment.filter { Self.isValidVariableName($0.key) }
+        // A name that is a secret variable never goes back to the plain settings (an editor may hold a stale copy).
+        let secrets = Set(clean.secretVariables)
+        clean.environment = agent.environment.filter { Self.isValidVariableName($0.key) && !secrets.contains($0.key) }
         updateSettings(for: vault) { $0.acpAgents[position] = clean }
     }
 
@@ -243,6 +245,20 @@ extension AgentSettingsModel {
                 $0.acpAgents[position].secretVariables.append(name)
             }
         }
+        // The secret lives under the ID of the agent, so a plain value of the variable must not stay in any copy of
+        // the agent (the global settings, the vaults with settings of their own).
+        func dropPlain(_ settings: inout AgentSettings) {
+            for position in settings.acpAgents.indices where settings.acpAgents[position].id == id {
+                settings.acpAgents[position].environment[name] = nil
+                // The Keychain item is keyed by the ID of the agent, not by the scope, so every copy can use it: it
+                // keeps a reference to it (the launch reads only the variables listed here).
+                if !settings.acpAgents[position].secretVariables.contains(name) {
+                    settings.acpAgents[position].secretVariables.append(name)
+                }
+            }
+        }
+        update(dropPlain)
+        for other in store.overrideVaults() { updateSettings(for: other, dropPlain) }
         acpSecretsStored.insert(account)
         return true
     }
