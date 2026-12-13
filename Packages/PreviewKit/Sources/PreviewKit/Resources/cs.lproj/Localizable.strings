@@ -13,6 +13,7 @@
 "task.done" = "Hotový úkol";
 "task.cancelled" = "Zrušený úkol";
 "diagram.error" = "Chyba v diagramu";
+"diagram.markmapEmpty" = "Prázdná myšlenková mapa: napište nadpisy nebo seznam";
 "frontmatter.properties" = "Vlastnosti";
 "transclusion.limit" = "Vložená poznámka se nevykreslí (cyklus nebo velká hloubka)";
 "tasks.placeholder" = "Pohled na úkoly";
