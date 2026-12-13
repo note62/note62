@@ -372,6 +372,8 @@ extension AgentPanelModel {
         switch event {
         case .update(_, let update):
             handleUpdate(update)
+        case .quota(_, let update):
+            recordQuota(update)
         case .noteRead(_, let path):
             recordEvidence([path])
         case .proposalCreated(_, let proposal):
@@ -409,6 +411,8 @@ extension AgentPanelModel {
         case .plan(let entries):
             flushText()
             setPlan(entries)
+        case .usage(let update):
+            recordQuota(update)
         case .userMessageChunk, .agentThoughtChunk, .other:
             break
         }
