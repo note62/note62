@@ -164,7 +164,7 @@ Pro uživatele, kteří nechtějí žádný vlastní server. Implementuje se až
 
 - **Chrání** obsah a názvy synchronizovaných souborů před prostředníkem na cestě.
 - **Nechrání** data na serveru (ukradený disk, záloha, kompromitovaný server: drží klíč i čitelná data), **MCP, iCal a vzdálené agenty** (jdou jen přes TLS; z nedůvěryhodné sítě je nepoužívat; aplikace by na to měla u vzdáleného agenta upozornit), přístupový token (prostředník ho vidí a může mazat soubory nebo vracet staré verze, obsah ale číst ani podvrhnout nemůže; zmírňuje koš a historie verzí na serveru) a zařízení v nedůvěryhodné síti (má čitelnou kopii vaultu a klíč).
-- Klient bez šifrování (`PlaintextGuardAdapter`) takový server odmítne jako šifrovaný; zařízení, která se synchronizovala bez šifrování, je po zapnutí režimu nutné nastavit znovu s heslem.
+- Klient bez šifrování (`PlaintextGuardAdapter`) takový server odmítne jako šifrovaný; zařízení, která se synchronizovala bez šifrování, se převedou zadáním hesla („Server teď vyžaduje šifrování“): účet, přihlašovací údaje i uložený stav zůstávají a přenese se jen to, co se změnilo. Po `note62d encryption disable` šifrovaný účet nic čitelně nenahraje; na čitelný přenos přejde jen uživatelovým krokem (odebrat přihlašovací údaje a nastavit znovu), viz [ADR 0008](adr/0008-sifrovany-prenos-note62d.md), bod 7.
 - **Stav:** server (`Tools/note62d`) hotový; upozornění u vzdáleného agenta v aplikaci a postup přechodu zařízení jsou úkol aplikace (část 2 ADR 0007).
 
 ## Historie verzí

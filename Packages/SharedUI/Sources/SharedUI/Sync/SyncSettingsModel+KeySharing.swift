@@ -11,11 +11,19 @@ extension SyncSettingsModel {
             return
         }
         if case .changing = keySharing { return }
+        // What was read for another connection is not shown for this one; an answer that arrives after the
+        // connection changed again is dropped (the view asks again for the new one).
+        let connection = service.account
+        keySharing = .unknown
+        let state: KeySharingState
         do {
-            keySharing = try await service.isKeyShared() ? .on : .off
+            state = try await service.isKeyShared() ? .on : .off
         } catch {
-            keySharing = .unknown
+            state = .unknown
         }
+        guard service.account == connection else { return }
+        if case .changing = keySharing { return }
+        keySharing = state
     }
 
     /// Turns the sharing on or off. A refusal (the Keychain, the server, an unconfirmed recovery key) leaves the state

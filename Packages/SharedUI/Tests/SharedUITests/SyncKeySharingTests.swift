@@ -100,6 +100,30 @@ import Testing
         #expect(await devices.first.keyIsStored())
     }
 
+    @Test func turningItOffReplacesAStaleKeyOfThisDeviceWithTheSharedOne() async throws {
+        let devices = try await Devices()
+        await devices.first.model.setKeySharing(true)
+        let id = try #require(await devices.iCloud.vaultIDs.first)
+        let working = try #require(await devices.iCloud.rawKey(id))
+        // The key this device holds belongs to a vault that is gone from the server.
+        let account = devices.first.vault.id.uuidString.lowercased()
+        try await devices.first.keys.saveKey(try VaultKey.generate(), account: account)
+        await devices.first.model.setKeySharing(false)
+        #expect(devices.first.model.setupError == nil)
+        #expect(await devices.iCloud.vaultIDs.isEmpty)
+        #expect(try await devices.first.storedKey()?.exportedBytes() == working)
+    }
+
+    @Test func theStateIsReadAgainAfterTheSharedCopyChangedElsewhere() async throws {
+        let devices = try await Devices()
+        let model = devices.first.model
+        await model.setKeySharing(true)
+        let id = try #require(await devices.iCloud.vaultIDs.first)
+        try await SharingKeyStore(iCloud: devices.iCloud).removeSharedKey(vaultID: id)
+        await model.refreshKeySharing()
+        #expect(model.keySharing == .off)
+    }
+
     @Test func anUnconfirmedRecoveryKeyBlocksTheSharingAndAsksTheQuestion() async throws {
         let devices = try await Devices()
         _ = try await devices.first.service.renewRecoveryKey()

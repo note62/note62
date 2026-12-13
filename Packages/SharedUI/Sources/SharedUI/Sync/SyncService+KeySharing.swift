@@ -88,14 +88,23 @@ extension SyncService {
         }
     }
 
-    /// Before the shared copy goes: the key is on this device, so that turning the sharing off never leaves a device
-    /// without it.
+    /// Before the shared copy goes: a key that opens the vault on the server is on this device, so that turning the
+    /// sharing off never leaves a device without it. A key of this device that no longer fits (the server holds
+    /// another vault now) is replaced by the shared one when that fits.
     private func keepKeyOnThisDevice(from store: any SharedVaultKeyStore, vaultID: String) async throws {
-        guard try await loadDeviceKey() == nil else { return }
+        if let own = try await loadDeviceKey(), try await matchesServer(own) { return }
+        let shared: VaultKey?
+        do { shared = try await store.loadSharedKey(vaultID: vaultID) } catch { throw Self.keychain(error) }
+        guard let shared, try await matchesServer(shared) else { return }
+        do { try await keys.saveKey(shared, account: keyAccount) } catch { throw Self.keychain(error) }
+    }
+
+    private func matchesServer(_ key: VaultKey) async throws -> Bool {
         do {
-            if let shared = try await store.loadSharedKey(vaultID: vaultID) {
-                try await keys.saveKey(shared, account: keyAccount)
-            }
-        } catch { throw Self.keychain(error) }
+            try await requireMatchesServer(key)
+            return true
+        } catch SyncSetupError.encryption(.passwordRequired) {
+            return false
+        }
     }
 }

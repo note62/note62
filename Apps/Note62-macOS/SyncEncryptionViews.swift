@@ -30,6 +30,7 @@ struct SyncEncryptionSection: View {
                 if model.encryptServer && !service.isEnabled { newPasswordFields }
             }
             if model.encryptionStep == .needsNewVault { newVaultPrompt }
+            if service.failure?.kind == .serverNotEncrypted { serverNotEncryptedNotice }
             if needsPassword { passwordPrompt }
         } header: {
             Text("Encryption")
@@ -125,11 +126,40 @@ struct SyncEncryptionSection: View {
             .disabled(model.encryptionPassword.isEmpty)
     }
 
+    /// The server presented an encrypted vault before and does not any more. Nothing is uploaded readable: the user
+    /// decides, and the only way on without encryption is to set the account up again.
+    @ViewBuilder private var serverNotEncryptedNotice: some View {
+        Label {
+            Text(
+                // swiftlint:disable:next line_length
+                "The server no longer holds an encrypted vault, for example because its owner turned the encryption off. Nothing is uploaded from this Mac. To go on without encryption, remove the credentials and set the synchronization up again; the notes on this Mac stay."
+            )
+        } icon: {
+            Image(systemName: "exclamationmark.triangle.fill").foregroundStyle(.orange)
+        }
+    }
+
+    /// An account without encryption whose server now requires it (its owner turned the encrypted transport on).
+    private var serverNowRequiresEncryption: Bool {
+        !service.isEncrypted && service.isEnabled && service.failure?.kind == .passwordRequired
+    }
+
     @ViewBuilder private var passwordPrompt: some View {
-        Text(
-            "Enter the password of the encrypted vault to synchronize. If the server is empty now, a new vault can be set up instead."
-        )
-        .foregroundStyle(.secondary)
+        if serverNowRequiresEncryption {
+            Label {
+                Text(
+                    // swiftlint:disable:next line_length
+                    "The server now requires encryption. Enter the password of its vault to go on. The connection and the credentials stay, and only what changed is transferred."
+                )
+            } icon: {
+                Image(systemName: "lock.fill")
+            }
+        } else {
+            Text(
+                "Enter the password of the encrypted vault to synchronize. If the server is empty now, a new vault can be set up instead."
+            )
+            .foregroundStyle(.secondary)
+        }
         SecureField("Password", text: $model.encryptionPassword)
         HStack {
             Button("Unlock") {
@@ -303,7 +333,7 @@ struct EncryptionProblemText: View {
         case .noRecoveryKey: Text("No recovery key was created for this vault.")
         case .serverNotEmpty:
             Text("Encryption can only be set up on an empty server. This one already holds files.")
-        case .serverNotEncrypted: Text("The server does not hold an encrypted vault.")
+        case .serverNotEncrypted: Text("The server does not hold an encrypted vault. Nothing was uploaded.")
         case .passwordRequired: Text("Enter the password of the encrypted vault.")
         case .headerChanged: Text("Another device changed the vault at the same time. Try again.")
         case .unreachable(let detail), .other(let detail):

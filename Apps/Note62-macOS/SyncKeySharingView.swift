@@ -25,7 +25,7 @@ struct SyncKeySharingRow: View {
                 }
             }
         }
-        .task { await model.refreshKeySharing() }
+        .task(id: model.service.account) { await model.refreshKeySharing() }
     }
 
     private var isOn: Binding<Bool> {
