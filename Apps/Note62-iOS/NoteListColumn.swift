@@ -8,6 +8,7 @@ struct NoteListColumn: View {
     let folder: String
     @Binding var column: NavigationSplitViewColumn
     @Environment(\.themePalette) private var palette
+    @Environment(\.openOwner) private var owner
 
     private var notes: [TreeItem] { session.root.item(at: folder)?.childNotes ?? [] }
 
@@ -35,7 +36,8 @@ struct NoteListColumn: View {
                 Button("New Note", systemImage: "square.and.pencil") {
                     Task {
                         let name = String(localized: "Untitled")
-                        if await session.createNote(named: name, in: folder) != nil { column = .detail }
+                        let created = await OpenOwner.run(owner) { await session.createNote(named: name, in: folder) }
+                        if created != nil { column = .detail }
                     }
                 }
             }

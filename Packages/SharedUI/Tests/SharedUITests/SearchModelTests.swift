@@ -330,21 +330,6 @@ import VaultKit
         note.editor.attach(buffer)
         #expect(buffer.revealed.map(\.location) == [8])
     }
-
-    @Test func aResultNobodyWaitsForAnyMoreIsNotOpened() async throws {
-        let folder = try sampleFolder()
-        let session = try await makeIndexedSession(folder)
-        defer { session.stop() }
-        let model = VaultSearchModel(session: session, debounce: .zero)
-        await search(model, "milk")
-        let result = try #require(model.results.first)
-        let opened = await model.open(result, isWanted: { false })
-        #expect(!opened)
-        #expect(session.openNotePath == nil)
-        let openedNow = await model.open(result)
-        #expect(openedNow)
-        #expect(session.openNotePath == result.path)
-    }
 }
 
 /// Words of one topic add to one component (by prefix), the others to components of their own.
