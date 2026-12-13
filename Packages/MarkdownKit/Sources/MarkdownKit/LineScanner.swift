@@ -47,6 +47,8 @@ struct LineScanner {
         state.headerCells = 0
         let pendingText = state.openText
         state.openText = false
+        let pendingDefinition = state.definition
+        state.definition = .none
         let bom = number == 0 && s.first == "\u{FEFF}" ? 1 : 0
         var cursor = Cursor(index: bom, column: 0)
 
@@ -56,6 +58,9 @@ struct LineScanner {
         let matched = matchContainers(&cursor)
         out.matchedAll = matched == openCount
         out.matched = matched
+        if pendingDefinition != .none, matched == openCount, continueDefinition(pendingDefinition, cursor) {
+            return finish()
+        }
 
         // Inside fenced code: the fence ends with its container or with a closing fence.
         if let open = state.fence {

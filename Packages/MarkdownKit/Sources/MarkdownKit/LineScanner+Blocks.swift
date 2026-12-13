@@ -73,7 +73,8 @@ extension LineScanner {
 
     enum DefinitionKind { case link, footnote }
 
-    /// Records a definition that fills the line from `i` on (`[label]: /url "title"`, `[^1]: text`).
+    /// Records a definition that starts on the line from `i` on (`[label]: /url "title"`, `[label]:` with the
+    /// destination on the next line, `[^1]: text`).
     mutating func definition(at i: Int, paragraphOpen: Bool, startsItem: Bool) -> DefinitionKind? {
         if let note = LinkReferences.footnoteDefinition(s, from: i) {
             out.defined = [note.key]
@@ -82,28 +83,97 @@ extension LineScanner {
             return .footnote
         }
         // A `%%` in the line may open a comment: leave such a line to the text scanner.
-        guard !paragraphOpen, let link = LinkReferences.definition(s, from: i) else { return nil }
-        guard !isNote62Syntax(link, startsItem: startsItem), commentMarkers(s, CodeSpans(s)).isEmpty else { return nil }
-        out.defined = [link.key]
-        out.tokens.append(RawToken(kind: .linkDefinition, lo: i, hi: link.label.upperBound + 2))
-        if !link.destination.isEmpty {
-            out.tokens.append(
-                RawToken(kind: .linkTarget, lo: link.destination.lowerBound, hi: link.destination.upperBound))
+        guard !paragraphOpen else { return nil }
+        if let link = LinkReferences.definition(s, from: i) {
+            guard !isNote62Syntax(label: link.label, target: link.destination, startsItem: startsItem),
+                commentMarkers(s, CodeSpans(s)).isEmpty
+            else { return nil }
+            out.defined = [link.key]
+            out.tokens.append(RawToken(kind: .linkDefinition, lo: i, hi: link.label.upperBound + 2))
+            if !link.destination.isEmpty {
+                out.tokens.append(
+                    RawToken(kind: .linkTarget, lo: link.destination.lowerBound, hi: link.destination.upperBound))
+            }
+            state.paragraph = false
+            if link.title == nil { state.definition = .title }
+            return .link
         }
+        // `[label]:` alone: a definition when the next line is its destination.
+        guard let opening = LinkReferences.definitionOpening(s, from: i),
+            !isNote62Syntax(label: opening.label, target: nil, startsItem: startsItem),
+            commentMarkers(s, CodeSpans(s)).isEmpty, nextLineIsDestination()
+        else { return nil }
+        out.defined = [opening.key]
+        out.tokens.append(RawToken(kind: .linkDefinition, lo: i, hi: opening.label.upperBound + 2))
         state.paragraph = false
+        state.definition = .destination
         return .link
     }
 
     /// What Note62 reads differently from a definition: `[Source]: [[Note]]` keeps its wikilink (a back link must
     /// not go away), and in a list item `- [x]: done` is a task state with text and not the label `x` (docs/02).
-    private func isNote62Syntax(_ link: LinkReferences.Definition, startsItem: Bool) -> Bool {
-        let target = link.destination
+    private func isNote62Syntax(label: Range<Int>, target: Range<Int>?, startsItem: Bool) -> Bool {
+        if let target, isWikiTarget(target) { return true }
+        guard startsItem, label.count == 1 else { return false }
+        return " @xX-".unicodeScalars.contains(s[label.lowerBound])
+    }
+
+    /// A destination `[[Note]]` or `![[image.png]]`.
+    private func isWikiTarget(_ target: Range<Int>) -> Bool {
         if target.count >= 4, s[target.lowerBound] == "[", s[target.lowerBound + 1] == "[" { return true }
         // An embed, `![[image.png]]`.
         let embed: Scalars = ["!", "[", "["]
-        if target.count >= 5, Array(s[target.lowerBound..<(target.lowerBound + 3)]) == embed { return true }
-        guard startsItem, link.label.count == 1 else { return false }
-        return " @xX-".unicodeScalars.contains(s[link.label.lowerBound])
+        return target.count >= 5 && Array(s[target.lowerBound..<(target.lowerBound + 3)]) == embed
+    }
+
+    /// The next line is the destination of the definition `[label]:` on this line: what the line scan of it would
+    /// make of it with `state.definition == .destination`.
+    private func nextLineIsDestination() -> Bool {
+        guard let next = nextLine() else { return false }
+        var probe = state
+        probe.definition = .destination
+        var scanner = LineScanner(next, number: number + 1, state: probe, overrides: overrides, isPrimary: false) {
+            nil
+        }
+        return scanner.run().kind == .definitionPart
+    }
+
+    /// A line after a definition that adds to it: its destination (`[label]:` ended its line) or its title (it has
+    /// none). The line has to be the next line of the paragraph that the definition was, so it continues all open
+    /// containers, starts no block and has no `%%`. Returns whether it is one (and has been scanned).
+    mutating func continueDefinition(_ stage: DefinitionStage, _ cursor: Cursor) -> Bool {
+        let first = skipSpaces(s, cursor)
+        guard first.index < s.count else { return false }
+        var next = DefinitionStage.none
+        var target: Range<Int>?
+        if stage == .destination {
+            guard let line = LinkReferences.destinationLine(s, from: first.index),
+                !isWikiTarget(line.destination)
+            else { return false }
+            target = line.destination
+            if line.title == nil { next = .title }
+        } else if LinkReferences.titleLine(s, from: first.index) == nil {
+            return false
+        }
+        guard commentMarkers(s, CodeSpans(s)).isEmpty, continuesTextOfParagraph() else { return false }
+        out.kind = .definitionPart
+        if let target, !target.isEmpty {
+            out.tokens.append(RawToken(kind: .linkTarget, lo: target.lowerBound, hi: target.upperBound))
+        }
+        state.definition = next
+        state.paragraph = false
+        return true
+    }
+
+    /// The line is plain paragraph text after a paragraph line (not a block of its own, not a setext underline).
+    private func continuesTextOfParagraph() -> Bool {
+        var probe = state
+        probe.paragraph = true
+        probe.openText = true
+        probe.definition = .none
+        var scanner = LineScanner(s, number: number, state: probe, overrides: overrides, isPrimary: false) { nil }
+        let result = scanner.run()
+        return result.kind == .text && result.matchedAll && !result.openedContainer
     }
 
     /// The level of the setext heading that the next line underlines, nil when it is not an underline.
