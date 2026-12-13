@@ -23,13 +23,15 @@ struct EncryptedEnv {
     let files: TransportFiles
 
     init(
-        password: String = transportPassword, tamper: (TransportFiles) throws -> Void = { _ in }
+        password: String = transportPassword, adjust: (inout ServerConfiguration) -> Void = { _ in },
+        log: @escaping @Sendable (String) -> Void = { _ in }, tamper: (TransportFiles) throws -> Void = { _ in }
     ) async throws {
         var phrase = ""
         var found: TransportFiles?
         var hooks = NoteServer.Hooks()
         hooks.encryptionPolicy = cheapEncryption.policy
         env = try await Env(
+            adjust: adjust,
             prepare: { configuration in
                 phrase = try EncryptionCommands.initialize(
                     configuration: configuration, password: password, encryption: cheapEncryption
@@ -38,7 +40,7 @@ struct EncryptedEnv {
                 let files = TransportFiles(state: opened.state, keyFile: opened.configuration.encryptionKeyFile)
                 try tamper(files)
                 found = files
-            }, hooks: hooks)
+            }, log: log, hooks: hooks)
         recoveryPhrase = phrase
         files = try #require(found)
     }

@@ -38,8 +38,10 @@ struct EncryptedTransportCommandsTests {
 
         // The files are those of the owner only, and not in the vault.
         let place = try files(env)
-        #expect(try rights(place.keyFile) == 0o600)
-        #expect(try rights(place.header) == 0o600)
+        let keyRights = try rights(place.keyFile)
+        let headerRights = try rights(place.header)
+        #expect(keyRights == 0o600)
+        #expect(headerRights == 0o600)
         let vaultPath = env.root.standardizedFileURL.path
         #expect(!place.keyFile.standardizedFileURL.path.hasPrefix(vaultPath + "/"))
         #expect(!place.header.standardizedFileURL.path.hasPrefix(vaultPath + "/"))
@@ -110,7 +112,8 @@ struct EncryptedTransportCommandsTests {
         _ = try EncryptionCommands.initialize(
             configuration: configuration, password: password, encryption: cheapEncryption)
         #expect(FileManager.default.fileExists(atPath: elsewhere.path))
-        #expect(!FileManager.default.fileExists(atPath: try files(env).keyFile.path))
+        let defaultKeyFile = try files(env).keyFile
+        #expect(!FileManager.default.fileExists(atPath: defaultKeyFile.path))
         // A server started with that configuration is encrypted, and locked when the file is gone.
         let server = try NoteServer(
             configuration: configuration, extraTools: [], log: { _ in }, hooks: hooksWithPolicy())

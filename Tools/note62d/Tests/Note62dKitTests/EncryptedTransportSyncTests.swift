@@ -174,9 +174,13 @@ struct EncryptedTransportSyncTests {
                 on: mac.remote, from: transportPassword, to: "another long password", configuration: cheapEncryption)
             let after = try Data(contentsOf: setup.files.header)
             #expect(after != before)
-            // The header before the change is kept for the owner.
-            let previous = try Data(contentsOf: setup.files.previousHeader)
-            #expect(previous == before)
+            // The header before the change is kept for the owner, and so is the first one.
+            let kept = try FileManager.default.contentsOfDirectory(atPath: setup.files.history.path)
+            let replaced = try #require(kept.first)
+            let archived = try Data(contentsOf: setup.files.history.appendingPathComponent(replaced))
+            let original = try Data(contentsOf: setup.files.original)
+            #expect(archived == before)
+            #expect(original == before)
 
             // The data is untouched: the device that holds the key goes on, a new one needs the new password.
             await mac.edit("Po změně hesla.md", "Text\n")
