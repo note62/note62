@@ -109,7 +109,7 @@ private final class RemoteLoopbackServer: @unchecked Sendable {
             guard let self, error == nil else { return }
             let metadata = context?.protocolMetadata(definition: NWProtocolWebSocket.definition)
             if let data, !data.isEmpty, (metadata as? NWProtocolWebSocket.Metadata)?.opcode == .text {
-                self.send(String(decoding: data, as: UTF8.self), on: connection)
+                self.send((String(bytes: data, encoding: .utf8) ?? ""), on: connection)
             }
             self.receiveLoop(connection)
         }
