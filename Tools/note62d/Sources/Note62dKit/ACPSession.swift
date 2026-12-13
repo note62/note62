@@ -1,0 +1,339 @@
+import Foundation
+import HummingbirdWebSocket
+import MCPKit
+import NIOCore
+
+/// Close codes of the protocol (docs/08, "Vzdálení agenti").
+enum ACPCloseCode {
+    static let normal: UInt16 = 1000
+    static let goingAway: UInt16 = 1001
+    static let policy: UInt16 = 1008
+    static let tooLarge: UInt16 = 1009
+    static let unauthorized: UInt16 = 4401
+    static let forbidden: UInt16 = 4403
+    static let tooManyConnections: UInt16 = 4429
+    static let agentFailed: UInt16 = 4500
+}
+
+/// Closes the connection with a code of the protocol.
+func closeSocket(_ outbound: WebSocketOutboundWriter, _ code: UInt16, _ reason: String) async {
+    let text = String(reason.prefix(100))
+    switch code {
+    case ACPCloseCode.normal: try? await outbound.close(.normalClosure, reason: text)
+    case ACPCloseCode.goingAway: try? await outbound.close(.goingAway, reason: text)
+    case ACPCloseCode.policy: try? await outbound.close(.policyViolation, reason: text)
+    case ACPCloseCode.tooLarge: try? await outbound.close(.messageTooLarge, reason: text)
+    default: try? await outbound.close(.unknown(code), reason: text)
+    }
+}
+
+/// What the check before the upgrade decided: a connection that is accepted only to be closed with a code (a client
+/// that was refused by an HTTP status of the WebSocket library would only see a redirect), or a session.
+enum ACPAdmission: Sendable {
+    case refuse(code: UInt16, reason: String)
+    case session(ACPSessionRequest)
+}
+
+struct ACPSessionRequest: Sendable {
+    let host: ACPHost
+    let service: VaultService
+    let token: AccessToken
+    let agent: ACPAgentConfiguration
+    let reservations: [ConnectionLimiter.Reservation]
+    var recheckInterval: Duration = .seconds(5)
+}
+
+/// One connection of a remote agent (docs/13): the hello, the `configure` of the client, the working copy and the agent
+/// process, the messages in both directions, and the end of it all (the agent ended, the changes applied, the copy
+/// removed) whichever way the connection ends.
+struct ACPSession: Sendable {
+    let request: ACPSessionRequest
+    private var host: ACPHost { request.host }
+    private var configuration: ACPConfiguration { host.configuration }
+
+    static let hello = #"{"event":"hello","protocol":1,"permissions":true,"excludedFolders":true}"#
+
+    private enum Ending {
+        case clientGone, agentEnded, revoked, violation(String), tooLarge
+
+        var isClientGone: Bool {
+            if case .clientGone = self { return true }
+            return false
+        }
+    }
+
+    /// What has to be undone at the end.
+    private final class Resources: @unchecked Sendable {
+        var copy: ACPWorkingCopy?
+        var process: AgentProcess?
+        var processID: UUID?
+        var writeBack: ACPWriteBack?
+    }
+
+    func run(_ inbound: WebSocketInboundStream, _ outbound: WebSocketOutboundWriter) async throws {
+        guard await host.activate(request.reservations) else {
+            await closeSocket(outbound, ACPCloseCode.tooManyConnections, "too many connections")
+            await host.release(request.reservations)
+            return
+        }
+        host.sessionBegan()
+        let resources = Resources()
+        var failure: (any Error)?
+        do {
+            try await converse(inbound, outbound, resources)
+        } catch {
+            failure = error
+        }
+        await finish(resources)
+        // An error of the connection itself (a message that is too large) is closed by the WebSocket library.
+        if let failure { throw failure }
+    }
+
+    // MARK: The conversation
+
+    private func converse(
+        _ inbound: WebSocketInboundStream, _ outbound: WebSocketOutboundWriter, _ resources: Resources
+    ) async throws {
+        var iterator = inbound.messages(maxSize: ACPConfiguration.maxMessageBytes).makeAsyncIterator()
+        try await outbound.write(.text(Self.hello))
+        guard let configure = try await readConfigure(&iterator, outbound) else { return }
+        // What the client asked for, and no more than the token allows.
+        let permission = Self.effective(configure.level, token: request.token)
+        guard let relay = await start(configure, permission, outbound, resources), let process = resources.process
+        else { return }
+        let interval = request.recheckInterval
+        let ending = await withTaskGroup(of: Ending.self) { group in
+            group.addTask { await pumpAgent(process, relay, outbound, resources, writes: permission == .write) }
+            group.addTask { await watchToken(every: interval, outbound) }
+            let mine = await pumpClient(&iterator, relay, process)
+            group.cancelAll()
+            // The client side is over; when the agent ended or the token went first, that is the reason.
+            var other: Ending = .clientGone
+            for await ending in group where !ending.isClientGone { other = ending }
+            return mine.isClientGone ? other : mine
+        }
+        if case .violation(let reason) = ending {
+            await closeSocket(outbound, ACPCloseCode.policy, String(reason.prefix(100)))
+        } else if case .tooLarge = ending {
+            await closeSocket(outbound, ACPCloseCode.tooLarge, "message too large")
+        }
+    }
+
+    /// Looks every `interval` whether the token is still valid (an owner revokes it by removing it from the token
+    /// store); when it is not, closes the connection with 4401.
+    private func watchToken(every interval: Duration, _ outbound: WebSocketOutboundWriter) async -> Ending {
+        let token = request.token
+        let service = request.service
+        while !Task.isCancelled {
+            try? await Task.sleep(for: interval)
+            if Task.isCancelled { break }
+            let valid = service.registry.tokens(vault: service.name, scope: .acp).contains {
+                $0.name == token.name && $0.secret == token.secret
+            }
+            if !valid {
+                await closeSocket(outbound, ACPCloseCode.unauthorized, "the token is no longer valid")
+                return .revoked
+            }
+        }
+        return .clientGone
+    }
+
+    /// The first message of the client must be `configure`, within the time the configuration allows.
+    private func readConfigure(
+        _ iterator: inout WebSocketInboundMessageStream.AsyncIterator, _ outbound: WebSocketOutboundWriter
+    ) async throws -> ACPConfigure? {
+        let timeout = configuration.configureTimeout
+        let watchdog = Task {
+            try await Task.sleep(for: .seconds(timeout))
+            await closeSocket(outbound, ACPCloseCode.policy, "configure expected")
+        }
+        defer { watchdog.cancel() }
+        guard let message = try await iterator.next() else { return nil }
+        guard case .text(let text) = message, let configure = ACPConfigure(text) else {
+            await closeSocket(outbound, ACPCloseCode.policy, "configure expected")
+            return nil
+        }
+        return configure
+    }
+
+    /// What the agent may do: what the client asked for, and no more than the token allows. `drafts` is `read`: the
+    /// server has no notion of a draft that an agent could be limited to (docs/13).
+    static func effective(_ asked: ACPConfigure.Level, token: AccessToken) -> ACPConfigure.Level {
+        asked == .write && token.permission == .write && token.writeMode == .direct ? .write : .read
+    }
+
+    // MARK: Starting
+
+    /// Makes the working copy and starts the agent; nil (after the close with 4500) when either does not work.
+    private func start(
+        _ configure: ACPConfigure, _ permission: ACPConfigure.Level, _ outbound: WebSocketOutboundWriter,
+        _ resources: Resources
+    ) async -> ACPRelay? {
+        let service = request.service
+        let agent = request.agent
+        let limits = configuration
+        let work = host.workDirectory
+        let excluded = service.excludedFolders
+        let copy: ACPWorkingCopy
+        do {
+            let vault = service.vault
+            let clientExclusions = configure.excludedFolders
+            copy = try await blockingThrowing {
+                let policy = try ACPViewPolicy(
+                    vault: vault, serverExclusions: excluded, clientExclusions: clientExclusions)
+                return try ACPWorkingCopy(policy: policy, limits: limits, workDirectory: work)
+            }
+        } catch {
+            host.log("agent session refused: the working copy could not be made: \(error)")
+            await closeSocket(outbound, ACPCloseCode.agentFailed, "the vault could not be prepared")
+            return nil
+        }
+        resources.copy = copy
+        let workspace = copy.workspace.path
+        let environment = ACPEnvironment.build(
+            for: agent, server: host.environment, temporary: copy.temporary.path, workingDirectory: workspace)
+        let arguments = agent.arguments.map { $0.replacingOccurrences(of: "{cwd}", with: workspace) }
+        let log = host.log
+        let name = agent.name
+        let errors = ErrorLines()
+        do {
+            let process = try AgentProcess(
+                command: agent.command, arguments: arguments, workingDirectory: workspace, environment: environment,
+                maxLineBytes: ACPConfiguration.maxMessageBytes,
+                onError: { line in
+                    if let text = errors.next(line) { log("agent \(name): \(text)") }
+                })
+            resources.process = process
+            resources.processID = host.register(process)
+        } catch {
+            host.log("agent session refused: \(error)")
+            await closeSocket(outbound, ACPCloseCode.agentFailed, "the agent could not be started")
+            return nil
+        }
+        if permission == .write {
+            resources.writeBack = ACPWriteBack(
+                service: service, tokenName: request.token.name, agentName: agent.name, limits: limits, log: log)
+        }
+        host.log(
+            "agent session started: vault \(service.name), agent \(agent.name), token \(request.token.name), "
+                + "permission \(configure.level.rawValue)\(configure.level == permission ? "" : " (\(permission.rawValue) applies)")"
+        )
+        return ACPRelay(workspace: workspace)
+    }
+
+    /// Lines of the error output of an agent that go into the log: the first ones, cleaned and cut.
+    private final class ErrorLines: @unchecked Sendable {
+        private let lock = NSLock()
+        private var count = 0
+
+        func next(_ line: String) -> String? {
+            let number = lock.withLock { () -> Int in
+                count += 1
+                return count
+            }
+            if number <= 200 { return WriteAuditEntry.clean(line) }
+            return number == 201 ? "further output on the error stream is not logged" : nil
+        }
+    }
+
+    // MARK: The two directions
+
+    private func pumpClient(
+        _ iterator: inout WebSocketInboundMessageStream.AsyncIterator, _ relay: ACPRelay, _ process: AgentProcess
+    ) async -> Ending {
+        var binaries = 0
+        do {
+            while let message = try await iterator.next() {
+                guard case .text(let text) = message else {
+                    binaries += 1
+                    if binaries > 100 { return .violation("binary frames") }
+                    continue
+                }
+                if text.utf8.count > ACPConfiguration.maxMessageBytes { return .tooLarge }
+                switch relay.toAgent(text) {
+                case .reject(let reason): return .violation(reason)
+                case .forward(let line):
+                    do { try await process.send(line) } catch { return .agentEnded }
+                }
+            }
+        } catch {
+            return Task.isCancelled ? .clientGone : .tooLarge
+        }
+        return .clientGone
+    }
+
+    private func pumpAgent(
+        _ process: AgentProcess, _ relay: ACPRelay, _ outbound: WebSocketOutboundWriter, _ resources: Resources,
+        writes: Bool
+    ) async -> Ending {
+        for await line in process.lines {
+            process.consumed(line)
+            // Whatever is not a JSON object (a stray line of output) is not a message.
+            guard line.first(where: { $0 != 0x20 && $0 != 0x09 && $0 != 0x0D }) == UInt8(ascii: "{") else { continue }
+            // The changes of a turn are applied before the client is told the turn is over.
+            if relay.endsTurn(line), writes, let copy = resources.copy, let writeBack = resources.writeBack {
+                let report = await writeBack.apply(copy, final: false)
+                if report.changedAnything { host.log(Self.summary(report, final: false)) }
+            }
+            do {
+                try await outbound.write(.text(String(decoding: line, as: UTF8.self)))
+            } catch {
+                return .clientGone
+            }
+        }
+        if Task.isCancelled { return .clientGone }
+        if process.overflowed {
+            await closeSocket(outbound, ACPCloseCode.agentFailed, "the agent wrote a message that is too large")
+            return .violation("the agent wrote a message that is too large")
+        }
+        // The agent closed its output: it is over. It is ended for certain, and the client told how it went.
+        await process.terminate(grace: configuration.terminateGrace)
+        let status = await process.waitForExit()
+        if status == 0 {
+            await closeSocket(outbound, ACPCloseCode.normal, "the agent ended")
+        } else {
+            await closeSocket(outbound, ACPCloseCode.agentFailed, "the agent ended with an error")
+        }
+        return .agentEnded
+    }
+
+    // MARK: The end
+
+    /// Ends the agent, applies what is left, removes the copy and gives the places back. Not cancelled when the
+    /// connection is (the server stops): the changes of the agent are not lost to it.
+    private func finish(_ resources: Resources) async {
+        await Task {
+            if let process = resources.process {
+                await process.terminate(grace: configuration.terminateGrace)
+                if let id = resources.processID { host.unregister(id) }
+            }
+            if let copy = resources.copy {
+                if let writeBack = resources.writeBack {
+                    let report = await writeBack.apply(copy, final: true)
+                    host.log(Self.summary(report, final: true))
+                }
+                await blockingWork { copy.remove() }
+            }
+            await host.release(request.reservations)
+            host.sessionEnded()
+        }.value
+    }
+
+    /// A line for the log: only counts, never paths or text.
+    static func summary(_ report: ACPSyncReport, final: Bool) -> String {
+        var parts = [
+            "\(report.written) written", "\(report.deleted) deleted", "\(report.conflicts) conflicts",
+            "\(report.refused) refused", "\(report.failed) failed",
+        ]
+        if report.ignored > 0 { parts.append("\(report.ignored) not notes") }
+        if report.deferred > 0 { parts.append("\(report.deferred) left for later") }
+        return "agent changes applied" + (final ? " at the end: " : ": ") + parts.joined(separator: ", ")
+    }
+}
+
+/// Blocking work that can fail, off the cooperative pool.
+func blockingThrowing<T: Sendable>(_ work: @escaping @Sendable () throws -> T) async throws -> T {
+    try await withCheckedThrowingContinuation { continuation in
+        DispatchQueue.global(qos: .userInitiated).async { continuation.resume(with: Result { try work() }) }
+    }
+}

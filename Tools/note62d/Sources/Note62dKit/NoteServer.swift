@@ -36,6 +36,8 @@ public final class NoteServer: Sendable {
     let clientAddress: ClientAddress
     let peerAddress: @Sendable (Request, SocketAddress?) -> String?
     let forwardedWarning = Once()
+    /// The remote ACP agents (docs/13); nothing happens in it unless the configuration has agents.
+    let agents: ACPHost
 
     typealias Context = ServerRequestContext
 
@@ -64,6 +66,8 @@ public final class NoteServer: Sendable {
         var peerAddress: (@Sendable (Request, SocketAddress?) -> String?)?
         var registryInterval: TimeInterval = 1
         var inotifyLimit: Int? = WatchLimit.inotifyLimit()
+        var environment: [String: String] = ProcessInfo.processInfo.environment
+        var acpRecheck: Duration = .seconds(5)
     }
 
     init(
@@ -98,6 +102,11 @@ public final class NoteServer: Sendable {
                 inotifyLimit: hooks.inotifyLimit, log: log)
         }
         self.services = services
+        var host = try ACPHost(
+            configuration: configuration.acp, vaultRoots: services.map { $0.vault.rootURL },
+            environment: hooks.environment, log: log)
+        host.recheckInterval = hooks.acpRecheck
+        agents = host
         servicesByName = Dictionary(uniqueKeysWithValues: services.map { ($0.name, $0) })
         defaultService = configuration.defaultVault.flatMap { name in services.first { $0.name == name } }
     }
@@ -112,14 +121,30 @@ public final class NoteServer: Sendable {
                 + services.map(\.name).joined(separator: ", "))
         let indexing = Task { await indexAndWatch() }
         defer { indexing.cancel() }
-        try await application.runService()
+        do {
+            try await application.runService()
+        } catch {
+            await stopAgents()
+            throw error
+        }
+        await stopAgents()
+    }
+
+    /// The server stops: every agent is ended and the changes they made are applied before the process goes on.
+    func stopAgents() async {
+        await agents.terminateAll()
+        await agents.drain()
     }
 
     /// The HTTP application over ``router()``, listening where the configuration says. The notifications of changes
     /// (`.note62d/notify`) are WebSockets, upgraded by ``webSocketRouter()`` before the request reaches the router.
     public func makeApplication() -> some ApplicationProtocol {
         Application(
-            router: router(), server: .http1WebSocketUpgrade(webSocketRouter: webSocketRouter()),
+            router: router(),
+            server: .http1WebSocketUpgrade(
+                webSocketRouter: webSocketRouter(),
+                // A message of the remote agent is one frame, up to the largest message of the protocol.
+                configuration: .init(ws: .init(maxFrameSize: ACPConfiguration.maxMessageBytes + 4096))),
             configuration: .init(
                 address: .hostname(configuration.host, port: configuration.port), serverName: "note62d"))
     }
@@ -259,6 +284,7 @@ public final class NoteServer: Sendable {
         switch rest.first {
         case "mcp" where rest.count == 1: return .mcp
         case "dav": return .dav
+        case DAVStore.reservedName where rest == Self.acpPath: return .acp
         case "ical" where rest.count == 3: return .ical
         default: return .other
         }
@@ -282,6 +308,8 @@ public final class NoteServer: Sendable {
             return try await mcpRequest(request, route)
         case .dav:
             return await davRequest(request, route, prefix: prefix)
+        case .acp:
+            return agentRequest(request, route)
         case .ical where method == .get:
             return try await feed(request, route, secret: route.rest[1], file: route.rest[2], client: client)
         default:
@@ -411,7 +439,7 @@ public final class NoteServer: Sendable {
             resolveDestination: resolve)
     }
 
-    private func unauthorized() -> Response {
+    func unauthorized() -> Response {
         var response = json(.unauthorized, ["error": "unauthorized"])
         response.headers[.wwwAuthenticate] = "Bearer realm=\"note62d\""
         return response

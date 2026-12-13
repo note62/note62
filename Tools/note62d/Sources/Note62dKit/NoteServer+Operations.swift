@@ -44,6 +44,7 @@ extension NoteServer {
         switch kind {
         case .mcp: return authenticated(request, route, basic: false) != nil
         case .dav: return authenticated(request, route, basic: true) != nil
+        case .acp: return authenticatedAgent(request, route) != nil
         case .metrics, .healthz: return monitoringAuthorized(request)
         case .ical:
             guard let service = route.service, route.rest.count == 3 else { return false }
