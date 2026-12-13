@@ -13,10 +13,16 @@ public enum RecurrenceLabel {
             if count == 1 {
                 return bundle.localizedString(forKey: "date.repeat.\(unit.rawValue)", value: nil, table: nil)
             }
-            let format = bundle.localizedString(forKey: "recurrence.interval.\(unit.rawValue)", value: nil, table: nil)
+            #if canImport(Darwin)
+            let format = bundle.localizedString(
+                forKey: "recurrence.interval.\(unit.rawValue)", value: nil, table: nil)
             // The plural form follows the language the strings were taken from.
             let locale = Locale(identifier: language ?? bundle.preferredLocalizations.first ?? "en")
             return String(format: format, locale: locale, count)
+            #else
+            // Foundation outside Apple platforms has no plural rules (`.stringsdict`): the token of the file.
+            return recurrence.token
+            #endif
         case .weekdays(let days):
             let names = days.map {
                 bundle.localizedString(forKey: "recurrence.weekday.\($0.rawValue)", value: nil, table: nil)

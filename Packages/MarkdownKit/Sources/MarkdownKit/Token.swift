@@ -82,7 +82,7 @@ public enum TokenKind: Sendable, Hashable {
     /// A Markdown image `![alt](url)`.
     case image
     /// A reference link `[text][label]`, `[label][]` or `[label]` whose label is defined in the note (a link
-    /// without a destination of its own: it is not in `MarkdownDocument.links`).
+    /// without a destination of its own: `MarkdownDocument.links` has the link of its definition, see `Link`).
     case linkReference
     /// A reference image `![alt][label]`, `![label][]` or `![label]` whose label is defined in the note.
     case imageReference

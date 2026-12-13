@@ -90,46 +90,78 @@ extension VaultIndex {
     ) async throws -> [SearchHit] {
         guard let match = FTSQuery.match(query, prefixLast: prefixLast), limit > 0, offset >= 0 else { return [] }
         let region = Region(path: folder ?? "", subtree: true)
+        let builder = SnippetBuilder(query: query, prefixLast: prefixLast)
         return try await read { db in
             let (condition, arguments) = region.sqlCondition(column: "n.path_key")
-            var all: StatementArguments = [match]
+            let sizeLimit = builder == nil ? Int.max : Self.longNoteBytes
+            var all: StatementArguments = [sizeLimit, match]
             all += arguments
+            // SQLite makes `snippet()` for the returned rows only; for a long note the CASE leaves it out (NULL) and
+            // `SnippetBuilder` makes the snippet below.
+            let select = """
+                SELECT \(noteColumns), notes_fts.rowid AS fts_id, bm25(notes_fts, 5.0, 1.0) AS rank,
+                  CASE WHEN n.size > ? THEN NULL
+                    ELSE snippet(notes_fts, -1, char(2), char(3), '…', 16) END AS snippet
+                FROM notes_fts JOIN notes n ON n.id = notes_fts.rowid
+                WHERE notes_fts MATCH ? AND \(condition) ORDER BY rank, n.path_key
+                """
+            func hit(_ row: Row, snippet ready: String?) throws -> SearchHit {
+                let marked = try ready ?? Self.longNoteSnippet(db, row: row, builder: builder)
+                return SearchHit(note: makeNote(row), snippet: FTSQuery.snippet(marked), rank: row["rank"])
+            }
             if let allow {
-                let cursor = try Row.fetchCursor(
-                    db,
-                    sql: """
-                        SELECT \(noteColumns), bm25(notes_fts, 5.0, 1.0) AS rank,
-                          snippet(notes_fts, -1, char(2), char(3), '…', 16) AS snippet
-                        FROM notes_fts JOIN notes n ON n.id = notes_fts.rowid
-                        WHERE notes_fts MATCH ? AND \(condition) ORDER BY rank, n.path_key
-                        """, arguments: all)
-                var hits: [SearchHit] = []
+                // The ranked notes are read without a snippet (one cursor, until enough accepted notes are found;
+                // refused ones are skipped before the limit and the offset count), and the snippets are made for
+                // the accepted ones only: `snippet()` is costly, and with no SQL limit SQLite would make it for
+                // every match before it returns the first row.
+                let ranking = """
+                    SELECT \(noteColumns), notes_fts.rowid AS fts_id, bm25(notes_fts, 5.0, 1.0) AS rank
+                    FROM notes_fts JOIN notes n ON n.id = notes_fts.rowid
+                    WHERE notes_fts MATCH ? AND \(condition) ORDER BY rank, n.path_key
+                    """
+                var rankingArguments: StatementArguments = [match]
+                rankingArguments += arguments
+                var accepted: [Row] = []
                 var skipped = 0
-                while hits.count < limit, let row = try cursor.next() {
-                    let note = makeNote(row)
-                    guard allow(note.path) else { continue }
+                let cursor = try Row.fetchCursor(db, sql: ranking, arguments: rankingArguments)
+                while accepted.count < limit, let row = try cursor.next() {
+                    guard allow(row["path"]) else { continue }
                     if skipped < offset {
                         skipped += 1
                         continue
                     }
-                    hits.append(
-                        SearchHit(note: note, snippet: FTSQuery.snippet(row["snippet"] ?? ""), rank: row["rank"]))
+                    accepted.append(row.copy())
                 }
-                return hits
+                return try accepted.map { row in
+                    let ready = try String.fetchOne(
+                        db,
+                        sql: """
+                            SELECT CASE WHEN n.size > ? THEN NULL
+                              ELSE snippet(notes_fts, -1, char(2), char(3), '…', 16) END
+                            FROM notes_fts JOIN notes n ON n.id = notes_fts.rowid
+                            WHERE notes_fts MATCH ? AND notes_fts.rowid = ?
+                            """, arguments: [sizeLimit, match, row["fts_id"] as Int64])
+                    return try hit(row, snippet: ready)
+                }
             }
             all += [limit, offset]
-            let rows = try Row.fetchAll(
-                db,
-                sql: """
-                    SELECT \(noteColumns), bm25(notes_fts, 5.0, 1.0) AS rank,
-                      snippet(notes_fts, -1, char(2), char(3), '…', 16) AS snippet
-                    FROM notes_fts JOIN notes n ON n.id = notes_fts.rowid
-                    WHERE notes_fts MATCH ? AND \(condition) ORDER BY rank, n.path_key LIMIT ? OFFSET ?
-                    """, arguments: all)
-            return rows.map {
-                SearchHit(note: makeNote($0), snippet: FTSQuery.snippet($0["snippet"] ?? ""), rank: $0["rank"])
-            }
+            let rows = try Row.fetchAll(db, sql: select + " LIMIT ? OFFSET ?", arguments: all)
+            return try rows.map { try hit($0, snippet: $0["snippet"]) }
         }
+    }
+
+    /// Notes longer than this (bytes of the file) get their snippet from `SnippetBuilder`: `snippet()` of SQLite takes
+    /// seconds on a note of 1 MB when the query matches many words.
+    static let longNoteBytes = 16 * 1024
+
+    private static func longNoteSnippet(_ db: Database, row: Row, builder: SnippetBuilder?) throws -> String {
+        let id: Int64 = row["fts_id"]
+        let body = try String.fetchOne(db, sql: "SELECT body FROM notes_fts WHERE rowid = ?", arguments: [id]) ?? ""
+        guard let builder else { return "" }
+        if let marked = builder.snippet(in: body) { return marked }
+        // The words are only in the title (or the folding of SQLite and ours differ): show the title or the start.
+        let title: String = row["title"]
+        return builder.snippet(in: title) ?? SnippetBuilder.opening(of: body)
     }
 
     // MARK: Links
@@ -445,7 +477,8 @@ extension VaultIndex {
 
 /// Builds the `MATCH` expression of FTS5 from what a user types.
 enum FTSQuery {
-    static func match(_ input: String, prefixLast: Bool) -> String? {
+    /// The words and phrases of what a user typed.
+    static func terms(_ input: String) -> [(text: String, phrase: Bool)] {
         var terms: [(text: String, phrase: Bool)] = []
         var current = ""
         var inQuote = false
@@ -468,6 +501,11 @@ enum FTSQuery {
             }
         }
         flush(phrase: inQuote)
+        return terms
+    }
+
+    static func match(_ input: String, prefixLast: Bool) -> String? {
+        let terms = terms(input)
         guard !terms.isEmpty else { return nil }
         return terms.enumerated().map { offset, term in
             let quoted = "\"" + term.text.replacingOccurrences(of: "\"", with: "\"\"") + "\""

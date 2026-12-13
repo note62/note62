@@ -6,83 +6,6 @@ import VaultKit
 // protocol; this file turns its events into the entries of the panel, answers permission requests through a card and
 // starts and ends the agent. Nothing here speaks JSON-RPC.
 
-/// A running agent: the process, the client and the session of the conversation.
-@MainActor
-final class ACPRun {
-    let id: UUID
-    let client: ACPClient
-    let launched: ACPLaunchedAgent
-    let sessionID: ACPSessionID
-    let proposals: ProposalStore
-    let excludedFolders: [String]
-    /// Whether the agent was started with the right to propose changes (the permission level then).
-    let allowsWrites: Bool
-    var eventTask: Task<Void, Never>?
-    /// The failure of this agent was shown (the turn and the event of the connection both report it).
-    var failureShown = false
-    /// How many turns the stream has told the end of (`ACPEvent.turnEnded`).
-    var endedTurns = 0
-    /// The stream of events has ended: nothing more will arrive, so there is nothing to wait for.
-    var eventsFinished = false
-
-    init(
-        id: UUID, client: ACPClient, launched: ACPLaunchedAgent, sessionID: ACPSessionID, proposals: ProposalStore,
-        excludedFolders: [String], allowsWrites: Bool
-    ) {
-        self.id = id
-        self.client = client
-        self.launched = launched
-        self.sessionID = sessionID
-        self.proposals = proposals
-        self.excludedFolders = excludedFolders
-        self.allowsWrites = allowsWrites
-    }
-}
-
-/// What the panel keeps about the ACP conversation.
-@MainActor
-final class ACPState {
-    var run: ACPRun?
-    /// The store of an agent that is gone: its proposals can still be shown as rejected.
-    var lastProposals: ProposalStore?
-    /// Permission requests the user has not answered, by the ID of their card.
-    var permissionWaits: [UUID: CheckedContinuation<ACPPermissionDecision, Never>] = [:]
-    /// Requests cancelled before their card was registered.
-    var earlyCancelled: Set<UUID> = []
-    /// The proposals that came from the agent's `fs/write_text_file`.
-    var agentWrites: Set<UUID> = []
-}
-
-/// Hands the permission requests of the client to the panel: a card with the agent's choices, answered by the user.
-final class ACPPermissionBridge: ACPPermissionHandler, @unchecked Sendable {
-    private let model: @MainActor () -> AgentPanelModel?
-    private let runID: UUID
-
-    init(model: AgentPanelModel, runID: UUID) {
-        self.model = { [weak model] in model }
-        self.runID = runID
-    }
-
-    func decide(_ request: ACPPermissionRequest) async -> ACPPermissionDecision {
-        let id = UUID()
-        let model = model
-        let runID = runID
-        return await withTaskCancellationHandler {
-            await withCheckedContinuation { (continuation: CheckedContinuation<ACPPermissionDecision, Never>) in
-                Task { @MainActor in
-                    guard let panel = model() else {
-                        continuation.resume(returning: .cancelled)
-                        return
-                    }
-                    panel.registerPermission(id: id, request: request, runID: runID, continuation: continuation)
-                }
-            }
-        } onCancel: {
-            Task { @MainActor in model()?.resolvePermission(id: id, with: .cancelled) }
-        }
-    }
-}
-
 extension AgentPanelModel {
     // MARK: Choosing the agent
 
@@ -148,6 +71,8 @@ extension AgentPanelModel {
         if new == .onDevice {
             provider = .appleOnDevice
         } else if new == .api, provider == .appleOnDevice {
+            // An explicit choice (the "Use the API" button): the default of the settings must not undo it.
+            providerChosenHere = true
             provider = effective.provider == .appleOnDevice ? .anthropic : effective.provider
             selectionBox.value = settings.selection(for: provider, vault: vault.id)
         }
@@ -172,6 +97,7 @@ extension AgentPanelModel {
         append(
             .user(
                 text: text, note: attached.currentNote, selectionCharacters: attached.selection?.text.count))
+        recordContext(attached)
         isRunning = true
         let turn = generation
         runTask = Task { [weak self] in
@@ -200,9 +126,12 @@ extension AgentPanelModel {
                 interruptUnfinishedSteps()
                 isRunning = false
                 runTask = nil
+                saveConversation()
                 return
             }
             var prompt = run.client.promptBlocks(text: text, context: context)
+            // An agent that loaded its session has the conversation: it is sent as text only to a new session.
+            if run.isRestored { handoff = [] }
             if let earlier = handoffPrompt {
                 prompt.blocks.insert(.text(earlier), at: 0)
                 sentHandoff = handoff
@@ -227,6 +156,7 @@ extension AgentPanelModel {
             interruptUnfinishedSteps()
             isRunning = false
             runTask = nil
+            saveConversation()
         }
     }
 
@@ -280,12 +210,30 @@ extension AgentPanelModel {
         var restart = false
         do {
             let capabilities = try await client.initialize().capabilities
-            let session: ACPSessionID
-            do {
-                session = try await client.newSession(mcpServers: acpMCPServers(capabilities))
-            } catch ACPError.unsupported {
-                // The agent cannot connect to this kind of MCP server: it works without it.
-                session = try await client.newSession(mcpServers: [])
+            var session: ACPSessionID
+            let resumed = await resumedACPSession(client: client, capabilities: capabilities)
+            var isRestored = resumed != nil
+            if let resumed {
+                // The agent kept the conversation (docs/08, "Historie konverzací").
+                session = resumed
+            } else {
+                session = try await newACPSession(client: client, capabilities: capabilities)
+            }
+            guard turn == generation, !isShutDown else { throw CancellationError() }
+            if let resumed {
+                // `session/load` can take seconds: another window may have encrypted the conversation meanwhile. The loaded
+                // session holds its text, so it is not used; a new session of the same agent starts (a clean context)
+                // and the process, which only forgets the old session by its own rules, is not restarted.
+                adoptSealingByAnotherWindow(endingTurn: false)
+                if conversation?.acpResume != resumed {
+                    session = try await newACPSession(client: client, capabilities: capabilities)
+                    isRestored = false
+                    guard turn == generation, !isShutDown else { throw CancellationError() }
+                }
+            } else {
+                // No session was loaded, but the text that is handed over from the conversation is as much of it:
+                // another window may have protected a note it quotes while the session was being made.
+                adoptSealingByAnotherWindow(endingTurn: false)
             }
             guard turn == generation, !isShutDown else { throw CancellationError() }
             guard excluded == effective.excludedFolders, allowsWrites == effective.permission.allowsProposals else {
@@ -296,7 +244,12 @@ extension AgentPanelModel {
             }
             let run = ACPRun(
                 id: runID, client: client, launched: launched, sessionID: session, proposals: proposals,
-                excludedFolders: excluded, allowsWrites: allowsWrites)
+                excludedFolders: excluded, allowsWrites: allowsWrites, isRestored: isRestored)
+            conversation?.acpSessionID = session
+            // Cards that were restored from the history belong to another session unless this one is that session: the
+            // IDs of the tools of a new session are not theirs.
+            cardScopeStart = isRestored ? 0 : entries.count
+            conversation?.acpResume = nil
             run.eventTask = Task { [weak self, weak run] in
                 defer { run?.eventsFinished = true }
                 for await event in events {
@@ -312,6 +265,15 @@ extension AgentPanelModel {
             await launched.terminate()
             if restart, turn == generation, !isShutDown { return try await ensureACPRun(turn: turn) }
             throw error
+        }
+    }
+
+    private func newACPSession(client: ACPClient, capabilities: ACPAgentCapabilities) async throws -> ACPSessionID {
+        do {
+            return try await client.newSession(mcpServers: acpMCPServers(capabilities))
+        } catch ACPError.unsupported {
+            // The agent cannot connect to this kind of MCP server: it works without it.
+            return try await client.newSession(mcpServers: [])
         }
     }
 
@@ -374,8 +336,11 @@ extension AgentPanelModel {
         switch event {
         case .update(_, let update):
             handleUpdate(update)
+        case .noteRead(_, let path):
+            recordEvidence([path])
         case .proposalCreated(_, let proposal):
             flushText()
+            recordProposal(proposal)
             acp.agentWrites.insert(proposal.id)
             append(.proposal(proposal, problem: nil, isBusy: false))
         case .externalChange(let change):
@@ -413,7 +378,7 @@ extension AgentPanelModel {
 
     private func upsertToolCard(_ call: ACPToolCall) {
         // Only the cards of this agent: another one (before the divider of a switch) may use the same IDs.
-        let start = currentAgentStart
+        let start = max(currentAgentStart, cardScopeStart)
         let existing = entries.indices.last { index in
             index >= start
                 && { if case .toolCall(let card) = entries[index].kind { card.id == call.id } else { false } }()
@@ -442,6 +407,9 @@ extension AgentPanelModel {
         }
         let step = refreshedStep(of: card, known: known, wasUnsafe: wasUnsafe, visibility: visibility)
         card.step = step
+        let touched = evidence(of: card, input: card.rawInput ?? call.rawInput, step: step)
+        card.evidenceUnknown = touched.unknown
+        recordEvidence(touched.named)
         if card.rawUnsafe || step.isProtected { card.rawInput = nil }
         card.input = step.showsInput ? Self.inputDetail(of: card, root: vault.rootURL) : nil
         if !step.showsOutput {
@@ -451,6 +419,8 @@ extension AgentPanelModel {
         }
         if let existing {
             entries[existing].kind = .toolCall(card)
+            // A card that finished is a change of the conversation, whether or not it names a note.
+            scheduleHistorySave()
         } else {
             append(.toolCall(card))
         }

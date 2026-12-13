@@ -10,6 +10,8 @@ import Testing
         return try #require(Bundle(path: path))
     }
 
+    // Plural forms come from `.stringsdict`, which Foundation reads on Apple platforms only.
+    #if canImport(Darwin)
     @Test func englishLabels() throws {
         let en = try bundle("en")
         #expect(RecurrenceLabel.text(for: .interval(count: 1, unit: .week), bundle: en) == "Every week")
@@ -29,6 +31,8 @@ import Testing
         )
         #expect(RecurrenceLabel.text(for: .weekdays([.mon, .thu]), bundle: cs) == "Každý týden: po, čt")
     }
+
+    #endif
 
     @Test func theTokenInTheFileIsNotTranslated() {
         #expect(TaskRecurrence.interval(count: 2, unit: .week).token == "every 2 weeks")

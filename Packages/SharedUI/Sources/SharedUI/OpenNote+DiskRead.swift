@@ -1,4 +1,5 @@
 import Foundation
+import VaultKit
 
 extension OpenNote {
     /// What a read of the file found. The reader runs off the main thread and must not move what the writer checks
@@ -9,7 +10,8 @@ extension OpenNote {
         let adopt: (@Sendable () -> Void)?
 
         public init(_ text: String, adopt: (@Sendable () -> Void)? = nil) {
-            self.text = text
+            // The editor works with `\n` only; the form of the file (CRLF, BOM) is restored by the write.
+            self.text = NoteText.withLineFeeds(text)
             self.adopt = adopt
         }
 

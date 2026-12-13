@@ -9,10 +9,13 @@ public struct ToolOutput: Sendable {
     public var text: String
     /// Set by the tools that suggest a change (`propose_edit`, `create_note`).
     public var proposal: EditProposal?
+    /// The notes whose text (or a snippet of it) is in `text`: the conversation remembers them (docs/16).
+    public var notePaths: [String]
 
-    public init(_ text: String, proposal: EditProposal? = nil) {
+    public init(_ text: String, proposal: EditProposal? = nil, notePaths: [String] = []) {
         self.text = text
         self.proposal = proposal
+        self.notePaths = notePaths
     }
 }
 
@@ -191,7 +194,7 @@ private func readNoteTool(_ config: VaultToolsConfiguration) -> AgentTool {
         } else if taken < last {
             result["nextStartLine"] = .int(taken + 1)
         }
-        return ToolOutput(JSONValue.object(result).text)
+        return ToolOutput(JSONValue.object(result).text, notePaths: [path])
     }
 }
 
@@ -222,15 +225,22 @@ private func searchNotesTool(_ config: VaultToolsConfiguration) -> AgentTool {
         if !folder.isEmpty && config.access.isHidden(folder, isDirectory: true) {
             return ToolOutput(JSONValue.object(["results": []]).text)
         }
-        // Hidden notes are removed after the query, so ask for more until the page is full.
-        var fetch = limit * 2
+        // Hidden notes are removed after the query, so read the ranked hits page by page until enough visible ones
+        // are collected or the hits run out (a large excluded folder must not hide the visible notes behind it).
+        let pageSize = max(limit * 2, 50)
+        let maxPages = 100
         var visible: [SearchHit] = []
-        while true {
+        var offset = 0
+        var seen: Set<String> = []
+        for _ in 0..<maxPages {
             try Task.checkCancellation()
-            let hits = try await config.index.search(query, limit: fetch, folder: folder.isEmpty ? nil : folder)
-            visible = hits.filter { config.access.canUseNow($0.note.path) }
-            if visible.count >= limit || hits.count < fetch || fetch >= 500 { break }
-            fetch = min(500, fetch * 3)
+            let hits = try await config.index.search(
+                query, limit: pageSize, offset: offset, folder: folder.isEmpty ? nil : folder)
+            // A note that moved to a later page while the index changed is listed once.
+            let fresh = firstOccurrences(hits, of: { $0.note.path }, seen: &seen)
+            visible += fresh.filter { config.access.canUseNow($0.note.path) }
+            if visible.count >= limit || hits.count < pageSize { break }
+            offset += pageSize
         }
         let results = visible.prefix(limit).map { hit -> JSONValue in
             [
@@ -239,8 +249,15 @@ private func searchNotesTool(_ config: VaultToolsConfiguration) -> AgentTool {
                 "modified": .string(hit.note.modified.ISO8601Format()),
             ]
         }
-        return ToolOutput(JSONValue.object(["results": .array(Array(results))]).text)
+        return ToolOutput(
+            JSONValue.object(["results": .array(Array(results))]).text,
+            notePaths: visible.prefix(limit).map(\.note.path))
     }
+}
+
+/// The items whose key was not seen yet (and not twice in `items`), in order; the keys are added to `seen`.
+func firstOccurrences<Item>(_ items: [Item], of key: (Item) -> String, seen: inout Set<String>) -> [Item] {
+    items.filter { seen.insert(key($0)).inserted }
 }
 
 private func snippetText(_ snippet: Snippet, limit: Int) -> String {
@@ -293,16 +310,18 @@ private func listTasksTool(_ config: VaultToolsConfiguration) -> AgentTool {
         let query = TaskQuery(view: view, folder: folder.isEmpty ? nil : folder, tag: tag)
         let groups = try await config.index.tasks(query, context: context)
         var items: [JSONValue] = []
+        var itemPaths: [String] = []
         for group in groups {
             for task in group.tasks where config.access.canUseNow(task.notePath) {
                 items.append(taskJSON(task, group: group.kind))
+                itemPaths.append(task.notePath)
             }
         }
         let result: [String: JSONValue] = [
             "today": .string(context.today.description), "total": .int(items.count),
             "tasks": .array(Array(items.prefix(limit))),
         ]
-        return ToolOutput(JSONValue.object(result).text)
+        return ToolOutput(JSONValue.object(result).text, notePaths: Array(Set(itemPaths.prefix(limit))).sorted())
     }
 }
 
@@ -386,7 +405,7 @@ private func proposeEditTool(_ config: VaultToolsConfiguration) -> AgentTool {
             kind: .edit, path: path, summary: summary, base: base, proposed: proposed)
         return ToolOutput(
             "Proposal \(proposal.id.uuidString) recorded. Nothing was written: the user has to approve it.",
-            proposal: proposal)
+            proposal: proposal, notePaths: [path])
     }
 }
 

@@ -121,6 +121,11 @@ extension AgentSettingsModel {
         updateSettings(for: vault) { $0.permission = level }
     }
 
+    /// After how many days the saved conversations are deleted (`0`: never).
+    public func setHistoryRetention(days: Int, for vault: UUID? = nil) {
+        updateSettings(for: vault) { $0.historyRetentionDays = max(0, days) }
+    }
+
     /// Switches an agent on or off for the panel (`AgentChoiceKey`).
     public func setAgent(_ key: String, enabled: Bool, for vault: UUID? = nil) {
         updateSettings(for: vault) { settings in
@@ -165,5 +170,18 @@ extension AgentSettingsModel {
         guard let url = URL(string: trimmed), ProviderCatalog.isValidOllamaEndpoint(url) else { return false }
         updateSettings(for: vault) { $0.ollamaURL = url == ProviderKind.ollama.defaultBaseURL ? nil : url }
         return true
+    }
+
+    /// Writes the address that a field shows, but only when it was edited and the scope is still the one the field
+    /// was loaded for. A field that goes away after Default / Custom was switched would otherwise write its text
+    /// (or an empty one) into the settings of the other scope. Returns nil when nothing was written, else the result
+    /// of `setOllamaURL(_:vault:)`.
+    @discardableResult
+    public func commitOllamaURL(
+        _ text: String, loadedText: String, loadedOwnSettings: Bool, vault: UUID?
+    ) -> Bool? {
+        let ownNow = vault.map { usesOwnSettings($0) } ?? false
+        guard text != loadedText, ownNow == loadedOwnSettings else { return nil }
+        return setOllamaURL(text, vault: vault)
     }
 }

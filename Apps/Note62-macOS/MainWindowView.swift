@@ -104,7 +104,8 @@ struct MainWindowView: View {
             connectLinks()
         }
         .onChange(of: ObjectIdentifier(session), initial: true) { makeAgent() }
-        .onDisappear { agent?.shutdown() }
+        .onDisappear { mcp.revokeScope(for: session) }
+        .modifier(ShutdownOnQuit(agent: agent))
         .overlay(alignment: .bottom) { RefactorUndoBar(session: session) }
         .animation(.easeOut(duration: 0.15), value: session.lastRefactor != nil)
         .alert(
@@ -157,21 +158,26 @@ struct MainWindowView: View {
             mcp.acpServers(for: session, capabilities: capabilities)
         }
         #if DEBUG
+        // The demos never touch the real history: they write to a folder the debug run throws away.
+        let history = AgentDemo.historyDirectory ?? AgentPanelModel.historyDirectory(for: session.vault)
         let panel =
             scripted.map {
                 AgentPanelModel(
                     session: session, settings: agentSettings, providerFactory: factory, acpLauncher: $0.launcher,
-                    isSandboxed: false, mcpServers: mcpServers)
+                    isSandboxed: false, mcpServers: mcpServers, historyDirectory: history)
             }
             ?? AgentPanelModel(
-                session: session, settings: agentSettings, providerFactory: factory, mcpServers: mcpServers)
+                session: session, settings: agentSettings, providerFactory: factory, mcpServers: mcpServers,
+                historyDirectory: history)
         #else
         let panel = AgentPanelModel.forBuild(
-            session: session, settings: agentSettings, providerFactory: factory, mcpServers: mcpServers)
+            session: session, settings: agentSettings, providerFactory: factory, mcpServers: mcpServers,
+            historyDirectory: AgentPanelModel.historyDirectory(for: session.vault))
         #endif
         agent = panel
         Task { await agentSettings.refreshAllKeys() }
         #if DEBUG
+        if UserDefaults.standard.bool(forKey: "N62AgentDemoHistory") { panel.seedDemoHistory(czech: AgentDemo.czech) }
         Task { await AgentDemo.ask(panel, vault: session.vault) }
         #endif
     }
@@ -499,5 +505,19 @@ struct BreadcrumbView: View {
         .chromeFont(13)
         .lineLimit(1)
         .accessibilityElement(children: .contain)
+    }
+}
+
+/// The agent ends with the window, and also when the app quits (quitting does not close the windows first): the
+/// history of the conversation is written before the app ends.
+private struct ShutdownOnQuit: ViewModifier {
+    let agent: AgentPanelModel?
+
+    func body(content: Content) -> some View {
+        content
+            .onDisappear { agent?.shutdown() }
+            .onReceive(NotificationCenter.default.publisher(for: NSApplication.willTerminateNotification)) { _ in
+                agent?.shutdown()
+            }
     }
 }

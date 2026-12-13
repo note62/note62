@@ -120,6 +120,27 @@ import VaultKit
         #expect(hits.map(\.similarity) == hits.map(\.similarity).sorted(by: >))
     }
 
+    @Test func aFilteredSearchGivesTheSameHitsAsAnUnfilteredOneWithoutTheRefusedNotes() async throws {
+        for number in 0..<12 {
+            let folder = number % 3 == 0 ? "Skryte" : "Videt"
+            try env.write("\(folder)/S\(number).md", "# Servis \(number)\n\nServis kola cislo \(number), servis.\n")
+        }
+        try await indexer.sync()
+        let allow: @Sendable (String) -> Bool = { !$0.hasPrefix("Skryte/") }
+        let everything = try await index.search("servis", limit: 500)
+        let expected = everything.filter { allow($0.note.path) }
+        #expect(expected.count < everything.count)
+        let filtered = try await index.search("servis", limit: 500, allow: allow)
+        #expect(filtered.map(\.note.path) == expected.map(\.note.path))
+        // The accepted hits have their snippets, the same as without the filter.
+        #expect(filtered.map(\.snippet) == expected.map(\.snippet))
+        #expect(filtered.allSatisfy { !$0.snippet.highlights.isEmpty })
+        // The limit and the offset count accepted notes only.
+        let page = try await index.search("servis", limit: 3, offset: 2, allow: allow)
+        #expect(page.map(\.note.path) == expected.dropFirst(2).prefix(3).map(\.note.path))
+        #expect(page.map(\.snippet) == expected.dropFirst(2).prefix(3).map(\.snippet))
+    }
+
     @Test func refusedNotesDoNotUseUpTheDepthOfTheLists() async throws {
         // Sixty notes about bicycles in a refused folder rank above the one in the allowed folder.
         for number in 0..<60 {

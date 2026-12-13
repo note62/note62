@@ -468,4 +468,10 @@ final class EnrichmentJob {
     @ObservationIgnored var linkAliasesAgain = false
     @ObservationIgnored var taskCountsGeneration = 0
     @ObservationIgnored var taskCountsApplied = 0
+    /// How many panels with the tags of tasks are on screen (`VaultSession.taskTagsDidAppear()`); the tags are read
+    /// while there is at least one. The generations are for the reads, like the ones of the counts.
+    @ObservationIgnored var taskTagsViewers = 0
+    @ObservationIgnored var taskTagsGeneration = 0
+    @ObservationIgnored var taskTagsApplied = 0
+    var taskTagsShown: Bool { taskTagsViewers > 0 }
 }

@@ -52,17 +52,22 @@ import VaultKit
     }
 
     @Test func goldenFilesThroughTheVault() throws {
-        // CRLF is normalized by `Vault.writeNote` (docs/01), so that case is left to the pure test above.
+        // The note keeps its line endings and a missing final newline (issue 252): such a case is the golden file byte
+        // for byte; for the others the end of the file is normalized to one newline.
         let env = try TestVault(copyingFixture: false)
         let editor = ViewEditor(vault: env.vault)
-        for item in cases where item.name != "crlf" {
+        for item in cases {
             try env.write("golden.md", try golden(item.name, "input"))
             let before = try env.readData("golden.md")
             let changed = try item.edits.map { try editor.apply($0) }
-            let expected = NoteText.normalized(try golden(item.name, "expected"))
-            #expect(try env.read("golden.md") == expected, "\(item.name)")
+            let input = try golden(item.name, "input")
+            let expectedText = try golden(item.name, "expected")
+            let keeps = item.name == "crlf" || !input.hasSuffix("\n")
+            let expected = keeps ? expectedText : NoteText.normalized(expectedText)
+            let after = try env.readData("golden.md")
+            #expect(after == Data(expected.utf8), "\(item.name)")
             #expect(changed.contains(true))
-            #expect(before != (try env.readData("golden.md")))
+            #expect(before != after)
         }
     }
 
@@ -280,5 +285,17 @@ import VaultKit
         #expect(
             try FrontmatterEditor.set(.text("y"), forKey: "note", expected: .any, in: quoted)
                 == "---\nnote: y\nother: 1\n---\n")
+    }
+
+    @Test func removingAnAbsentKeyFromANoteWithoutFrontmatterIsANoOp() throws {
+        let text = "# Title\n\nBody\n"
+        let anything = try FrontmatterEditor.set(nil, forKey: "status", expected: .any, in: text)
+        #expect(anything == text)
+        let empty = try FrontmatterEditor.set(nil, forKey: "status", expected: .value(.empty), in: text)
+        #expect(empty == text)
+        // An expectation of a value that is not there is still stale.
+        #expect(throws: ViewEditError.self) {
+            try FrontmatterEditor.set(nil, forKey: "status", expected: .value(.text("x")), in: text)
+        }
     }
 }

@@ -51,7 +51,7 @@ public struct BlockID: Sendable, Hashable {
     /// Location including the `^`.
     public var location: SourceSpan
     /// The lines of the block the ID belongs to: from the first line of its paragraph or list item to the line
-    /// of the ID. (Quotes, lazy continuation and tables are not told apart further than the tokenizer does.)
+    /// of the ID. (Quotes and tables are not told apart further than the tokenizer does; a lazy continuation line is part of the paragraph.)
     public var blockLines: ClosedRange<Int>
 }
 
@@ -150,6 +150,12 @@ public struct TaskLine: Sendable, Hashable {
 }
 
 /// A link, an embed or an image.
+///
+/// A reference link `[text][label]` has no destination: the link of the model is the definition
+/// `[label]: destination "title"` (one for each label, the first one in the note), a `.markdown` link, or an
+/// `.image` when only images use the label. Its `location` is the definition from `[` to the end of the
+/// destination or the title, `text` is the label, `targetRange` the destination, so what a rename rewrites is in
+/// the span of the link. The uses of the label are not links of the model.
 public struct Link: Sendable, Hashable {
     public enum Kind: Sendable, Hashable {
         /// `[[Note]]`

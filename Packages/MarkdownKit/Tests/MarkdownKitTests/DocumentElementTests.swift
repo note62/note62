@@ -213,7 +213,9 @@ import Testing
     let nested = MarkdownDocument("> [!note] Vnější\n> > [!tip] Vnitřní\n> > tělo\n> zpět\n\nText")
     #expect(nested.callouts.map(\.type) == ["note", "tip"])
     #expect(nested.callouts[0].location.lines == 0...3)
-    #expect(nested.callouts[1].location.lines == 1...2)
+    #expect(nested.callouts[1].location.lines == 1...3)  // "zpět" is lazy text of the inner paragraph
+    let ended = MarkdownDocument("> [!note] Vnější\n> > [!tip] Vnitřní\n> > tělo\n>\n> zpět\n")
+    #expect(ended.callouts.map(\.location.lines) == [0...4, 1...2])
     // Content of a callout is parsed: links, tags, tasks.
     let content = MarkdownDocument("> [!todo] Úkoly\n> - [ ] a [[B]] #t\n")
     #expect(content.links.count == 1 && content.tags.count == 1 && content.taskLines.count == 1)
