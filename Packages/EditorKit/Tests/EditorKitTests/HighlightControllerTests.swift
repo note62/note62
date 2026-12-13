@@ -25,7 +25,7 @@ func makeHighlighted(_ text: String, fully: Bool = true) -> (NSTextStorage, High
 @MainActor
 func waitUntilStyled(_ controller: HighlightController, seconds: Double = 60) async -> Bool {
     let deadline = ContinuousClock.now + .seconds(seconds)
-    while !controller.isFullyStyled, ContinuousClock.now < deadline { await Task.yield() }
+    while !controller.isFullyStyled, !Task.isCancelled, ContinuousClock.now < deadline { await Task.yield() }
     return controller.isFullyStyled
 }
 

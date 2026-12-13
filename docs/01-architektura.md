@@ -86,7 +86,7 @@ Strukturu vaultu Note62 nevynucuje. Uživatel může složkám přiřadit **role
 
 Koš leží v kořeni vaultu vedle `.note62/`, je místní pro zařízení a nesynchronizuje se (strom, sledování ani index ho nevidí). Přesun do koše zachová relativní cestu (`Notes/a.md` → `.trash/Notes/a.md`), při kolizi přidá číslo. Kdy položka do koše přišla, drží rejstřík `.trash/.trash-times.json` s připisovaným logem `.trash-times.log`; podle něj se koš po 30 dnech vysype. Podrobnosti jsou v [příručce](prirucka/03-data.md#koš-trash-a-jeho-rejstřík), chování při synchronizaci v [06](06-sync.md).
 
-Index, stav synchronizace, historie verzí a cache náhledu **nejsou ve vaultu**. Leží v `Application Support/Note62/<vaultID>/` (index ve vlastní podsložce `index/`, aby ho šlo přestavět, aniž by se dotklo ostatních dat), aby je nepřenášela synchronizace. Liší se tím, co se smí smazat:
+Index, stav synchronizace, historie verzí a cache náhledu **nejsou ve vaultu**. Leží v `Application Support/Note62/<vaultID>/` (`<vaultID>` je UUID vaultu malými písmeny, jedno místo ho skládá: `VaultSupportFolder` ve `VaultKit`; složka s velkými písmeny z dřívějších verzí se při prvním použití přejmenuje; index ve vlastní podsložce `index/`, aby ho šlo přestavět, aniž by se dotklo ostatních dat), aby je nepřenášela synchronizace. Liší se tím, co se smí smazat:
 
 | Data | Smazání |
 | --- | --- |

@@ -1,38 +1,6 @@
 {
   "sourceLanguage": "en",
   "strings": {
-    "%@, daily note": {
-      "localizations": {
-        "cs": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "%@, denní poznámka"
-          }
-        },
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "%@, daily note"
-          }
-        }
-      }
-    },
-    "%@, no daily note yet": {
-      "localizations": {
-        "cs": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "%@, denní poznámka zatím není"
-          }
-        },
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "%@, no daily note yet"
-          }
-        }
-      }
-    },
     "A column has a type (for example price:number), which the editor cannot set.": {
       "localizations": {
         "cs": {
@@ -269,22 +237,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "Columns"
-          }
-        }
-      }
-    },
-    "Create the daily note": {
-      "localizations": {
-        "cs": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Vytvořit denní poznámku"
-          }
-        },
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Create the daily note"
           }
         }
       }
@@ -573,22 +525,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "Open Settings"
-          }
-        }
-      }
-    },
-    "Open today's daily note": {
-      "localizations": {
-        "cs": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Otevřít dnešní denní poznámku"
-          }
-        },
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Open today's daily note"
           }
         }
       }
@@ -1437,6 +1373,22 @@
           "stringUnit": {
             "state": "translated",
             "value": "Saved as the view “%@”."
+          }
+        }
+      }
+    },
+    "Saved conversations with the agent hold the text of these notes and cannot be encrypted (%lld). If you protect the notes, those conversations are deleted. If you do not, nothing is changed.": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Uložené konverzace s agentem obsahují text těchto poznámek a nejdou zašifrovat (%lld). Když poznámky ochráníte, konverzace se smažou. Když ne, nic se nezmění."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Saved conversations with the agent hold the text of these notes and cannot be encrypted (%lld). If you protect the notes, those conversations are deleted. If you do not, nothing is changed."
           }
         }
       }
@@ -5389,6 +5341,22 @@
           "stringUnit": {
             "state": "translated",
             "value": "Dismiss"
+          }
+        }
+      }
+    },
+    "Do Not Protect": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Nechránit"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Do Not Protect"
           }
         }
       }
@@ -9702,7 +9670,7 @@
         "cs": {
           "stringUnit": {
             "state": "translated",
-            "value": "Otevřete trezor se zapnutou synchronizací, ukážou se jeho konflikty."
+            "value": "Otevřete vault se zapnutou synchronizací, ukážou se jeho konflikty."
           }
         },
         "en": {
@@ -10685,6 +10653,22 @@
           "stringUnit": {
             "state": "translated",
             "value": "Protection against concurrent writes: yes"
+          }
+        }
+      }
+    },
+    "Protection was cancelled. Nothing was changed.": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ochrana byla zrušena. Nic se nezměnilo."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Protection was cancelled. Nothing was changed."
           }
         }
       }
@@ -12278,7 +12262,7 @@
         "cs": {
           "stringUnit": {
             "state": "translated",
-            "value": "Hledat v trezoru"
+            "value": "Hledat ve vaultu"
           }
         },
         "en": {
@@ -13569,22 +13553,6 @@
         }
       }
     },
-    "Synchronize this vault": {
-      "localizations": {
-        "cs": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Synchronizovat tento vault"
-          }
-        },
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Synchronize this vault"
-          }
-        }
-      }
-    },
     "Synchronized": {
       "localizations": {
         "cs": {
@@ -14790,7 +14758,7 @@
         "cs": {
           "stringUnit": {
             "state": "translated",
-            "value": "Index trezoru není k dispozici, pohled nejde sestavit."
+            "value": "Index vaultu není k dispozici, pohled nejde sestavit."
           }
         },
         "en": {
@@ -17137,22 +17105,6 @@
         }
       }
     },
-    "Turning it on tests the connection first. The first run uploads the vault and downloads what is on the server.": {
-      "localizations": {
-        "cs": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Zapnutí nejdřív otestuje spojení. První běh nahraje vault a stáhne, co je na serveru."
-          }
-        },
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Turning it on tests the connection first. The first run uploads the vault and downloads what is on the server."
-          }
-        }
-      }
-    },
     "Type a command…": {
       "localizations": {
         "cs": {
@@ -19389,6 +19341,22 @@
         }
       }
     },
+    "Delete Conversations and Protect": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Smazat konverzace a chránit"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Delete Conversations and Protect"
+          }
+        }
+      }
+    },
     "Delete all saved conversations?": {
       "localizations": {
         "cs": {
@@ -21453,6 +21421,70 @@
           "stringUnit": {
             "state": "translated",
             "value": "Board of Tasks"
+          }
+        }
+      }
+    },
+    "Pause": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Pozastavit"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Pause"
+          }
+        }
+      }
+    },
+    "Resume Synchronizing": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Pokračovat v synchronizaci"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Resume Synchronizing"
+          }
+        }
+      }
+    },
+    "Start Synchronizing": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Začít synchronizovat"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Start Synchronizing"
+          }
+        }
+      }
+    },
+    "Starting tests the connection first. The first run uploads the vault and downloads what is on the server.": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Začátek nejdřív otestuje spojení. První běh nahraje vault a stáhne, co je na serveru."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Starting tests the connection first. The first run uploads the vault and downloads what is on the server."
           }
         }
       }

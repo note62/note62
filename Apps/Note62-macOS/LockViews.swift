@@ -38,7 +38,7 @@ struct LockFlowSheet: View {
         VStack(alignment: .leading, spacing: 14) {
             if model.isUnlockAll {
                 unlockAll
-            } else if let recovery = model.recovery {
+            } else if let recovery = model.recovery, model.historyLoss == nil {
                 RecoveryKeyView(key: recovery, summary: model.summary, onDone: onClose)
             } else {
                 form
@@ -48,6 +48,7 @@ struct LockFlowSheet: View {
         .padding(24)
         .frame(width: 440)
         .task { await model.loadPlan() }
+        .onDisappear { model.answerHistoryLoss(.cancel) }
     }
 
     @ViewBuilder private var unlockAll: some View {
@@ -87,18 +88,21 @@ struct LockFlowSheet: View {
         if let error = model.error {
             Text(error).font(.callout).foregroundStyle(.red).fixedSize(horizontal: false, vertical: true)
         }
-        HStack {
-            Spacer()
-            Button(model.isDone ? "Done" : "Cancel", role: .cancel) { onClose() }
-                .keyboardShortcut(.cancelAction)
-                .buttonStyle(AppButtonStyle(.secondary, palette: chrome))
-            if !model.isDone {
-                Button(model.actionTitle) {
-                    Task { if await model.perform() { onClose() } }
+        HistoryLossPrompt(model: model)
+        if model.historyLoss == nil {
+            HStack {
+                Spacer()
+                Button(model.isDone ? "Done" : "Cancel", role: .cancel) { onClose() }
+                    .keyboardShortcut(.cancelAction)
+                    .buttonStyle(AppButtonStyle(.secondary, palette: chrome))
+                if !model.isDone {
+                    Button(model.actionTitle) {
+                        Task { if await model.perform() { onClose() } }
+                    }
+                    .keyboardShortcut(.defaultAction)
+                    .buttonStyle(AppButtonStyle(.primary, palette: chrome))
+                    .disabled(!model.canPerform)
                 }
-                .keyboardShortcut(.defaultAction)
-                .buttonStyle(AppButtonStyle(.primary, palette: chrome))
-                .disabled(!model.canPerform)
             }
         }
     }
