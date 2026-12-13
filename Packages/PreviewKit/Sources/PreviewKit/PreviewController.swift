@@ -588,9 +588,7 @@ public final class PreviewController {
     }
 
     /// A line-bound message is valid only for the revision and note the editor holds right now.
-    func isCurrent(_ stamp: DocumentStamp) -> Bool {
-        stamp.revision == documentRevision && stamp.note == documentNote
-    }
+    func isCurrent(_ stamp: DocumentStamp) -> Bool { stamp.revision == documentRevision && stamp.note == documentNote }
 
     func clearConsole() { consoleMessages.removeAll() }
 
