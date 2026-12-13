@@ -79,7 +79,7 @@ Téma je složka se souborem `theme.json` (a volitelně `preview.css` a náhledo
 - **Obsah:** `<id>/theme.json` a volitelně `<id>/preview.css`, plus položka složky `<id>/`. Při importu se přijme i archiv bez složky (soubory v kořeni). Cokoli jiného (písma, obrázky, další složky) odmítne celý archiv. Název složky musí být shodný s `id`.
 - **Export:** `ThemePackage.export(themeFolder:)` (`Data`, nebo `export(themeFolder:to:)` do souboru). Téma se nejdřív ověří přes `ThemeLoader`, neplatné se neexportuje. Výstup je reprodukovatelný (pevné datum položek).
 - **Import:** `ThemePackage.import(from:into:replacingExisting:)` (soubor, nebo `import(data:into:replacingExisting:)`) nainstaluje téma jako `<složka témat>/<id>/` a vrátí `LoadedTheme`. Soubory se rozbalí do paměti, připraví do skryté dočasné složky vedle cíle, ověří přes `ThemeLoader` a přesunou jedním krokem; při chybě se nic nezmění.
-- **Kolize `id`:** už nainstalované téma se stejným `id` je chyba `idCollision`; přepsat ho jde jen výslovně (`replacingExisting: true`, výměna je atomická). `id` vestavěného tématu (`note62`, `paper`, `high-contrast`) je vždy chyba `reservedID`.
+- **Kolize `id`:** už nainstalované téma se stejným `id` je chyba `idCollision`; přepsat ho jde jen výslovně (`replacingExisting: true`, výměna je atomická). `id` vestavěného tématu (`note62`, `paper`, `high-contrast`, `studio`) je vždy chyba `reservedID`.
 - **Ochrana:** odmítnuté jsou absolutní cesty, `..`, zpětná lomítka, `:`, prázdné a `.` komponenty (zip slip), symbolické odkazy, duplicitní položky a neočekávané soubory.
 - **Limity:** archiv nejvýše 1 MiB, nejvýše 8 položek, `theme.json` do 256 KiB, `preview.css` do 512 KiB. Skutečná velikost se počítá při rozbalování, ne podle hlavičky. Soubor nad 256 KiB s kompresním poměrem nad 200 : 1 je zip bomba; export výsledek ověří stejnými pravidly jako import, takže nevyrobí archiv, který import odmítne.
 - **Chyby:** typované (`ThemePackageError`), s čitelným popisem v cs a en (`localizedDescription`); nevalidní téma nese seznam problémů z validace.
@@ -91,6 +91,7 @@ Téma je složka se souborem `theme.json` (a volitelně `preview.css` a náhledo
 | **Note62** | výchozí, podle loga (akcent `#1F6FEB`, tmavý `#3B82F6`) |
 | **Papír** | teplé krémové pozadí, patkové písmo v náhledu, pro dlouhé čtení |
 | **Vysoký kontrast** | pro přístupnost, automaticky při zapnutém „Zvýšit kontrast“ v systému |
+| **Studio** | noční studio: tmavě námořnické pozadí, bílé nadpisy, světle modré odkazy a tagy bez podbarvení |
 | Komunitní palety | např. Nord, Gruvbox, Solarized, Catppuccin – jen pokud to licence palet dovolí (ověřit; většinou MIT) |
 
 ## Výběr a světlý / tmavý režim

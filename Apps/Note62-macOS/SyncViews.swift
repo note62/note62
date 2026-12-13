@@ -195,16 +195,7 @@ struct SyncPopover: View {
         .frame(width: 330)
     }
 
-    private var headline: LocalizedStringKey {
-        switch service.indicator {
-        case .off: "Synchronization Is Off"
-        case .synced: "Everything Is Synchronized"
-        case .syncing: "Synchronizing…"
-        case .error: "Synchronization Failed"
-        case .conflicts: "Conflicts Need Your Attention"
-        case .incomplete: "Some Notes Are Not Synchronized"
-        }
-    }
+    private var headline: LocalizedStringKey { service.indicator.headline }
 
     @ViewBuilder private var details: some View {
         VStack(alignment: .leading, spacing: 8) {
@@ -251,6 +242,19 @@ struct SyncPopover: View {
             value
         } label: {
             Text(label).foregroundStyle(.secondary)
+        }
+    }
+}
+
+extension SyncIndicator {
+    var headline: LocalizedStringKey {
+        switch self {
+        case .off: "Synchronization Is Off"
+        case .synced: "Everything Is Synchronized"
+        case .syncing: "Synchronizing…"
+        case .error: "Synchronization Failed"
+        case .conflicts: "Conflicts Need Your Attention"
+        case .incomplete: "Some Notes Are Not Synchronized"
         }
     }
 }
@@ -383,6 +387,7 @@ private struct SyncSettingsForm: View {
     var body: some View {
         @Bindable var model = model
         Form {
+            if service.isEnabled { SyncStatusSection(service: service) }
             Section {
                 LabeledContent("Vault", value: service.vault.name)
                 Picker("Server Type", selection: $model.kind) {
@@ -410,24 +415,7 @@ private struct SyncSettingsForm: View {
                 }
             }
             SyncEncryptionSection(model: model, service: service)
-            Section {
-                Toggle(
-                    "Synchronize this vault",
-                    isOn: Binding(
-                        get: { service.isEnabled }, set: { value in Task { await model.setEnabled(value) } })
-                )
-                .disabled(!service.isEnabled && !model.canTest)
-                if service.isEnabled && model.hasChanges {
-                    Button("Apply Changes") { Task { await model.apply() } }
-                }
-                if let error = model.setupError { SetupErrorText(error: error) }
-            } footer: {
-                if !service.isEnabled {
-                    Text(
-                        "Turning it on tests the connection first. The first run uploads the vault and downloads what is on the server."
-                    )
-                }
-            }
+            SyncEnableSection(model: model, service: service)
             if model.hasStoredSecret {
                 Section {
                     Button("Remove Credentials…", role: .destructive) {

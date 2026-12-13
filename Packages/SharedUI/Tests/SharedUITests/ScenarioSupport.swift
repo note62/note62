@@ -69,6 +69,7 @@ func eventuallyQuery(timeout: Double = 15, _ condition: @MainActor () async -> B
     var waited = 0.0
     while waited < timeout {
         if await condition() { return true }
+        if Task.isCancelled { return false }
         let before = Date()
         try? await Task.sleep(for: .milliseconds(30))
         waited += min(Date().timeIntervalSince(before), step * 2)
