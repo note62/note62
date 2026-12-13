@@ -511,6 +511,9 @@ final class EditorController: NSObject, NSTextViewDelegate, EditorBuffer {
 public struct EditorView: NSViewRepresentable {
     public let session: EditorSession
     public var configuration: EditorConfiguration
+    /// Another view is drawn over the editor (the preview alone): the editor is hidden for AppKit as well. A view that
+    /// is only transparent keeps its cursor rects, and its I-beam fights with the cursor of the view above it.
+    public var isObscured = false
 
     @Environment(\.colorScheme) private var colorScheme
 
@@ -531,6 +534,7 @@ public struct EditorView: NSViewRepresentable {
     }
 
     public func updateNSView(_ view: NSScrollView, context: Context) {
+        view.isHidden = isObscured
         context.coordinator.controller?.use(session)
         context.coordinator.controller?.update(
             configuration: configuration, appearance: colorScheme == .dark ? .dark : .light)
