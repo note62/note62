@@ -34,7 +34,7 @@ public final class AgentPanelModel {
     /// The tokens of the conversation so far.
     public internal(set) var usage = TokenUsage()
     /// The open note and its selection as last read.
-    public private(set) var context = AgentComposerContext()
+    public internal(set) var context = AgentComposerContext()
 
     /// The conversations of the history (the open one is not in it), newest first; `refreshHistory()` reads them.
     public internal(set) var historyItems: [AgentHistoryItem] = []
@@ -46,7 +46,7 @@ public final class AgentPanelModel {
 
     @ObservationIgnored let vault: Vault
     @ObservationIgnored let indexProvider: @MainActor () -> VaultIndex?
-    @ObservationIgnored private let contextSource: @MainActor () -> AgentComposerContext
+    @ObservationIgnored let contextSource: @MainActor () -> AgentComposerContext
     @ObservationIgnored let willSend: @MainActor (_ path: String?) -> Bool
     /// The notes and folders protected by a password now (the session's `protectedPaths`).
     @ObservationIgnored let protectedPaths: @MainActor () -> Set<String>
@@ -127,6 +127,7 @@ public final class AgentPanelModel {
     static let flushInterval: Duration = .milliseconds(60)
     /// What the user took off the chips (the note, or the text of the selection), until it changes.
     var dismissedNote: String?
+    var dismissedNoteToken: ObjectIdentifier?
     var dismissedSelection: AgentContext.Selection?
 
     struct Built {
@@ -253,32 +254,6 @@ public final class AgentPanelModel {
     public var canSend: Bool {
         !isRunning && availability == .ready && !draft.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
     }
-
-    /// The note and the selection the next message carries, as the chips show them: only what the agent may see
-    /// (a locked or excluded note is not attached, so it has no chip) and what the user did not take off.
-    public var attachedContext: AgentContext {
-        let access = AgentNoteAccess(vault: vault, excludedFolders: effective.excludedFolders)
-        var attached = AgentContext()
-        if let note = context.note, access.canUse(note), note != dismissedNote { attached.currentNote = note }
-        if let selection = context.selection, selection != dismissedSelection {
-            if !selection.text.isEmpty && access.canUse(selection.path) { attached.selection = selection }
-        }
-        return attached
-    }
-
-    /// Reads the open note and its selection (the view calls it a few times a second: the editor does not report
-    /// a changed selection).
-    public func refreshContext() {
-        let fresh = contextSource()
-        // A dismissal lasts until the note (or the selection) changes: coming back to the same note or selecting
-        // the same text again attaches it again.
-        if fresh.note != dismissedNote { dismissedNote = nil }
-        if fresh.selection != dismissedSelection { dismissedSelection = nil }
-        if fresh != context { context = fresh }
-    }
-
-    public func dismissNoteChip() { dismissedNote = context.note }
-    public func dismissSelectionChip() { dismissedSelection = context.selection }
 
     // MARK: Sending
 
@@ -412,6 +387,7 @@ public final class AgentPanelModel {
         transcriptExcluded = nil
         transcriptProtected = nil
         dismissedNote = nil
+        dismissedNoteToken = nil
         dismissedSelection = nil
         entries = []
         stepCache = StepCache()

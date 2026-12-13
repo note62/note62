@@ -163,10 +163,11 @@ extension AgentPanelModel {
         else { return }
         // What the person took off the chips is not undone by the new conversation (a note they did not want to send
         // stays unsent).
-        let chips = (note: dismissedNote, selection: dismissedSelection)
+        let chips = (note: dismissedNote, token: dismissedNoteToken, selection: dismissedSelection)
         conversation = nil
         resetConversation(notice: .conversationDeleted)
         dismissedNote = chips.note
+        dismissedNoteToken = chips.token
         dismissedSelection = chips.selection
         refreshHistoryLater()
     }

@@ -395,6 +395,40 @@ import VaultKit
         #expect(panel.attachedContext.selection?.text == "Garden")
     }
 
+    @Test func aNoteOpenedAgainIsAttachedEvenWhenNobodyPolledTheContextInBetween() async throws {
+        let setup = try await setup([], files: ["Garden.md": "# Garden\n", "Other.md": "# Other\n"])
+        defer { finish(setup) }
+        let first = NSObject()
+        let second = NSObject()
+        let third = NSObject()
+        var source = AgentComposerContext(note: "Garden.md", noteToken: ObjectIdentifier(first))
+        let panel = AgentPanelModel(
+            vault: setup.session.vault, settings: setup.settings, indexProvider: { setup.session.index },
+            context: { source })
+        panel.refreshContext()
+        panel.dismissNoteChip()
+        #expect(panel.attachedContext.currentNote == nil)
+
+        // The panel was not on screen (no polling): another note was shown and the first one was opened again.
+        source = AgentComposerContext(note: "Other.md", noteToken: ObjectIdentifier(second))
+        source = AgentComposerContext(note: "Garden.md", noteToken: ObjectIdentifier(third))
+        #expect(panel.attachedContext.currentNote == "Garden.md")
+    }
+
+    @Test func aLockedOrExcludedOpenNoteIsReportedAsOffLimits() async throws {
+        let setup = try await setup([], files: ["Garden.md": "# Garden\n"])
+        defer { finish(setup) }
+        var source = AgentComposerContext(note: "Garden.md")
+        let panel = AgentPanelModel(
+            vault: setup.session.vault, settings: setup.settings, indexProvider: { setup.session.index },
+            context: { source })
+        #expect(!panel.openNoteIsOffLimits)
+        source = AgentComposerContext(note: "Garden.md.n62lock")
+        #expect(panel.openNoteIsOffLimits)
+        source = AgentComposerContext()
+        #expect(!panel.openNoteIsOffLimits)
+    }
+
     @Test func theSelectionIsSentAsAQuote() async throws {
         let setup = try await setup([[.text("Ok.")]])
         defer { finish(setup) }
