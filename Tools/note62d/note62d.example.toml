@@ -9,7 +9,7 @@
 path = "/data/vault"          # NOTE62D_VAULT; the folder needs .note62/vault.json (Note62 creates it)
 index_dir = "/data/index"     # NOTE62D_INDEX_DIR; only the search index lives here, it can be deleted any time
 # state_dir = "/data/state"   # NOTE62D_STATE_DIR; version history of agent writes and audit.log (outside the vault)
-exclude = ["Private"]         # NOTE62D_EXCLUDE; folders hidden from agents and from the calendars
+exclude = ["Private"]         # NOTE62D_EXCLUDE; folders hidden from agents, WebDAV and the calendars
 # allow_init = false          # NOTE62D_ALLOW_INIT; true opens a folder that is not a vault yet
 
 # Audit log of the write tools of MCP (state_dir/audit.log): token name, time, tool, path, summary, never note text.
@@ -84,6 +84,8 @@ timezone = "Europe/Prague"    # NOTE62D_TIMEZONE; for the calendars and for "tod
 
 # Tokens of the MCP endpoint (POST /mcp, header "Authorization: Bearer <token>").
 # NOTE62D_TOKENS="claude:read:<secret>,codex:write:<secret>"
+#   the form of one entry: name[@vault+vault][#mcp+dav+acp]:read|write|propose:secret,
+#   e.g. "sync@main#dav:write:<secret>" (vaults and scopes are optional)
 [[tokens]]
 name = "claude"
 token = "change-me-read-token-from-openssl"   # or a digest: "sha256:<printf %s "$SECRET" | sha256sum>"

@@ -44,7 +44,7 @@ import Testing
         let model = model(UserDefaultsAgentSettingsStore(defaults: defaults))
         #expect(model.settings.model == "claude-opus-5-5")
         #expect(model.settings.excludedFolders == ["Personal"])
-        // No vault has settings of its own yet: every vault uses the global ones.
+        // No vault has settings of its own yet: every vault sees the global ones.
         #expect(model.settings(for: vaultA).model == "claude-opus-5-5")
         #expect(!model.usesOwnSettings(vaultA))
     }
@@ -56,7 +56,7 @@ import Testing
 
         let first = model(UserDefaultsAgentSettingsStore(defaults: defaults))
         first.setModel("claude-opus-5-5")
-        first.setUsesOwnSettings(true, for: vaultA)
+        first.ensureOwnSettings(for: vaultA)
         first.setPermission(.read, for: vaultA)
         first.setInstructions("Answer in verse.", for: vaultA)
 
@@ -72,24 +72,28 @@ import Testing
 
     // MARK: Layers
 
-    @Test func aVaultWithoutSettingsOfItsOwnFollowsTheGlobalOnes() {
+    @Test func aVaultWithoutSettingsOfItsOwnYetSeesTheGlobalOnesAndAChangeGivesItACopy() {
         let model = model()
         #expect(model.settings(for: vaultA) == model.settings)
         model.setPermission(.drafts)
         #expect(model.settings(for: vaultA).permission == .drafts)
         #expect(model.settings(for: nil).permission == .drafts)
-        // Without an own override a change for the vault is a change of the global settings.
+        // A change for the vault does not touch the global settings: the vault gets a copy first.
         model.setPermission(.read, for: vaultA)
-        #expect(model.settings.permission == .read)
+        #expect(model.usesOwnSettings(vaultA))
+        #expect(model.settings.permission == .drafts)
+        #expect(model.settings(for: vaultA).permission == .read)
     }
 
-    @Test func switchingToOwnSettingsCopiesAndSwitchingBackDropsThem() {
+    @Test func theCopyOfTheVaultStartsFromTheGlobalSettingsAndStaysItsOwn() {
         let model = model()
         model.setModel("claude-opus-5-5")
         model.addExcludedFolder("Personal")
-        model.setUsesOwnSettings(true, for: vaultA)
+        let revision = model.overrideRevision
+        model.ensureOwnSettings(for: vaultA)
         #expect(model.usesOwnSettings(vaultA))
         #expect(model.settings(for: vaultA).excludedFolders == ["Personal"])
+        #expect(model.overrideRevision > revision)
 
         // A change of the vault stays in the vault, a change of the global ones stays global.
         model.setPermission(.read, for: vaultA)
@@ -97,21 +101,17 @@ import Testing
         #expect(model.settings(for: vaultA).permission == .read)
         #expect(model.settings.permission == .drafts)
 
-        let revision = model.overrideRevision
-        model.setUsesOwnSettings(false, for: vaultA)
-        #expect(!model.usesOwnSettings(vaultA))
-        #expect(model.settings(for: vaultA).permission == .drafts)
-        #expect(model.overrideRevision > revision)
-        // Switching to what it already is changes nothing.
+        // Asking again changes nothing, and does not copy the global settings over the vault's own.
         let after = model.overrideRevision
-        model.setUsesOwnSettings(false, for: vaultA)
+        model.ensureOwnSettings(for: vaultA)
         #expect(model.overrideRevision == after)
+        #expect(model.settings(for: vaultA).permission == .read)
     }
 
     @Test func theAgentsOfThePanelCanBeSwitchedOffPerVault() {
         let model = model()
         let codex = AgentChoiceKey.acp("codex")
-        model.setUsesOwnSettings(true, for: vaultA)
+        model.ensureOwnSettings(for: vaultA)
         model.setAgent(codex, enabled: false, for: vaultA)
         #expect(!model.settings(for: vaultA).isAgentEnabled(codex))
         #expect(model.settings(for: vaultB).isAgentEnabled(codex))
@@ -158,29 +158,18 @@ import Testing
         #expect(settings.permission == .write)
     }
 
-    @Test func theAddressFieldWritesOnlyWhatWasEditedInTheScopeItWasLoadedFor() throws {
+    @Test func theAddressFieldWritesOnlyWhatWasEdited() {
         let model = model()
         let vault = vaultA
         #expect(model.setOllamaURL("http://localhost:1234", vault: nil))
-        model.setUsesOwnSettings(true, for: vault)
-        #expect(model.setOllamaURL("http://localhost:5678", vault: vault))
-        // The field was loaded for the custom scope; the person switches to Default, the field goes away.
-        model.setUsesOwnSettings(false, for: vault)
         #expect(
-            model.commitOllamaURL(
-                "http://localhost:5678", loadedText: "http://localhost:5678", loadedOwnSettings: true, vault: vault)
-                == nil)
-        #expect(
-            model.commitOllamaURL("", loadedText: "http://localhost:5678", loadedOwnSettings: true, vault: vault) == nil
-        )
-        #expect(model.ollamaURL.absoluteString == "http://localhost:1234")
-        // An edited field in the scope it was loaded for is written; an untouched one is not.
-        #expect(
-            model.commitOllamaURL("http://localhost:9", loadedText: "", loadedOwnSettings: false, vault: vault) == true)
+            model.commitOllamaURL("http://localhost:5678", loadedText: "http://localhost:5678", vault: vault) == nil)
+        #expect(model.ollamaURL(vault: vault).absoluteString == "http://localhost:1234")
+        #expect(model.commitOllamaURL("http://localhost:9", loadedText: "", vault: vault) == true)
         #expect(model.ollamaURL(vault: vault).absoluteString == "http://localhost:9")
-        #expect(
-            model.commitOllamaURL(
-                "http://localhost:9", loadedText: "http://localhost:9", loadedOwnSettings: false, vault: vault) == nil)
+        // The global address stays as it was: the vault has its own.
+        #expect(model.ollamaURL.absoluteString == "http://localhost:1234")
+        #expect(model.commitOllamaURL("not an address", loadedText: "", vault: vault) == false)
     }
 
     @Test func theAgentListProviderModelsAndOllamaFollowTheScopeOfTheVault() async throws {
@@ -188,7 +177,7 @@ import Testing
         let vault = UUID()
         let preset = ACPAgentCommand.presets[0]
         model.addACPAgent(preset: preset)
-        model.setUsesOwnSettings(true, for: vault)
+        model.ensureOwnSettings(for: vault)
 
         // The vault starts with a copy of the global list; a duplicate preset gets a new ID there only.
         #expect(model.addACPAgent(preset: preset, for: vault) == "\(preset.id)-2")
@@ -217,9 +206,11 @@ import Testing
         #expect(!model.setOllamaURL("http://example.com", vault: vault))
         #expect(model.ollamaURL(vault: vault).absoluteString == "http://localhost:1234")
         #expect(model.ollamaURL == ProviderKind.ollama.defaultBaseURL)
-        // Without settings of its own the vault edits the global ones.
-        model.setModel("gpt-y", for: .openAI, vault: UUID())
-        #expect(model.model(for: .openAI) == "gpt-y")
+        // A vault that had no settings yet gets a copy first: the global ones stay.
+        let other = UUID()
+        model.setModel("gpt-y", for: .openAI, vault: other)
+        #expect(model.model(for: .openAI, vault: other) == "gpt-y")
+        #expect(model.model(for: .openAI) == ProviderKind.openAI.defaultModel)
     }
 
     @Test func theSecretsOfAnAgentStayWhileAnotherScopeStillHasIt() async throws {
@@ -227,7 +218,7 @@ import Testing
         let vault = UUID()
         let id = model.addACPAgent(preset: ACPAgentCommand.presets[0])
         #expect(await model.saveACPSecret(agent: id, variable: "KEY", value: "secret"))
-        model.setUsesOwnSettings(true, for: vault)
+        model.ensureOwnSettings(for: vault)
 
         // The vault has a copy of the agent: removing the global one keeps the secret.
         await model.removeACPAgent(id)
@@ -242,7 +233,7 @@ import Testing
     @Test func agentsMadeInDifferentScopesNeverShareAnID() {
         let model = model()
         let vault = UUID()
-        model.setUsesOwnSettings(true, for: vault)
+        model.ensureOwnSettings(for: vault)
         let own = model.addACPAgent(named: "Mine", for: vault)
         let global = model.addACPAgent(named: "Other")
         #expect(own != global)

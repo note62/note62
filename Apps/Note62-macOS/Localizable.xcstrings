@@ -1,6 +1,38 @@
 {
   "sourceLanguage": "en",
   "strings": {
+    "%@, daily note": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@, denní poznámka"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@, daily note"
+          }
+        }
+      }
+    },
+    "%@, no daily note yet": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@, denní poznámka zatím není"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@, no daily note yet"
+          }
+        }
+      }
+    },
     "A column has a type (for example price:number), which the editor cannot set.": {
       "localizations": {
         "cs": {
@@ -209,6 +241,22 @@
         }
       }
     },
+    "Choose an agent or add an API key in the settings. They are kept for each vault separately.": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Vyberte agenta nebo přidejte klíč API v nastavení. Nastavení platí pro každý vault zvlášť."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Choose an agent or add an API key in the settings. They are kept for each vault separately."
+          }
+        }
+      }
+    },
     "Columns": {
       "localizations": {
         "cs": {
@@ -237,6 +285,22 @@
           "stringUnit": {
             "state": "translated",
             "value": "%@ – declined by the app"
+          }
+        }
+      }
+    },
+    "Create the daily note": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Vytvořit denní poznámku"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Create the daily note"
           }
         }
       }
@@ -465,6 +529,22 @@
         }
       }
     },
+    "No agent is set up for this vault": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Pro tento vault není nastavený žádný agent"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "No agent is set up for this vault"
+          }
+        }
+      }
+    },
     "No folder has the role Archive. Choose one in Settings › Vault.": {
       "localizations": {
         "cs": {
@@ -513,6 +593,22 @@
         }
       }
     },
+    "Open a vault to set up its agent.": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Otevřete vault, jehož agenta chcete nastavit."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Open a vault to set up its agent."
+          }
+        }
+      }
+    },
     "Open Notes In": {
       "localizations": {
         "cs": {
@@ -541,6 +637,22 @@
           "stringUnit": {
             "state": "translated",
             "value": "Open Settings"
+          }
+        }
+      }
+    },
+    "Open today's daily note": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Otevřít dnešní denní poznámku"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Open today's daily note"
           }
         }
       }
@@ -5085,22 +5197,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "Creating %@"
-          }
-        }
-      }
-    },
-    "Custom": {
-      "localizations": {
-        "cs": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Vlastní"
-          }
-        },
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Custom"
           }
         }
       }
@@ -9686,7 +9782,7 @@
         "cs": {
           "stringUnit": {
             "state": "translated",
-            "value": "Otevřete trezor se zapnutou synchronizací, ukážou se jeho konflikty."
+            "value": "Otevřete vault se zapnutou synchronizací, ukážou se jeho konflikty."
           }
         },
         "en": {
@@ -12262,7 +12358,7 @@
         "cs": {
           "stringUnit": {
             "state": "translated",
-            "value": "Hledat v trezoru"
+            "value": "Hledat ve vaultu"
           }
         },
         "en": {
@@ -13553,22 +13649,6 @@
         }
       }
     },
-    "Synchronize this vault": {
-      "localizations": {
-        "cs": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Synchronizovat tento vault"
-          }
-        },
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Synchronize this vault"
-          }
-        }
-      }
-    },
     "Synchronized": {
       "localizations": {
         "cs": {
@@ -14774,7 +14854,7 @@
         "cs": {
           "stringUnit": {
             "state": "translated",
-            "value": "Index trezoru není k dispozici, pohled nejde sestavit."
+            "value": "Index vaultu není k dispozici, pohled nejde sestavit."
           }
         },
         "en": {
@@ -15857,22 +15937,6 @@
         }
       }
     },
-    "The settings are kept on this Mac and are not synchronized. “Custom” gives the vault “%@” a copy of its own.": {
-      "localizations": {
-        "cs": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Nastavení jsou uložená na tomto Macu a nesynchronizují se. „Vlastní“ dá vaultu „%@“ vlastní kopii."
-          }
-        },
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "The settings are kept on this Mac and are not synchronized. “Custom” gives the vault “%@” a copy of its own."
-          }
-        }
-      }
-    },
     "The structure could not be created: %@": {
       "localizations": {
         "cs": {
@@ -16429,6 +16493,22 @@
           "stringUnit": {
             "state": "translated",
             "value": "The view no longer exists."
+          }
+        }
+      }
+    },
+    "These settings apply to this vault only. They are kept on this Mac and are not synchronized.": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Nastavení platí jen pro tento vault. Je uložené na tomto Macu a nesynchronizuje se."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "These settings apply to this vault only. They are kept on this Mac and are not synchronized."
           }
         }
       }
@@ -17117,22 +17197,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "Try Again"
-          }
-        }
-      }
-    },
-    "Turning it on tests the connection first. The first run uploads the vault and downloads what is on the server.": {
-      "localizations": {
-        "cs": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Zapnutí nejdřív otestuje spojení. První běh nahraje vault a stáhne, co je na serveru."
-          }
-        },
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Turning it on tests the connection first. The first run uploads the vault and downloads what is on the server."
           }
         }
       }
@@ -21437,6 +21501,70 @@
           "stringUnit": {
             "state": "translated",
             "value": "Board of Tasks"
+          }
+        }
+      }
+    },
+    "Pause": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Pozastavit"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Pause"
+          }
+        }
+      }
+    },
+    "Resume Synchronizing": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Pokračovat v synchronizaci"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Resume Synchronizing"
+          }
+        }
+      }
+    },
+    "Start Synchronizing": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Začít synchronizovat"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Start Synchronizing"
+          }
+        }
+      }
+    },
+    "Starting tests the connection first. The first run uploads the vault and downloads what is on the server.": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Začátek nejdřív otestuje spojení. První běh nahraje vault a stáhne, co je na serveru."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Starting tests the connection first. The first run uploads the vault and downloads what is on the server."
           }
         }
       }

@@ -153,7 +153,7 @@ extension AgentSettingsModel {
 
     /// The IDs a new agent must not take: the secrets are kept under the ID of the agent, so agents made on their own
     /// in different scopes (the global settings, the vaults with settings of their own) get different IDs. Only a
-    /// copy of the global list (made by "Custom") shares them.
+    /// copy of the global list (made when a vault is converted) shares them.
     private func takenAgentIDs(for vault: UUID?) -> [String] {
         var ids = settings(for: vault).acpAgents.map(\.id) + settings.acpAgents.map(\.id)
         for other in store.overrideVaults() { ids += override(for: other)?.acpAgents.map(\.id) ?? [] }
@@ -190,7 +190,8 @@ extension AgentSettingsModel {
             settings.acpAgents.contains { $0.id == id && $0.secretVariables.contains(variable) }
         }
         let ownScope = vault.flatMap { usesOwnSettings($0) ? $0 : nil }
-        if ownScope != nil, uses(settings) { return true }
+        // The global list is only the source of the copies made at the conversion: once it is done, it holds no secret.
+        if ownScope != nil, !legacyMigrated, uses(settings) { return true }
         return store.overrideVaults().contains { other in
             other != ownScope && override(for: other).map(uses) == true
         }

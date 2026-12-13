@@ -91,8 +91,15 @@ Vim režim není v plánu pro první verzi (otevřená otázka).
 
 `/` na začátku řádku nebo po mezeře otevře u kurzoru seznam příkazů ve stylu našeptávání (plné pozadí, bez Liquid Glass). Psaním za `/` se seznam filtruje podle názvu a klíčových slov česky i anglicky, bez ohledu na velikost písmen a diakritiku (`/stit`, `/štítek` i `/badge` najdou Štítek), ↑ ↓ vybírají, Return nebo Tab vloží, Esc zavře a `/` zůstane v textu. Seznam se neotevře uprostřed slova ani v cestě a adrese (`a/b`, `https://…`), v kódu, v komentáři ani ve frontmatteru; slovo za `/` má nejvýše 24 znaků a po mezeře se menu zavře.
 
-- **Bloky** (jen když před `/` na řádku nic není): Nadpis 1 až 3, Úkol, Seznam, Číslovaný seznam, Citace, Callout (poznámka, tip, varování, nebezpečí), Tabulka (2 sloupce, kurzor v hlavičce), Kódový blok, Mermaid, Matematika, Oddělovač, `${toc}` a Šablona: název (jeden příkaz na každou šablonu ze složky šablon vaultu, bez frontmatteru, s doplněnými proměnnými).
-- **Vnitřní příkazy** (i za textem): Dnešní datum (vloží `@` a otevře se výběr data), Štítek (vloží `[]{.badge .gray}` s kurzorem v závorkách a nabídne barvu), Odkaz na poznámku (vloží `[[]]` a otevře se našeptávání odkazů).
+Příkazy jsou ve skupinách, mezi kterými seznam kreslí tenkou čáru (bez nadpisů skupin, aby řádky zůstaly stejně vysoké jako u ostatních našeptávačů):
+
+1. **Nadpisy** (jen když před `/` na řádku nic není): Nadpis 1 až 3.
+2. **Seznamy:** Úkol, Seznam, Číslovaný seznam.
+3. **Bloky:** Citace, Callout (poznámka, tip, varování, nebezpečí), Tabulka (2 sloupce, kurzor v hlavičce), Kódový blok, Diagram Mermaid, Diagram PlantUML (vloží blok ` ```plantuml ` s `@startuml` / `@enduml` a kurzorem mezi nimi; klíčová slova `uml`, `diagram`, `graf`), Matematika, Oddělovač, `${toc}`.
+4. **Vkládání** (i za textem): Dnešní datum (vloží `@` a otevře se výběr data), Štítek (vloží `[]{.badge .gray}` s kurzorem v závorkách a nabídne barvu), Odkaz na poznámku (vloží `[[]]` a otevře se našeptávání odkazů).
+5. **Šablony:** Šablona: název (jeden příkaz na každou šablonu ze složky šablon vaultu, bez frontmatteru, s doplněnými proměnnými).
+
+Skupiny 1 až 3 a 5 se nabízejí jen na začátku řádku; uprostřed řádku zbývá jediná skupina Vkládání, bez čáry. Čára není řádek: šipky, myš ani Return ji nevidí, výběr ji přeskakuje a výška seznamu i posun k vybranému příkazu s ní počítají. Prázdná skupina se nekreslí. Při psaní dotazu se pořadí řídí shodou (začátek názvu před klíčovým slovem); čáry zůstanou jen mezi sousedními příkazy různých skupin, a pokud shoda pořadí podle skupin rozbila, nekreslí se žádné (`SlashMenu.separators`).
 - Logika (kdy se menu otevře, filtr, vložený text a poloha kurzoru) jsou čisté funkce `SlashMenu` v EditorKit s testy. Seznam kreslí stejné okno jako našeptávání odkazů (`CompletionPopup`), takže je zatím jen na Macu; iOS našeptávání vůbec nemá.
 
 ## Štítek (badge)

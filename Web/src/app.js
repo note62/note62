@@ -12,6 +12,7 @@ import { hydrateDiagrams, sourceOf, setTheme as setDiagramTheme, stats as diagra
 import { LineIndex } from "./lineindex.js";
 import { markOverdue, markOverdueIn } from "./hydrate.js";
 import { applyPatch, validTheme } from "./bridge.js";
+import { describeContext, sourceLine, viewTaskRef } from "./context-menu.js";
 import "./preview.css";
 
 const content = document.getElementById("content");
@@ -240,12 +241,6 @@ window.matchMedia?.("(prefers-color-scheme: dark)").addEventListener?.("change",
 
 // ---- interaction -------------------------------------------------------------------------
 
-/** data-line is user-controllable through raw HTML: only a non-negative integer is a source line. */
-function sourceLine(el) {
-  const n = Number(el.dataset.line);
-  return Number.isInteger(n) && n >= 0 ? n : null;
-}
-
 document.addEventListener("click", (event) => {
   const target = event.target instanceof Element ? event.target : null;
   if (!target) return;
@@ -257,14 +252,8 @@ document.addEventListener("click", (event) => {
     if (viewItem && viewItem.closest(".tasks-view")) {
       // A task of a ```tasks block: it may be in another note, so the message carries that note and the line. They
       // are not read from the page (raw HTML of a note could forge them) but looked up in what Swift supplied.
-      const views = current.env && current.env.taskViews;
-      const view = views && Object.hasOwn(views, viewItem.dataset.taskBlock) ? views[viewItem.dataset.taskBlock] : null;
-      const items = view && (Array.isArray(view) ? view : view.items);
-      const index = Number(viewItem.dataset.taskIndex);
-      const item = Array.isArray(items) && Number.isInteger(index) ? items[index] : null;
-      if (item && typeof item.path === "string" && Number.isInteger(item.line) && item.line >= 0) {
-        post(forDocument({ type: "toggleViewTask", path: item.path, line: item.line, source: String(item.source || "") }));
-      }
+      const ref = viewTaskRef(viewItem, current.env && current.env.taskViews);
+      if (ref) post(forDocument({ type: "toggleViewTask", ...ref }));
       event.preventDefault();
       return;
     }
@@ -338,6 +327,16 @@ document.addEventListener("click", (event) => {
       fragment: link.dataset.fragment || "",
     });
   }
+});
+
+// The native menu of the app replaces the one of the web view (macOS only: the host sets `note62NativeMenu`; on iOS
+// the system menu stays). The page describes what is under the pointer and the host shows the menu.
+document.addEventListener("contextmenu", (event) => {
+  if (!window.note62NativeMenu) return;
+  const target = event.target instanceof Element ? event.target : null;
+  if (!target) return;
+  event.preventDefault();
+  post(forDocument({ type: "contextMenu", ...describeContext(target, current.env, String(window.getSelection() || "")) }));
 });
 
 document.addEventListener("dblclick", (event) => {

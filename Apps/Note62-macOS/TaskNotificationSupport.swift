@@ -52,7 +52,10 @@ private struct TaskNotificationsModifier: ViewModifier {
                 if let old = attached, old !== model.session { service.detach(old) }
                 attached = model.session
                 if let session = model.session { service.attach(session) }
+                Task { await openRequestedVault() }
             }
+            .onChange(of: service.revision) { _, _ in Task { await openRequestedVault() } }
+            .onChange(of: model.isOpening) { _, _ in Task { await openRequestedVault() } }
             .onDisappear { if let session = attached { service.detach(session) } }
             // The window of the vault tells the user that the button of a notification did not change the task.
             .alert(
@@ -73,6 +76,18 @@ private struct TaskNotificationsModifier: ViewModifier {
             .onReceive(NotificationCenter.default.publisher(for: NSApplication.didBecomeActiveNotification)) { _ in
                 service.refresh()
             }
+    }
+
+    /// A notification of a vault that is not open: the window opens it from the remembered vaults, one at a time.
+    private func openRequestedVault() async {
+        guard let id = service.claimVaultToOpen(current: model.session, isOpening: model.isOpening) else { return }
+        guard let recent = model.recents.first(where: { $0.id == id }) else {
+            service.finishOpening(id, opened: false)
+            return
+        }
+        await model.open(recent: recent)
+        // A vault that did not open is not asked for again (the window shows the failure).
+        service.finishOpening(id, opened: model.session?.vault.id == id)
     }
 }
 
