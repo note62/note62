@@ -85,6 +85,8 @@ final class EditorController: NSObject, UITextViewDelegate, EditorBuffer {
     private var changeCount = 0
     /// Redraws the date chips every minute (a time that has come turns the chip overdue).
     private var chipClock: MinuteTicker?
+    private let accessoryBar = AccessoryBar(frame: CGRect(x: 0, y: 0, width: 320, height: 44))
+    private var keyboardObservers: [ObserverBag] = []
 
     init(session: EditorSession, configuration: EditorConfiguration, appearance: Appearance) {
         textView = EditorTextView(usingTextLayoutManager: true)
@@ -117,7 +119,22 @@ final class EditorController: NSObject, UITextViewDelegate, EditorBuffer {
             }
             return url.absoluteString
         }
+        accessoryBar.perform = { [weak self] action in self?.perform(action) }
+        keyboardObservers.append(
+            HardwareKeyboard.observe { [weak self] in self?.updateAccessoryBar() })
+        for name in [
+            Notification.Name.NSUndoManagerDidUndoChange, .NSUndoManagerDidRedoChange,
+            .NSUndoManagerDidCloseUndoGroup,
+        ] {
+            keyboardObservers.append(
+                ObserverBag([
+                    NotificationCenter.default.addObserver(forName: name, object: nil, queue: .main) { [weak self] _ in
+                        MainActor.assumeIsolated { self?.refreshUndoButtons() }
+                    }
+                ]))
+        }
         applyStyle()
+        updateAccessoryBar()
         session.attach(self)
     }
 
@@ -140,7 +157,37 @@ final class EditorController: NSObject, UITextViewDelegate, EditorBuffer {
         textView.backgroundColor = style.backgroundColor
         textView.tintColor = style.cursorColor
         textView.typingAttributes = style.baseAttributes
+        accessoryBar.apply(style: style)
         textView.setNeedsLayout()
+    }
+
+    // MARK: Bar above the keyboard
+
+    /// The bar is for the software keyboard; with a hardware keyboard it would float over the text.
+    private func updateAccessoryBar() {
+        let wanted: UIView? = HardwareKeyboard.isConnected ? nil : accessoryBar
+        guard textView.inputAccessoryView !== wanted else { return }
+        textView.inputAccessoryView = wanted
+        if textView.isFirstResponder { textView.reloadInputViews() }
+        refreshUndoButtons()
+    }
+
+    private func refreshUndoButtons() {
+        let manager = textView.undoManager
+        accessoryBar.update(canUndo: manager?.canUndo ?? false, canRedo: manager?.canRedo ?? false)
+    }
+
+    /// A button of the bar. The edits are the commands of the shortcuts; undo, redo and the keyboard are the
+    /// text view's own.
+    func perform(_ action: AccessoryAction) {
+        switch action {
+        case .undo: textView.undoManager?.undo()
+        case .redo: textView.undoManager?.redo()
+        case .dismissKeyboard: textView.resignFirstResponder()
+        default:
+            if let command = action.command { _ = run(command) }
+        }
+        refreshUndoButtons()
     }
 
     // MARK: Editing
@@ -232,6 +279,7 @@ final class EditorController: NSObject, UITextViewDelegate, EditorBuffer {
 
     func textViewDidChange(_ textView: UITextView) {
         changeCount += 1
+        refreshUndoButtons()
         if !isProgrammatic { core.session.userDidEdit() }
     }
 
