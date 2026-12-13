@@ -77,12 +77,16 @@ struct NotifySyncTests {
             _ = try await phone.adapter.write("Z telefonu.md", data: Data("ahoj".utf8), condition: .createOnly)
             try await eventually("the change did not arrive") { await mac.local.text("Z telefonu.md") == "ahoj" }
 
+            // The run that brought "ahoj" is counted only after it has ended, a moment after the file is there: wait
+            // for it, or the count of the next run would be compared with one that is still to be made.
+            try await eventually("the run of the first change never ended") { await mac.runs.count >= 1 }
             let before = await mac.runs.count
             let remote = try #require(try await phone.adapter.stat("Z telefonu.md"))
             _ = try await phone.adapter.write(
                 "Z telefonu.md", data: Data("ahoj znovu".utf8), condition: .matches(version: remote.version))
             try await eventually("the rewrite did not arrive") { await mac.local.text("Z telefonu.md") == "ahoj znovu" }
-            #expect(await mac.runs.count > before)
+            // The file is there while its run is still going; the run is counted when it ends.
+            try await eventually("the run of the rewrite never ended") { await mac.runs.count > before }
             try await phone.adapter.delete("Z telefonu.md", ifVersion: nil)
             try await eventually("the deletion did not arrive") { await mac.local.text("Z telefonu.md") == nil }
         }
