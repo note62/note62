@@ -150,6 +150,9 @@ final class EditorCore {
     func isAvailable(_ command: EditorCommand, selection: NSRange) -> Bool {
         if command == .link { return true }
         guard let kind = highlight.settledLineKind(at: selection.location) else { return true }
+        // The code block is checked with the tokenizer on the whole note when it is made; here it is a guess by
+        // the kind of the line, not a read of the note on every move of the caret.
+        if command == .insertCodeBlock { return kind == .plain }
         let text = highlight.storage.string as NSString
         return EditorCommands.edit(command, in: text, selection: selection, context: EditorContext(lineKind: kind))
             != nil
