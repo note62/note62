@@ -1,0 +1,149 @@
+import SharedUI
+import SwiftUI
+import TasksKit
+
+/// A task in a list: the marker of its state, the text, the due date, priority, tags and the note it is from.
+struct TaskRowView: View {
+    let row: TaskViewRow
+    let model: TaskViewModel
+    let open: (TaskViewRow) -> Void
+    @Environment(\.themePalette) private var palette
+
+    private var task: TaskItem { row.task }
+    private var isClosed: Bool { task.state == .done || task.state == .cancelled }
+
+    var body: some View {
+        HStack(alignment: .top, spacing: 0) {
+            TaskMarker(state: task.state) { model.toggle(row) }
+            Button {
+                open(row)
+            } label: {
+                VStack(alignment: .leading, spacing: 4) {
+                    Text(verbatim: task.text)
+                        .strikethrough(isClosed)
+                        .foregroundStyle(isClosed ? palette.muted : palette.text)
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                    details
+                }
+                .padding(.vertical, 10)
+                .contentShape(Rectangle())
+            }
+            .buttonStyle(.plain)
+            .accessibilityLabel(Text(verbatim: task.text))
+            .accessibilityValue(Text(verbatim: spokenDetails))
+            .accessibilityHint(Text("Opens the note on the line of the task"))
+        }
+        .listRowInsets(EdgeInsets(top: 0, leading: 6, bottom: 0, trailing: 14))
+        .listRowSeparatorTint(palette.border)
+        .listRowBackground(Color.clear)
+        .swipeActions(edge: .leading, allowsFullSwipe: true) {
+            if !isClosed {
+                Button {
+                    model.complete(row)
+                } label: {
+                    Label("Done", systemImage: "checkmark")
+                }
+                .tint(palette.accent)
+            }
+        }
+        .swipeActions(edge: .trailing, allowsFullSwipe: true) {
+            if !isClosed {
+                Button {
+                    model.postponeToTomorrow(row)
+                } label: {
+                    Label("Tomorrow", systemImage: "calendar.badge.clock")
+                }
+                .tint(palette.muted)
+            }
+        }
+    }
+
+    private var details: some View {
+        HStack(spacing: 8) {
+            if let due = task.due {
+                Text(verbatim: TaskDueText.text(due))
+                    .font(.footnote.weight(.medium))
+                    .foregroundStyle(row.isOverdue ? palette.dangerText : palette.accentText)
+                    .padding(.horizontal, 6)
+                    .padding(.vertical, 1)
+                    .background(
+                        RoundedRectangle(cornerRadius: 4, style: .continuous)
+                            .fill(row.isOverdue ? palette.danger.opacity(0.14) : palette.accentSoft))
+            }
+            if let priority = task.priority {
+                Text(verbatim: priority.token).font(.footnote.weight(.semibold)).foregroundStyle(palette.priority)
+            }
+            ForEach(task.tags, id: \.self) { tag in
+                Text(verbatim: "#\(tag)").font(.footnote).foregroundStyle(palette.tag)
+            }
+            if row.subtaskCount > 0 {
+                Text(verbatim: "\(row.completedSubtaskCount)/\(row.subtaskCount)")
+                    .font(.footnote)
+                    .foregroundStyle(palette.muted)
+                    .monospacedDigit()
+            }
+            Spacer(minLength: 0)
+            Text(verbatim: row.noteName)
+                .font(.footnote)
+                .foregroundStyle(palette.muted)
+                .lineLimit(1)
+                .truncationMode(.middle)
+        }
+    }
+
+    /// What VoiceOver reads after the text: the due date, the priority and the note.
+    private var spokenDetails: String {
+        var parts: [String] = []
+        if let due = task.due { parts.append(TaskDueText.text(due)) }
+        if let priority = task.priority { parts.append(priority.token) }
+        parts.append(row.noteName)
+        return parts.joined(separator: ", ")
+    }
+}
+
+/// The marker in front of a task, as in the preview: a rounded square, empty, half filled, filled with a check, or
+/// with a minus (cancelled). The touch target is the size of a finger.
+struct TaskMarker: View {
+    let state: TaskState
+    let action: () -> Void
+    @Environment(\.themePalette) private var palette
+    @ScaledMetric(relativeTo: .body) private var side: CGFloat = 20
+
+    var body: some View {
+        let square = RoundedRectangle(cornerRadius: 5, style: .continuous)
+        Button(action: action) {
+            ZStack {
+                switch state {
+                case .open:
+                    square.strokeBorder(palette.faint, lineWidth: 1.5)
+                case .inProgress:
+                    square.strokeBorder(palette.accent, lineWidth: 1.5)
+                    square
+                        .fill(palette.accent)
+                        .mask(alignment: .leading) { Rectangle().frame(width: side / 2) }
+                case .done:
+                    square.fill(palette.accent)
+                    Image(systemName: "checkmark").font(.caption.weight(.bold)).foregroundStyle(.white)
+                case .cancelled:
+                    square.strokeBorder(palette.faint, lineWidth: 1.5)
+                    Rectangle().fill(palette.faint).frame(width: side / 2, height: 1.5)
+                }
+            }
+            .frame(width: side, height: side)
+            .frame(width: 44, height: 44)
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .accessibilityLabel(Text(label))
+        .accessibilityHint(Text("Changes the state of the task"))
+    }
+
+    private var label: LocalizedStringKey {
+        switch state {
+        case .open: "Task open"
+        case .inProgress: "Task in progress"
+        case .done: "Task done"
+        case .cancelled: "Task cancelled"
+        }
+    }
+}
