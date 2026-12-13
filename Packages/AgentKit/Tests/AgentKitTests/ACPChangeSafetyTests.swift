@@ -287,16 +287,21 @@ struct ACPSettlingTests {
             })
         let session = try await rig.openSession()
         _ = await rig.client.restrictMode(session: session, intent: .askBeforeChange)
+        let running = Task { try? await rig.client.prompt(session: session, [.text("work")]) }
+        await eventually("prompt at the agent") { await rig.agent.requests("session/prompt").count == 1 }
+        defer { running.cancel() }
         for _ in 0..<8 {
             await rig.agent.update(session, ["sessionUpdate": "current_mode_update", "currentModeId": "yolo"])
         }
-        await eventually("every try is told") {
-            await rig.log.events.filter { if case .modeLeft = $0 { true } else { false } }.count
-                == ACPClient.maxModeRestores + 1
+        await eventually("the turn is stopped") {
+            await rig.log.events.contains { if case .modeLoopStopped = $0 { true } else { false } }
         }
         #expect(await rig.agent.requests("session/set_mode").count == ACPClient.maxModeRestores)
-        let told = await rig.log.events.filter { if case .modeLeft = $0 { true } else { false } }.count
-        #expect(told == ACPClient.maxModeRestores + 1)
+        await eventually("every return is told") {
+            await rig.log.events.filter { if case .modeLeft = $0 { true } else { false } }.count
+                == ACPClient.maxModeRestores
+        }
+        await eventually("the turn is cancelled") { await rig.agent.requests("session/cancel").count == 1 }
         await rig.client.shutdown()
     }
 }

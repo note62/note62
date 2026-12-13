@@ -368,6 +368,8 @@ public enum ACPEvent: Sendable {
     /// The agent left the mode the client had put it in (`current_mode_update`); `restored` says whether the client put
     /// it back.
     case modeLeft(mode: String, restored: Bool)
+    /// The agent kept leaving the mode, so the turn was cancelled (`session/cancel`).
+    case modeLoopStopped
     /// `prompt` is about to return: every update of the turn is in the stream before this event.
     case turnEnded(sessionID: ACPSessionID, ACPStopReason)
     /// Something the client ignored or could not parse. For logs, not for the user.

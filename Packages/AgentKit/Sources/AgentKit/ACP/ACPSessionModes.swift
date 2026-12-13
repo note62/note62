@@ -111,13 +111,19 @@ extension ACPClient {
         guard let intent = sessions[sessionID]?.modeIntent, !ACPModePolicy.accepts(modeID, intent: intent) else {
             return
         }
-        // An agent that answers every request with another mode would be asked forever: a few tries, then it is told.
+        // An agent that answers every request with another mode would be asked forever: a few tries, then the turn
+        // is cancelled and the application is told.
         let tries = sessions[sessionID]?.modeRestores ?? 0
         sessions[sessionID]?.modeRestores = tries + 1
-        var restored = false
-        if tries < Self.maxModeRestores, case .enforced = await restrictMode(session: sessionID, intent: intent) {
-            restored = true
+        guard tries < Self.maxModeRestores else {
+            if tries == Self.maxModeRestores {
+                eventSink.yield(.modeLoopStopped)
+                await cancel(session: sessionID)
+            }
+            return
         }
-        if tries <= Self.maxModeRestores { eventSink.yield(.modeLeft(mode: modeID, restored: restored)) }
+        var restored = false
+        if case .enforced = await restrictMode(session: sessionID, intent: intent) { restored = true }
+        eventSink.yield(.modeLeft(mode: modeID, restored: restored))
     }
 }
