@@ -23,7 +23,49 @@ import Testing
         let session = try await makeIndexedSession(folder)
         defer { session.stop() }
         #expect(await eventually { session.taskCounts != TaskViewCounts() })
-        #expect(session.taskCounts == TaskViewCounts(today: 1, overdue: 1, inProgress: 1, upcoming: 2))
+        #expect(session.taskCounts == TaskViewCounts(today: 1, overdue: 1, inProgress: 1, upcoming: 2, byArea: 4))
+    }
+
+    /// Every number of the sidebar is the number of tasks that the view shows when it is opened.
+    @Test func everyCountIsTheNumberOfRowsOfItsView() async throws {
+        let folder = try TempFolder()
+        func day(_ offset: Int) throws -> TaskDate {
+            try #require(TaskDate(Date(), in: .current)?.adding(days: offset))
+        }
+        try folder.write(
+            "Tasks.md",
+            """
+            - [ ] due today @\(try day(0))
+            - [ ] late @\(try day(-1))
+            - [ ] later @\(try day(3))
+            - [ ] far away @\(try day(400))
+            - [@] working on it @\(try day(2))
+            - [@] working on it without a date
+            - [ ] no date
+            - [ ] no date either #home
+            - [x] done today done:\(try day(0))
+            - [x] done at the start of the week done:\(try day(-6))
+            - [x] done last week done:\(try day(-7))
+            - [x] done without a date
+            - [-] cancelled @\(try day(1)) done:\(try day(0))
+            """)
+        let session = try await makeIndexedSession(folder)
+        defer { session.stop() }
+        let expected = TaskViewCounts(
+            today: 1, overdue: 1, inProgress: 2, upcoming: 2, noDate: 2, done: 2, byArea: 8)
+        #expect(await eventually { session.taskCounts == expected })
+        let counts = session.taskCounts
+        let numbers: [(TaskViewKind, Int)] = [
+            (.today, counts.today), (.overdue, counts.overdue), (.inProgress, counts.inProgress),
+            (.upcoming, counts.upcoming), (.noDate, counts.noDate), (.done, counts.done), (.byArea, counts.byArea),
+        ]
+        for (kind, number) in numbers {
+            let model = TaskViewModel(session: session, kind: kind)
+            await model.reload()
+            // The Today view lists the overdue tasks too; its header and the badge count the ones due today.
+            #expect(model.headerCount == number, "\(kind)")
+            if kind != .today { #expect(model.count == number, "\(kind)") }
+        }
     }
 
     @Test func theCountsFollowTheDay() async throws {
@@ -41,12 +83,12 @@ import Testing
         let session = try await makeIndexedSession(folder)
         defer { session.stop() }
         #expect(await eventually { session.taskCounts != TaskViewCounts() })
-        #expect(session.taskCounts == TaskViewCounts(today: 1, overdue: 1, inProgress: 0, upcoming: 1))
+        #expect(session.taskCounts == TaskViewCounts(today: 1, overdue: 1, inProgress: 0, upcoming: 1, byArea: 3))
         // The next day nothing changed on disk, but "today" is another day: what was due today is overdue now.
         let nextDay = try #require(Calendar.current.date(byAdding: .day, value: 1, to: Date()))
         session.refreshTaskCounts(now: nextDay)
         #expect(await eventually { session.taskCounts.overdue >= 2 })
-        #expect(session.taskCounts == TaskViewCounts(today: 1, overdue: 2, inProgress: 0, upcoming: 0))
+        #expect(session.taskCounts == TaskViewCounts(today: 1, overdue: 2, inProgress: 0, upcoming: 0, byArea: 3))
     }
 
     @Test func theTagsOfTasksAreReadOnlyWhileAPanelShowsThem() async throws {

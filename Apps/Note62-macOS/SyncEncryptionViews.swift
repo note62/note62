@@ -99,6 +99,7 @@ struct SyncEncryptionSection: View {
             Button("Forgot the password?") { sheet = .recover }
                 .buttonStyle(AppButtonStyle(.secondary, palette: chrome))
         }
+        SyncKeySharingRow(model: model)
     }
 
     @ViewBuilder private var newPasswordFields: some View {
