@@ -67,8 +67,9 @@ struct TrashSheet: View {
         .task { await model.load() }
         .confirmationDialog(
             question, isPresented: asking, titleVisibility: .visible, presenting: model.confirmation
-        ) { _ in
-            Button("Delete Permanently", role: .destructive) { Task { await model.confirm() } }
+        ) { asked in
+            // `asked` is what the dialog was opened for: the dialog closes (and cancels) before this runs.
+            Button("Delete Permanently", role: .destructive) { Task { await model.confirm(asked) } }
             Button("Cancel", role: .cancel) { model.cancel() }
         } message: { _ in
             Text("This cannot be undone.")
@@ -90,7 +91,7 @@ struct TrashSheet: View {
     private var question: LocalizedStringKey {
         switch model.confirmation {
         case .delete(let row)?: "Delete “\(row.name)” permanently?"
-        case .emptyAll(let count)?: "Delete all \(count) items permanently?"
+        case .emptyAll(let rows)?: "Delete all \(rows.count) items permanently?"
         case nil: ""
         }
     }

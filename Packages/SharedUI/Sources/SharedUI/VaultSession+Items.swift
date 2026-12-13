@@ -180,13 +180,14 @@ extension VaultSession {
             note = .none
         }
         let vault = vault
+        let moment = now()
         let rolesBelow = Dictionary(
             vault.folderRoles.assigned.filter { VaultPath.isDescendant($0.path, of: path) }.map {
                 ($0.role.rawValue, $0.path)
             }, uniquingKeysWith: { first, _ in first })
         let trashPath: String
         do {
-            trashPath = try await OffMain.job { try vault.moveToTrash(path) }.value
+            trashPath = try await OffMain.job { try vault.moveToTrash(path, at: moment) }.value
         } catch {
             if let shown { startOpening(shown) }
             if let failure = error as? VaultError, case .notFound = failure { throw ItemError.notFound(path) }

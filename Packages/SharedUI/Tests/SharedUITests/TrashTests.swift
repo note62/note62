@@ -67,7 +67,10 @@ final class MemoryTrashSweepStore: TrashSweepStore {
         let first = await session.sweepTrashIfDue()
         #expect(first == 0)
         #expect(store.stored[session.vault.id] == base)
-        let trashed = try await session.moveToTrash("B.md")
+        // Trashed a month before the clock of the session.
+        let trashPath = try session.vault.moveToTrash("B.md", at: Date())
+        let trashed = TrashedItem(
+            path: "B.md", trashPath: trashPath, isFolder: false, name: "B", pinned: [], roles: [:])
         // The file is old enough, but eleven hours after the last emptying it is too soon to look.
         session.now = { base.addingTimeInterval(11 * 3600) }
         let tooSoon = await session.sweepTrashIfDue()
@@ -233,18 +236,35 @@ final class MemoryTrashSweepStore: TrashSweepStore {
         #expect(model.confirmation == .delete(row))
         #expect(folder.exists(trashed.trashPath))
         model.cancel()
-        await model.confirm()  // nothing is asked, so nothing happens
         #expect(folder.exists(trashed.trashPath))
         #expect(model.rows.count == 1)
 
         model.requestDelete(row)
-        await model.confirm()
+        await model.confirm(.delete(row))
         #expect(!folder.exists(trashed.trashPath))
         #expect(model.rows.isEmpty)
         #expect(model.confirmation == nil)
     }
 
-    @Test func emptyingTheTrashWaitsForTheConfirmationToo() async throws {
+    @Test func theConfirmationThatTheDialogHandsOverIsDeletedEvenThoughTheDialogCancelledFirst() async throws {
+        let folder = try vaultFolder()
+        let session = try await session(folder)
+        defer { session.stop() }
+        let trashed = try await session.moveToTrash("B.md")
+        let model = session.makeTrashModel()
+        await model.load()
+        let row = try #require(model.rows.first)
+        model.requestDelete(row)
+        // What the views do: `presenting:` hands over the question, the dialog closes and cancels, and only then
+        // the action of the button runs with the value it was given.
+        let asked = try #require(model.confirmation)
+        model.cancel()
+        await model.confirm(asked)
+        #expect(!folder.exists(trashed.trashPath))
+        #expect(model.rows.isEmpty)
+    }
+
+    @Test func emptyingTheTrashDeletesWhatWasAskedAboutAndNotWhatCameLater() async throws {
         let folder = try vaultFolder()
         let session = try await session(folder)
         defer { session.stop() }
@@ -254,18 +274,77 @@ final class MemoryTrashSweepStore: TrashSweepStore {
         await model.load()
         #expect(model.rows.count == 3)
         model.requestEmptyAll()
-        #expect(model.confirmation == .emptyAll(count: 3))
+        guard case .emptyAll(let asked)? = model.confirmation else {
+            Issue.record("the trash was not asked about")
+            return
+        }
+        #expect(asked.count == 3)
         #expect(folder.exists(kept.trashPath))
         model.cancel()
         #expect(model.rows.count == 3)
 
+        // The synchronization trashes one more file while the dialog is open.
         model.requestEmptyAll()
-        await model.confirm()
-        #expect(model.rows.isEmpty)
+        let question = try #require(model.confirmation)
+        model.cancel()
+        try folder.write("Later.md", "later\n")
+        _ = try session.vault.moveToTrash("Later.md", at: session.now())
+        await model.confirm(question)
+        let left = model.rows.map(\.name)
+        #expect(left == ["Later"])
         #expect(!folder.exists(kept.trashPath))
         #expect(session.lastTrashed == nil)
-        // An empty trash has nothing to ask about.
-        model.requestEmptyAll()
-        #expect(model.confirmation == nil)
+        #expect(model.rows.count == 1)
+    }
+
+    @Test func theUndoBarGoesWhenTheBrowserTookSomethingOutOfTheTrashedFolder() async throws {
+        let folder = try vaultFolder()
+        let session = try await session(folder)
+        defer { session.stop() }
+        _ = try await session.moveToTrash("Work")
+        #expect(session.lastTrashed != nil)
+        let model = session.makeTrashModel()
+        await model.load()
+        let row = try #require(model.rows.first)
+        _ = await model.restore(row)
+        // Undoing the whole folder would now find the folder in the way.
+        #expect(session.lastTrashed == nil)
+    }
+
+    // MARK: Clock jump
+
+    @Test func aClockThatJumpedFarForwardEmptiesNothingAndOnlyNotesTheTime() async throws {
+        let folder = try vaultFolder()
+        let store = MemoryTrashSweepStore()
+        let session = try await session(folder, sweep: store)
+        defer { session.stop() }
+        let trashed = try await session.moveToTrash("B.md")
+        let last = Date()
+        store.stored[session.vault.id] = last
+        let jumped = last.addingTimeInterval(400 * Self.day)
+        session.now = { jumped }
+        let removed = await session.sweepTrashIfDue()
+        #expect(removed == nil)
+        #expect(folder.exists(trashed.trashPath))
+        #expect(store.stored[session.vault.id] == jumped)
+        // A day later the clock is believed.
+        session.now = { jumped.addingTimeInterval(25 * 3600) }
+        let next = await session.sweepTrashIfDue()
+        #expect(next == 1)
+        #expect(!folder.exists(trashed.trashPath))
+    }
+
+    @Test func aGapJustUnderTheLimitStillEmptiesTheTrash() async throws {
+        let folder = try vaultFolder()
+        let store = MemoryTrashSweepStore()
+        let session = try await session(folder, sweep: store)
+        defer { session.stop() }
+        let trashed = try await session.moveToTrash("B.md")
+        let last = Date()
+        store.stored[session.vault.id] = last
+        session.now = { last.addingTimeInterval(59 * Self.day) }
+        let removed = await session.sweepTrashIfDue()
+        #expect(removed == 1)
+        #expect(!folder.exists(trashed.trashPath))
     }
 }

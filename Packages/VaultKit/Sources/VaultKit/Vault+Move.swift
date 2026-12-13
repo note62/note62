@@ -75,14 +75,19 @@ extension Vault {
     /// (`Notes/a.md` becomes `.trash/Notes/a.md`); a name collision gets a numeric suffix
     /// (`a 2.md`). Returns the path inside the trash, relative to the vault root. Like ``move(from:to:)`` the
     /// rename is atomic and never replaces; losing a race for a trash name just picks the next free one.
+    ///
+    /// The moment it got into the trash (`moment`, the clock of the caller) is noted in the ledger of the trash
+    /// (`.trash/.trash-times.json`), which the emptying after 30 days goes by.
     @discardableResult
-    public func moveToTrash(_ path: String) throws -> String {
-        try serializingFolderRoles(requireLock: false) { locked in
+    public func moveToTrash(_ path: String, at moment: Date = Date()) throws -> String {
+        let target = try serializingFolderRoles(requireLock: false) { locked in
             let actualPath = actualSpelling(of: path)
             let target = try performMoveToTrash(path)
             followFolderRoles(from: actualPath, to: nil, locked: locked)
             return target
         }
+        recordTrashed(target, at: moment)
+        return target
     }
 
     private func performMoveToTrash(_ path: String) throws -> String {

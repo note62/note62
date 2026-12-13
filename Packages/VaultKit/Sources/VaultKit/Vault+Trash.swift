@@ -26,7 +26,9 @@ extension Vault {
         _ trashPath: String, to destination: String, roles: [FolderRole: String] = [:]
     ) throws {
         let sourceParts = try VaultPath.validatedComponents(trashPath)
-        guard sourceParts.count >= 2, VaultPath.folded(sourceParts[0]) == Self.trashFolderName else {
+        guard sourceParts.count >= 2, VaultPath.folded(sourceParts[0]) == Self.trashFolderName,
+            !(sourceParts.count == 2 && sourceParts[1] == TrashLedger.fileName)
+        else {
             throw VaultError.invalidPath(trashPath)
         }
         // The destination is checked like the one of a move: not `.trash` or `.note62`, no link on the way; a link
@@ -43,18 +45,22 @@ extension Vault {
         let toDirectory = try openDirectory(Array(destinationParts.dropLast()), create: true, path: destination)
         defer { close(toDirectory) }
         let to = AtomicMove.Location(directory: toDirectory, name: destinationParts[destinationParts.count - 1])
-        do {
-            try AtomicMove.renameWithoutReplacing(
-                from: from, to: to, isDirectory: sourceInfo.st_mode & mode_t(S_IFMT) == mode_t(S_IFDIR),
-                lockPath: moveLockPath)
-        } catch let failure as POSIXFailure {
-            throw mapMoveFailure(failure, source: trashPath, destination: destination)
+        // The rename and the roles are one step under the lock of the roles, like in ``move(from:to:)``: a concurrent
+        // move of the restored folder cannot leave a role on a path that is already gone.
+        try serializingFolderRoles(requireLock: false) { locked in
+            do {
+                try AtomicMove.renameWithoutReplacing(
+                    from: from, to: to, isDirectory: sourceInfo.st_mode & mode_t(S_IFMT) == mode_t(S_IFDIR),
+                    lockPath: moveLockPath)
+            } catch let failure as POSIXFailure {
+                throw mapMoveFailure(failure, source: trashPath, destination: destination)
+            }
+            if locked && !roles.isEmpty { giveBackFolderRoles(roles) }
         }
-        if !roles.isEmpty { giveBackFolderRoles(roles) }
     }
 
     private func giveBackFolderRoles(_ roles: [FolderRole: String]) {
-        try? updateFolderRoles { current in
+        try? applyFolderRoleChange { current in
             for role in FolderRole.allCases {
                 guard let path = roles[role], current[role] == nil, !current.isUnused(role),
                     current.role(of: path) == nil

@@ -93,8 +93,10 @@ import VaultKit
 
         try await store.trash("b.md")
         #expect(try await store.scan().isEmpty)
+        // `.trash-times.json` is the ledger of the moments, not a trashed file.
         let trashed = try FileManager.default.contentsOfDirectory(
-            atPath: directory.appendingPathComponent(".trash").path)
+            atPath: directory.appendingPathComponent(".trash").path
+        ).filter { $0 != ".trash-times.json" }
         #expect(trashed == ["b.md"])
     }
 
