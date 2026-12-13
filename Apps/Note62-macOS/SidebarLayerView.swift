@@ -54,12 +54,9 @@ struct SidebarLayerView: View {
         .onAppear {
             // The tree takes the focus itself; the other sections have no field to focus, so the layer does.
             if section != .files { focused = true }
-            monitor.start(protectedWidth: RibbonView.width + width + 1, handler: clickedOutside)
+            monitor.start(handler: clickedOutside)
         }
         .onChange(of: section) { if section != .files { focused = true } }
-        .onChange(of: width) {
-            monitor.start(protectedWidth: RibbonView.width + width + 1, handler: clickedOutside)
-        }
         .onDisappear { monitor.stop() }
     }
 
@@ -75,15 +72,17 @@ final class OutsideClickMonitor {
     fileprivate weak var anchor: NSView?
     private var token: Any?
 
-    /// Calls `handler` for a mouse button pressed in the window of the layer at more than `protectedWidth` points
-    /// from the left edge of the window (the ribbon and the layer are to the left of it).
-    func start(protectedWidth: CGFloat, handler: @escaping @MainActor () -> Void) {
+    /// Calls `handler` for a mouse button pressed in the window of the layer outside the frame of the layer (read
+    /// from the anchor at the time of the click, so a resize or a full screen change is followed); the ribbon
+    /// strip does not count (`SidebarLayout.isOutside`).
+    func start(handler: @escaping @MainActor () -> Void) {
         stop()
         let events: NSEvent.EventTypeMask = [.leftMouseDown, .rightMouseDown, .otherMouseDown]
         token = NSEvent.addLocalMonitorForEvents(matching: events) { [weak self] event in
             MainActor.assumeIsolated {
-                guard let window = self?.anchor?.window, event.window === window,
-                    event.locationInWindow.x > protectedWidth
+                guard let anchor = self?.anchor, let window = anchor.window, event.window === window,
+                    SidebarLayout<SidebarSection>.isOutside(
+                        event.locationInWindow, layer: anchor.convert(anchor.bounds, to: nil))
                 else { return }
                 handler()
             }

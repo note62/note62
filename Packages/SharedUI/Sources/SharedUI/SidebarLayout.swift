@@ -1,3 +1,4 @@
+import CoreGraphics
 import Foundation
 
 /// Where the left panel of the Mac window is (docs/09): docked next to the note, hidden, or hidden with a floating
@@ -78,5 +79,12 @@ public struct SidebarLayout<Section: Hashable & Sendable>: Equatable, Sendable {
     /// Another vault in the window, or any other reason to drop the layer without touching the docked state.
     public mutating func closeLayer() {
         layerOpen = false
+    }
+
+    /// Whether a click at `point` is outside the layer, both in window coordinates. `layer` is the real frame of
+    /// the layer; the strip to the left of it (the ribbon, whose icons toggle the layer themselves) does not count
+    /// as outside at any height, but the status bar below the layer does.
+    public static func isOutside(_ point: CGPoint, layer: CGRect) -> Bool {
+        !layer.contains(point) && point.x >= layer.minX
     }
 }

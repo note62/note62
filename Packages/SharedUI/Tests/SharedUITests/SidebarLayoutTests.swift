@@ -1,3 +1,4 @@
+import CoreGraphics
 import Testing
 
 @testable import SharedUI
@@ -144,5 +145,25 @@ import Testing
         var layout = layer("tags")
         layout.closeLayer()
         #expect(layout == hidden("tags"))
+    }
+
+    /// The layer at x 40...280 and y 26...700 of a window 1000 high (the status bar is the 26 points below).
+    private let frame = CGRect(x: 40, y: 26, width: 240, height: 674)
+
+    @Test func aClickInsideTheLayerIsNotOutside() {
+        #expect(!Layout.isOutside(CGPoint(x: 100, y: 300), layer: frame))
+    }
+
+    @Test func aClickInTheStatusBarBelowTheLayerIsOutside() {
+        #expect(Layout.isOutside(CGPoint(x: 100, y: 10), layer: frame))
+    }
+
+    @Test func aClickInTheRibbonAtAnyHeightIsNotOutside() {
+        #expect(!Layout.isOutside(CGPoint(x: 20, y: 300), layer: frame))
+        #expect(!Layout.isOutside(CGPoint(x: 20, y: 10), layer: frame))
+    }
+
+    @Test func aClickToTheRightOfTheLayerIsOutside() {
+        #expect(Layout.isOutside(CGPoint(x: 400, y: 300), layer: frame))
     }
 }
