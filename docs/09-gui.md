@@ -114,6 +114,7 @@ Implementace (Mac): panely (`QuickOpenView`, `VaultSearchView`, `CommandPaletteV
 | ⌘O | rychlé otevření |
 | ⌘K, ⌘⇧F | hledání ve vaultu |
 | ⇧⌘K | v editoru vložení odkazu (viz [03](03-editor.md)) |
+| ⌘F, ⌥⌘F, ⌘G, ⇧⌘G | hledání v poznámce, s nahrazením, další a předchozí výskyt (viz [03](03-editor.md), menu Úpravy › Najít) |
 | ⌘⇧P | paleta příkazů |
 | ⌘D | dnešní denní poznámka |
 | ⌥⌘← / ⌥⌘→ | denní poznámka předchozího / dalšího dne |
