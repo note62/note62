@@ -191,6 +191,8 @@ import Testing
         let listing = try await adapter.list(since: nil)
         #expect(listing.entries.map(\.path) == ["café.md", "fine.md"])
         #expect(await adapter.listingIssues() == ["name not in NFC on the server: cafe\u{301} 2.md"])
+        let problems = await adapter.listingProblems()
+        #expect(problems == [ListingIssue(kind: .nameNotNFC, name: "cafe\u{301} 2.md")])
     }
 
     // MARK: Limited mode and weak ETags
