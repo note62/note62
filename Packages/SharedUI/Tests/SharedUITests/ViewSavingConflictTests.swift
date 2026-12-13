@@ -177,4 +177,36 @@ private func file(_ folder: TempFolder, _ name: String) -> URL {
         let history = try #require(session.activeTab?.history)
         #expect(!history.entries.contains { $0.view == .saved("A") })
     }
+
+    @Test func anOpenEditorFollowsTheTextAChangedFileGaveTheView() async throws {
+        let (session, folder) = try await conflictSession()
+        defer { withExtendedLifetime(folder) {} }
+        session.openNewView(.table)
+        try session.saveOpenView(as: "A")
+        let model = try #require(session.openView)
+        let editor = ViewQueryEditorModel(panel: model, sleep: { _ in })
+        // Another window changed the file; this view has no edits, so it takes the new text.
+        await model.adoptFileText("type: table\nlimit: 3")
+        #expect(await editor.edit { $0.source.folder = "X" })
+        // The edit is made on the new text: the change of the other window is still there, and saving is allowed.
+        #expect(editor.editableDefinition?.limit == 3)
+        #expect(model.definition.limit == 3 && model.sourceText.contains("limit: 3"))
+        #expect(model.definition.source.folder == "X")
+    }
+
+    @Test func aDeletedViewOfAnEmptyPanelDoesNotBreakTheNextNote() async throws {
+        let (session, folder) = try await conflictSession()
+        defer { withExtendedLifetime(folder) {} }
+        session.openNewView(.table)
+        try session.saveOpenView(as: "A")
+        var empty = NavigationHistory()
+        empty.removeView(.saved("A"))
+        #expect(empty.index == -1 && empty.entries.isEmpty)
+        empty.visit("A.md")
+        #expect(empty.index == 0 && empty.entries.count == 1)
+        // The same through the session: the deleted view with no tab showing it.
+        try session.deleteSavedView("A")
+        session.open("A.md")
+        #expect(session.activeTab?.history.current?.path == "A.md")
+    }
 }

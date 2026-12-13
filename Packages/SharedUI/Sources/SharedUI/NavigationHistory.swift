@@ -106,7 +106,7 @@ public struct NavigationHistory: Codable, Equatable, Sendable {
             }
         }
         entries = kept
-        index = max(0, min(newIndex, kept.count - 1))
+        index = kept.isEmpty ? -1 : max(0, min(newIndex, kept.count - 1))
     }
 
     /// A note was renamed (locked or unlocked): its entries point to the new path.

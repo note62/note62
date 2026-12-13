@@ -26,6 +26,7 @@ struct ViewQueryEditor: View {
         .chromeFont(12)
         .frame(maxWidth: .infinity, alignment: .leading)
         .background(chrome.chrome)
+        .onChange(of: query.panel.sourceText) { query.followPanel() }
     }
 
     /// Whether what is edited is saved, and under what name.
