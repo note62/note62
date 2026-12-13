@@ -34,6 +34,8 @@ struct SyncFailureText: View {
             "Many files are missing on one side. That looks like a failure, not a deletion, so nothing was deleted."
         case .passwordRequired:
             "The server holds an encrypted vault and this device needs its password. Enter it in the settings."
+        case .serverNotEncrypted:
+            "The server no longer holds an encrypted vault. Nothing is uploaded. Check the encryption in the sync settings."
         case .encryption:
             "The encrypted data on the server could not be used. Nothing was deleted. The next attempt follows by itself."
         case .other: "The synchronization failed. The next attempt follows by itself."

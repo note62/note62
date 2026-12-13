@@ -4061,6 +4061,22 @@
         }
       }
     },
+    "The server no longer holds an encrypted vault. Nothing is uploaded. Check the encryption in the sync settings.": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Server už nedrží šifrovaný vault. Nic se nenahrává. Zkontroluj šifrování v nastavení synchronizace."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The server no longer holds an encrypted vault. Nothing is uploaded. Check the encryption in the sync settings."
+          }
+        }
+      }
+    },
     "The encrypted data on the server could not be used. Nothing was deleted. The next attempt follows by itself.": {
       "localizations": {
         "cs": {
