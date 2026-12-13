@@ -76,7 +76,7 @@ public enum VaultEncryptionError: Error, Equatable, Sendable, CustomStringConver
 public enum SyncEncryptionLimits {
     /// Longest name of one file or folder (UTF-8 bytes): the encrypted name (16 B tag, Base64) has to fit
     /// into the 255 characters most servers allow.
-    public static let maximumNameBytes = 173
+    public static let maximumNameBytes = 175
 }
 
 /// Which KDF parameters a client accepts when it opens a header (the server controls the header, so it must not be

@@ -66,11 +66,19 @@ public struct EncryptedSyncAdapter: SyncAdapter {
         }
         // A complete listing without the header: the store was reset or tampered with. Nothing may be taken from it.
         if listing.isComplete && !sawHeader { throw VaultEncryptionError.headerMissing }
-        // A name that has the shape of ours and does not open (a proxy changed its letter case, a newer format) is
-        // not "deleted": the listing is then not complete, so the engine deletes only what the server says it deleted.
+        // A name that has the shape of ours and does not open (a proxy changed its letter case, a folder was moved by
+        // the server, a newer format) is not "deleted". The engine deletes only what a listing names as deleted or
+        // lists in full, and takes the cursor from a run without errors, so with such a name the listing says nothing
+        // about deletions (`deleted` and `completeFolders` are empty, the listing is not complete) and has no cursor:
+        // the next run asks for a complete listing again instead of moving past what was not understood.
+        if lostNames {
+            return RemoteListing(
+                entries: entries.sorted { $0.path < $1.path }, deleted: [], token: nil, isComplete: false,
+                completeFolders: [])
+        }
         return RemoteListing(
             entries: entries.sorted { $0.path < $1.path }, deleted: decryptedPaths(listing.deleted),
-            token: listing.token, isComplete: listing.isComplete && !lostNames,
+            token: listing.token, isComplete: listing.isComplete,
             completeFolders: decryptedPaths(listing.completeFolders))
     }
 
@@ -106,7 +114,9 @@ public struct EncryptedSyncAdapter: SyncAdapter {
         let sealed = try VaultCrypto.encryptFile(file.data, path: destination, key: key, salt: try salt())
         let written: RemoteFileInfo
         do {
-            written = try await inner.write(target, data: sealed, condition: .createOnly)
+            written = try await translated(destination) {
+                try await inner.write(target, data: sealed, condition: .createOnly)
+            }
         } catch SyncAdapterError.preconditionFailed {
             throw SyncAdapterError.alreadyExists(destination)
         }
@@ -177,7 +187,7 @@ public struct EncryptedSyncAdapter: SyncAdapter {
     /// Shape of an encrypted name: Base64URL components of at least the shortest token (a file of another client
     /// has a dot, a space or a short name).
     private static func looksLikeToken(_ name: String) -> Bool {
-        name.split(separator: "/", omittingEmptySubsequences: false).allSatisfy {
+        name.split(separator: "/", omittingEmptySubsequences: false).contains {
             $0.count >= 23 && $0.utf8.allSatisfy(Base64URL.isAlphabet)
         }
     }

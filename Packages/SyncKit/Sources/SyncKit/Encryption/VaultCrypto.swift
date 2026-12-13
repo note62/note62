@@ -78,19 +78,19 @@ enum VaultCrypto {
     /// Token: Base64URL (no padding) of `ciphertext | tag (16 B)`.
     static func encryptComponent(_ component: String, parent: String, key: VaultKey) throws -> String {
         let name = Data(component.utf8)
-        guard !name.isEmpty, !name.contains(0), !parent.utf8.contains(0) else { throw VaultEncryptionError.invalidPath }
+        guard isUsable(component), !parent.utf8.contains(0) else { throw VaultEncryptionError.invalidPath }
         guard name.count <= SyncEncryptionLimits.maximumNameBytes else {
             throw VaultEncryptionError.nameTooLong(component)
         }
-        let sealed = try NameSIV.seal(name, key: key.nameEncryptionKeyBytes(), aad: nameAAD(parent))
+        let sealed = try NameSIV.seal(name, key: key.nameKeyBytes, aad: nameAAD(parent))
         return Base64URL.encode(sealed)
     }
 
     static func decryptComponent(_ token: String, parent: String, key: VaultKey) throws -> String {
         guard let bytes = Base64URL.decode(token) else { throw VaultEncryptionError.invalidPath }
         do {
-            let name = try NameSIV.open(bytes, key: key.nameEncryptionKeyBytes(), aad: nameAAD(parent))
-            guard let component = String(data: name, encoding: .utf8), !component.isEmpty else {
+            let name = try NameSIV.open(bytes, key: key.nameKeyBytes, aad: nameAAD(parent))
+            guard let component = String(data: name, encoding: .utf8), isUsable(component) else {
                 throw VaultEncryptionError.invalidPath
             }
             return component
@@ -122,6 +122,13 @@ enum VaultCrypto {
             parent = parent.isEmpty ? component : parent + "/" + component
         }
         return parent
+    }
+
+    /// A name the engine can have: not empty, not `.` or `..`, no `/` and no NUL (a decrypted name is never trusted
+    /// to be a safe path component only because it authenticated).
+    private static func isUsable(_ component: String) -> Bool {
+        !component.isEmpty && component != "." && component != ".." && !component.utf8.contains(0)
+            && !component.contains("/")
     }
 
     private static func nameAAD(_ parent: String) -> Data { Data("N62N 1\n\(parent)".utf8) }

@@ -16,7 +16,8 @@ public final class VaultKey: @unchecked Sendable, CustomStringConvertible, Custo
     static let length = 32
 
     let rootKey: SymmetricKey
-    let nameEncryptionKey: SymmetricKey
+    /// The key of the names as bytes, held once (the AES-GCM-SIV code takes bytes, see ``NameSIV``).
+    let nameKeyBytes: Data
     let checkKey: SymmetricKey
 
     /// A key from its 32 bytes (a key store gives them back).
@@ -24,7 +25,7 @@ public final class VaultKey: @unchecked Sendable, CustomStringConvertible, Custo
         guard rawBytes.count == Self.length else { throw VaultEncryptionError.invalidKey }
         let rootKey = SymmetricKey(data: rawBytes)
         self.rootKey = rootKey
-        nameEncryptionKey = Self.derive(rootKey, "N62 name encryption key v1")
+        nameKeyBytes = Self.derive(rootKey, "N62 name encryption key v1").withUnsafeBytes { Data($0) }
         checkKey = Self.derive(rootKey, "N62 key check v1")
     }
 
@@ -34,8 +35,6 @@ public final class VaultKey: @unchecked Sendable, CustomStringConvertible, Custo
         guard bytes.count == length else { throw VaultEncryptionError.randomSourceFailure }
         return try VaultKey(rawBytes: Data(bytes))
     }
-
-    func nameEncryptionKeyBytes() -> Data { nameEncryptionKey.withUnsafeBytes { Data($0) } }
 
     /// The 32 bytes, for a ``VaultKeyStore`` (Keychain) only.
     public func exportedBytes() -> Data { rootKey.withUnsafeBytes { Data($0) } }
