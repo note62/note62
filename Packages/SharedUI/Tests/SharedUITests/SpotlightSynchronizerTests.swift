@@ -183,6 +183,31 @@ actor TwoGateSpotlight: SpotlightIndexing {
     func paths() async -> [String] { await inner.paths() }
 }
 
+/// A system index whose first `removeAll` call waits until the test lets it go.
+actor GatedRemoveAllSpotlight: SpotlightIndexing {
+    private let inner = MemorySpotlight()
+    private var gate: CheckedContinuation<Void, Never>?
+    private var held = true
+    private(set) var isWaiting = false
+
+    func index(_ items: [SpotlightItem]) async throws { try await inner.index(items) }
+    func remove(ids: [String]) async throws { try await inner.remove(ids: ids) }
+    func removeAll(vault: UUID) async throws {
+        if held {
+            held = false
+            isWaiting = true
+            await withCheckedContinuation { gate = $0 }
+            isWaiting = false
+        }
+        try await inner.removeAll(vault: vault)
+    }
+    func release() {
+        gate?.resume()
+        gate = nil
+    }
+    func paths() async -> [String] { await inner.paths() }
+}
+
 @MainActor
 @Suite struct SpotlightSettingsAcrossVaultsTests {
     private func vaultFolder(_ name: String) throws -> TempFolder {
@@ -335,5 +360,54 @@ actor TwoGateSpotlight: SpotlightIndexing {
         await system.releaseRemove()
         await run.value
         #expect(await system.paths() == ["Alpha.md", "Late.md"])
+    }
+
+    @Test func theImmediateCleanupOfAKnownVaultDoesNotOverlapASyncOfItsReopening() async throws {
+        let folder = try vaultFolder("Alpha")
+        defer { withExtendedLifetime(folder) {} }
+        let session = try await makeIndexedSession(folder)
+        defer { session.stop() }
+        let vault = session.vault.id
+        let system = GatedRemoveAllSpotlight()
+        // Entries from an earlier launch that only the registry knows about.
+        try await system.index([
+            SpotlightItem(
+                id: SpotlightIdentifier.make(vault: vault, path: "Old.md"), vaultID: vault, path: "Old.md",
+                title: "Old", excerpt: "", tags: [], fingerprint: "x")
+        ])
+        var settings = SpotlightSettings()
+        let sync = SpotlightSynchronizer(
+            indexer: system, settings: { settings }, registry: MemorySpotlightVaultRegistry([vault]))
+        settings.excludedFolders = ["Work"]
+        let change = Task { await sync.settingsDidChange() }
+        #expect(await eventuallyQuery { await system.isWaiting })
+        // The vault reopens while the cleanup is suspended in the system index.
+        await sync.sync(session)
+        await system.release()
+        await change.value
+        #expect(await system.paths() == ["Alpha.md"])
+        // What the synchronizer remembers is what the index holds: a later sync changes nothing.
+        await sync.sync(session)
+        #expect(await system.paths() == ["Alpha.md"])
+    }
+
+    @Test func removingAVaultWaitsForTheRunAndTakesEverythingOut() async throws {
+        let folder = try vaultFolder("Alpha")
+        defer { withExtendedLifetime(folder) {} }
+        let session = try await makeIndexedSession(folder)
+        defer { session.stop() }
+        let system = TwoGateSpotlight()
+        let registry = MemorySpotlightVaultRegistry()
+        let sync = SpotlightSynchronizer(indexer: system, settings: { SpotlightSettings() }, registry: registry)
+        let run = Task { await sync.sync(session) }
+        #expect(await eventuallyQuery { await system.isIndexWaiting })
+        await sync.removeVault(session.vault.id)
+        await system.releaseIndex()
+        await run.value
+        #expect(await system.paths().isEmpty)
+        #expect(registry.vaults().isEmpty)
+        // The vault can come back: the next sync starts from scratch.
+        await sync.sync(session)
+        #expect(await system.paths() == ["Alpha.md", "Work/Alpha report.md"])
     }
 }
