@@ -183,7 +183,7 @@ Panel agenta (záložka Agent): hlavička s výběrem agenta, tlačítkem modelu
 
 - Zásobník: Vaulty → Složka → Poznámka. Dolní lišta (tab bar): **Poznámky**, **Úkoly**, **Hledat**, **Dnes** (denní poznámka).
 - Poznámka se otevře v náhledu nebo v editoru podle nastavení (návrh: v náhledu, klepnutí do textu přepne do editoru na daný řádek).
-- Lišta nad klávesnicí: `#`, `[[`, `@`, `- [ ]`, ` ``` `, tabulátor/odsazení, zpět, skrytí klávesnice. Přejetím se zobrazí další (tučně, kurzíva, odkaz, obrázek, fotoaparát).
+- Lišta nad klávesnicí (F5-5, `AccessoryBar` v `EditorKit`, `inputAccessoryView`): první skupina `#`, `[[`, `@`, úkol, blok kódu, odsadit, zrušit odsazení, zpět, znovu (úkol a blok kódu jako ikony); po přejetí druhá skupina s tučně, kurzíva, odkaz a obrázek; tlačítka jsou široká nejméně 44 pt, takže se skupiny podle šířky dělí na víc stránek (tečky stránek); vpravo mimo stránky tlačítko skrytí klávesnice. Fotoaparát a sken přijdou s přílohami na iOS. Barvy bere z motivu editoru (`chrome`, `border`, `text`), písmo a výška následují Dynamic Type, každé tlačítko má lokalizovaný popisek pro VoiceOver (cs, en), žádný Liquid Glass. Bez softwarové klávesnice (iPad s hardwarovou klávesnicí) se lišta nezobrazí, aby nepřekrývala text jako plovoucí pruh. Co tlačítka dělají s textem, je sdílená logika `EditorCommands` (viz [03](03-editor.md#lišta-nad-klávesnicí-ios)).
 - Agent jako sheet zespodu.
 - Swipe akce v seznamech: připnout, přesunout, smazat. U úkolů: hotovo, zítra.
 - Rychlé zachycení: tlačítko „+“ v Poznámkách nabídne Nová poznámka / Do Inboxu / Úkol / Foto / Sken.
@@ -206,7 +206,7 @@ Panel agenta (záložka Agent): hlavička s výběrem agenta, tlačítkem modelu
   - **Nová složka:** tlačítko v liště seznamu poznámek se zeptá na název a vytvoří složku v aktuální složce (`makeFolder`, při obsazeném názvu přidá číslo; neplatný název a chybu zápisu hlásí zvlášť).
   - **iPad:** složka zobrazeného seznamu následuje přejmenování a přesun a při smazání ustoupí své nadřazené složce (`PathChange.followed`).
   - **Paměť záložek iPhonu:** `NoteTabMemory` sleduje `VaultSession.pathChange` (přesuny a smazání): záložka, jejíž poznámka se přejmenovala nebo přesunula, ji otevře na nové cestě, smazaná poznámka (i složka s ní) se zapomene.
-- Zatím chybí lišta nad klávesnicí, rychlé zachycení „+“, vrácení přejmenování a přesunu (na Macu ⌘Z), přílohy, zamčené poznámky a motivy z vaultu (viz issue F5).
+- Zatím chybí rychlé zachycení „+“, vrácení přejmenování a přesunu (na Macu ⌘Z), přílohy, zamčené poznámky a motivy z vaultu (viz issue F5).
 
 ## Prázdné stavy a onboarding
 

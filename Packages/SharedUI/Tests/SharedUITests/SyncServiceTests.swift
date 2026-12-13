@@ -35,7 +35,9 @@ struct Rig {
     }
 
     var services: SyncServices {
-        SyncServices(accounts: stores, credentials: stores, backend: backend, schedule: fastSchedule)
+        SyncServices(
+            accounts: stores, credentials: stores, backend: backend, keys: InMemoryVaultKeyStore(),
+            schedule: fastSchedule)
     }
 
     func service() -> SyncService { SyncService(vault: vault, services: services) }

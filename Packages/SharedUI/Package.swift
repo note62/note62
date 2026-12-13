@@ -54,6 +54,7 @@ let package = Package(
                 .product(name: "ViewsKit", package: "ViewsKit"),
                 .product(name: "AgentKit", package: "AgentKit"),
                 .product(name: "IntelligenceKit", package: "IntelligenceKit"),
+                .product(name: "LockKit", package: "LockKit"),
             ]),
     ]
 )

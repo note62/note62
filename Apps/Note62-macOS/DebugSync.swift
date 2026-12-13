@@ -40,7 +40,7 @@ enum DebugSync {
         }
         return SyncServices(
             accounts: stores, credentials: stores, backend: MemorySyncBackend(server: server, deviceName: "MacBook"),
-            schedule: SyncSchedule(debounce: .seconds(3), interval: .seconds(300)))
+            keys: InMemoryVaultKeyStore(), schedule: SyncSchedule(debounce: .seconds(3), interval: .seconds(300)))
     }
 
     /// Opens the Settings window on the Synchronization tab.

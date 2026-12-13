@@ -48,9 +48,22 @@ public final class SyncSettingsModel {
 
     public private(set) var testState: TestState = .idle
     /// Why the last save or switch failed (the Keychain refused, the connection was never tested).
-    public private(set) var setupError: SyncSetupError?
+    public internal(set) var setupError: SyncSetupError?
     /// The Keychain holds a secret for this vault (so the password field may stay empty).
     public private(set) var hasStoredSecret = false
+
+    // MARK: Encryption (SyncSettingsModel+Encryption.swift)
+
+    /// The user wants the data on the server encrypted (only for a server that is empty or already encrypted).
+    public var encryptServer = false
+    /// The password being typed: to set one up, or to open an encrypted server. Never stored, emptied after use.
+    public var encryptionPassword = ""
+    public var encryptionPasswordRepeat = ""
+    /// The user confirmed that a lost password cannot be recovered without the recovery key.
+    public var understandsPasswordLoss = false
+    public internal(set) var encryptionStep: EncryptionStep = .idle
+    /// Whether the confirmation of the recovery key turns the synchronization on (it was set up just now).
+    @ObservationIgnored var enablesAfterRecoveryKey = false
     @ObservationIgnored private var storedKind: SyncAdapterKind?
     @ObservationIgnored private var storedIdentity = ""
     /// The probe result for exactly the connection that is in the form now.
@@ -79,6 +92,12 @@ public final class SyncSettingsModel {
         s3PathStyle = account.s3PathStyle
         password = ""
         secretKey = ""
+        encryptServer = account.isEncrypted
+        // What was typed for a set-up that did not end (also after the credentials were removed) is not kept.
+        encryptionPassword = ""
+        encryptionPasswordRepeat = ""
+        understandsPasswordLoss = false
+        if encryptionStep == .needsPassword || encryptionStep == .needsNewVault { encryptionStep = .idle }
         headers = account.customHeaderNames.map { HeaderRow(name: $0) }
         storedKind = stored?.kind
         storedIdentity = stored?.identity ?? ""
@@ -91,6 +110,11 @@ public final class SyncSettingsModel {
         loading = false
         tested = account.isTested ? account : nil
         testState = account.protection.map { .passed($0) } ?? .idle
+    }
+
+    /// Forgets the error of the last action (a dialog that opens or closes starts clean).
+    public func dismissSetupError() {
+        setupError = nil
     }
 
     /// Whether the Keychain already holds a value for a header of this name (the form never shows it).
@@ -152,7 +176,8 @@ public final class SyncSettingsModel {
         var account = SyncAccount(
             kind: kind, isEnabled: service.account.isEnabled, webDAVURL: webDAVURL, s3Endpoint: s3Endpoint,
             s3Region: s3Region, s3Bucket: s3Bucket, s3Prefix: s3Prefix, s3PathStyle: s3PathStyle,
-            customHeaderNames: kind == .webDAV ? headers.map { $0.name.trimmingCharacters(in: .whitespaces) } : [])
+            customHeaderNames: kind == .webDAV ? headers.map { $0.name.trimmingCharacters(in: .whitespaces) } : [],
+            isEncrypted: service.account.isEncrypted)
         if let tested { account.webDAVProfile = tested.webDAVProfile }
         if let tested { account.s3Profile = tested.s3Profile }
         return account
@@ -221,12 +246,18 @@ public final class SyncSettingsModel {
             return
         }
         if service.isEnabled && !hasChanges { return }
-        await apply(enable: true)
+        await enableSynchronization()
     }
 
     /// Stores the form (after a test of the connection) and keeps the switch as it is.
     public func apply(enable: Bool? = nil) async {
         setupError = nil
+        // Encryption is set up only on a server the synchronization has not touched yet: a running plain one would
+        // upload the vault readable to the new server before anything could be encrypted.
+        if encryptServer, !service.account.isEncrypted, enable ?? service.isEnabled {
+            setupError = .encryption(.turnOffFirst)
+            return
+        }
         if tested == nil { await test() }
         guard var account = tested, case .passed = testState else { return }
         account.isEnabled = enable ?? service.account.isEnabled
@@ -254,11 +285,12 @@ public final class SyncSettingsModel {
         }
     }
 
-    private func perform(_ work: () async throws -> Void) async {
+    func perform(_ work: () async throws -> Void) async {
         do {
             try await work()
         } catch {
             setupError = (error as? SyncSetupError) ?? .keychain((error as NSError).localizedDescription)
+            askAboutRecoveryKeyIfNeeded()
         }
     }
 }

@@ -15,6 +15,9 @@ public enum SyncSetupError: Error, Equatable, Sendable {
     /// An extra HTTP header the account may not have (a forbidden or invalid name, a missing value). Names only,
     /// never a value.
     case header(CustomHeaders.Problem)
+    /// The encryption of the account cannot be set up, opened or changed (a password, a key, a server that is not
+    /// empty); see ``SyncEncryptionProblem``.
+    case encryption(SyncEncryptionProblem)
 }
 
 /// Why a run did not finish, in terms the settings and the popover can explain.
@@ -28,6 +31,10 @@ public struct SyncFailure: Equatable, Sendable {
         /// The vault or the server lost so many files that it looks like a failure, not a deletion; the user has to
         /// confirm before anything is deleted.
         case suspiciousDeletion
+        /// The server holds an encrypted vault and this device has no (valid) key: only the password helps.
+        case passwordRequired
+        /// The encryption layer refused what the server holds (a missing or foreign header, a damaged file).
+        case encryption
         case other
     }
 
@@ -47,7 +54,10 @@ public struct SyncFailure: Equatable, Sendable {
             case .notConfigured, .notTested, .header: self.init(kind: .notConfigured)
             case .missingCredentials: self.init(kind: .unauthorized)
             case .keychain(let message): self.init(kind: .other, detail: message)
+            case .encryption(let problem): self.init(problem)
             }
+        case let error as VaultEncryptionError:
+            self.init(error)
         case let error as SyncAdapterError:
             switch error {
             case .unauthorized: self.init(kind: .unauthorized)
@@ -68,11 +78,27 @@ public struct SyncFailure: Equatable, Sendable {
         }
     }
 
+    private init(_ problem: SyncEncryptionProblem) {
+        switch problem {
+        case .passwordRequired, .wrongPassword: self.init(kind: .passwordRequired)
+        case .unreachable(let detail): self.init(kind: .network, detail: detail)
+        case .other(let detail): self.init(kind: .encryption, detail: detail)
+        default: self.init(kind: .encryption)
+        }
+    }
+
+    private init(_ error: VaultEncryptionError) {
+        switch SyncEncryptionProblem(error) {
+        case .other(let detail): self.init(kind: .encryption, detail: detail)
+        case let problem: self.init(problem)
+        }
+    }
+
     /// Whether the service tries again by itself (with a growing pause). It does not when only the user can help.
     public var retriesAutomatically: Bool {
         switch kind {
-        case .network, .server, .other: true
-        case .notConfigured, .unauthorized, .suspiciousDeletion: false
+        case .network, .server, .encryption, .other: true
+        case .notConfigured, .unauthorized, .suspiciousDeletion, .passwordRequired: false
         }
     }
 }
@@ -85,12 +111,19 @@ public protocol SyncBackend: Sendable {
     /// The same with the extra HTTP headers of the account (by name). A backend that does not use headers keeps the
     /// default, which ignores them.
     func probe(_ account: SyncAccount, secret: SyncSecret, headers: [String: String]) async throws -> SyncAccount
+    /// The raw adapter of the account, without the encryption layer. Only for what works on the encryption header
+    /// itself (``VaultEncryption``: looking at what the server holds, setting up, opening, the password); the engine
+    /// never gets it (``makeEngine(account:vault:principal:allowMassDeletion:preparation:)``).
+    func makeAdapter(account: SyncAccount, vault: Vault) async throws -> any SyncAdapter
     /// The engine of a vault. `allowMassDeletion` is the confirmation of a deletion that looked like a failure.
     /// `principal` is the user name or the access key ID the engine works as: the synchronization state belongs to
     /// the pair of the server and the principal (a server may show different files to different users), so
-    /// another principal starts from an empty state while a rotated password keeps it.
+    /// another principal starts from an empty state while a rotated password keeps it. The adapter of the engine is
+    /// what `preparation` makes of the raw one (the encryption layer, or the guard against an encrypted server):
+    /// the backend has no way to hand the engine an adapter without it.
     func makeEngine(
-        account: SyncAccount, vault: Vault, principal: String, allowMassDeletion: Bool
+        account: SyncAccount, vault: Vault, principal: String, allowMassDeletion: Bool,
+        preparation: AdapterPreparation
     ) async throws -> SyncEngine
     /// The notifications of the server of the account (a `note62d` that says what it can do), or `nil` when it has
     /// none: the service then relies on its own schedule alone.
@@ -207,9 +240,7 @@ public struct LiveSyncBackend: SyncBackend {
             })
     }
 
-    public func makeEngine(
-        account: SyncAccount, vault: Vault, principal: String, allowMassDeletion: Bool
-    ) async throws -> SyncEngine {
+    public func makeAdapter(account: SyncAccount, vault: Vault) async throws -> any SyncAdapter {
         let adapter: any SyncAdapter
         switch account.kind {
         case .webDAV:
@@ -225,6 +256,14 @@ public struct LiveSyncBackend: SyncBackend {
                 configuration: configuration, credentials: StoredS3Credentials(store: credentials, vault: vault.id),
                 profile: profile)
         }
+        return adapter
+    }
+
+    public func makeEngine(
+        account: SyncAccount, vault: Vault, principal: String, allowMassDeletion: Bool,
+        preparation: AdapterPreparation
+    ) async throws -> SyncEngine {
+        let adapter = try await preparation.prepare(try await makeAdapter(account: account, vault: vault))
         var options = SyncOptions(deviceName: deviceName)
         options.allowMassRemoteDeletion = allowMassDeletion
         options.allowMassLocalDeletion = allowMassDeletion
@@ -338,16 +377,22 @@ public struct MemorySyncBackend: SyncBackend {
         return result
     }
 
-    public func makeEngine(
-        account: SyncAccount, vault: Vault, principal: String, allowMassDeletion: Bool
-    ) async throws -> SyncEngine {
+    public func makeAdapter(account: SyncAccount, vault: Vault) async throws -> any SyncAdapter {
         guard account.isTested else { throw SyncSetupError.notTested }
+        return InMemorySyncAdapter(server: server, capabilities: capabilities, hooks: adapterHooks)
+    }
+
+    public func makeEngine(
+        account: SyncAccount, vault: Vault, principal: String, allowMassDeletion: Bool,
+        preparation: AdapterPreparation
+    ) async throws -> SyncEngine {
+        let adapter = try await preparation.prepare(try await makeAdapter(account: account, vault: vault))
         var options = SyncOptions(deviceName: deviceName)
         options.allowMassRemoteDeletion = allowMassDeletion
         options.allowMassLocalDeletion = allowMassDeletion
         return SyncEngine(
             local: VaultLocalStore(vault: vault, syncsLockJournal: true),
-            adapter: InMemorySyncAdapter(server: server, capabilities: capabilities, hooks: adapterHooks),
+            adapter: adapter,
             storage: states.storage(for: "\(account.kind.rawValue)\n\(principal)"), history: history, options: options,
             lock: LiveSyncBackend.lockSupport(for: vault))
     }

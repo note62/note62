@@ -1,6 +1,6 @@
 # ADR 0007: Šifrování vaultu na straně klienta – formát, klíče a model hrozeb
 
-- Stav: návrh, k potvrzení vlastníkem (issue #198, část 1: jádro v `SyncKit`; UI a Keychain jsou část 2)
+- Stav: návrh, k potvrzení vlastníkem (issue #198, část 1: jádro v `SyncKit`; část 2: zapojení do aplikace, Keychain a nastavení na Macu)
 - Datum: 2026-12-13
 
 ## Kontext
@@ -63,7 +63,7 @@ Každá složka cesty se šifruje zvlášť (složky, výpis, `MOVE` a kurzory z
 - **Změna hesla** zapíše hlavičku podmíněně (`If-Match`). Souběžná změna z druhého zařízení skončí `headerChanged`, nic se neztratí. Na úložišti bez podmíněných zápisů (`If-Match` se ignoruje) vrstva hlavičku těsně před zápisem znovu ověří přes `stat` a při jiné verzi vrátí `headerChanged`; mezi ověřením a zápisem ale zůstává krátké okno, ve kterém zastaralá kopie může novější hlavičku přepsat. Zařízení, která drží klíč (Keychain), změnou hesla nejsou dotčena.
 - **K POTVRZENÍ:** **změna hesla neodvolá klíč vaultu.** Klíč zůstává stejný, jen se zabalí novým heslem. Server (zálohy, historie verzí souborů, útočník) má starou hlavičku a může ji vrátit; kdo zná staré heslo nebo starý klíč pro obnovení, otevře vault dál. Po úniku hesla je jediná náprava **nový vault** (nové úložiště, nahrání znovu). Totéž platí pro vrácení hlavičky serverem (rollback se týká i hlavičky). UI musí tohle říct.
 - **Založení hlavičky na serveru bez podmíněných zápisů:** `create` zapisuje `createOnly`; server, který podmínky nedodržuje (viz capability `conditionalWrite`), nezabrání tomu, aby dvě zařízení založila vault současně. Druhá hlavička přepíše první, zařízení s první hlavičkou pak dostane `vaultChanged` a data jím zapsaná se neotevřou. Zakládat vault jen z jednoho zařízení.
-- Uložení klíče: `VaultKeyStore` (protokol, `InMemoryVaultKeyStore` pro testy). Keychain implementace a vazba na účet je část 2.
+- Uložení klíče: `VaultKeyStore` (protokol, `InMemoryVaultKeyStore` pro testy). V aplikaci `KeychainVaultKeyStore` (viz „Zapojení do aplikace“ níže).
 - **K POTVRZENÍ:** `LockKit` je závislost jen pro `RecoveryKey` a `LockRandom` (zdroj náhody, který se ve zkouškách nahrazuje); KDF a zabalení jsou v `SyncKit`, protože `LockKit` je nevystavuje. Závislost vede stranou mezi dvěma nízkoúrovňovými balíčky, cyklus nevzniká.
 
 **K POTVRZENÍ (odchylka od návrhu):** [06](../06-sync.md) a [16](../16-zamcene-poznamky.md) říkají, že šifrování vaultu používá „stejný formát a stejné klíče jako zamčené poznámky". Formát `.n62lock` (HPKE, `kid`, bez vazby na cestu a s příponou) se pro celý vault nehodí: nechrání před záměnou souborů mezi cestami, název by zůstal čitelný a klíče zamčených poznámek leží ve vaultu, který by se tak šifroval klíčem uloženým v sobě. Sdílí se proto jen kryptografické prvky (PBKDF2 se stejnými parametry a mezemi, klíč pro obnovení, styl AEAD s AAD), ne soubory. Zamčené poznámky (`*.n62lock`) cestují vaultem jako obyčejné soubory a jsou při šifrování vaultu zašifrované dvakrát.
@@ -96,8 +96,8 @@ Obsah je svázaný s cestou, takže `MOVE` na serveru by vytvořil soubor, kter�
 - Metadata mimo obsah (viz výše), časování a objem provozu.
 - Kopie čitelných dat mimo vault (zálohy disku, Spotlight, historie verzí lokálního souboru).
 - Zapomenuté heslo bez klíče pro obnovení: data na serveru jsou ztracená, lokální kopie zůstávají.
-- **Hrubá síla offline proti heslu:** hlavička je pro server veřejná (sůl, iterace, zabalený klíč), 600 000 iterací PBKDF2 slabé heslo neochrání. Aplikace (část 2) musí vynutit sílu hesla, nebo nabídnout generovanou frázi.
-- **Starší verze aplikace** nemají `PlaintextGuardAdapter`: proti šifrovanému úložišti by nahrály čitelné poznámky vedle zašifrovaných. Před zapnutím šifrování aktualizovat všechna zařízení; v části 2 musí být guard povinný v továrně adaptérů (účet bez šifrování nikdy nedostane adaptér bez něj).
+- **Hrubá síla offline proti heslu:** hlavička je pro server veřejná (sůl, iterace, zabalený klíč), 600 000 iterací PBKDF2 slabé heslo neochrání. Aplikace vynucuje nejméně 12 znaků a 5 různých (viz „Zapojení do aplikace“); generovaná fráze se nenabízí.
+- **Starší verze aplikace** nemají `PlaintextGuardAdapter`: proti šifrovanému úložišti by nahrály čitelné poznámky vedle zašifrovaných. Před zapnutím šifrování je třeba aktualizovat všechna zařízení (nastavení to říká). Tato verze má guard povinný: účet bez šifrování nikdy nedostane adaptér bez něj (`AdapterPreparation`).
 
 ## Rozhodnutí k potvrzení vlastníkem (shrnutí)
 
@@ -112,6 +112,14 @@ Vše označeno **K POTVRZENÍ**; do potvrzení platí zvolená konzervativní va
 7. **Limit názvu 175 B UTF-8** a S3 klíč do 1024 B (bod 3).
 8. **Zapnutí jen na prázdném úložišti** (bod 5), pozdější zapnutí = nové úložiště.
 9. **Změna hesla neodvolá klíč** (nový vault po úniku; bod 4).
+10. **Klíč v Keychainu** jen na tomto zařízení (`AfterFirstUnlockThisDeviceOnly`, bez iCloud Keychain a zálohy): nové zařízení vždy chce heslo (nebo klíč pro obnovení).
+11. **Síla hesla:** nejméně 12 znaků a 5 různých, bez generované fráze; hranici lze zpřísnit.
+12. **Vypnutí šifrování nejde** a nic se nepřevádí; konec = odebrat přihlašovací údaje a nastavit účet znovu.
+13. **Synchronizace po založení vaultu čeká na potvrzení uloženého klíče pro obnovení** a nepotvrzený klíč se při dalším zapnutí vytvoří a ukáže znovu (trvalý příznak).
+14. **Šifrování nejde zapnout za běhu nešifrované synchronizace** (nejdřív vypnout).
+15. **Nový klíč pro obnovení** vyžaduje potvrzení, protože starý hned přestane platit.
+16. **Příznak `isEncrypted` je v `account.json`** (nejde o tajemství) a přežije změnu adresy serveru, klíč starého vaultu při ní mizí.
+17. **Oznámení `note62d`, dotaz na kurzor a zkouška spojení** jdou mimo vrstvu, protože nenesou data vaultu (tabulka v „Zapojení do aplikace“).
 
 ## Důsledky
 
@@ -126,14 +134,42 @@ Vše označeno **K POTVRZENÍ**; do potvrzení platí zvolená konzervativní va
 - Dvě zařízení přes server v paměti, server nevidí čitelný text ani názvy, přejmenování a mazání, poškozený/zkrácený/zaměněný soubor, hlavička vyměněná nebo chybějící, režimy šifrovaný/nešifrovaný, špatné heslo, změna hesla, klíč pro obnovení (`EncryptedSyncTests`, `VaultKeysTests`).
 - Fuzz test enginu běží i přes šifrovací vrstvu (`EncryptedFuzzTests`).
 - Skript, kterým jsou spočítané očekávané hodnoty (`Packages/SyncKit/Tests/SyncKitTests/Vectors/vectors.py`), se spouští `python3 -I` a je popsaný v záhlaví.
+- Aplikace: dva klienti přes nastavení (`SyncEncryptionTests` v `SharedUI`): zapnutí na prázdném serveru, připojení druhého zařízení heslem, špatné heslo bez zásahu do dat, klient bez šifrování proti šifrovanému serveru, změna hesla a obnova klíčem, nic tajného v souborech, `UserDefaults` ani popisech stavu.
 - Neověřeno: reálné servery (WebDAV, S3, `note62d`) přes vrstvu, Linux (CI), velké soubory (100 MB) a výkon KDF na iOS.
 
-## Co zbývá na část 2 (UI, Keychain)
+## Zapojení do aplikace (část 2)
 
-- Keychain implementace `VaultKeyStore`, vazba klíče na účet; logy (`os.Logger`) s `privacy: .private` pro cokoli kolem klíčů, cest a chyb.
-- Povinný `PlaintextGuardAdapter` v továrně adaptérů pro účty bez šifrování a pokyn aktualizovat všechna zařízení před zapnutím.
-- Vynucení síly hesla, nebo generovaná fráze.
-- Text o neodvolatelnosti klíče (změna hesla neodvolá starý klíč ani starý klíč pro obnovení; po úniku nový vault) a o ztrátě hesla.
-- **Uživatel musí vidět, že výpis obsahuje nečitelné názvy a mazání je pozastaveno** (`listingIssues()`): s názvem ve tvaru tokenu, který se neotevře, vrstva vrací neúplný výpis bez kurzoru a bez mazání, takže u adaptérů bez kurzoru (a i s kurzorem) se vzdálená mazání nepropagují, dokud se server nespraví. Falešný soubor ve tvaru tokenu to může způsobit trvale.
-- Zobrazení chyb jedné cesty; akce „přepsat poškozenou vzdálenou verzi lokální“ (poškozený soubor na serveru se dnes jen odmítne).
-- Varování, že zakládat vault je třeba z jednoho zařízení.
+Šifrování je vlastnost **účtu synchronizace** vaultu (`account.json`, pole `isEncrypted`, bez tajemství) a běží přes něj všechno, co jde na server.
+
+### Kudy jde provoz na server
+
+Adaptér vzniká jen v `SyncBackend` (`LiveSyncBackend`, `MemorySyncBackend`) a engine ho dostane **jen přes `AdapterPreparation`**: protokol `SyncBackend` nemá metodu, která by z účtu postavila engine bez ní. Šifrovaný účet dostane `EncryptedSyncAdapter` (`VaultEncryption.unlock` s klíčem ze zařízení), nešifrovaný `PlaintextGuardAdapter` (odmítne šifrované úložiště dřív, než se cokoli stáhne nebo nahraje). Surový adaptér (`makeAdapter`) používá jen `SyncService` na samotnou hlavičku (co je na serveru, založení, otevření heslem, změna hesla, klíč pro obnovení), nikdy na soubory vaultu.
+
+| Místo | Co se děje se šifrováním |
+|---|---|
+| Běh synchronizace (úvodní sken, výpisy, čtení, zápisy, přesuny, mazání) | Přes vrstvu; engine ji nevidí. Bez klíče v Keychainu běh skončí `passwordRequired` a na server se nezapíše nic. |
+| Změny od kurzoru (rozšíření `note62d`) | Kurzor je neprůhledný řetězec serveru a vrstva ho předává dál; přírůstkový výpis jde přes vrstvu (rozbor v bodu 5 výše). Server tak vidí totéž, co při úplném výpisu. |
+| Oznámení `note62d` (WebSocket) a dotaz na aktuální kurzor | Mimo vrstvu. Oznámení nenese data („něco se změnilo“), dotaz posílá a dostává jen kurzor; nic z vaultu (cesta, název, obsah) tudy neprojde. Běh, který oznámení spustí, jde přes vrstvu. |
+| Zkouška spojení (capability probe) | Mimo vrstvu. Zapisuje do dočasné složky vlastní zjevně syntetické objekty (náhodné názvy, bajty bez významu) a po sobě je maže; z vaultu nic. Funguje stejně na prázdném, nešifrovaném i šifrovaném serveru. |
+| Žurnál zámků, vlastní soubory aplikace | Aplikace žádný žurnál zámků na serveru nemá. Zamčené poznámky (`*.n62lock`) jdou jako obyčejné soubory a jsou při šifrování vaultu zašifrované dvakrát. `.note62/` a `.trash/` se nesynchronizují. |
+| Historie verzí, konflikty, obnova verze | Lokální; do konfliktu a historie jde čitelný obsah vaultu na zařízení, jako dosud. |
+
+### Klíč, heslo, klíč pro obnovení
+
+- **Keychain** (**K POTVRZENÍ:** jen toto zařízení, bez iCloud Keychain) (`KeychainVaultKeyStore`): jedna položka obecného hesla na vault (`com.note62.sync.key`, účet = UUID vaultu), data protection keychain, `AfterFirstUnlockThisDeviceOnly` (bez iCloud Keychain a bez zálohy), stejný vzor jako ostatní tajemství synchronizace. Klíč se nikdy nepíše do souboru ani do `UserDefaults`; synchronizace nic nelogguje.
+- **Zapnutí** při zakládání účtu: u účtu, který šifrovat nechce, se synchronizace zapne hned jako dřív (guard nepustí nic na šifrovaný server; šifrovaný server si vyžádá heslo tlačítkem „Odemknout“, špatné heslo nic nezapíše). U účtu, který šifrovat chce (nebo už šifrovaný je), se účet uloží s vypnutou synchronizací a zjistí se, co server obsahuje (`VaultEncryption.inspect`): prázdný server → `create` (heslo dvakrát, potvrzení rizika ztráty); šifrovaný server → heslo (`unlock`); server se soubory bez hlavičky → odmítnuto (`serverNotEmpty`). Server, na který se nedá dosáhnout, nechá šifrovaný účet vypnutý: dokud se neví, co na serveru je, nic se nenahrává.
+- **Šifrování nejde zapnout za běhu nešifrované synchronizace** (**K POTVRZENÍ**): běžící nešifrovaná synchronizace by po změně adresy nahrála vault čitelně na nový server dřív, než by se stihlo zašifrovat. Volba „Šifrovat“ je při zapnuté synchronizaci zakázaná a „Použít změny“ i vypínač to odmítnou (`turnOffFirst`): nejdřív synchronizaci vypnout, pak nastavit nový prázdný server se šifrováním.
+- **Synchronizace se po založení vaultu zapne až po potvrzení klíče pro obnovení** (**K POTVRZENÍ**) („Uložil(a) jsem si ho“): do té doby je hlavička na serveru, klíč v Keychainu a nic se nenahrává. Příznak `recoveryKeyPending` v `account.json` se nastaví **před** zápisem hlavičky (a před výměnou klíče pro obnovení) a smaže ho až potvrzení. Příznak se shodí hned, když je jisté, že hlavička nevznikla (jiný vault tam už je – prohraný souběh, server není prázdný, slabé heslo, odmítnuté přihlášení), když se ukáže, že na serveru žádný vault není, a při změně adresy serveru (příznak patří vaultu na konkrétním serveru). Při nejasném selhání (síť před zápisem nebo po něm) zůstane. Důkaz „hlavička nevznikla“ u `alreadyEncrypted` platí jen tehdy, když se `PUT` s `createOnly` neopakuje: prostředník (například reverzní proxy), který po ztracené odpovědi `PUT` zopakuje, by nad vlastní hlavičkou dostal 412 a příznak by se mylně shodil. Je to přijaté omezení; důsledkem je jen to, že se u takového vaultu na nepotvrzený klíč nezeptáme. Dokud je nastavený, **službě se nedá synchronizace zapnout** (`setEnabled(true)` a uložení zapnutého účtu vrátí `recoveryKeyNotConfirmed`; kontrola je ve `SyncService`, ne ve formuláři) a otevření vaultu heslem drží synchronizaci vypnutou. Uživatele se pak zeptá („Máte klíč pro obnovení tohoto vaultu?“): **„Mám uložený klíč“** příznak jen smaže a nic na serveru nemění, **„Vytvořit nový klíč“** starý nahradí (ten přestane platit) a nový ukáže k potvrzení. Klíč pro obnovení uložený u jiného vaultu (jiné zařízení, prohraný souběh) se tak nikdy nevymění tiše. Obnova klíčem pro obnovení příznak maže (uživatel klíč prokazatelně má). **Výjimka:** příznak nastavený za běhu zapnuté synchronizace (výměna klíče pro obnovení z nastavení, uživatel zavřel okno před potvrzením) běh nezastaví, data jsou šifrovaná a nic se tím neohrozí; zastaví až pozdější uložení účtu se zapnutou synchronizací (`recoveryKeyNotConfirmed`), které otevře otázku o klíči, a v nastavení je u vaultu trvalý řádek s tlačítkem „Rozhodnout o klíči pro obnovení…“. Zavřená otázka se ztratí jen z obrazovky, ne z účtu.
+- **Síla hesla** (**K POTVRZENÍ**): nejméně 12 znaků (po normalizaci do NFC) a nejméně 5 různých znaků; kontroluje se jen u nového hesla. Hlavička je pro server veřejná, takže slabé heslo chrání jen KDF.
+- **Změna hesla** vyžaduje staré heslo, zapíše jen hlavičku (`changePassword`), ostatní zařízení s klíčem pokračují. **Zapomenuté heslo:** 24 slov otevře vault, nastaví nové heslo (`resetPassword`) a klíč uloží do Keychainu.
+- **Změna adresy serveru** u šifrovaného účtu příznak zachová (nic se tiše nestane nešifrovaným) a smaže klíč starého vaultu; na novém serveru se postupuje znovu: šifrovaný server chce heslo, **prázdný server nabídne nový vault** („Založit šifrovaný vault“, nové heslo a potvrzení, nový klíč pro obnovení; krok `needsNewVault`), server se soubory se odmítne. Totéž nabídne „Odemknout“, když server hlášený jako šifrovaný žádný vault nemá.
+- **Vypnutí šifrování nejde** (**K POTVRZENÍ**; návrh o něm mlčí): nic se nepřevádí, data na serveru zůstanou zašifrovaná. „Odebrat přihlašovací údaje“ smaže klíč i příznak účtu; synchronizace se pak nastaví znovu jako nový účet (nešifrovaný jen na prázdném nebo nešifrovaném serveru).
+- **Prohraný souběh při zakládání** (`alreadyEncrypted`): formulář vyzve k heslu vaultu, který je na serveru, a nové heslo vymaže.
+- **Chyby:** `SyncFailure.Kind.passwordRequired` (server je šifrovaný a zařízení nemá klíč, **nebo na serveru leží jiný vault** (`vaultChanged`, prohraný souběh při zakládání `alreadyEncrypted`): nezkouší se znovu a starý engine se zahodí, čeká na heslo nového vaultu) a `.encryption` (hlavička chybí, poškozená data: zkouší se znovu s odkladem s novým engine, nic se nemaže). Chyby jedné cesty zůstávají v `failedFiles`. Odmítnuté přihlášení k serveru při práci s hlavičkou je „zadejte údaje“, ne chyba šifrování.
+
+### Mimo rozsah části 2
+
+- iOS: nastavení synchronizace tam zatím není; zapojení v `SyncService` platí i pro iOS, až UI vznikne.
+- Zobrazení `listingIssues()` (názvy na serveru, které se nedají otevřít, a pozastavené mazání) a akce „přepsat poškozenou vzdálenou verzi lokální“.
+- Zapnutí šifrování na serveru, kde už něco je, a vypnutí šifrování (převod dat).
+- Klíč pro obnovení nejde zrušit bez náhrady, jen nahradit novým.

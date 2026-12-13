@@ -14,7 +14,8 @@ import VaultKit
         let service = SyncService(
             vault: rig.vault,
             services: SyncServices(
-                accounts: accounts, credentials: rig.stores, backend: rig.backend, schedule: fastSchedule))
+                accounts: accounts, credentials: rig.stores, backend: rig.backend, keys: InMemoryVaultKeyStore(),
+                schedule: fastSchedule))
         service.start()
         #expect(await eventually { service.indicator == .synced })
         let before = service.account
@@ -67,7 +68,8 @@ import VaultKit
         let service = SyncService(
             vault: rig.vault,
             services: SyncServices(
-                accounts: rig.stores, credentials: rig.stores, backend: backend, schedule: fastSchedule))
+                accounts: rig.stores, credentials: rig.stores, backend: backend, keys: InMemoryVaultKeyStore(),
+                schedule: fastSchedule))
         service.start()
         #expect(await eventually { backend.principals.count == 1 })
         // The first engine is still being built when the user saves another account.
@@ -88,7 +90,8 @@ import VaultKit
         let service = SyncService(
             vault: rig.vault,
             services: SyncServices(
-                accounts: rig.stores, credentials: credentials, backend: rig.backend, schedule: fastSchedule))
+                accounts: rig.stores, credentials: credentials, backend: rig.backend, keys: InMemoryVaultKeyStore(),
+                schedule: fastSchedule))
         service.start()
         func account(_ url: String) async throws -> SyncAccount {
             let draft = SyncAccount(kind: .webDAV, isEnabled: false, webDAVURL: url)
@@ -246,8 +249,13 @@ private final class RecordingBackend: SyncBackend, @unchecked Sendable {
         try await base.probe(account, secret: secret)
     }
 
+    func makeAdapter(account: SyncAccount, vault: Vault) async throws -> any SyncAdapter {
+        try await base.makeAdapter(account: account, vault: vault)
+    }
+
     func makeEngine(
-        account: SyncAccount, vault: Vault, principal: String, allowMassDeletion: Bool
+        account: SyncAccount, vault: Vault, principal: String, allowMassDeletion: Bool,
+        preparation: AdapterPreparation
     ) async throws -> SyncEngine {
         let first = lock.withLock { () -> Bool in
             recorded.append(principal)
@@ -264,6 +272,7 @@ private final class RecordingBackend: SyncBackend, @unchecked Sendable {
             }
         }
         return try await base.makeEngine(
-            account: account, vault: vault, principal: principal, allowMassDeletion: allowMassDeletion)
+            account: account, vault: vault, principal: principal, allowMassDeletion: allowMassDeletion,
+            preparation: preparation)
     }
 }
