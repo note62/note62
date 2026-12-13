@@ -33,6 +33,19 @@ public enum AccessoryAction: String, Sendable, CaseIterable {
         }
     }
 
+    /// The text the platform types when the command makes no edit here (a `#` in code is only a `#`), `nil`
+    /// when the button does nothing then (and is greyed out).
+    public var fallbackText: String? {
+        switch self {
+        case .tag: "#"
+        case .date: "@"
+        case .wikiLink: "[["
+        case .image: "![["
+        case .indent: "\t"
+        default: nil
+        }
+    }
+
     /// The key of the localized label (the text of the button for VoiceOver).
     public var labelKey: String { "accessory.\(rawValue)" }
 
@@ -42,8 +55,6 @@ public enum AccessoryAction: String, Sendable, CaseIterable {
         case .tag: "#"
         case .date: "@"
         case .wikiLink: "[["
-        case .task: "- [ ]"
-        case .codeBlock: "```"
         default: nil
         }
     }
@@ -51,6 +62,8 @@ public enum AccessoryAction: String, Sendable, CaseIterable {
     /// The SF Symbol of the button when it has no text.
     public var symbol: String? {
         switch self {
+        case .task: "checklist"
+        case .codeBlock: "chevron.left.forwardslash.chevron.right"
         case .indent: "increase.indent"
         case .outdent: "decrease.indent"
         case .undo: "arrow.uturn.backward"

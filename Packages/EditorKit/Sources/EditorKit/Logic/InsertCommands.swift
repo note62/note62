@@ -18,8 +18,9 @@ extension EditorCommands {
         }
     }
 
-    /// Characters after which a trigger (`#`, `@`) starts a word without a space in front of it.
-    private static let openers: Set<UInt16> = Set("([{\"'".utf16)
+    /// Characters after which a trigger (`#`, `@`) starts a word without a space in front of it: whitespace is
+    /// handled apart; these are brackets, quotes and the markers of inline formatting.
+    private static let openers: Set<UInt16> = Set("([{\"'*_~=`".utf16)
 
     /// Inserts `trigger` at the start of the selection; the selected text stays. A space is put in front of it
     /// when it would otherwise stick to a word (a tag or a date starts a word). Only in plain text.
@@ -31,11 +32,22 @@ extension EditorCommands {
         if selection.location > 0 {
             let previous = text.character(at: selection.location - 1)
             let isSpace = previous == 0x20 || previous == 0x09 || previous == 0x0A || previous == 0x0D
-            if !isSpace, !openers.contains(previous) { insert = " " + trigger }
+            if !isSpace, !openers.contains(previous), !continuesHeading(trigger, in: text, at: selection.location) {
+                insert = " " + trigger
+            }
         }
         return TextEdit(
             range: NSRange(location: selection.location, length: 0), replacement: insert,
             selection: NSRange(location: selection.location + (insert as NSString).length, length: 0))
+    }
+
+    /// `#` right after the `#` of a heading marker (only indent, quote markers and `#` in front of it on the
+    /// line) makes the next level: no space in between.
+    private static func continuesHeading(_ trigger: String, in text: NSString, at location: Int) -> Bool {
+        guard trigger == "#" else { return false }
+        let lineStart = text.lineParts(at: location).content.location
+        let before = Array(text.substring(with: NSRange(location: lineStart, length: location - lineStart)).utf16)
+        return before.last == 0x23 && before.allSatisfy { [0x20, 0x09, 0x3E, 0x23].contains($0) }
     }
 
     /// `opening` is `[[` or `![[`. Without a selection the pair is inserted with the caret inside; a selection is
@@ -45,6 +57,8 @@ extension EditorCommands {
     ) -> TextEdit? {
         guard context.lineKind == .plain || context.lineKind == .table else { return nil }
         let width = (opening as NSString).length
+        // A link cannot span lines: the platform inserts the literal text instead.
+        if selection.length > 0, lineRanges(in: text, selection: selection).count > 1 { return nil }
         if selection.length == 0 {
             return TextEdit(
                 range: selection, replacement: opening + "]]",
@@ -67,6 +81,8 @@ extension EditorCommands {
         for parts in lineRanges(in: text, selection: selection) {
             let line = text.substring(with: parts.content)
             let start = parts.content.location
+            // Blank lines of a selection stay blank; the caret on a blank line makes a task of it.
+            if selection.length > 0, isBlankOrQuoteOnly(line) { continue }
             if let item = ListLine.parse(line) {
                 guard item.checkbox == nil else { continue }
                 replacements.append(
@@ -81,6 +97,11 @@ extension EditorCommands {
         return combined(replacements, in: text, selection: selection)
     }
 
+    /// Nothing but whitespace and quote markers.
+    private static func isBlankOrQuoteOnly(_ line: String) -> Bool {
+        line.utf16.allSatisfy { $0 == 0x20 || $0 == 0x09 || $0 == 0x3E }
+    }
+
     // MARK: Code block
 
     /// Fences the lines of the selection, or opens an empty block at the caret (on its own lines) with the
@@ -88,30 +109,46 @@ extension EditorCommands {
     static func insertCodeBlock(in text: NSString, selection: NSRange, context: EditorContext) -> TextEdit? {
         guard context.lineKind == .plain else { return nil }
         let newline = firstTerminator(in: text)
-        let fence = "```"
         if selection.length > 0 {
             let lines = lineRanges(in: text, selection: selection)
             guard let first = lines.first, let last = lines.last else { return nil }
             let start = first.content.location
-            let end = last.content.location + last.content.length
-            let range = NSRange(location: start, length: end - start)
+            let range = NSRange(location: start, length: last.content.location + last.content.length - start)
             let body = text.substring(with: range)
-            let replacement = fence + newline + body + newline + fence
-            let caret = start + (fence as NSString).length + (newline as NSString).length
+            // The fences take the indent and the quote markers of the first line; they are longer than any
+            // fence inside the lines.
+            let prefix = String(body.prefix { $0 == " " || $0 == "\t" || $0 == ">" })
+            let fence = String(repeating: "`", count: fenceLength(around: body))
+            let opening = prefix + fence + newline
             return TextEdit(
-                range: range, replacement: replacement,
-                selection: NSRange(location: caret, length: (body as NSString).length))
+                range: range, replacement: opening + body + newline + prefix + fence,
+                selection: NSRange(location: start + (opening as NSString).length, length: (body as NSString).length))
         }
+        let fence = "```"
         let parts = text.lineParts(at: selection.location)
-        let atLineStart = selection.location == parts.content.location
+        // The lines of the block continue the indent and the quote of the line.
+        let beforeCaret = text.substring(
+            with: NSRange(location: parts.content.location, length: selection.location - parts.content.location))
+        let prefix = String(beforeCaret.prefix { $0 == " " || $0 == "\t" || $0 == ">" })
+        let startsBlock = prefix.utf16.count == beforeCaret.utf16.count
         let restOfLine = parts.content.location + parts.content.length - selection.location
-        let head = atLineStart ? "" : newline
-        let replacement = head + fence + newline + newline + fence + (restOfLine > 0 ? newline : "")
-        let caret =
-            selection.location + (head as NSString).length + (fence as NSString).length + (newline as NSString).length
+        let head = startsBlock ? "" : newline + prefix
+        let inner = fence + newline + prefix
+        let replacement = head + inner + newline + prefix + fence + (restOfLine > 0 ? newline + prefix : "")
         return TextEdit(
             range: NSRange(location: selection.location, length: 0), replacement: replacement,
-            selection: NSRange(location: caret, length: 0))
+            selection: NSRange(location: selection.location + ((head + inner) as NSString).length, length: 0))
+    }
+
+    /// One more than the longest run of backticks that starts a line of `body` (after its indent and quote
+    /// markers), at least three.
+    private static func fenceLength(around body: String) -> Int {
+        var longest = 2
+        for line in body.split(omittingEmptySubsequences: false, whereSeparator: { $0 == "\n" || $0 == "\r" }) {
+            let run = line.drop { $0 == " " || $0 == "\t" || $0 == ">" }.prefix { $0 == "`" }.count
+            longest = max(longest, run)
+        }
+        return longest + 1
     }
 
     /// The line terminator the text uses (the first one found), `\n` when it has none.

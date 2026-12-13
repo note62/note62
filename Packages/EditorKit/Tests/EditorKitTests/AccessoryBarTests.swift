@@ -54,6 +54,16 @@ import Testing
         ("a\n‸", "a\n#‸"),
         ("a ‹b›", "a #‸b"),
         ("a‹b›", "a #‸b"),
+        ("#‸", "##‸"),
+        ("##‸", "###‸"),
+        ("> #‸", "> ##‸"),
+        ("  #‸", "  ##‸"),
+        ("a#‸", "a# #‸"),
+        ("**‸", "**#‸"),
+        ("_‸", "_#‸"),
+        ("~~‸", "~~#‸"),
+        ("==‸", "==#‸"),
+        ("`‸", "`#‸"),
     ])
     func insertsATag(input: String, expected: String) {
         #expect(run(.insertTag, input) == expected)
@@ -62,6 +72,10 @@ import Testing
     @Test(arguments: [("‸", "@‸"), ("do it‸", "do it @‸"), ("do ‹it›", "do @‸it")])
     func insertsADate(input: String, expected: String) {
         #expect(run(.insertDate, input) == expected)
+    }
+
+    @Test func aDateAfterAHashGetsASpace() {
+        #expect(run(.insertDate, "#‸") == "# @‸")
     }
 
     @Test func triggersAreNotInsertedInCode() {
@@ -80,6 +94,11 @@ import Testing
         #expect(run(.insertWikiLink, input) == expected)
     }
 
+    @Test func aLinkDoesNotWrapSeveralLines() {
+        #expect(run(.insertWikiLink, "‹a\nb›") == nil)
+        #expect(run(.insertEmbed, "‹a\nb›") == nil)
+    }
+
     @Test(arguments: [("‸", "![[‸]]"), ("‹pic.png›", "![[pic.png]]‸")])
     func insertsAnEmbed(input: String, expected: String) {
         #expect(run(.insertEmbed, input) == expected)
@@ -96,9 +115,16 @@ import Testing
         ("  - item‸", "  - [ ] item‸"),
         ("‹one\ntwo›", "- [ ] ‹one\n- [ ] two›"),
         ("‹- [x] done\nplain›", "‹- [x] done\n- [ ] plain›"),
+        ("‹one\n\ntwo›", "- [ ] ‹one\n\n- [ ] two›"),
+        ("‹one\n  \n>\ntwo›", "- [ ] ‹one\n  \n>\n- [ ] two›"),
     ])
     func makesTasks(input: String, expected: String) {
         #expect(run(.insertTask, input) == expected)
+    }
+
+    @Test func aBlankLineWithTheCaretBecomesATask() {
+        #expect(run(.insertTask, "a\n‸\nb") == "a\n- [ ] ‸\nb")
+        #expect(run(.insertTask, "‹\n›") == nil)
     }
 
     @Test func aTaskStaysATask() {
@@ -116,9 +142,20 @@ import Testing
         ("‹code›", "```\n‹code›\n```"),
         ("a ‹b›\nc", "```\n‹a b›\n```\nc"),
         ("‹one\ntwo›", "```\n‹one\ntwo›\n```"),
+        ("> text‸", "> text\n> ```\n> ‸\n> ```"),
+        ("> ‸", "> ```\n> ‸\n> ```"),
+        ("  indented‸", "  indented\n  ```\n  ‸\n  ```"),
+        ("‹> a\n> b›", "> ```\n‹> a\n> b›\n> ```"),
+        ("‹  code›", "  ```\n‹  code›\n  ```"),
     ])
     func insertsACodeBlock(input: String, expected: String) {
         #expect(run(.insertCodeBlock, input) == expected)
+    }
+
+    @Test func theFenceIsLongerThanTheFencesInside() {
+        #expect(run(.insertCodeBlock, "‹```swift\nlet a\n```›") == "````\n‹```swift\nlet a\n```›\n````")
+        #expect(run(.insertCodeBlock, "‹`````\nx›") == "``````\n‹`````\nx›\n``````")
+        #expect(run(.insertCodeBlock, "‹a ``` b›") == "```\n‹a ``` b›\n```")
     }
 
     @Test func aCodeBlockUsesTheLineEndsOfTheText() {
@@ -157,6 +194,22 @@ import Testing
     @Test func linksFromTheBar() {
         #expect(AccessoryAction.link.command.flatMap { run($0, "‹site›") } == "[site](‸)")
         #expect(AccessoryAction.link.command.flatMap { run($0, "‸") } == "[‸]()")
+    }
+
+    @Test func italicWithoutASelectionFromTheBar() {
+        let result = AccessoryAction.italic.command.flatMap { run($0, "‸") }
+        #expect(result == "*‸*")
+    }
+
+    @Test func buttonsThatDoNothingInPlaceTypeTheirText() {
+        #expect(AccessoryAction.tag.fallbackText == "#")
+        #expect(AccessoryAction.date.fallbackText == "@")
+        #expect(AccessoryAction.wikiLink.fallbackText == "[[")
+        #expect(AccessoryAction.image.fallbackText == "![[")
+        #expect(AccessoryAction.indent.fallbackText == "\t")
+        #expect(AccessoryAction.task.fallbackText == nil)
+        #expect(AccessoryAction.outdent.fallbackText == nil)
+        #expect(AccessoryAction.codeBlock.fallbackText == nil)
     }
 
     @Test func italicFromTheBar() {
