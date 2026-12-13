@@ -1,38 +1,6 @@
 {
   "sourceLanguage": "en",
   "strings": {
-    "%@, daily note": {
-      "localizations": {
-        "cs": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "%@, denní poznámka"
-          }
-        },
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "%@, daily note"
-          }
-        }
-      }
-    },
-    "%@, no daily note yet": {
-      "localizations": {
-        "cs": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "%@, denní poznámka zatím není"
-          }
-        },
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "%@, no daily note yet"
-          }
-        }
-      }
-    },
     "A column has a type (for example price:number), which the editor cannot set.": {
       "localizations": {
         "cs": {
@@ -269,22 +237,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "Columns"
-          }
-        }
-      }
-    },
-    "Create the daily note": {
-      "localizations": {
-        "cs": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Vytvořit denní poznámku"
-          }
-        },
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Create the daily note"
           }
         }
       }
@@ -573,22 +525,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "Open Settings"
-          }
-        }
-      }
-    },
-    "Open today's daily note": {
-      "localizations": {
-        "cs": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Otevřít dnešní denní poznámku"
-          }
-        },
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Open today's daily note"
           }
         }
       }
@@ -1437,6 +1373,22 @@
           "stringUnit": {
             "state": "translated",
             "value": "Saved as the view “%@”."
+          }
+        }
+      }
+    },
+    "Saved conversations with the agent hold the text of these notes and cannot be encrypted (%lld). If you protect the notes, those conversations are deleted. If you do not, nothing is changed.": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Uložené konverzace s agentem obsahují text těchto poznámek a nejdou zašifrovat (%lld). Když poznámky ochráníte, konverzace se smažou. Když ne, nic se nezmění."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Saved conversations with the agent hold the text of these notes and cannot be encrypted (%lld). If you protect the notes, those conversations are deleted. If you do not, nothing is changed."
           }
         }
       }
@@ -5389,6 +5341,22 @@
           "stringUnit": {
             "state": "translated",
             "value": "Dismiss"
+          }
+        }
+      }
+    },
+    "Do Not Protect": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Nechránit"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Do Not Protect"
           }
         }
       }
@@ -10637,6 +10605,22 @@
           "stringUnit": {
             "state": "translated",
             "value": "Protection against concurrent writes: yes"
+          }
+        }
+      }
+    },
+    "Protection was cancelled. Nothing was changed.": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ochrana byla zrušena. Nic se nezměnilo."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Protection was cancelled. Nothing was changed."
           }
         }
       }
@@ -19305,6 +19289,22 @@
           "stringUnit": {
             "state": "translated",
             "value": "Delete Conversation"
+          }
+        }
+      }
+    },
+    "Delete Conversations and Protect": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Smazat konverzace a chránit"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Delete Conversations and Protect"
           }
         }
       }
