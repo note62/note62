@@ -51,6 +51,19 @@ struct SyncEncryptionSection: View {
         .sheet(isPresented: showsRecoveryKey) {
             RecoveryKeySheet(model: model)
         }
+        .alert("Do you have the recovery key of this vault?", isPresented: asksAboutKey) {
+            Button("I Have a Saved Key") { Task { await model.keepRecoveryKey() } }
+            Button("Create a New Key") { Task { await model.replaceUnconfirmedRecoveryKey() } }
+        } message: {
+            Text(
+                // swiftlint:disable:next line_length
+                "It is not known whether the recovery key of this vault was saved. A new key replaces the old one, which then stops working."
+            )
+        }
+    }
+
+    private var asksAboutKey: Binding<Bool> {
+        Binding(get: { model.encryptionStep == .recoveryKeyUnconfirmed }, set: { _ in })
     }
 
     /// The server holds an encrypted vault and this Mac cannot open it yet.
@@ -108,8 +121,10 @@ struct SyncEncryptionSection: View {
     }
 
     @ViewBuilder private var passwordPrompt: some View {
-        Text("The server holds an encrypted vault. Enter its password to synchronize.")
-            .foregroundStyle(.secondary)
+        Text(
+            "Enter the password of the encrypted vault to synchronize. If the server is empty now, a new vault can be set up instead."
+        )
+        .foregroundStyle(.secondary)
         SecureField("Password", text: $model.encryptionPassword)
         HStack {
             Button("Unlock") {
@@ -276,6 +291,7 @@ struct EncryptionProblemText: View {
         case .passwordsDiffer: Text("The passwords differ.")
         case .lossNotAcknowledged: Text("Confirm that you understand a lost password cannot be recovered.")
         case .turnOffFirst: Text("Turn the synchronization off before you turn encryption on.")
+        case .recoveryKeyNotConfirmed: Text("Decide about the recovery key of this vault first.")
         case .wrongPassword: Text("The password is wrong. Nothing was changed.")
         case .wrongRecoveryKey: Text("The recovery key does not belong to this vault.")
         case .invalidRecoveryKey: Text("The recovery key is not valid. Check all 24 words.")

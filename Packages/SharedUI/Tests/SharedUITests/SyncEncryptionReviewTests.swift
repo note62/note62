@@ -69,6 +69,10 @@ import VaultKit
         // The next attempt finds the vault, opens it with the password, and shows a new recovery key first.
         await keys.allowWrites()
         await client.model.setEnabled(true)
+        // Nothing is replaced without the user: the question comes first, and the synchronization waits.
+        #expect(client.model.encryptionStep == .recoveryKeyUnconfirmed)
+        #expect(!client.service.isEnabled)
+        await client.model.replaceUnconfirmedRecoveryKey()
         guard case .recoveryKey = client.model.encryptionStep else { throw EncryptionSetupFailure() }
         #expect(!client.service.isEnabled)
         await client.model.confirmRecoveryKeySaved()
@@ -89,6 +93,8 @@ import VaultKit
         await model.load()
         #expect(service.account.recoveryKeyPending && !service.isEnabled)
         await model.setEnabled(true)
+        #expect(model.encryptionStep == .recoveryKeyUnconfirmed)
+        await model.replaceUnconfirmedRecoveryKey()
         guard case .recoveryKey(let renewed) = model.encryptionStep else { throw EncryptionSetupFailure() }
         #expect(renewed != shown)
         #expect(!service.isEnabled)
@@ -176,10 +182,152 @@ import VaultKit
         first.service.stop()
     }
 
+    /// A Mac that set a vault up and lost the race for the header to another one.
+    @Test func aLostRaceNeverReplacesTheRecoveryKeyOfTheWinner() async throws {
+        let server = InMemoryRemoteServer()
+        let winner = try EncryptionClient(server: server, files: ["A.md": "# A\n"])
+        let loser = try EncryptionClient(server: server, files: ["B.md": "# B\n"])
+        let winnerKey = KeyBox()
+        let once = Once()
+        // The winner writes its header between the check of the empty server and the write of the loser.
+        loser.backend.adapterHooks.setInterleave { operation, path in
+            guard operation == "write", path == "n62-vault.json", once.first() else { return }
+            await winnerKey.set(try? await winner.setUpEncryption())
+        }
+        await loser.begin()
+        loser.typeNewPassword(otherVaultPassword)
+        await loser.model.setEnabled(true)
+        #expect(loser.model.setupError == .encryption(.passwordRequired))
+        // The flag did not stay, and the form asks for the password of the vault that is there now.
+        #expect(!loser.service.account.recoveryKeyPending)
+        #expect(loser.model.encryptionStep == .needsPassword)
+        #expect(loser.model.encryptionPassword.isEmpty)
+        let recovery = try #require(await winnerKey.value)
+
+        // The loser joins with the winner's password: its key is not touched.
+        let before = await server.snapshot
+        loser.model.encryptionPassword = testVaultPassword
+        await loser.model.setEnabled(true)
+        #expect(loser.model.setupError == nil)
+        #expect(loser.service.isEnabled && loser.service.isEncrypted)
+        #expect(loser.model.encryptionStep == .idle)
+        #expect(await server.snapshot == before)
+
+        // The recovery key the winner's user wrote down still opens the vault.
+        let third = try EncryptionClient(server: server)
+        await third.begin()
+        await third.model.apply(enable: false)
+        let opened = await third.model.recover(
+            phrase: recovery.phrase, newPassword: "recovered-password-vault", repeated: "recovered-password-vault")
+        #expect(opened)
+    }
+
+    @Test func anUnclearFailureAsksTheUserInsteadOfReplacingTheKey() async throws {
+        let server = InMemoryRemoteServer()
+        let client = try EncryptionClient(server: server, files: ["A.md": "# A\n"])
+        // The header is written and the answer is lost: the vault may exist, nobody saw its recovery key.
+        client.backend.adapterHooks.setFault { operation, path in
+            operation == "write" && path == "n62-vault.json" ? .networkAfter : nil
+        }
+        await client.begin()
+        client.typeNewPassword()
+        await client.model.setEnabled(true)
+        #expect(client.model.setupError != nil)
+        #expect(client.service.account.recoveryKeyPending)
+        client.backend.adapterHooks.setFault(nil)
+
+        // Joining the vault with the password does not touch the header and does not turn the synchronization on.
+        let before = await server.snapshot
+        await client.model.setEnabled(true)
+        #expect(client.model.encryptionStep == .recoveryKeyUnconfirmed)
+        #expect(!client.service.isEnabled)
+        #expect(await server.snapshot == before)
+        await #expect(throws: SyncSetupError.encryption(.recoveryKeyNotConfirmed)) {
+            try await client.service.setEnabled(true)
+        }
+        // The user has the key: nothing changes on the server, the synchronization goes on.
+        await client.model.keepRecoveryKey()
+        #expect(client.service.isEnabled && !client.service.account.recoveryKeyPending)
+        #expect(await server.snapshot == before)
+    }
+
+    @Test func aRestartAfterACrashDoesNotRunBeforeTheRecoveryKeyIsDecided() async throws {
+        let server = InMemoryRemoteServer()
+        let keys = RefusingKeyStore()
+        let client = try EncryptionClient(server: server, files: ["A.md": "# A\n"], keys: keys)
+        await client.begin()
+        client.typeNewPassword()
+        await client.model.setEnabled(true)
+        #expect(await server.paths() == ["n62-vault.json"])
+        await keys.allowWrites()
+
+        // A new start: the account is not encrypted here yet, the form is loaded again from the files.
+        let (service, model) = client.restarted()
+        service.start()
+        await model.load()
+        await model.setEnabled(true)
+        #expect(model.encryptionStep == .needsPassword)
+        model.encryptionPassword = testVaultPassword
+        await model.unlock()
+        #expect(model.encryptionStep == .recoveryKeyUnconfirmed)
+        #expect(!service.isEnabled)
+        #expect(service.runCount == 0)
+        await model.replaceUnconfirmedRecoveryKey()
+        guard case .recoveryKey = model.encryptionStep else { throw EncryptionSetupFailure() }
+        await model.confirmRecoveryKeySaved()
+        #expect(service.isEnabled)
+        service.stop()
+    }
+
+    @Test func aStaleFlagIsDroppedWhenThereIsNoVaultAndWhenTheServerChanges() async throws {
+        let server = InMemoryRemoteServer()
+        let client = try EncryptionClient(server: server, files: ["A.md": "# A\n"])
+        // A failed set-up left the flag, and the header never got to the server.
+        client.backend.adapterHooks.setFault { operation, path in
+            operation == "write" && path == "n62-vault.json" ? .networkBefore : nil
+        }
+        await client.begin()
+        client.typeNewPassword()
+        await client.model.setEnabled(true)
+        #expect(client.service.account.recoveryKeyPending)
+        client.backend.adapterHooks.setFault(nil)
+        #expect(await server.paths().isEmpty)
+        // Plain synchronization on the empty server: the leftover flag does not hold it.
+        client.model.encryptServer = false
+        await client.model.setEnabled(true)
+        #expect(!client.service.account.recoveryKeyPending)
+        #expect(client.service.isEnabled && !client.service.isEncrypted)
+
+        // And another address never inherits a flag of the old vault.
+        let other = try EncryptionClient(server: InMemoryRemoteServer(), files: ["A.md": "# A\n"])
+        await other.begin()
+        other.typeNewPassword()
+        await other.model.setEnabled(true)
+        #expect(other.service.account.recoveryKeyPending)
+        other.model.webDAVURL = "https://example.test/elsewhere/"
+        await other.model.apply()
+        #expect(!other.service.account.recoveryKeyPending)
+    }
+
     @Test func aVaultThatChangedOnTheServerNeedsThePassword() {
         #expect(SyncFailure(SyncSetupError.encryption(.passwordRequired)).kind == .passwordRequired)
         #expect(SyncFailure(VaultEncryptionError.vaultChanged).kind == .passwordRequired)
         #expect(SyncFailure(VaultEncryptionError.alreadyEncrypted).kind == .passwordRequired)
         #expect(!SyncFailure(kind: .passwordRequired).retriesAutomatically)
+    }
+}
+
+private actor KeyBox {
+    private(set) var value: RecoveryKey?
+    func set(_ key: RecoveryKey?) { value = key }
+}
+
+private final class Once: @unchecked Sendable {
+    private let lock = NSLock()
+    private var used = false
+    func first() -> Bool {
+        lock.withLock {
+            defer { used = true }; return !used
+        }
     }
 }

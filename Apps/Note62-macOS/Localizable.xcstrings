@@ -19169,22 +19169,6 @@
         }
       }
     },
-    "The server holds an encrypted vault. Enter its password to synchronize.": {
-      "localizations": {
-        "cs": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Na serveru je šifrovaný vault. Pro synchronizaci zadejte jeho heslo."
-          }
-        },
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "The server holds an encrypted vault. Enter its password to synchronize."
-          }
-        }
-      }
-    },
     "Changing the password does not revoke the old one: whoever knows it, or holds an old recovery key, can still open the data on the server. If the password leaks, set up a new vault on a new server.": {
       "localizations": {
         "cs": {
@@ -19645,6 +19629,102 @@
           "stringUnit": {
             "state": "translated",
             "value": "Turn the synchronization off before you turn encryption on."
+          }
+        }
+      }
+    },
+    "Do you have the recovery key of this vault?": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Máte klíč pro obnovení tohoto vaultu?"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Do you have the recovery key of this vault?"
+          }
+        }
+      }
+    },
+    "I Have a Saved Key": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Mám uložený klíč"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "I Have a Saved Key"
+          }
+        }
+      }
+    },
+    "Create a New Key": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Vytvořit nový klíč"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Create a New Key"
+          }
+        }
+      }
+    },
+    "It is not known whether the recovery key of this vault was saved. A new key replaces the old one, which then stops working.": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Neví se, zda byl klíč pro obnovení tohoto vaultu uložen. Nový klíč nahradí starý, který pak přestane platit."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "It is not known whether the recovery key of this vault was saved. A new key replaces the old one, which then stops working."
+          }
+        }
+      }
+    },
+    "Enter the password of the encrypted vault to synchronize. If the server is empty now, a new vault can be set up instead.": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Pro synchronizaci zadejte heslo k šifrovanému vaultu. Je-li server nyní prázdný, jde místo toho založit nový vault."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Enter the password of the encrypted vault to synchronize. If the server is empty now, a new vault can be set up instead."
+          }
+        }
+      }
+    },
+    "Decide about the recovery key of this vault first.": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Nejdřív se rozhodněte, co s klíčem pro obnovení tohoto vaultu."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Decide about the recovery key of this vault first."
           }
         }
       }

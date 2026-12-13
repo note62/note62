@@ -16,6 +16,9 @@ public enum SyncEncryptionProblem: Error, Equatable, Sendable {
     /// Encryption is set up on an account whose synchronization is off: a running plain one would have uploaded
     /// the vault readable to the new server first.
     case turnOffFirst
+    /// The recovery key of the vault may never have been saved: the user has to decide before the synchronization
+    /// goes on.
+    case recoveryKeyNotConfirmed
     case wrongPassword
     case wrongRecoveryKey
     /// The words are not a recovery key (wrong count, an unknown word, a bad checksum).

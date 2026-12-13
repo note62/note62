@@ -53,10 +53,20 @@ extension SyncService {
             defer { resume() }
             // Before the header exists: a crash or a refusing Keychain after it must not leave a vault whose recovery
             // key nobody saw (the flag makes the next turning on renew and show the key).
+            let wasPending = account.recoveryKeyPending
             try setRecoveryKeyPending(true)
-            let created = try await mapped {
-                try await VaultEncryption.create(
-                    on: try await rawAdapter(), password: password, configuration: encryption)
+            let created: VaultEncryption.Unlocked
+            do {
+                created = try await mapped {
+                    try await VaultEncryption.create(
+                        on: try await rawAdapter(), password: password, configuration: encryption)
+                }
+            } catch {
+                // What proves that no header was written leaves the flag as it was. An unclear failure (the network
+                // before or after the write) keeps it: a vault may exist whose key nobody saw, and the next opening
+                // asks the user instead of deciding.
+                if Self.provesNoHeaderWasWritten(error) { try? setRecoveryKeyPending(wasPending) }
+                throw error
             }
             guard let recovery = created.recoveryKey else { throw SyncSetupError.encryption(.noRecoveryKey) }
             try await adopt(created.key, holdingSync: true)
@@ -74,8 +84,21 @@ extension SyncService {
                 try await VaultEncryption.unlock(
                     try await rawAdapter(), password: password, configuration: encryption)
             }
-            try await adopt(unlocked.key, holdingSync: false)
+            // A vault whose recovery key may never have been saved is opened with the synchronization held: it goes on
+            // only after the user decided about the key.
+            try await adopt(unlocked.key, holdingSync: account.recoveryKeyPending)
         }
+    }
+
+    /// The user has the recovery key of this vault saved (it was shown before, here or on another device): the
+    /// synchronization may be turned on. Nothing on the server changes.
+    public func confirmRecoveryKeySaved() async throws {
+        try await exclusive { try setRecoveryKeyPending(false) }
+    }
+
+    /// Drops the flag of a set-up that never created a vault (the server turned out to be empty or plain).
+    public func discardUnconfirmedRecoveryKey() async throws {
+        try await exclusive { if !account.isEncrypted { try setRecoveryKeyPending(false) } }
     }
 
     /// Changes the password: only the wrapped key on the server is replaced, the data are untouched and the other
@@ -105,6 +128,8 @@ extension SyncService {
                     on: raw, recoveryKey: recoveryKey, to: newPassword, configuration: encryption)
                 return try await VaultEncryption.unlock(raw, recoveryKey: recoveryKey, configuration: encryption)
             }
+            // The user holds a working recovery key: nothing is left to confirm.
+            try setRecoveryKeyPending(false)
             try await adopt(unlocked.key, holdingSync: false)
         }
     }
@@ -125,12 +150,18 @@ extension SyncService {
         }
     }
 
-    /// The user confirmed that they saved the recovery key that was shown last.
-    public func confirmRecoveryKeySaved() async throws {
-        try await exclusive { try setRecoveryKeyPending(false) }
-    }
-
     // MARK: Internals
+
+    /// Errors that show the header of the vault was not written: another vault is already there, the server is not
+    /// empty, the password or the account was refused before anything was sent.
+    private static func provesNoHeaderWasWritten(_ error: any Error) -> Bool {
+        switch error {
+        case SyncSetupError.encryption(.passwordRequired), SyncSetupError.encryption(.serverNotEmpty),
+            SyncSetupError.encryption(.weakPassword), SyncSetupError.missingCredentials, SyncSetupError.notTested:
+            true
+        default: false
+        }
+    }
 
     private func setRecoveryKeyPending(_ pending: Bool) throws {
         guard account.recoveryKeyPending != pending else { return }
