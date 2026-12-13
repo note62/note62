@@ -12,6 +12,7 @@ struct NoteBarView: View {
     @Environment(\.chrome) private var chrome
     @Environment(\.lockFlowBinding) private var lockFlow
     @Environment(\.itemActions) private var itemActions
+    @Environment(\.windowNoteActions) private var noteActions
 
     private var showsModes: Bool {
         session.openNote != nil && session.taskView == nil && session.openView == nil
@@ -36,11 +37,13 @@ struct NoteBarView: View {
         .accessibilityElement(children: .contain)
     }
 
-    /// The menu "…" of the open note: its actions (`NoteActionList`: rename, move, password protection, move to the
-    /// trash). A protected note also shows a lock (docs/16).
+    /// The menu "…" of the open note: its actions (`NoteActionList`: rename, move, password protection, export to
+    /// a PDF, move to the trash). A protected note also shows a lock (docs/16).
     @ViewBuilder private var noteMenu: some View {
         if let path = session.openNotePath {
-            let actions = NoteActionList(session: session, items: itemActions, lockFlow: lockFlow).actions(for: path)
+            let actions = NoteActionList(
+                session: session, items: itemActions, lockFlow: lockFlow, exportPDF: noteActions?.exportPDF
+            ).actions(for: path)
             let isProtected = LockedNoteName.isLocked(VaultPath.name(of: path))
             if isProtected {
                 Image(systemName: "lock.fill")

@@ -144,10 +144,14 @@ public struct AgentChatEntry: Identifiable, Equatable, Sendable {
 public struct AgentComposerContext: Equatable, Sendable {
     public var note: String?
     public var selection: AgentContext.Selection?
+    /// Identifies the editor that shows `note` (a note opened again is a new one), so that a chip the user took off
+    /// does not stay off for a note that was closed and opened since.
+    public var noteToken: ObjectIdentifier?
 
-    public init(note: String? = nil, selection: AgentContext.Selection? = nil) {
+    public init(note: String? = nil, selection: AgentContext.Selection? = nil, noteToken: ObjectIdentifier? = nil) {
         self.note = note
         self.selection = selection
+        self.noteToken = noteToken
     }
 }
 
