@@ -69,13 +69,14 @@ public enum VoiceNote {
     /// The extension of the recording (AAC in an MPEG-4 container).
     public static let fileExtension = "m4a"
 
-    /// The name of the file a recording is written to while it is made, from `date` (UTC, so the same on every device).
-    public static func pendingFileName(for date: Date) -> String {
+    /// The name of the file a recording is written to while it is made: `date` (UTC, so the same on every device)
+    /// and `id`, which makes it unique when two windows start in the same second.
+    public static func pendingFileName(for date: Date, id: String) -> String {
         let parts = Calendar(identifier: .gregorian).utcComponents(of: date)
         let stamp = String(
             format: "%04d%02d%02d-%02d%02d%02d", parts.year ?? 0, parts.month ?? 0, parts.day ?? 0,
             parts.hour ?? 0, parts.minute ?? 0, parts.second ?? 0)
-        return pendingPrefix + stamp + "." + fileExtension
+        return pendingPrefix + stamp + "-" + id + "." + fileExtension
     }
 
     /// The prefix of a recording in progress; the files with it are what an interrupted run leaves behind.

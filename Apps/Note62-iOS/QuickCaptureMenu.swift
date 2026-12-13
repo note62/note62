@@ -97,7 +97,7 @@ private struct QuickCaptureModifier: ViewModifier {
             ?? FileManager.default.temporaryDirectory
         return VoiceNoteModel(
             session: session, recorder: AVVoiceRecorder(), transcriber: DeviceSpeechTranscriber(),
-            pendingDirectory: support.appendingPathComponent("VoiceNotes", isDirectory: true),
+            pendingDirectory: directory.appendingPathComponent("VoiceNotes", isDirectory: true),
             title: String(localized: "Voice note"),
             locale: VoiceNote.locale(preferredLanguages: Locale.preferredLanguages))
     }

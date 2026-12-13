@@ -20,8 +20,9 @@ private let moment: Date = {
 
 @Suite struct VoiceNoteRulesTests {
     @Test func pendingFileNameIsStampedInUTC() {
-        #expect(VoiceNote.pendingFileName(for: epoch) == "Recording-20261213-090500.m4a")
-        #expect(VoiceNote.isPending(fileName: "Recording-20261213-090500.m4a"))
+        #expect(VoiceNote.pendingFileName(for: epoch, id: "ab12cd34") == "Recording-20261213-090500-ab12cd34.m4a")
+        #expect(VoiceNote.pendingFileName(for: epoch, id: "1") != VoiceNote.pendingFileName(for: epoch, id: "2"))
+        #expect(VoiceNote.isPending(fileName: "Recording-20261213-090500-ab12cd34.m4a"))
         #expect(!VoiceNote.isPending(fileName: "Recording-1.mp3"))
         #expect(!VoiceNote.isPending(fileName: "Note.m4a"))
     }
@@ -289,13 +290,110 @@ private struct Boom: Error {}
         defer { rig.session.stop() }
         let pending = rig.pending.url.appendingPathComponent("pending")
         try FileManager.default.createDirectory(at: pending, withIntermediateDirectories: true)
-        try Data([9, 9]).write(to: pending.appendingPathComponent(VoiceNote.pendingFileName(for: moment)))
+        try Data([9, 9]).write(to: pending.appendingPathComponent(VoiceNote.pendingFileName(for: moment, id: "left")))
         try Data().write(to: pending.appendingPathComponent("Recording-20200101-000000.m4a"))
         try Data([5]).write(to: pending.appendingPathComponent("other.txt"))
         #expect(await rig.model.recoverLeftovers() == 1)
         #expect(rig.model.notice == .recovered)
         #expect(rig.vault.exists("Inbox/attachments/Voice note-2026-12-13-0905.m4a"))
         #expect(pendingNames(rig) == ["other.txt"])
+    }
+
+    @Test func twoWindowsStartingInTheSameSecondRecordToDifferentFiles() async throws {
+        let first = try await make()
+        defer { first.session.stop() }
+        let second = VoiceNoteModel(
+            session: first.session, recorder: FakeRecorder(), transcriber: FakeTranscriber(),
+            pendingDirectory: first.pending.url.appendingPathComponent("pending"), title: "Voice note",
+            locale: Locale(identifier: "cs_CZ"), now: { moment })
+        first.model.open()
+        second.open()
+        await first.model.start()
+        await second.start()
+        #expect(first.model.state == .recording)
+        #expect(second.state == .recording)
+        #expect(pendingNames(first).count == 2)
+        first.model.discard()
+        #expect(pendingNames(first).count == 1)
+        second.discard()
+        #expect(pendingNames(first).isEmpty)
+    }
+
+    @Test func aTakenFileNameIsNeverOverwritten() async throws {
+        let rig = try await make()
+        defer { rig.session.stop() }
+        let other = FakeRecorder()
+        other.bytes = Data([7, 7, 7])
+        let same = VoiceNoteModel(
+            session: rig.session, recorder: other, transcriber: FakeTranscriber(),
+            pendingDirectory: rig.pending.url.appendingPathComponent("pending"), title: "Voice note",
+            locale: Locale(identifier: "cs_CZ"), now: { moment }, makeID: { "same" })
+        let clash = VoiceNoteModel(
+            session: rig.session, recorder: rig.recorder, transcriber: FakeTranscriber(),
+            pendingDirectory: rig.pending.url.appendingPathComponent("pending"), title: "Voice note",
+            locale: Locale(identifier: "cs_CZ"), now: { moment }, makeID: { "same" })
+        same.open()
+        clash.open()
+        await same.start()
+        await clash.start()
+        #expect(same.state == .recording)
+        guard case .failed(.recordingFailed) = clash.state else {
+            Issue.record("expected a recording failure, got \(clash.state)")
+            return
+        }
+        #expect(rig.recorder.started == nil)
+        same.discard()
+    }
+
+    @Test func aFileThatIsOnTheDiskIsNeverOverwrittenEither() async throws {
+        let rig = try await make()
+        defer { rig.session.stop() }
+        let pending = rig.pending.url.appendingPathComponent("pending")
+        try FileManager.default.createDirectory(at: pending, withIntermediateDirectories: true)
+        let taken = pending.appendingPathComponent(VoiceNote.pendingFileName(for: moment, id: "disk"))
+        try Data([9]).write(to: taken)
+        let model = VoiceNoteModel(
+            session: rig.session, recorder: rig.recorder, transcriber: rig.transcriber, pendingDirectory: pending,
+            title: "Voice note", locale: Locale(identifier: "cs_CZ"), now: { moment }, makeID: { "disk" })
+        model.open()
+        await model.start()
+        guard case .failed(.recordingFailed) = model.state else {
+            Issue.record("expected a recording failure, got \(model.state)")
+            return
+        }
+        #expect(try Data(contentsOf: taken) == Data([9]))
+    }
+
+    @Test func aFailedStartGivesTheNameBack() async throws {
+        let rig = try await make()
+        defer { rig.session.stop() }
+        rig.recorder.startError = Boom()
+        let again = VoiceNoteModel(
+            session: rig.session, recorder: rig.recorder, transcriber: rig.transcriber,
+            pendingDirectory: rig.pending.url.appendingPathComponent("pending"), title: "Voice note",
+            locale: Locale(identifier: "cs_CZ"), now: { moment }, makeID: { "retry" })
+        again.open()
+        await again.start()
+        rig.recorder.startError = nil
+        again.close()
+        again.open()
+        await again.start()
+        #expect(again.state == .recording)
+        again.discard()
+    }
+
+    @Test func aRecordingIsStoredOnlyIntoTheVaultItWasMadeIn() async throws {
+        let first = try await make()
+        defer { first.session.stop() }
+        first.model.open()
+        await first.model.start()
+        // The app gives every vault its own directory; the second vault never sees the file of the first.
+        let second = try await make()
+        defer { second.session.stop() }
+        #expect(await second.model.recoverLeftovers() == 0)
+        #expect(!second.vault.exists("Inbox"))
+        #expect(pendingNames(first).count == 1)
+        first.model.discard()
     }
 
     @Test func aSecondStartWhileRecordingAndStopWhileReadyDoNothing() async throws {

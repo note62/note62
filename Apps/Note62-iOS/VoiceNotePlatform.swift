@@ -21,6 +21,14 @@ final class AVVoiceRecorder: NSObject, VoiceRecording, @preconcurrency AVAudioRe
         let session = AVAudioSession.sharedInstance()
         try session.setCategory(.record, mode: .default)
         try session.setActive(true)
+        // Everything that fails from here on gives the audio session back, as `finish()` does.
+        do { try begin(at: url, session: session) } catch {
+            finish()
+            throw error
+        }
+    }
+
+    private func begin(at url: URL, session: AVAudioSession) throws {
         let settings: [String: Any] = [
             AVFormatIDKey: kAudioFormatMPEG4AAC,
             AVSampleRateKey: 44_100,
@@ -30,10 +38,7 @@ final class AVVoiceRecorder: NSObject, VoiceRecording, @preconcurrency AVAudioRe
         ]
         let recorder = try AVAudioRecorder(url: url, settings: settings)
         recorder.delegate = self
-        guard recorder.record() else {
-            try? session.setActive(false)
-            throw CocoaError(.fileWriteUnknown)
-        }
+        guard recorder.record() else { throw CocoaError(.fileWriteUnknown) }
         self.recorder = recorder
         observer = NotificationCenter.default.addObserver(
             forName: AVAudioSession.interruptionNotification, object: session, queue: .main

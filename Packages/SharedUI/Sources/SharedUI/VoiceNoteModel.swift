@@ -5,7 +5,8 @@ import Observation
 /// done or failed. The recorder and the recognizer are behind protocols, so the whole flow is tested without a
 /// microphone. The rule that matters is the one of the other captures: nothing is lost. A recording is a file in
 /// ``pendingDirectory`` from the first second; it is deleted only after the vault stored it, and a recording that
-/// could not be stored stays there and is stored by ``recoverLeftovers()`` at the next start.
+/// could not be stored stays there and is stored by ``recoverLeftovers()`` at the next start. The directory
+/// belongs to one vault (the app gives every vault its own), so a recording is only ever stored where it was made.
 @MainActor @Observable
 public final class VoiceNoteModel {
     /// Where the flow is (`idle`: the sheet is closed).
@@ -37,6 +38,7 @@ public final class VoiceNoteModel {
     private let fallbackTitle: String
     private let locale: Locale
     private let now: @Sendable () -> Date
+    private let makeID: @Sendable () -> String
     /// The file of the current recording, kept until it is stored.
     private var file: URL?
     private var transcript: String?
@@ -44,7 +46,8 @@ public final class VoiceNoteModel {
 
     public init(
         session: VaultSession, recorder: any VoiceRecording, transcriber: any VoiceTranscribing,
-        pendingDirectory: URL, title: String, locale: Locale, now: @escaping @Sendable () -> Date = { Date() }
+        pendingDirectory: URL, title: String, locale: Locale, now: @escaping @Sendable () -> Date = { Date() },
+        makeID: @escaping @Sendable () -> String = { String(UUID().uuidString.prefix(8)) }
     ) {
         self.session = session
         self.recorder = recorder
@@ -53,6 +56,7 @@ public final class VoiceNoteModel {
         self.fallbackTitle = title
         self.locale = locale
         self.now = now
+        self.makeID = makeID
         recorder.onInterruption = { [weak self] in
             guard let self else { return }
             Task { await self.interrupt() }
@@ -102,16 +106,22 @@ public final class VoiceNoteModel {
         // Asked now, so the dialog of the system does not come while the user speaks.
         speechAllowed = canTranscribe ? await transcriber.requestAuthorization() : false
         guard state == .ready else { return }
-        let url = pendingDirectory.appendingPathComponent(VoiceNote.pendingFileName(for: now()))
+        let url = pendingDirectory.appendingPathComponent(VoiceNote.pendingFileName(for: now(), id: makeID()))
+        // The name is claimed before anything is written: a file that is taken (by another window, or by a
+        // recording that was left) is never overwritten.
+        guard Self.claimed.insert(url.path).inserted, !FileManager.default.fileExists(atPath: url.path) else {
+            state = .failed(.recordingFailed(message: ""))
+            return
+        }
         do {
             try FileManager.default.createDirectory(at: pendingDirectory, withIntermediateDirectories: true)
             try recorder.start(at: url)
         } catch {
+            Self.claimed.remove(url.path)
             state = .failed(.recordingFailed(message: error.localizedDescription))
             return
         }
         file = url
-        Self.claimed.insert(url.path)
         notice = nil
         state = .recording
     }
