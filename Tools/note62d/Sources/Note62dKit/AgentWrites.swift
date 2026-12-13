@@ -169,7 +169,11 @@ extension DAVStore {
     /// Runs `work` on the serial queue that every change of the vault goes through (commits of uploads, `DELETE`,
     /// `MKCOL`, `MOVE`), so that it cannot interleave with them. The write tools of MCP change files this way.
     func exclusively<T: Sendable>(_ work: @escaping @Sendable () throws -> T) async throws -> T {
-        try await run(on: changes, work)
+        try await run(on: changes) { [self] in
+            // The tools of MCP do not say which paths they wrote: whatever they did, everything may have changed.
+            defer { folderVersions.changedEverything() }
+            return try work()
+        }
     }
 }
 
