@@ -158,7 +158,7 @@ struct RefactorUndoBar: View {
     @State private var failure: String?
 
     var body: some View {
-        if let outcome = session.lastRefactor {
+        if let outcome = session.lastRefactor, session.latestUndo == .refactor {
             HStack(spacing: 10) {
                 Image(systemName: "checkmark.circle.fill").foregroundStyle(.green)
                 VStack(alignment: .leading, spacing: 1) {

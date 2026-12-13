@@ -116,7 +116,21 @@ extension SyncSettingsModel {
                 await service.syncNow()
             }
         } catch SyncSetupError.encryption(.serverNotEncrypted) {
-            encryptionStep = .needsNewVault
+            await offerNewVaultOnlyOnAnEmptyServer()
+        } catch {
+            fail(error)
+        }
+    }
+
+    /// The server holds no vault any more. A new one can only be set up on an empty server; one that holds files
+    /// (its encryption was turned off) is refused with the reason, and nothing is written to it.
+    private func offerNewVaultOnlyOnAnEmptyServer() async {
+        do {
+            switch try await service.inspectRemote() {
+            case .empty: encryptionStep = .needsNewVault
+            case .plainWithFiles: setupError = .encryption(.serverNotEncrypted)
+            case .encrypted: encryptionStep = .needsPassword
+            }
         } catch {
             fail(error)
         }
