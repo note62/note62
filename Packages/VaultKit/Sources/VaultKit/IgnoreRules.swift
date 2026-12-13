@@ -37,10 +37,8 @@ public struct IgnoreRules: Sendable, Equatable {
     /// never ask about descendants of an ignored folder. For a path given from outside (e.g. from an
     /// event) use ``isIgnoredWithAncestors(_:isDirectory:)``.
     public func isIgnored(_ path: String, isDirectory: Bool) -> Bool {
-        let normalized = VaultPath.normalized(path)
-        let name = Array(VaultPath.name(of: normalized).unicodeScalars)
-        let full = Array(normalized.unicodeScalars)
-        return compiled.contains { $0.matches(name: name, fullPath: full, isDirectory: isDirectory) }
+        var subject = Subject(path: VaultPath.normalized(path))
+        return compiled.contains { $0.matches(&subject, isDirectory: isDirectory) }
     }
 
     /// Like ``isIgnored(_:isDirectory:)``, but also true when any parent folder is ignored.
@@ -79,12 +77,39 @@ public struct IgnoreRules: Sendable, Equatable {
             }
         }
 
-        func matches(name: [Unicode.Scalar], fullPath: [Unicode.Scalar], isDirectory: Bool) -> Bool {
+        func matches(_ subject: inout Subject, isDirectory: Bool) -> Bool {
             if directoryOnly && !isDirectory { return false }
-            let subject = matchesFullPath ? fullPath : name
-            guard caseInsensitive else { return Glob.match(scalars, subject) }
-            let folded = VaultPath.folded(String(String.UnicodeScalarView(subject)))
-            return Glob.match(scalars, Array(folded.unicodeScalars))
+            return Glob.match(scalars, subject.scalars(fullPath: matchesFullPath, folded: caseInsensitive))
+        }
+    }
+
+    /// The path being tested in the four forms patterns need (name or whole path, as is or case folded), each
+    /// built only when a pattern asks for it and then shared by all patterns: a scan asks about every item.
+    private struct Subject {
+        let path: String
+        private var name: [Unicode.Scalar]?
+        private var full: [Unicode.Scalar]?
+        private var foldedName: [Unicode.Scalar]?
+        private var foldedFull: [Unicode.Scalar]?
+
+        init(path: String) { self.path = path }
+
+        mutating func scalars(fullPath: Bool, folded: Bool) -> [Unicode.Scalar] {
+            let path = path
+            func text() -> String { fullPath ? path : VaultPath.name(of: path) }
+            switch (fullPath, folded) {
+            case (false, false): return cached(&name) { text() }
+            case (true, false): return cached(&full) { text() }
+            case (false, true): return cached(&foldedName) { VaultPath.folded(text()) }
+            case (true, true): return cached(&foldedFull) { VaultPath.folded(text()) }
+            }
+        }
+
+        private func cached(_ slot: inout [Unicode.Scalar]?, _ make: () -> String) -> [Unicode.Scalar] {
+            if let slot { return slot }
+            let value = Array(make().unicodeScalars)
+            slot = value
+            return value
         }
     }
 }

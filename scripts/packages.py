@@ -11,7 +11,7 @@ fails loudly on Linux instead of a package silently never being tested there.
   scripts/packages.py plan [--base REF | --files F | --all]
                                                       what CI should run, as key=value lines (for $GITHUB_OUTPUT)
 
-`plan` takes the changed files from `git diff --name-only REF...HEAD` (default origin/main), from a file
+`plan` takes the changed files from `git diff --name-only --no-renames REF...HEAD` (default origin/main), from a file
 (`--files -` is stdin), or runs everything with `--all` (push to main).
 """
 
@@ -185,7 +185,7 @@ def changed_files(args):
     if args.files:
         stream = sys.stdin if args.files == "-" else open(args.files, encoding="utf-8")
         return [line.strip() for line in stream if line.strip()]
-    result = subprocess.run(["git", "diff", "--name-only", f"{args.base}...HEAD"], cwd=ROOT,
+    result = subprocess.run(["git", "diff", "--name-only", "--no-renames", f"{args.base}...HEAD"], cwd=ROOT,
                             capture_output=True, text=True)
     if result.returncode != 0:  # unknown base, no merge base, shallow clone: never guess "nothing changed"
         print(f"warning: git diff {args.base}...HEAD failed, running everything: {result.stderr.strip()}",

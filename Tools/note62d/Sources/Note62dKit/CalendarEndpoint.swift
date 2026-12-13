@@ -49,11 +49,17 @@ actor CalendarEndpoint {
         self.clock = clock
     }
 
-    /// The feed whose secret this is. Every feed is compared, so the time does not tell which one matched.
+    /// The feed whose secret this is (a feed with the secret in its address; feeds read with Basic never match here).
+    /// Every feed is compared, so the time does not tell which one matched.
     func feed(forSecret secret: String) -> CalendarFeed? {
         var found: CalendarFeed?
-        for feed in feeds where ConstantTime.equal(feed.secret, secret) { found = feed }
+        for feed in feeds where !feed.basicAuth && feed.matches(secret) { found = feed }
         return found
+    }
+
+    /// The feed that is read with Basic authentication and has this name in its address.
+    func basicFeed(named name: String) -> CalendarFeed? {
+        feeds.first { $0.basicAuth && $0.name == name }
     }
 
     func render(_ feed: CalendarFeed, variant: ICalVariant) async throws -> Rendered {

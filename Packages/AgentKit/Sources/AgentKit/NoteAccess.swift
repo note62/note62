@@ -52,13 +52,30 @@ public struct AgentNoteAccess: Sendable {
         return lstat(url.path, &info) == 0 && info.st_mode & mode_t(S_IFMT) == mode_t(S_IFREG)
     }
 
+    /// True when `path` is a plaintext note on the disk now: a regular file that carries no locked payload (a `.md`
+    /// overwritten in place with the locked format, also behind a BOM) and has no `.n62lock` twin. Everything that
+    /// returns text from the index (search, tasks, selections) asks this, because the index lags behind the disk
+    /// and would hand out the old readable text of a note that was locked meanwhile. The same rule as
+    /// `MCPKit.MCPNoteAccess.canReveal`, repeated here because `AgentKit` does not depend on `MCPKit`.
+    func isPlainNote(_ path: String) -> Bool {
+        guard isPresent(path), let url = try? vault.url(for: path) else { return false }
+        if isPresent(path + Vault.lockedSuffix) { return false }
+        guard let handle = try? FileHandle(forReadingFrom: url) else { return false }
+        defer { try? handle.close() }
+        var head = (try? handle.read(upToCount: 8 + Self.byteOrderMark.count)) ?? Data()
+        if head.starts(with: Self.byteOrderMark) { head = head.dropFirst(Self.byteOrderMark.count) }
+        return !head.starts(with: Data("N62LOCK ".utf8))
+    }
+
+    private static let byteOrderMark = Data([0xEF, 0xBB, 0xBF])
+
     /// A Markdown note the agent may read and propose changes to.
     public func canUse(_ path: String) -> Bool {
         !path.isEmpty && !Self.isLocked(path) && Self.isMarkdown(path) && !isHidden(path)
     }
 
     /// A note the agent may see whose plaintext file exists now (a note locked after its text was captured does not).
-    func canUseNow(_ path: String) -> Bool { canUse(path) && isPresent(path) }
+    func canUseNow(_ path: String) -> Bool { canUse(path) && isPlainNote(path) }
 
     /// The text of a note that was written by this client, `nil` when it is gone, too large or not text.
     func writtenText(_ path: String, maxBytes: Int) -> String? { try? vault.readNote(at: path, maxBytes: maxBytes) }
@@ -85,7 +102,7 @@ public struct AgentNoteAccess: Sendable {
                 throw ToolError("The note is larger than \(maxBytes) bytes and is not read.")
             }
             // A locked payload saved under a `.md` name.
-            if text.hasPrefix("N62LOCK ") { throw ToolError(Self.lockedMessage) }
+            if text.drop(while: { $0 == "\u{FEFF}" }).hasPrefix("N62LOCK ") { throw ToolError(Self.lockedMessage) }
             return text
         } catch let error as ToolError {
             throw error

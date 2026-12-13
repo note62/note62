@@ -85,6 +85,12 @@ struct ReadToolsTests {
         #expect(json["text"]?.stringValue == String(repeating: "y", count: 50))
     }
 
+    @Test func aLockedPayloadBehindAByteOrderMarkIsNotRead() async throws {
+        let env = try await Env(files: ["Bom.md": "\u{FEFF}N62LOCK 1\n{}\nAAAA\n"])
+        let result = await env.call("read_note", ["path": "Bom.md"])
+        #expect(result.isError && result.text.contains("locked"))
+    }
+
     @Test func lockedExcludedIgnoredAndInvalidPathsAreNotReadable() async throws {
         let env = try await env()
         let locked = await env.call("read_note", ["path": "Locked.md.n62lock"])
@@ -149,6 +155,27 @@ struct ReadToolsTests {
         #expect(!tasks.text.contains("report"))
     }
 
+    @Test(arguments: ["N62LOCK 1\n{}\nAAAA\n", "\u{FEFF}N62LOCK 1\n{}\nAAAA\n"])
+    func searchAndTasksDoNotServeCachedTextOfANoteOverwrittenWithALockedPayload(payload: String) async throws {
+        let env = try await env()
+        // The note was locked in place (same name, locked content); the index still holds the readable text.
+        try payload.write(to: env.root.appendingPathComponent("Notes/Idea.md"), atomically: true, encoding: .utf8)
+        try payload.write(to: env.root.appendingPathComponent("Plan.md"), atomically: true, encoding: .utf8)
+        let search = await env.call("search_notes", ["query": "zebra"])
+        #expect(JSONValue.parse(Data(search.text.utf8))?["results"]?.arrayValue?.isEmpty == true)
+        #expect(!search.text.contains("zebra crosses"))
+        let tasks = await env.call("list_tasks", ["view": "overdue"])
+        #expect(JSONValue.parse(Data(tasks.text.utf8))?["tasks"]?.arrayValue?.isEmpty == true)
+        #expect(!tasks.text.contains("report"))
+    }
+
+    @Test func aNoteWithALockedTwinIsNotServedFromTheIndex() async throws {
+        let env = try await env()
+        try env.write("Notes/Idea.md.n62lock", "N62LOCK 1\n{}\nAAAA\n")
+        let search = await env.call("search_notes", ["query": "zebra"])
+        #expect(JSONValue.parse(Data(search.text.utf8))?["results"]?.arrayValue?.isEmpty == true)
+    }
+
     @Test func searchInAHiddenFolderFindsNothing() async throws {
         let env = try await env()
         let result = await env.call("search_notes", ["query": "zebra", "folder": "Secret"])
@@ -163,6 +190,23 @@ struct ReadToolsTests {
         let env = try await Env(files: many, excluded: ["Secret"])
         let result = await env.call("search_notes", ["query": "zebra", "limit": 1])
         #expect(result.text.contains("Open.md"))
+    }
+
+    @Test func searchGoesPastTheFirstFiveHundredHiddenHits() async throws {
+        var many: [String: String] = [:]
+        for number in 0..<520 { many["Secret/S\(number).md"] = "# S\(number)\n\nzebra zebra zebra zebra\n" }
+        many["Open.md"] = "# Open\n\nzebra\n"
+        let env = try await Env(files: many, excluded: ["Secret"])
+        let result = await env.call("search_notes", ["query": "zebra", "limit": 1])
+        #expect(result.text.contains("Open.md"))
+    }
+
+    @Test func resultsOfSeveralPagesListANoteOnce() {
+        var seen: Set<String> = []
+        let first = firstOccurrences(["a.md", "b.md", "a.md"], of: { $0 }, seen: &seen)
+        let second = firstOccurrences(["b.md", "c.md"], of: { $0 }, seen: &seen)
+        #expect(first == ["a.md", "b.md"])
+        #expect(second == ["c.md"])
     }
 
     @Test func listTasksUsesTheViewsAndSkipsHiddenNotes() async throws {

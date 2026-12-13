@@ -12,9 +12,10 @@ import VaultKit
 private let agentSecret = "agent-secret-0123456789abcdefg"
 
 private func endpoint(
-    _ port: Int, token: String? = writeSecret, path: String = "/dav/.note62d/notify"
+    _ port: Int, token: String? = writeSecret, path: String = "/dav/.note62d/notify", peer: String? = nil
 ) -> NotificationEndpoint {
     var headers: [String: String] = [:]
+    if let peer { headers[peerHeader.canonicalName] = peer }
     if let token { headers["Authorization"] = "Bearer \(token)" }
     return NotificationEndpoint(url: URL(string: "ws://localhost:\(port)\(path)")!, headers: headers)
 }
@@ -275,6 +276,50 @@ struct NotifyTests {
             #expect(message["cursor"] == (await server.services[0].changes.cursor))
             first.close()
             second.close()
+        }
+    }
+}
+
+/// The handshake of the WebSocket is a request like the others: it is counted, locked out and measured.
+struct NotifyLimitsTests {
+    @Test func wrongSecretsOnTheUpgradeAreCountedAndLockTheClient() async throws {
+        let env = try await Env(adjust: { $0.rateLimit.failedLogins = 3 }, hooks: testPeer)
+        try await live(env) { client, port in
+            let connector = TestChangeConnector()
+            let peer = "203.0.113.50"
+            for _ in 0..<3 {
+                let socket = try await connector.connect(
+                    endpoint(port, token: "wrong-secret-0123456789abcdefg", peer: peer))
+                await #expect(throws: SyncAdapterError.self) { _ = try await socket.receive() }
+                socket.close()
+            }
+            // The same client is locked on the plain HTTP side too (a wrong secret is 429, and not counted).
+            try #expect(
+                await mcpCall(client, secret: "wrong-wrong-wrong-wrong-0", from: peer).status == .tooManyRequests)
+            // A valid secret passes the lockout, on the upgrade as well.
+            let socket = try await open(connector, endpoint(port, peer: peer))
+            socket.close()
+            // Another client is not locked.
+            try #expect(
+                await mcpCall(client, secret: "wrong-wrong-wrong-wrong-0", from: "203.0.113.51").status == .unauthorized
+            )
+            // The requests are in the metrics (counts only).
+            let text = env.server.metrics.render(vaults: [], tracked: env.server.limiter.tracked, version: "t")
+            #expect(text.contains("endpoint=\"dav\""))
+        }
+    }
+
+    @Test func theUpgradeTakesFromTheBucketOfTheToken() async throws {
+        let env = try await Env(adjust: { $0.rateLimit.davRequestsPerMinute = 2 }, hooks: testPeer)
+        try await live(env) { _, port in
+            let connector = TestChangeConnector()
+            let first = try await open(connector, endpoint(port))
+            let second = try await open(connector, endpoint(port))
+            let third = try await connector.connect(endpoint(port))
+            await #expect(throws: SyncAdapterError.self) { _ = try await third.receive() }
+            first.close()
+            second.close()
+            third.close()
         }
     }
 }

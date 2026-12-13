@@ -41,6 +41,9 @@ public enum NewViewKind: String, CaseIterable, Sendable {
 final class SavedViewsWatch {
     var task: Task<Void, Never>?
     var refreshes = 0
+    /// The models of the saved views shown in tabs, by the id of the tab, so that the edits of the definition in a
+    /// tab are not lost when another tab is shown.
+    var models: [UUID: ViewPanelModel] = [:]
 }
 
 extension VaultSession {
@@ -153,7 +156,9 @@ extension VaultSession {
             return error
         case .success(let definition):
             let id = UUID()
-            draftViews[id] = ViewPanelModel(vault: vault, index: index, definition: definition, now: now)
+            // The text of the block is kept as it is (comments), until the user edits it.
+            draftViews[id] = ViewPanelModel(
+                vault: vault, index: index, definition: definition, sourceText: text, now: now)
             openInTab(.draft(id))
             return nil
         }

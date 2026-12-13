@@ -122,12 +122,184 @@ private final class UserEditBuffer: EditorBuffer {
         #expect(properties(updated).last?.value == .list(items))
     }
 
+    @Test func anAnchorOthersReferToIsNotDroppedByAnEdit() {
+        let text = "---\ntitle: &t A\ncopy: *t\n---\nBody\n"
+        #expect(FrontmatterEditing.setting(.text("B"), for: "title", in: text) == nil)
+        #expect(FrontmatterEditing.removing("title", from: text) == nil)
+        // The alias itself can be replaced: nothing refers to it.
+        #expect(
+            FrontmatterEditing.setting(.text("C"), for: "copy", in: text) == "---\ntitle: &t A\ncopy: C\n---\nBody\n")
+    }
+
+    @Test func timestampsAreValidatedBeforeTheyAreWritten() throws {
+        #expect(FrontmatterEditing.isTimestamp("2026-12-10T09:30:00Z"))
+        #expect(FrontmatterEditing.isTimestamp("2026-12-10 09:30:00"))
+        #expect(!FrontmatterEditing.isTimestamp("2026-02-30"))
+        #expect(FrontmatterEditing.isTimestamp("2024-02-29"))
+        for bad in ["[", "hello", "a: b", "", "2026-12-10T09:30:00Z # x", "42"] {
+            #expect(!FrontmatterEditing.isTimestamp(bad), "\(bad.debugDescription)")
+            #expect(
+                FrontmatterEditing.setting(.dateTime(bad), for: "at", in: "---\nat: 2026-12-10T09:30:00Z\n---\n")
+                    == nil,
+                "\(bad.debugDescription)")
+        }
+        let updated = try #require(
+            FrontmatterEditing.setting(
+                .dateTime("2026-12-11T10:00:00Z"), for: "at", in: "---\nat: 2026-12-10T09:30:00Z\n---\n"))
+        #expect(properties(updated).first?.value == .dateTime("2026-12-11T10:00:00Z"))
+    }
+
+    @Test func listsOfNonStringScalarsAreNotEditedAsText() throws {
+        let text = "---\nscores: [2, 10]\nflags: [true, no]\nnames: [a, b]\n---\n"
+        let found = properties(text)
+        #expect(!found[0].value.isEditable)
+        #expect(!found[1].value.isEditable)
+        #expect(found[2].value == .list(["a", "b"]))
+        // Editing another key leaves the numbers as numbers.
+        let updated = try #require(FrontmatterEditing.setting(.list(["a"]), for: "names", in: text))
+        #expect(updated == "---\nscores: [2, 10]\nflags: [true, no]\nnames: [a]\n---\n")
+    }
+
+    @Test func stringsThatYAMLReadsAsOtherTypesAreQuoted() throws {
+        let tricky = ["0b101", ".inf", "-.INF", ".nan", "1:20", "1_000", "+12", "0o17", "1e3", "~", "2026-12-10 09:30"]
+        for text in tricky {
+            let updated = try #require(FrontmatterEditing.setting(.text(text), for: "k", in: "---\na: 1\n---\n"))
+            #expect(properties(updated).last?.value == .text(text), "\(text)")
+            let list = try #require(FrontmatterEditing.setting(.list([text]), for: "k", in: "---\na: 1\n---\n"))
+            #expect(properties(list).last?.value == .list([text]), "\(text)")
+            // Tag names are split at spaces, so only the names without one are compared.
+            if text.contains(" ") { continue }
+            let tags = try #require(
+                FrontmatterEditing.setting(.tags(["x" + text]), for: "tags", in: "---\na: 1\n---\n"))
+            #expect(properties(tags).last?.value == .tags(["x" + text]), "\(text)")
+        }
+    }
+
+    @Test func aNumberIsOnlyWrittenPlainWhenYAMLReadsItAsANumber() throws {
+        #expect(
+            FrontmatterEditing.isNumber("3") && FrontmatterEditing.isNumber("2.5") && FrontmatterEditing.isNumber("-1"))
+        #expect(
+            !FrontmatterEditing.isNumber("inf") && !FrontmatterEditing.isNumber("abc")
+                && !FrontmatterEditing.isNumber(""))
+        for bad in ["1 # c", "&a 3", "!!int 3", "*a", "3 "] {
+            #expect(!FrontmatterEditing.isNumber(bad), "\(bad.debugDescription)")
+            let written = try #require(FrontmatterEditing.setting(.number(bad), for: "k", in: "---\na: 1\n---\n"))
+            #expect(!written.contains("k: \(bad)"), "\(bad.debugDescription)")
+            #expect(properties(written).last?.value == .text(bad), "\(bad.debugDescription)")
+        }
+        let updated = try #require(FrontmatterEditing.setting(.number("0b101"), for: "k", in: "---\na: 1\n---\n"))
+        #expect(properties(updated).last?.value == .number("5"))
+    }
+
+    @Test func lineBreaksAndControlCharactersSurviveWriting() throws {
+        let tricky = ["a\u{2028}b", "a\u{2029}b", "a\u{85}b", "a\u{1}b", "a\r\nb", "a\u{7F}b"]
+        for text in tricky {
+            let plain = try #require(FrontmatterEditing.setting(.text(text), for: "k", in: "---\na: 1\n---\n"))
+            #expect(properties(plain).last?.value == .text(text), "\(text.debugDescription)")
+            let link = try #require(FrontmatterEditing.setting(.link(text), for: "k", in: "---\na: 1\n---\n"))
+            #expect(properties(link).last?.value == .text(text), "\(text.debugDescription)")
+        }
+    }
+
     @Test func crlfTextKeepsItsLineEndings() throws {
         let text = "---\r\ntitle: A\r\n---\r\nBody\r\n"
         let updated = try #require(FrontmatterEditing.setting(.text("B"), for: "title", in: text))
         #expect(updated == "---\r\ntitle: B\r\n---\r\nBody\r\n")
         let added = try #require(FrontmatterEditing.setting(.bool(true), for: "x", in: text))
         #expect(added == "---\r\ntitle: A\r\nx: true\r\n---\r\nBody\r\n")
+    }
+
+    @Test func aCommentBetweenPropertiesSurvivesAChange() throws {
+        let text = "---\ntitle: A\n# note about count\n\ncount: 3 # trailing\n# last\n---\nBody\n"
+        let changed = try #require(FrontmatterEditing.setting(.text("B"), for: "title", in: text))
+        #expect(changed == "---\ntitle: B\n# note about count\n\ncount: 3 # trailing\n# last\n---\nBody\n")
+        let count = try #require(FrontmatterEditing.setting(.number("4"), for: "count", in: text))
+        #expect(count.contains("# note about count\n"))
+        #expect(count.contains("# last\n"))
+        let removed = try #require(FrontmatterEditing.removing("title", from: text))
+        #expect(removed == "---\n# note about count\n\ncount: 3 # trailing\n# last\n---\nBody\n")
+    }
+
+    @Test func aTrailingCommentOfAnotherLineStays() throws {
+        let text = "---\ntitle: A # why\ncount: 3\n---\n"
+        let updated = try #require(FrontmatterEditing.setting(.number("4"), for: "count", in: text))
+        #expect(updated == "---\ntitle: A # why\ncount: 4\n---\n")
+    }
+
+    @Test func aFlowMappingIsNotEdited() {
+        let text = "---\n{title: A, count: 3}\n---\nBody\n"
+        #expect(FrontmatterEditing.setting(.number("4"), for: "count", in: text) == nil)
+        #expect(FrontmatterEditing.setting(.number("4"), for: "new", in: text) == nil)
+        #expect(FrontmatterEditing.removing("count", from: text) == nil)
+        let multiline = "---\n{title: A,\n count: 3}\n---\n"
+        #expect(FrontmatterEditing.setting(.number("4"), for: "count", in: multiline) == nil)
+    }
+
+    @Test func aFlowMappingIsShownReadOnly() {
+        let state = FrontmatterEditing.state(of: "---\n{title: A, count: 3}\n---\nBody\n")
+        #expect(state.isReadOnly)
+        #expect(state.properties.map(\.key) == ["title", "count"])
+        #expect(!FrontmatterEditing.state(of: note).isReadOnly)
+    }
+
+    @Test func nanDoesNotBlockEditingTheOtherProperties() throws {
+        let text = "---\nx: .nan\ntitle: A\n---\n"
+        let updated = try #require(FrontmatterEditing.setting(.text("B"), for: "title", in: text))
+        #expect(updated == "---\nx: .nan\ntitle: B\n---\n")
+        #expect(FrontmatterEditing.removing("title", from: text) == "---\nx: .nan\n---\n")
+    }
+
+    @Test(arguments: ["!!str |", "&a |", "!!str &a >-"])
+    func aBlockScalarAfterATagOrAnchorIsReplacedWhole(header: String) throws {
+        let text = "---\nbody: \(header)\n  first\n  # still text\ntags: [x]\n---\n"
+        let updated = try #require(FrontmatterEditing.setting(.text("short"), for: "body", in: text))
+        #expect(updated == "---\nbody: short\ntags: [x]\n---\n")
+    }
+
+    @Test func aChangeThatBreaksAnAliasIsRefused() {
+        let text = "---\na: &x 1\nb: *x\n---\n"
+        #expect(FrontmatterEditing.setting(.number("2"), for: "a", in: text) == nil)
+    }
+
+    @Test func removingTheOnlyPropertyOfAFrontmatterWithBlankLinesRemovesIt() throws {
+        let removed = try #require(FrontmatterEditing.removing("a", from: "---\n\na: 1\n\n---\nB\n"))
+        #expect(removed == "B\n")
+    }
+
+    @Test func aMultilineValueIsReplacedWholeAndNothingElse() throws {
+        let text = """
+            ---
+            a: 1
+            body: |
+              first
+              # not a comment
+              last
+
+            # real comment
+            tags:
+            - x
+            - y
+            nested:
+              k: v
+              l: w
+            z: 2
+            ---
+
+            """
+        let block = try #require(FrontmatterEditing.setting(.text("short"), for: "body", in: text))
+        #expect(block.contains("body: short\n\n# real comment\ntags:"))
+        #expect(!block.contains("first") && !block.contains("not a comment"))
+        let tags = try #require(FrontmatterEditing.setting(.tags(["q"]), for: "tags", in: text))
+        #expect(tags.contains("tags: [q]\nnested:\n  k: v\n  l: w\nz: 2\n"))
+        #expect(tags.contains("# real comment\ntags: [q]"))
+        let nested = try #require(FrontmatterEditing.setting(.text("nn"), for: "nested", in: text))
+        #expect(nested.contains("nested: nn\nz: 2\n"))
+        #expect(nested.contains("  last\n\n# real comment"))
+    }
+
+    @Test func removingTheLastPropertyKeepsAComment() throws {
+        let removed = try #require(FrontmatterEditing.removing("a", from: "---\n# keep\na: 1\n---\nB\n"))
+        #expect(removed == "---\n# keep\n---\nB\n")
     }
 
     @Test func invalidKeysAreRefused() {

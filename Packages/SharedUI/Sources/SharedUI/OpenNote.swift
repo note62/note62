@@ -31,8 +31,40 @@ public final class OpenNote {
     /// Stores the text of the note and returns what was written (normalized). Plain notes go through `Vault`;
     /// a locked note encrypts first (docs/16), so its text never reaches the disk as plain text.
     public typealias Writer = @Sendable (String) throws -> String
+    /// A write that is checked against the disk: it gets the text to store and the text the file is expected to have
+    /// now (what the editor last read or wrote), and throws ``VaultError/conflict(_:)`` without writing when the
+    /// file is something else.
+    public typealias GuardedWriter = @Sendable (_ text: String, _ expected: String) throws -> String
+    /// Reads the text of the file as it is now (after a write found it changed).
+    public typealias DiskReader = @Sendable () throws -> DiskRead
 
-    @ObservationIgnored private let writer: Writer
+    /// How a note is written and read back: the pair belongs together (a locked note remembers the file it last saw).
+    public struct Access: Sendable {
+        let writer: GuardedWriter
+        let reader: DiskReader
+        let copy: CopyWriter?
+
+        public init(writer: @escaping GuardedWriter, reader: @escaping DiskReader, copy: CopyWriter? = nil) {
+            self.writer = writer
+            self.reader = reader
+            self.copy = copy
+        }
+    }
+
+    /// Stores the text beside the note under the name `copyPath` and never replaces a file (the kind of the note
+    /// decides how: a locked note gets an encrypted copy). Throws ``VaultError/alreadyExists(_:)`` when the name is taken.
+    public typealias CopyWriter = @Sendable (_ text: String, _ copyPath: String) throws -> Void
+
+    @ObservationIgnored private var writer: GuardedWriter
+    @ObservationIgnored private var diskReader: DiskReader
+    /// How a copy of the text is stored when the note is closed with a conflict; `nil` for a note that cannot get one.
+    @ObservationIgnored private var copyWriter: CopyWriter?
+    /// Gives the writer of an encrypted copy for a plain note whose file was replaced by a locked one (the key is
+    /// asked for when it is needed); `nil` or a `nil` result when there is no key to encrypt with.
+    @ObservationIgnored private let lockedCopy: (@MainActor () -> CopyWriter?)?
+    /// What the file is expected to have for the next write of the queue: the text the newest write stored. A write
+    /// that follows another one that has not finished starts from this, not from the baseline of the editor.
+    @ObservationIgnored private let expectation = DiskExpectation()
     @ObservationIgnored private let vault: Vault
     /// Whether the text goes to the disk as it is (a locked note is encrypted, so it never gets a plain copy).
     @ObservationIgnored private let isPlain: Bool
@@ -51,15 +83,42 @@ public final class OpenNote {
     @ObservationIgnored private var pendingSaves: [[UInt8]] = []
     @ObservationIgnored private var lastWriteFinished = Date.distantPast
     @ObservationIgnored private var closed = false
+    /// A save was refused because the file is not what the editor knows, and the editor cannot ask the user about it
+    /// (what is there cannot be read, or it is the same version that was already offered). Saving is paused until
+    /// the file is reported again; `close()` keeps the text in a copy.
+    public private(set) var writeBlocked = false
+    /// The request that is held back while `writeBlocked`.
+    @ObservationIgnored private var blockedRequest: SaveRequest?
+    /// The file as the last refused save found it.
+    @ObservationIgnored private var lastConflictDisk: String?
+    /// Counts the changes of what is known about the file (a write that stored text, a version of the file that was
+    /// taken in, a conflict that was settled). A read of the file that was started before such a change describes
+    /// something that is gone and is dropped.
+    @ObservationIgnored private var stateGeneration = 0
+    /// Takes the version that the open conflict shows into what the writer checks against; run when the user chooses.
+    @ObservationIgnored private var conflictAdopt: (@Sendable () -> Void)?
 
     public init(
         vault: Vault, path: String, text: String, autosaveDelay: Duration = .seconds(1),
-        maxDelay: Duration = .seconds(10), echoLifetime: TimeInterval = 10, writer: Writer? = nil
+        maxDelay: Duration = .seconds(10), echoLifetime: TimeInterval = 10, writer: Writer? = nil,
+        access: Access? = nil, lockedCopy: (@MainActor () -> CopyWriter?)? = nil
     ) {
+        self.lockedCopy = lockedCopy
         saves = OwnWrites(lifetime: echoLifetime)
-        self.writer = writer ?? { text in try vault.writeNote(text, to: path) }
+        if let access {
+            self.writer = access.writer
+            diskReader = access.reader
+            copyWriter = access.copy
+        } else if let writer {
+            self.writer = { text, _ in try writer(text) }
+            diskReader = { DiskRead(try vault.readNote(at: path)) }
+        } else {
+            self.writer = { text, expected in try vault.writeNote(text, to: path, ifUnchangedFrom: expected) }
+            diskReader = { DiskRead(try vault.readNote(at: path)) }
+            copyWriter = { text, copyPath in try vault.createFile(Data(text.utf8), at: copyPath) }
+        }
         self.vault = vault
-        isPlain = writer == nil
+        isPlain = writer == nil && access == nil
         self.path = path
         self.text = text
         editor = EditorSession(text: text, autosaveDelay: autosaveDelay, maxDelay: maxDelay)
@@ -111,30 +170,59 @@ public final class OpenNote {
         // it, while this write is still waiting for its result to come back to the main thread. The text that is
         // stored is the normalized request, so it is known now.
         let predicted = NoteText.normalized(request.text)
+        // The file is expected to be what the editor knows, or what the write before this one stores.
+        let start = activeWrites > 0 ? nil : editor.baseline
         writeStarted(predicted)
-        let writer = writer
+        let (writer, expectation) = (writer, expectation)
+        let generation = stateGeneration
         // The write is queued right here, not from a task that starts later: a closing write (`flushNow`) waits
         // for the queue and must find every older write in it, or the older text would land after the newer one.
         queue.async { [weak self] in
             let result: Result<String, WriteFailure>
             do {
-                result = .success(try writer(request.text))
+                result = .success(try Self.write(request.text, with: writer, expectation, startingFrom: start))
             } catch {
-                result = .failure(WriteFailure(message: NoteFailure(error).message))
+                result = .failure(WriteFailure(error))
             }
             // Back on the main thread without the task pool: it may be busy when the writes are not.
-            DispatchQueue.main.async { MainActor.assumeIsolated { self?.saved(request, result) } }
+            DispatchQueue.main.async {
+                MainActor.assumeIsolated { self?.saved(request, generation: generation, result) }
+            }
         }
     }
 
-    private func saved(_ request: SaveRequest, _ result: Result<String, WriteFailure>) {
+    /// What is known about the file changed: reads that are on their way are out of date, and the version that a
+    /// refused save found is not the last one any more.
+    private func stateChanged() {
+        stateGeneration += 1
+        lastConflictDisk = nil
+        conflictAdopt = nil
+    }
+
+    private func saved(_ request: SaveRequest, generation: Int, _ result: Result<String, WriteFailure>) {
         switch result {
         case .success(let written):
+            // A save that was overtaken (a flush found the file replaced and opened a conflict, or a version of the file
+            // was taken in after it started) must not wipe what the newer state holds: the version the conflict offers
+            // to adopt when the user chooses.
+            if generation == stateGeneration { stateChanged() }
             // Already expected (see `save`); only a writer that stores something else adds an entry.
             if written != NoteText.normalized(request.text) { expectEcho(of: written) }
             writeFinished(NoteText.normalized(request.text), stored: true)
             editor.didSave(request)
             status = editor.isDirty ? .unsaved : .saved
+        case .failure(let failure) where failure.isConflict:
+            // The file is not what the editor knew: somebody else changed it and the watcher has not said so yet.
+            // Nothing was written. The request stays out until the file is read, so no other save slips in.
+            writeFinished(NoteText.normalized(request.text), stored: false)
+            if generation == stateGeneration {
+                status = .unsaved
+                readDiskAfterConflict(of: request)
+            } else {
+                // A write stored text (or the file was taken in) after this one started: what it found is old.
+                editor.saveFailed(request)
+                status = editor.isDirty ? .unsaved : .saved
+            }
         case .failure(let failure):
             // Nothing was stored; an echo that is reported anyway is a read of the file as it was.
             writeFinished(NoteText.normalized(request.text), stored: false)
@@ -143,14 +231,104 @@ public final class OpenNote {
         }
     }
 
-    /// Writes the text of the editor to `Name (local copy).md` (a number is added when it exists).
+    /// Runs one write: `start` (when given) is what the file is expected to have; a successful write is what the next
+    /// write of the queue expects.
+    private nonisolated static func write(
+        _ text: String, with writer: GuardedWriter, _ expectation: DiskExpectation, startingFrom start: String?
+    ) throws -> String {
+        if let start { expectation.set(start) }
+        let written = try writer(text, expectation.get())
+        expectation.set(written)
+        return written
+    }
+
+    /// A write found the file changed by somebody else. The file is read (off the main thread) and handled like a
+    /// change the watcher reported: the user chooses (docs/03). The watcher's own filter for echoes of the app's writes
+    /// is not used: a write was refused, so what is on the disk is not a write of this editor.
+    private func readDiskAfterConflict(of request: SaveRequest) {
+        let reader = diskReader
+        let generation = stateGeneration
+        Task { [weak self] in
+            let result = await OffMain.job { () -> Result<DiskRead, WriteFailure> in
+                do { return .success(try reader()) } catch { return .failure(WriteFailure(error)) }
+            }.value
+            self?.diskRead(after: request, generation: generation, result)
+        }
+    }
+
+    private func diskRead(after request: SaveRequest, generation: Int, _ result: Result<DiskRead, WriteFailure>) {
+        guard !closed else { return }
+        guard generation == stateGeneration else {
+            // A write stored text or a newer version of the file was taken in while the file was being read: what
+            // was read is old. The save is tried again if text is still unsaved.
+            editor.saveFailed(request)
+            status = editor.isDirty ? .unsaved : .saved
+            return
+        }
+        switch result {
+        case .success(let read):
+            let disk = read.text
+            if editor.conflict == nil, disk == lastConflictDisk {
+                // The same version again: asking again, or trying again, would only repeat itself.
+                block(request)
+                return
+            }
+            if editor.conflict == nil { take(read) }
+            lastConflictDisk = disk
+            editor.saveFailed(request)
+            status = editor.isDirty ? .unsaved : .saved
+        case .failure:
+            block(request)
+        }
+    }
+
+    /// The editor takes in a version of the file that a read found (main actor, the read is current): the editor
+    /// settles it, and what the writer checks against moves to it now, or when the user chooses if there is a question.
+    private func take(_ read: DiskRead) {
+        settleChangedDisk(read.text)
+        if editor.conflict == nil { read.adopt?() } else { conflictAdopt = read.adopt }
+    }
+
+    /// Holds the save back: the request stays out, so nothing writes (and nothing retries) until the file is reported
+    /// again. The text stays in the editor and goes to a copy when the note is closed.
+    private func block(_ request: SaveRequest) {
+        writeBlocked = true
+        blockedRequest = request
+        status = .failed(
+            String(
+                localized:
+                    "The note was replaced by something else, so it is not saved over. Your text is kept and saved beside it on closing."
+            ))
+    }
+
+    private func releaseBlock() {
+        guard writeBlocked else { return }
+        writeBlocked = false
+        lastConflictDisk = nil
+        if let request = blockedRequest {
+            blockedRequest = nil
+            editor.saveFailed(request)
+        }
+    }
+
+    /// Writes the text of the editor to `Name (local copy).md` (a number is added when it exists). A locked note
+    /// gets `Name (local copy).md.n62lock`, encrypted, never a readable copy. A plain note whose file was locked
+    /// elsewhere meanwhile (a `.n62lock` twin exists) gets an encrypted copy too; without a key to encrypt with
+    /// nothing is written and the text stays in the editor.
     private func saveLocalCopy() -> Bool {
-        let stem = (path as NSString).deletingPathExtension
-        let data = Data(NoteText.normalized(editor.text).utf8)
+        var suffix = Self.lockedSuffix(of: path)
+        var writer = copyWriter
+        if suffix.isEmpty, hasLockedTwin {
+            guard let encrypting = lockedCopy?() else { return false }
+            (writer, suffix) = (encrypting, Vault.lockedSuffix)
+        }
+        guard let writer else { return false }
+        let stem = ((String(path.dropLast(Self.lockedSuffix(of: path).count))) as NSString).deletingPathExtension
+        let text = NoteText.normalized(editor.text)
         for number in 1..<100 {
-            let copy = stem + (number == 1 ? " (local copy)" : " (local copy \(number))") + ".md"
+            let copy = stem + (number == 1 ? " (local copy)" : " (local copy \(number))") + ".md" + suffix
             do {
-                try vault.createFile(data, at: copy)
+                try writer(text, copy)
                 return true
             } catch VaultError.alreadyExists {
                 continue
@@ -159,6 +337,20 @@ public final class OpenNote {
             }
         }
         return false
+    }
+
+    /// The plain note has a locked file beside it now (another device or session locked it): its text must never
+    /// be written as a readable file again.
+    private var hasLockedTwin: Bool {
+        guard let twin = try? vault.url(for: path + Vault.lockedSuffix) else { return false }
+        var info = stat()
+        return lstat(twin.path, &info) == 0
+    }
+
+    /// The `.n62lock` at the end of the path as it is written there (the check ignores case, like the tree does), or
+    /// an empty string for a note that is not locked.
+    nonisolated static func lockedSuffix(of path: String) -> String {
+        LockedNoteName.isLocked(VaultPath.name(of: path)) ? String(path.suffix(Vault.lockedSuffix.count)) : ""
     }
 
     private func expectEcho(of written: String) {
@@ -186,36 +378,73 @@ public final class OpenNote {
     }
 
     /// Writes unsaved changes on the calling thread (closing a note, quitting the app): nothing may be lost
-    /// when the process ends right after. A conflict that is not settled keeps the file as it is.
+    /// when the process ends right after. A conflict that is not settled keeps the file as it is. When the file was
+    /// changed by another part of the app and the change was merged into the text, the write is tried again with
+    /// the merged text (a few times); what is still unsaved after that is left dirty, never reported as saved.
     public func flushNow() {
-        guard editor.isDirty, editor.conflict == nil else { return }
+        for _ in 0..<3 {
+            guard editor.isDirty, editor.conflict == nil else { return }
+            guard flushOnce() else { return }
+        }
+    }
+
+    /// One synchronous write. Returns `true` when the file was changed by somebody else and the editor took that in
+    /// without a question (merged), so that the text is to be written again.
+    private func flushOnce() -> Bool {
         let text = editor.text
-        let writer = writer
+        let start = activeWrites > 0 ? nil : editor.baseline
+        let (writer, expectation, reader) = (writer, expectation, diskReader)
         do {
-            let written = try queue.sync { try writer(text) }
+            let written = try queue.sync { try Self.write(text, with: writer, expectation, startingFrom: start) }
+            stateChanged()
             expectEcho(of: written)
             lastWriteFinished = Date()
             status = .saved
             editor.didWriteDirectly(text)
+            releaseBlock()
+        } catch VaultError.conflict {
+            // Somebody else changed the file and nothing was written. The text must not be dropped: the editor
+            // gets a conflict, and `close()` keeps what was typed in a copy beside the file.
+            do {
+                let read = try reader()
+                let disk = read.text
+                if editor.conflict == nil, disk == lastConflictDisk {
+                    writeBlocked = true
+                } else {
+                    take(read)
+                }
+                lastConflictDisk = disk
+                status = .unsaved
+                return editor.conflict == nil && editor.isDirty && !writeBlocked
+            } catch {
+                writeBlocked = true
+                status = .failed(NoteFailure(error).message)
+            }
         } catch {
             status = .failed(NoteFailure(error).message)
         }
+        return false
     }
 
     /// The note is closed: unsaved changes are written (with an unsettled conflict they go to a local copy), the
     /// session lets go of the callbacks. Returns `false` when the write failed (the disk is full, the file is not
     /// writable): nothing is closed then, the text is
     /// still here and the saving goes on, so the owner has to keep the note until it is saved.
+    ///
+    /// With `finally` (the session ends, nothing will retry) text that could not be written for any other reason
+    /// goes to a copy beside the note too.
     @discardableResult
-    public func close() -> Bool {
+    public func close(finally: Bool = false) -> Bool {
         guard !closed else { return true }
         flushNow()
-        if editor.isDirty, editor.conflict != nil {
+        if editor.isDirty, editor.conflict != nil || writeBlocked {
             // The text of the editor and the file disagree and nobody settled it: the file stays as it is and what
             // was typed goes to a copy beside it.
-            guard isPlain, saveLocalCopy() else { return false }
-        } else if case .failed = status, editor.isDirty {
-            return false
+            guard saveLocalCopy() else { return false }
+        } else if editor.isDirty {
+            // Not written (a failed write, a merge that was not written yet): the note stays open and keeps trying,
+            // unless this is the end.
+            guard finally, saveLocalCopy() else { return false }
         }
         closed = true
         editor.onEvent = nil
@@ -227,8 +456,12 @@ public final class OpenNote {
 
     /// The file was read again after the watcher reported a change. `readStartedAt` is when that read began: a read
     /// that began before the last own write finished can show the file as an older write left it.
-    public func diskDidChange(_ disk: String, readStartedAt: Date = Date()) {
-        guard !closed else { return }
+    ///
+    /// - Returns: `true` when the file is a state of its own that the editor took in or asked about (not the echo
+    ///   of a write of this editor, and not a read that may predate one).
+    @discardableResult
+    public func diskDidChange(_ disk: String, readStartedAt: Date = Date()) -> Bool {
+        guard !closed else { return false }
         let bytes = Array(NoteText.normalized(disk).utf8)
         let mayBeOlder = activeWrites > 0 || readStartedAt < lastWriteFinished
         let isOwnSave = pendingSaves.contains(bytes) || saves.contains(disk, at: path)
@@ -239,8 +472,16 @@ public final class OpenNote {
             if editor.conflict == nil, disk != editor.text, disk == NoteText.normalized(editor.text) {
                 editor.acknowledgeDisk(disk)
             }
-            return
+            return false
         }
+        settleChangedDisk(disk)
+        releaseBlock()
+        return !mayBeOlder
+    }
+
+    /// The file has content that is not a write of this editor: the editor takes it, merges it or asks the user.
+    private func settleChangedDisk(_ disk: String) {
+        stateChanged()
         if editor.conflict == nil, disk != editor.text, disk == NoteText.normalized(editor.text) {
             editor.acknowledgeDisk(disk)
             return
@@ -250,8 +491,16 @@ public final class OpenNote {
         saves.forget(path)
         vault.ownWrites.forget(path)
         newestSave = nil
-        editor.externalChange(disk)
+        // A disk that is what the editor started from needs no question; the next save is checked against it.
+        if editor.externalChange(disk) == .unchanged { editor.acknowledgeDisk(disk) }
         conflict = editor.conflict
+    }
+
+    /// Another way to write and read the same note: a locked note decrypted again remembers the file it read. It is
+    /// used only when that read is a state of its own, not the echo of a write of this editor (which has set it).
+    func use(_ access: Access) {
+        writer = access.writer
+        diskReader = access.reader
     }
 
     /// Another part of the app (a view, a link refactor, a task notification) changed the note while it is open and
@@ -276,67 +525,11 @@ public final class OpenNote {
 
     /// The user chose in the conflict dialog.
     public func resolveConflict(_ resolution: ConflictResolution) {
+        let adopt = conflictAdopt
+        stateChanged()
+        // The user has seen the version of the file and chose what to do with it: the next write is checked against it.
+        adopt?()
         editor.resolveConflict(resolution)
         conflict = editor.conflict
-    }
-}
-
-struct WriteFailure: Error, Sendable {
-    let message: String
-}
-
-/// Runs the writes of a note one after another on a thread of its own (started when there is work, gone when
-/// there is none). Dispatch queues and Swift tasks share a pool of threads that is as wide as the machine has
-/// cores: when other work keeps all of them, a write that waits for one is late, and a save that was asked for
-/// must not wait for that.
-final class SerialWriter: @unchecked Sendable {
-    private let condition = NSCondition()
-    private var jobs: [@Sendable () -> Void] = []
-    private var isRunning = false
-
-    /// Queues `job`; it runs after the jobs that were queued before.
-    func async(_ job: @escaping @Sendable () -> Void) {
-        condition.lock()
-        jobs.append(job)
-        let start = !isRunning
-        isRunning = true
-        condition.unlock()
-        if start { Thread.detachNewThread { [self] in drain() } }
-    }
-
-    /// Runs `body` after the queued jobs and returns what it returned; the caller waits.
-    func sync<T>(_ body: @escaping @Sendable () throws -> T) throws -> T {
-        let box = ResultBox<T>()
-        async { box.finish(Result { try body() }) }
-        return try box.wait().get()
-    }
-
-    private func drain() {
-        while true {
-            condition.lock()
-            guard !jobs.isEmpty else {
-                isRunning = false
-                condition.unlock()
-                return
-            }
-            let job = jobs.removeFirst()
-            condition.unlock()
-            job()
-        }
-    }
-
-    private final class ResultBox<T>: @unchecked Sendable {
-        private let semaphore = DispatchSemaphore(value: 0)
-        private var result: Result<T, any Error>?
-
-        func finish(_ value: Result<T, any Error>) {
-            result = value
-            semaphore.signal()
-        }
-
-        func wait() -> Result<T, any Error> {
-            semaphore.wait()
-            return result ?? .failure(CancellationError())
-        }
     }
 }

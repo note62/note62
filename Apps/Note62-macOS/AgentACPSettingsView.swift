@@ -1,12 +1,14 @@
 import AgentKit
 import SharedUI
 import SwiftUI
+import ThemeKit
 
 /// One agent of the list: name, command, arguments, variables and secret variables.
 struct AgentEditor: View {
     let agentID: String
     let vaultID: UUID?
     @Environment(AgentSettingsModel.self) private var settings
+    @Environment(\.chrome) private var chrome
     @State private var expanded = false
     @State private var name = ""
     @State private var executable = ""
@@ -39,17 +41,14 @@ struct AgentEditor: View {
     }
 
     @ViewBuilder private func fields(_ agent: ACPAgentSetting) -> some View {
-        TextField("Name", text: $name).onChange(of: name) { commit() }
-        TextField("Command", text: $executable, prompt: Text("claude-agent-acp"))
-            .autocorrectionDisabled()
-            .onChange(of: executable) { commit() }
-        TextField("Arguments", text: $arguments, prompt: Text("--flag value"))
-            .autocorrectionDisabled()
-            .onChange(of: arguments) { commit() }
+        field("Name", text: $name, prompt: Text("Name"))
+        field("Command", text: $executable, prompt: Text(verbatim: "claude-agent-acp"))
+        field("Arguments", text: $arguments, prompt: Text(verbatim: "--flag value"))
         VStack(alignment: .leading, spacing: 4) {
             Text("Environment variables").font(.callout)
             TextEditor(text: $environment)
                 .font(.system(.body, design: .monospaced))
+                .scrollContentBackground(.hidden)
                 .frame(minHeight: 44, maxHeight: 90)
                 .autocorrectionDisabled()
                 .onChange(of: environment) { commit() }
@@ -64,6 +63,18 @@ struct AgentEditor: View {
             Button("Remove Agent", role: .destructive) {
                 Task { await settings.removeACPAgent(agent.id, for: vaultID) }
             }
+        }
+        .buttonStyle(AppButtonStyle(.secondary, palette: chrome))
+    }
+
+    /// A row of the form: the label on the left, the field on the right, like the other rows of the pane.
+    private func field(_ title: LocalizedStringKey, text: Binding<String>, prompt: Text) -> some View {
+        LabeledContent(title) {
+            TextField(title, text: text, prompt: prompt)
+                .labelsHidden()
+                .multilineTextAlignment(.trailing)
+                .autocorrectionDisabled()
+                .onChange(of: text.wrappedValue) { commit() }
         }
     }
 
@@ -85,15 +96,16 @@ struct AgentEditor: View {
                     } label: {
                         Image(systemName: "minus.circle")
                     }
-                    .buttonStyle(.borderless)
+                    .buttonStyle(.plain)
+                    .foregroundStyle(chrome.faint)
                     .help("Remove Variable")
                     .accessibilityLabel(Text("Remove the variable “\(variable)”"))
                 }
             }
             HStack {
-                TextField("Variable", text: $secretName, prompt: Text("ANTHROPIC_API_KEY"))
+                TextField("Variable", text: $secretName, prompt: Text(verbatim: "ANTHROPIC_API_KEY"))
                     .autocorrectionDisabled()
-                SecureField("Value", text: $secretValue)
+                SecureField("Value", text: $secretValue, prompt: Text("Value"))
                 Button("Save") {
                     let variable = secretName
                     let value = secretValue
@@ -103,9 +115,12 @@ struct AgentEditor: View {
                         if stored {
                             secretName = ""
                             secretValue = ""
+                            // The variable left the plain environment: the editor must not keep (and write back) it.
+                            if let stored = settings.acpAgent(agent.id, for: vaultID) { loadEnvironment(stored) }
                         }
                     }
                 }
+                .buttonStyle(AppButtonStyle(.secondary, palette: chrome))
                 .disabled(
                     !AgentSettingsModel.isValidVariableName(secretName.trimmingCharacters(in: .whitespaces))
                         || secretValue.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
@@ -119,9 +134,13 @@ struct AgentEditor: View {
         name = agent.name
         executable = agent.executable
         arguments = ACPArguments.format(agent.arguments)
+        loadEnvironment(agent)
+        loaded = true
+    }
+
+    private func loadEnvironment(_ agent: ACPAgentSetting) {
         environment = agent.environment.sorted { $0.key < $1.key }.map { "\($0.key)=\($0.value)" }
             .joined(separator: "\n")
-        loaded = true
     }
 
     /// Writes what is typed into the setting (the fields are loaded first, so the first change cannot blank them).

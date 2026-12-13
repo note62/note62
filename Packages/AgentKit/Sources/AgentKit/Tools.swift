@@ -222,15 +222,22 @@ private func searchNotesTool(_ config: VaultToolsConfiguration) -> AgentTool {
         if !folder.isEmpty && config.access.isHidden(folder, isDirectory: true) {
             return ToolOutput(JSONValue.object(["results": []]).text)
         }
-        // Hidden notes are removed after the query, so ask for more until the page is full.
-        var fetch = limit * 2
+        // Hidden notes are removed after the query, so read the ranked hits page by page until enough visible ones
+        // are collected or the hits run out (a large excluded folder must not hide the visible notes behind it).
+        let pageSize = max(limit * 2, 50)
+        let maxPages = 100
         var visible: [SearchHit] = []
-        while true {
+        var offset = 0
+        var seen: Set<String> = []
+        for _ in 0..<maxPages {
             try Task.checkCancellation()
-            let hits = try await config.index.search(query, limit: fetch, folder: folder.isEmpty ? nil : folder)
-            visible = hits.filter { config.access.canUse($0.note.path) && config.access.isPresent($0.note.path) }
-            if visible.count >= limit || hits.count < fetch || fetch >= 500 { break }
-            fetch = min(500, fetch * 3)
+            let hits = try await config.index.search(
+                query, limit: pageSize, offset: offset, folder: folder.isEmpty ? nil : folder)
+            // A note that moved to a later page while the index changed is listed once.
+            let fresh = firstOccurrences(hits, of: { $0.note.path }, seen: &seen)
+            visible += fresh.filter { config.access.canUseNow($0.note.path) }
+            if visible.count >= limit || hits.count < pageSize { break }
+            offset += pageSize
         }
         let results = visible.prefix(limit).map { hit -> JSONValue in
             [
@@ -241,6 +248,11 @@ private func searchNotesTool(_ config: VaultToolsConfiguration) -> AgentTool {
         }
         return ToolOutput(JSONValue.object(["results": .array(Array(results))]).text)
     }
+}
+
+/// The items whose key was not seen yet (and not twice in `items`), in order; the keys are added to `seen`.
+func firstOccurrences<Item>(_ items: [Item], of key: (Item) -> String, seen: inout Set<String>) -> [Item] {
+    items.filter { seen.insert(key($0)).inserted }
 }
 
 private func snippetText(_ snippet: Snippet, limit: Int) -> String {
@@ -294,8 +306,7 @@ private func listTasksTool(_ config: VaultToolsConfiguration) -> AgentTool {
         let groups = try await config.index.tasks(query, context: context)
         var items: [JSONValue] = []
         for group in groups {
-            for task in group.tasks where config.access.canUse(task.notePath) {
-                guard config.access.isPresent(task.notePath) else { continue }
+            for task in group.tasks where config.access.canUseNow(task.notePath) {
                 items.append(taskJSON(task, group: group.kind))
             }
         }

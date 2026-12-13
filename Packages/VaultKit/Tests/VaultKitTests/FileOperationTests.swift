@@ -197,6 +197,18 @@ import Testing
         }
     }
 
+    @Test func relativePathThroughASymbolicLinkToTheVaultRoot() throws {
+        try withVault { vault, folder in
+            let linkFolder = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+            try FileManager.default.createDirectory(at: linkFolder, withIntermediateDirectories: true)
+            defer { try? FileManager.default.removeItem(at: linkFolder) }
+            let link = linkFolder.appendingPathComponent("v")
+            try FileManager.default.createSymbolicLink(at: link, withDestinationURL: folder.url)
+            #expect(vault.relativePath(of: link.appendingPathComponent("a/b.md")) == "a/b.md")
+            #expect(vault.relativePath(of: linkFolder.appendingPathComponent("elsewhere.md")) == nil)
+        }
+    }
+
     @Test func relativePathOfURL() throws {
         try withVault { vault, folder in
             #expect(vault.relativePath(of: folder.url.appendingPathComponent("a/b.md")) == "a/b.md")
