@@ -246,8 +246,13 @@ private final class RecordingBackend: SyncBackend, @unchecked Sendable {
         try await base.probe(account, secret: secret)
     }
 
+    func makeAdapter(account: SyncAccount, vault: Vault) async throws -> any SyncAdapter {
+        try await base.makeAdapter(account: account, vault: vault)
+    }
+
     func makeEngine(
-        account: SyncAccount, vault: Vault, principal: String, allowMassDeletion: Bool
+        account: SyncAccount, vault: Vault, principal: String, allowMassDeletion: Bool,
+        preparation: AdapterPreparation
     ) async throws -> SyncEngine {
         let first = lock.withLock { () -> Bool in
             recorded.append(principal)
@@ -264,6 +269,7 @@ private final class RecordingBackend: SyncBackend, @unchecked Sendable {
             }
         }
         return try await base.makeEngine(
-            account: account, vault: vault, principal: principal, allowMassDeletion: allowMassDeletion)
+            account: account, vault: vault, principal: principal, allowMassDeletion: allowMassDeletion,
+            preparation: preparation)
     }
 }

@@ -250,10 +250,16 @@ private struct GatedBackend: SyncBackend {
         return try await base.probe(account, secret: secret)
     }
 
+    func makeAdapter(account: SyncAccount, vault: Vault) async throws -> any SyncAdapter {
+        try await base.makeAdapter(account: account, vault: vault)
+    }
+
     func makeEngine(
-        account: SyncAccount, vault: Vault, principal: String, allowMassDeletion: Bool
+        account: SyncAccount, vault: Vault, principal: String, allowMassDeletion: Bool,
+        preparation: AdapterPreparation
     ) async throws -> SyncEngine {
         try await base.makeEngine(
-            account: account, vault: vault, principal: principal, allowMassDeletion: allowMassDeletion)
+            account: account, vault: vault, principal: principal, allowMassDeletion: allowMassDeletion,
+            preparation: preparation)
     }
 }
