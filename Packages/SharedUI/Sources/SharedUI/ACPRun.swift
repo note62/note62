@@ -24,6 +24,8 @@ final class ACPRun {
     var endedTurns = 0
     /// The stream of events has ended: nothing more will arrive, so there is nothing to wait for.
     var eventsFinished = false
+    /// How many events of the agent the panel has handled (a failed turn waits until it stops growing).
+    var handledEvents = 0
 
     init(
         id: UUID, client: ACPClient, launched: ACPLaunchedAgent, sessionID: ACPSessionID, proposals: ProposalStore,
