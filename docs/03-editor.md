@@ -18,7 +18,7 @@ Editor zobrazuje čistý Markdown se zvýrazněnou syntaxí. Nic neskrývá a ne
 - **Rozsah rozpoznávání:** bloky jsou stejná podmnožina CommonMark jako v `TasksKit` (zásobník citací a položek seznamu, fence i za značkou seznamu a v citaci, odsazený kód, tabulky); líné pokračování citace či položky (řádek bez značky, který je text odstavce nad ním) kontejnery nezavírá, ale nemá v editoru styl citace ani calloutu (tokeny `.quote` a `.callout` vznikají jen ze značek `>`), zatímco model ho do calloutu počítá; `> a` a pod tím `<div>` je líný text, protože HTML bloky nejsou podporované; značka položky je i `1)` a číslovaná položka, která nezačíná číslem 1, nepřeruší odstavec; nepodporují se HTML bloky a víceřádkové `<!-- -->`; setext nadpisy (i víceřádkové) a blokový `$$` jsou podporované, `$$` bez uzavření (do konce poznámky nebo konce citace či položky) je obyčejný text. Odkaz přes referenci (`[a][b]`, `[b]`) je odkaz, jen když je štítek někde v poznámce definovaný; když se množina štítků změní, přeskenují se jen řádky, které štítek používají (v rámci rozpočtu přepočtu na pozadí). Odkazy přes referenci zatím nejsou v `MarkdownDocument.links`, tedy ani ve zpětných odkazech. Inline prvky (zvýraznění, kód, odkazy) se hledají jen v rámci řádku. Řádky delší než 10 000 znaků dostanou jen blokové tokeny.
 - **Neuzavřené `%%`, frontmatter a blok `$$`** jsou podle [02](02-format.md) obyčejný text. To závisí na konci dokumentu (u `$$` na konci poznámky, citace nebo položky), takže dokument, který takový prvek obsahuje, se po každé úpravě tokenizuje celý (rozsah je pak celý dokument). Ostatní řádky, které jen čekají na štítek odkazu (`[a]`, `[a][b]`), se po změně množiny štítků přeskenují po souvislých úsecích: `replace` hned jen ty u úpravy a zbytek vrací `continueRecompute` (po `maxLines` řádcích, každý úsek jako samostatná `Update`), takže editor nepřebarvuje úsek poznámky, který se nezměnil.
 - **Priorita `!`** se zvýrazní jen v úkolu (v běžném textu by zvýraznila každý samostatný vykřičník); datum `@…` a tag jen na začátku textu nebo za mezerou, nikdy v kódu, odkazu, URL ani komentáři.
-- Kód v kódových blocích se obarví podle jazyka. Návrh: tree-sitter jen pro pár jazyků (Swift, JS/TS, Python, YAML, JSON, Bash), ostatní bez barev. Alternativa je lehká knihovna na regexech – rozhodne prototyp podle velikosti a rychlosti.
+- Kód v kódových blocích se zatím neobarvuje podle jazyka (celý blok má jednotný styl kódu). Barvení podle jazyka je jen návrh; tree-sitter se nepoužívá ([11](11-distribuce.md)), lehká knihovna na regexech zatím není vybraná.
 - Barevné téma odvozené z loga: světlé a tmavé, akcent `#1F6FEB`.
 
 | Prvek | Vzhled |
@@ -122,9 +122,9 @@ Fuzzy hledání pracuje bez diakritiky a podle začátků slov (`appn` najde „
 
 ## Vkládání a přetahování
 
-- Vložení obrázku ze schránky nebo přetažení souboru uloží přílohu podle pravidel v [05](05-prilohy.md) a vloží `![[název.png]]`.
-- Vložení URL nad výběrem textu vytvoří odkaz. Vložení samotné URL nechá URL (volitelně načte titulek stránky – vypnuto ve výchozím stavu, protože jde o síťový požadavek).
-- Vložení HTML (z prohlížeče) se převede na Markdown (⌘⇧V vloží jako prostý text).
+- Vložení obrázku ze schránky nebo přetažení souboru uloží přílohu podle pravidel v [05](05-prilohy.md) a vloží `![[název.png]]`. Zatím jen na macOS; na iOS se obrázek ani soubor takto nevloží.
+- Vložení samotné URL nechá URL. Vložení URL nad výběrem jako odkaz zatím není; odkaz z výběru a adresy ve schránce vytvoří příkaz Odkaz (⇧⌘K). Načtení titulku stránky zatím není.
+- Vložení HTML (z prohlížeče) jako Markdown a ⌘⇧V jako prostý text zatím nejsou: vkládá se běžným způsobem systému.
 
 ## Ukládání a změny na disku
 
@@ -142,9 +142,9 @@ Fuzzy hledání pracuje bez diakritiky a podle začátků slov (`appn` najde „
 
 ## Hledání v poznámce
 
-- ⌘F s regulárními výrazy a nahrazováním (macOS find bar, iOS `UIFindInteraction`).
+- ⌘F v poznámce s regulárními výrazy a nahrazováním (macOS find bar, iOS `UIFindInteraction`) zatím není: kód systémový find bar nezapíná (neověřeno spuštěním). Hledání napříč vaultem je v [17](17-hledani-a-ai.md).
 - Osnova (outline) nadpisů v pravém panelu nebo v popoveru, klik skočí na nadpis.
-- Sbalování sekcí podle nadpisů a kódových bloků – sbalení je jen zobrazení, soubor se nemění.
+- Sbalování sekcí podle nadpisů a kódových bloků zatím není (návrh: sbalení by bylo jen zobrazení, soubor by se nezměnil).
 
 ## Více kurzorů a výkon
 
