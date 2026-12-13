@@ -391,10 +391,9 @@ public struct MemorySyncBackend: SyncBackend {
         options.allowMassRemoteDeletion = allowMassDeletion
         options.allowMassLocalDeletion = allowMassDeletion
         return SyncEngine(
-            local: VaultLocalStore(vault: vault, syncsLockJournal: true),
+            local: VaultLocalStore(vault: vault),
             adapter: adapter,
-            storage: states.storage(for: "\(account.kind.rawValue)\n\(principal)"), history: history, options: options,
-            lock: LiveSyncBackend.lockSupport(for: vault))
+            storage: states.storage(for: "\(account.kind.rawValue)\n\(principal)"), history: history, options: options)
     }
 }
 
