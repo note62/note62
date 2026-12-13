@@ -46,6 +46,10 @@ public struct EncryptedSyncAdapter: SyncAdapter {
 
     public func list(since token: String?) async throws -> RemoteListing {
         let listing = try await inner.list(since: token)
+        // A change list that reports the header as deleted (change-token adapters) is the same as a complete listing
+        // without it: the vault was reset, the other devices could no longer open what this one would upload. The
+        // cursor must not move past it, so nothing is returned to the engine.
+        if listing.deleted.contains(VaultHeader.fileName) { throw VaultEncryptionError.headerMissing }
         var sawHeader = false
         var lostNames = false
         var entries: [RemoteFileInfo] = []
@@ -121,6 +125,15 @@ public struct EncryptedSyncAdapter: SyncAdapter {
             throw SyncAdapterError.alreadyExists(destination)
         }
         let origin = try encrypt(source)
+        if !inner.capabilities.contains(.conditionalWrite) {
+            // The store ignores `ifVersion` on delete, so look first (best effort, as the engine does before its own
+            // deletes): when another device changed the source while the target was written, both paths stay and the
+            // engine decides about them in the next step. Deleting would remove the newer content.
+            let current = try await translated(source) { try await inner.stat(origin) }
+            if let current, !RemoteVersion.same(current.version, file.info.version) {
+                throw SyncAdapterError.preconditionFailed(source)
+            }
+        }
         try await translated(source) { try await inner.delete(origin, ifVersion: file.info.version) }
         return plain(written, path: destination, size: Int64(file.data.count))
     }
