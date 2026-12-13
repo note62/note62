@@ -92,3 +92,49 @@ final class ACPPermissionBridge: ACPPermissionHandler, @unchecked Sendable {
         }
     }
 }
+
+/// The result of `operation`, or `nil` when the calling task is cancelled first. The operation is not interrupted: it
+/// ends by itself (a request to the agent when the agent answers or is shut down), nobody waits for it any more.
+@MainActor
+func valueUnlessCancelled<T: Sendable>(_ operation: @escaping @MainActor () async -> T) async -> T? {
+    let gate = CancellationGate<T>()
+    return await withTaskCancellationHandler {
+        await withCheckedContinuation { (continuation: CheckedContinuation<T?, Never>) in
+            gate.install(continuation)
+            Task { @MainActor in gate.finish(await operation()) }
+        }
+    } onCancel: {
+        gate.finish(nil)
+    }
+}
+
+/// Resumes the waiter once, by the value or by the cancellation, whichever comes first (in any order with `install`).
+private final class CancellationGate<T: Sendable>: @unchecked Sendable {
+    private let lock = NSLock()
+    private var continuation: CheckedContinuation<T?, Never>?
+    private var result: T??
+
+    func install(_ waiter: CheckedContinuation<T?, Never>) {
+        lock.lock()
+        if let result {
+            lock.unlock()
+            waiter.resume(returning: result)
+        } else {
+            continuation = waiter
+            lock.unlock()
+        }
+    }
+
+    func finish(_ value: T?) {
+        lock.lock()
+        guard result == nil else {
+            lock.unlock()
+            return
+        }
+        result = .some(value)
+        let waiter = continuation
+        continuation = nil
+        lock.unlock()
+        waiter?.resume(returning: value)
+    }
+}

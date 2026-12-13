@@ -150,6 +150,13 @@ public final class ScriptedACPAgent: @unchecked Sendable {
         }
     }
 
+    /// While `true` the agent receives `session/set_config_option` and never answers it (an agent that hangs).
+    public var stallsConfigChanges: Bool {
+        get { lock.withLock { stalled } }
+        set { lock.withLock { stalled = newValue } }
+    }
+    private var stalled = false
+
     /// What the client asked the agent and what the user decided (see `Step`).
     public var outcomes: [String] { lock.withLock { recorded } }
     /// The messages the client sent, in order.
@@ -258,6 +265,10 @@ public final class ScriptedACPAgent: @unchecked Sendable {
 
     /// `session/set_config_option`: takes the value and answers with the whole list.
     private func replySetConfig(_ id: JSONValue?, _ params: JSONValue) async {
+        if lock.withLock({ stalled }) {
+            record("config-stalled")
+            return
+        }
         let target = params["configId"]?.stringValue
         let value = params["value"]?.stringValue ?? ""
         let list: [ConfigOption] = lock.withLock {

@@ -119,7 +119,8 @@ extension AgentPanelModel {
             let run = try await ensureACPRun(turn: turn)
             started = run
             // A change of the model or the effort the user just made is applied before the question is sent.
-            await acp.configTask?.value
+            // (Stop does not wait for the agent to answer it.)
+            if let change = acp.configTask { _ = await valueUnlessCancelled { await change.value } }
             guard turn == generation else { return }
             if Task.isCancelled {
                 // Stopped while the agent was starting: nothing was sent.
@@ -262,10 +263,13 @@ extension AgentPanelModel {
             }
             acp.run = run
             if case .acp(let agent) = backend {
-                let options = await prepareACPOptions(
-                    client: client, session: session, agent: agent, isRestored: isRestored)
+                // Stop does not wait for the agent to answer the remembered choices: the run is dropped.
+                let options = await valueUnlessCancelled {
+                    await self.prepareACPOptions(
+                        client: client, session: session, agent: agent, isRestored: isRestored)
+                }
                 await acp.optionsGate?()
-                try announce(options, of: run, turn: turn)
+                try announce(options ?? [], of: run, turn: turn)
             }
             return run
         } catch {
@@ -282,7 +286,7 @@ extension AgentPanelModel {
     /// meanwhile. The options of this session are then nobody's, and announcing them would also save them as the
     /// offer of the agent that is selected now.
     private func announce(_ options: [ACPConfigOption], of run: ACPRun, turn: Int) throws {
-        guard turn == generation, !isShutDown, acp.run === run else {
+        guard turn == generation, !isShutDown, !Task.isCancelled, acp.run === run else {
             if acp.run === run {
                 acp.run = nil
                 run.eventTask?.cancel()
