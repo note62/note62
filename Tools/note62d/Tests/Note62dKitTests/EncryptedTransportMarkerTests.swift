@@ -138,7 +138,7 @@ struct EncryptedTransportMarkerTests {
         try FileManager.default.removeItem(
             at: TransportFiles(state: opened.state, keyFile: nil).directory)
         let lines = try EncryptionCommands.disable(configuration: env.server.configuration)
-        #expect(lines.first?.contains("mark") == true)
+        #expect(lines.contains { $0.contains("mark of the vault was removed") })
         #expect(!EncryptionMarker.isSet(in: env.root))
     }
 

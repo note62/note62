@@ -146,9 +146,9 @@ struct EncryptedTransportCommandsTests {
         #expect(!FileManager.default.fileExists(atPath: created.headerFile))
         let status = try EncryptionCommands.status(configuration: env.server.configuration)
         #expect(status.first?.hasPrefix("Encrypted transport: off") == true)
-        #expect(throws: ConfigurationError.self) {
-            _ = try EncryptionCommands.disable(configuration: env.server.configuration)
-        }
+        // Run again, it has nothing to do and says so.
+        let again = try EncryptionCommands.disable(configuration: env.server.configuration)
+        #expect(again.contains { $0.contains("nothing to remove") })
 
         let server = try restarted(env)
         try await server.makeApplication().test(.router) { client in

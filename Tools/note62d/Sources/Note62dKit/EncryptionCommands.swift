@@ -61,20 +61,27 @@ public enum EncryptionCommands {
             throw ConfigurationError("The password must have at least \(minimumPasswordLength) characters.")
         }
         let vault = try VaultEncryption.makeVault(password: password, configuration: encryption)
-        // The key first: a key without a header does nothing, a header without a key would lock the server.
-        try TransportKeyFile.write(vault.key, to: files.keyFile)
-        do {
-            let encoded = try vault.header.encoded()
-            // The first header is kept for good, apart from the one a client may replace.
-            try SecretFile.write(encoded, to: files.original, replacing: false)
-            try SecretFile.write(encoded, to: files.header, replacing: false)
-            // The vault remembers that it is to be served encrypted, whatever happens to the state folder.
-            try EncryptionMarker.write(vaultID: opened.vault.id, in: opened.vault.rootURL)
-        } catch {
-            try? FileManager.default.removeItem(at: files.keyFile)
-            try? FileManager.default.removeItem(at: files.original)
-            try? FileManager.default.removeItem(at: files.header)
-            throw error
+        // Under the lock of the header, as every other change of these files: a replacement of the header that is
+        // still running cannot write into what is being made here.
+        try SecretFile.withLock(files.lock) {
+            // What an earlier set-up left (a history of headers of another vault) does not belong to this one.
+            try? FileManager.default.removeItem(at: files.history)
+            try? FileManager.default.removeItem(at: files.seen)
+            // The key first: a key without a header does nothing, a header without a key would lock the server.
+            try TransportKeyFile.write(vault.key, to: files.keyFile)
+            do {
+                let encoded = try vault.header.encoded()
+                // The first header is kept for good, apart from the one a client may replace.
+                try SecretFile.write(encoded, to: files.original, replacing: false)
+                try SecretFile.write(encoded, to: files.header, replacing: false)
+                // The vault remembers that it is to be served encrypted, whatever happens to the state folder.
+                try EncryptionMarker.write(vaultID: opened.vault.id, in: opened.vault.rootURL)
+            } catch {
+                try? FileManager.default.removeItem(at: files.keyFile)
+                try? FileManager.default.removeItem(at: files.original)
+                try? FileManager.default.removeItem(at: files.header)
+                throw error
+            }
         }
         return Created(
             recoveryPhrase: vault.recoveryPhrase ?? "", keyFile: files.keyFile.path, headerFile: files.header.path,
@@ -172,11 +179,23 @@ public enum EncryptionCommands {
         guard newPassword.precomposedStringWithCanonicalMapping.count >= minimumPasswordLength else {
             throw ConfigurationError("The password must have at least \(minimumPasswordLength) characters.")
         }
-        let key = try TransportKeyFile.read(from: files.keyFile)
+        let key: VaultKey
+        do { key = try TransportKeyFile.read(from: files.keyFile) } catch {
+            throw ConfigurationError(
+                "The vault key cannot be read from \(files.keyFile.path): without it the password cannot be changed. "
+                    + "Restore the key file, or run `note62d encryption disable` and `init` to set the vault up anew "
+                    + "(the clients have to be set up again).")
+        }
         let header = TransportHeader(files: files)
         let current: (data: Data, version: TransportHeader.Version)
         do { current = try header.read() } catch {
-            throw ConfigurationError("The encrypted transport is not set up (no header at \(files.header.path)).")
+            let original = FileManager.default.fileExists(atPath: files.original.path)
+            throw ConfigurationError(
+                "There is no header at \(files.header.path). "
+                    + (original
+                        ? "Copy \(files.original.path) to that place (it is the first header of the vault), "
+                        : "")
+                    + "or run `note62d encryption disable` and `init` to set the vault up anew.")
         }
         let parsed = try VaultHeader.parse(current.data)
         let fresh = try VaultEncryption.rewrapped(parsed, key: key, newPassword: newPassword, configuration: encryption)
@@ -190,33 +209,50 @@ public enum EncryptionCommands {
 
     /// Back to the plain WebDAV server. The notes were never encrypted on the disk, so nothing is converted; the
     /// clients that were set up with the password cannot use the server as they are (they see a plain store).
+    /// It takes away whatever is left of the set-up, whichever of the files are there (the header, the first header,
+    /// the history, the remembered parts, the key, the mark of the vault), so it can be run again after a failure
+    /// and `init` always follows it. It runs under the lock of the header: a replacement that is under way finishes
+    /// first, and a later one finds no header.
     public static func disable(configuration: ServerConfiguration, vault name: String? = nil) throws -> [String] {
         let opened = try NoteServer.openedVault(configuration, named: name)
         let files = TransportFiles(state: opened.state, keyFile: opened.configuration.encryptionKeyFile)
         try files.requireOwner(vault: opened.vault.rootURL)
-        let marked = EncryptionMarker.isSet(in: opened.vault.rootURL)
-        guard FileManager.default.fileExists(atPath: files.header.path) || marked else {
-            throw ConfigurationError("The encrypted transport is not set up (no header at \(files.header.path)).")
-        }
-        // The mark goes first: with it left behind, a failed removal of the rest would lock the server for good.
-        try EncryptionMarker.remove(in: opened.vault.rootURL)
-        if !FileManager.default.fileExists(atPath: files.header.path) {
-            return ["There was no header (the state folder was lost?); the mark of the vault was removed."]
-        }
-        try FileManager.default.removeItem(at: files.header)
-        try? FileManager.default.removeItem(at: files.original)
-        try? FileManager.default.removeItem(at: files.history)
-        try? FileManager.default.removeItem(at: files.seen)
-        var lines = ["The encrypted transport is switched off. Restart the server for it to take effect."]
-        if FileManager.default.fileExists(atPath: files.keyFile.path) {
-            do {
-                try FileManager.default.removeItem(at: files.keyFile)
-                lines.append("The key file \(files.keyFile.path) was removed.")
-            } catch {
-                lines.append("The key file \(files.keyFile.path) could not be removed: remove it yourself.")
+        let manager = FileManager.default
+        var lines: [String] = []
+        let removal: () throws -> Void = {
+            // The mark goes first: with it left behind, a failed removal of the rest would lock the server for good.
+            let marked = EncryptionMarker.isSet(in: opened.vault.rootURL)
+            try EncryptionMarker.remove(in: opened.vault.rootURL)
+            let hadHeader = manager.fileExists(atPath: files.header.path)
+            let leftovers = [files.original, files.history, files.seen].filter { manager.fileExists(atPath: $0.path) }
+            let hadKey = manager.fileExists(atPath: files.keyFile.path)
+            guard marked || hadHeader || hadKey || !leftovers.isEmpty else {
+                lines.append("The encrypted transport is not set up; nothing to remove.")
+                return
             }
+            if hadHeader { try manager.removeItem(at: files.header) }
+            for leftover in leftovers { try manager.removeItem(at: leftover) }
+            lines.append("The encrypted transport is switched off. Restart the server for it to take effect.")
+            if marked { lines.append("The mark of the vault was removed.") }
+            if !hadHeader { lines.append("There was no header (the state folder was lost?).") }
+            if hadKey {
+                do {
+                    try manager.removeItem(at: files.keyFile)
+                    lines.append("The key file \(files.keyFile.path) was removed.")
+                } catch {
+                    lines.append(
+                        "The key file \(files.keyFile.path) could not be removed: remove it yourself, "
+                            + "`init` does not overwrite it.")
+                }
+            }
+            lines.append("Clients that were set up with the vault password have to be set up again as a plain server.")
         }
-        lines.append("Clients that were set up with the vault password have to be set up again as a plain server.")
+        // Without the folder there is nothing to race with (and the lock would make it).
+        if manager.fileExists(atPath: files.directory.path) {
+            try SecretFile.withLock(files.lock, removal)
+        } else {
+            try removal()
+        }
         return lines
     }
 

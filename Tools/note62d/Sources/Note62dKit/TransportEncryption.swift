@@ -152,6 +152,9 @@ struct TransportHeader: Sendable {
     static let historyLimit = 20
 
     let files: TransportFiles
+    /// Run under the lock after the current header was read and before the new one is written (the tests make
+    /// another command start there, without any waiting on the clock).
+    var beforeWrite: (@Sendable () -> Void)?
 
     func read() throws -> (data: Data, version: Version) {
         guard let data = FileManager.default.contents(atPath: files.header.path) else { throw Unavailable() }
@@ -217,6 +220,7 @@ struct TransportHeader: Sendable {
                 guard tags.contains(where: { $0 == currentTag || $0 == "W/" + currentTag }) else {
                     throw ReplaceFailure.versionMismatch
                 }
+                beforeWrite?()
                 let now = Parts(new)
                 if let header = try? VaultHeader.parse(current) {
                     guard header.recoveryWrap == nil || new.recoveryWrap != nil else {
