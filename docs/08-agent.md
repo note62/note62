@@ -6,14 +6,14 @@ Panel agenta vpravo. Agent vidí vault, odpovídá a navrhuje změny, které už
 
 | Vrstva | Kdy | Kde |
 | --- | --- | --- |
-| **ACP klient** (Agent Client Protocol, JSON-RPC 2.0) | CLI agenti: Claude Code, Codex, Gemini CLI, Copilot CLI | Mac přímá verze lokálně přes stdio, iOS a Mac App Store vzdáleně přes síť |
+| **ACP klient** (Agent Client Protocol, JSON-RPC 2.0) | CLI agenti: Claude Code, Codex, Antigravity, Copilot CLI | Mac přímá verze lokálně přes stdio, iOS a Mac App Store vzdáleně přes síť |
 | **Přímá API modelů** | bez instalovaného agenta | všude: Claude API, OpenAI, Gemini |
 
 ## ACP klient
 
 Note62 vystupuje jako **klient** (jako editor Zed). Agent je samostatný proces.
 
-- **Spuštění (Mac, přímá verze):** `Process` s cestou k agentovi z nastavení (předvolby pro `claude-agent-acp` (dříve `claude-code-acp`), `codex` s ACP adaptérem, `gemini --experimental-acp`, `copilot --acp`; přesné příkazy se ověří). PATH se načte z login shellu uživatele, aby se našly binárky z Homebrew/npm.
+- **Spuštění (Mac, přímá verze):** `Process` s cestou k agentovi z nastavení (předvolby pro `claude-agent-acp` (dříve `claude-code-acp`), `codex` s ACP adaptérem, `agy acp` (Antigravity), `copilot --acp`; přesné příkazy se ověří). PATH se načte z login shellu uživatele, aby se našly binárky z Homebrew/npm.
 - **Vzdálený agent:** spojení přes WebSocket (`wss://`) na vlastní server, autentizace tokenem; protokol a klient viz „Vzdálení agenti“ níže. Na vzdálené straně běží server `note62d`, který agenta spustí přes stdio a předává zprávy (samostatný most `note62-bridge` neexistuje, návrh ho nahradil serverem `note62d`; viz „Vzdálení agenti“). Vault na vzdálené straně = jeho vlastní synchronizovaná kopie – přirozeně headless verze `note62d` (viz [13](13-headless.md)), která vault má a běží trvale.
 - **Průběh:**
   1. `initialize` – klient oznámí schopnosti: `fs.readTextFile`, `fs.writeTextFile`; **bez** `terminal` (agent nedostane shell přes Note62).
