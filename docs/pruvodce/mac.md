@@ -85,7 +85,7 @@ Klávesové zkratky editoru jsou v [přehledu zkratek](zkratky.md#editor). Čís
 
 Přepínač nahoře u poznámky nebo zkratky: ⌘E přepíná Editor / Náhled, ⇧⌘E Editor / Vedle sebe. Při zobrazení vedle sebe se náhled posouvá s editorem.
 
-Náhled vykreslí callouty (`> [!tip]`), zaškrtávací úkoly (kliknutím se přepnou i v souboru), tabulky, poznámky pod čarou, matematiku (KaTeX), diagramy Mermaid a PlantUML, vložené poznámky (`![[poznámka]]`), obsah (`${toc}`), bloky `tasks` a `view` („Otevřít jako pohled“) a vlastnosti z frontmatteru. Obrázky z internetu se nenačítají.
+Náhled vykreslí callouty (`> [!tip]`), zaškrtávací úkoly (kliknutím se přepnou i v souboru), tabulky, poznámky pod čarou, matematiku (KaTeX), diagramy Mermaid, PlantUML, Graphviz (blok `dot`) a myšlenkové mapy (blok `markmap`), vložené poznámky (`![[poznámka]]`), obsah (`${toc}`), bloky `tasks` a `view` („Otevřít jako pohled“) a vlastnosti z frontmatteru. Obrázky z internetu se nenačítají.
 
 **Export:** Soubor › „Exportovat do HTML…“, „Exportovat do PDF…“, „Tisk…“ (⌘P).
 
@@ -154,7 +154,6 @@ Pohled ukazuje poznámky nebo úkoly jako tabulku, nástěnku (kanban) nebo kale
 ## Denní poznámky, šablony a role složek
 
 - **Denní poznámka:** ⌘D (nebo ikona „Denní poznámka“) otevře dnešní poznámku ve složce `Journal` (nebo ve složce s rolí Deník) s názvem `YYYY-MM-DD`; ⌥⌘← a ⌥⌘→ přejdou na předchozí a další den.
-- **Kalendář denních poznámek:** v panelu „Soubory“ nad stromem je sbalitelný blok „Kalendář“ (stav se pamatuje; je vidět jen ve vaultu, který denní poznámky používá). Dny, které mají poznámku, mají tečku, dnešek je zvýrazněný a den otevřené denní poznámky je podbarvený. Klik na den poznámku otevře, a když neexistuje, založí ji (ze šablony denních poznámek, je-li nastavená). Šipky přepínají měsíc, „Dnes“ otevře dnešní poznámku. První den týdne a názvy dnů se řídí nastavením systému.
 - **Šablony** jsou poznámky ve složce `Templates`. Proměnné: `{{title}}`, `{{date}}`, `{{date:FORMÁT}}`, `{{time}}`, `{{yesterday}}`, `{{tomorrow}}`, `{{cursor}}` (sem se postaví kurzor).
 - Složky a formáty se dají změnit v souboru `.note62/settings.json` (klíče `dailyFolder`, `dailyFormat`, `dailyTemplate`, `templatesFolder`; viz [technická příručka](../prirucka/03-data.md#settingsjson)); aplikace pro ně nastavení nemá.
 - **Role složek** (Nastavení › Vault › „Role složek“): Inbox, Projekty, Oblasti, Zdroje, Archiv, Deník. Každou roli přiřadíte složce, nebo necháte „Nepřiřazeno“; Deník jde vypnout volbou „Nepoužívat“ (zmizí denní poznámky). „Vytvořit strukturu PARA“ založí chybějící složky. Akce pro přesun do archivu zatím není (#298).

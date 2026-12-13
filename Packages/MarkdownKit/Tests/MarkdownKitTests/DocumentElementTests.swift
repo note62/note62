@@ -292,6 +292,14 @@ import Testing
     #expect(blocks[0].contentRange == 9..<20)
 }
 
+@Test func graphvizAndMarkmapBlocksAreRecognised() {
+    let text =
+        "```dot\ndigraph { a -> b }\n```\n\n```Graphviz\ngraph { a }\n```\n\n```markmap\n# Map\n```\n\n```dotty\n```\n"
+    let blocks = MarkdownDocument(text).codeBlocks
+    #expect(blocks.map(\.kind) == [.graphviz, .graphviz, .markmap, .other])
+    #expect(blocks[0].content == "digraph { a -> b }" && blocks[1].language == "Graphviz")
+}
+
 @Test func codeBlockLanguageIsCaseInsensitive() {
     #expect(MarkdownDocument("```Tasks\n```").codeBlocks.first?.kind == .tasks)
     #expect(MarkdownDocument("```MERMAID\n```").codeBlocks.first?.kind == .mermaid)

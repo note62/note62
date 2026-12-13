@@ -344,7 +344,9 @@ private struct EntryView: View {
             Text("“\(AgentNames.title(of: path))” was left out: it is locked, excluded or missing.")
                 .chromeFont(11).foregroundStyle(chrome.muted)
         case .failure(let failure):
-            FailureView(failure: failure, openSettings: openSettings)
+            FailureView(
+                failure: failure, openSettings: openSettings,
+                retry: model.canRetry(failure: entry.id) ? { model.retryLastMessage() } : nil)
         case .notice(let notice):
             Text(Self.text(of: notice)).chromeFont(11).foregroundStyle(chrome.muted)
         case .plan(let items):
@@ -396,6 +398,8 @@ private struct EntryView: View {
 private struct FailureView: View {
     let failure: AgentFailure
     let openSettings: () -> Void
+    /// Sends the last message again; `nil` when the failure does not offer it.
+    let retry: (() -> Void)?
     @Environment(\.chrome) private var chrome
 
     var body: some View {
@@ -408,6 +412,10 @@ private struct FailureView: View {
             }
             if failure == .missingAPIKey {
                 Button("Open Settings…", action: openSettings).controlSize(.small)
+            }
+            if let retry {
+                Button("Try Again", action: retry)
+                    .buttonStyle(AppButtonStyle(.secondary, palette: chrome))
             }
         }
         .padding(10)
