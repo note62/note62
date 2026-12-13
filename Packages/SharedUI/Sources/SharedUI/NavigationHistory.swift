@@ -125,6 +125,20 @@ public struct NavigationHistory: Codable, Equatable, Sendable {
         }
     }
 
+    /// The notes at `path` and below it are gone (the trash): their entries go, and the current entry becomes the
+    /// nearest surviving one at or before it. Views are not touched.
+    mutating func removeNotes(under path: String) {
+        var kept: [NoteLocation] = []
+        var newIndex = -1
+        for (offset, entry) in entries.enumerated()
+        where entry.view != nil || !VaultPath.isDescendant(entry.path, of: path) {
+            kept.append(entry)
+            if offset <= index { newIndex = kept.count - 1 }
+        }
+        entries = kept
+        index = kept.isEmpty ? -1 : max(newIndex, 0)
+    }
+
     /// Remembers where the caret is in the current note, before the tab leaves it.
     public mutating func updateCurrentLine(_ line: Int) {
         guard entries.indices.contains(index), entries[index].view == nil else { return }

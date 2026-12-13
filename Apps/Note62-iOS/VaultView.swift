@@ -63,6 +63,8 @@ struct VaultView: View {
         .onChange(of: session.openNotePath) {
             if let path = session.openNotePath, !isPhone || phoneTab == .notes { folder = VaultPath.parent(of: path) }
         }
+        // The folder of the list follows a rename or a move, and gives way to its parent when it is deleted.
+        .onChange(of: session.pathChange.revision) { folder = session.pathChange.followed(folder: folder) }
         .onChange(of: session.indexRevision) { search.refresh() }
         .onChange(of: session.searchRevision) { search.refresh() }
     }
@@ -110,6 +112,8 @@ struct NotesSplitView: View {
                 PhoneNotePlaceholder()
             }
         }
+        // Rename, move, delete and pin of the notes and folders of the lists.
+        .itemManagement(session)
     }
 }
 
