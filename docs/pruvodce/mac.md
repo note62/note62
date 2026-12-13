@@ -146,7 +146,7 @@ vykreslí v náhledu seznam úkolů. Klíče: `view` (`today`, `overdue`, `upcom
 Pohled ukazuje poznámky nebo úkoly jako tabulku, nástěnku (kanban) nebo kalendář. Ikona „Pohledy“ › „+“: „Nová tabulka“, „Nový kanban poznámek“, „Nový kanban úkolů“, „Nový kalendář“.
 
 - **Úprava** („Upravit pohled“): „Složka“, „Podsložky“, „Tagy“, „Filtry“ („Přidat filtr“ – „je“, „není“, „je menší než“, „je větší než“, „obsahuje“, „je prázdné“, „za posledních (dní)“ …), „Řadit“, „Limit“, „Sloupce“, „Seskupit podle“, u kanbanu „Karty“ a „Sloupce podle“ (vlastnost, stav, tag), „Limit karet ve sloupci“, u kalendáře „Denní poznámky“.
-- Vedle vizuálního editoru je i textová definice („Text pohledu“), stejná jako v bloku ` ```view ` v poznámce.
+- Vedle vizuálního editoru je i textová definice („Text pohledu“), stejná jako v kódovém bloku `view` v poznámce.
 - **Uložení:** „Uložit pohled…“; pohled se uloží do `.note62/views/` ve vaultu. Přejmenování a smazání v kontextové nabídce v seznamu pohledů.
 - Úprava v pohledu (buňka tabulky, přetažení karty nebo úkolu v kalendáři) změní frontmatter nebo řádek úkolu v poznámce.
 

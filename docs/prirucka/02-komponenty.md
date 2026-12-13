@@ -71,7 +71,7 @@ Podporovaná syntaxe je v [03 – Data](03-data.md#formát-poznámky).
 | --- | --- |
 | `TaskItem` | `parse(line:)`, `parseAll(in:)`, `edit(in:line:_:)`, `completeRecurring(in:line:today:)`, nastavovače `setState`, `setDue`, `setPriority`, `setRecurrence`, `setDone`. |
 | `TaskState`, `TaskDue`, `TaskDate`, `TaskTime`, `TaskPriority`, `TaskRecurrence` | Hodnoty úkolu (`TaskValues.swift`, `TaskCalendar.swift`). |
-| `TaskView`, `TaskViewContext`, `TaskQuery`, `TaskQueryBlock` | Pevné pohledy (`today`, `overdue`, `upcoming`, `in-progress`, `no-date`, `tag`, `done`) a bloky ` ```tasks ` (`TaskViews.swift`, `TaskQueryParser.swift`). |
+| `TaskView`, `TaskViewContext`, `TaskQuery`, `TaskQueryBlock` | Pevné pohledy (`today`, `overdue`, `upcoming`, `in-progress`, `no-date`, `tag`, `done`) a kódové bloky `tasks` (`TaskViews.swift`, `TaskQueryParser.swift`). |
 | `TaskAreaResolver`, `TaskGrouping` | Seskupení podle oblasti a projektu (rolí složek a `task_area` ve frontmatteru, `TaskAreas.swift`). |
 | `TaskReminderPlanner`, `TaskReminderAction` | Plán notifikací (výchozí čas 08:00) a akce Hotovo / Odložit / Zítra. |
 | `ICalExport`, `ICalConfiguration` | Export do iCal (`VEVENT` nebo `VTODO`), používá `note62d`. |
@@ -166,7 +166,7 @@ CloudKit ani adaptér na místní složku neexistují.
 | `ViewDefinition`, `ViewDefinitionParser`, `ViewFilterParser` | Textová definice pohledu (`type`, `source`, `subfolders`, `filter`, `sort`, `limit`, `columns`, `group`, `totals`, `items`, `by`, `lanes`, `wip`, `daily`). |
 | `ViewEngine` | `evaluate(_:calendarRange:)` → `TableResult`, `KanbanBoard`, `CalendarModel`. |
 | `ViewEditor`, `FrontmatterEditor`, `TaskLineEditor` | Minimální úprava frontmatteru nebo řádku úkolu po přetažení karty nebo úpravě buňky. |
-| `ViewBlock` | Bloky ` ```view ` v poznámce. |
+| `ViewBlock` | Kódové bloky `view` v poznámce. |
 | `SavedView`, `SavedViewStore` | Uložené pohledy `.note62/views/<název>.json` ([03](03-data.md#složka-note62)). |
 
 **Závislosti.** VaultKit, MarkdownKit, IndexKit, TasksKit.
