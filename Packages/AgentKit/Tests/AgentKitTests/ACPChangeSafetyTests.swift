@@ -306,3 +306,47 @@ struct ACPSettlingTests {
         await rig.client.shutdown()
     }
 }
+
+extension ACPClient {
+    func testMarkEdited(_ path: String) { userEdited.insert(path) }
+    func testEdited() -> Set<String> { userEdited }
+    func testBeginSettling() { settling = Task {} }
+}
+
+@Suite("ACP changes: saves during settlement and unreadable folders")
+struct ACPSettlementSafetyTests {
+    @Test func aSaveDuringTheComparisonTakesTheWayBackFromTheReportedChange() async throws {
+        let rig = try await ACPHarness.make(files: ["Plan.md": "one\n"], excluded: [])
+        await rig.client.testMarkEdited("Plan.md")
+        let change = ACPFileChange(path: "Plan.md", kind: .modified, before: "one\n", after: "agent\n")
+        await rig.client.announce([change])
+        await eventually("told") { await rig.log.settledChanges().count == 1 }
+        let told = try #require(await rig.log.settledChanges().first?.first)
+        #expect(told.reason == .editedByYou && !told.isRevertible)
+        await rig.client.shutdown()
+    }
+
+    @Test func editorSavesAreCollectedWhileTheComparisonRuns() async throws {
+        let rig = try await ACPHarness.make(files: ["Plan.md": "one\n"], excluded: [])
+        await rig.client.testBeginSettling()
+        try rig.env.vault.writeNote("typed\n", to: "Plan.md")
+        await rig.client.vaultDidChange([.changed("Plan.md")])
+        #expect(await rig.client.testEdited() == ["Plan.md"])
+        await rig.client.shutdown()
+    }
+
+    @Test func aFolderThatBecomesUnreadableDoesNotDeleteItsNotes() async throws {
+        let rig = try await ACPHarness.make(files: ["Notes/A.md": "a\n", "Plan.md": "one\n"], excluded: [])
+        let folder = rig.env.root.appendingPathComponent("Notes").path
+        defer { _ = try? FileManager.default.setAttributes([.posixPermissions: 0o755], ofItemAtPath: folder) }
+        let session = try await rig.openSession()
+        try await turn(rig, session) {
+            try FileManager.default.setAttributes([.posixPermissions: 0o000], ofItemAtPath: folder)
+        }
+        let changes = await rig.log.settledChanges().flatMap { $0 }
+        #expect(!changes.contains { $0.kind == .deleted })
+        let unknown = changes.first { $0.path == "Notes/A.md" }
+        #expect(unknown?.reason == .incompleteSnapshot && unknown?.isRevertible == false)
+        await rig.client.shutdown()
+    }
+}

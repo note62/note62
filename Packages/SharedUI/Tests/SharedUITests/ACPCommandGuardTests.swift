@@ -159,4 +159,15 @@ import VaultKit
         #expect(leave(["file_path": "Private/x.md"]) == .ask)
         #expect(leave(["file_path": "Deník/x.md"]) == .deny(.protected))
     }
+
+    @MainActor @Test func theCardListsEveryPathThePolicyChecks() throws {
+        func detail(_ input: JSONValue, locations: [JSONValue] = []) throws -> String? {
+            var json: [String: JSONValue] = ["toolCallId": "c", "title": "Delete", "kind": "delete", "rawInput": input]
+            if !locations.isEmpty { json["locations"] = .array(locations) }
+            return AgentPanelModel.permissionDetail(try #require(ACPToolCall(json: .object(json))))
+        }
+        #expect(try detail(["files": ["a.md", "b.md"]]) == "a.md\nb.md")
+        #expect(try detail(["paths": ["c.md"], "dest": "Old/c.md"]) == "Old/c.md\nc.md")
+        #expect(try detail(["new_path": "n.md"], locations: [["path": "/v/o.md"]]) == "/v/o.md\nn.md")
+    }
 }

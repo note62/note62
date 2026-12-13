@@ -197,7 +197,13 @@ struct ACPBaseline: Sendable {
                         ? ACPFileChange(path: node.path, kind: .changed, reason: .editedByYou) : change)
             }
         }
+        let unreadable = tree.issues.filter { $0.kind == .unreadable }.map(\.path)
         for (path, known) in entries where !seen.contains(path) && access.canUse(path) {
+            // Below a folder that could not be read now, a missing note is not a deleted one: it is not known.
+            if unreadable.contains(where: { path == $0 || path.hasPrefix($0 + "/") }) {
+                result.append(ACPFileChange(path: path, kind: .changed, reason: .incompleteSnapshot))
+                continue
+            }
             // Locked meanwhile: its readable text must not be shown.
             if access.isPresent(path + Vault.lockedSuffix) { continue }
             if let before = known.normalized {
@@ -270,20 +276,26 @@ extension ACPClient {
         settling = nil
     }
 
-    private func announce(_ changes: [ACPFileChange]?) {
+    func announce(_ changes: [ACPFileChange]?) {
         guard let changes else {
             eventSink.yield(.changesUnknown)
             return
         }
-        guard !changes.isEmpty else { return }
-        for change in changes { settled[change.path] = change }
-        eventSink.yield(.changesSettled(changes))
+        // The person may have saved a note while the comparison ran: that is told without a way back, not undone.
+        let reconciled = changes.map { change in
+            userEdited.contains(change.path) && change.isRevertible
+                ? ACPFileChange(path: change.path, kind: .changed, reason: .editedByYou) : change
+        }
+        guard !reconciled.isEmpty else { return }
+        for change in reconciled { settled[change.path] = change }
+        eventSink.yield(.changesSettled(reconciled))
     }
 
     /// Notes the person saved from the editor during the turn (the vault remembers its own writes for a short time):
     /// the agent did not write them.
     func trackUserEdits(_ changes: [VaultChange]) {
-        guard baseline != nil || capturing else { return }
+        // Also while the comparison runs: a save then must not become a change that can be undone.
+        guard baseline != nil || capturing || settling != nil else { return }
         for case .changed(let path) in changes {
             guard access.canUse(path),
                 let current = try? access.vault.readNote(at: path, maxBytes: configuration.maxReadBytes)

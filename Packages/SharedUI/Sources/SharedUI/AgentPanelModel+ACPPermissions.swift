@@ -77,10 +77,7 @@ extension AgentPanelModel {
         if let command = AgentStepDescriber.commandString(call.rawInput) {
             return command
         }
-        var paths = (call.locations ?? []).map(\.path)
-        for key in ["file_path", "filePath", "path", "notebook_path", "source", "from", "to", "destination"] {
-            if let value = call.rawInput?[key]?.stringValue, !paths.contains(value) { paths.append(value) }
-        }
+        let paths = AgentStepDescriber.targetPaths(of: call)
         return paths.isEmpty ? nil : paths.joined(separator: "\n")
     }
 }
