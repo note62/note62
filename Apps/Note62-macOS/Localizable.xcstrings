@@ -497,6 +497,22 @@
         }
       }
     },
+    "Show what was moved to the trash": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Zobrazit, co bylo přesunuto do koše"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Show what was moved to the trash"
+          }
+        }
+      }
+    },
     "The change could not be made": {
       "localizations": {
         "cs": {

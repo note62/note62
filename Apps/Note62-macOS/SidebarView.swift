@@ -173,6 +173,7 @@ private struct FilesSidebar: View {
                     if let path { proxy.scrollTo(path) }
                 }
             }
+            SidebarTrashRow()
             status
         }
         .overlay {
