@@ -1,6 +1,7 @@
 import AgentKit
 import Foundation
 import IntelligenceKit
+import VaultKit
 
 /// What a quick action works on (docs/08, "Panel agenta").
 public enum QuickActionTarget: Sendable, Hashable, CaseIterable {
@@ -26,14 +27,18 @@ extension AgentPanelModel {
     ///
     /// The model of the device does the work; when it cannot (system, device, Apple Intelligence, the language of the
     /// app or the length of the text), the provider of the settings does, and the panel says why.
-    public func runQuickAction(_ action: QuickAction, on target: QuickActionTarget) {
+    ///
+    /// "Suggest title" makes no proposal of text, because it renames the note: the checked name goes to `onTitle`
+    /// (the app opens its rename dialog with it, so nothing is renamed before the person confirms) and the panel
+    /// says what was suggested. Tags and the title are those of a whole note, never of a selection.
+    public func runQuickAction(
+        _ action: QuickAction, on target: QuickActionTarget,
+        onTitle: (@MainActor (_ path: String, _ name: String) -> Void)? = nil
+    ) {
         refreshContext()
+        guard action.worksOnSelection || target == .note else { return }
         guard canRunQuickAction(on: target), let path = context.note else { return }
-        let scope: QuickActionScope
-        switch target {
-        case .note: scope = .note
-        case .selection: scope = .selection(context.selection?.text ?? "")
-        }
+        let scope = quickScope(for: target)
         guard willSend(nil) else {
             append(.notice(.noteNotSaved))
             return
@@ -50,7 +55,7 @@ extension AgentPanelModel {
         let runner = QuickActionRunner(
             onDevice: onDevice, fallback: { make(fallbackSelection, secrets) }, locale: .current)
         let title = QuickActionText.title(action, target)
-        let request = QuickActionRequest(
+        let baseRequest = QuickActionRequest(
             action: action, scope: scope, path: path, targetLanguage: Self.languageName(), summary: title)
 
         cancelRequested = false
@@ -64,16 +69,23 @@ extension AgentPanelModel {
         let turn = generation
         runTask = Task { [weak self] in
             do {
-                let outcome = try await runner.run(request, proposals: store)
-                guard let self else { return }
-                guard turn == generation else {
-                    try? await store.reject(id: outcome.proposal.id)
-                    return
+                guard let request = await self?.prepared(baseRequest, access: access) else { return }
+                if action == .suggestTitle {
+                    let suggestion = try await runner.suggestTitle(request, proposals: store)
+                    guard let self, turn == generation else { return }
+                    show(suggestion, announced: announced, path: path, onTitle: onTitle)
+                } else {
+                    let outcome = try await runner.run(request, proposals: store)
+                    guard let self else { return }
+                    guard turn == generation else {
+                        try? await store.reject(id: outcome.proposal.id)
+                        return
+                    }
+                    if announced == nil, let late = outcome.fallback {
+                        append(.notice(.onDeviceFallback(late)))
+                    }
+                    append(.proposal(outcome.proposal, problem: nil, isBusy: false))
                 }
-                if announced == nil, let late = outcome.fallback {
-                    append(.notice(.onDeviceFallback(late)))
-                }
-                append(.proposal(outcome.proposal, problem: nil, isBusy: false))
             } catch {
                 guard let self, turn == generation else { return }
                 fail(error)
@@ -82,6 +94,73 @@ extension AgentPanelModel {
             isRunning = false
             runTask = nil
         }
+    }
+
+    private func quickScope(for target: QuickActionTarget) -> QuickActionScope {
+        switch target {
+        case .note: .note
+        case .selection: .selection(context.selection?.text ?? "")
+        }
+    }
+
+    /// The request with what the action needs from the vault: the tags it may choose from, or the names that are taken.
+    private func prepared(_ request: QuickActionRequest, access: AgentNoteAccess) async -> QuickActionRequest {
+        var request = request
+        switch request.action {
+        case .suggestTags: request.knownTags = await knownTags(access: access)
+        case .suggestTitle: request.existingNames = await Self.siblingNames(in: vault, of: request.path)
+        default: break
+        }
+        return request
+    }
+
+    /// Says what was suggested and hands the name to the app, which asks before it renames the note.
+    private func show(
+        _ suggestion: TitleSuggestion, announced: QuickActionFallback?, path: String,
+        onTitle: (@MainActor (_ path: String, _ name: String) -> Void)?
+    ) {
+        if announced == nil, let late = suggestion.fallback { append(.notice(.onDeviceFallback(late))) }
+        append(.assistant(text: QuickActionText.titleSuggested(suggestion.name)))
+        onTitle?(path, suggestion.name)
+    }
+
+    /// The tags of the vault the agent may see, the most used first. A tag counts only when a note that the agent may
+    /// use has it: the names of tags go to the model, and to the provider of the settings when the device cannot
+    /// work, so the tags of locked notes and of folders excluded from the agent stay out.
+    private func knownTags(access: AgentNoteAccess) async -> [String] {
+        guard let index = indexProvider(), let counts = try? await index.tags() else { return [] }
+        let ordered = counts.sorted {
+            $0.noteCount != $1.noteCount ? $0.noteCount > $1.noteCount : $0.tag < $1.tag
+        }
+        var names: [String] = []
+        for count in ordered.prefix(300) {
+            guard !Task.isCancelled else { return [] }
+            let notes = (try? await index.notes(taggedWith: count.tag, includeSubtags: false)) ?? []
+            if notes.contains(where: { access.canUse($0.path) }) { names.append(count.name) }
+            if names.count == 150 { break }
+        }
+        return names
+    }
+
+    /// The names (without `.md`) of the notes in the folder of `path`, locked ones too: a locked note takes its name.
+    /// Used only to avoid a name that is taken; they are never sent to a model.
+    nonisolated private static func siblingNames(in vault: Vault, of path: String) async -> Set<String> {
+        let folder = VaultPath.parent(of: path)
+        return await OffMain.job { () -> Set<String> in
+            guard let url = folder.isEmpty ? vault.rootURL : try? vault.url(for: folder),
+                let files = try? FileManager.default.contentsOfDirectory(atPath: url.path)
+            else { return [] }
+            var names = Set<String>()
+            for file in files where !file.hasPrefix(".") {
+                let lower = file.lowercased()
+                if lower.hasSuffix(".md.n62lock") {
+                    names.insert(String(file.dropLast(".md.n62lock".count)))
+                } else if lower.hasSuffix(".md") {
+                    names.insert(String(file.dropLast(3)))
+                }
+            }
+            return names
+        }.value
     }
 
     /// The name of the language of the app in English, for the prompt of `translate` ("Czech").
