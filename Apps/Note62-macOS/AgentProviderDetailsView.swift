@@ -18,7 +18,6 @@ struct ProviderDetails: View {
     @State private var loaded = false
     /// What the address field showed when it was loaded and whether the vault had settings of its own then.
     @State private var loadedAddress = ""
-    @State private var loadedOwnSettings = false
 
     var body: some View {
         Group {
@@ -94,16 +93,14 @@ struct ProviderDetails: View {
         addressField = url == ProviderKind.ollama.defaultBaseURL ? "" : url.absoluteString
         addressInvalid = false
         loadedAddress = addressField
-        loadedOwnSettings = vaultID.map { settings.usesOwnSettings($0) } ?? false
         loaded = true
     }
 
-    /// Writes the address when it was edited, and only into the scope it was loaded for: when Default / Custom was
-    /// switched, the field goes away and must not write into the other scope.
+    /// Writes the address when it was edited.
     private func saveAddress() {
         guard
             let written = settings.commitOllamaURL(
-                addressField, loadedText: loadedAddress, loadedOwnSettings: loadedOwnSettings, vault: vaultID)
+                addressField, loadedText: loadedAddress, vault: vaultID)
         else { return }
         addressInvalid = !written
         if written { loadedAddress = addressField }

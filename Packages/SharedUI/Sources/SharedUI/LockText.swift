@@ -58,6 +58,7 @@ public enum LockText {
         case .conflict: String(localized: "Settle the conflict with the file on disk first.")
         case .unreadable(let path): String(localized: "“\(path)” cannot be read.")
         case .hybridUnsupported: LockText.hybridUnsupported
+        case .cancelled: String(localized: "Protection was cancelled. Nothing was changed.")
         case .failed: String(localized: "The note could not be processed.")
         }
     }

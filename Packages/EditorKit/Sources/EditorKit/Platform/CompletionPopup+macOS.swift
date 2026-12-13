@@ -11,6 +11,10 @@ final class CompletionPopupModel {
     var selected = 0
     @ObservationIgnored var onAccept: (Int) -> Void = { _ in }
 
+    /// The rows a thin line is drawn above (the groups of the slash menu). A line is not a row: the selection and
+    /// the clicks only know suggestions, so ↑ ↓ and the mouse skip it.
+    var separators: Set<Int> { SlashMenu.separators(in: suggestions.map(\.group)) }
+
     func move(by offset: Int) {
         guard !suggestions.isEmpty else { return }
         selected = (selected + offset + suggestions.count) % suggestions.count
@@ -24,10 +28,14 @@ private struct CompletionList: View {
         ScrollViewReader { proxy in
             ScrollView {
                 VStack(spacing: 0) {
+                    let separators = model.separators
                     ForEach(Array(model.suggestions.enumerated()), id: \.element.id) { index, suggestion in
-                        row(suggestion, isSelected: index == model.selected)
-                            .id(index)
-                            .onTapGesture { model.onAccept(index) }
+                        VStack(spacing: 0) {
+                            if separators.contains(index) { separator }
+                            row(suggestion, isSelected: index == model.selected)
+                                .onTapGesture { model.onAccept(index) }
+                        }
+                        .id(index)
                     }
                 }
                 .padding(4)
@@ -38,6 +46,15 @@ private struct CompletionList: View {
         .clipShape(RoundedRectangle(cornerRadius: 8))
         .overlay(RoundedRectangle(cornerRadius: 8).stroke(Color(nsColor: .separatorColor)))
         .accessibilityElement(children: .contain)
+    }
+
+    private var separator: some View {
+        Rectangle()
+            .fill(Color(nsColor: .separatorColor))
+            .frame(height: 1)
+            .padding(.horizontal, 6)
+            .frame(height: CompletionPopupView.separatorHeight)
+            .accessibilityHidden(true)
     }
 
     private func row(_ suggestion: LinkSuggestion, isSelected: Bool) -> some View {
@@ -126,6 +143,8 @@ final class CompletionPopupView: NSView {
     private let host: NSHostingView<CompletionList>
     static let rowHeight: CGFloat = 24
     static let visibleRows = 8
+    /// The height of the line between two groups (the line and the space around it).
+    static let separatorHeight: CGFloat = 9
 
     override init(frame: NSRect) {
         host = NSHostingView(rootView: CompletionList(model: model))
@@ -144,7 +163,9 @@ final class CompletionPopupView: NSView {
     required init?(coder: NSCoder) { fatalError("init(coder:) is not supported") }
 
     var height: CGFloat {
-        CGFloat(min(model.suggestions.count, Self.visibleRows)) * Self.rowHeight + 8
+        let rows = min(model.suggestions.count, Self.visibleRows)
+        let lines = model.separators.filter { $0 < rows && $0 > 0 }.count
+        return CGFloat(rows) * Self.rowHeight + CGFloat(lines) * Self.separatorHeight + 8
     }
 }
 #endif

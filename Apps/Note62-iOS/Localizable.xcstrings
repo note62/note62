@@ -797,6 +797,22 @@
         }
       }
     },
+    "Choose from Library": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Vybrat z knihovny"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Choose from Library"
+          }
+        }
+      }
+    },
     "Choose the version to keep. The version you do not keep stays in the history.": {
       "localizations": {
         "cs": {
@@ -985,6 +1001,22 @@
           "stringUnit": {
             "state": "translated",
             "value": "Copy"
+          }
+        }
+      }
+    },
+    "Could not save the capture": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Zachycení se nepodařilo uložit"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Could not save the capture"
           }
         }
       }
@@ -1229,6 +1261,22 @@
         }
       }
     },
+    "Delete Conversations and Protect": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Smazat konverzace a chránit"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Delete Conversations and Protect"
+          }
+        }
+      }
+    },
     "Delete Permanently": {
       "localizations": {
         "cs": {
@@ -1321,6 +1369,22 @@
           "stringUnit": {
             "state": "translated",
             "value": "Dismiss"
+          }
+        }
+      }
+    },
+    "Do Not Protect": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Nechránit"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Do Not Protect"
           }
         }
       }
@@ -2717,6 +2781,22 @@
         }
       }
     },
+    "New Task": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Nový úkol"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "New Task"
+          }
+        }
+      }
+    },
     "New Vault…": {
       "localizations": {
         "cs": {
@@ -3453,6 +3533,22 @@
         }
       }
     },
+    "Photo": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Foto"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Photo"
+          }
+        }
+      }
+    },
     "Pick a note in the list.": {
       "localizations": {
         "cs": {
@@ -3657,6 +3753,54 @@
           "stringUnit": {
             "state": "translated",
             "value": "Protection against concurrent writes: yes"
+          }
+        }
+      }
+    },
+    "Protection was cancelled. Nothing was changed.": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ochrana byla zrušena. Nic se nezměnilo."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Protection was cancelled. Nothing was changed."
+          }
+        }
+      }
+    },
+    "Quick Capture": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Rychlé zachycení"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Quick Capture"
+          }
+        }
+      }
+    },
+    "Quick note": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Rychlá poznámka"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Quick note"
           }
         }
       }
@@ -4205,6 +4349,38 @@
         }
       }
     },
+    "Saved conversations with the agent hold the text of these notes and cannot be encrypted (%lld). If you protect the notes, those conversations are deleted. If you do not, nothing is changed.": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Uložené konverzace s agentem obsahují text těchto poznámek a nejdou zašifrovat (%lld). Když poznámky ochráníte, konverzace se smažou. Když ne, nic se nezmění."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Saved conversations with the agent hold the text of these notes and cannot be encrypted (%lld). If you protect the notes, those conversations are deleted. If you do not, nothing is changed."
+          }
+        }
+      }
+    },
+    "Saved to %@": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Uloženo do „%@“"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Saved to %@"
+          }
+        }
+      }
+    },
     "Saving…": {
       "localizations": {
         "cs": {
@@ -4217,6 +4393,38 @@
           "stringUnit": {
             "state": "translated",
             "value": "Saving…"
+          }
+        }
+      }
+    },
+    "Scan": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Sken"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Scan"
+          }
+        }
+      }
+    },
+    "Scan Document": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Skenovat dokument"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Scan Document"
           }
         }
       }
@@ -4621,22 +4829,6 @@
         }
       }
     },
-    "Synchronize this vault": {
-      "localizations": {
-        "cs": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Synchronizovat tento vault"
-          }
-        },
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Synchronize this vault"
-          }
-        }
-      }
-    },
     "Synchronized": {
       "localizations": {
         "cs": {
@@ -4681,6 +4873,38 @@
           "stringUnit": {
             "state": "translated",
             "value": "Syncing…"
+          }
+        }
+      }
+    },
+    "Take Photo": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Vyfotit"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Take Photo"
+          }
+        }
+      }
+    },
+    "Task": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Úkol"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Task"
           }
         }
       }
@@ -4797,6 +5021,22 @@
         }
       }
     },
+    "Text of the note": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Text poznámky"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Text of the note"
+          }
+        }
+      }
+    },
     "The action would move a key to a weaker protection, so it was refused.": {
       "localizations": {
         "cs": {
@@ -4841,6 +5081,22 @@
           "stringUnit": {
             "state": "translated",
             "value": "The attachment “%@” stays where it is."
+          }
+        }
+      }
+    },
+    "The capture could not be written to the vault.": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Zachycení se nepodařilo zapsat do vaultu."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The capture could not be written to the vault."
           }
         }
       }
@@ -5161,6 +5417,22 @@
           "stringUnit": {
             "state": "translated",
             "value": "The folder no longer exists or was moved. Choose it again with Open Vault."
+          }
+        }
+      }
+    },
+    "The Inbox folder is protected, so nothing is written to it from here.": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Složka Inbox je chráněná, proto se do ní odsud nic nezapisuje."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The Inbox folder is protected, so nothing is written to it from here."
           }
         }
       }
@@ -5693,6 +5965,22 @@
         }
       }
     },
+    "The photo could not be read.": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Fotku se nepodařilo přečíst."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The photo could not be read."
+          }
+        }
+      }
+    },
     "The protected notes are locked.": {
       "localizations": {
         "cs": {
@@ -5769,6 +6057,38 @@
           "stringUnit": {
             "state": "translated",
             "value": "The recovery key of this vault was not confirmed as saved."
+          }
+        }
+      }
+    },
+    "The scan could not be turned into a PDF.": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Sken se nepodařilo převést na PDF."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The scan could not be turned into a PDF."
+          }
+        }
+      }
+    },
+    "The scanned pages could not be read.": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Naskenované stránky se nepodařilo přečíst."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The scanned pages could not be read."
           }
         }
       }
@@ -6413,6 +6733,22 @@
         }
       }
     },
+    "To Inbox": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Do Inboxu"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "To Inbox"
+          }
+        }
+      }
+    },
     "Today": {
       "localizations": {
         "cs": {
@@ -6537,22 +6873,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "Turn the synchronization off before you turn encryption on."
-          }
-        }
-      }
-    },
-    "Turning it on tests the connection first. The first run uploads the vault and downloads what is on the server.": {
-      "localizations": {
-        "cs": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Zapnutí nejdřív otestuje spojení. První běh nahraje vault a stáhne, co je na serveru."
-          }
-        },
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Turning it on tests the connection first. The first run uploads the vault and downloads what is on the server."
           }
         }
       }
@@ -7673,6 +7993,70 @@
           "stringUnit": {
             "state": "translated",
             "value": "%@ Trying again in %lld s."
+          }
+        }
+      }
+    },
+    "Pause": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Pozastavit"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Pause"
+          }
+        }
+      }
+    },
+    "Resume Synchronizing": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Pokračovat v synchronizaci"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Resume Synchronizing"
+          }
+        }
+      }
+    },
+    "Start Synchronizing": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Začít synchronizovat"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Start Synchronizing"
+          }
+        }
+      }
+    },
+    "Starting tests the connection first. The first run uploads the vault and downloads what is on the server.": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Začátek nejdřív otestuje spojení. První běh nahraje vault a stáhne, co je na serveru."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Starting tests the connection first. The first run uploads the vault and downloads what is on the server."
           }
         }
       }

@@ -54,8 +54,22 @@ markdown-it s pluginy (přesné balíčky a verze se zafixují v `package.json`,
 
 - Editor → náhled: `PreviewController.scroll(toLine:)` (zlomkový řádek); náhled se posune na odpovídající element podle `data-line` (s interpolací uvnitř bloku).
 - Náhled → editor: delegát dostane `preview(_:didScrollToLine:)`; ozvěna vlastního `scroll(toLine:)` (400 ms) se zahazuje, aby se editor a náhled nehonily. `firstVisibleLine()` vrátí řádek nahoře.
-- Klik na úkol a otevření odkazu jsou události delegáta (`toggleTaskAtLine`, `openNote`, `openURL`, `editLine`); úpravu řádku dělá hostitel přes TasksKit a pošle nový text.
+- Klik na úkol a otevření odkazu jsou události delegáta (`toggleTaskAtLine`, `setTask`, `openNote`, `openURL`, `editLine`); úpravu řádku dělá hostitel přes TasksKit a pošle nový text.
 - Dvojklik v náhledu přepne do editoru na odpovídající řádek.
+
+## Kontextové menu (Mac)
+
+Pravé tlačítko v náhledu otevře vlastní menu aplikace (standardní `NSMenu`) místo systémového menu webového pohledu. Stránka jen popíše, co je pod kurzorem (zpráva `contextMenu`: úkol, odkaz, obrázek, výběr, řádek zdroje), menu staví hostitel. Co menu nabídne, určuje čistá funkce `PreviewMenu.items(for:)` (PreviewKit, s testy); popis ze stránky `BridgeMessage` ověřuje stejně přísně jako ostatní zprávy (cesty, adresy, čísla řádků, razítko dokumentu).
+
+- **Nad úkolem** (i nad jeho textem): Otevřený, Rozpracovaný (`[@]`), Hotový (`[x]`), Zrušený (`[-]`); aktuální stav je zaškrtnutý. Zápis jde stejnou cestou jako klik na zaškrtávátko: úkol poznámky se změní v editoru jako úprava uživatele (jde vrátit zpět, `EditorSession.setTask`), úkol z bloku ```` ```tasks ```` přes `VaultSession.editTask` na řádku, jak ho pohled viděl. Otevřený nebo rozpracovaný úkol se označením Hotový dokončí jako při kliku (`done:`, opakovaný úkol dostane další výskyt); stav, který už úkol má, se nemění. Úkol v převzaté poznámce (`![[…]]`) se z náhledu nemění, menu mu stavy nenabídne.
+- **Nad odkazem:** Otevřít odkaz, Kopírovat odkaz (u webového odkazu adresa, u odkazu na poznámku nebo přílohu `[[cíl#oddíl]]`).
+- **Nad obrázkem:** Kopírovat obrázek (soubor z vaultu se čte stejnými pravidly jako požadavek stránky, vzdálený obrázek jen když jsou vzdálené obrázky povolené).
+- **Nad výběrem textu:** Kopírovat.
+- **Vždy:** Upravit poznámku. Přepne do editoru a vybere řádek bloku pod kurzorem (mimo blok řádek, kde je náhled posunutý); stejně se chová dvojklik.
+- Položky systémového menu (Znovu načíst, Zpět, Vpřed, Prozkoumat prvek, otevření v novém okně, stažení) se nenabízejí. Rámec uvnitř stránky, který stránka nevidí, dostane systémové menu bez nich (`PreviewWebView`).
+- Texty menu jsou v `Localizable.strings` PreviewKitu (cs, en). Na iOS zůstává systémové menu, stránka o vlastní menu nežádá (hostitel nastaví `window.note62NativeMenu` jen na Macu).
+
+Kurzor nad zaškrtávátkem je stabilně ručička: v režimu Náhled leží skrytý editor pod náhledem na celou šířku a jeho textový kurzor (I) se přes průhlednost (`opacity`) nepřestal hlásit AppKitu, takže se mohl při novém vyhodnocení kurzorů okna (posun, překreslení po kliku) krátce prosadit nad ručičku webového pohledu. Editor je v tomto režimu skrytý i pro AppKit (`EditorView.isObscured`).
 
 ## Režimy zobrazení
 

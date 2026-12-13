@@ -329,11 +329,15 @@ struct EncryptedTransport: Sendable {
             try FileManager.default.createDirectory(
                 at: files.probe, withIntermediateDirectories: true, attributes: [.posixPermissions: 0o700])
         }
+        // Only the server writes in the folder of the probe, through this store (the janitor is told to it), so its
+        // folder versions are followed from the start: the client may prove them there like on a plain vault.
+        let probeStore = DAVStore(root: files.probe)
+        probeStore.folderVersions.setFollowing(true)
         return EncryptedTransport(
             cipher: try VaultTransportCipher(key: key, header: header, policy: settings.policy),
             header: TransportHeader(files: files), headerWrites: settings.headerWrites,
             headerLimit: HeaderRateLimit(perMinute: settings.headerWritesPerMinute),
-            probeJanitor: ProbeJanitor(directory: files.probe), probeStore: DAVStore(root: files.probe),
+            probeJanitor: ProbeJanitor(directory: files.probe), probeStore: probeStore,
             unlistable: unlistable)
     }
 

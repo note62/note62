@@ -8,7 +8,9 @@ import FoundationModels
 @available(macOS 26.0, iOS 26.0, *)
 @Generable
 struct GeneratedTaskList {
-    @Guide(description: "The tasks in the text, in the order of the text. Do not invent tasks.", .maximumCount(30))
+    @Guide(
+        description: "The tasks in the text, in the order of the text. Do not invent tasks.",
+        .maximumCount(GeneratedTasks.maxTasks))
     var tasks: [GeneratedTaskDraft]
 }
 

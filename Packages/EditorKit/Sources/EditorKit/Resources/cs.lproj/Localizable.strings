@@ -57,6 +57,7 @@
 "slash.table" = "Tabulka";
 "slash.code" = "Kódový blok";
 "slash.mermaid" = "Diagram Mermaid";
+"slash.plantuml" = "Diagram PlantUML";
 "slash.math" = "Matematika";
 "slash.divider" = "Oddělovač";
 "slash.toc" = "Obsah";

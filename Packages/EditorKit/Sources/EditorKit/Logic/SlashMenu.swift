@@ -30,6 +30,13 @@ public struct SlashItem: Equatable, Sendable, Identifiable {
         case link
     }
 
+    /// The group of the menu the command stands in; the list shows a thin line between two groups.
+    public enum Group: Int, Comparable, Sendable {
+        case headings, lists, blocks, inserts, templates
+
+        public static func < (lhs: Group, rhs: Group) -> Bool { lhs.rawValue < rhs.rawValue }
+    }
+
     public let id: String
     /// The name in English and in Czech: both are matched whatever the language of the app is.
     public let english: String
@@ -41,13 +48,14 @@ public struct SlashItem: Equatable, Sendable, Identifiable {
     /// The SF Symbol of the row.
     public let symbol: String
     public let followUp: FollowUp
+    public let group: Group
 
     /// The name of a template, for the command that inserts it.
     public let templateName: String?
 
     public init(
         id: String, english: String, czech: String, keywords: [String], isBlock: Bool, symbol: String,
-        followUp: FollowUp, templateName: String? = nil
+        followUp: FollowUp, group: Group = .blocks, templateName: String? = nil
     ) {
         self.id = id
         self.english = english
@@ -56,6 +64,7 @@ public struct SlashItem: Equatable, Sendable, Identifiable {
         self.isBlock = isBlock
         self.symbol = symbol
         self.followUp = followUp
+        self.group = group
         self.templateName = templateName
     }
 
@@ -124,21 +133,21 @@ public enum SlashMenu {
     // MARK: Commands
 
     private static func item(
-        _ id: String, _ english: String, _ czech: String, _ symbol: String, block: Bool = true,
-        followUp: SlashItem.FollowUp = .none, keywords: [String] = []
+        _ id: String, _ english: String, _ czech: String, _ symbol: String, _ group: SlashItem.Group = .blocks,
+        block: Bool = true, followUp: SlashItem.FollowUp = .none, keywords: [String] = []
     ) -> SlashItem {
         SlashItem(
             id: id, english: english, czech: czech, keywords: keywords, isBlock: block, symbol: symbol,
-            followUp: followUp)
+            followUp: followUp, group: group)
     }
 
     public static let items: [SlashItem] = [
-        item("h1", "Heading 1", "Nadpis 1", "textformat.size.larger", keywords: ["h1", "title", "nadpis"]),
-        item("h2", "Heading 2", "Nadpis 2", "textformat.size", keywords: ["h2", "title", "nadpis"]),
-        item("h3", "Heading 3", "Nadpis 3", "textformat.size.smaller", keywords: ["h3", "title", "nadpis"]),
-        item("task", "Task", "Úkol", "checkmark.circle", keywords: ["todo", "checkbox", "ukol"]),
-        item("bullets", "List", "Seznam", "list.bullet", keywords: ["bullet", "odrazky", "list"]),
-        item("numbers", "Numbered list", "Číslovaný seznam", "list.number", keywords: ["ordered", "cisla"]),
+        item("h1", "Heading 1", "Nadpis 1", "textformat.size.larger", .headings, keywords: ["h1", "title", "nadpis"]),
+        item("h2", "Heading 2", "Nadpis 2", "textformat.size", .headings, keywords: ["h2", "title", "nadpis"]),
+        item("h3", "Heading 3", "Nadpis 3", "textformat.size.smaller", .headings, keywords: ["h3", "title", "nadpis"]),
+        item("task", "Task", "Úkol", "checkmark.circle", .lists, keywords: ["todo", "checkbox", "ukol"]),
+        item("bullets", "List", "Seznam", "list.bullet", .lists, keywords: ["bullet", "odrazky", "list"]),
+        item("numbers", "Numbered list", "Číslovaný seznam", "list.number", .lists, keywords: ["ordered", "cisla"]),
         item("quote", "Quote", "Citace", "text.quote", keywords: ["blockquote"]),
         item("callout-note", "Callout: note", "Callout: poznámka", "info.circle", keywords: ["callout", "note"]),
         item("callout-tip", "Callout: tip", "Callout: tip", "lightbulb", keywords: ["callout", "hint"]),
@@ -153,15 +162,20 @@ public enum SlashMenu {
         item(
             "mermaid", "Mermaid diagram", "Diagram Mermaid", "point.3.connected.trianglepath.dotted", keywords: ["graf"]
         ),
+        item(
+            "plantuml", "PlantUML diagram", "Diagram PlantUML", "rectangle.connected.to.line.below",
+            keywords: ["uml", "diagram", "graf"]),
         item("math", "Math", "Matematika", "function", keywords: ["latex", "katex", "rovnice", "equation"]),
         item("divider", "Divider", "Oddělovač", "minus", keywords: ["rule", "hr", "cara", "line"]),
         item("toc", "Table of contents", "Obsah", "list.bullet.indent", keywords: ["toc", "osnova"]),
         item(
-            "date", "Today's date", "Dnešní datum", "calendar", block: false, followUp: .date,
+            "date", "Today's date", "Dnešní datum", "calendar", .inserts, block: false, followUp: .date,
             keywords: ["datum", "date"]),
-        item("badge", "Badge", "Štítek", "tag", block: false, followUp: .badge, keywords: ["stitek", "label", "chip"]),
         item(
-            "link", "Link to a note", "Odkaz na poznámku", "link", block: false, followUp: .link,
+            "badge", "Badge", "Štítek", "tag", .inserts, block: false, followUp: .badge,
+            keywords: ["stitek", "label", "chip"]),
+        item(
+            "link", "Link to a note", "Odkaz na poznámku", "link", .inserts, block: false, followUp: .link,
             keywords: ["wikilink", "odkaz"]),
     ]
 
@@ -178,7 +192,8 @@ public enum SlashMenu {
                 SlashItem(
                     id: "template:" + template.path, english: "Template: " + template.name,
                     czech: "Šablona: " + template.name, keywords: ["template", "sablona"], isBlock: true,
-                    symbol: "doc.badge.plus", followUp: .none, templateName: template.name)
+                    symbol: "doc.badge.plus", followUp: .none, group: .templates,
+                    templateName: template.name)
             }
         }
         guard !needle.isEmpty else { return Array(pool.prefix(limit)) }
@@ -193,6 +208,15 @@ public enum SlashMenu {
             }
         }
         return Array((starts + others).prefix(limit))
+    }
+
+    /// The positions in `items` that a thin line is drawn before: where the group changes. Only when the list is
+    /// ordered by group (a filter can put a keyword match before a name match); otherwise there are none, a line
+    /// there would divide what belongs together. A command without a group (`nil`) never gets one.
+    public static func separators(in groups: [SlashItem.Group?]) -> Set<Int> {
+        let known = groups.compactMap { $0 }
+        guard known.count == groups.count, zip(known, known.dropFirst()).allSatisfy({ $0 <= $1 }) else { return [] }
+        return Set(known.indices.dropFirst().filter { known[$0] != known[$0 - 1] })
     }
 
     /// Lower case without diacritics.
@@ -224,7 +248,8 @@ public enum SlashMenu {
         "callout-note": ("> [!note]\n> ", ""), "callout-tip": ("> [!tip]\n> ", ""),
         "callout-warning": ("> [!warning]\n> ", ""), "callout-danger": ("> [!danger]\n> ", ""),
         "table": ("| ", " |  |\n| --- | --- |\n|  |  |"),
-        "code": ("```\n", "\n```"), "mermaid": ("```mermaid\n", "\n```"), "math": ("$$\n", "\n$$"),
+        "code": ("```\n", "\n```"), "mermaid": ("```mermaid\n", "\n```"),
+        "plantuml": ("```plantuml\n@startuml\n", "\n@enduml\n```"), "math": ("$$\n", "\n$$"),
         "divider": ("---\n", ""), "toc": ("${toc}\n", ""),
         "date": ("@", ""), "link": ("[[", "]]"), "badge": ("[", "]{.badge .gray}"),
     ]

@@ -73,23 +73,30 @@ struct SyncSettingsView: View {
     }
 
     private var enableSection: some View {
-        Section {
-            Toggle(
-                "Synchronize this vault",
-                isOn: Binding(
-                    get: { service.isEnabled }, set: { value in Task { await model.setEnabled(value) } })
-            )
-            .disabled(!service.isEnabled && !model.canTest)
-            if service.isEnabled && model.hasChanges {
+        let controls = SyncEnableControls(model: model)
+        return Section {
+            ActionButton(title: title(for: controls.action), kind: controls.action == .pause ? .secondary : .primary) {
+                Task { await controls.perform(on: model) }
+            }
+            .disabled(!controls.isActionEnabled)
+            if controls.showsApply {
                 ActionButton(title: "Apply Changes", kind: .primary) { Task { await model.apply() } }
             }
             if let error = model.setupError { SetupErrorText(error: error) }
         } footer: {
-            if !service.isEnabled {
+            if controls.showsFirstRunNote {
                 Text(
-                    "Turning it on tests the connection first. The first run uploads the vault and downloads what is on the server."
+                    "Starting tests the connection first. The first run uploads the vault and downloads what is on the server."
                 )
             }
+        }
+    }
+
+    private func title(for action: SyncEnableControls.Action) -> LocalizedStringKey {
+        switch action {
+        case .start: "Start Synchronizing"
+        case .pause: "Pause"
+        case .resume: "Resume Synchronizing"
         }
     }
 

@@ -41,8 +41,12 @@ public final class LockFlowModel {
     public private(set) var summary: String?
     /// The lock was done and the dialog stays open only to tell about the Keychain.
     public private(set) var finished = false
+    /// The number of saved conversations that cannot be encrypted: the dialog asks whether to delete them and protect
+    /// the notes, or to leave everything as it is (`answerHistoryLoss`). `nil` when nothing is asked.
+    public internal(set) var historyLoss: Int?
+    @ObservationIgnored var historyLossAnswer: CheckedContinuation<HistoryLossChoice, Never>?
 
-    @ObservationIgnored private let session: VaultSession
+    @ObservationIgnored let session: VaultSession
     private var locks: VaultLockModel { session.locks }
 
     public init(session: VaultSession, flow: LockFlow) {
@@ -151,6 +155,9 @@ public final class LockFlowModel {
             case .unlockAll, .resetPassword:
                 return false
             }
+        } catch NoteLockFailure.cancelled {
+            // The person chose to leave everything as it is.
+            return true
         } catch {
             self.error = LockText.message(error)
             return false
@@ -164,15 +171,28 @@ public final class LockFlowModel {
             created = try await locks.setUp(password: password, withRecovery: withRecovery)
             password = ""
             repeated = ""
+            // Shown whatever happens next: the keys exist now, and the words are never shown again.
+            recovery = created
         }
         var result = FolderLockResult()
-        if isFolder {
-            result = try await session.lockFolder(path)
-        } else {
-            try await session.lockNote(path)
+        let removePrompt = installHistoryLossPrompt()
+        defer { removePrompt() }
+        do {
+            if isFolder {
+                result = try await session.lockFolder(path)
+            } else {
+                try await session.lockNote(path)
+            }
+        } catch NoteLockFailure.cancelled {
+            // The person left everything as it is; what the set-up created is still told (the recovery key, the Keychain).
+            if created != nil { return false }
+            if locks.deviceKeyStoreFailed && wasSetUp {
+                finished = true
+                return false
+            }
+            throw NoteLockFailure.cancelled
         }
         summary = Self.summary(result)
-        recovery = created
         guard created == nil, summary == nil else { return false }
         // After the set-up the dialog tells that the biometry is not available, instead of closing silently.
         if locks.deviceKeyStoreFailed && wasSetUp {

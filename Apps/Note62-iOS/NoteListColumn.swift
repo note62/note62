@@ -47,15 +47,12 @@ struct NoteListColumn: View {
                     askingFolderName = true
                 }
             }
-            ToolbarItem(placement: .topBarTrailing) {
-                Button("New Note", systemImage: "square.and.pencil") {
-                    Task {
-                        let name = String(localized: "Untitled")
-                        let created = await OpenOwner.run(owner) { await session.createNote(named: name, in: folder) }
-                        if created != nil { column = .detail }
-                    }
-                }
-            }
+        }
+        .quickCapture(session: session) {
+            let name = String(localized: "Untitled")
+            let created = await OpenOwner.run(owner) { await session.createNote(named: name, in: folder) }
+            if created != nil { column = .detail }
+            return created != nil
         }
         .alert("New Folder", isPresented: $askingFolderName) {
             TextField("Name", text: $folderName)

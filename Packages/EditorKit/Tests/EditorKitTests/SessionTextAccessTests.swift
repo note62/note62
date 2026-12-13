@@ -51,6 +51,38 @@ private func makeSession(_ text: String) -> (EditorSession, StringBuffer) {
         #expect(lines[2].hasPrefix("- [x] a @2026-12-11 every day done:"))
     }
 
+    @Test func setTaskWritesTheChosenStateLikeTheShortcutsDo() {
+        let (session, buffer) = makeSession("# T\n- [ ] one\n- [x] two done:2026-12-01\n")
+        #expect(session.setTask(atLine: 1, to: .inProgress))
+        #expect(buffer.text.contains("- [@] one\n"))
+        #expect(session.setTask(atLine: 1, to: .cancelled))
+        #expect(buffer.text.contains("- [-] one\n"))
+        // a task that was done loses `done:` when it is opened again
+        #expect(session.setTask(atLine: 2, to: .open))
+        #expect(buffer.text.contains("- [ ] two\n"))
+        // the state it has already, a line that is no task and a line beyond the text change nothing
+        let before = buffer.text
+        #expect(!session.setTask(atLine: 1, to: .cancelled))
+        #expect(!session.setTask(atLine: 0, to: .done))
+        #expect(!session.setTask(atLine: 99, to: .done))
+        #expect(buffer.text == before)
+    }
+
+    @Test func setTaskToDoneIsTheClickOnTheCircle() {
+        let (session, buffer) = makeSession("- [@] a\n- [ ] r @2026-12-11 every day\n- [-] c\n")
+        #expect(session.setTask(atLine: 0, to: .done))
+        #expect(buffer.text.hasPrefix("- [x] a done:"))
+        // a recurring task keeps its series: done here, a new open occurrence above it
+        #expect(session.setTask(atLine: 1, to: .done))
+        let lines = buffer.text.split(separator: "\n").map(String.init)
+        #expect(lines.count == 4)
+        #expect(lines[1].hasPrefix("- [ ] r @") && lines[1].hasSuffix(" every day"))
+        #expect(lines[2].hasPrefix("- [x] r @2026-12-11 every day done:"))
+        // a cancelled task is done by the marker (and `done:`) only
+        #expect(session.setTask(atLine: 3, to: .done))
+        #expect(buffer.text.contains("- [x] c done:"))
+    }
+
     @Test func anOwnChangeOfTheFileIsAbsorbedWithoutAConflict() {
         let (session, buffer) = makeSession("one\ntwo\n")
         buffer.text += "!"
