@@ -337,6 +337,22 @@
         }
       }
     },
+    "Last Used": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Naposledy použitý"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Last Used"
+          }
+        }
+      }
+    },
     "Locked notes cannot be moved to the trash from here.": {
       "localizations": {
         "cs": {
@@ -433,6 +449,22 @@
         }
       }
     },
+    "Open Notes In": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Otevírat poznámky v režimu"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Open Notes In"
+          }
+        }
+      }
+    },
     "Open Settings": {
       "localizations": {
         "cs": {
@@ -465,6 +497,38 @@
         }
       }
     },
+    "Reopen Last Vault and Tabs": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Obnovit poslední vault a karty"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Reopen Last Vault and Tabs"
+          }
+        }
+      }
+    },
+    "Reopening brings back the vault you used last with its tabs. An empty window shows your vaults.": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Obnovení vrátí vault, který jste používali naposledy, i s jeho kartami. Prázdné okno ukáže vaulty k otevření."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Reopening brings back the vault you used last with its tabs. An empty window shows your vaults."
+          }
+        }
+      }
+    },
     "Restore": {
       "localizations": {
         "cs": {
@@ -493,6 +557,22 @@
           "stringUnit": {
             "state": "translated",
             "value": "Restore “%@”"
+          }
+        }
+      }
+    },
+    "Start With an Empty Window": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Začít prázdným oknem"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Start With an Empty Window"
           }
         }
       }
@@ -589,6 +669,22 @@
           "stringUnit": {
             "state": "translated",
             "value": "The item is being moved to the trash, so nothing was written."
+          }
+        }
+      }
+    },
+    "The mode a note opens in. “Last Used” keeps the mode you chose most recently.": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Režim, ve kterém se poznámka otevře. „Naposledy použitý“ ponechá režim, který jste zvolili naposledy."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The mode a note opens in. “Last Used” keeps the mode you chose most recently."
           }
         }
       }
@@ -17549,6 +17645,22 @@
           "stringUnit": {
             "state": "translated",
             "value": "What the agent is told about Note62 and how to answer. They apply from a new conversation on."
+          }
+        }
+      }
+    },
+    "When Note62 Starts": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Při spuštění Note62"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "When Note62 Starts"
           }
         }
       }

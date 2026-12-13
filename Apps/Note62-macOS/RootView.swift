@@ -61,6 +61,7 @@ struct RootView: View {
             .focusedSceneValue(\.inspectorTab, model.session == nil ? nil : $inspectorTab)
             .focusedSceneValue(\.viewMode, model.session == nil ? nil : $viewMode)
             .focusedSceneValue(\.overlay, model.session == nil ? nil : $overlay)
+            .modifier(DefaultViewModeApplier(session: model.session, viewMode: $viewMode))
     }
 
     private func activeVault(_ content: some View) -> some View {
@@ -209,7 +210,9 @@ struct RootView: View {
             return
         }
         #endif
-        await model.restoreLastVault()
+        if StartupBehavior(stored: UserDefaults.standard.string(forKey: StartupBehavior.storageKey)).restoresLastVault {
+            await model.restoreLastVault()
+        }
     }
 
     #if DEBUG

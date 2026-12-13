@@ -19,6 +19,8 @@ struct FolderColumn: View {
     @FocusState private var searchFocused: Bool
     @Environment(\.chooseFolder) private var chooseFolder
     @State private var trashBrowser: TrashModel?
+    @State private var showsProtection = false
+    @Environment(\.itemActions) private var actions
 
     var body: some View {
         @Bindable var search = search
@@ -41,6 +43,7 @@ struct FolderColumn: View {
         .sheet(item: $trashBrowser) { model in
             TrashSheet(model: model) { trashBrowser = nil }
         }
+        .sheet(isPresented: $showsProtection) { ProtectedNotesSheet(session: session) }
     }
 
     /// Switch between the remembered vaults, open a folder, create a vault.
@@ -61,7 +64,22 @@ struct FolderColumn: View {
         Button("New Vault…") { chooseFolder(create: true) }
         Divider()
         Button("Trash…") { trashBrowser = session.makeTrashModel() }
+        protectionItems
         Button("Close Vault") { model.closeVault() }
+    }
+
+    /// Lock or unlock all protected notes at once, and their settings: only in a vault that has the keys.
+    @ViewBuilder private var protectionItems: some View {
+        switch session.locks.state {
+        case .notConfigured:
+            EmptyView()
+        case .unlocked:
+            Button("Lock Notes") { session.lockNotes() }
+            Button("Password Protection…") { showsProtection = true }
+        case .locked:
+            Button("Unlock Notes…") { actions.lock(.unlockAll) }
+            Button("Password Protection…") { showsProtection = true }
+        }
     }
 }
 
@@ -159,6 +177,18 @@ private struct FolderList: View {
                 Label("Move to Archive", systemImage: "archivebox")
             }
         }
+        Divider()
+        Button {
+            actions.lock(.lock(path: path, isFolder: true))
+        } label: {
+            Label("Protect Folder with Password…", systemImage: "lock")
+        }
+        Button {
+            actions.lock(.unlockForGood(path: path, isFolder: true))
+        } label: {
+            Label("Remove Folder Password Protection…", systemImage: "lock.open")
+        }
+        .disabled(session.locks.state != .unlocked)
         Divider()
         Button(role: .destructive) {
             actions.trash(path)

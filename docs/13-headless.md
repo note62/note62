@@ -8,10 +8,10 @@ Server bez GUI, který běží trvale v kontejneru nebo na jiném počítači č
 
 ## Platforma
 
-- Linux arm64 a x86_64 (výchozí cesta je kontejner) a macOS (jen tam funguje i adaptér CloudKit).
+- Linux arm64 a x86_64 (výchozí cesta je kontejner) a macOS. Adaptér CloudKit zatím neexistuje (ani na macOS).
 - Swift: sdílí balíčky `VaultKit`, `MarkdownKit`, `IndexKit`, `TasksKit` a `SyncKit` s aplikací (na Linuxu bez CloudKitu). Nic z AppKit/UIKit, WebKit ani EventKit.
 - Platformní rozdíly za protokoly: sledování souborů přes inotify místo FSEvents, žádný `NSFileCoordinator` (zápis přes dočasný soubor + `rename`), Keychain nahrazený souborem s tajemstvími (práva 600) nebo proměnnými prostředí.
-- HTTP server: Hummingbird nebo Vapor (návrh: Hummingbird, je menší).
+- HTTP server: Hummingbird 2 a hummingbird-websocket (WebSocket `notify`).
 - **SQLite:** image `note62d` obsahuje vlastní SQLite (pevná verze, FTS5), GRDB se na ni slinkuje při sestavení a systémová SQLite se nepoužije. FTS5 a chování indexu jsou tak všude stejné a nezáleží na distribuci. Při startu se ověří verze, FTS5 a tokenizer `unicode61 remove_diacritics 2`. Jak, verze a aktualizace: [11](11-distribuce.md), [ADR 0005](adr/0005-linux.md).
 - Distribuce: Docker image (`ghcr.io/note62/note62d`, multi-arch) a samostatný binár. Konfigurace jedním souborem `note62d.toml` + proměnné prostředí. Návod na nasazení je níže („Nasazení“).
 - Nároky: pro 20 000 poznámek první indexace kolem 30 s a špička paměti kontejneru kolem 154 MiB (z toho server sám do 80 MiB), viz „Měření paměti a doby indexace“ v části Nasazení (měří se v kontejneru v CI, ruční workflow `note62d measure`).
@@ -25,7 +25,7 @@ Další možnosti, jak vault na server dostat:
 | Varianta | Popis | Kdy |
 | --- | --- | --- |
 | **Sync server** (hlavní) | `note62d` poskytuje WebDAV, aplikace se synchronizují s ním | výchozí nasazení |
-| **Sync klient** | `note62d` se synchronizuje jako další zařízení s jiným WebDAV / S3 serverem (např. Nextcloud) | uživatel už má WebDAV server a chce ho dál používat |
+| **Sync klient** (zatím není: `note62d` `SyncEngine` nepoužívá) | `note62d` se synchronizuje jako další zařízení s jiným WebDAV / S3 serverem (např. Nextcloud) | uživatel už má WebDAV server a chce ho dál používat |
 | **Jen složka** | vault do složky dostane jiný nástroj (Syncthing, rsync, NFS) | pokročilí; konflikty řeší ten nástroj |
 
 ### Co s čím jde
@@ -33,7 +33,7 @@ Další možnosti, jak vault na server dostat:
 | `note62d` běží na | WebDAV / S3 | iCloud (CloudKit) |
 | --- | --- | --- |
 | **Linux** (kontejner, VPS, NAS) | ✅ | ❌ CloudKit na Linuxu není; CloudKit Web Services by vyžadovaly webové přihlášení uživatele a jejich použití pro trvale běžící server je neověřené |
-| **macOS** (např. trvale zapnutý Mac) | ✅ | ✅ synchronizuje se jako další zařízení s Apple ID uživatele |
+| **macOS** (např. trvale zapnutý Mac) | ✅ | zatím ne (CloudKit adaptér neexistuje; návrh: synchronizuje se jako další zařízení s Apple ID uživatele) |
 
 Kdo synchronizuje přes iCloud a chce MCP pro mobily, potřebuje `note62d` na Macu. Jinak stačí Linux.
 
@@ -67,7 +67,7 @@ Kdo synchronizuje přes iCloud a chce MCP pro mobily, potřebuje `note62d` na Ma
 | `update_task` | write | změna úkolu (`id` z `list_tasks`, nebo `path` + `line` + `expected_text`; `state`, `due`, `priority`); opakující se úkol se dokončí správně (další výskyt, `done:`); `state: done` spolu s `due` nebo `priority` u opakujícího se úkolu se odmítne (další výskyt dostane datum ze série), a opakování téhož `id` po dokončení skončí konfliktem místo dokončení dalšího výskytu |
 | `move_note` | write | přesun / přejmenování (`from`, `to`, `update_links`) s úpravou odkazů |
 
-- MCP resources: `note62://note/<cesta>` pro poznámky, aby je klient mohl připojit jako kontext.
+- MCP resources `note62://note/<cesta>` pro poznámky (aby je klient mohl připojit jako kontext) zatím nejsou: `MCPServer` neobsluhuje `resources/*`.
 - Bez GUI není schvalování zápisů jako v aplikaci. Ochrana: oprávnění tokenu, vyloučené složky, **každý zápis se uloží do historie verzí** a do auditního logu (kdo – token, kdy, co), takže jde vrátit. Volitelně režim „jen návrhy“ (viz níže).
 - Headless může zároveň sloužit jako **vzdálený ACP agent pro iOS** (08): server spustí agenta, který nad vaultem pracuje, a předává mu zprávy z WebSocketu `…/.note62d/acp`. Ve výchozím stavu je to **vypnuté**; zapíná se konfigurací `[acp]` a tokenem s rozsahem `acp`, viz „Vzdálení ACP agenti“ níže.
 
@@ -113,8 +113,8 @@ Zápisové nástroje (`noteWriteTools` v `MCPKit`) vidí a smí volat jen token 
 - **Notifikace bez zařízení (návrh):** headless může posílat připomínky úkolů přes push služby, e-mail nebo webhook – užitečné pro sdílené úkoly. Otevřená otázka.
 - **Jednoduché webové rozhraní (návrh):** jen pro čtení, hledání a náhled poznámek z prohlížeče (stejný JS bundle náhledu). Otevřená otázka.
 - **Zdraví a provoz:** `/healthz`, metriky Prometheus (`/metrics`: počet poznámek a úkolů, doba indexace, chyby, počty požadavků), logy na stderr. Hotovo, viz „Provoz a monitoring“.
-- **Zálohy:** historie verzí na serveru je zároveň záloha vaultu. Volitelně noční snapshot (tar.zst) do S3.
-- **Bezpečnost:** server vystavený do internetu jen za reverse proxy s TLS (např. Caddy, nginx). Omezení počtu požadavků na token a na neúspěšná přihlášení, žádné výchozí heslo, tokeny uložené jen jako otisk a generované při prvním spuštění (viz „Provoz a monitoring“).
+- **Zálohy:** historie verzí na serveru je zároveň záloha vaultu. Noční snapshot (tar.zst) do S3 zatím není.
+- **Bezpečnost:** server vystavený do internetu jen za reverse proxy s TLS (např. Caddy, nginx). Omezení počtu požadavků na token a na neúspěšná přihlášení, žádné výchozí heslo, tokeny uložené jen jako otisk a první token vytvořený při prvním spuštění, je-li nastavený `token_store` (viz „Provoz a monitoring“).
 
 ## Stav implementace
 
@@ -134,7 +134,7 @@ Hotovo v F6-4: zápisové nástroje MCP, auditní log, historie verzí a režim 
 
 Hotovo v F6-6: vlastní SQLite v image a kontrola jejích schopností při startu, vícefázový Docker image bez root uživatele s `HEALTHCHECK`, CI (sestavení na PR, ruční publikace) a návod na nasazení (viz „Nasazení“). Měření paměti a doby indexace v kontejneru dělá ruční workflow `note62d measure` (viz „Měření paměti a doby indexace“).
 
-Hotovo v F6-7: provozní doplňky (viz „Provoz a monitoring“): `/metrics`, omezení počtu požadavků a neúspěšných přihlášení, tokeny jako otisky, příkaz `note62d tokens` a první token při prvním spuštění, kanály iCal s Basic autentizací a `webcal://`, ochrana před vyčerpáním limitu sledování souborů při startu.
+Hotovo v F6-7: provozní doplňky (viz „Provoz a monitoring“): `/metrics`, omezení počtu požadavků a neúspěšných přihlášení, tokeny jako otisky, příkaz `note62d tokens` a první token při prvním spuštění (jen s nastaveným `token_store`), kanály iCal s Basic autentizací a `webcal://`, ochrana před vyčerpáním limitu sledování souborů při startu.
 
 Hotovo v #308: šifrovaný přenos (viz „Šifrovaný přenos“, [ADR 0008](adr/0008-sifrovany-prenos-note62d.md)): příkaz `note62d encryption`, klíč vaultu na serveru a synchronizační rozhraní, které se klientům jeví jako šifrované úložiště.
 
@@ -227,6 +227,7 @@ vault = "main"
 `/dav/` (resp. `/v/<jméno>/dav/`) je sync server pro aplikaci Note62 (`WebDAVAdapter` v `SyncKit`) a čitelný i pro běžné WebDAV klienty. Metody: `OPTIONS`, `PROPFIND` (`Depth` 0 a 1; `infinity` je `403`), `GET`, `HEAD`, `PUT`, `DELETE`, `MKCOL`, `MOVE`. Zámky (`LOCK`) server neumí: aplikace nezamyká, píše podmíněně.
 
 - **Autentizace:** tokeny z konfigurace, ale jen ty s rozsahem `scopes = ["dav"]`. WebDAV čte i zapisuje celý vault včetně příloh a zamčených souborů a nezapisuje auditní log, proto má **synchronizační token svůj vlastní** a token agenta (MCP, bez `scopes` jen `mcp`) k WebDAV nepustí; stejně tak synchronizační token s rozsahem jen `dav` neotevře MCP. `Authorization: Basic` (jméno se ignoruje, heslo je token) nebo `Bearer`. Bez přihlášení `401` s `WWW-Authenticate: Basic`; tajemství se porovnávají v konstantním čase a nejsou v logu. Token `read` smí jen číst, zápis má `403`.
+- **ETag složky je mělký:** odvozuje se z velikosti, času změny a inode samotné složky, takže se mění jen při změně jejích přímých položek. Capability probe klienta proto nahlásí `folderETagsDeep = false` a klient nezměněné podsložky nepřeskakuje; levné zjištění změn zajišťuje log změn („změny od kurzoru“, viz 06).
 - **Verze a ochrana proti přepsání:** každý soubor má silný `ETag` (velikost, čas změny, inode; přepis stejně velkého souboru ho změní). `PUT` s `If-None-Match: *` na existující soubor a s `If-Match` na jinou verzi jsou `412` a nic nemění; `DELETE` totéž s `If-Match`; `MOVE` s `If-Match` na jinou verzi zdroje je `412` (kontroluje se ve stejném kroku jako přesun, nic se nepřesune); `MOVE` s `Overwrite: F` na existující cíl je `412`. Zápis jde přes dočasný soubor (`fsync` před `rename` i složky po něm), takže se nikdy nezapíše půlka souboru; tělo `PUT` se do něj ukládá po částech a `GET` se posílá po částech, velký soubor nezabere paměť. Zápisy se řadí za sebou, ze dvou souběžných `PUT` se stejným `If-Match` uspěje právě jeden. Dočasné soubory (`.n62d-tmp-*`, vlastní předpona serveru) nejsou vidět; po pádu se při startu uklidí ty starší než minuta a ve viditelné části vaultu (cizí soubory a `.note62/` se nedotknou). Složka odložená při nahrazení se po pádu vrátí na místo, když tam nic není.
 - **`MOVE` a `DELETE`:** zdroj a cíl se nesmějí překrývat (stejná cesta, cíl uvnitř zdroje i zdroj uvnitř cíle) – `403`, nic se nesmaže. Soubor nahradí soubor jedním `rename`, složka složku až po úspěšném přesunu (původní cíl se uloží stranou), jiný druh cíle je `409`; přejmenování jen ve velikosti písmen je přejmenování. Složku, v níž leží vyloučená složka, nejde smazat ani přesunout (ani jí nahradit cíl): `403`. Chybějící složka je `409`, `MKCOL` na existující `405`.
 - **Cesty:** žádné `.`/`..`, žádný symbolický odkaz na cestě (ani k souboru), nic se nečte ani nezapisuje mimo vault (`403`). Vyloučené složky a `.note62/` neexistují (`404` při čtení, `403` při zápisu, ve výpisu chybí), i ve variantě s jinou velikostí písmen či normalizací a pod jiným názvem téže složky (porovnává se i identita složky na disku). Zakódované `/` ve jménu je `400` (i v `Destination`); `Destination` se dekóduje jednou.

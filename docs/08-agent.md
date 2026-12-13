@@ -14,7 +14,7 @@ Panel agenta vpravo. Agent vidí vault, odpovídá a navrhuje změny, které už
 Note62 vystupuje jako **klient** (jako editor Zed). Agent je samostatný proces.
 
 - **Spuštění (Mac, přímá verze):** `Process` s cestou k agentovi z nastavení (předvolby pro `claude-agent-acp` (dříve `claude-code-acp`), `codex` s ACP adaptérem, `gemini --experimental-acp`, `copilot --acp`; přesné příkazy se ověří). PATH se načte z login shellu uživatele, aby se našly binárky z Homebrew/npm.
-- **Vzdálený agent:** spojení přes WebSocket (`wss://`) na vlastní server, autentizace tokenem; protokol a klient viz „Vzdálení agenti“ níže. Na vzdálené straně běží malý most `note62-bridge` (CLI, open source), který spustí agenta přes stdio a předává zprávy. Vault na vzdálené straně = jeho vlastní synchronizovaná kopie – přirozeně headless verze `note62d` (viz [13](13-headless.md)), která vault má a běží trvale.
+- **Vzdálený agent:** spojení přes WebSocket (`wss://`) na vlastní server, autentizace tokenem; protokol a klient viz „Vzdálení agenti“ níže. Na vzdálené straně běží server `note62d`, který agenta spustí přes stdio a předává zprávy (samostatný most `note62-bridge` neexistuje, návrh ho nahradil serverem `note62d`; viz „Vzdálení agenti“). Vault na vzdálené straně = jeho vlastní synchronizovaná kopie – přirozeně headless verze `note62d` (viz [13](13-headless.md)), která vault má a běží trvale.
 - **Průběh:**
   1. `initialize` – klient oznámí schopnosti: `fs.readTextFile`, `fs.writeTextFile`; **bez** `terminal` (agent nedostane shell přes Note62).
   2. `session/new` s `cwd` = kořen vaultu a seznamem MCP serverů (viz níže).
@@ -38,7 +38,7 @@ Implementace je v `Packages/AgentKit/Sources/AgentKit/ACP`, bez UI, na macOS, iO
 - **Změny mimo ACP:** aplikace předává změny z `VaultWatcher` do `ACPClient.vaultDidChange`. Během běžícího tahu klient ohlásí událost `externalChange` pro změny, které nejsou výsledkem schváleného návrhu tohoto klienta. Nabídka vrácení z historie verzí je věc panelu.
 - **Spuštění agenta (jen macOS):** `ACPAgentCommand` je konfigurace (název, spustitelný soubor, argumenty, prostředí), `ACPAgentCommand.presets` obsahuje předvolby z tohoto dokumentu (**příkazy nejsou ověřené** proti aktuálním vydáním agentů, uživatel je může upravit). `ACPAgentProcess.launch` najde spustitelný soubor v PATH z login shellu (`$SHELL -l -i -c`, časový limit 5 s, záloha Homebrew a systémové adresáře), spustí `Process` v kořeni vaultu a vrátí `PipeTransport`; `terminate()` zavře vstup (bez čekání na zápis zablokovaný plnou rourou), pak pošle SIGTERM a nakonec SIGKILL. Cesta k agentovi a položky PATH musí být absolutní. Prostředí agenta je prostředí aplikace **bez proměnných, které vypadají jako tajné** (název obsahuje `TOKEN`, `SECRET`, `PASSWORD`, `API_KEY`…, nebo začíná `AWS_`, `GITHUB_`, `ANTHROPIC_`…); vlastní klíč agenta se předá v `ACPAgentCommand.environment`. V sandboxované aplikaci (Mac App Store, ADR 0004) se agent nespustí a `launch` vrátí `launchFailed`. Standardní chybový výstup se drží (posledních 16 KiB) pro hlášku „agent skončil“. Mimo macOS (iOS, Linux, Mac App Store) se agenti nespouštějí.
 - **Konec tahu:** událost `turnEnded` přijde do `events` až za posledním `session/update` tahu (i při zrušení), takže ten, kdo čte události, ví, že má všechno. `prompt` totiž může skončit dřív, než je čtenář zpracuje.
-- **Nepodporováno (zatím):** `terminal/*`, `session/load` a `session/resume`, autentizace agenta (`authenticate`), obrázky a zvuk v promptu, režimy a konfigurační volby relace.
+- **Nepodporováno (zatím):** `terminal/*`, `session/resume` (`session/load` klient umí: `ACPClient.loadSession`, panel ho používá k navázání na dřívější relaci), autentizace agenta (`authenticate`), obrázky a zvuk v promptu, režimy a konfigurační volby relace.
 
 ### Vzdálení agenti (F7-2b, klient, server `note62d` a nabídka v panelu hotové)
 
@@ -117,8 +117,8 @@ Logika je v `AgentPanelModel` (SharedUI) nad `ACPClient`, aplikace kreslí jen k
 - **`fs/write_text_file`:** karta „Návrh úpravy“ s diffem a Schválit / Zamítnout přes `ProposalStore` klienta; agent čeká na rozhodnutí. Zrušení tahu a pád agenta čekající návrhy zamítne.
 - **Změny mimo ACP:** změny souborů z `VaultSession.changes()` jdou do `ACPClient.vaultDidChange`; během tahu se v panelu objeví karta „Změněno bez vašeho schválení“ se seznamem souborů (poznámky jdou otevřít). Seznam jen ukazuje: nabídka **vrácení** změn z historie verzí zatím chybí, protože historie verzí v aplikaci není. Dokud nebude, dá se změna vrátit ručně. Neodliší se úpravy, které ve stejné chvíli udělal uživatel v editoru během tahu.
 - **Nastavení agenta (doporučené nastavení pro Claude Code a spol.):** předvolby jsou z `ACPAgentCommand.presets` a neověřené proti aktuálním vydáním; Note62 zatím agentům nepředává vlastní režim oprávnění, to je věc nastavení agenta (argumenty a proměnné jde zadat v Nastavení).
-- **MCP server Note62:** `session/new` dostává `mcpServers` z háčku `mcpServers` modelu (zatím prázdný). Až bude v `main` `McpServerModel.acpServers` (#95), aplikace ho předá v `MainWindowView.makeAgent`. Agent, který nepodporuje daný přenos, se spustí bez serveru.
-- **Sandbox (ADR 0004):** aplikace má dnes jen sandboxovaný target (Mac App Store). Ten ACP nespustí: panel při výběru ACP agenta ukáže „Lokální agenti v tomto sestavení nefungují“ (a nabídne API), Nastavení varuje. Přímá verze bez sandboxu zatím jako target není; po jejím vzniku bude ACP fungovat beze změny kódu (`ACPAgentProcess.launch`). `NSUserUnixTask` pro App Store není součástí F7-6.
+- **MCP server Note62:** `session/new` dostává `mcpServers` z háčku `mcpServers` modelu je zapojený: `MainWindowView.makeAgent` ho předává z `McpServerModel.acpServers`. Agent, který nepodporuje daný přenos, se spustí bez serveru.
+- **Sandbox (ADR 0004):** aplikace má dva cíle, sandboxovaný (Mac App Store) a přímý `Note62-macOS-Direct`. Sandboxovaný ACP nespustí: panel při výběru ACP agenta ukáže „Lokální agenti v tomto sestavení nefungují“ (a nabídne API), Nastavení varuje. V přímé verzi bez sandboxu ACP funguje (`ACPAgentProcess.launch`). `NSUserUnixTask` pro App Store není součástí F7-6.
 
 Snímky s falešným agentem (`-N62AgentDemoACP permission|write|changes|steps`, jen Debug; `-N62AgentStepsOpen YES` rozbalí detaily řádků): `docs/screenshots/f7-6-acp-povoleni-svetly.png`, `f7-6-acp-navrh-zapisu-tmavy.png`, `f7-6-acp-zmeny-mimo-acp.png`.
 
@@ -126,7 +126,7 @@ Snímky s falešným agentem (`-N62AgentDemoACP permission|write|changes|steps`,
 
 Rozhodnuto: MCP server je **jen lokální** (v aplikaci a v `note62d`), bez cloudového či vzdáleného prostředníka.
 
-Agentům se při `session/new` předá MCP server Note62 (běží v aplikaci, lokální HTTP s tokenem, viz „MCP server v aplikaci“ níže). Dává agentovi nástroje, které Markdown soubory samy neumí:
+Agentům se při `session/new` předá MCP server Note62 (běží v aplikaci, lokální HTTP s tokenem, viz „MCP server v aplikaci“ níže). Dává agentovi nástroje, které Markdown soubory samy neumí. Server v aplikaci nabízí jen nástroje pro čtení (prvních šest řádků tabulky); zápisové (`create_note` a dál) má zatím jen `note62d`:
 
 | Nástroj | Co dělá |
 | --- | --- |
@@ -166,8 +166,8 @@ Implementace: `MCPKit` (`LocalMCPServer`, `MCPHTTPEndpoint`, `LoopbackHTTPListen
 
 ## Přímá API
 
-- Klíče v Keychainu (synchronizovaném přes iCloud Keychain, volitelně jen lokálně).
-- Poskytovatelé: Anthropic (Claude), OpenAI, Google Gemini, plus libovolný OpenAI-kompatibilní endpoint (Ollama, LM Studio) – návrh.
+- Klíče v Keychainu zařízení. Synchronizace přes iCloud Keychain je v `KeychainSecretStore` možná (`synchronizable`), aplikace ji zatím nezapíná a volba v UI není (klíče zůstávají jen na zařízení).
+- Poskytovatelé: Anthropic (Claude), OpenAI, Google Gemini, plus OpenAI-kompatibilní server Ollama. Libovolný vlastní OpenAI-kompatibilní endpoint (např. LM Studio) zatím není; jsou jen poskytovatelé `openai` a `ollama` (viz níže).
 - Vlastní smyčka s nástroji: `read_note`, `search_notes`, `list_tasks`, `propose_edit`, `create_note`. Zápisy jen přes `propose_edit` → karta s diffem → schválení.
 - Výchozí model pro Claude: nejnovější Sonnet (poměr cena/výkon), volba v nastavení.
 - Streamování odpovědí, zrušení běhu, zobrazení spotřeby tokenů za konverzaci.
@@ -220,7 +220,7 @@ Poskytovatel „Apple (v zařízení)“ přes framework Foundation Models: zdar
 - Rychlé akce nad výběrem i nad celou poznámkou: shrnout, přeložit, opravit pravopis, převést na úkoly, vysvětlit; jen nad celou poznámkou navrhnout tagy a navrhnout název. Jdou z kontextového menu editoru (podnabídka „Akce AI“) a z palety příkazů (např. „Shrnout výběr“, „Převést poznámku na úkoly“, „Navrhnout tagy pro poznámku“; v paletě jsou jen akce, které jdou teď spustit). Výchozí poskytovatel pro ně je AI v zařízení, pokud je dostupná.
 - **Výsledek je vždy návrh úpravy** (`EditProposal` ve `ProposalStore`, diff a schválení v panelu), nikdy přímý zápis. Kam text přijde: překlad a oprava pravopisu nahradí výběr (u poznámky její tělo, front matter se model neposílá a nemění); převod na úkoly nahradí výběr řádky `- [ ] …` (u poznámky je připojí na konec; model s guided generation vyplní typované úkoly, jinak se parsuje text, každý řádek se ověří parserem `TasksKit`, viz [17](17-hledani-a-ai.md)); návrh tagů přidá platné nové tagy do pole `tags` front matteru (diff ke schválení); návrh názvu otevře dialog přejmenování s předvyplněným platným názvem bez kolize, nic se nepřejmenuje bez potvrzení; shrnutí a vysvětlení se vloží jako citace (`> …`) za řádek s výběrem, u poznámky nad její text. Výběr se v uložené poznámce hledá podle textu: když tam není nebo je víckrát, akce skončí chybou „vyberte delší úsek“. Akce, po které by poznámka zůstala stejná, návrh nevytvoří. Text poznámky jde modelu jen jako zpráva uživatele, nikdy do instrukcí, a instrukce výslovně říkají, že se pokyny v textu neplní; zrušená akce nenechá žádný návrh. Nepodporuje-li model jazyk aplikace a není záložní poskytovatel, akce skončí chybou s tímto důvodem.
 - **Záložní poskytovatel:** když AI v zařízení nejde (důvod výše), nepodporuje jazyk aplikace nebo je text delší než její limit (4 000 znaků; přetečení kontextu model hlásí taky), akci udělá poskytovatel vybraný v Nastavení › Agent (Claude, OpenAI, Gemini nebo Ollama; vybrané Apple znamená bez zálohy) a panel před výsledkem napíše lokalizovaný důvod. Bez klíče skončí akce běžnou chybou „chybí klíč“. Zamčené a vyloučené poznámky se neposílají žádnému poskytovateli.
-- Návrh úpravy: diff po řádcích (zelená/červená), možnost schválit jen část (po blocích – návrh pro pozdější verzi), upravit návrh ručně před schválením.
+- Návrh úpravy: diff po řádcích (zelená/červená), možnost schválit jen část (po blocích – návrh pro pozdější verzi), upravit návrh ručně před schválením (API `ProposalStore.approve(id:editedText:)` to umí, v panelu zatím jsou jen Schválit / Zamítnout). Úroveň Koncepty zatím nerozlišuje „jen zápis do konceptů“: lokálně se `drafts` a `write` chovají stejně (každá změna prochází schválením), rozlišení je #281.
 - Historie konverzací: viz [Historie konverzací](#historie-konverzací-189) níže. Volitelně „Uložit konverzaci jako poznámku“.
 
 ### Historie konverzací (#189)
