@@ -31,10 +31,14 @@ struct AboutWindowView: View {
                 .foregroundStyle(chrome.text)
                 .textSelection(.enabled)
             Text(info.copyright).font(chrome.font(11, .regular)).foregroundStyle(chrome.muted)
-            HStack(spacing: 8) {
-                Button("Website") { NSWorkspace.shared.open(AboutInfo.websiteURL) }
-                Button("Source Code") { NSWorkspace.shared.open(AboutInfo.repositoryURL) }
-                Button(copied ? "Copied" : "Copy Version") { copyVersion() }
+            // Two rows: with the update check of the direct build, four localized labels do not fit the width of the
+            // window in one row (the labels are one line and the window cannot be widened).
+            VStack(spacing: 8) {
+                HStack(spacing: 8) {
+                    Button("Website") { NSWorkspace.shared.open(AboutInfo.websiteURL) }
+                    Button("Source Code") { NSWorkspace.shared.open(AboutInfo.repositoryURL) }
+                    Button(copied ? "Copied" : "Copy Version") { copyVersion() }
+                }
                 if updater.isOffered {
                     Button("Check for Updates…") { updater.checkForUpdates() }
                         .disabled(!updater.canCheckForUpdates)
