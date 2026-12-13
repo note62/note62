@@ -13,11 +13,13 @@ private struct QuickCaptureModifier: ViewModifier {
     let newNote: () async -> Bool
 
     @State private var model: QuickCaptureModel
+    @State private var voice: VoiceNoteModel
     @State private var choosingPhoto = false
     @State private var photo: PhotosPickerItem?
     @State private var takingPhoto = false
     @State private var scanning = false
     @Environment(\.themePalette) private var palette
+    @Environment(\.scenePhase) private var scenePhase
 
     init(session: VaultSession, newNote: @escaping () async -> Bool) {
         self.session = session
@@ -26,6 +28,7 @@ private struct QuickCaptureModifier: ViewModifier {
             quickNote: String(localized: "Quick note"), photo: String(localized: "Photo"),
             scan: String(localized: "Scan"))
         _model = State(initialValue: QuickCaptureModel(session: session, titles: titles))
+        _voice = State(initialValue: Self.makeVoiceModel(session: session))
     }
 
     func body(content: Content) -> some View {
@@ -36,6 +39,16 @@ private struct QuickCaptureModifier: ViewModifier {
             .sheet(item: $model.textKind) { kind in
                 CaptureTextSheet(model: model, kind: kind)
             }
+            .sheet(
+                isPresented: Binding(get: { voice.state != .idle }, set: { if !$0 { voice.close() } })
+            ) {
+                VoiceNoteSheet(model: voice)
+            }
+            // A recording that the app leaves (a call, the lock of the device, another app) is finished as it is.
+            .onChange(of: scenePhase) { _, phase in
+                if phase != .active { Task { await voice.interrupt() } }
+            }
+            .task { await VoiceRecovery.recoverOnce(for: session, with: voice) }
             .photosPicker(isPresented: $choosingPhoto, selection: $photo, matching: .images)
             .onChange(of: photo) { _, item in
                 guard let item else { return }
@@ -78,6 +91,17 @@ private struct QuickCaptureModifier: ViewModifier {
             }
     }
 
+    private static func makeVoiceModel(session: VaultSession) -> VoiceNoteModel {
+        let support =
+            FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask).first
+            ?? FileManager.default.temporaryDirectory
+        return VoiceNoteModel(
+            session: session, recorder: AVVoiceRecorder(), transcriber: DeviceSpeechTranscriber(),
+            pendingDirectory: support.appendingPathComponent("VoiceNotes", isDirectory: true),
+            title: String(localized: "Voice note"),
+            locale: VoiceNote.locale(preferredLanguages: Locale.preferredLanguages))
+    }
+
     private var menu: some View {
         Menu {
             Button("New Note", systemImage: "square.and.pencil") { Task { await model.newNote(newNote) } }
@@ -89,6 +113,7 @@ private struct QuickCaptureModifier: ViewModifier {
                     Button("Take Photo", systemImage: "camera") { takingPhoto = true }
                 }
             }
+            Button("Voice Note", systemImage: "mic") { voice.open() }
             if DocumentScanner.isAvailable {
                 Button("Scan Document", systemImage: "doc.viewfinder") { scanning = true }
             }
@@ -137,6 +162,16 @@ private struct QuickCaptureModifier: ViewModifier {
         }
         let ext = item.supportedContentTypes.compactMap(\.preferredFilenameExtension).first ?? "jpg"
         await model.savePhoto(data, fileExtension: ext)
+    }
+}
+
+/// Stores the recordings an earlier run left behind, once for a session (every tab has a model of its own).
+@MainActor enum VoiceRecovery {
+    private static var done = Set<ObjectIdentifier>()
+
+    static func recoverOnce(for session: VaultSession, with model: VoiceNoteModel) async {
+        guard done.insert(ObjectIdentifier(session)).inserted else { return }
+        await model.recoverLeftovers()
     }
 }
 
