@@ -55,9 +55,10 @@ public final class RemoteAgentTester {
             states[id] = .finished(.invalidAddress((error as? ACPRemoteAddressError) ?? .malformed))
             return
         }
-        let token = try? await settings.remoteTokenProvider(agent: id)()
+        let token = try? await settings.remoteTokenProvider(agent: id, for: vault, endpoint: endpoint)()
         let result = await ACPRemoteProbe.run(
-            endpoint: endpoint, token: token, connector: connector, options: options, sleep: sleep)
+            endpoint: endpoint, token: token, policy: settings.remotePolicy(for: vault), connector: connector,
+            options: options, sleep: sleep)
         states[id] = .finished(Self.outcome(result))
     }
 

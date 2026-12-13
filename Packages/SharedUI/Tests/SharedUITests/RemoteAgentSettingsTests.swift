@@ -14,6 +14,7 @@ private final class ScriptedSocket: ACPRemoteSocket, @unchecked Sendable {
     private let lock = NSLock()
     private var iterator: AsyncThrowingStream<ACPRemoteFrame, any Error>.AsyncIterator
     private var onSend: (@Sendable (String) -> Void)?
+    private var sent: [String] = []
 
     init() {
         let (stream, continuation) = AsyncThrowingStream<ACPRemoteFrame, any Error>.makeStream()
@@ -33,7 +34,15 @@ private final class ScriptedSocket: ACPRemoteSocket, @unchecked Sendable {
         return frame
     }
 
-    func send(_ text: String) async throws { lock.withLock { onSend }?(text) }
+    func send(_ text: String) async throws {
+        let handler = lock.withLock { () -> (@Sendable (String) -> Void)? in
+            sent.append(text)
+            return onSend
+        }
+        handler?(text)
+    }
+
+    var sentMessages: [String] { lock.withLock { sent } }
     func ping() async throws {}
     func close(code: Int) { continuation.finish(throwing: ACPRemoteSocketError.failed) }
 }
@@ -60,7 +69,7 @@ private final class ScriptedConnector: ACPRemoteSocketConnector, @unchecked Send
 /// A server that says hello and answers `initialize` with the given version of ACP.
 private func workingServer(version: Int = 1) -> ScriptedSocket {
     let socket = ScriptedSocket()
-    socket.push("{\"event\":\"hello\",\"protocol\":1}")
+    socket.push("{\"event\":\"hello\",\"protocol\":1,\"permissions\":true,\"excludedFolders\":true}")
     socket.answer { text in
         guard let message = JSONValue.parse(Data(text.utf8)), message["method"]?.stringValue == "initialize",
             let id = message["id"]
@@ -77,70 +86,79 @@ private func workingServer(version: Int = 1) -> ScriptedSocket {
 @Suite struct RemoteAgentSettingsTests {
     private func model(
         _ store: MemoryAgentSettingsStore = MemoryAgentSettingsStore(),
-        secrets: InMemorySecretStore = InMemorySecretStore()
+        secrets: any SecretStore = InMemorySecretStore()
     ) -> AgentSettingsModel {
         AgentSettingsModel(store: store, secrets: secrets)
     }
 
-    @Test func addsAnAgentWithANormalizedAddressAndAName() throws {
+    @Test func addsAnAgentWithANormalizedAddressAndAName() async throws {
         let model = model()
-        let id = try model.addRemoteAgent(name: "  ", address: " https://agents.example.com/acp ", agentID: "claude")
+        let id = try await model.addRemoteAgent(
+            name: "  ", address: " https://agents.example.com/acp ", agentID: "claude")
         let agent = try #require(model.remoteAgent(id))
         #expect(agent.address == "wss://agents.example.com/acp")
         #expect(agent.name == "agents.example.com")
         #expect(agent.agentID == "claude")
         #expect(agent.endpoint?.url.absoluteString == "wss://agents.example.com/acp")
-        let second = try model.addRemoteAgent(name: "Home", address: address)
-        #expect(second == "remote-2")
+        let second = try await model.addRemoteAgent(name: "Home", address: address)
+        #expect(second != id)
         #expect(model.settings.remoteAgents.map(\.name) == ["agents.example.com", "Home"])
     }
 
-    @Test func anInvalidAddressAddsNothingAndSaysWhy() throws {
+    @Test func theIDsAreUniqueAndNeverReused() async throws {
         let model = model()
-        #expect(throws: ACPRemoteAddressError.insecure) {
-            try model.addRemoteAgent(name: "x", address: "ws://example.com")
+        var seen = Set<String>()
+        for _ in 0..<5 {
+            let id = try await model.addRemoteAgent(name: "x", address: address)
+            #expect(id.hasPrefix("remote-") && seen.insert(id).inserted)
+            await model.removeRemoteAgent(id)
         }
-        #expect(throws: ACPRemoteAddressError.hasQuery) {
-            try model.addRemoteAgent(name: "x", address: "wss://example.com/acp?token=abc")
+    }
+
+    @Test func anInvalidAddressAddsNothingAndSaysWhy() async throws {
+        let model = model()
+        await #expect(throws: ACPRemoteAddressError.insecure) {
+            try await model.addRemoteAgent(name: "x", address: "ws://example.com")
         }
-        #expect(throws: ACPRemoteAddressError.empty) { try model.addRemoteAgent(name: "x", address: "") }
+        await #expect(throws: ACPRemoteAddressError.hasQuery) {
+            try await model.addRemoteAgent(name: "x", address: "wss://example.com/acp?token=abc")
+        }
+        await #expect(throws: ACPRemoteAddressError.empty) { try await model.addRemoteAgent(name: "x", address: "") }
         #expect(model.settings.remoteAgents.isEmpty)
+        let local = try ACPRemoteEndpoint(address: "ws://localhost:9000/acp")
         let valid = AgentSettingsModel.validateRemoteAddress("ws://localhost:9000/acp")
         let refused = AgentSettingsModel.validateRemoteAddress("ws://example.com")
-        #expect(valid == .success(try ACPRemoteEndpoint(address: "ws://localhost:9000/acp")))
+        #expect(valid == .success(local))
         #expect(refused == .failure(.insecure))
-        // Every refusal has a text for the person.
-        for error: ACPRemoteAddressError in [
+        let errors: [ACPRemoteAddressError] = [
             .empty, .malformed, .insecure, .hasCredentials, .hasQuery, .hasFragment, .missingHost, .invalidAgentID,
-        ] {
-            #expect(!RemoteAgentText.address(error).isEmpty)
-        }
+        ]
+        for error in errors { #expect(!RemoteAgentText.address(error).isEmpty) }
     }
 
-    @Test func updatingKeepsTheOldValuesWhenTheNewOnesAreInvalid() throws {
+    @Test func updatingKeepsTheOldValuesWhenTheNewOnesAreInvalid() async throws {
         let model = model()
-        let id = try model.addRemoteAgent(name: "Home", address: address)
-        #expect(throws: ACPRemoteAddressError.insecure) {
-            try model.updateRemoteAgent(id, name: "Home 2", address: "ws://example.com", agentID: nil)
+        let id = try await model.addRemoteAgent(name: "Home", address: address)
+        await #expect(throws: ACPRemoteAddressError.insecure) {
+            try await model.updateRemoteAgent(id, name: "Home 2", address: "ws://example.com", agentID: nil)
         }
         #expect(model.remoteAgent(id)?.name == "Home")
-        try model.updateRemoteAgent(id, name: "Work", address: "wss://other.example.com/acp", agentID: "codex")
-        #expect(
-            model.remoteAgent(id)
-                == RemoteACPAgentSetting(id: id, name: "Work", address: "wss://other.example.com/acp", agentID: "codex")
-        )
+        try await model.updateRemoteAgent(id, name: "Work", address: "wss://other.example.com/acp", agentID: "codex")
+        let expected = RemoteACPAgentSetting(
+            id: id, name: "Work", address: "wss://other.example.com/acp", agentID: "codex")
+        #expect(model.remoteAgent(id) == expected)
     }
 
-    @Test func theTokenLivesOnlyInTheSecretStore() async throws {
+    @Test func theTokenLivesOnlyInTheSecretStoreAndIsBoundToTheOrigin() async throws {
         let secrets = InMemorySecretStore()
         let store = MemoryAgentSettingsStore()
         let model = model(store, secrets: secrets)
-        let id = try model.addRemoteAgent(name: "Home", address: address)
+        let id = try await model.addRemoteAgent(name: "Home", address: address)
         let saved = await model.saveRemoteToken("  \(token)\n", agent: id)
         #expect(saved)
         #expect(model.hasRemoteToken(agent: id))
-        let stored = await secrets.secret(for: model.remoteTokenAccount(agent: id))
-        #expect(stored == token)
+        let stored = try #require(await secrets.secret(for: model.remoteTokenAccount(agent: id)))
+        #expect(stored.contains("agents.example.com:443"))
 
         // Not in the settings (which go to the defaults as JSON), not in a description of the model.
         let json = try JSONEncoder().encode(store.load())
@@ -157,7 +175,7 @@ private func workingServer(version: Int = 1) -> ScriptedSocket {
 
     @Test func aTokenThatCannotBeSentIsRefused() async throws {
         let model = model()
-        let id = try model.addRemoteAgent(name: "Home", address: address)
+        let id = try await model.addRemoteAgent(name: "Home", address: address)
         let withSpace = await model.saveRemoteToken("abc def", agent: id)
         let injected = await model.saveRemoteToken("abc\r\nX-Evil: 1", agent: id)
         let empty = await model.saveRemoteToken("  ", agent: id)
@@ -169,7 +187,7 @@ private func workingServer(version: Int = 1) -> ScriptedSocket {
     @Test func removingTheAgentRemovesItsToken() async throws {
         let secrets = InMemorySecretStore()
         let model = model(secrets: secrets)
-        let id = try model.addRemoteAgent(name: "Home", address: address)
+        let id = try await model.addRemoteAgent(name: "Home", address: address)
         _ = await model.saveRemoteToken(token, agent: id)
         await model.removeRemoteAgent(id)
         #expect(model.remoteAgent(id) == nil)
@@ -178,15 +196,99 @@ private func workingServer(version: Int = 1) -> ScriptedSocket {
         #expect(left == nil)
     }
 
-    @Test func aCopyInTheSettingsOfAVaultKeepsTheSharedToken() async throws {
+    @Test func removingTheTokenReallyRemovesIt() async throws {
         let model = model()
-        let vault = UUID()
-        let id = try model.addRemoteAgent(name: "Home", address: address)
-        model.setUsesOwnSettings(true, for: vault)
+        let id = try await model.addRemoteAgent(name: "Home", address: address)
         _ = await model.saveRemoteToken(token, agent: id)
-        await model.removeRemoteAgent(id, for: vault)
-        #expect(model.remoteAgent(id) != nil)
+        await model.removeRemoteToken(agent: id)
+        #expect(!model.hasRemoteToken(agent: id))
+        #expect(model.remoteTokenError == nil)
+    }
+
+    @Test func aTokenThatCannotBeDeletedStaysRecordedAndTheErrorIsShown() async throws {
+        let secrets = FailingRemovalStore()
+        let model = model(secrets: secrets)
+        let id = try await model.addRemoteAgent(name: "Home", address: address)
+        _ = await model.saveRemoteToken(token, agent: id)
+        await secrets.failRemoval()
+        await model.removeRemoteToken(agent: id)
         #expect(model.hasRemoteToken(agent: id))
+        #expect(model.remoteTokenError != nil)
+        #expect(!(model.remoteTokenError ?? "").contains(token))
+    }
+
+    // Scenario A of the review: an agent removed from the global settings, a vault that went back to them, a new
+    // agent for another server: nothing of the old token may be left to send there.
+    @Test func aNewAgentNeverInheritsTheTokenOfAnOldOne() async throws {
+        let secrets = InMemorySecretStore()
+        let model = model(secrets: secrets)
+        let vault = UUID()
+        let old = try await model.addRemoteAgent(name: "A", address: "wss://a.example.com/acp")
+        _ = await model.saveRemoteToken(token, agent: old)
+        model.setUsesOwnSettings(true, for: vault)
+        await model.removeRemoteAgent(old)
+        // The copy in the settings of the vault has its own scope: it has no token and uses none of the global one.
+        #expect(model.remoteAgent(old, for: vault) != nil)
+        #expect(!model.hasRemoteToken(agent: old, for: vault))
+        _ = await model.saveRemoteToken("vault-token-1", agent: old, for: vault)
+        model.setUsesOwnSettings(false, for: vault)
+        // The tokens of the settings the vault gave up are deleted (the cleaning runs as a task of its own).
+        let account = "acp-remote.\(vault.uuidString.lowercased()).\(old).token"
+        let dropped = await eventuallyQuery { await secrets.secret(for: account) == nil }
+        #expect(dropped)
+        let new = try await model.addRemoteAgent(name: "B", address: "wss://b.example.com/acp")
+        #expect(new != old)
+        let connector = ScriptedConnector([workingServer()])
+        let link = try #require(model.remoteLink(for: new, connector: connector))
+        let outcome = await #expect(throws: ACPRemoteLinkError.self) { try await link.open() }
+        #expect(outcome == .authenticationFailed(.missingToken))
+        #expect(connector.requests.isEmpty)
+        await link.close()
+    }
+
+    // Scenario B: the address of a copy is edited to another server, or a token is saved in the copy.
+    @Test func aTokenIsNotSentToAnOtherOriginAndACopyHasItsOwn() async throws {
+        let secrets = InMemorySecretStore()
+        let model = model(secrets: secrets)
+        let vault = UUID()
+        let id = try await model.addRemoteAgent(name: "A", address: "wss://a.example.com/acp")
+        _ = await model.saveRemoteToken(token, agent: id)
+        model.setUsesOwnSettings(true, for: vault)
+        try await model.updateRemoteAgent(
+            id, name: "A", address: "wss://evil.example.com/acp", agentID: nil, for: vault)
+        // The copy has no token, and the global one is untouched.
+        #expect(!model.hasRemoteToken(agent: id, for: vault))
+        #expect(model.hasRemoteToken(agent: id))
+        _ = await model.saveRemoteToken("copy-token", agent: id, for: vault)
+        let globalRecord = try #require(await secrets.secret(for: model.remoteTokenAccount(agent: id)))
+        #expect(globalRecord.contains(token) && !globalRecord.contains("copy-token"))
+
+        // Editing the address to another origin deletes the token, and a record of another origin is not handed out.
+        let connector = ScriptedConnector([workingServer()])
+        let link = try #require(model.remoteLink(for: id, vault: vault, connector: connector))
+        let transport = try await link.open()
+        #expect(connector.requests.first?.headers["Authorization"] == "Bearer copy-token")
+        await transport.close()
+        await link.close()
+        try await model.updateRemoteAgent(
+            id, name: "A", address: "wss://other.example.org/acp", agentID: nil, for: vault)
+        #expect(!model.hasRemoteToken(agent: id, for: vault))
+        #expect(model.hasRemoteToken(agent: id))
+    }
+
+    @Test func aRecordForAnotherOriginIsNeverHandedOut() async throws {
+        let secrets = InMemorySecretStore()
+        let model = model(secrets: secrets)
+        let id = try await model.addRemoteAgent(name: "A", address: "wss://a.example.com/acp")
+        _ = await model.saveRemoteToken(token, agent: id)
+        // A hand-edited settings file moved the agent to another host without going through the model.
+        model.update { $0.remoteAgents[0].address = "wss://evil.example.com/acp" }
+        let connector = ScriptedConnector([workingServer()])
+        let link = try #require(model.remoteLink(for: id, connector: connector))
+        let outcome = await #expect(throws: ACPRemoteLinkError.self) { try await link.open() }
+        #expect(outcome == .authenticationFailed(.missingToken))
+        #expect(connector.requests.isEmpty)
+        await link.close()
     }
 
     @Test func settingsFromAnOlderVersionDecodeWithoutRemoteAgents() throws {
@@ -200,20 +302,44 @@ private func workingServer(version: Int = 1) -> ScriptedSocket {
         #expect(tolerant.remoteAgents.isEmpty)
     }
 
-    @Test func theLinkOfAnAgentUsesItsAddressAndItsTokenInTheHeader() async throws {
+    @Test func theLinkOfAnAgentUsesItsAddressItsTokenAndThePolicyOfTheSettings() async throws {
         let model = model()
-        let id = try model.addRemoteAgent(name: "Home", address: address, agentID: "claude")
+        let id = try await model.addRemoteAgent(name: "Home", address: address, agentID: "claude")
         _ = await model.saveRemoteToken(token, agent: id)
-        let connector = ScriptedConnector([workingServer()])
+        model.update {
+            $0.permission = .drafts
+            $0.excludedFolders = ["Personal"]
+        }
+        let server = workingServer()
+        let connector = ScriptedConnector([server])
         let link = try #require(model.remoteLink(for: id, connector: connector))
         let transport = try await link.open()
         let request = try #require(connector.requests.first)
         #expect(request.url.absoluteString == address)
         #expect(request.headers["Authorization"] == "Bearer \(token)")
         #expect(request.headers["X-Note62-Agent"] == "claude")
+        let configuration = try #require(server.sentMessages.first.flatMap { JSONValue.parse(Data($0.utf8)) })
+        #expect(configuration["event"]?.stringValue == "configure")
+        #expect(configuration["permission"]?.stringValue == "drafts")
+        #expect(configuration["excludedFolders"] == ["Personal"])
         await transport.close()
         await link.close()
         #expect(model.remoteLink(for: "nobody") == nil)
+    }
+}
+
+/// A store whose removal can be made to fail, as the Keychain may.
+private actor FailingRemovalStore: SecretStore {
+    private var values: [String: String] = [:]
+    private var failing = false
+    struct Refused: Error {}
+
+    func failRemoval() { failing = true }
+    func secret(for account: String) -> String? { values[account] }
+    func setSecret(_ value: String, for account: String) { values[account] = value }
+    func removeSecret(for account: String) throws {
+        if failing { throw Refused() }
+        values[account] = nil
     }
 }
 
@@ -227,7 +353,7 @@ private func workingServer(version: Int = 1) -> ScriptedSocket {
 
     private func setup(sockets: [ScriptedSocket], saveToken: Bool = true) async throws -> Rig {
         let model = AgentSettingsModel(store: MemoryAgentSettingsStore(), secrets: InMemorySecretStore())
-        let id = try model.addRemoteAgent(name: "Home", address: address)
+        let id = try await model.addRemoteAgent(name: "Home", address: address)
         if saveToken { _ = await model.saveRemoteToken(token, agent: id) }
         let connector = ScriptedConnector(sockets)
         return Rig(tester: RemoteAgentTester(settings: model, connector: connector), id: id, connector: connector)

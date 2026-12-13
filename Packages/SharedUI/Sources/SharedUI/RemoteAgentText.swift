@@ -44,6 +44,8 @@ public enum RemoteAgentText {
             String(localized: "The server speaks another version of the protocol. Update Note62 or the server.")
         case .protocolViolation: String(localized: "The server sent something Note62 does not accept.")
         case .connectionLost: String(localized: "The connection was lost.")
+        case .missingCapabilities:
+            String(localized: "The server cannot enforce the permission level and the excluded folders. Update it.")
         }
     }
 
@@ -67,6 +69,7 @@ public enum RemoteAgentText {
         case .connecting(attempt: 1): String(localized: "Connecting to the agent…")
         case .connecting(let attempt): String(localized: "Connecting to the agent (attempt \(attempt))…")
         case .authenticationFailed(let reason): authentication(reason)
+        case .disconnected(let reason), .failed(let reason): failure(reason)
         case .reconnecting(_, let seconds, let reason):
             String(localized: "\(failure(reason)) Trying again in \(Int(seconds.rounded(.up))) s.")
         }

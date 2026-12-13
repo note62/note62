@@ -36,9 +36,25 @@ extension AgentChoiceKey {
     public static func remote(_ id: String) -> String { "remote:\(id)" }
 }
 
+/// What is stored in the secret store for a remote agent: the token and the origin it was entered for. A token
+/// is never sent to another origin than the one it belongs to (the address was edited, or the agent was replaced).
+struct RemoteTokenRecord: Codable, Equatable {
+    var origin: String
+    var token: String
+}
+
 extension AgentSettingsModel {
+    /// The scope the remote agents of `vault` live in: the settings of the vault when it has its own, otherwise the
+    /// global ones. Agents of different scopes never share a token, not even a copy of an agent made when a vault
+    /// got settings of its own.
+    func remoteScope(for vault: UUID?) -> String {
+        vault.flatMap { usesOwnSettings($0) ? $0.uuidString.lowercased() : nil } ?? "global"
+    }
+
     /// The account of the token of a remote agent in the secret store.
-    public func remoteTokenAccount(agent: String) -> String { "acp-remote.\(agent).token" }
+    public func remoteTokenAccount(agent: String, for vault: UUID? = nil) -> String {
+        "acp-remote.\(remoteScope(for: vault)).\(agent).token"
+    }
 
     public func remoteAgent(_ id: String, for vault: UUID? = nil) -> RemoteACPAgentSetting? {
         settings(for: vault).remoteAgents.first { $0.id == id }
@@ -54,41 +70,34 @@ extension AgentSettingsModel {
         }
     }
 
-    private func takenRemoteIDs() -> [String] {
-        var ids = settings.remoteAgents.map(\.id)
-        for other in store.overrideVaults() { ids += override(for: other)?.remoteAgents.map(\.id) ?? [] }
-        return ids
-    }
-
-    /// Adds a remote agent. The tokens are kept under the ID of the agent, so agents made on their own in different
-    /// scopes get different IDs. An empty name becomes the host of the address.
+    /// Adds a remote agent with an ID of its own (a UUID, never reused, so no token can be inherited from an agent
+    /// that was removed). An empty name becomes the host of the address.
     /// - Throws: `ACPRemoteAddressError` when the address or the name of the agent is not valid; nothing is added.
     @discardableResult
     public func addRemoteAgent(
         name: String, address: String, agentID: String? = nil, for vault: UUID? = nil
-    ) throws -> String {
+    ) async throws -> String {
         let endpoint = try ACPRemoteEndpoint(address: address, agentID: agentID)
-        let taken = Set(takenRemoteIDs() + settings(for: vault).remoteAgents.map(\.id))
-        var id = "remote"
-        var number = 2
-        while taken.contains(id) {
-            id = "remote-\(number)"
-            number += 1
-        }
+        let id = "remote-\(UUID().uuidString.lowercased())"
         let trimmed = name.trimmingCharacters(in: .whitespacesAndNewlines)
         let agent = RemoteACPAgentSetting(
             id: id, name: trimmed.isEmpty ? (endpoint.url.host ?? id) : trimmed, address: endpoint.url.absoluteString,
             agentID: endpoint.agentID)
+        // Belt and braces: nothing may be left in the store under this account.
+        try? await secrets.removeSecret(for: remoteTokenAccount(agent: id, for: vault))
         updateSettings(for: vault) { $0.remoteAgents.append(agent) }
         return id
     }
 
-    /// Changes the name, the address and the agent of a remote agent. The token stays.
+    /// Changes the name, the address and the agent of a remote agent. A token belongs to the origin (`scheme://host:port`)
+    /// it was entered for: when the address moves to another origin the token is deleted and has to be entered again.
     /// - Throws: `ACPRemoteAddressError`; nothing is changed then.
     public func updateRemoteAgent(
         _ id: String, name: String, address: String, agentID: String?, for vault: UUID? = nil
-    ) throws {
+    ) async throws {
         let endpoint = try ACPRemoteEndpoint(address: address, agentID: agentID)
+        guard let old = remoteAgent(id, for: vault) else { return }
+        if old.endpoint?.origin != endpoint.origin { await removeRemoteToken(agent: id, for: vault) }
         guard let position = settings(for: vault).remoteAgents.firstIndex(where: { $0.id == id }) else { return }
         let trimmed = name.trimmingCharacters(in: .whitespacesAndNewlines)
         updateSettings(for: vault) {
@@ -98,42 +107,57 @@ extension AgentSettingsModel {
         }
     }
 
-    /// Whether another scope than `vault` has a remote agent with this ID (the token is shared by those copies).
-    private func isRemoteTokenUsedElsewhere(agent id: String, besides vault: UUID?) -> Bool {
-        func uses(_ settings: AgentSettings) -> Bool { settings.remoteAgents.contains { $0.id == id } }
-        let ownScope = vault.flatMap { usesOwnSettings($0) ? $0 : nil }
-        if ownScope != nil, uses(settings) { return true }
-        return store.overrideVaults().contains { other in other != ownScope && override(for: other).map(uses) == true }
+    /// Changes only the name.
+    public func renameRemoteAgent(_ id: String, to name: String, for vault: UUID? = nil) {
+        let trimmed = name.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !trimmed.isEmpty, let position = settings(for: vault).remoteAgents.firstIndex(where: { $0.id == id })
+        else { return }
+        updateSettings(for: vault) { $0.remoteAgents[position].name = trimmed }
     }
 
-    /// Removes the agent. Its token goes with it, unless another scope still has an agent with this ID.
+    /// Removes the agent and its token. When the token cannot be deleted the agent goes anyway, the error is shown
+    /// (`remoteTokenError`) and the token stays recorded as stored.
     public func removeRemoteAgent(_ id: String, for vault: UUID? = nil) async {
         guard remoteAgent(id, for: vault) != nil else { return }
-        if !isRemoteTokenUsedElsewhere(agent: id, besides: vault) {
-            let account = remoteTokenAccount(agent: id)
-            try? await secrets.removeSecret(for: account)
-            remoteTokensStored.remove(account)
-        }
+        await removeRemoteToken(agent: id, for: vault)
         updateSettings(for: vault) {
             $0.remoteAgents.removeAll { $0.id == id }
             $0.disabledAgents.removeAll { $0 == AgentChoiceKey.remote(id) }
         }
     }
 
+    /// Deletes the tokens of agents whose scope is gone (a vault went back to the global settings).
+    func purgeRemoteTokens(agents ids: [String], scope: String) async {
+        for id in ids {
+            let account = "acp-remote.\(scope).\(id).token"
+            do {
+                try await secrets.removeSecret(for: account)
+                remoteTokensStored.remove(account)
+            } catch {
+                remoteTokenError = Self.describe(error)
+            }
+        }
+    }
+
     // MARK: Token
 
-    /// Stores the token of the agent. White space at the ends (a pasted newline) is dropped; a token that cannot be
-    /// sent in a header (`ACPRemoteEndpoint.isValidToken`) is refused. The value is not kept. Returns whether it was
-    /// stored.
+    /// Stores the token of the agent together with the origin of its address. White space at the ends (a pasted
+    /// newline) is dropped; a token that cannot be sent in a header (`ACPRemoteEndpoint.isValidToken`) is refused.
+    /// The value is not kept. Returns whether it was stored.
     @discardableResult
     public func saveRemoteToken(_ token: String, agent id: String, for vault: UUID? = nil) async -> Bool {
         let trimmed = token.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard ACPRemoteEndpoint.isValidToken(trimmed), remoteAgent(id, for: vault) != nil else { return false }
-        let account = remoteTokenAccount(agent: id)
+        guard ACPRemoteEndpoint.isValidToken(trimmed), let origin = remoteAgent(id, for: vault)?.endpoint?.origin
+        else { return false }
+        let account = remoteTokenAccount(agent: id, for: vault)
+        guard let data = try? JSONEncoder().encode(RemoteTokenRecord(origin: origin, token: trimmed)) else {
+            return false
+        }
         do {
-            try await secrets.setSecret(trimmed, for: account)
+            try await secrets.setSecret(String(bytes: data, encoding: .utf8) ?? "", for: account)
+            remoteTokenError = nil
         } catch {
-            keyState = .unavailable(Self.describe(error))
+            remoteTokenError = Self.describe(error)
             return false
         }
         // The agent may have been removed while the token was being stored.
@@ -145,35 +169,60 @@ extension AgentSettingsModel {
         return true
     }
 
+    /// Deletes the token. A failure is shown in `remoteTokenError` and the token stays recorded as stored.
     public func removeRemoteToken(agent id: String, for vault: UUID? = nil) async {
-        let account = remoteTokenAccount(agent: id)
-        if !isRemoteTokenUsedElsewhere(agent: id, besides: vault) {
-            try? await secrets.removeSecret(for: account)
+        let account = remoteTokenAccount(agent: id, for: vault)
+        do {
+            try await secrets.removeSecret(for: account)
             remoteTokensStored.remove(account)
+            remoteTokenError = nil
+        } catch {
+            remoteTokenError = Self.describe(error)
         }
     }
 
-    public func hasRemoteToken(agent id: String) -> Bool {
-        remoteTokensStored.contains(remoteTokenAccount(agent: id))
+    public func hasRemoteToken(agent id: String, for vault: UUID? = nil) -> Bool {
+        remoteTokensStored.contains(remoteTokenAccount(agent: id, for: vault))
     }
 
     /// Looks up which remote agents have a stored token (the values are dropped at once).
     public func refreshRemoteTokens(for vault: UUID? = nil) async {
-        var agents = settings.remoteAgents
-        if let vault, let own = override(for: vault) { agents += own.remoteAgents }
         var stored = Set<String>()
-        for agent in agents {
-            let account = remoteTokenAccount(agent: agent.id)
-            if (try? await secrets.secret(for: account)) != nil { stored.insert(account) }
+        var lists: [(UUID?, [RemoteACPAgentSetting])] = [(nil, settings.remoteAgents)]
+        if let vault, usesOwnSettings(vault) { lists.append((vault, settings(for: vault).remoteAgents)) }
+        for (scope, agents) in lists {
+            for agent in agents {
+                let account = remoteTokenAccount(agent: agent.id, for: scope)
+                if (try? await secrets.secret(for: account)) != nil { stored.insert(account) }
+            }
         }
         remoteTokensStored = stored
     }
 
-    /// Reads the token for a connection. The link asks for it before every try and does not keep it.
-    func remoteTokenProvider(agent id: String) -> @Sendable () async throws -> String? {
+    /// Reads the token for a connection to `endpoint`. The link asks for it before every try and does not keep it.
+    /// A token entered for another origin is not handed out: the answer is `nil` (the link reports "no token").
+    func remoteTokenProvider(
+        agent id: String, for vault: UUID?, endpoint: ACPRemoteEndpoint
+    ) -> @Sendable () async throws -> String? {
         let secrets = secrets
-        let account = remoteTokenAccount(agent: id)
-        return { try await secrets.secret(for: account) }
+        let account = remoteTokenAccount(agent: id, for: vault)
+        let origin = endpoint.origin
+        return {
+            guard let text = try await secrets.secret(for: account),
+                let record = try? JSONDecoder().decode(RemoteTokenRecord.self, from: Data(text.utf8)),
+                record.origin == origin
+            else { return nil }
+            return record.token
+        }
+    }
+
+    /// What the server is told about the agent: the permission level and the excluded folders of the settings that
+    /// apply to the vault, at the moment the link is made (make a new link when they change).
+    public func remotePolicy(for vault: UUID? = nil) -> ACPRemotePolicy {
+        let current = settings(for: vault)
+        return ACPRemotePolicy(
+            permission: ACPRemotePermission(rawValue: current.permission.rawValue) ?? .read,
+            excludedFolders: current.excludedFolders)
     }
 
     /// The link to a remote agent of the settings, for the panel (`open()` gives the transport of an `ACPClient`
@@ -183,8 +232,10 @@ extension AgentSettingsModel {
         options: ACPRemoteOptions = ACPRemoteOptions()
     ) -> ACPRemoteLink? {
         guard let endpoint = remoteAgent(id, for: vault)?.endpoint else { return nil }
+        let policy = remotePolicy(for: vault)
         return ACPRemoteLink(
-            endpoint: endpoint, token: remoteTokenProvider(agent: id), connector: connector, options: options)
+            endpoint: endpoint, token: remoteTokenProvider(agent: id, for: vault, endpoint: endpoint),
+            policy: { policy }, connector: connector, options: options)
     }
 }
 

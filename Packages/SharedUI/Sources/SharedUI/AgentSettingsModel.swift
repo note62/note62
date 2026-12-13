@@ -163,6 +163,8 @@ public final class AgentSettingsModel {
     public internal(set) var acpSecretsStored: Set<String> = []
     /// Accounts of the tokens of remote ACP agents that have a stored value.
     public internal(set) var remoteTokensStored: Set<String> = []
+    /// The last failure to store or delete a token of a remote agent (the Keychain said no), for the settings to show.
+    public internal(set) var remoteTokenError: String?
     /// Grows when the settings of a vault were set or removed, so that views that show them are redrawn.
     public internal(set) var overrideRevision = 0
     @ObservationIgnored public let secrets: any SecretStore
