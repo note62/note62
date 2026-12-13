@@ -49,6 +49,9 @@ public actor SyncEngine {
     /// `isRacy` of the remote files seen in this run (listing, `stat`, `read`), by path.
     var remoteRacy: [String: Bool] = [:]
     var isRunning = false
+    /// A readable file whose version can collide with another write (`isRacy`) that a lock started here has to delete:
+    /// the content hash and when it was first seen. It is deleted only once the same content stayed for the racy window.
+    var racyLockSeen: [String: (hash: String, at: Double)] = [:]
     /// The state of this run was recorded for the same store before it was wrapped in the encryption layer (see
     /// ``carriesOver(from:to:)``) and has not been checked against the remote listing yet.
     var stateCarriedOver = false

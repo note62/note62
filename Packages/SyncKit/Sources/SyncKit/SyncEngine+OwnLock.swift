@@ -28,6 +28,12 @@ extension SyncEngine {
             return
         }
         if let base, ContentHash.sha256Hex(remote.data) == base.hash { return }
+        // A version that can collide with a later write of the same size proves nothing: the file is deleted only
+        // after the same content has stayed for the racy window (as the ordinary synchronization waits for it).
+        guard await racyVersionSettled(from, remote: remote) else {
+            holdLocalFile(from)
+            return
+        }
         guard let locked = try? await local.read(localName(to)), let encrypted = support.encrypt(remote.data) else {
             holdLocalFile(from)
             return
@@ -68,7 +74,7 @@ extension SyncEngine {
         }
         // Without conditional requests the server cannot refuse the deletion of a changed file: the version is looked
         // at right before it (as `deleteRemote` does), and a changed source is held for the next run.
-        guard await sourceStillMatches(from, version: remote.info.version) else {
+        guard await sourceStillMatches(from, remote: remote) else {
             holdLocalFile(from)
             return
         }
@@ -89,9 +95,26 @@ extension SyncEngine {
         return false
     }
 
-    /// A server that can refuse a conditional deletion does the check itself; any other is asked right before.
-    private func sourceStillMatches(_ path: String, version: String) async -> Bool {
+    /// A racy version (coarse timestamps, weak ETags): the first sight only notes the content, a later run deletes
+    /// when the same content was there for the whole window. Another content starts the waiting again.
+    private func racyVersionSettled(_ path: String, remote: RemoteFile) async -> Bool {
+        guard remote.info.isRacy else { return true }
+        let hash = ContentHash.sha256Hex(remote.data)
+        guard let seen = racyLockSeen[path], seen.hash == hash else {
+            racyLockSeen[path] = (hash, clock())
+            return false
+        }
+        return clock() - seen.at >= options.racyWindow
+    }
+
+    /// A server that can refuse a conditional deletion does the check itself; any other is asked right before. A
+    /// racy version cannot be trusted either way: the content is read again and has to be the one that was kept.
+    private func sourceStillMatches(_ path: String, remote: RemoteFile) async -> Bool {
+        if remote.info.isRacy {
+            guard let again = try? await adapter.read(path) else { return false }
+            return again.data == remote.data
+        }
         guard !adapter.capabilities.contains(.conditionalWrite) else { return true }
-        return (try? await remoteMatches(path, expected: .present(version: version, hash: nil))) == true
+        return (try? await remoteMatches(path, expected: .present(version: remote.info.version, hash: nil))) == true
     }
 }

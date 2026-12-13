@@ -67,9 +67,11 @@ extension LockJournalSyncTests {
         try await mac.sync()
         try await lock(mac, "Secret.md", as: "mac")
         await server.put("Secret.md", "first edit\n")
-        try await mac.sync()
+        try await mac.sync()  // the racy version is only noted
+        try await mac.sync()  // it stayed: the edit is preserved, the deletion is refused
         // Another edit with the same (colliding) version arrives before the retry.
         await server.put("Secret.md", "second edit\n")
+        try await mac.sync()
         try await mac.sync()
         var kept: [Data] = []
         for path in await mac.local.paths() where path.contains("konflikt") {
@@ -77,6 +79,30 @@ extension LockJournalSyncTests {
         }
         #expect(kept.contains(encrypted("first edit\n")))
         #expect(kept.contains(encrypted("second edit\n")), "the second edit is not lost behind the first copy")
+    }
+
+    @Test func aRacyVersionIsNotDeletedUntilTheSameContentStayedForTheWindow() async throws {
+        let hooks = AdapterHooks()
+        let adapter = RacyRefusingAdapter(base: InMemorySyncAdapter(server: server, hooks: hooks), refusesDelete: false)
+        let mac = TestDevice("Mac", clock: clock, adapter: adapter, hooks: hooks, lock: support("mac"))
+        await mac.local.put("Secret.md", "one\n")
+        try await mac.sync()
+        try await lock(mac, "Secret.md", as: "mac")
+        await server.put("Secret.md", "first edit\n")
+        try await mac.sync()
+        #expect(await server.data("Secret.md") == Data("first edit\n".utf8), "first sight: nothing is deleted")
+        #expect(await mac.local.paths().filter { $0.contains("konflikt") }.isEmpty)
+        // Another write of the same size keeps the version: the newer content is never deleted unseen.
+        await server.put("Secret.md", "other edit\n")
+        try await mac.sync()
+        #expect(await server.data("Secret.md") == Data("other edit\n".utf8))
+        try await mac.sync()
+        #expect(await server.data("Secret.md") == nil)
+        var kept: [Data] = []
+        for path in await mac.local.paths() where path.contains("konflikt") {
+            if let data = await mac.local.data(path) { kept.append(data) }
+        }
+        #expect(kept == [encrypted("other edit\n")])
     }
 
     @Test func aLockStartedHereWaitsWhenTheServerCannotRefuseADeletionOfAChangedSource() async throws {
@@ -131,6 +157,7 @@ private final class Phase: @unchecked Sendable {
 /// A server whose versions can collide (every read says `v1`, racy) and that refuses to delete readable notes.
 private struct RacyRefusingAdapter: SyncAdapter {
     let base: InMemorySyncAdapter
+    var refusesDelete = true
     var identifier: String { base.identifier }
     var capabilities: SyncCapabilities { base.capabilities }
 
@@ -151,7 +178,8 @@ private struct RacyRefusingAdapter: SyncAdapter {
         try await base.move(from: source, to: destination)
     }
     func delete(_ path: String, ifVersion version: String?) async throws {
-        if path.hasSuffix(".md") { throw SyncAdapterError.rejected(path) }
-        try await base.delete(path, ifVersion: version)
+        if refusesDelete, path.hasSuffix(".md") { throw SyncAdapterError.rejected(path) }
+        // The versions this server reports are not the real ones: it cannot check them.
+        try await base.delete(path, ifVersion: path.hasSuffix(".md") ? nil : version)
     }
 }

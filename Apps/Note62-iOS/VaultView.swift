@@ -197,6 +197,11 @@ struct NotesSplitView: View {
                     session.open(row.notePath, line: row.line)
                     column = .detail
                 }
+                .quickCapture(session: session) {
+                    let created = await session.createNote(named: String(localized: "Untitled"), in: folder)
+                    if created != nil { column = .detail }
+                    return created != nil
+                }
                 .navigationSplitViewColumnWidth(min: 280, ideal: 320, max: 400)
             }
         } detail: {
