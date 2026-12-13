@@ -102,6 +102,37 @@ import Testing
         Case(name: "a quote after a blank line is a paragraph", text: "- a\n\n  > q", expected: "UL[a {P(> q)}]"),
         Case(
             name: "a quote after code", text: "- a\n  ```\n  x\n  ```\n  > q", expected: "UL[a {C(|x) | P(> q)}]"),
+        // The code of an item ends where the item does (no closing fence needed), and the rest goes on as usual
+        Case(
+            name: "an unclosed code ends at the next item",
+            text: "- ```sh\n  echo hi\n- Next step\n\nConclusion",
+            expected: "UL[ {C(sh|echo hi…)}, Next step] | P(Conclusion)"),
+        Case(
+            name: "an unclosed code of a text item ends at the next item", text: "- a\n  ```\n  x\n- b",
+            expected: "UL[a {C(|x…)}, b]"),
+        Case(
+            name: "an unclosed code ends where the text goes back to the edge", text: "- a\n  ```\n  x\n\nafter",
+            expected: "UL[a {C(|x\n…)}] | P(after)"),
+        Case(
+            name: "blank lines inside the code of an item do not end it", text: "- a\n  ```\n  x\n\n  y\n  ```\n- b",
+            expected: "UL[a {C(|x\n\ny)}, b]"),
+        // A nested item that is over takes no more blocks: they belong to the parent, in the order they came
+        Case(
+            name: "code after the paragraph of the parent is the parent's",
+            text: "- Parent\n  - Child\n\n  Parent continues\n    ```\n    make\n    ```\n- Next",
+            expected: "UL[Parent {UL[Child] | P(Parent continues) | C(|make)}, Next]"),
+        Case(
+            name: "a heading after the paragraph of the parent is the parent's",
+            text: "- P\n  - C\n\n  para\n  ### H", expected: "UL[P {UL[C] | P(para) | H3(H)}]"),
+        Case(
+            name: "a nested item after the paragraph of the parent", text: "- a\n  - b\n\n  para\n  - c",
+            expected: "UL[a {UL[b] | P(para) | UL[c]}]"),
+        Case(
+            name: "text under a sibling is not the earlier nested item's", text: "- a\n  - b\n- c\n    text",
+            expected: "UL[a {UL[b]}, c\ntext]"),
+        Case(
+            name: "code under the sibling after a nested item", text: "- a\n  - b\n- c\n  ```\n  x\n  ```",
+            expected: "UL[a {UL[b]}, c {C(|x)}]"),
     ]
 
     @Test(arguments: cases) func theBlocksOfTheCase(_ item: Case) {

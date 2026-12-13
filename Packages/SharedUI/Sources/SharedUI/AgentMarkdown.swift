@@ -88,6 +88,8 @@ public enum AgentMarkdown {
         private var items: [FlatItem] = []
         private var blankBefore = false
         private var open = Open.none
+        /// Items that are over (a later paragraph of their parent, or a later sibling, came): they take no more blocks.
+        private var inactive = Set<Int>()
 
         mutating func run(_ lines: [String]) {
             var index = 0
@@ -97,9 +99,15 @@ public enum AgentMarkdown {
                 if let fence = Self.fence(of: line) ?? openFenceOfItem(line) {
                     var body: [String] = []
                     var closed = false
+                    // The code of an item ends where the item does, with no closing fence needed.
+                    let edge = activeOwner(forIndent: fence.indent).map { items[$0].indent }
                     while index < lines.count {
                         let next = lines[index]
                         index += 1
+                        if let edge, !next.allSatisfy({ $0 == " " || $0 == "\t" }), Self.indent(of: next) <= edge {
+                            index -= 1
+                            break
+                        }
                         if Self.closes(next, fence) {
                             closed = true
                             break
@@ -130,6 +138,7 @@ public enum AgentMarkdown {
             flushParagraph()
             if let owner {
                 items[owner].children.append(Child(after: items.count, block: block))
+                close(after: owner)
                 open = .none
                 blankBefore = false
             } else {
@@ -138,7 +147,18 @@ public enum AgentMarkdown {
             }
         }
 
+        /// The deepest item that is not over and that a line with this indent is indented under.
+        private func activeOwner(forIndent indent: Int) -> Int? {
+            items.indices.last { !inactive.contains($0) && items[$0].indent < indent }
+        }
+
+        /// What a parent takes after its nested items closes them (the later blocks are the parent's).
+        private mutating func close(after owner: Int) {
+            for index in (owner + 1)..<max(items.count, owner + 1) { inactive.insert(index) }
+        }
+
         private mutating func startItem(_ marker: Marker, text: String) {
+            for index in items.indices where items[index].indent >= marker.indent { inactive.insert(index) }
             items.append(
                 FlatItem(
                     indent: marker.indent, isOrdered: marker.isOrdered, number: marker.number, kind: marker.kind,
@@ -156,7 +176,7 @@ public enum AgentMarkdown {
             }
             let indent = Self.indent(of: line)
             // A heading or a rule indented under an item belongs to the item (the list goes on after it).
-            let owner = items.lastIndex { $0.indent < indent }
+            let owner = activeOwner(forIndent: indent)
             if let level = Self.heading(trimmed, line, extraIndent: owner.map { items[$0].indent } ?? 0) {
                 addBlock(.heading(level: level.level, text: level.text), to: owner)
             } else if Self.isRule(trimmed) {
@@ -167,7 +187,7 @@ public enum AgentMarkdown {
             } else if !items.isEmpty {
                 // After a blank line the text belongs to the list only when it is indented under one of its items
                 // (not just under the last one).
-                if blankBefore && !items.contains(where: { $0.indent < indent }) {
+                if blankBefore && activeOwner(forIndent: indent) == nil {
                     flushList()
                     paragraph = [trimmed]
                 } else {
@@ -187,7 +207,7 @@ public enum AgentMarkdown {
         /// The next line of an item (also a lazy continuation without the indent). After a block of the item (code) it
         /// is a new paragraph of the item, so the order of the answer is kept.
         private mutating func continueItem(with text: String, indent: Int, afterBlank: Bool) {
-            let owner = items.lastIndex { $0.indent < indent }
+            let owner = activeOwner(forIndent: indent)
             // After a blank line it is a new paragraph (of the item it is indented under).
             if afterBlank {
                 addParagraph(text, to: owner ?? items.count - 1)
@@ -215,13 +235,15 @@ public enum AgentMarkdown {
 
         private mutating func addParagraph(_ text: String, to owner: Int) {
             items[owner].children.append(Child(after: items.count, block: .paragraph(text)))
+            close(after: owner)
             open = .child(item: owner, index: items[owner].children.count - 1)
         }
 
         private mutating func addCode(_ fence: Fence, body: String, closed: Bool) {
             let block = AgentMarkdownBlock.code(language: fence.language, text: body, isClosed: closed)
-            if let owner = items.lastIndex(where: { $0.indent < fence.indent }) {
+            if let owner = activeOwner(forIndent: fence.indent) {
                 items[owner].children.append(Child(after: items.count, block: block))
+                close(after: owner)
                 open = .none
                 blankBefore = false
                 return
@@ -241,6 +263,7 @@ public enum AgentMarkdown {
             guard !items.isEmpty else { return }
             blocks += Self.tree(items[...])
             items = []
+            inactive = []
             open = .none
             blankBefore = false
         }
