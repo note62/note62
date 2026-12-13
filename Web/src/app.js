@@ -153,7 +153,7 @@ async function update(payload) {
   if (payload.environment && typeof payload.environment === "object") {
     const e = payload.environment;
     labels = e.labels && typeof e.labels === "object" ? e.labels : {};
-    current.env = { links: e.links || {}, notes: e.notes || {}, noteLinks: e.noteLinks || {}, taskViews: e.taskViews, viewBlocks: e.viewBlocks };
+    current.env = { links: e.links || {}, notes: e.notes || {}, noteLinks: e.noteLinks || {}, taskViews: e.taskViews, viewBlocks: e.viewBlocks, diagramIncludes: e.diagramIncludes };
     envChanged = true;
   }
   if (!current.env) {

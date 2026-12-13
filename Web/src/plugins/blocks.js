@@ -1,7 +1,7 @@
 // Block-level glue: data-line, block IDs (`^id`), fenced blocks (diagrams, tasks, views), link and
 // image rewriting, badge colours, tags.
 
-import { hashString, resolveRelative, vaultURL } from "../util.js";
+import { hashString, own, resolveRelative, vaultURL } from "../util.js";
 import { tokenRegExp } from "../task-grammar.js";
 
 const BLOCK_ID = tokenRegExp("blockId");
@@ -53,6 +53,26 @@ export function blockIdPlugin(md) {
   });
 }
 
+// `!include` lines of a PlantUML diagram. The engine has neither a file system nor a network, so Swift answers
+// them (env.diagramIncludes, by the trimmed line): the line is replaced by the text of the file, nested includes
+// already expanded. Same line shape as PlantUMLIncludeDirective in PreviewKit.
+const INCLUDE_LINE = /^\s*!include(?:url|_once|_many|sub)?[ \t]+\S/;
+
+/** `{ src }` with the includes expanded, `{ error }` with Swift's message, `{ pending }` while Swift has not answered. */
+export function expandIncludes(src, includes) {
+  if (!src.includes("!include")) return { src };
+  const lines = src.split("\n");
+  for (let i = 0; i < lines.length; i++) {
+    if (!INCLUDE_LINE.test(lines[i])) continue;
+    const entry = includes && typeof includes === "object" ? own(includes, lines[i].trim()) : undefined;
+    if (!entry || typeof entry !== "object") return { pending: true };
+    if (typeof entry.error === "string") return { error: entry.error };
+    if (typeof entry.text !== "string") return { pending: true };
+    lines[i] = entry.text;
+  }
+  return { src: lines.join("\n") };
+}
+
 export function fencesPlugin(md) {
   md.renderer.rules.fence = (tokens, idx, _opts, env, self) => {
     const tok = tokens[idx];
@@ -60,9 +80,26 @@ export function fencesPlugin(md) {
     const line = tok.attrGet("data-line");
     const lineAttr = line === null ? "" : ` data-line="${line}" data-line-end="${tok.attrGet("data-line-end")}"`;
     if (lang === "mermaid" || lang === "plantuml") {
-      const src = tok.content;
+      let src = tok.content;
+      let hash = ` data-hash="${hashString(lang + "\n" + src)}"`;
+      if (lang === "plantuml") {
+        const expanded = expandIncludes(src, env && env.diagramIncludes);
+        if (expanded.error !== undefined) {
+          const title = esc(own(env && env.labels, "diagramError") || "Diagram error");
+          return (
+            `<div class="diagram has-error" data-kind="${lang}"${lineAttr}><div class="diagram-body">` +
+            `<div class="diagram-error"><strong>${title}</strong><pre>${esc(expanded.error)}</pre></div></div></div>\n`
+          );
+        }
+        // without data-hash the placeholder is never rendered: it waits until Swift has answered
+        if (expanded.pending) hash = "";
+        else {
+          src = expanded.src;
+          hash = ` data-hash="${hashString(lang + "\n" + src)}"`;
+        }
+      }
       return (
-        `<div class="diagram" data-kind="${lang}" data-hash="${hashString(lang + "\n" + src)}"${lineAttr}>` +
+        `<div class="diagram" data-kind="${lang}"${hash}${lineAttr}>` +
         `<div class="diagram-body"><pre class="diagram-pending"><code>${esc(src)}</code></pre></div></div>\n`
       );
     }
