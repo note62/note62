@@ -289,6 +289,22 @@
         }
       }
     },
+    "Move to Archive": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Archivovat"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Move to Archive"
+          }
+        }
+      }
+    },
     "Move to Trash": {
       "localizations": {
         "cs": {
@@ -401,6 +417,22 @@
         }
       }
     },
+    "No folder has the role Archive. Set it in the settings of the vault on the Mac.": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Žádná složka nemá roli Archiv. Nastavte ji v nastavení vaultu na Macu."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "No folder has the role Archive. Set it in the settings of the vault on the Mac."
+          }
+        }
+      }
+    },
     "The item is already being moved to the trash.": {
       "localizations": {
         "cs": {
@@ -413,6 +445,22 @@
           "stringUnit": {
             "state": "translated",
             "value": "The item is already being moved to the trash."
+          }
+        }
+      }
+    },
+    "The item is being moved to the trash, so nothing was written.": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Položka se přesouvá do koše, takže se nic nezapsalo."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The item is being moved to the trash, so nothing was written."
           }
         }
       }

@@ -689,6 +689,22 @@
         }
       }
     },
+    "Move to Archive": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Archivovat"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Move to Archive"
+          }
+        }
+      }
+    },
     "Move to Trash": {
       "localizations": {
         "cs": {
@@ -717,6 +733,22 @@
           "stringUnit": {
             "state": "translated",
             "value": "Move “%@” to the trash?"
+          }
+        }
+      }
+    },
+    "No folder has the role Archive. Choose one in Settings › Vault.": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Žádná složka nemá roli Archiv. Vyberte ji v Nastavení › Vault."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "No folder has the role Archive. Choose one in Settings › Vault."
           }
         }
       }
@@ -797,6 +829,22 @@
           "stringUnit": {
             "state": "translated",
             "value": "Not included"
+          }
+        }
+      }
+    },
+    "Open Settings": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Otevřít nastavení"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Open Settings"
           }
         }
       }
@@ -13537,6 +13585,22 @@
         }
       }
     },
+    "The item is being moved to the trash, so nothing was written.": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Položka se přesouvá do koše, takže se nic nezapsalo."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The item is being moved to the trash, so nothing was written."
+          }
+        }
+      }
+    },
     "The key cannot be stored: %@": {
       "localizations": {
         "cs": {
@@ -15805,6 +15869,22 @@
           "stringUnit": {
             "state": "translated",
             "value": "There is no API key. Add one in the settings."
+          }
+        }
+      }
+    },
+    "There is no folder for the archive": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Pro archiv není složka"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "There is no folder for the archive"
           }
         }
       }

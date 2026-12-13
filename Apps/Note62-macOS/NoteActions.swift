@@ -33,6 +33,24 @@ struct NoteActionList {
     /// The shortcut ⌘⌫ is only for the tree: in the editor it deletes text.
     var withShortcut = false
 
+    /// Archive: a move into the folder with the role Archive. Without such a folder the action stays and explains how
+    /// to get one; for a locked note, or one that is busy, it is disabled; for what is in the archive already it is
+    /// not offered.
+    private func archiveAction(for path: String) -> NoteAction? {
+        let offer = session.archiveOffer(for: path)
+        if offer == .hidden { return nil }
+        var enabled = false
+        switch offer {
+        case .available, .unavailable(.noFolder): enabled = true
+        default: break
+        }
+        return NoteAction(
+            id: "archive", group: .manage, title: "Move to Archive",
+            shortcut: KeyboardShortcut("a", modifiers: [.command, .control]),
+            places: [.noteMenu, .contextMenu, .tabMenu, .fileMenu], isEnabled: enabled
+        ) { items.archive(path) }
+    }
+
     func actions(for path: String) -> [NoteAction] {
         guard let item = session.root.item(at: path), !path.isEmpty else { return [] }
         var list: [NoteAction] = [
@@ -41,6 +59,7 @@ struct NoteActionList {
             },
             NoteAction(id: "move", group: .manage, title: "Move…", isEnabled: !item.isLocked) { items.move(path) },
         ]
+        if let archive = archiveAction(for: path) { list.insert(archive, at: 2) }
         let unlocked = session.locks.state == .unlocked
         switch item.kind {
         case .note:

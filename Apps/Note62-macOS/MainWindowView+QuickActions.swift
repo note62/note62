@@ -25,6 +25,14 @@ extension MainWindowView {
                 if let path = session.openNotePath { trashing.request(path, in: session) }
             },
             PaletteCommand(
+                id: "archive", title: String(localized: "Move to Archive"), shortcut: "⌃⌘A",
+                isEnabled: session.openNotePath.map { session.archiveOffer(for: $0) != .hidden } ?? false
+            ) {
+                if let path = session.openNotePath, let archiving = trashing.archive(path, in: session) {
+                    refactor = archiving
+                }
+            },
+            PaletteCommand(
                 id: "undoTrash", title: String(localized: "Undo Move to Trash"), isEnabled: session.lastTrashed != nil
             ) {
                 trashing.undo(in: session)

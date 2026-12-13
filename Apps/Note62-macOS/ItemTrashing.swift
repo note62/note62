@@ -13,6 +13,7 @@ struct ItemActions {
     var undoTrash: () -> Void = {}
     var rename: (String) -> Void = { _ in }
     var move: (String) -> Void = { _ in }
+    var archive: (String) -> Void = { _ in }
 }
 
 extension EnvironmentValues {
@@ -35,6 +36,8 @@ final class ItemTrashing {
 
     var folder: Folder?
     var failure: String?
+    /// No folder has the role Archive: the window says how to get one.
+    var explainsArchive = false
 
     func request(_ path: String, in session: VaultSession) {
         switch session.trashRequest(for: path) {
@@ -43,6 +46,18 @@ final class ItemTrashing {
             folder = Folder(path: path, name: name, notes: notes, attachments: attachments)
         case .go: move(path, in: session)
         }
+    }
+
+    /// The move of the item into the archive, or the explanation why there is none (the window shows it).
+    func archive(_ path: String, in session: VaultSession) -> RefactorModel? {
+        switch session.archiveOffer(for: path) {
+        case .available: return session.archiveModel(for: path)
+        case .unavailable(.noFolder): explainsArchive = true
+        case .unavailable(.locked): failure = RefactorText.message(.lockedNote)
+        case .unavailable(.busy(let error)): failure = ItemText.message(error)
+        case .hidden: break
+        }
+        return nil
     }
 
     func move(_ path: String, in session: VaultSession) {
@@ -70,6 +85,7 @@ struct ItemManagement: ViewModifier {
     let model: ItemTrashing
     @Binding var refactor: RefactorModel?
     let lockFlow: Binding<LockFlow?>
+    @Environment(\.openSettings) private var openSettings
 
     var actions: ItemActions {
         ItemActions(
@@ -89,6 +105,9 @@ struct ItemManagement: ViewModifier {
                 } else {
                     model.failure = RefactorText.message(.lockedNote)
                 }
+            },
+            archive: { path in
+                if let archiving = model.archive(path, in: session) { refactor = archiving }
             })
     }
 
@@ -117,6 +136,15 @@ struct ItemManagement: ViewModifier {
                 } else {
                     Text("The folder and its notes (\(folder.notes)) go to the trash of the vault.")
                 }
+            }
+            .alert(
+                "There is no folder for the archive",
+                isPresented: Binding(get: { model.explainsArchive }, set: { model.explainsArchive = $0 })
+            ) {
+                Button("Open Settings") { openSettings() }
+                Button("Cancel", role: .cancel) {}
+            } message: {
+                Text("No folder has the role Archive. Choose one in Settings › Vault.")
             }
             .alert(
                 "The change could not be made",
