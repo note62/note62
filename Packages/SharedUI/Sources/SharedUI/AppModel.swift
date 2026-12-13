@@ -17,6 +17,8 @@ public final class AppModel {
     public private(set) var recents: [RecentVault]
     /// The last failure to open a vault; the view shows it and clears it.
     public var failure: OpenFailure?
+    /// The window shows the "New Vault" dialog.
+    public var isCreatingVault = false
 
     @ObservationIgnored private let store: any VaultStore
     @ObservationIgnored private let bookmarks: BookmarkService
