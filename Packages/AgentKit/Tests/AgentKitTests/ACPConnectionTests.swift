@@ -1,4 +1,5 @@
 import Foundation
+import Synchronization
 import Testing
 
 @testable import AgentKit
@@ -11,21 +12,34 @@ actor Holder<Value: Sendable> {
 /// Holds back whoever waits until the test opens it, so the order of events does not depend on timing.
 actor Gate {
     private var isOpen = false
-    private var waiters: [CheckedContinuation<Void, Never>] = []
+    private var waiters: [UUID: CheckedContinuation<Void, Never>] = [:]
 
     /// How many tasks wait for the gate right now.
     var waiting: Int { waiters.count }
 
     func wait() async {
         if isOpen { return }
-        await withCheckedContinuation { waiters.append($0) }
+        let id = UUID()
+        await withTaskCancellationHandler {
+            await withCheckedContinuation { (continuation: CheckedContinuation<Void, Never>) in
+                if isOpen || Task.isCancelled {
+                    continuation.resume()
+                } else {
+                    waiters[id] = continuation
+                }
+            }
+        } onCancel: {
+            Task { await self.release(id) }
+        }
     }
+
+    private func release(_ id: UUID) { waiters.removeValue(forKey: id)?.resume() }
 
     func open() {
         isOpen = true
         let released = waiters
-        waiters = []
-        for waiter in released { waiter.resume() }
+        waiters = [:]
+        for waiter in released.values { waiter.resume() }
     }
 }
 
@@ -89,7 +103,7 @@ private func makeConnection(diagnostics: Holder<[String]>? = nil) async -> Conne
     return ConnectionRig(connection: connection, agent: agent, notifications: notifications, slowGate: slowGate)
 }
 
-@Suite("ACP connection")
+@Suite("ACP connection", .timeLimit(.minutes(1)))
 struct ACPConnectionTests {
     @Test func concurrentRequestsFindTheirResponses() async throws {
         let rig = await makeConnection()
@@ -143,11 +157,14 @@ struct ACPConnectionTests {
         async let slow = agent.call("slow", ["x": 0])
         // The slow request is under way once the handler of the peer holds it; the gate keeps it there.
         await eventually("slow request at the handler") { await rig.slowGate.waiting == 1 }
-        let fast = await agent.call("fast", ["x": 1])
-        #expect(fast["result"]?["x"]?.intValue == 1)
-        // The fast answer is ahead of the slow one.
-        #expect(await agent.responses().count == 1)
+        async let fast = agent.call("fast", ["x": 1])
+        // The fast answer is ahead of the slow one; if the peer were served one by one, this fails instead of hanging.
+        await eventually("the fast response") { await agent.responses().count == 1 }
+        let first = await agent.responses().first
+        #expect(first?["result"]?["x"]?.intValue == 1)
         await rig.slowGate.open()
+        let fastResponse = await fast
+        #expect(fastResponse["result"]?["x"]?.intValue == 1)
         let slowResponse = await slow
         #expect(slowResponse["result"]?["method"]?.stringValue == "slow")
         await connection.close()
@@ -209,22 +226,43 @@ struct ACPConnectionTests {
         await eventually("request at the agent") { await agent.requests("echo").count == 1 }
         await agent.reply(.int(1), ["n": 7])
         await agent.crash()
-        #expect(try await task.value["n"]?.intValue == 7)
+        let value = try await task.value
+        #expect(value["n"]?.intValue == 7)
     }
 
     @Test func closeEndsTheConnectionOnce() async throws {
-        let closed = Holder<Int>()
+        let closed = Mutex(0)
         let (clientTransport, _) = makePipePair()
         let connection = ACPConnection(transport: clientTransport)
         await connection.start(
             handler: EchoHandler(notifications: Holder<[String]>(), slowGate: Gate()),
-            onClose: { _ in Task { await closed.set((await closed.value ?? 0) + 1) } })
+            onClose: { _ in closed.withLock { $0 += 1 } })
         await connection.close()
         await connection.close()
-        // Both calls have returned, so a second callback would already be scheduled; let it run before counting.
-        await eventually("close callback") { await closed.value == 1 }
-        for _ in 0..<20 { await Task.yield() }
-        #expect(await closed.value == 1)
+        // The callback runs synchronously inside `close()`, so the count is final here.
+        #expect(closed.withLock { $0 } == 1)
+    }
+
+    @Test func aRequestCancelledBeforeItLeavesIsNeverSent() async throws {
+        let rig = await makeConnection()
+        let (connection, agent) = (rig.connection, rig.agent)
+        let started = Gate()
+        let release = Gate()
+        let task = Task {
+            await started.open()
+            await release.wait()
+            return try await connection.request("never-sent")
+        }
+        await started.wait()
+        task.cancel()
+        await release.open()
+        await #expect(throws: CancellationError.self) { try await task.value }
+        // A request that did go out and was answered afterwards proves the agent had time to receive the first one.
+        let answer = try await connection.request("echo", ["n": 5])
+        #expect(answer["n"]?.intValue == 5)
+        await eventually("the second request at the agent") { await agent.requests("echo").count == 1 }
+        #expect(await agent.requests("never-sent").isEmpty)
+        await connection.close()
     }
 }
 
