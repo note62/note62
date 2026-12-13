@@ -128,7 +128,6 @@ private struct FilesSidebar: View {
         let boldFolders = options["boldFolders"]?.boolValue ?? false
         let dimmed = Set(options["dimFolders"]?.foldersValue ?? [])
         VStack(spacing: 0) {
-            DailyCalendarBlock(session: session)
             ScrollViewReader { proxy in
                 ScrollView {
                     LazyVStack(alignment: .leading, spacing: 1) {

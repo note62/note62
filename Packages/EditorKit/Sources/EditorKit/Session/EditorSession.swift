@@ -266,7 +266,10 @@ public final class EditorSession {
             guard let buffer, let slash = slashContext(in: buffer.text as NSString, caret: caret) else { return nil }
             found = SlashMenu.items(
                 matching: slash.query, isLineStart: slash.isLineStart, templates: templateProvider?() ?? []
-            ).map { LinkSuggestion(kind: .command, title: $0.title(), insertText: $0.id, symbol: $0.symbol) }
+            ).map {
+                LinkSuggestion(
+                    kind: .command, title: $0.title(), insertText: $0.id, symbol: $0.symbol, group: $0.group)
+            }
         }
         if context.stage == .recurrence || context.stage == .tag {
             found.removeAll { $0.insertText == context.query }
