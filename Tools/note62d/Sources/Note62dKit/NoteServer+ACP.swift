@@ -21,9 +21,17 @@ extension NoteServer {
 
     /// The answer to a plain HTTP request of the address (no upgrade): 404 where no agent is offered, otherwise 401
     /// without a valid token and 426 ("this is a WebSocket") with one.
+    /// Whether the request carries a token of this server (for any vault).
+    private func knowsToken(_ request: Request) -> Bool {
+        TokenAuthenticator(tokens: registry.all()).authenticate(authorization: request.headers[.authorization]) != nil
+    }
+
     func agentRequest(_ request: Request, _ route: Route) -> Response {
         guard agents.isEnabled, let service = route.service, !agents.configuration.agents(for: service.name).isEmpty
-        else { return Response(status: .notFound) }
+        else {
+            // Whoever has no token learns nothing about which vaults offer an agent.
+            return knowsToken(request) ? Response(status: .notFound) : unauthorized()
+        }
         guard let (_, token) = authenticatedAgent(request, route) else { return unauthorized() }
         if let limited = admit(token, scope: .acp) { return limited }
         var headers = HTTPFields()
@@ -39,7 +47,7 @@ extension NoteServer {
     /// left), so the client can tell it from an outage.
     func allowAgent(_ request: Request, _ context: NotifyContext, _ route: Route) async -> RouterShouldUpgrade {
         guard agents.isEnabled, !route.malformed, request.headers[Self.acpVersionHeader] != nil else {
-            return refuseUpgrade(.notFound, kind: .acp)
+            return knowsToken(request) ? refuseUpgrade(.notFound, kind: .acp) : refuse(context, 4401, "unauthorized")
         }
         guard
             originAllowed(
@@ -52,9 +60,7 @@ extension NoteServer {
         }
         guard let (service, token) = authenticatedAgent(request, route) else {
             if request.headers[.authorization] != nil { recordFailure(client, .acp) }
-            let known =
-                TokenAuthenticator(tokens: registry.all()).authenticate(
-                    authorization: request.headers[.authorization]) != nil
+            let known = knowsToken(request)
             metrics.request(.acp, status: known ? 403 : 401)
             return refuse(context, known ? 4403 : 4401, known ? "no access to this vault" : "unauthorized")
         }
@@ -90,6 +96,9 @@ extension NoteServer {
     ) async throws {
         switch admission {
         case .refuse(let code, let reason):
+            // The close comes a moment after the handshake: a client that is still taking the upgrade response would
+            // otherwise lose the frame that follows it in the same read, and wait for a close that never comes.
+            try? await Task.sleep(for: .milliseconds(50))
             await closeSocket(outbound, code, reason)
         case .session(let request):
             try await ACPSession(request: request).run(inbound, outbound)

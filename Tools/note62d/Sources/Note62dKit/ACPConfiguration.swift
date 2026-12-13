@@ -16,10 +16,16 @@ public struct ACPAgentConfiguration: Sendable, Equatable {
     public var vaults: [String]?
     /// The agent for a client that names none (the first one when none is marked).
     public var isDefault: Bool
+    /// The administrator vouches that the agent cannot reach the vault, the configuration and the state of the server
+    /// by any other way than its working copy (a wrapper in `command` that restricts its file system, or a process or
+    /// container of its own). Only then does the server announce that it enforces the permission level and the excluded
+    /// folders (`hello`); for any other agent the client refuses to connect.
+    public var isIsolated: Bool
 
     public init(
         name: String, command: String, arguments: [String] = [], environment: [String: String] = [:],
-        passEnvironment: [String] = [], vaults: [String]? = nil, isDefault: Bool = false
+        passEnvironment: [String] = [], vaults: [String]? = nil, isDefault: Bool = false,
+        isIsolated: Bool = false
     ) {
         self.name = name
         self.command = command
@@ -28,6 +34,7 @@ public struct ACPAgentConfiguration: Sendable, Equatable {
         self.passEnvironment = passEnvironment
         self.vaults = vaults
         self.isDefault = isDefault
+        self.isIsolated = isIsolated
     }
 
     static func isValidName(_ name: String) -> Bool {
@@ -54,6 +61,9 @@ public struct ACPConfiguration: Sendable, Equatable {
     public var maxFileBytes = 8 * 1_048_576
     /// The most files one write-back (after a turn, at the end) applies; the rest waits for the next one.
     public var maxChangesPerSync = 500
+    /// The most deletions one write-back applies. Lower than the writes: a copy that was emptied by mistake must not
+    /// empty the vault (a deletion reaches every device). The rest of them is not applied.
+    public var maxDeletesPerSync = 50
     /// Where the working copies are made (a folder that is not inside a vault); nil is the temporary folder of the system.
     public var workDirectory: String?
     /// The largest message of either direction (docs/08, the protocol: 16 MiB).
@@ -79,10 +89,11 @@ public struct ACPConfiguration: Sendable, Equatable {
 extension ServerConfiguration {
     private static let acpKeys: Set<String> = [
         "connections", "connections_per_token", "configure_timeout_seconds", "terminate_grace_seconds",
-        "max_snapshot_files", "max_snapshot_bytes", "max_file_bytes", "max_changes_per_sync", "work_dir", "agents",
+        "max_snapshot_files", "max_snapshot_bytes", "max_file_bytes", "max_changes_per_sync", "max_deletes_per_sync",
+        "work_dir", "agents",
     ]
     private static let agentKeys: Set<String> = [
-        "name", "command", "args", "env", "pass_env", "vaults", "default",
+        "name", "command", "args", "env", "pass_env", "vaults", "default", "isolated",
     ]
 
     /// `[acp]` and `[[acp.agents]]`.
@@ -105,6 +116,7 @@ extension ServerConfiguration {
         acp.maxSnapshotBytes = try number("max_snapshot_bytes", 1_048_576...Int.max / 2, acp.maxSnapshotBytes)
         acp.maxFileBytes = try number("max_file_bytes", 4096...1_073_741_824, acp.maxFileBytes)
         acp.maxChangesPerSync = try number("max_changes_per_sync", 1...100_000, acp.maxChangesPerSync)
+        acp.maxDeletesPerSync = try number("max_deletes_per_sync", 1...100_000, acp.maxDeletesPerSync)
         acp.workDirectory = try string("work_dir", in: section, "[acp]")
         if let folder = acp.workDirectory, !folder.hasPrefix("/") {
             throw ConfigurationError("[acp] work_dir must be an absolute path.")
@@ -151,7 +163,8 @@ extension ServerConfiguration {
             name: name, command: command, arguments: try strings("args", in: item, "[[acp.agents]]") ?? [],
             environment: environment, passEnvironment: passed,
             vaults: try strings("vaults", in: item, "[[acp.agents]]"),
-            isDefault: try bool("default", in: item, "[[acp.agents]]") ?? false)
+            isDefault: try bool("default", in: item, "[[acp.agents]]") ?? false,
+            isIsolated: try bool("isolated", in: item, "[[acp.agents]]") ?? false)
     }
 
     private static func validate(_ agents: [ACPAgentConfiguration]) throws {

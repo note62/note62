@@ -51,7 +51,13 @@ struct ACPSession: Sendable {
     private var host: ACPHost { request.host }
     private var configuration: ACPConfiguration { host.configuration }
 
-    static let hello = #"{"event":"hello","protocol":1,"permissions":true,"excludedFolders":true}"#
+    /// What the server promises the client. `permissions` and `excludedFolders` are true only for an agent the
+    /// administrator declared isolated (``ACPAgentConfiguration/isIsolated``): the working copy is a view of the files,
+    /// not a boundary, so for any other agent the server does not claim to enforce them. `drafts` is false: the server
+    /// has no level that lets an agent write drafts only (the level is treated as `read`).
+    static func hello(isolated: Bool) -> String {
+        #"{"event":"hello","protocol":1,"permissions":\#(isolated),"excludedFolders":\#(isolated),"drafts":false}"#
+    }
 
     private enum Ending {
         case clientGone, agentEnded, revoked, violation(String), tooLarge
@@ -68,10 +74,13 @@ struct ACPSession: Sendable {
         var process: AgentProcess?
         var processID: UUID?
         var writeBack: ACPWriteBack?
+        /// The connection ended because the token was revoked or changed: what the agent did is not applied.
+        var discardChanges = false
     }
 
     func run(_ inbound: WebSocketInboundStream, _ outbound: WebSocketOutboundWriter) async throws {
         guard await host.activate(request.reservations) else {
+            try? await Task.sleep(for: .milliseconds(50))  // see `serveAgent`
             await closeSocket(outbound, ACPCloseCode.tooManyConnections, "too many connections")
             await host.release(request.reservations)
             return
@@ -95,7 +104,7 @@ struct ACPSession: Sendable {
         _ inbound: WebSocketInboundStream, _ outbound: WebSocketOutboundWriter, _ resources: Resources
     ) async throws {
         var iterator = inbound.messages(maxSize: ACPConfiguration.maxMessageBytes).makeAsyncIterator()
-        try await outbound.write(.text(Self.hello))
+        try await outbound.write(.text(Self.hello(isolated: request.agent.isIsolated)))
         guard let configure = try await readConfigure(&iterator, outbound) else { return }
         // What the client asked for, and no more than the token allows.
         let permission = Self.effective(configure.level, token: request.token)
@@ -112,6 +121,7 @@ struct ACPSession: Sendable {
             for await ending in group where !ending.isClientGone { other = ending }
             return mine.isClientGone ? other : mine
         }
+        if case .revoked = ending { resources.discardChanges = true }
         if case .violation(let reason) = ending {
             await closeSocket(outbound, ACPCloseCode.policy, String(reason.prefix(100)))
         } else if case .tooLarge = ending {
@@ -127,8 +137,10 @@ struct ACPSession: Sendable {
         while !Task.isCancelled {
             try? await Task.sleep(for: interval)
             if Task.isCancelled { break }
+            // The same token, with the same rights: a token that was changed to read-only does not go on writing.
             let valid = service.registry.tokens(vault: service.name, scope: .acp).contains {
-                $0.name == token.name && $0.secret == token.secret
+                $0.name == token.name && $0.secret == token.secret && $0.permission == token.permission
+                    && $0.writeMode == token.writeMode
             }
             if !valid {
                 await closeSocket(outbound, ACPCloseCode.unauthorized, "the token is no longer valid")
@@ -257,7 +269,9 @@ struct ACPSession: Sendable {
                 }
             }
         } catch {
-            return Task.isCancelled ? .clientGone : .tooLarge
+            if Task.isCancelled { return .clientGone }
+            // The library throws this when the message is longer than the limit; any other failure is a broken stream.
+            return String(describing: error).contains("messageTooLarge") ? .tooLarge : .violation("protocol error")
         }
         return .clientGone
     }
@@ -310,11 +324,16 @@ struct ACPSession: Sendable {
                 if let id = resources.processID { host.unregister(id) }
             }
             if let copy = resources.copy {
-                if let writeBack = resources.writeBack {
+                if resources.discardChanges {
+                    host.log("agent changes not applied: the token was revoked or changed")
+                } else if let writeBack = resources.writeBack {
                     let report = await writeBack.apply(copy, final: true)
                     host.log(Self.summary(report, final: true))
                 }
-                await blockingWork { copy.remove() }
+                let removed = await blockingWork { copy.remove() }
+                if !removed {
+                    host.log("the working copy of a session could not be removed, it is left for the next start")
+                }
             }
             await host.release(request.reservations)
             host.sessionEnded()
