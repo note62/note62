@@ -117,6 +117,55 @@ import VaultKit
         #expect(setup.answers.last == "Again.")
     }
 
+    @Test func anEditBetweenMessagesMakesTheConnectionAgainWithAFreshCopyAndTheConversation() async throws {
+        let setup = try await RemoteSetup.make()
+        defer { setup.finish() }
+        let feed = SyncReportFeed()
+        let syncs = CallCounter()
+        setup.panel.attachSyncRuns(
+            feed.stream(),
+            syncPending: {
+                syncs.add()
+                // The synchronization uploads the edit the person made after the first answer.
+                feed.publish(SyncPull(paths: [], uploaded: ["Garden.md"]))
+                return .ready
+            })
+        let first = setup.connector.serve(ScriptedACPAgent([[.text("First.")]]))
+        setup.panel.selectBackend(.remote(setup.agentID))
+        #expect(await setup.ask("One"))
+        #expect(syncs.count == 1)
+        try setup.folder.write("Garden.md", "# Garden\n\nA new line\n")
+        let second = ScriptedACPAgent([[.text("Second.")]])
+        setup.connector.serve(second)
+        #expect(await eventually { setup.panel.acp.remote.localChanges })
+        #expect(await setup.ask("Two"))
+        #expect(setup.connector.requests.count == 2)
+        #expect(await eventually { first.closedWith.contains(ACPRemoteCloseCode.normal) })
+        // The new connection gets the earlier talk as context, and the message only once.
+        let texts = promptTexts(second)
+        #expect(texts.contains { $0.contains("One") && $0.contains("First.") })
+        #expect(texts.filter { $0 == "Two" }.count == 1)
+        #expect(setup.answers == ["First.", "Second."])
+    }
+
+    @Test func withoutALocalEditTheConnectionIsKeptAndNothingIsSynchronized() async throws {
+        let setup = try await RemoteSetup.make()
+        defer { setup.finish() }
+        let syncs = CallCounter()
+        setup.panel.attachSyncRuns(
+            SyncReportFeed().stream(),
+            syncPending: {
+                syncs.add()
+                return .ready
+            })
+        setup.connector.serve(ScriptedACPAgent([[.text("First.")], [.text("Second.")]]))
+        setup.panel.selectBackend(.remote(setup.agentID))
+        #expect(await setup.ask("One"))
+        #expect(await setup.ask("Two"))
+        #expect(setup.connector.requests.count == 1)
+        #expect(syncs.count == 1)
+    }
+
     @Test func aLocalChangeDuringARemoteTurnIsNotTheAgents() async throws {
         let setup = try await RemoteSetup.make()
         defer { setup.finish() }
@@ -254,4 +303,11 @@ private final class SyncGate: @unchecked Sendable {
         }
         for continuation in all { continuation.resume() }
     }
+}
+
+private final class CallCounter: @unchecked Sendable {
+    private let lock = NSLock()
+    private var value = 0
+    var count: Int { lock.withLock { value } }
+    func add() { lock.withLock { value += 1 } }
 }

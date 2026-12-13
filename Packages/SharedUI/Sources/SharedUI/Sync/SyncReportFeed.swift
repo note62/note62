@@ -7,10 +7,14 @@ public struct SyncPull: Sendable, Equatable {
     public var paths: [String]
     /// The saved state was lost, so the run compared everything by content: more may have changed than `paths` lists.
     public var wasReset: Bool
+    /// What the run uploaded: local edits that the server did not have before (a copy of the vault that was made
+    /// earlier, as a remote agent's is, lacks them).
+    public var uploaded: [String]
 
-    public init(paths: [String], wasReset: Bool = false) {
+    public init(paths: [String], wasReset: Bool = false, uploaded: [String] = []) {
         self.paths = paths
         self.wasReset = wasReset
+        self.uploaded = uploaded
     }
 
     public init(_ report: SyncReport) {
@@ -19,7 +23,8 @@ public struct SyncPull: Sendable, Equatable {
         var paths = report.downloaded + report.merged + report.deletedLocal + moves.map(\.to)
         paths += moves.map(\.from) + report.conflicts.map(\.copyPath)
         var seen = Set<String>()
-        self.init(paths: paths.filter { seen.insert($0).inserted }, wasReset: report.stateWasReset)
+        self.init(
+            paths: paths.filter { seen.insert($0).inserted }, wasReset: report.stateWasReset, uploaded: report.uploaded)
     }
 
     public var isEmpty: Bool { paths.isEmpty && !wasReset }

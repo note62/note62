@@ -191,16 +191,27 @@ extension AgentPanelModel {
 
     // MARK: Starting and ending the agent
 
+    /// The run that takes the next message, `nil` when a new one has to be started (a remote run whose settings changed
+    /// is ended, and so is one whose copy of the vault on the server is out of date).
+    private func reusableACPRun(turn: Int, context: AgentContext) async throws -> ACPRun? {
+        guard let run = acp.run else { return nil }
+        if !remoteTargetChanged(run) {
+            try await refreshRemoteSnapshot(run, context: context, turn: turn)
+            if acp.run === run { return run }
+            guard turn == generation, !isShutDown else { throw CancellationError() }
+            return nil
+        }
+        // Never talk to the server of the old settings (`applySettings` ends such a run first; this is the net below
+        // it): the run is replaced by one made to the current ones.
+        conversation?.acpResume = nil
+        endACPConversation()
+        return nil
+    }
+
     /// The running agent of the conversation, started on the first message: the process, `initialize` and
     /// `session/new` with the working directory of the vault and the MCP server of Note62.
     private func ensureACPRun(turn: Int, context: AgentContext) async throws -> ACPRun {
-        if let run = acp.run {
-            if !remoteTargetChanged(run) { return run }
-            // Never talk to the server of the old settings (`applySettings` ends such a run first; this is the net below
-            // it): the run is replaced by one made to the current ones.
-            conversation?.acpResume = nil
-            endACPConversation()
-        }
+        if let run = try await reusableACPRun(turn: turn, context: context) { return run }
         let launched = try await launchACPAgent(context: context, turn: turn)
         guard turn == generation, !isShutDown else {
             // The conversation was reset (or the window closed) while the agent was starting: nothing uses it.

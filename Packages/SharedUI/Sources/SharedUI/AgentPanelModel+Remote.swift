@@ -27,6 +27,10 @@ final class RemotePanelState {
     var syncPending: (@MainActor () async -> SyncReadiness)?
     /// Maps the paths of the server's working copy to the vault.
     var paths = RemotePathMapper()
+    /// The vault changed here since the last synchronization that was waited for before a message.
+    var localChanges = false
+    /// Local edits were uploaded after the server made its copy of the vault (which it does not refresh).
+    var snapshotStale = false
 }
 
 /// What a connection was made to.
@@ -132,21 +136,10 @@ extension AgentPanelModel {
         // moment ago has to be on the server by then. Runs that end here are not the agent's work (the window of the
         // turn opens after), and the consumer of the runs has handled them by the time this returns (it was resumed
         // before this task was).
-        if let syncPending = acp.remote.syncPending {
-            let readiness = await syncPending()
-            await Task.yield()
-            // `syncNow` does not pass a cancellation on to its run, so this can resume long after the conversation was
-            // reset: it must not touch the link or the state of the conversation that has begun since.
-            try checkStartIsCurrent(turn)
-            // A copy without the latest text of the note this message is about would answer about an older one, and the
-            // server does not refresh it: better to stop than to answer from that. It is the note the message was sent
-            // with, not what the composer shows by now.
-            if !readiness.allows(note: context.currentNote) {
-                let issue = RemoteAgentIssue.notSynchronized
-                throw RemoteAgentLaunchError(issue: issue)
-            }
-        }
+        try await synchronizeBeforeRemoteUse(context: context, turn: turn)
         acp.remote.paths.reset()
+        acp.remote.snapshotStale = false
+        acp.remote.localChanges = false
         beginRemoteTurn()
         let recorder = RemotePolicyRecorder()
         let link = settings.panelRemoteLink(agent: id, vault: vault.id, endpoint: endpoint, recorder: recorder)
@@ -168,6 +161,44 @@ extension AgentPanelModel {
             await link.close()
             throw error
         }
+    }
+
+    /// Puts the latest edits on the server and stops when the note of the message is not there (the server builds its
+    /// copy when the connection starts and never refreshes it, so a connection made now would answer from an older one).
+    /// Runs that end here are not the agent's work, and the consumer of the runs has handled them by the time this
+    /// returns (it was resumed before this task was).
+    func synchronizeBeforeRemoteUse(context: AgentContext, turn: Int) async throws {
+        guard let syncPending = acp.remote.syncPending else { return }
+        let readiness = await syncPending()
+        await Task.yield()
+        // `syncNow` does not pass a cancellation on to its run, so this can resume long after the conversation was
+        // reset: it must not touch the link or the state of the conversation that has begun since.
+        try checkStartIsCurrent(turn)
+        if !readiness.allows(note: context.currentNote) { throw RemoteAgentLaunchError(issue: .notSynchronized) }
+    }
+
+    /// A message to a connection that is already open: the copy of the vault the server made when it connected does
+    /// not hold what was edited here since. The edits are synchronized, and when some of them were uploaded the
+    /// connection is made again (a fresh copy), the conversation going on with `session/load` or as context.
+    func refreshRemoteSnapshot(_ run: ACPRun, context: AgentContext, turn: Int) async throws {
+        guard run.launched.isRemote, acp.remote.localChanges, acp.remote.syncPending != nil else { return }
+        acp.remote.localChanges = false
+        try await synchronizeBeforeRemoteUse(context: context, turn: turn)
+        guard acp.remote.snapshotStale, acp.run === run else { return }
+        // The message that is being sent is not part of what is handed over (it goes with the prompt).
+        let last = entries.lastIndex { if case .user = $0.kind { true } else { false } } ?? entries.endIndex
+        let earlier = entries[min(freshContextStart, last)..<last]
+        conversation?.acpResume = conversation?.acpSessionID
+        endACPConversation()
+        handoff = Self.handoffTurns(
+            of: Array(earlier), limit: Self.handoffLimit(backend: backend, provider: provider))
+    }
+
+    /// Notes what a run of the synchronization uploaded, while a connection is open that has its copy of the vault.
+    private func noteUploads(_ run: SyncPull) {
+        guard acp.run?.launched.isRemote == true else { return }
+        let access = AgentNoteAccess(vault: vault, excludedFolders: effective.excludedFolders)
+        if run.uploaded.contains(where: access.canUse) { acp.remote.snapshotStale = true }
     }
 
     /// A start that was overtaken (the conversation was reset or the window closed meanwhile) ends here.
@@ -228,6 +259,8 @@ extension AgentPanelModel {
     func endRemoteConversation() {
         acp.remote.tracker.reset()
         acp.remote.paths.reset()
+        acp.remote.localChanges = false
+        acp.remote.snapshotStale = false
         acp.remote.policy = nil
         acp.remote.target = nil
         remoteConnection.reset()
@@ -301,6 +334,7 @@ extension AgentPanelModel {
     }
 
     func handleSyncRun(_ run: SyncPull) {
+        noteUploads(run)
         guard let pull = acp.remote.tracker.runEnded(run) else { return }
         // The server did not give the agent what it may not see, so a change there is not the agent's.
         let access = AgentNoteAccess(vault: vault, excludedFolders: effective.excludedFolders)

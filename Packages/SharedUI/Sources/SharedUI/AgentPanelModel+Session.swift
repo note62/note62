@@ -62,7 +62,11 @@ extension AgentPanelModel {
                 guard let self, !isShutDown else { return }
                 // A remote agent works on the server: what changes here is not its work (the runs of the synchronization
                 // tell what came from the server).
-                guard let run = acp.run, !run.launched.isRemote else { continue }
+                guard let run = acp.run else { continue }
+                if run.launched.isRemote {
+                    acp.remote.localChanges = true
+                    continue
+                }
                 await run.client.vaultDidChange(batch)
             }
         }
