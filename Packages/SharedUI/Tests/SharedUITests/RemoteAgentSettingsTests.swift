@@ -380,6 +380,44 @@ private func workingServer(version: Int = 1) -> ScriptedSocket {
         #expect(stored != nil)
     }
 
+    @Test func switchingTheScopeWhileAnAgentIsAddedAddsNothingToTheOtherScope() async throws {
+        let secrets = GatedStore()
+        let model = model(secrets: secrets)
+        let vault = UUID()
+        model.setUsesOwnSettings(true, for: vault)
+        await secrets.gateNextRemoval()
+        let adding = Task { try await model.addRemoteAgent(name: "A", address: address, for: vault) }
+        await secrets.waitUntilBlocked()
+        model.setUsesOwnSettings(false, for: vault)
+        await secrets.release()
+        let outcome = await adding.result
+        if case .failure(let error) = outcome {
+            #expect(error is CancellationError)
+        } else {
+            Issue.record("the agent must not be added")
+        }
+        #expect(model.settings.remoteAgents.isEmpty)
+    }
+
+    @Test func aTokenSavedWhileTheScopeSwitchesIsNotLeftBehind() async throws {
+        let secrets = GatedStore()
+        let model = model(secrets: secrets)
+        let vault = UUID()
+        let id = try await model.addRemoteAgent(name: "A", address: address)
+        model.setUsesOwnSettings(true, for: vault)
+        await secrets.gateNextWrite()
+        let saving = Task { await model.saveRemoteToken(token, agent: id, for: vault) }
+        await secrets.waitUntilBlocked()
+        model.setUsesOwnSettings(false, for: vault)
+        await secrets.release()
+        let saved = await saving.value
+        #expect(!saved)
+        await model.settleTokens()
+        let left = await secrets.secret(for: "acp-remote.\(vault.uuidString.lowercased()).\(id).token")
+        #expect(left == nil)
+        #expect(!model.hasRemoteToken(agent: id))
+    }
+
     @Test func aRecordForAnotherOriginIsNeverHandedOut() async throws {
         let secrets = InMemorySecretStore()
         let model = model(secrets: secrets)
@@ -429,71 +467,6 @@ private func workingServer(version: Int = 1) -> ScriptedSocket {
         await transport.close()
         await link.close()
         #expect(model.remoteLink(for: "nobody") == nil)
-    }
-}
-
-/// A store that holds one read or one removal until the test lets it go, to force an interleaving.
-private actor GatedStore: SecretStore {
-    private var values: [String: String] = [:]
-    private var gateRead = false
-    private var gateRemoval = false
-    private var blocked: CheckedContinuation<Void, Never>?
-    private var announce: CheckedContinuation<Void, Never>?
-    private var isBlocked = false
-
-    func gateNextRead() { gateRead = true }
-    func gateNextRemoval() { gateRemoval = true }
-
-    func waitUntilBlocked() async {
-        if isBlocked { return }
-        await withCheckedContinuation { announce = $0 }
-    }
-
-    func release() {
-        blocked?.resume()
-        blocked = nil
-        isBlocked = false
-    }
-
-    private func hold() async {
-        isBlocked = true
-        announce?.resume()
-        announce = nil
-        await withCheckedContinuation { blocked = $0 }
-    }
-
-    func secret(for account: String) async -> String? {
-        let value = values[account]
-        if gateRead {
-            gateRead = false
-            await hold()
-        }
-        return value
-    }
-
-    func setSecret(_ value: String, for account: String) { values[account] = value }
-
-    func removeSecret(for account: String) async throws {
-        if gateRemoval {
-            gateRemoval = false
-            await hold()
-        }
-        values[account] = nil
-    }
-}
-
-/// A store whose removal can be made to fail, as the Keychain may.
-private actor FailingRemovalStore: SecretStore {
-    private var values: [String: String] = [:]
-    private var failing = false
-    struct Refused: Error {}
-
-    func failRemoval() { failing = true }
-    func secret(for account: String) -> String? { values[account] }
-    func setSecret(_ value: String, for account: String) { values[account] = value }
-    func removeSecret(for account: String) throws {
-        if failing { throw Refused() }
-        values[account] = nil
     }
 }
 

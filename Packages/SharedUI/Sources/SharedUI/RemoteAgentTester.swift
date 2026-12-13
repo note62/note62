@@ -48,6 +48,10 @@ public final class RemoteAgentTester {
     public func test(agent id: String, vault: UUID? = nil) async {
         guard state(of: id) != .testing, let agent = settings.remoteAgent(id, for: vault) else { return }
         states[id] = .testing
+        // Everything that depends on the scope is read now: the vault may switch between Default and Custom while
+        // the test runs, and then its result belongs to nobody.
+        let scope = settings.remoteScope(for: vault)
+        let policy = settings.remotePolicy(for: vault)
         let endpoint: ACPRemoteEndpoint
         do {
             endpoint = try ACPRemoteEndpoint(address: agent.address, agentID: agent.agentID)
@@ -55,11 +59,11 @@ public final class RemoteAgentTester {
             states[id] = .finished(.invalidAddress((error as? ACPRemoteAddressError) ?? .malformed))
             return
         }
-        let token = try? await settings.remoteTokenProvider(agent: id, for: vault, endpoint: endpoint)()
+        let provider = settings.remoteTokenProvider(agent: id, for: vault, endpoint: endpoint)
+        let token = try? await provider()
         let result = await ACPRemoteProbe.run(
-            endpoint: endpoint, token: token, policy: settings.remotePolicy(for: vault), connector: connector,
-            options: options, sleep: sleep)
-        states[id] = .finished(Self.outcome(result))
+            endpoint: endpoint, token: token, policy: policy, connector: connector, options: options, sleep: sleep)
+        states[id] = settings.remoteScope(for: vault) == scope ? .finished(Self.outcome(result)) : .idle
     }
 
     nonisolated static func outcome(_ result: ACPRemoteProbeResult) -> RemoteAgentTestOutcome {

@@ -60,6 +60,8 @@ struct RemoteAgentsSection: View {
                 try await settings.addRemoteAgent(name: "", address: text, for: vaultID)
                 address = ""
                 problem = nil
+            } catch is CancellationError {
+                // The settings switched between Default and Custom meanwhile: nothing was added.
             } catch {
                 problem = error as? ACPRemoteAddressError ?? .malformed
             }
