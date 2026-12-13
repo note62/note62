@@ -29,7 +29,7 @@
       "kind": "intentional"
     },
     "referenceLinks": {
-      "description": "A definition of a link reference whose title or label goes over several lines is not recognised; the forms of up to three lines (`[foo]: /url \"title\"`, the destination on the line after `[foo]:`, a title on its own line after the destination) are. Known limitation, to be fixed (it is no wanted difference). Example 196 has a title over several lines and 541 a label over lines: they need as many lines of lookahead as the title or the label spans, which the line based tokenizer of docs/03 does not do.",
+      "description": "A definition of a link reference whose title or label goes over several lines is not recognised; the forms of up to three lines (`[foo]: /url \"title\"`, the destination on the line after `[foo]:`, a title on its own line after the destination) are. Known limitation, to be fixed (it is no wanted difference). Example 196 has a title over several lines and 541 a label over lines: they need as many lines of lookahead as the title or the label spans, which the line based tokenizer of docs/03 does not do. A lazy continuation line (`> [foo]:` and `/url` below it without `>`, or a title on an unindented line below a list item) is no destination and no title, unlike in CommonMark.",
       "kind": "limitation"
     },
     "strikethrough": {
