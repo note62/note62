@@ -133,14 +133,24 @@ public enum FrontmatterEditing {
         default: break
         }
         var lines = layout.lines
-        let new = yamlLines(key: key, value: value).map { $0 + layout.terminator }
-        if let range = layout.span(ofKey: key) {
+        var new = yamlLines(key: key, value: value).map { $0 + layout.terminator }
+        switch layout.locate(key) {
+        case .unsure:
+            return nil
+        case .found(let range, let comment):
+            // A comment at the end of the property's first line belongs to the file, not to the old value; it is
+            // kept only where it is certain to be one (see `Layout.locate`).
+            if let comment, !new.isEmpty {
+                new[0] = String(new[0].dropLast(layout.terminator.count)) + comment + layout.terminator
+            }
             lines.replaceSubrange(range, with: new)
-        } else if let closing = layout.closing {
-            lines.insert(contentsOf: new, at: closing)
-        } else {
-            let fence = "---" + layout.terminator
-            lines.insert(contentsOf: [fence] + new + [fence], at: 0)
+        case .absent:
+            if let closing = layout.closing {
+                lines.insert(contentsOf: new, at: closing)
+            } else {
+                let fence = "---" + layout.terminator
+                lines.insert(contentsOf: [fence] + new + [fence], at: 0)
+            }
         }
         return verified(lines.joined(), against: layout, changing: key)
     }
@@ -149,7 +159,7 @@ public enum FrontmatterEditing {
     /// else, like a comment, is in it).
     public static func removing(_ key: String, from text: String) -> String? {
         let layout = Layout(text)
-        guard !layout.isInvalid, layout.isSafeToEdit, let range = layout.span(ofKey: key),
+        guard !layout.isInvalid, layout.isSafeToEdit, case .found(let range, _) = layout.locate(key),
             let closing = layout.closing
         else { return nil }
         var lines = layout.lines
@@ -209,9 +219,8 @@ public enum FrontmatterEditing {
         var entries: [FrontmatterEntry] = []
         var isInvalid = false
         /// False for a structure that cannot be rewritten line by line: a flow mapping as the document, or
-        /// several keys on one line.
+        /// several keys on one line. (A doubt about one property is `Location.unsure`, not this.)
         var isSafeToEdit = true
-
         init(_ text: String) {
             terminator = text.contains("\r\n") ? "\r\n" : "\n"
             lines = Self.split(text)
@@ -228,30 +237,6 @@ public enum FrontmatterEditing {
             let isFlow = first?.trimmingCharacters(in: .whitespaces).hasPrefix("{") == true
             let lineNumbers = entries.map(\.line)
             isSafeToEdit = !isFlow && Set(lineNumbers).count == lineNumbers.count
-        }
-
-        /// The lines of the property: from its key to the end of its value. Comments and blank lines after the
-        /// value stay out of the range (they belong to the file, not to the value); a block scalar (`|`, `>`)
-        /// keeps all its indented lines, a `#` among them is text.
-        func span(ofKey key: String) -> Range<Int>? {
-            guard let index = entries.lastIndex(where: { $0.key == key }), let closing else { return nil }
-            let start = entries[index].line
-            let limit = min(index + 1 < entries.count ? entries[index + 1].line : closing, lines.count)
-            // The header of a block scalar follows the key, after an optional tag and anchor (`!!str |`, `&a >`).
-            let afterKey = lines[start].drop { $0 != ":" }.dropFirst()
-            let header =
-                afterKey.split(separator: " ", omittingEmptySubsequences: true)
-                .drop { $0.hasPrefix("!") || $0.hasPrefix("&") }.first.map(String.init) ?? ""
-            let isBlockScalar = header.hasPrefix("|") || header.hasPrefix(">")
-            var end = start + 1
-            var line = start + 1
-            while line < limit {
-                let text = lines[line].trimmingCharacters(in: .whitespacesAndNewlines)
-                let indented = lines[line].first.map { $0 == " " || $0 == "\t" } ?? false
-                if !text.isEmpty, !text.hasPrefix("#") || (isBlockScalar && indented) { end = line + 1 }
-                line += 1
-            }
-            return start..<end
         }
 
         private static func isContentLine(_ line: String) -> Bool {

@@ -52,6 +52,26 @@ extension AgentPanelModel {
         backend == .onDevice ? [.summarizeOpenNote] : [.today, .summarizeOpenNote, .overdueTasks]
     }
 
+    /// What the panel needs before it can send: an agent, a key, the index, or nothing.
+    public var availability: AgentAvailability {
+        if choices.isEmpty { return .noAgent }
+        if case .acp(let id) = backend {
+            if acpAgent(id) == nil { return .acpAgentMissing }
+            return isSandboxed ? .acpSandboxed : .ready
+        }
+        if backend == .onDevice {
+            if case .unavailable(let reason) = onDevice.availability { return .onDeviceUnavailable(reason) }
+            return indexProvider() == nil ? .needsIndex : .ready
+        }
+        if let kind = provider.kind, kind.requiresAPIKey {
+            switch settings.keyState(for: kind) {
+            case .missing, .unavailable: return .needsAPIKey
+            case .unknown, .stored: break
+            }
+        }
+        return indexProvider() == nil ? .needsIndex : .ready
+    }
+
     /// Whether the provider can be used now: its key is stored, and the model of the device is available on this Mac.
     /// Ollama needs no key, so it counts as set up when the person set something up for it (an address, a model, or
     /// made it the default) or already talks to it; nothing is asked of the network.

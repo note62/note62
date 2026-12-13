@@ -55,11 +55,24 @@ import VaultKit
         let setup = try await setup()
         defer { finish(setup) }
         let vault = setup.session.vault.id
-        setup.settings.setUsesOwnSettings(true, for: vault)
+        setup.settings.ensureOwnSettings(for: vault)
         setup.settings.setAgent(AgentChoiceKey.acp("fake"), enabled: false, for: vault)
         #expect(setup.panel.acpChoices.isEmpty)
         // Another vault (the global settings) is not touched.
         #expect(setup.settings.settings.isAgentEnabled(AgentChoiceKey.acp("fake")))
+    }
+
+    @Test func aNewVaultOffersNoAgentAndPointsToTheSettings() async throws {
+        let setup = try await setup()
+        defer { finish(setup) }
+        // The shared settings were converted before this vault appeared, so it starts empty.
+        setup.settings.migrateLegacySettings(vaults: [])
+        #expect(setup.panel.choices.isEmpty)
+        #expect(setup.panel.providerChoices.isEmpty)
+        #expect(setup.panel.availability == .noAgent)
+        #expect(!setup.panel.canSend)
+        setup.settings.setAgent(AgentChoiceKey.api(.anthropic), enabled: true, for: setup.session.vault.id)
+        #expect(setup.panel.choices == [.api])
     }
 
     @Test func aDisabledProviderIsNotInTheMenuEvenWhenItIsTheConfiguredOne() async throws {
@@ -74,7 +87,7 @@ import VaultKit
         let setup = try await setup()
         defer { finish(setup) }
         let vault = setup.session.vault.id
-        setup.settings.setUsesOwnSettings(true, for: vault)
+        setup.settings.ensureOwnSettings(for: vault)
         setup.settings.updateSettings(for: vault) { $0.providerModels["openai"] = "vault-model" }
         setup.settings.updateSettings(for: nil) { $0.providerModels["openai"] = "global-model" }
         #expect(setup.settings.selection(for: .openAI, vault: vault).model == "vault-model")
