@@ -14,6 +14,8 @@ public final class ScriptedAgentProvider: AgentProvider, @unchecked Sendable {
         case text(String)
         /// A tool call; the answer then stops for tools.
         case tool(name: String, input: JSONValue)
+        /// The limits the API reports with the answer (the headers of a real one).
+        case quota(AgentQuotaUpdate)
         /// Waits until the request is cancelled.
         case hang
         /// The request fails.
@@ -68,6 +70,7 @@ public final class ScriptedAgentProvider: AgentProvider, @unchecked Sendable {
         var text = ""
         var content: [ContentBlock] = []
         var toolCount = 0
+        var quota = AgentQuotaUpdate()
         for step in steps {
             try Task.checkCancellation()
             if delay != .zero { try await Task.sleep(for: delay) }
@@ -84,6 +87,8 @@ public final class ScriptedAgentProvider: AgentProvider, @unchecked Sendable {
                 let callID = "toolu_script_\(toolCount)"
                 continuation.yield(.toolUseStarted(id: callID, name: name))
                 content.append(.toolUse(id: callID, name: name, input: input))
+            case .quota(let update):
+                quota = update
             case .hang:
                 try await Task.sleep(for: .seconds(3600))
             case .fail(let error):
@@ -95,7 +100,7 @@ public final class ScriptedAgentProvider: AgentProvider, @unchecked Sendable {
         let usage = TokenUsage(inputTokens: 120 + 40 * toolCount, outputTokens: max(1, characters / 4))
         return ProviderResponse(
             message: AgentMessage(role: .assistant, content: content),
-            stopReason: toolCount > 0 ? .toolUse : .endTurn, usage: usage)
+            stopReason: toolCount > 0 ? .toolUse : .endTurn, usage: usage, quota: quota)
     }
 }
 
