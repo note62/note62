@@ -60,7 +60,7 @@ import Testing
         #expect(await eventually { setup.panel.acpModelOption?.currentValue == "deep" })
         #expect(setup.agent.outcomes.contains("config:model=deep"))
         #expect(setup.panel.acpModelTitle == "Deep · Low")
-        #expect(setup.settings.settings.acpChoices["fake"]?["model"] == "deep")
+        #expect(setup.settings.settings(for: setup.session.vault.id).acpChoices["fake"]?["model"] == "deep")
     }
 
     @Test func aNewConversationStartsWithTheRememberedChoice() async throws {
@@ -109,7 +109,7 @@ import Testing
         setup.panel.selectACPChoice(option: "model", value: "gpt-b")
         #expect(await eventually { setup.panel.acpModelOption?.currentValue == "gpt-b" })
         #expect(setup.agent.outcomes.contains("model:gpt-b"))
-        #expect(setup.settings.settings.acpChoices["fake"]?["model"] == "gpt-b")
+        #expect(setup.settings.settings(for: setup.session.vault.id).acpChoices["fake"]?["model"] == "gpt-b")
 
         // A new session of the same agent starts with the remembered model.
         let next = try await self.setup([[.text("Two")]], legacyModels: legacy)
@@ -139,7 +139,7 @@ import Testing
         setup.panel.selectACPChoice(option: "model", value: "gpt-b")
         #expect(await eventually { !setup.panel.offersACPModelChoice })
         #expect(setup.panel.acpModelTitle == "Fake Agent")
-        #expect(setup.settings.settings.acpChoices["fake"] == nil)
+        #expect(setup.settings.settings(for: setup.session.vault.id).acpChoices["fake"] == nil)
         #expect(setup.panel.entries.allSatisfy { if case .failure = $0.kind { false } else { true } })
     }
 }
