@@ -230,7 +230,15 @@ Panel agenta (záložka Agent): hlavička s výběrem agenta, tlačítkem modelu
 - Lišta nad klávesnicí (F5-5, `AccessoryBar` v `EditorKit`, `inputAccessoryView`): první skupina `#`, `[[`, `@`, úkol, blok kódu, odsadit, zrušit odsazení, zpět, znovu (úkol a blok kódu jako ikony); po přejetí druhá skupina s tučně, kurzíva, odkaz a obrázek; tlačítka jsou široká nejméně 44 pt, takže se skupiny podle šířky dělí na víc stránek (tečky stránek); vpravo mimo stránky tlačítko skrytí klávesnice. Fotoaparát a sken přijdou s přílohami na iOS. Barvy bere z motivu editoru (`chrome`, `border`, `text`), písmo a výška následují Dynamic Type, každé tlačítko má lokalizovaný popisek pro VoiceOver (cs, en), žádný Liquid Glass. Bez softwarové klávesnice (iPad s hardwarovou klávesnicí) se lišta nezobrazí, aby nepřekrývala text jako plovoucí pruh. Co tlačítka dělají s textem, je sdílená logika `EditorCommands` (viz [03](03-editor.md#lišta-nad-klávesnicí-ios)).
 - Agent jako sheet zespodu.
 - Swipe akce v seznamech: připnout, přesunout, přesunout do koše. U úkolů: hotovo, zítra.
-- Rychlé zachycení: tlačítko „+“ v Poznámkách nabídne Nová poznámka / Do Inboxu / Úkol / Foto / Sken.
+- Rychlé zachycení: tlačítko „+“ nabídne Nová poznámka / Do Inboxu / Úkol / Foto / Sken (F5-9). Je v liště každého tabu iPhonu (Poznámky, Úkoly, Hledat, Dnes) i v liště seznamů na iPadu; v Poznámkách nahradilo tlačítko Nová poznámka.
+  - **Logika** je ve `SharedUI` (`QuickCapture.swift`, `ScanPDF.swift`), pohledy (`QuickCaptureMenu`, `CaptureTextSheet`, `CapturePickers`) jsou tenké a testuje se bez UI. Cíl zachycení je složka s rolí Inbox, a když ji vault nemá, složka `Inbox` (vytvoří se při prvním zápisu), stejně jako u nástroje `add_task` agenta. Zachycená poznámka se neotevírá a obrazovka zůstává, jak byla; po uložení se na chvíli ukáže „Uloženo do Inbox“, selhání hlásí upozornění.
+  - **Nová poznámka** vzniká ve složce Poznámek jako dosud; z jiného tabu ji tab Poznámky ukáže po přepnutí.
+  - **Do Inboxu:** krátký text (několik řádků) se uloží jako nová poznámka v Inboxu, pojmenovaná podle prvního řádku (bez značek nadpisu, seznamu a úkolu, nejvýš 60 znaků; bez použitelného řádku „Rychlá poznámka“), při obsazeném názvu s číslem.
+  - **Úkol:** jeden řádek `- [ ] text` (zalomení se změní na mezery) se připíše na konec `Tasks.md` v Inboxu, soubor se případně vytvoří. Je-li `Tasks.md` otevřená, změna jde přes její editor, takže se nic rozepsaného neztratí.
+  - **Foto:** výběr z knihovny (`PhotosPicker`) nebo fotoaparát (`UIImagePickerController`; nabídka se ukáže, jen když je fotoaparát k dispozici). Obrázek se uloží jako příloha do `attachments/` vedle nové poznámky v Inboxu podle pravidel příloh ([05](05-prilohy.md)) a poznámka obsahuje jeho odkaz ve stylu vaultu.
+  - **Sken:** systémový skener dokumentů (`VNDocumentCameraViewController`). Stránky se složí do jednoho PDF (stránka široká jako A4, výška podle obrázku) uloženého jako příloha nové poznámky; logika umí i jeden obrázek na stránku (`ScanFormat.images`), nabídka používá PDF.
+  - Zamčená složka Inbox: poznámka se zašifruje jako u každé nové poznámky v zamčené složce, úkol, foto a sken se do ní nezapisují (chybí šifrování `Tasks.md` a příloh) a aplikace to řekne.
+  - Text oprávnění k fotoaparátu (`NSCameraUsageDescription`) je v `Info.plist` a lokalizovaný v `InfoPlist.xcstrings` (cs, en).
 
 ### Stav první verze (F5-1, F5-4)
 
@@ -252,7 +260,7 @@ Panel agenta (záložka Agent): hlavička s výběrem agenta, tlačítkem modelu
   - **iPad:** složka zobrazeného seznamu následuje přejmenování a přesun a při smazání ustoupí své nadřazené složce (`PathChange.followed`).
   - **Paměť záložek iPhonu:** `NoteTabMemory` sleduje `VaultSession.pathChange` (přesuny a smazání): záložka, jejíž poznámka se přejmenovala nebo přesunula, ji otevře na nové cestě, smazaná poznámka (i složka s ní) se zapomene.
 - **Poznámky chráněné heslem (F5-8, [16](16-zamcene-poznamky.md)):** zamčená poznámka v seznamu má zámek; po otevření ukáže sloupec poznámky zámek, tlačítko Face ID (Touch ID, Optic ID podle zařízení) a pole pro heslo, pod „Zapomněli jste heslo?“ obnovení klíčem. Stav a akce jsou modely ze `SharedUI` (`UnlockPanelModel`, `LockFlowModel`), pohledy jen kreslí. Chránit poznámku nebo složku a zrušit ochranu jde z kontextové nabídky řádku (u zrušení ochrany musí být poznámky odemčené). Nabídka vaultu (jméno vaultu v záhlaví) má ve vaultu s klíči Zamknout poznámky / Odemknout poznámky… a Ochrana heslem… (zamknutí po nečinnosti, klíč pro obnovení, stav ochrany klíčů). Zamykání a zakrytí obsahu v přepínači aplikací viz [16](16-zamcene-poznamky.md#stav-na-iphonu-a-ipadu-f5-8).
-- Zatím chybí rychlé zachycení „+“, vrácení přejmenování a přesunu (na Macu ⌘Z), přílohy a motivy z vaultu (viz issue F5).
+- Zatím chybí vrácení přejmenování a přesunu (na Macu ⌘Z), přílohy a motivy z vaultu (viz issue F5).
 
 ## Prázdné stavy a onboarding
 
