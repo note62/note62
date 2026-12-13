@@ -35,3 +35,13 @@
 "menu.copyImage" = "Kopírovat obrázek";
 "menu.copy" = "Kopírovat";
 "menu.editNote" = "Upravit poznámku";
+"include.remote" = "Vzdálené !include není podporované: %@. Knihovna C4-PlantUML je přibalená (!include <C4/C4_Container>), nic se nestahuje.";
+"include.library" = "Tato část standardní knihovny není přibalená: %@. Přibalená je jen C4-PlantUML.";
+"include.notFound" = "Vložený soubor ve vaultu neexistuje: %@";
+"include.outside" = "Vložený soubor musí ležet uvnitř vaultu: %@";
+"include.cycle" = "Vložené soubory se odkazují jeden na druhý: %@";
+"include.depth" = "Vkládání je zanořené hlouběji než %@ úrovní.";
+"include.tooLarge" = "Vložený soubor je příliš velký: %@";
+"include.locked" = "Vložený soubor je v zamčené složce. Pro vykreslení diagramu odemkni poznámky: %@";
+"include.unreadable" = "Vložený soubor nejde přečíst: %@";
+"include.unsupported" = "Tento tvar !include není podporovaný: %@";
