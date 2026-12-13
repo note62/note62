@@ -30,8 +30,11 @@ struct NoteActionList {
     let session: VaultSession
     let items: ItemActions
     let lockFlow: Binding<LockFlow?>?
-    /// The shortcut ⌘⌫ is only for the tree: in the editor it deletes text.
+    /// The shortcuts (⌘⌫, ⌃⌘A) are only for the File menu (the list of the focused tree): in the editor ⌘⌫ deletes
+    /// text, and no other menu may claim a key a second time.
     var withShortcut = false
+    /// ⌃⌘A does not collide with text editing, so the list of the open note may have it as well.
+    var archiveShortcut = false
 
     /// Archive: a move into the folder with the role Archive. Without such a folder the action stays and explains how
     /// to get one; for a locked note, or one that is busy, it is disabled; for what is in the archive already it is
@@ -41,12 +44,12 @@ struct NoteActionList {
         if offer == .hidden { return nil }
         var enabled = false
         switch offer {
-        case .available, .unavailable(.noFolder): enabled = true
+        case .available, .unavailable(.noFolder), .unavailable(.hasRole): enabled = true
         default: break
         }
         return NoteAction(
             id: "archive", group: .manage, title: "Move to Archive",
-            shortcut: KeyboardShortcut("a", modifiers: [.command, .control]),
+            shortcut: withShortcut || archiveShortcut ? KeyboardShortcut("a", modifiers: [.command, .control]) : nil,
             places: [.noteMenu, .contextMenu, .tabMenu, .fileMenu], isEnabled: enabled
         ) { items.archive(path) }
     }

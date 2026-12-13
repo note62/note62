@@ -53,8 +53,7 @@ final class ItemTrashing {
         switch session.archiveOffer(for: path) {
         case .available: return session.archiveModel(for: path)
         case .unavailable(.noFolder): explainsArchive = true
-        case .unavailable(.locked): failure = RefactorText.message(.lockedNote)
-        case .unavailable(.busy(let error)): failure = ItemText.message(error)
+        case .unavailable(let block): failure = block.message
         case .hidden: break
         }
         return nil
@@ -114,7 +113,8 @@ struct ItemManagement: ViewModifier {
     func body(content: Content) -> some View {
         let items = actions
         let openNote = session.openNotePath.map {
-            NoteActionList(session: session, items: items, lockFlow: lockFlow).actions(for: $0)
+            NoteActionList(session: session, items: items, lockFlow: lockFlow, archiveShortcut: true)
+                .actions(for: $0)
         }
         content
             .environment(\.itemActions, items)
@@ -141,7 +141,10 @@ struct ItemManagement: ViewModifier {
                 "There is no folder for the archive",
                 isPresented: Binding(get: { model.explainsArchive }, set: { model.explainsArchive = $0 })
             ) {
-                Button("Open Settings") { openSettings() }
+                Button("Open Settings") {
+                    UserDefaults.standard.set(SettingsTab.vault, forKey: SettingsTab.storageKey)
+                    openSettings()
+                }
                 Button("Cancel", role: .cancel) {}
             } message: {
                 Text("No folder has the role Archive. Choose one in Settings › Vault.")

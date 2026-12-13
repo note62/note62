@@ -129,6 +129,22 @@
         }
       }
     },
+    "Archive “%@”": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Archivovat „%@“"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Archive “%@”"
+          }
+        }
+      }
+    },
     "Ascending": {
       "localizations": {
         "cs": {
@@ -13553,6 +13569,22 @@
         }
       }
     },
+    "The folder has a role, or contains a folder that has one. Assign the role to another folder first.": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Složka má roli, nebo obsahuje složku s rolí. Nejdřív roli přiřaďte jiné složce."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The folder has a role, or contains a folder that has one. Assign the role to another folder first."
+          }
+        }
+      }
+    },
     "The frontmatter is not valid YAML (line %lld): %@. Fix it in the editor.": {
       "localizations": {
         "cs": {
@@ -15878,7 +15910,7 @@
         "cs": {
           "stringUnit": {
             "state": "translated",
-            "value": "Pro archiv není složka"
+            "value": "Chybí složka pro archiv"
           }
         },
         "en": {

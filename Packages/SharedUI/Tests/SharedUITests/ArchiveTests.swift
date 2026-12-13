@@ -160,6 +160,88 @@ import VaultKit
         #expect(folder.exists("B.md"))
     }
 
+    @Test func aFolderWithARoleOrHoldingOneIsNotArchived() async throws {
+        let folder = try vaultFolder()
+        let vault = try Vault.open(at: folder.url)
+        try vault.setFolderRole(.projects, to: "Work/Deep")
+        let session = try await session(folder)
+        defer { session.stop() }
+        #expect(session.archiveOffer(for: "Work/Deep") == .unavailable(.hasRole))
+        #expect(session.archiveOffer(for: "Work") == .unavailable(.hasRole))
+        #expect(session.archiveModel(for: "Work") == nil)
+        #expect(ArchiveBlock.hasRole.message != nil)
+        // A note in such a folder is not a folder with a role.
+        #expect(session.archiveOffer(for: "Work/C.md") == .available(folder: "Archive"))
+        #expect(folder.exists("Work/Deep/D.md"))
+    }
+
+    @Test func aLockedNoteIsExplainedAsLockedEvenWithoutAnArchiveFolder() async throws {
+        let folder = try vaultFolder()
+        let session = try await session(folder, role: false)
+        defer { session.stop() }
+        #expect(session.archiveOffer(for: "Secret.md.n62lock") == .unavailable(.locked))
+    }
+
+    @Test func aFolderThatIsOnItsWayToTheTrashIsNotATarget() async throws {
+        let folder = try vaultFolder()
+        let first = try await session(folder)
+        let second = try await makeIndexedSession(folder)
+        defer {
+            first.stop()
+            second.stop()
+        }
+        second.items.beingTrashed.insert("Archive")
+        first.items.beingTrashed.insert("Archive")
+        #expect(first.archiveOffer(for: "B.md") == .unavailable(.busy(.beingMoved)))
+        #expect(first.archiveModel(for: "B.md") == nil)
+    }
+
+    @Test func anArchiveModelHasNoWayBackToAChooser() async throws {
+        let folder = try vaultFolder()
+        let session = try await session(folder)
+        defer { session.stop() }
+        let model = try #require(session.archiveModel(for: "B.md"))
+        #expect(model.isArchive && !model.hasInputStep && model.autoSubmit)
+        await model.startIfAutomatic()
+        guard case .preview = model.phase else {
+            Issue.record("no preview: \(model.phase)")
+            return
+        }
+        model.back()
+        #expect(model.phase != .input)
+        let plain = try #require(session.moveModel(for: "B.md", into: "Archive"))
+        #expect(!plain.isArchive && plain.hasInputStep)
+    }
+
+    @Test func aLockStartedAfterThePreviewStopsTheConfirmationInAnotherWindow() async throws {
+        let folder = try vaultFolder()
+        let first = try await session(folder)
+        let second = try await makeIndexedSession(folder)
+        defer {
+            first.stop()
+            second.stop()
+        }
+        let model = try #require(first.archiveModel(for: "B.md"))
+        await model.submit()
+        guard case .preview = model.phase else {
+            Issue.record("no preview: \(model.phase)")
+            return
+        }
+        second.pathsBeingLocked.insert("B.md")
+        await model.confirm()
+        #expect(model.phase == .failed(.noteBeingLocked))
+        #expect(folder.exists("B.md"))
+        #expect(!folder.exists("Archive/B.md"))
+        // The same for the trash, and for the folder it would go to.
+        second.pathsBeingLocked.removeAll()
+        let again = try #require(first.archiveModel(for: "B.md"))
+        await again.submit()
+        second.items.beingTrashed.insert("Archive")
+        await again.confirm()
+        #expect(again.phase == .failed(.beingTrashed))
+        #expect(folder.exists("B.md"))
+    }
+
     @Test func theOpenTabFollowsTheArchivedNote() async throws {
         let folder = try vaultFolder()
         let session = try await session(folder)

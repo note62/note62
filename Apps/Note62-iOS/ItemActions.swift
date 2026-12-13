@@ -86,12 +86,11 @@ struct ItemManagement: ViewModifier {
                 case .unavailable(.noFolder):
                     failure = String(
                         localized: "No folder has the role Archive. Set it in the settings of the vault on the Mac.")
-                case .unavailable(.locked): failure = lockedMessage
-                case .unavailable(.busy(let error)): failure = ItemText.message(error)
+                case .unavailable(let block): failure = block.message
                 case .hidden: break
                 }
             },
-            showsArchive: { session.archiveOffer(for: $0) != .hidden },
+            showsArchive: { session.shouldOfferArchive($0) },
             togglePin: { path in session.setPinned(path, !session.isPinned(path)) })
     }
 

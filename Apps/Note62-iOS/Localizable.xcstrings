@@ -113,6 +113,22 @@
         }
       }
     },
+    "Archive “%@”": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Archivovat „%@“"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Archive “%@”"
+          }
+        }
+      }
+    },
     "Back": {
       "localizations": {
         "cs": {
@@ -429,6 +445,22 @@
           "stringUnit": {
             "state": "translated",
             "value": "No folder has the role Archive. Set it in the settings of the vault on the Mac."
+          }
+        }
+      }
+    },
+    "The folder has a role, or contains a folder that has one. Assign the role to another folder first.": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Složka má roli, nebo obsahuje složku s rolí. Nejdřív roli přiřaďte jiné složce."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The folder has a role, or contains a folder that has one. Assign the role to another folder first."
           }
         }
       }
