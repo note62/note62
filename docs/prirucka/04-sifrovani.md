@@ -1,0 +1,255 @@
+# 04 – Šifrování
+
+Note62 má tři na sobě nezávislé mechanismy:
+
+| Mechanismus | Chrání | Kde je klíč | Stav na `main` |
+| --- | --- | --- | --- |
+| **Zamčené poznámky** (`.n62lock`) | obsah vybraných poznámek na disku, na serveru i v zálohách | klíčový pár vaultu; soukromý klíč zabalený heslem, na Macu v Keychainu s Touch ID | Hotovo na Macu (LockKit, aplikace, `n62`). iOS zamčené poznámky neotevře. Šifrování příloh a žurnál zámků rozpracované (#235). |
+| **Šifrování vaultu** (ADR 0007) | názvy i obsah všech souborů na synchronizačním serveru | symetrický klíč vaultu, zabalený heslem v hlavičce `n62-vault.json`; v Keychainu zařízení | Hotovo: jádro v SyncKit, nastavení na Macu. iOS rozpracované (#315, #304). |
+| **Šifrovaný přenos `note62d`** (ADR 0008) | synchronizaci mezi aplikací a `note62d` přes nedůvěryhodnou cestu (TLS inspekce, cizí proxy) | klíč vaultu drží server | Serverová část hotová. Převod zařízení a upozornění v aplikaci rozpracované (#314, #311). |
+
+Všechny tři používají CryptoKit na Applu a swift-crypto (`Crypto`, `_CryptoExtras`, `3.10.0..<4.0.0`) na Linuxu. Vlastní kryptografické primitivy kód nemá, jen skládá standardní (AES-GCM, AES-GCM-SIV, HPKE, HKDF, PBKDF2, HMAC).
+
+## Zamčené poznámky
+
+Kód: `Packages/LockKit/Sources/LockKit/`, aplikace `Apps/Note62-macOS/LockSupport.swift`, `LockViews.swift`, `LockUnlockViews.swift`, `Packages/SharedUI/Sources/SharedUI/VaultLockModel.swift`, `VaultSession+Locks.swift`, CLI `Tools/n62/Sources/N62CLI/LockCommands.swift`. Popis formátu i v `Packages/LockKit/README.md`.
+
+### Hierarchie klíčů
+
+```mermaid
+flowchart TB
+    pw["Heslo uživatele<br/>(NFC)"] -->|"PBKDF2-HMAC-SHA256<br/>600 000 iterací, sůl 16 B"| kek1["klíč zabalení"]
+    rk["Klíč pro obnovení<br/>(24 slov BIP-39, 256 bitů)"] -->|"HKDF-SHA256<br/>salt = kid"| kek2["klíč zabalení"]
+    kek1 -->|AES-256-GCM| sk["Soukromý klíč X25519 vaultu (kid)"]
+    kek2 -->|AES-256-GCM| sk
+    kc["Keychain zařízení<br/>(Touch ID)"] -.->|"uložený soukromý klíč"| sk
+    pk["Veřejný klíč X25519"] -->|"HPKE (zamknout jde bez hesla)"| dk["Datový klíč souboru 32 B"]
+    sk -->|"HPKE otevření"| dk
+    dk -->|"AES-256-GCM"| file["Obsah Note.md.n62lock"]
+```
+
+- Na vault je jeden klíčový pár X25519 (`kid`). Každý soubor má vlastní náhodný 32B datový klíč zabalený HPKE na veřejný klíč – **zamknout jde bez hesla**, odemknout jen se soukromým klíčem.
+- Soukromý klíč je ve `.note62/lock-keys/<kid>.json` zabalený heslem (`passwordWrap`) a volitelně klíčem pro obnovení (`recoveryWrap`).
+- `LockKit` umí i vyřazení páru s nástupcem (`retired`), přebalení a změnu hesla (`LockSession.migrate`, `retiring`, `adding`, `changingPassword`), ale **aplikace ani `n62` je nevolají**. V aplikaci jde heslo jen obnovit klíčem pro obnovení.
+
+### Formát `.n62lock`
+
+`LockedFile` (`LockFormat.swift`). Přesně tři řádky oddělené `LF` (plus nepovinné `\n` na konci):
+
+```
+N62LOCK 1
+{"alg":"AES-256-GCM","kid":"<kid>","wrap":"HPKE-X25519","encKey":"<b64>","nonce":"<b64>"}
+<base64(šifrový text || tag 16 B)>
+```
+
+| Pole | Hodnota |
+| --- | --- |
+| řádek 1 | `N62LOCK 1` (magie `N62LOCK`, verze `1`) |
+| metadata | JSON s klíči přesně `alg`, `kid`, `wrap`, `encKey`, `nonce` v tomto pořadí, jen ASCII, bajtově shodný s kanonickou podobou, nejvýš 2048 B; neznámé nebo chybějící klíče se odmítnou, Base64 musí být kanonické |
+| `alg` | `AES-256-GCM` |
+| `kid` | `[A-Za-z0-9_-]{1,64}`; nové jsou 16 náhodných bajtů jako 32 hex znaků |
+| `wrap` | `HPKE-X25519`: HPKE (RFC 9180) v režimu base, DHKEM(X25519, HKDF-SHA256), HKDF-SHA256, AES-256-GCM; `info = "N62LOCK 1\nHPKE-X25519\n<kid>"` |
+| `encKey` | 80 B: `enc` HPKE (32 B) + zabalený datový klíč (32 + 16 B) |
+| `nonce` | 12 B náhodně |
+| tělo | AES-256-GCM, AAD `"N62LOCK 1\nAES-256-GCM\n<nonce b64>"` (stejné AAD dostává i HPKE); aspoň 16 B |
+
+Soubor `Note.md` se zamčením stane `Note.md.n62lock`. Chyby jsou typované (`LockError`) a dešifrování nikdy nevrátí částečný text.
+
+### Soubory klíčů
+
+`.note62/lock-keys/<kid>.json` (`LockKeyFile`, `currentVersion = 1`; JSON s odsazením, seřazenými klíči, data ISO 8601, binární data Base64):
+
+| Pole | Význam |
+| --- | --- |
+| `version` | `1` |
+| `kid` | ID páru |
+| `createdAt` | čas vytvoření (celé sekundy) |
+| `publicKey` | veřejný klíč X25519 (32 B) |
+| `passwordWrap` | `{kdf: {alg: "PBKDF2-HMAC-SHA256", iterations, salt}, wrap: {nonce (12 B), ciphertext (32 + 16 B)}}` |
+| `recoveryWrap` | `{nonce, ciphertext}`, nepovinné |
+| `retired` | `{at, successor, sealedPrivateKey}`, nepovinné (soukromý klíč zapečetěný HPKE na nástupce) |
+
+AAD zabalení: `"N62LOCK-KEY 1\n<účel>\n<kid>\n<veřejný klíč b64>\n<navíc>"`, kde účel je `password`, `recovery` nebo `retired`; u hesla „navíc“ = `"<alg>\n<iterations>\n<salt b64>"`, takže změna parametrů KDF v souboru zabalení rozbije.
+
+Další soubory: `.note62/locked.json` = `{"version":1,"primaryKid":"<kid>"}`, `.note62/locked-folders/<id>.json` = `{"version":1,"path":"<čitelná cesta>"}`. První nastavení serializuje `flock` na `.note62/locked.json.lock` (aplikace i `n62`). Zápis přes dočasný soubor `0600`, `fsync`, `rename` a `fsync` složky.
+
+### Heslo, KDF a klíč pro obnovení
+
+- **KDF:** PBKDF2-HMAC-SHA256 (`KDF.Insecure.PBKDF2` z `_CryptoExtras`), výchozí 600 000 iterací, sůl 16 B, výstup 32 B. Přijímá se 210 000 až 10 000 000 iterací a sůl 16 až 64 B (`LockPolicy.standard`). Heslo se před odvozením normalizuje na NFC. Argon2id ani scrypt nejsou.
+- **Heslo k zamčeným poznámkám:** aplikace kontroluje jen, že není prázdné a je dvakrát stejné (`LockViews.swift`). Minimální délku nemá.
+- **Klíč pro obnovení** (`RecoveryKey.swift`): 32 B entropie jako 24 anglických slov BIP-39 (kontrolní součet = první bajt SHA-256, 264 bitů = 24 × 11). Při čtení se ignoruje velikost písmen a druh mezer, kontrolní součet se porovnává v konstantním čase. Klíč zabalení = HKDF-SHA256(entropie, salt = `kid`, info = `"N62LOCK-KEY 1 recovery"`). Do vaultu se nikdy nezapíše. Aplikace ho po zobrazení nabídne zkopírovat a schránku po 120 s vymaže, pokud se nezměnila.
+
+### Keychain a Touch ID (Mac)
+
+`KeychainLockKeyStore` (`Apps/Note62-macOS/LockSupport.swift`):
+
+- Obecné heslo, služba `com.note62.lock-key`, účet `<kid>`, Data Protection Keychain.
+- Řízení přístupu `kSecAttrAccessibleWhenUnlockedThisDeviceOnly` + `.biometryCurrentSet`: nový otisk prstu položku zneplatní a jednou je třeba heslo. Nesynchronizuje se.
+- Hodnota je surový 32B soukromý klíč. Po načtení se porovná s veřejným klíčem v souboru klíče (v konstantním čase); zastaralá položka se smaže.
+- Když uložení selže (třeba nepodepsaný build bez oprávnění Keychainu), odemyká se heslem.
+
+**Automatické zamčení:** po nečinnosti (`lockIdleMinutes`, výchozí 5 min, 0 = nikdy), při uspání Macu, uspání displeje, zamčení obrazovky a zavření okna; ručně ⌘L. Zamčení zahodí `LockSession`, takže i opožděné čtení selže.
+
+### Zacházení s otevřeným textem
+
+- **Zamčení:** `X.md.n62lock` se zapíše výlučně (nikdy přes existující soubor), přečte zpět, ověří se, že se zdroj mezitím nezměnil, a pak se otevřený soubor **smaže** (`removeItem`), ne přepíše nulami a ne do koše (`VaultSession+Locks.swift`).
+- **Uložení odemčené poznámky:** zašifruje se znovu a atomicky nahradí, jen když SHA-256 souboru odpovídá tomu, co editor naposledy četl nebo zapsal. Žádný dočasný otevřený soubor ani mezipaměť.
+- **Paměť:** mazání tajemství je nejlepší snaha (`LockBytes.wipe` na `Data` a `[UInt8]`); `SymmetricKey`, `PrivateKey` a řetězce hesel se nemažou, `mlock` se nepoužívá.
+- **Index:** obsah zamčené poznámky se neindexuje (IndexKit bere jako poznámku jen `.md`); při zamčení aplikace volá `scrub()` indexu (`secure_delete`, FTS `optimize`, checkpoint WAL). Hledání v odemčených poznámkách přes dočasný index v paměti (návrh v `docs/16`) v kódu není – obsah zamčených poznámek se tedy nehledá vůbec (neověřeno spuštěním).
+- **Agenti a MCP:** zamčené poznámky vidí jen jménem (`type: "locked"`); obsah začínající `N62LOCK` se bere jako zamčený a zápis takového obsahu se odmítne (`MCPKit/NoteAccess.swift`, `NoteWriteSupport.swift`). Konverzace agenta, která se zamčené poznámky týkala, se ukládá zašifrovaná jako `<id>.json.n62lock`.
+- **Notifikace:** úkoly ze zamčených poznámek nikdy notifikaci nevyvolají (text v nastavení Úkoly).
+
+### Co zůstává čitelné
+
+Názvy souborů (`X.md.n62lock`), velikosti, časy, struktura složek, cesty zamčených složek v `.note62/locked-folders/`, veřejný klíč a parametry KDF v souboru klíče. Přílohy vložené do zamčené poznámky se **nešifrují** (šifrování příloh je rozpracované, #235); šifruje se jen `.md` soubor přetažený do zamčené složky.
+
+### Co se synchronizuje
+
+Soubory `.n62lock` se synchronizují jako běžné neprůhledné soubory. **Složka `.note62/` se ale nesynchronizuje** (`Vault.isExcluded`, `SyncService` ignoruje změny pod `.note62/`), takže `lock-keys/`, `locked.json` a `locked-folders/` zůstávají na zařízení, které je vytvořilo. Druhé zařízení tedy dostane zamčené soubory, ale ne klíč k nim (neověřeno spuštěním). Synchronizace stavu zámků (klíče a žurnál) je otevřená v #230 a #235.
+
+## Šifrování vaultu (ADR 0007)
+
+Kód: `Packages/SyncKit/Sources/SyncKit/Encryption/` (`VaultHeader.swift`, `VaultKey.swift`, `VaultCrypto.swift`, `NameSIV.swift`, `EncryptedSyncAdapter.swift`, `VaultEncryption.swift`), aplikace `Packages/SharedUI/Sources/SharedUI/Sync/SyncEncryption.swift`, `Apps/Note62-macOS/SyncEncryptionViews.swift`.
+
+Šifruje se na zařízení před odesláním: server vidí jen šifrované názvy a obsah. Vrstva `EncryptedSyncAdapter` obalí libovolný adaptér (WebDAV, S3), engine synchronizace o šifrování neví.
+
+### Hlavička `n62-vault.json`
+
+V kořeni vzdáleného úložiště, čitelný JSON (odsazený, seřazené klíče), **bez tajemství** (`VaultHeader.swift`):
+
+| Pole | Hodnota a kontrola |
+| --- | --- |
+| `format` | `"note62-vault"` |
+| `version` | `1`; vyšší = `unsupportedVersion` |
+| `vaultID` | 16 náhodných bajtů, Base64URL bez zarovnání |
+| `cipher` | `"AES-256-GCM"` |
+| `keyCheck` | 32 B: HMAC-SHA256(klíč = HKDF(kořenový klíč, info `"N62 key check v1"`), zpráva = `vaultID`) |
+| `kdf` | `{alg: "PBKDF2-HMAC-SHA256", iterations, salt}`; při vytvoření 600 000 iterací a sůl 16 B, přijímá sůl 16–64 B |
+| `passwordWrap` | `{nonce (12 B), sealed (32 + 16 B)}`, AES-256-GCM, AAD `"N62VAULT 1\npassword\n<vaultID>\n<cipher>\n<alg>\n<iterations>\n<salt b64>"` |
+| `recoveryWrap` | nepovinné, stejný tvar; klíč = HKDF-SHA256(entropie klíče pro obnovení, salt = `vaultID`, info `"N62VAULT 1 recovery wrap"`), AAD `"N62VAULT 1\nrecovery\n<vaultID>\n<cipher>"` |
+
+Po rozbalení se klíč ještě ověří proti `keyCheck`.
+
+### Klíče
+
+`VaultKey.swift`: kořenový klíč vaultu je 32 náhodných bajtů. Z něj HKDF-SHA256 (prázdná sůl): klíč názvů (`"N62 name encryption key v1"`) a klíč kontroly (`"N62 key check v1"`). Klíč obsahu se odvozuje pro každý zápis zvlášť: HKDF(kořen, salt = 32 náhodných bajtů, `"N62 file key v1"`).
+
+### Formát souboru na serveru
+
+`VaultCrypto.swift`:
+
+```
+"N62E" | verze 0x01 | sůl 32 B | šifrový text AES-256-GCM | tag 16 B
+```
+
+- Hlavička 37 B, celková režie **53 B**.
+- Nonce GCM je konstantních 12 nulových bajtů – bezpečné, protože klíč je pro každý zápis nový (náhodná sůl).
+- AAD = `"N62E 1\n" + cesta`: soubor přesunutý serverem na jinou cestu se neotevře.
+- Bez dělení na bloky a bez zarovnání velikosti; celý soubor v paměti, nejvýš 100 MiB (`SyncOptions.maximumFileSize`).
+
+### Názvy
+
+`NameSIV.swift`, `VaultCrypto.encryptComponent`: každá část cesty se šifruje zvlášť **AES-256-GCM-SIV** (RFC 8452, `AES.GCM._SIV` z `_CryptoExtras`) s nulovým nonce a AAD `"N62N 1\n" + čitelná cesta rodiče`. Token = Base64URL bez zarovnání ze `šifrový text || tag`. Deterministické: stejný název ve stejné složce dá stejný token (potřebné pro hledání cesty bez stahování výpisu). Název nejvýš 175 B UTF-8; názvy mimo NFC a názvy, které se rozšifrují na `.`, `..`, prázdný řetězec, `/` nebo NUL, se odmítnou.
+
+### Chování adaptéru
+
+- Identifikátor úložiště `"<vnitřní>#n62enc:<vaultID>"`.
+- Odebere schopnosti `contentHash` a `serverSideMove`; přesun je čtení + zápis `createOnly` + smazání (obsah je svázaný s cestou).
+- Hlavička se znovu ověří při každé změně její verze; cizí `vaultID` nebo `keyCheck` = `vaultChanged`. Úplný výpis bez hlavičky = `headerMissing`.
+- `PlaintextGuardAdapter` odmítne šifrované úložiště u nešifrovaného účtu a naopak.
+
+### Založení, heslo, obnova
+
+`VaultEncryption.swift`:
+
+- `create` jen na prázdném úložišti; hlavička se zapíše `createOnly`.
+- `changePassword` a `resetPassword` (klíčem pro obnovení) zapíší novou sůl a nonce a přebalí **týž** klíč, podmíněně podle verze hlavičky. Změna hesla tedy neodvolá staré hlavičky (kdo má starou hlavičku a staré heslo, klíč dál otevře).
+- `setRecoveryKey` nahradí klíč pro obnovení.
+- Vypnout šifrování nejde; konec = odebrat přihlašovací údaje a nastavit účet znovu.
+- **Síla hesla** (aplikace): aspoň 12 znaků a 5 různých po NFC (`SyncEncryptionPassword`, `SyncEncryption.swift`).
+- **Keychain:** služba `com.note62.sync.key`, účet = UUID vaultu malými písmeny, `kSecAttrAccessibleAfterFirstUnlockThisDeviceOnly`, bez biometrie, nesynchronizuje se. Nové zařízení vždy chce heslo nebo klíč pro obnovení.
+
+### Co server vidí
+
+Počet souborů, jejich velikosti (obsah + 53 B), časy a ETagy, strukturu složek a přesné délky názvů (token = název + 16 B), které zápisy patří k téže cestě a vzorce změn, parametry KDF a zabalený klíč (umožňuje hádat heslo offline). Vrácení starší verze nebo smazání souboru serverem se nepozná.
+
+## Šifrovaný přenos `note62d` (ADR 0008)
+
+Kód: `Tools/note62d/Sources/Note62dKit/TransportEncryption.swift`, `DAVEndpoint+Encrypted.swift`, `EncryptionCommands.swift`, `ServerConfiguration+Encryption.swift`, `TransportLimits.swift`, `TransportGuards.swift`; v SyncKit `VaultTransportCipher` (`Encryption/VaultTransport.swift`).
+
+**Model.** Žádný zvláštní handshake ani párování: „šifrovaný přenos“ znamená, že `note62d` klientům na WebDAV ukazuje **šifrované úložiště ve formátu ADR 0007**, zatímco na disku drží vault čitelně. Server má klíč vaultu (ne heslo), takže MCP, index a iCal dál fungují. Aplikace se k takovému serveru připojí stejně jako k jakémukoli šifrovanému úložišti (`EncryptedSyncAdapter` nad `WebDAVAdapter`) a zadá heslo.
+
+```mermaid
+sequenceDiagram
+    participant A as Aplikace (EncryptedSyncAdapter)
+    participant P as Prostředník (TLS inspekce)
+    participant D as note62d
+    participant V as Vault na disku (čitelně)
+    A->>P: GET /dav/n62-vault.json
+    P->>D: GET /dav/n62-vault.json
+    D-->>A: hlavička (zabalený klíč)
+    Note over A: heslo → klíč vaultu
+    A->>P: PUT /dav/<token názvu> (N62E…)
+    P->>D: PUT (šifrovaně)
+    D->>D: rozšifrovat klíčem vaultu
+    D->>V: zapsat čitelný soubor
+    Note over D,V: MCP, index a iCal pracují s čitelným vaultem
+```
+
+- **Nastavení na serveru:** `note62d encryption init` (heslo ze stdin nebo `--password-file`, aspoň 12 znaků) vytvoří klíč vaultu a hlavičku (PBKDF2 600 000 iterací, klíč pro obnovení 24 slov vypíše jen na konzoli) a zapíše značku `.note62/encryption-required`. Dále `password`, `status`, `disable`. Příkazy běží jen pod vlastníkem stavové složky.
+- **Soubory:** `<state>/encryption/vault.key` (Base64 + LF, `0600`; přesunutelný přes `[encryption] key_file`, absolutní cesta mimo vaulty), `n62-vault.json`, `n62-vault.json.original` (nikdy se nepřepíše), `headers/` (posledních 20 nahrazených hlaviček), `headers.seen` (otisky všech, jen připisování), `header.lock`, `probe/`.
+- **Povinnost:** `[encryption] required` nebo zadaný `key_file` nebo značka ve vaultu. Chybí-li pak hlavička, klíč nebo stavová složka, server je **zamčený** (`503`), nikdy tiše nešifrovaný.
+- **Omezení protokolu:** `MOVE` vrací `405` a `Allow` ho nenabízí; náhrada hlavičky vyžaduje `If-Match` (jinak `428`) a má nejvýš 64 KiB (`DAVEndpoint+Encrypted.swift`); klientům se nevypisují `.git` a `.trash`. Šifrování a nahrávání nejvýš 4 souběžně (`TransportLimits.swift`), pak `503` s `Retry-After`.
+- **Změna hesla z klienta:** `[encryption] header_writes` (výchozí `true`) povolí klientovi přepsat hlavičku; server ověří jen, že patří k témuž vaultu, odmítne starou hlavičku (replay, `409`) a odebrání zabalení pro obnovení.
+- **Co nechrání:** jen cestu mezi klientem a serverem. Server a token chráněné nejsou; MCP, iCal a vzdálení agenti jdou dál jen přes TLS.
+- **Aplikace:** na `main` jde k takovému serveru připojit heslem. Převod existujícího nešifrovaného účtu bez konfliktů, výzva „server teď vyžaduje šifrování“ a upozornění u vzdáleného agenta jsou rozpracované (#314, issue #311).
+
+## Přehled algoritmů a parametrů
+
+| Položka | Hodnota | Zdroj |
+| --- | --- | --- |
+| Obsah zamčené poznámky | AES-256-GCM, klíč 32 B na soubor, nonce 12 B náhodně, tag 16 B | `LockKit/LockFormat.swift` |
+| Zabalení datového klíče | HPKE base: DHKEM(X25519, HKDF-SHA256), HKDF-SHA256, AES-256-GCM | `LockKit/LockFormat.swift` |
+| Asymetrický klíč vaultu (zámky) | X25519 | `LockKit/LockKeys.swift` |
+| KDF hesla (oba systémy) | PBKDF2-HMAC-SHA256, 600 000 iterací, sůl 16 B; přijímá 210 000–10 000 000, sůl 16–64 B; NFC | `LockKit/LockKeys.swift`, `LockSupport.swift`, `SyncKit/Encryption/VaultHeader.swift` |
+| Zabalení soukromého klíče | AES-256-GCM, nonce 12 B, AAD `N62LOCK-KEY 1\n…` | `LockKit/LockKeys.swift` |
+| Klíč pro obnovení | 256 bitů, 24 slov BIP-39, 8bitový kontrolní součet SHA-256 | `LockKit/RecoveryKey.swift` |
+| KEK z klíče pro obnovení | HKDF-SHA256 (salt `kid`, resp. `vaultID`) | `LockKeys.swift`, `VaultHeader.swift` |
+| Klíč vaultu | 32 B náhodně | `SyncKit/Encryption/VaultKey.swift` |
+| Klíč souboru vaultu | HKDF-SHA256(kořen, sůl 32 B, `"N62 file key v1"`) | `VaultKey.swift` |
+| Soubor vaultu | AES-256-GCM, nulové nonce, AAD `"N62E 1\n"+cesta`, režie 53 B | `VaultCrypto.swift` |
+| Názvy | AES-256-GCM-SIV, nulové nonce, AAD `"N62N 1\n"+rodič`, max. 175 B | `NameSIV.swift` |
+| Kontrola klíče | HMAC-SHA256(`vaultID`) klíčem z HKDF `"N62 key check v1"` | `VaultKey.swift` |
+| ID zamčené složky | prvních 16 B SHA-256(cesta) hex | `LockKit/LockedFolders.swift` |
+| Otisk veřejného klíče | prvních 16 B SHA-256(`kid` ‖ 0x00 ‖ klíč), hex po čtveřicích | `LockKit/LockFormat.swift` (`LockPublicKey.fingerprint`) |
+
+## Model hrozeb
+
+**Proti čemu mechanismy chrání** (podle `docs/16-zamcene-poznamky.md`, ADR 0007 a 0008, ověřeno proti kódu):
+
+- Zamčené poznámky: někdo s přístupem k disku, záloze nebo serveru bez hesla; náhodný pohled na odemčený Mac po automatickém zamčení.
+- Šifrování vaultu: server, který čte, i server, který mění obsah (změna se pozná díky AEAD a AAD s cestou).
+- Šifrovaný přenos: prostředník mezi aplikací a `note62d`, který vidí a mění provoz.
+
+**Co šifrování nechrání:**
+
+- Útočníka na odemčeném zařízení během odemčené relace (malware, přístup k Macu); paměť procesu (bez `mlock`, mazání jen nejlepší snahou).
+- Metadata: názvy zamčených souborů, velikosti, časy, strukturu; u šifrování vaultu délky názvů a vzorce změn.
+- Vrácení starší verze nebo smazání souborů serverem (ochrana podepsaným čítačem je plánovaná pro verzi 2 formátu, ADR 0007).
+- Slabé heslo: hlavička a soubory klíčů umožňují hádání offline (PBKDF2, ne paměťově náročná KDF).
+- Kopie mimo vault: smazaný otevřený text po zamčení (není přepsán), snímky APFS, Time Machine, odkládací soubor. Skutečnou ochranu disku dává FileVault.
+- Schránku: text zkopírovaný z odemčené poznámky se ze schránky nemaže (maže se jen zkopírovaný klíč pro obnovení po 120 s).
+- Místní historii verzí synchronizace (`Application Support/…/history/`): verze poznámky z doby před zamčením zůstávají čitelně; aplikace je při zamčení nemaže ani nešifruje.
+- Podvržení veřejného klíče: kdo může zapsat `lock-keys/<kid>.json`, může podstrčit svůj klíč pro nově zamykané poznámky. Ověření otisku doporučené v `Packages/LockKit/README.md` aplikace nedělá (`n62` otisk jen vypisuje).
+- U `note62d` v režimu šifrovaného přenosu samotný server: drží klíč i čitelný vault.
+
+## Známá omezení a otevřené body
+
+- **Postkvantová odolnost (#307):** zabalení klíčů zamčených poznámek je X25519 HPKE, tedy zranitelné strategií „sesbírej teď, rozšifruj později“. Plán: hybridní ML-KEM-768 + X25519 (X-Wing) jako nová hodnota pole `wrap`, nový pár klíčů a přebalení datových klíčů po odemknutí; staré kopie na serveru a v historii zůstanou se starým zabalením. Šifrování vaultu je čistě symetrické (AES-256), tohoto se netýká.
+- **iCloud Keychain (#306):** klíč vaultu je dnes jen v Keychainu zařízení; navržená volba „sdílet klíč mezi mými zařízeními“ (výchozí vypnuto) zatím není.
+- **KDF:** jen PBKDF2-HMAC-SHA256; Argon2id je zvažovaný v #307.
+- **Synchronizace klíčů zamčených poznámek a žurnál zámků** chybí (#230, #235, #260); šifrování příloh zamčených poznámek rozpracované (#235, #261).
+- **Změna hesla k zamčeným poznámkám** v aplikaci není, jen obnova klíčem pro obnovení. Souběžné první nastavení na dvou zařízeních (dva páry) se neřeší migrací.
+- **iOS:** zamčené poznámky neotevře, nastavení šifrování vaultu chybí (#304, #315).
+- **Nezávislý kryptografický audit** zatím neproběhl (`docs/16`).
+- **QR kód klíče pro obnovení** z návrhu není.
