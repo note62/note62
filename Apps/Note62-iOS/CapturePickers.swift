@@ -2,10 +2,10 @@ import SwiftUI
 import UIKit
 import VisionKit
 
-/// The camera of the system (`UIImagePickerController`) for one photo. `onImage` gets the JPEG data of the photo;
+/// The camera of the system (`UIImagePickerController`) for one photo. `onImage` gets the photo (it is encoded off the main thread by the caller);
 /// `onClose` is called when the picker is dismissed with or without a photo.
 struct CameraPicker: UIViewControllerRepresentable {
-    let onImage: (Data) -> Void
+    let onImage: (UIImage) -> Void
     let onFailure: (String) -> Void
     let onClose: () -> Void
 
@@ -31,8 +31,8 @@ struct CameraPicker: UIViewControllerRepresentable {
             _ picker: UIImagePickerController,
             didFinishPickingMediaWithInfo info: [UIImagePickerController.InfoKey: Any]
         ) {
-            if let image = info[.originalImage] as? UIImage, let data = image.jpegData(compressionQuality: 0.9) {
-                parent.onImage(data)
+            if let image = info[.originalImage] as? UIImage {
+                parent.onImage(image)
             } else {
                 parent.onFailure(String(localized: "The photo could not be read."))
             }
@@ -43,10 +43,10 @@ struct CameraPicker: UIViewControllerRepresentable {
     }
 }
 
-/// The document scanner of the system (`VNDocumentCameraViewController`). `onPages` gets the JPEG data of the
-/// scanned pages in order; `onClose` is called when the scanner is dismissed, with or without pages.
+/// The document scanner of the system (`VNDocumentCameraViewController`). `onPages` gets the scanned pages in
+/// order (encoded off the main thread by the caller); `onClose` is called when the scanner is dismissed, with or without pages.
 struct DocumentScanner: UIViewControllerRepresentable {
-    let onPages: ([Data]) -> Void
+    let onPages: ([UIImage]) -> Void
     let onFailure: (String) -> Void
     let onClose: () -> Void
 
@@ -70,12 +70,7 @@ struct DocumentScanner: UIViewControllerRepresentable {
         func documentCameraViewController(
             _ controller: VNDocumentCameraViewController, didFinishWith scan: VNDocumentCameraScan
         ) {
-            let pages = (0..<scan.pageCount).compactMap { scan.imageOfPage(at: $0).jpegData(compressionQuality: 0.85) }
-            if pages.count == scan.pageCount, !pages.isEmpty {
-                parent.onPages(pages)
-            } else if scan.pageCount > 0 {
-                parent.onFailure(String(localized: "The scanned pages could not be read."))
-            }
+            if scan.pageCount > 0 { parent.onPages((0..<scan.pageCount).map { scan.imageOfPage(at: $0) }) }
             parent.onClose()
         }
 

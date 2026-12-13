@@ -16,6 +16,8 @@ struct CaptureTextSheet: View {
                 .accessibilityAddTraits(.isHeader)
             field
                 .focused($focused)
+                // What is being written is what was sent: no edits meanwhile.
+                .disabled(model.isSaving)
                 .padding(10)
                 .background(palette.chrome, in: RoundedRectangle(cornerRadius: 8))
                 .overlay(RoundedRectangle(cornerRadius: 8).stroke(palette.border))

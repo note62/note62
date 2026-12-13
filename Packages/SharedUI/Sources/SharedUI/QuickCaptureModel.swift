@@ -39,6 +39,9 @@ public final class QuickCaptureModel {
     /// Whether a text is being written (a second save is ignored meanwhile).
     public private(set) var isSaving = false
 
+    /// Called right after the draft is taken, before it is written: a seam for tests that type during the write.
+    var afterSnapshot: (@MainActor () -> Void)?
+
     let session: VaultSession
     private let titles: Titles
 
@@ -70,17 +73,30 @@ public final class QuickCaptureModel {
         isSaving = true
         failure = nil
         defer { isSaving = false }
+        // What was sent. The draft may change while the write runs; only what was sent is taken off it.
+        let sent = draft
+        afterSnapshot?()
         do {
             switch kind {
-            case .inbox: try await session.captureToInbox(draft, fallbackTitle: titles.quickNote)
-            case .task: try await session.captureTask(draft)
+            case .inbox: try await session.captureToInbox(sent, fallbackTitle: titles.quickNote)
+            case .task: try await session.captureTask(sent)
             }
-            textKind = nil
-            draft = ""
             saved = savedName
+            if draft == sent {
+                textKind = nil
+                draft = ""
+            } else {
+                draft = Self.remainder(of: draft, after: sent)
+            }
         } catch {
             record(error)
         }
+    }
+
+    /// What was typed after `sent` (the whole `draft` when it does not start with it: nothing is dropped).
+    static func remainder(of draft: String, after sent: String) -> String {
+        guard draft.hasPrefix(sent) else { return draft }
+        return String(draft.dropFirst(sent.count)).drop(while: \.isNewline).description
     }
 
     // MARK: Files and notes

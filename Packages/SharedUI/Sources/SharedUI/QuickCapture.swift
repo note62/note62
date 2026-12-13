@@ -145,7 +145,8 @@ extension VaultSession {
         guard !pages.isEmpty else { throw QuickCaptureError.empty }
         switch format {
         case .pdf:
-            guard let pdf = ScanPDF.make(from: pages) else {
+            // Decoding and drawing the pages of a big scan takes long: not on the main actor.
+            guard let pdf = await OffMain.job({ ScanPDF.make(from: pages) }).value else {
                 throw QuickCaptureError.failed(message: String(localized: "The scan could not be turned into a PDF."))
             }
             return try await captureAttachments([(pdf, "pdf")], title: title)

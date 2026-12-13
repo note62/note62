@@ -44,7 +44,7 @@ private struct QuickCaptureModifier: ViewModifier {
             }
             .fullScreenCover(isPresented: $takingPhoto) {
                 CameraPicker(
-                    onImage: { data in Task { await model.savePhoto(data, fileExtension: "jpg") } },
+                    onImage: { image in Task { await savePhoto(image) } },
                     onFailure: { model.report($0) },
                     onClose: { takingPhoto = false }
                 )
@@ -52,7 +52,7 @@ private struct QuickCaptureModifier: ViewModifier {
             }
             .fullScreenCover(isPresented: $scanning) {
                 DocumentScanner(
-                    onPages: { pages in Task { await model.saveScan(pages) } },
+                    onPages: { pages in Task { await saveScan(pages) } },
                     onFailure: { model.report($0) },
                     onClose: { scanning = false }
                 )
@@ -113,6 +113,23 @@ private struct QuickCaptureModifier: ViewModifier {
 
     // MARK: Actions
 
+    /// The JPEG is made off the main thread: a photo from the camera is large.
+    private func savePhoto(_ image: UIImage) async {
+        guard let data = await JPEG.encode([image], quality: 0.9)?.first else {
+            model.report(String(localized: "The photo could not be read."))
+            return
+        }
+        await model.savePhoto(data, fileExtension: "jpg")
+    }
+
+    private func saveScan(_ pages: [UIImage]) async {
+        guard let data = await JPEG.encode(pages, quality: 0.85) else {
+            model.report(String(localized: "The scanned pages could not be read."))
+            return
+        }
+        await model.saveScan(data)
+    }
+
     private func store(_ item: PhotosPickerItem) async {
         guard let data = try? await item.loadTransferable(type: Data.self) else {
             model.report(String(localized: "The photo could not be read."))
@@ -120,6 +137,17 @@ private struct QuickCaptureModifier: ViewModifier {
         }
         let ext = item.supportedContentTypes.compactMap(\.preferredFilenameExtension).first ?? "jpg"
         await model.savePhoto(data, fileExtension: ext)
+    }
+}
+
+/// JPEG encoding of the images of a capture, off the main thread.
+enum JPEG {
+    /// The JPEG data of every image, or `nil` when one of them cannot be encoded.
+    static func encode(_ images: [UIImage], quality: CGFloat) async -> [Data]? {
+        await Task.detached(priority: .userInitiated) {
+            let data = images.compactMap { $0.jpegData(compressionQuality: quality) }
+            return data.count == images.count ? data : nil
+        }.value
     }
 }
 

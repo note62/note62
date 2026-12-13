@@ -106,4 +106,43 @@ import VaultKit
         model.dismissFailure()
         #expect(model.failure == nil)
     }
+
+    @Test func textTypedDuringTheWriteIsKeptAndTheSheetStaysOpen() async throws {
+        let folder = try TempFolder()
+        let (session, model) = try await make(folder)
+        defer { session.stop() }
+        model.beginText(.inbox)
+        model.draft = "First"
+        model.afterSnapshot = { model.draft += "\nSecond" }
+        await model.submitText()
+        #expect(folder.exists("Inbox/First.md"))
+        #expect(model.textKind == .inbox)
+        #expect(model.draft == "Second")
+        #expect(model.saved == "Inbox")
+        #expect(model.failure == nil)
+        model.afterSnapshot = nil
+        await model.submitText()
+        #expect(model.textKind == nil)
+        #expect(folder.exists("Inbox/Second.md"))
+    }
+
+    @Test func aDraftThatNoLongerStartsWithWhatWasSentIsKeptWhole() {
+        #expect(QuickCaptureModel.remainder(of: "Other", after: "First") == "Other")
+        #expect(QuickCaptureModel.remainder(of: "First more", after: "First") == " more")
+        #expect(QuickCaptureModel.remainder(of: "First\n\nmore", after: "First") == "more")
+    }
+
+    @Test func aDraftChangedDuringAFailedWriteStaysAsItIs() async throws {
+        let folder = try TempFolder()
+        try folder.write("Inbox", "not a folder")
+        let (session, model) = try await make(folder)
+        defer { session.stop() }
+        model.beginText(.task)
+        model.draft = "Pay"
+        model.afterSnapshot = { model.draft = "Pay rent" }
+        await model.submitText()
+        #expect(model.draft == "Pay rent")
+        #expect(model.textKind == .task)
+        #expect(model.failure != nil)
+    }
 }
