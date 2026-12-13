@@ -43,33 +43,10 @@ struct ViewQueryEditor: View {
         .frame(maxWidth: .infinity, minHeight: 34, alignment: .topLeading)
     }
 
-    private struct Message {
-        let text: String
-        let symbol: String
-        var isError = false
-    }
-
-    private var statusMessage: Message? {
-        if let error = query.textError {
-            return Message(
-                text: String(
-                    localized:
-                        "Line \(error.line), column \(error.column): \(ViewBlockTexts.definitionErrorText(error.kind))"
-                ),
-                symbol: "exclamationmark.triangle.fill", isError: true)
-        }
-        if let rejection = query.rejection {
-            return Message(
-                text: String(
-                    localized:
-                        "This change cannot be applied: \(ViewBlockTexts.definitionErrorText(rejection.kind))"),
-                symbol: "exclamationmark.triangle.fill", isError: true)
-        }
-        if let notice = query.notice {
-            return Message(text: ViewText.message(notice), symbol: "exclamationmark.triangle.fill", isError: true)
-        }
+    private var statusMessage: QueryStatusMessage? {
+        if let refusal = query.refusal { return refusal }
         if query.canConvert {
-            return Message(
+            return QueryStatusMessage(
                 text: String(
                     localized: """
                         The text is written differently from how the editor writes it. \
@@ -79,7 +56,7 @@ struct ViewQueryEditor: View {
         let reasons = query.textOnlyReasons
         if !reasons.isEmpty {
             let text = reasons.map { ViewText.message($0) }.joined(separator: " ")
-            return Message(
+            return QueryStatusMessage(
                 text: String(localized: "This view can only be edited as text. \(text)"), symbol: "info.circle")
         }
         return nil
@@ -98,6 +75,39 @@ struct ViewQueryEditor: View {
             Text("The same text as in a view block in a note. A change here or in the bar shows in the other at once.")
                 .foregroundStyle(chrome.muted)
         }
+    }
+}
+
+/// A line that says why a change or the text was refused (the advanced text and the popovers of the bar show it).
+struct QueryStatusMessage {
+    let text: String
+    let symbol: String
+    var isError = false
+}
+
+extension ViewQueryEditorModel {
+    /// The error of the text, a refused change or a notice; `nil` when there is nothing to correct.
+    var refusal: QueryStatusMessage? {
+        if let error = textError {
+            return QueryStatusMessage(
+                text: String(
+                    localized:
+                        "Line \(error.line), column \(error.column): \(ViewBlockTexts.definitionErrorText(error.kind))"
+                ),
+                symbol: "exclamationmark.triangle.fill", isError: true)
+        }
+        if let rejection {
+            return QueryStatusMessage(
+                text: String(
+                    localized:
+                        "This change cannot be applied: \(ViewBlockTexts.definitionErrorText(rejection.kind))"),
+                symbol: "exclamationmark.triangle.fill", isError: true)
+        }
+        if let notice {
+            return QueryStatusMessage(
+                text: ViewText.message(notice), symbol: "exclamationmark.triangle.fill", isError: true)
+        }
+        return nil
     }
 }
 
@@ -127,6 +137,15 @@ struct ViewQuerySection: View {
                 Text("The text of the view is written differently from how the editor writes it. Use Advanced.")
                     .foregroundStyle(chrome.muted)
                     .frame(maxWidth: 380, alignment: .leading)
+            }
+            if let refusal = query.refusal {
+                Label {
+                    Text(refusal.text).fixedSize(horizontal: false, vertical: true)
+                } icon: {
+                    Image(systemName: refusal.symbol)
+                }
+                .foregroundStyle(chrome.dangerText)
+                .frame(maxWidth: 380, alignment: .leading)
             }
             Group {
                 switch section {
