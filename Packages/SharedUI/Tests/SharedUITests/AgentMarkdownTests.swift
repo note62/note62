@@ -325,4 +325,29 @@ import Testing
         #expect(list.items.map(\.text) == ["Run", "Done"])
         #expect(list.items[0].children == [code, .paragraph("Then wait")])
     }
+
+    @Test func anIndentedHeadingBelongsToTheItemAndTheListGoesOn() {
+        let blocks = AgentMarkdown.blocks("1. First\n\n   ### Details\n\n   explanation\n2. Second")
+        guard case .list(let list)? = blocks.first else {
+            Issue.record("not a list")
+            return
+        }
+        #expect(blocks.count == 1)
+        #expect(list.items.map(\.text) == ["First", "Second"])
+        #expect(list.items[0].children == [.heading(level: 3, text: "Details"), .paragraph("explanation")])
+    }
+
+    @Test func aRuleUnderAnItemStaysInItAndAHeadingAtTheEdgeEndsTheList() {
+        let inside = AgentMarkdown.blocks("- a\n  ---\n- b")
+        guard case .list(let list)? = inside.first else {
+            Issue.record("not a list")
+            return
+        }
+        #expect(inside.count == 1)
+        #expect(list.items[0].children == [.rule])
+        #expect(list.items.count == 2)
+        let edge = AgentMarkdown.blocks("- a\n# Title\n- b")
+        #expect(edge.count == 3)
+        #expect(edge[1] == .heading(level: 1, text: "Title"))
+    }
 }

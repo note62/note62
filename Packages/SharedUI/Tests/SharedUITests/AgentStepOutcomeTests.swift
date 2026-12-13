@@ -154,6 +154,17 @@ import VaultKit
         card.exitCode = nil
         #expect(AgentSteps.stepItem(AgentChatEntry(id: 1, kind: .toolCall(card)))?.output == nil)
     }
+
+    @Test func aSearchedTextThatLooksLikeAPathIsNotAPlace() {
+        let step = describe(
+            .search, title: "Search for '/api/login' in Garden.md", paths: ["Garden.md"],
+            input: ["query": "/api/login", "path": "Garden.md"])
+        #expect(!step.targets.contains(.outsideVault))
+        let onlyTitle = describe(.search, title: "Search for '/api/login'")
+        #expect(!onlyTitle.targets.contains(.outsideVault))
+        let outside = describe(.search, title: "Search for 'x' in /etc/hosts", input: ["query": "x"])
+        #expect(outside.targets.contains(.outsideVault))
+    }
 }
 
 /// The same through the panel with a scripted agent (no real agent is started).

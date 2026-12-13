@@ -422,7 +422,15 @@ enum AgentStepDescriber {
         targets += call.paths.map { target(path: $0, folder: true, visibility) }
         // A path in the title (`Search for 'x' in ~/notes.md`): the app shows the vault as relative paths, so an
         // absolute one is not in it.
-        for path in absolutePaths(in: call.title) {
+        // Not the searched text itself (`Search for '/api/login' in Garden.md`), and not when the arguments or the
+        // locations already name where it is searched.
+        let searched = ["pattern", "query", "q"].compactMap { call.input?[$0]?.stringValue }
+        let placeIsKnown = targets.contains { if case .query = $0 { false } else { true } }
+        for path in absolutePaths(in: call.title) where !placeIsKnown {
+            if searched.contains(where: { $0.contains(path) }) { continue }
+            if ["'", "\"", "“", "‘", "`"].contains(where: { (call.title ?? "").contains("for \($0)\(path)") }) {
+                continue
+            }
             let found = target(path: path, folder: false, visibility)
             if !targets.contains(found) { targets.append(found) }
         }

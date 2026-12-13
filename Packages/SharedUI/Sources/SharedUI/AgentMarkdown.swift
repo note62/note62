@@ -123,6 +123,18 @@ public enum AgentMarkdown {
             return fence
         }
 
+        private mutating func addBlock(_ block: AgentMarkdownBlock, to owner: Int?) {
+            flushParagraph()
+            if let owner {
+                items[owner].children.append(Child(after: items.count, block: block))
+                open = .none
+                blankBefore = false
+            } else {
+                flushList()
+                blocks.append(block)
+            }
+        }
+
         private mutating func startItem(_ marker: Marker, text: String) {
             items.append(
                 FlatItem(indent: marker.indent, isOrdered: marker.isOrdered, number: marker.number, text: text))
@@ -137,19 +149,17 @@ public enum AgentMarkdown {
                 blankBefore = !items.isEmpty
                 return
             }
-            if let level = Self.heading(trimmed, line) {
-                flushParagraph()
-                flushList()
-                blocks.append(.heading(level: level.level, text: level.text))
+            let indent = Self.indent(of: line)
+            // A heading or a rule indented under an item belongs to the item (the list goes on after it).
+            let owner = items.lastIndex { $0.indent < indent }
+            if let level = Self.heading(trimmed, line, extraIndent: owner.map { items[$0].indent } ?? 0) {
+                addBlock(.heading(level: level.level, text: level.text), to: owner)
             } else if Self.isRule(trimmed) {
-                flushParagraph()
-                flushList()
-                blocks.append(.rule)
+                addBlock(.rule, to: owner)
             } else if let marker = Self.marker(of: line), canStartItem(marker) {
                 flushParagraph()
                 startItem(marker, text: marker.content)
             } else if !items.isEmpty {
-                let indent = Self.indent(of: line)
                 // After a blank line the text belongs to the list only when it is indented under one of its items
                 // (not just under the last one).
                 if blankBefore && !items.contains(where: { $0.indent < indent }) {
@@ -297,8 +307,10 @@ public enum AgentMarkdown {
             return width
         }
 
-        static func heading(_ trimmed: String, _ line: String) -> (level: Int, text: String)? {
-            guard indent(of: line) < 4 else { return nil }
+        static func heading(
+            _ trimmed: String, _ line: String, extraIndent: Int = 0
+        ) -> (level: Int, text: String)? {
+            guard indent(of: line) < 4 + extraIndent else { return nil }
             let level = trimmed.prefix { $0 == "#" }.count
             guard (1...6).contains(level) else { return nil }
             let rest = trimmed.dropFirst(level)
