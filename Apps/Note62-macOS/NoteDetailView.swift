@@ -70,6 +70,7 @@ struct NoteDetailView: View {
                     contextMenu: contextMenu, showsLineNumbers: lineNumbers)
             }
             .id(note.path)
+            .focusedSceneValue(\.editorFind, note.editor.find)
         } else {
             switch session.note {
             case .none, .loaded:
