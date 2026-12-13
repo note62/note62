@@ -14,5 +14,6 @@ struct Note62App: App {
             RootView()
                 .environment(appearance)
         }
+        .commands { TabletCommands() }
     }
 }

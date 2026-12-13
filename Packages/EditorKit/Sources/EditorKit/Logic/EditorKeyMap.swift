@@ -53,3 +53,26 @@ public enum EditorKeyMap {
         return bindings.first { $0.chord == normalized }?.command
     }
 }
+
+extension EditorKeyMap {
+    /// The key of the title that the system menu of the hardware keyboard (⌘ held on the iPad) shows for a
+    /// shortcut, or `nil` for keys that are not menu items (Return, Tab).
+    public static func discoverabilityKey(for command: EditorCommand) -> String? {
+        switch command {
+        case .toggleTask: "shortcut.toggleTask"
+        case .setTask(.inProgress): "shortcut.taskInProgress"
+        case .setTask(.cancelled): "shortcut.taskCancelled"
+        case .setTask: nil
+        case .wrap(.bold): "shortcut.bold"
+        case .wrap(.italic): "shortcut.italic"
+        case .wrap(.strikethrough): "shortcut.strikethrough"
+        case .wrap(.highlight): "shortcut.highlight"
+        case .link: "shortcut.link"
+        case .heading(let level): (1...6).contains(level) ? "shortcut.heading.\(level)" : nil
+        case .toggleComment: "shortcut.comment"
+        case .moveUp: "shortcut.moveUp"
+        case .moveDown: "shortcut.moveDown"
+        default: nil
+        }
+    }
+}
