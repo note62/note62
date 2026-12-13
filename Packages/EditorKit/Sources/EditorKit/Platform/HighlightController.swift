@@ -211,10 +211,15 @@ final class HighlightController: NSObject, NSTextStorageDelegate {
 
     // MARK: Context
 
-    /// What the line at `location` is, or `nil` while the tokenizer still has work pending: the answer would
-    /// force all of it on the spot. For what only wants a hint (the buttons above the keyboard).
+    /// What the line at `location` is, or `nil` when the answer is not cheap: while the tokenizer still has work
+    /// pending (the answer would force all of it on the spot) and on the empty last line of the note (it is told
+    /// by tokenizing a copy of the whole note). For what only wants a hint (the buttons above the keyboard).
     func settledLineKind(at location: Int) -> LineKind? {
-        syntax.needsRecompute ? nil : lineKind(at: location)
+        guard !syntax.needsRecompute else { return nil }
+        let string = storage.string as NSString
+        let line = string.lineRange(for: NSRange(location: min(location, string.length), length: 0))
+        guard line.length > 0 else { return nil }
+        return syntax.lineKind(in: line.location..<NSMaxRange(line))
     }
 
     /// Whether the character before `location` is in a `%% comment %%` or in inline code: no command of the

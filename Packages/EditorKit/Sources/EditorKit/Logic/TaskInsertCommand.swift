@@ -22,6 +22,8 @@ extension EditorCommands {
     static func insertTask(in text: NSString, selection: NSRange, context: EditorContext) -> TextEdit? {
         guard context.lineKind == .plain else { return nil }
         var before: CodeLines?
+        // The absolute index of the first line walks the whole note: only the check of an edit needs it.
+        var firstLine: Int?
         var tried: Set<String> = []
         for policy in IndentPolicy.allCases {
             guard let plan = taskPlan(in: text, selection: selection, policy: policy),
@@ -31,12 +33,15 @@ extension EditorCommands {
             let old = before ?? CodeLines(text)
             before = old
             let new = text.replacingCharacters(in: edit.range, with: edit.replacement) as NSString
-            if isTaskEditClean(CodeLines(new), old: old, changed: plan.lines) { return edit }
+            let first = firstLine ?? CodeLines.lineIndex(of: plan.firstOffset, in: text)
+            firstLine = first
+            if isTaskEditClean(CodeLines(new), old: old, changed: plan.lines.map { first + $0 }) { return edit }
         }
         return nil
     }
 
-    /// Whether the task button has anything to do at the selection (no check of the note: for greying out).
+    /// Whether the task button has anything to do at the selection (no check of the note: for greying out). It
+    /// reads the selected lines only, whatever the length of the note.
     static func canInsertTask(in text: NSString, selection: NSRange) -> Bool {
         guard let plan = taskPlan(in: text, selection: selection, policy: .keep) else { return false }
         return !plan.replacements.isEmpty
@@ -44,15 +49,17 @@ extension EditorCommands {
 
     private struct TaskPlan {
         var replacements: [Replacement]
-        /// The lines (in the old and the new text alike) that got a marker.
+        /// The lines that got a marker, counted from the first line of the selection (in the old and the new text
+        /// alike).
         var lines: [Int]
+        /// Where the first line of the selection starts.
+        var firstOffset: Int
     }
 
     private static func taskPlan(in text: NSString, selection: NSRange, policy: IndentPolicy) -> TaskPlan? {
         var replacements: [Replacement] = []
         var lines: [Int] = []
         let ranges = lineRanges(in: text, selection: selection)
-        let firstLine = CodeLines.lineIndex(of: ranges.first?.content.location ?? 0, in: text)
         for (offset, parts) in ranges.enumerated() {
             let line = text.substring(with: parts.content)
             let start = parts.content.location
@@ -65,9 +72,11 @@ extension EditorCommands {
             } else {
                 replacements.append(plainLineMarker(line, start: start, policy: policy))
             }
-            lines.append(firstLine + offset)
+            lines.append(offset)
         }
-        return replacements.isEmpty ? nil : TaskPlan(replacements: replacements, lines: lines)
+        return replacements.isEmpty
+            ? nil
+            : TaskPlan(replacements: replacements, lines: lines, firstOffset: ranges.first?.content.location ?? 0)
     }
 
     /// The marker of a line that is no list item, in place of its indent after the quote markers.
