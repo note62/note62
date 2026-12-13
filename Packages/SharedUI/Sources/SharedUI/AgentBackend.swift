@@ -22,16 +22,18 @@ public enum AgentBackend: Equatable, Hashable, Sendable {
 
 /// An entry of the plan of an ACP agent.
 public struct AgentPlanItem: Equatable, Sendable {
-    public enum Status: Equatable, Sendable { case pending, inProgress, completed }
+    public enum Status: String, Equatable, Sendable, Codable { case pending, inProgress, completed }
     public var content: String
     public var status: Status
 }
 
 /// A tool call of an ACP agent as the panel shows it.
 public struct AgentToolCard: Equatable, Sendable, Identifiable {
-    public enum Kind: Equatable, Sendable { case read, edit, delete, move, search, execute, think, fetch, other }
+    public enum Kind: String, Equatable, Sendable, Codable {
+        case read, edit, delete, move, search, execute, think, fetch, other
+    }
     /// `interrupted`: the turn ended before the agent reported the end of the call.
-    public enum Status: Equatable, Sendable { case pending, running, completed, failed, interrupted }
+    public enum Status: String, Equatable, Sendable, Codable { case pending, running, completed, failed, interrupted }
 
     /// The ID the agent gave the call.
     public let id: String
@@ -55,6 +57,9 @@ public struct AgentToolCard: Equatable, Sendable, Identifiable {
     public var step: AgentStep?
     /// The command or the arguments for the detail of the line (`nil` for a step the agent may not see).
     public var input: String?
+    /// The call may have read notes it does not name (a search, a command): a note protected later may be in the
+    /// conversation (docs/16).
+    var evidenceUnknown = false
 }
 
 /// `session/request_permission` as a card: the agent asks and offers choices (docs/08).

@@ -11,6 +11,7 @@ extension ACPClient {
                 eventSink.yield(.diagnostic("A session/update without a session or an update."))
                 return
             }
+            if sessions[sessionID]?.replaying == true { return }
             eventSink.yield(.update(sessionID: sessionID, ACPSessionUpdate(update)))
             let isModeUpdate = update["sessionUpdate"]?.stringValue == "current_mode_update"
             if isModeUpdate, let mode = update["currentModeId"]?.stringValue {

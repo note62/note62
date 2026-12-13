@@ -41,6 +41,8 @@ public final class ScriptedACPAgent: @unchecked Sendable {
         /// `fs/write_text_file` with a vault-relative path; waits for the answer and records `write:ok` or
         /// `write:error:<message>`.
         case write(path: String, content: String)
+        /// `fs/read_text_file` with a vault-relative path; records `read:ok` or `read:error:<message>`.
+        case read(path: String)
         /// A pause between the steps.
         case pause(Duration)
         /// Waits for `session/cancel`, then ends the turn as cancelled.
@@ -64,14 +66,28 @@ public final class ScriptedACPAgent: @unchecked Sendable {
     private var directory = ""
     private var servers: [JSONValue] = []
     private let modes: JSONValue?
+    private let loadableSessions: Set<String>?
+    private let replay: [String]
+    private let loadDelay: Duration
     private var readTask: Task<Void, Never>?
 
-    /// - Parameter prompts: the steps of each `session/prompt`, in order.
-    /// - Parameter modes: the `modes` of the answer to `session/new` (`nil`: the agent has none). A `session/set_mode` is
-    ///   recorded as `mode:<id>`.
-    public init(_ prompts: [[Step]], modes: JSONValue? = nil) {
+    /// - Parameters:
+    ///   - prompts: the steps of each `session/prompt`, in order.
+    ///   - modes: the `modes` of the answer to `session/new` (`nil`: the agent has none). A `session/set_mode` is
+    ///     recorded as `mode:<id>`.
+    ///   - loadableSessions: the sessions `session/load` finds (it is advertised in `initialize`); `nil`: the agent cannot
+    ///     load sessions.
+    ///   - replay: what the agent replays as answer text before it answers `session/load` (the client drops it).
+    ///   - loadDelay: how long `session/load` takes before it answers.
+    public init(
+        _ prompts: [[Step]], modes: JSONValue? = nil, loadableSessions: Set<String>? = nil, replay: [String] = [],
+        loadDelay: Duration = .zero
+    ) {
+        self.loadDelay = loadDelay
         self.prompts = prompts
         self.modes = modes
+        self.loadableSessions = loadableSessions
+        self.replay = replay
         let toAgent = Pipe()
         let toClient = Pipe()
         transport = PipeTransport(input: toClient.fileHandleForReading, output: toAgent.fileHandleForWriting)
@@ -129,7 +145,10 @@ public final class ScriptedACPAgent: @unchecked Sendable {
                     id,
                     [
                         "protocolVersion": .int(acpProtocolVersion),
-                        "agentCapabilities": ["mcpCapabilities": ["http": true, "sse": false]],
+                        "agentCapabilities": [
+                            "loadSession": .bool(loadableSessions != nil),
+                            "mcpCapabilities": ["http": true, "sse": false],
+                        ],
                         "agentInfo": ["name": "scripted-agent", "title": "Scripted Agent", "version": "0"],
                         "authMethods": [],
                     ])
@@ -148,6 +167,30 @@ public final class ScriptedACPAgent: @unchecked Sendable {
         case "session/set_mode":
             record("mode:\(params["modeId"]?.stringValue ?? "")")
             Task { await reply(id, [:]) }
+        case "session/load":
+            let known = loadableSessions?.contains(params["sessionId"]?.stringValue ?? "") ?? false
+            lock.withLock { recorded.append("load:" + (params["sessionId"]?.stringValue ?? "")) }
+            Task {
+                guard known else {
+                    await replyError(id, code: -32002, "Session not found")
+                    return
+                }
+                for text in replay {
+                    await send(
+                        [
+                            "jsonrpc": "2.0", "method": "session/update",
+                            "params": [
+                                "sessionId": params["sessionId"] ?? "scripted-1",
+                                "update": [
+                                    "sessionUpdate": "agent_message_chunk",
+                                    "content": ["type": "text", "text": .string(text)],
+                                ],
+                            ],
+                        ])
+                }
+                if loadDelay > .zero { try? await Task.sleep(for: loadDelay) }
+                await reply(id, .null)
+            }
         case "session/prompt":
             let steps: [Step] = lock.withLock {
                 cancelled = false
@@ -274,6 +317,15 @@ public final class ScriptedACPAgent: @unchecked Sendable {
                 try? FileManager.default.createDirectory(
                     at: url.deletingLastPathComponent(), withIntermediateDirectories: true)
                 try? Data(content.utf8).write(to: url)
+            case .read(let path):
+                let absolute = workingDirectory + "/" + path
+                let response = await call(
+                    "fs/read_text_file", ["sessionId": "scripted-1", "path": .string(absolute)])
+                if let message = response["error"]?["message"]?.stringValue {
+                    record("read:error:\(message)")
+                } else {
+                    record("read:ok")
+                }
             case .pause(let duration):
                 try? await Task.sleep(for: duration)
             case .hang:

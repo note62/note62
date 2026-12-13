@@ -332,6 +332,9 @@ extension VaultSession {
         // Before the open note is closed: a refusal must leave it open.
         try settleClosedNotes(in: paths)
         let reopened = try closeOpenNote(in: paths)
+        // What other places keep of these notes (the agent history) is protected before the first file is encrypted,
+        // and only once nothing can refuse the locking any more.
+        for observer in observers.protection.values { observer(paths) }
         // Until the plain files are gone nothing may open or write them (a late autosave would bring one back).
         let locking = Set(paths.map(VaultPath.normalized))
         pathsBeingLocked.formUnion(locking)

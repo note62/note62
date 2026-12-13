@@ -370,10 +370,27 @@ public enum ACPEvent: Sendable {
     case modeLeft(mode: String, restored: Bool)
     /// The agent kept leaving the mode, so the turn was cancelled (`session/cancel`).
     case modeLoopStopped
+    /// The agent read this note (vault-relative path) through `fs/read_text_file`: its text is in the conversation.
+    case noteRead(sessionID: ACPSessionID, path: String)
     /// `prompt` is about to return: every update of the turn is in the stream before this event.
     case turnEnded(sessionID: ACPSessionID, ACPStopReason)
     /// Something the client ignored or could not parse. For logs, not for the user.
     case diagnostic(String)
     /// The agent is gone. Always the last event.
     case disconnected(ACPError)
+}
+
+extension ACPMCPServer {
+    /// The MCP servers a session may be given: the transports the agent announced (`session/new`, `session/load`).
+    static func validate(_ servers: [ACPMCPServer], against capabilities: ACPAgentCapabilities) throws {
+        for server in servers {
+            switch server {
+            case .stdio: break
+            case .http where capabilities.mcpHTTP: break
+            case .sse where capabilities.mcpSSE: break
+            case .http: throw ACPError.unsupported("MCP over HTTP")
+            case .sse: throw ACPError.unsupported("MCP over SSE")
+            }
+        }
+    }
 }

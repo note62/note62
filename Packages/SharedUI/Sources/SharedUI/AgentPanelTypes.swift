@@ -85,6 +85,12 @@ public enum AgentNotice: Equatable, Sendable {
     case agentModeLeft(restored: Bool)
     /// The agent kept leaving its mode, so the turn was cancelled.
     case agentModeLoop
+    /// A conversation of the history was opened for reading only: the excluded folders changed since it was saved, so
+    /// the agent does not get it. The next message starts a new conversation.
+    case readOnlyHistory
+    /// An encrypted conversation of the history was opened: the agent starts with a new context and gets nothing from
+    /// it, because it may quote a note that is protected now (docs/16).
+    case freshAgentContext
 }
 
 /// What goes wrong when a proposal is approved, apart from a conflict (that is the status of the proposal).

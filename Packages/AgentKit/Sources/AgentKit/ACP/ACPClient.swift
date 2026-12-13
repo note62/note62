@@ -54,6 +54,8 @@ public actor ACPClient {
         var modeIntent: ACPModeIntent?
         /// How many times the agent was put back into its mode during this turn.
         var modeRestores = 0
+        /// `session/load` is running: the agent replays the conversation as updates, which the panel already has.
+        var replaying = false
     }
 
     /// Updates, proposals, outside changes and the end of the connection. Has one consumer.
@@ -173,22 +175,8 @@ public actor ACPClient {
         mcpServers: [ACPMCPServer] = [], disallowedTools: [String] = []
     ) async throws -> ACPSessionID {
         guard let initializeResult else { throw ACPError.notInitialized }
-        for server in mcpServers {
-            switch server {
-            case .stdio: break
-            case .http where initializeResult.capabilities.mcpHTTP: break
-            case .sse where initializeResult.capabilities.mcpSSE: break
-            case .http: throw ACPError.unsupported("MCP over HTTP")
-            case .sse: throw ACPError.unsupported("MCP over SSE")
-            }
-        }
-        var params: JSONValue = ["cwd": .string(rootPath), "mcpServers": .array(mcpServers.map(\.json))]
-        if !disallowedTools.isEmpty, case .object(var fields) = params {
-            fields["_meta"] = [
-                "claudeCode": ["options": ["disallowedTools": .array(disallowedTools.map { .string($0) })]]
-            ]
-            params = .object(fields)
-        }
+        try ACPMCPServer.validate(mcpServers, against: initializeResult.capabilities)
+        let params = sessionParams(mcpServers: mcpServers, disallowedTools: disallowedTools)
         let result = try await connection.request("session/new", params)
         guard let id = result["sessionId"]?.stringValue, !id.isEmpty else {
             throw ACPError.malformed("The response to session/new has no session id.")
@@ -384,7 +372,7 @@ public actor ACPClient {
     private static let unavailable = "This path is not available to the agent."
 
     private func readTextFile(_ params: JSONValue?) throws -> JSONValue {
-        _ = try knownSession(params)
+        let sessionID = try knownSession(params)
         let relative = try relativePath(params?["path"]?.stringValue)
         let startLine = params?["line"].flatMap { $0 == .null ? nil : $0.intValue }
         let limit = params?["limit"].flatMap { $0 == .null ? nil : $0.intValue }
@@ -397,6 +385,7 @@ public actor ACPClient {
         } catch let error as ToolError {
             throw ACPError.rpc(code: ACPErrorCode.resourceNotFound, message: error.message)
         }
+        eventSink.yield(.noteRead(sessionID: sessionID, path: relative))
         guard startLine != nil || limit != nil else { return ["content": .string(text)] }
 
         // Swift reads "\r\n" as one character, so a plain split on "\n" would not see the lines of a CRLF note.
@@ -504,5 +493,53 @@ public actor ACPClient {
         func handleNotification(method: String, params: JSONValue?) async {
             await client?.handle(notification: method, params: params)
         }
+    }
+}
+
+// MARK: Sessions of the agent
+
+extension ACPClient {
+    /// The parameters of `session/new` and `session/load`: the working directory, the MCP servers and, for Claude
+    /// Code, the tools the agent must not have (`_meta.claudeCode.options.disallowedTools`).
+    fileprivate func sessionParams(mcpServers: [ACPMCPServer], disallowedTools: [String]) -> JSONValue {
+        var fields: [String: JSONValue] = ["cwd": .string(rootPath), "mcpServers": .array(mcpServers.map(\.json))]
+        if !disallowedTools.isEmpty {
+            fields["_meta"] = [
+                "claudeCode": ["options": ["disallowedTools": .array(disallowedTools.map { .string($0) })]]
+            ]
+        }
+        return .object(fields)
+    }
+}
+
+extension ACPClient {
+    /// `session/load`: the agent takes up a session it kept (`ACPAgentCapabilities.loadSession`) and answers when it is
+    /// loaded. Before that it replays the whole conversation as `session/update` notifications; the client drops them,
+    /// because the panel shows the conversation from its own record. Throws `ACPError.unsupported` when the agent
+    /// cannot load sessions, and the error of the agent when it does not know this one (the caller starts a new session).
+    public func loadSession(
+        _ id: ACPSessionID, mcpServers: [ACPMCPServer] = [], disallowedTools: [String] = []
+    ) async throws {
+        guard let initializeResult else { throw ACPError.notInitialized }
+        guard initializeResult.capabilities.loadSession else { throw ACPError.unsupported("session/load") }
+        guard sessions[id] == nil else { throw ACPError.malformed("The session is already open.") }
+        try ACPMCPServer.validate(mcpServers, against: initializeResult.capabilities)
+        var state = SessionState()
+        state.replaying = true
+        sessions[id] = state
+        do {
+            // The notifications of the replay are handled before this response (the connection dispatches the
+            // messages in the order they came), so the flag is still set for all of them.
+            var params = sessionParams(mcpServers: mcpServers, disallowedTools: disallowedTools)
+            if case .object(var fields) = params {
+                fields["sessionId"] = .string(id)
+                params = .object(fields)
+            }
+            _ = try await connection.request("session/load", params)
+        } catch {
+            sessions[id] = nil
+            throw error
+        }
+        sessions[id]?.replaying = false
     }
 }

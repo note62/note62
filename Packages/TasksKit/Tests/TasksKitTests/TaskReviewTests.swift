@@ -262,3 +262,30 @@ private func due(_ s: String, _ h: Int? = nil, _ m: Int = 0) -> TaskDue {
     // A lazy delimiter row makes no table.
     #expect(TaskItem.parseAll(in: "> a | b\n| - | - |\n- [ ] c\n").count == 1)
 }
+
+// MARK: Frontmatter (#284)
+
+@Test func tasksInFrontmatterAreNoTasksAndLineNumbersStay() {
+    let note = "---\ntemplate: |\n  - [ ] daily review\ntitle: x\n---\n- [ ] a\n  text\n  - [ ] b\n"
+    let tasks = TaskItem.parseAll(in: note)
+    #expect(tasks.map(\.text) == ["a", "b"])
+    #expect(tasks.map(\.lineNumber) == [5, 7])
+    #expect(tasks[1].parentIndex == 0)
+    #expect(tasks[0].attachedText.map(\.lineNumber) == [6])
+}
+
+@Test func editWritesToTheLineOfTheTaskBehindFrontmatter() throws {
+    let note = "---\ntemplate: |\n  - [ ] daily review\n...\r\n- [ ] a\r\n- [ ] b\r\n"
+    let line = try #require(TaskItem.parseAll(in: note).last?.lineNumber)
+    let edited = TaskItem.edit(in: note, line: line) { $0.setState(.done, completedOn: nil) }
+    #expect(edited == "---\ntemplate: |\n  - [ ] daily review\n...\r\n- [ ] a\r\n- [x] b\r\n")
+    // The line of the YAML is not a task.
+    #expect(TaskItem.edit(in: note, line: 2) { $0.setState(.done, completedOn: nil) } == nil)
+}
+
+@Test func unclosedAndMisplacedFrontmatterIsPlainText() {
+    #expect(TaskItem.parseAll(in: "---\n- [ ] a\n").map(\.lineNumber) == [1])
+    #expect(TaskItem.parseAll(in: "\n---\n- [ ] a\n---\n- [ ] b\n").map(\.lineNumber) == [2, 4])
+    #expect(TaskItem.parseAll(in: "\u{FEFF}---\n- [ ] a\n---\n- [ ] b\n").map(\.lineNumber) == [3])
+    #expect(TaskItem.parseAll(in: "---\n---\n- [ ] a\n").map(\.lineNumber) == [2])
+}

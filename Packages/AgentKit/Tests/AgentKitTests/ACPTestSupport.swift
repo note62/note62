@@ -137,7 +137,8 @@ actor FakeAgent {
 
 /// The standard answers of an agent to `initialize` and `session/new`; everything else goes to `other`.
 func scriptedAgent(
-    protocolVersion: Int = 1, mcpHTTP: Bool = true, session: String = "sess-1", modes: JSONValue? = nil,
+    protocolVersion: Int = 1, mcpHTTP: Bool = true, session: String = "sess-1", loadSession: Bool = false,
+    modes: JSONValue? = nil,
     other: @escaping FakeAgent.Handler = { _, _, _, _ in }
 ) -> FakeAgent.Handler {
     { agent, method, id, params in
@@ -148,7 +149,7 @@ func scriptedAgent(
                 [
                     "protocolVersion": .int(protocolVersion),
                     "agentCapabilities": [
-                        "loadSession": false, "promptCapabilities": ["image": false],
+                        "loadSession": .bool(loadSession), "promptCapabilities": ["image": false],
                         "mcpCapabilities": ["http": .bool(mcpHTTP), "sse": false],
                     ],
                     "agentInfo": ["name": "fake-agent", "title": "Fake Agent", "version": "0.1"],
@@ -203,6 +204,10 @@ actor EventLog {
         events.compactMap { if case .changesSettled(let changes) = $0 { changes } else { nil } }
     }
 
+    func noteReads() -> [String] {
+        events.compactMap { if case .noteRead(_, let path) = $0 { path } else { nil } }
+    }
+
     func turnEnds() -> [ACPStopReason] {
         events.compactMap { if case .turnEnded(_, let reason) = $0 { reason } else { nil } }
     }
@@ -254,13 +259,15 @@ struct ACPHarness {
     static func make(
         files: [String: String] = [:], excluded: [String] = [],
         permissions: RecordingPermissions = RecordingPermissions { _ in .cancelled },
-        cancelGrace: Duration = .seconds(5), mcpHTTP: Bool = true, maxReadBytes: Int? = nil, allowsWrites: Bool = true,
-        modes: JSONValue? = nil, other: @escaping FakeAgent.Handler = { _, _, _, _ in }
+        cancelGrace: Duration = .seconds(5), mcpHTTP: Bool = true, loadSession: Bool = false,
+        maxReadBytes: Int? = nil, allowsWrites: Bool = true, modes: JSONValue? = nil,
+        other: @escaping FakeAgent.Handler = { _, _, _, _ in }
     ) async throws -> ACPHarness {
         let env = try await Env(files: files, excluded: excluded)
         let (clientTransport, agentTransport) = makePipePair()
         let agent = FakeAgent(
-            transport: agentTransport, handler: scriptedAgent(mcpHTTP: mcpHTTP, modes: modes, other: other))
+            transport: agentTransport,
+            handler: scriptedAgent(mcpHTTP: mcpHTTP, loadSession: loadSession, modes: modes, other: other))
         await agent.start()
         var configuration = ACPClientConfiguration()
         configuration.cancelGrace = cancelGrace
