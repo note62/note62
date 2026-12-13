@@ -1,6 +1,6 @@
 # Technická příručka Note62 – jak to je
 
-Číslované dokumenty v [`docs/`](../README.md) jsou původní návrh aplikace: co se má postavit a proč. Tahle příručka popisuje **skutečný stav kódu** na větvi `main` (stav po sloučení PR #317, commit `c574d34c`). Každé podstatné tvrzení odkazuje na soubor v repu, kde se dá ověřit. Kde se návrh a kód rozcházejí, platí pro čtenáře příručky kód a rozpor je zapsaný v [08 – Rozpory návrhu a kódu](08-rozpory.md).
+Číslované dokumenty v [`docs/`](../README.md) jsou původní návrh aplikace: co se má postavit a proč. Tahle příručka popisuje **skutečný stav kódu** na větvi `main` (stav po sloučení PR #322, commit `acfc09ef`). Každé podstatné tvrzení odkazuje na soubor v repu, kde se dá ověřit. Kde se návrh a kód rozcházejí, platí pro čtenáře příručky kód a rozpor je zapsaný v [08 – Rozpory návrhu a kódu](08-rozpory.md).
 
 Uživatelský a provozní průvodce je zvlášť v [`docs/pruvodce/`](../pruvodce/README.md).
 
@@ -11,7 +11,7 @@ Uživatelský a provozní průvodce je zvlášť v [`docs/pruvodce/`](../pruvodc
 | [01 – Architektura](01-architektura.md) | Vrstvy, balíčky a směr závislostí, aplikace, nástroje, technologie a externí závislosti s verzemi, build a CI |
 | [02 – Komponenty](02-komponenty.md) | Kapitola na každý balíček a nástroj: účel, hlavní typy, veřejné rozhraní, závislosti, testy |
 | [03 – Data](03-data.md) | Vault na disku, `.note62`, `.trash` a jeho rejstřík, index (schéma), stav synchronizace, data mimo vault, formáty souborů |
-| [04 – Šifrování](04-sifrovani.md) | Zamčené poznámky, šifrování vaultu (ADR 0007), šifrovaný přenos `note62d` (ADR 0008), klíče, model hrozeb, omezení |
+| [04 – Šifrování](04-sifrovani.md) | Zamčené poznámky (postkvantové zabalení, ADR 0009), šifrování vaultu (ADR 0007), šifrovaný přenos `note62d` (ADR 0008), klíče, model hrozeb, omezení |
 | [05 – Komunikace](05-komunikace.md) | Synchronizační algoritmus a konflikty, WebDAV a S3, HTTP rozhraní `note62d`, MCP, ACP agenti; sekvenční diagramy |
 | [06 – ADR](06-adr.md) | Přehled rozhodnutí, jejich stav a body čekající na vlastníka |
 | [07 – Stav](07-stav.md) | Co je hotové, co rozpracované (otevřené PR a issue) a co je jen v návrhu |

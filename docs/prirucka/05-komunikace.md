@@ -176,6 +176,7 @@ Směrování `NoteServer.route` (`Tools/note62d/Sources/Note62dKit/NoteServer.sw
 | `[/v/<n>]/dav/…` | OPTIONS, PROPFIND, GET, HEAD, PUT, DELETE, MKCOL, MOVE | Basic (heslo = token) nebo Bearer, rozsah `dav`; zápis jen `permission = write` | WebDAV třídy 1 |
 | `[/v/<n>]/dav/.note62d/changes` | GET | `dav` | log změn |
 | `[/v/<n>]/dav/.note62d/notify` | WebSocket | `dav`, kontrola `Origin` | oznámení; obyčejný GET `426`, plno `429` |
+| `[/v/<n>]/.note62d/acp` | WebSocket | Bearer, token s rozsahem `acp`, kontrola `Origin` | vzdálený agent ACP (viz [Vzdálený agent](#vzdálený-agent)); bez `[[acp.agents]]` pro vault `404`, bez tokenu `401` |
 
 **Přihlášení a limity:**
 
@@ -186,7 +187,7 @@ Směrování `NoteServer.route` (`Tools/note62d/Sources/Note62dKit/NoteServer.sw
 
 **WebDAV server** (`DAVEndpoint.swift`, `DAVStore*.swift`):
 
-- `DAV: 1`, bez `LOCK`. `OPTIONS` vrací `X-Note62-Server: note62d/0.1.0` a `X-Note62-Features: changes, notify`.
+- `DAV: 1`, bez `LOCK`. `OPTIONS` vrací `X-Note62-Server: note62d/0.1.0` a `X-Note62-Features: changes, notify`, u vaultu s nabízeným agentem navíc `acp` (`VaultService.swift`).
 - `PROPFIND` jen `Depth` 0 nebo 1 (chybějící = nekonečno → `403`); tělo požadavku se ignoruje.
 - ETag `"<velikost hex>-<mtime hex>-<inode hex>"` – silný, mění se při každém přepsání (nový inode). ETag složek je mělký.
 - Zápis streamem do `.n62d-tmp-*`, `fsync`, `rename`; všechny změny v jedné frontě pod `write.lock`. `If-Match`, `If-None-Match: *` → `412`; `MOVE` respektuje `Overwrite` a `If-Match`.
@@ -310,7 +311,32 @@ sequenceDiagram
 
 ### Vzdálený agent
 
-Na `main` je **jen klient a nastavení** (PR #286): `ACPRemoteEndpoint` přijímá `wss://` (`ws://` jen na smyčku), posílá `Authorization: Bearer`, `X-Note62-ACP: 1` a volitelně `X-Note62-Agent`; server musí do 10 s poslat `{"event":"hello","protocol":1,…}`, klient odpoví `{"event":"configure","permission":…,"excludedFolders":[…]}`. Ping po 30 s, opakované připojení 1–120 s. V nastavení jde adresu a token zadat a otestovat spojení (`ACPRemoteProbe`). **Panel agenta vzdálené agenty zatím nepoužívá** (`AgentBackend` má jen `api`, `onDevice` a `acp`) a serverová část v `note62d` není – obojí je rozpracované (#303, issue #201, #302).
+**Klient** (PR #286, `Packages/AgentKit/Sources/AgentKit/ACP/Remote/`): `ACPRemoteEndpoint` přijímá `wss://` (`ws://` jen na smyčku), posílá `Authorization: Bearer`, `X-Note62-ACP: 1` a volitelně `X-Note62-Agent`; server musí do 10 s poslat `{"event":"hello","protocol":1,…}`, klient odpoví `{"event":"configure","permission":…,"excludedFolders":[…]}`. Agenta, u kterého server v `hello` neslíbí vynucení úrovně a vyloučených složek (`permissions`, `excludedFolders`), klient odmítne (`ACPRemoteDialer.swift`). Ping po 30 s, opakované připojení 1–120 s. V nastavení jde adresu a token zadat a otestovat spojení (`ACPRemoteProbe`). **Panel agenta vzdálené agenty zatím nepoužívá** (`AgentBackend` má jen `api`, `onDevice` a `acp`; issue #302).
+
+**Server** (`note62d`, PR #303, `Tools/note62d/Sources/Note62dKit/NoteServer+ACP.swift`, `ACP*.swift`; podrobně `docs/13-headless.md`, „Vzdálení ACP agenti“):
+
+- Cesta `[/v/<n>]/.note62d/acp`, token s rozsahem `acp` (samostatný: neotevře MCP ani WebDAV). Vypnuté, dokud `note62d.toml` nemá `[[acp.agents]]`.
+- Po ověření tokenu pošle `hello` s `"drafts": false` a s `permissions` a `excludedFolders` podle `isolated` u agenta. Agenta spustí až po `configure` (do `configure_timeout_seconds`, výchozí 10 s). Kódy zavření: `4401` neplatný nebo odvolaný token, `4403` nedostatečný, `4429` nad limit spojení (výchozí 4 celkem, 2 na token), `4500` selhané spuštění, `1008` porušení protokolu, `1009` zpráva nad 16 MiB.
+- Zprávy předává beze změn, kromě `cwd` (vždy pracovní složka relace) a `mcpServers` (vždy prázdné).
+- Agent pracuje v **kopii vaultu** (`work_dir`) bez vyloučených složek, `.note62`, `.note62d`, koše, zamčených poznámek a symbolických odkazů, pořízené jednou při navázání.
+- **Zápis zpět** jen u úrovně `write` (nejnižší z tokenu a `configure`; `drafts` se chová jako `read`): po každém tahu a při ukončení relace přes zápisovou cestu WebDAV (`DAVStore`) s historií verzí a auditem (`acp_write`), jen soubory `*.md`. Limity `max_changes_per_sync` (500), `max_changes_per_session` (5000), `max_deletes_per_sync` (50). Když se poznámka ve vaultu mezitím změnila, vault se nepřepíše a verze agenta se uloží jako konfliktní kopie.
+
+```mermaid
+sequenceDiagram
+    participant C as Aplikace (klient)
+    participant S as note62d
+    participant A as Agent ACP (proces serveru)
+    C->>S: WebSocket .note62d/acp, Bearer (rozsah acp)
+    S-->>C: hello (protocol 1, permissions, excludedFolders, drafts=false)
+    C->>S: configure (permission, excludedFolders)
+    S->>S: kopie vaultu do work_dir
+    S->>A: spuštění v kopii (stdio)
+    C->>S: session/new, session/prompt …
+    S->>A: zprávy beze změn (cwd = kopie, mcpServers = [])
+    A-->>S: odpovědi, session/update
+    S->>S: po tahu: změny *.md z kopie do vaultu (historie, audit, konflikty)
+    S-->>C: odpověď na session/prompt
+```
 
 ### Přímé API
 

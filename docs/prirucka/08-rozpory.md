@@ -1,10 +1,10 @@
 # 08 – Rozpory návrhu a kódu
 
-Místa, kde číslovaný dokument v `docs/` (návrh) říká něco jiného než kód na `main`. Seznam vznikl při psaní této příručky (#318). Dokumenty, které upravují otevřené PR (`01`, `06`, `08`, `09`, `13`, `16`, ADR 0007), se tu jen vypisují, aby se PR nesrazily; opravit je má navazující práce. Opraveno přímo v #318: výběr data v `03-editor.md`, řádek PDF v tabulce `04-nahled.md`, stav testů CI v ADR 0003.
+Místa, kde číslovaný dokument v `docs/` (návrh) říká něco jiného než kód na `main`. Seznam vznikl při psaní této příručky (#318). Dokumenty, které upravují otevřené PR (`01`, `03`, `06`, `08`, `09`, `16`, `18`, ADR 0007), se tu jen vypisují, aby se PR nesrazily; opravit je má navazující práce. Opraveno přímo v #318: výběr data v `03-editor.md`, řádek PDF v tabulce `04-nahled.md`, stav testů CI v ADR 0003.
 
 Značení: **Z** = zastaralý text (kód je dál), **N** = popsané, ale neimplementované (návrh, často bez označení), **V** = vnitřní rozpor dokumentu nebo kódu.
 
-## 01 – Architektura
+## 01 – Architektura (upravuje #235; jen výpis)
 
 1. **Z** Tabulka `.note62/` uvádí `workspace-<zařízení>.json`, `snippets/` a `templates/`; kód je nevytváří (stav oken je v UserDefaults `workspace.<vaultUUID>`, šablony ve složce `Templates` vaultu). Chybí naopak `lock-keys/`, `locked.json`, `locked-folders/`, `views/`, `encryption-required` a zámkové soubory `*.lock` ([03](03-data.md#složka-note62)).
 2. **Z** `settings.json` má podle dokumentu obsahovat „výchozí čas notifikací“; kód čte `dailyFolder`, `dailyFormat`, `dailyTemplate`, `templatesFolder` a `ignore` (`VaultSettings.swift`). Čas notifikací je nastavení aplikace (`TaskNotificationPreferences.swift`), jak říká i `07-ukoly.md`.
@@ -19,7 +19,7 @@ Značení: **Z** = zastaralý text (kód je dál), **N** = popsané, ale neimple
 8. **V** Mezi poli frontmatteru, kterým aplikace rozumí, je `task_area`; `MarkdownKit.Frontmatter` zná jen `title`, `tags`, `aliases`, `cssclasses`, `task_area` čte TasksKit (`TaskAreas.swift`). Pro uživatele bez rozdílu, pro vývojáře matoucí.
 9. **N** Ignorované cesty (`.git`, `.DS_Store`, `.trash`, `.n62tmp-*`, `.note62/`, vzory z `settings.json` › `ignore`) nejsou popsané; ostatní skryté soubory se neignorují.
 
-## 03 – Editor
+## 03 – Editor (upravuje #326)
 
 10. **N** Barvení kódových bloků podle jazyka (tree-sitter nebo regulární výrazy) není; `11-distribuce.md` už říká, že se tree-sitter nepoužívá.
 11. **N** Vložení URL nad výběrem jako odkaz a vložení HTML jako Markdown (⌘⇧V) nejsou implementované; vložení obrázku nebo souboru jako přílohy funguje jen na macOS.
@@ -36,7 +36,7 @@ Značení: **Z** = zastaralý text (kód je dál), **N** = popsané, ale neimple
 19. **N** Export na iOS: PDF a tisk jsou `#if os(macOS)`, iOS export nevolá.
 20. ~~Řádek PDF v tabulce (`WKWebView.createPDF`)~~ – opraveno v #318.
 
-## 06 – Synchronizace (upravuje #315, #235; jen výpis)
+## 06 – Synchronizace (upravuje #315, #320, #235; jen výpis)
 
 21. **V** „Principy“: synchronizuje se vše kromě `.note62/workspace-*.json` aj.; kód vynechává celou `.note62/` (`Vault.isExcluded`) a dokument to na jiném místě sám říká.
 22. **Z** Tabulka stavu nezná `remoteRacy`, `remoteTokenScope`, `conflicts` a význam `modified = -1`.
@@ -59,7 +59,7 @@ Značení: **Z** = zastaralý text (kód je dál), **N** = popsané, ale neimple
 36. **V** „Opakování“ říká „první budoucí výskyt“, „Upřesnění (TasksKit)“ i kód „ne dřív než dnes“ (dnešek se počítá).
 37. **N** Priorita musí být následovaná mezerou nebo koncem řádku (`!!,` není priorita); dokument uvádí jen obecné hranice tokenu.
 
-## 08 – Agent (upravuje #281, #303; jen výpis)
+## 08 – Agent (upravuje #281; jen výpis)
 
 38. **Z** `session/load` je uvedený jako nepodporovaný; `ACPClient.loadSession` existuje a panel ho používá (dokument to jinde sám říká). `session/resume` opravdu chybí.
 39. **Z** `mcpServers` z „prázdného háčku, dokud nebude `McpServerModel.acpServers`“: už je zapojené (`MainWindowView.swift`).
@@ -69,10 +69,10 @@ Značení: **Z** = zastaralý text (kód je dál), **N** = popsané, ale neimple
 43. **N** Ruční úprava návrhu před schválením: API ano (`ProposalStore.approve(id:editedText:)`), UI jen Schválit / Zamítnout.
 44. **N** Úroveň Koncepty „jen zápis do konceptů“: lokálně se `drafts` a `write` chovají stejně (`AgentPermissionLevel.allowsProposals`); rozlišení je #281.
 45. **V** Tabulka nástrojů MCP míchá čtení a zápis pod nadpisem o MCP serveru předaném agentovi; server aplikace nabízí jen nástroje pro čtení, zápisové má jen `note62d`.
-46. **N** Vzdálený server `note62-bridge` a výběr vzdáleného agenta v panelu: na `main` je jen klient a nastavení (#303, #302).
+46. **Z/N** Vzdálená strana jako samostatný most `note62-bridge`: server vzdálených agentů je ve skutečnosti součást `note62d` (#303, `NoteServer+ACP.swift`), samostatný most neexistuje. Výběr vzdáleného agenta v panelu chybí (#302).
 47. **V** (kód) Komentář v `Packages/MCPKit/Sources/MCPKit/WriteProposals.swift` tvrdí, že AgentKit se na Linuxu nesestaví; CI ho na Linuxu sestavuje a testuje (`scripts/packages.py list --platform linux`).
 
-## 13 – Headless (upravuje #303; jen výpis)
+## 13 – Headless
 
 48. **Z** „HTTP server: Hummingbird nebo Vapor (návrh)“: je Hummingbird 2 a hummingbird-websocket.
 49. **N** CloudKit adaptér „funguje jen na macOS“: CloudKit adaptér neexistuje.
@@ -109,7 +109,7 @@ Značení: **Z** = zastaralý text (kód je dál), **N** = popsané, ale neimple
 71. **N** „Opravit pravopis a styl, přeformulovat“: je jen `fixSpelling`, přeformulování ne.
 72. **V** Převod na úkoly „seznam na 50 úkolů“: validátor připustí 50, schéma řízeného generování v zařízení jen 30 (`SystemTaskGeneration.swift`).
 
-## 18 – Pohledy
+## 18 – Pohledy (upravuje #332)
 
 73. **Z** Pravidla názvu uloženého pohledu: kód navíc odmítá příliš dlouhý název, řídicí znaky a kolizi lišící se jen velikostí písmen (`SavedViews.swift`). Drobnost.
 

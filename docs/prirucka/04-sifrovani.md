@@ -4,11 +4,11 @@ Note62 má tři na sobě nezávislé mechanismy:
 
 | Mechanismus | Chrání | Kde je klíč | Stav na `main` |
 | --- | --- | --- | --- |
-| **Zamčené poznámky** (`.n62lock`) | obsah vybraných poznámek na disku, na serveru i v zálohách | klíčový pár vaultu; soukromý klíč zabalený heslem, na Macu v Keychainu s Touch ID | Hotovo na Macu (LockKit, aplikace, `n62`). iOS zamčené poznámky neotevře. Šifrování příloh a žurnál zámků rozpracované (#235). |
+| **Zamčené poznámky** (`.n62lock`) | obsah vybraných poznámek na disku, na serveru i v zálohách | klíčový pár vaultu; soukromý klíč zabalený heslem, na Macu v Keychainu s Touch ID | Hotovo na Macu (LockKit, aplikace, `n62`). Nové páry klíčů hybridní postkvantové (X-Wing) na macOS / iOS 26, jinak klasické (ADR 0009, #322); převod stávajících párů bez UI (#307). iOS zamčené poznámky neotevře. Šifrování příloh a žurnál zámků rozpracované (#235). |
 | **Šifrování vaultu** (ADR 0007) | názvy i obsah všech souborů na synchronizačním serveru | symetrický klíč vaultu, zabalený heslem v hlavičce `n62-vault.json`; v Keychainu zařízení | Hotovo: jádro v SyncKit, nastavení na Macu. iOS rozpracované (#315, #304). |
 | **Šifrovaný přenos `note62d`** (ADR 0008) | synchronizaci mezi aplikací a `note62d` přes nedůvěryhodnou cestu (TLS inspekce, cizí proxy) | klíč vaultu drží server | Hotovo: server (#310) i aplikace (#314). Ověření v provozu zbývá (#311). |
 
-Všechny tři používají CryptoKit na Applu a swift-crypto (`Crypto`, `_CryptoExtras`, `3.10.0..<4.0.0`) na Linuxu. Vlastní kryptografické primitivy kód nemá, jen skládá standardní (AES-GCM, AES-GCM-SIV, HPKE, HKDF, PBKDF2, HMAC).
+Všechny tři používají CryptoKit na Applu a swift-crypto (`Crypto`, `_CryptoExtras`, `3.10.0..<4.0.0`) na Linuxu. Hybridní sada X-Wing je jen v CryptoKitu od macOS / iOS 26; swift-crypto 3.x ji nemá (ADR 0009). Vlastní kryptografické primitivy kód nemá, jen skládá standardní (AES-GCM, AES-GCM-SIV, HPKE, HKDF, PBKDF2, HMAC).
 
 ## Zamčené poznámky
 
@@ -20,15 +20,19 @@ Kód: `Packages/LockKit/Sources/LockKit/`, aplikace `Apps/Note62-macOS/LockSuppo
 flowchart TB
     pw["Heslo uživatele<br/>(NFC)"] -->|"PBKDF2-HMAC-SHA256<br/>600 000 iterací, sůl 16 B"| kek1["klíč zabalení"]
     rk["Klíč pro obnovení<br/>(24 slov BIP-39, 256 bitů)"] -->|"HKDF-SHA256<br/>salt = kid"| kek2["klíč zabalení"]
-    kek1 -->|AES-256-GCM| sk["Soukromý klíč X25519 vaultu (kid)"]
+    kek1 -->|AES-256-GCM| sk["Soukromý klíč páru (kid), 32 B:<br/>X25519, nebo seed X-Wing"]
     kek2 -->|AES-256-GCM| sk
     kc["Keychain zařízení<br/>(Touch ID)"] -.->|"uložený soukromý klíč"| sk
-    pk["Veřejný klíč X25519"] -->|"HPKE (zamknout jde bez hesla)"| dk["Datový klíč souboru 32 B"]
+    pk["Veřejný klíč páru<br/>(X25519 32 B / X-Wing 1216 B)"] -->|"HPKE (zamknout jde bez hesla)"| dk["Datový klíč souboru 32 B"]
     sk -->|"HPKE otevření"| dk
     dk -->|"AES-256-GCM"| file["Obsah Note.md.n62lock"]
 ```
 
-- Na vault je jeden klíčový pár X25519 (`kid`). Každý soubor má vlastní náhodný 32B datový klíč zabalený HPKE na veřejný klíč – **zamknout jde bez hesla**, odemknout jen se soukromým klíčem.
+- **Sady** (`LockKeySuite`, `LockSuite.swift`, ADR 0009): **klasická** X25519 (HPKE DHKEM(X25519, HKDF-SHA256)) a **hybridní** X-Wing (ML-KEM-768 + X25519, HPKE sada `XWingMLKEM768X25519_SHA256_AES_GCM_256` z CryptoKitu). Hybridní zabalení drží, i kdyby padl X25519 (kvantový počítač) nebo ML-KEM. Pár má jednu sadu po celou dobu života. Hybridní sadu umí jen zařízení s macOS / iOS 26 (`HybridBackend.isAvailable`); Linux (`n62`, `note62d`) se swift-crypto 3.x ji nemá.
+- **Volba sady:** `LockKeyFile.create` má výchozí sadu hybridní a na zařízení bez ní selže. Aplikace (`VaultLockModel.setUp`) a `n62 lock` při prvním nastavení volí `LockKeySuite.preferredForNewPairs`: hybridní, kde to systém umí, jinak klasickou. Nastavení › Zabezpečení › „Ochrana klíčů“ ukáže, kterou (`Apps/Note62-macOS/SecuritySettingsView.swift`).
+- **Bez tiché degradace:** hybridní pár nikdy nezapíše klasický soubor; přebalení nebo vyřazení hybridního páru na klasický vrací `downgradeRefused`. Zařízení bez X-Wing hybridní pár neodemkne, nezašifruje do něj a nezaloží ho (`hybridUnsupported`, v aplikaci „Tento vault používá novější ochranu klíčů, kterou tento systém neumí…“); strukturu souboru i soubor páru ale přečte.
+- **Převod** klasického páru na hybridní připravuje `LockKeyFile.upgradingToHybrid` (`LockKeyUpgrade.swift`): uloží hybridní pár, přepne `locked.json`, vyřadí starý pár (soukromý klíč zapečetěný na nástupce) a přebalí soubory (`LockSession.migrate` mění jen `kid`, `wrap`, `encKey`). Aplikace ani `n62` převod zatím nenabízejí (#307). Kopie souborů mimo zařízení (server, záloha, historie verzí) zůstávají se starým zabalením.
+- Na vault je jeden aktivní klíčový pár (`kid`, `primaryKid` v `locked.json`). Každý soubor má vlastní náhodný 32B datový klíč zabalený HPKE na veřejný klíč – **zamknout jde bez hesla**, odemknout jen se soukromým klíčem.
 - Soukromý klíč je ve `.note62/lock-keys/<kid>.json` zabalený heslem (`passwordWrap`) a volitelně klíčem pro obnovení (`recoveryWrap`).
 - `LockKit` umí i vyřazení páru s nástupcem (`retired`), přebalení a změnu hesla (`LockSession.migrate`, `retiring`, `adding`, `changingPassword`), ale **aplikace ani `n62` je nevolají**. V aplikaci jde heslo jen obnovit klíčem pro obnovení.
 
@@ -38,18 +42,18 @@ flowchart TB
 
 ```
 N62LOCK 1
-{"alg":"AES-256-GCM","kid":"<kid>","wrap":"HPKE-X25519","encKey":"<b64>","nonce":"<b64>"}
+{"alg":"AES-256-GCM","kid":"<kid>","wrap":"HPKE-X25519|HPKE-XWING","encKey":"<b64>","nonce":"<b64>"}
 <base64(šifrový text || tag 16 B)>
 ```
 
 | Pole | Hodnota |
 | --- | --- |
 | řádek 1 | `N62LOCK 1` (magie `N62LOCK`, verze `1`) |
-| metadata | JSON s klíči přesně `alg`, `kid`, `wrap`, `encKey`, `nonce` v tomto pořadí, jen ASCII, bajtově shodný s kanonickou podobou, nejvýš 2048 B; neznámé nebo chybějící klíče se odmítnou, Base64 musí být kanonické |
+| metadata | JSON s klíči přesně `alg`, `kid`, `wrap`, `encKey`, `nonce` v tomto pořadí, jen ASCII, bajtově shodný s kanonickou podobou, nejvýš 4096 B (`maximumMetadataBytes`; hybridní `encKey` má 1560 znaků Base64); neznámé nebo chybějící klíče se odmítnou, Base64 musí být kanonické |
 | `alg` | `AES-256-GCM` |
 | `kid` | `[A-Za-z0-9_-]{1,64}`; nové jsou 16 náhodných bajtů jako 32 hex znaků |
-| `wrap` | `HPKE-X25519`: HPKE (RFC 9180) v režimu base, DHKEM(X25519, HKDF-SHA256), HKDF-SHA256, AES-256-GCM; `info = "N62LOCK 1\nHPKE-X25519\n<kid>"` |
-| `encKey` | 80 B: `enc` HPKE (32 B) + zabalený datový klíč (32 + 16 B) |
+| `wrap` | `HPKE-X25519`: HPKE (RFC 9180) v režimu base, DHKEM(X25519, HKDF-SHA256), HKDF-SHA256, AES-256-GCM. `HPKE-XWING`: HPKE s KEM X-Wing (ML-KEM-768 + X25519), HKDF-SHA256, AES-256-GCM. `info = "N62LOCK 1\n<wrap>\n<kid>"`, takže sadu ani `kid` nejde v souboru vyměnit. Sada souboru musí odpovídat sadě páru. |
+| `encKey` | `enc` HPKE + zabalený datový klíč (32 + 16 B): klasicky 80 B (`enc` 32 B), hybridně 1168 B (`enc` 1120 B); délka musí sedět k `wrap` |
 | `nonce` | 12 B náhodně |
 | tělo | AES-256-GCM, AAD `"N62LOCK 1\nAES-256-GCM\n<nonce b64>"` (stejné AAD dostává i HPKE); aspoň 16 B |
 
@@ -57,14 +61,15 @@ Soubor `Note.md` se zamčením stane `Note.md.n62lock`. Chyby jsou typované (`L
 
 ### Soubory klíčů
 
-`.note62/lock-keys/<kid>.json` (`LockKeyFile`, `currentVersion = 1`; JSON s odsazením, seřazenými klíči, data ISO 8601, binární data Base64):
+`.note62/lock-keys/<kid>.json` (`LockKeyFile`; verze 1 = klasický pár, verze 2 = hybridní pár s polem `suite`; JSON s odsazením, seřazenými klíči, data ISO 8601, binární data Base64):
 
 | Pole | Význam |
 | --- | --- |
-| `version` | `1` |
+| `version` | `1` (klasický), `2` (hybridní); verze a sada se musí shodovat, starší sestavení verzi 2 odmítne |
+| `suite` | jen ve verzi 2: `XWING-MLKEM768-X25519` |
 | `kid` | ID páru |
 | `createdAt` | čas vytvoření (celé sekundy) |
-| `publicKey` | veřejný klíč X25519 (32 B) |
+| `publicKey` | veřejný klíč: X25519 32 B, X-Wing 1216 B |
 | `passwordWrap` | `{kdf: {alg: "PBKDF2-HMAC-SHA256", iterations, salt}, wrap: {nonce (12 B), ciphertext (32 + 16 B)}}` |
 | `recoveryWrap` | `{nonce, ciphertext}`, nepovinné |
 | `retired` | `{at, successor, sealedPrivateKey}`, nepovinné (soukromý klíč zapečetěný HPKE na nástupce) |
@@ -85,7 +90,7 @@ Další soubory: `.note62/locked.json` = `{"version":1,"primaryKid":"<kid>"}`, `
 
 - Obecné heslo, služba `com.note62.lock-key`, účet `<kid>`, Data Protection Keychain.
 - Řízení přístupu `kSecAttrAccessibleWhenUnlockedThisDeviceOnly` + `.biometryCurrentSet`: nový otisk prstu položku zneplatní a jednou je třeba heslo. Nesynchronizuje se.
-- Hodnota je surový 32B soukromý klíč. Po načtení se porovná s veřejným klíčem v souboru klíče (v konstantním čase); zastaralá položka se smaže.
+- Hodnota je surový 32B soukromý klíč (u hybridního páru 32B seed X-Wing). Položku pro pár, jehož sadu systém neumí, aplikace nepoužije ani nesmaže. Po načtení se porovná s veřejným klíčem v souboru klíče (v konstantním čase); zastaralá položka se smaže.
 - Když uložení selže (třeba nepodepsaný build bez oprávnění Keychainu), odemyká se heslem.
 
 **Automatické zamčení:** po nečinnosti (`lockIdleMinutes`, výchozí 5 min, 0 = nikdy), při uspání Macu, uspání displeje, zamčení obrazovky a zavření okna; ručně ⌘L. Zamčení zahodí `LockSession`, takže i opožděné čtení selže.
@@ -209,8 +214,8 @@ sequenceDiagram
 | Položka | Hodnota | Zdroj |
 | --- | --- | --- |
 | Obsah zamčené poznámky | AES-256-GCM, klíč 32 B na soubor, nonce 12 B náhodně, tag 16 B | `LockKit/LockFormat.swift` |
-| Zabalení datového klíče | HPKE base: DHKEM(X25519, HKDF-SHA256), HKDF-SHA256, AES-256-GCM | `LockKit/LockFormat.swift` |
-| Asymetrický klíč vaultu (zámky) | X25519 | `LockKit/LockKeys.swift` |
+| Zabalení datového klíče | HPKE base: DHKEM(X25519, HKDF-SHA256) nebo X-Wing (ML-KEM-768 + X25519), HKDF-SHA256, AES-256-GCM | `LockKit/LockFormat.swift`, `LockSuite.swift` |
+| Asymetrický klíč vaultu (zámky) | X25519, nebo X-Wing (seed 32 B, veřejný klíč 1216 B) od macOS / iOS 26 | `LockKit/LockKeys.swift`, `LockSuite.swift` |
 | KDF hesla (oba systémy) | PBKDF2-HMAC-SHA256, 600 000 iterací, sůl 16 B; přijímá 210 000–10 000 000, sůl 16–64 B; NFC | `LockKit/LockKeys.swift`, `LockSupport.swift`, `SyncKit/Encryption/VaultHeader.swift` |
 | Zabalení soukromého klíče | AES-256-GCM, nonce 12 B, AAD `N62LOCK-KEY 1\n…` | `LockKit/LockKeys.swift` |
 | Klíč pro obnovení | 256 bitů, 24 slov BIP-39, 8bitový kontrolní součet SHA-256 | `LockKit/RecoveryKey.swift` |
@@ -245,9 +250,9 @@ sequenceDiagram
 
 ## Známá omezení a otevřené body
 
-- **Postkvantová odolnost (#307):** zabalení klíčů zamčených poznámek je X25519 HPKE, tedy zranitelné strategií „sesbírej teď, rozšifruj později“. Plán: hybridní ML-KEM-768 + X25519 (X-Wing) jako nová hodnota pole `wrap`, nový pár klíčů a přebalení datových klíčů po odemknutí; staré kopie na serveru a v historii zůstanou se starým zabalením. Šifrování vaultu je čistě symetrické (AES-256), tohoto se netýká.
-- **iCloud Keychain (#306):** klíč vaultu je dnes jen v Keychainu zařízení; navržená volba „sdílet klíč mezi mými zařízeními“ (výchozí vypnuto) zatím není.
-- **KDF:** jen PBKDF2-HMAC-SHA256; Argon2id je zvažovaný v #307.
+- **Postkvantová odolnost (ADR 0009, #322, #307):** nové páry jsou hybridní (X-Wing) jen na macOS / iOS 26 a novějších. Na macOS 15–25, iOS 18–25 a na Linuxu (`n62`, `note62d`, swift-crypto 3.x) vzniká klasický pár X25519, zranitelný strategií „sesbírej teď, rozšifruj později“; aplikace to v nastavení řekne. Vault s hybridním párem tato zařízení ani starší verze aplikace neotevřou. Převod stávajících klasických párů a souborů v aplikaci a v `n62` chybí. Staré kopie na serveru, v zálohách a v historii zůstávají se starým zabalením i po převodu. Šifrování vaultu je čistě symetrické (AES-256), tohoto se netýká.
+- **iCloud Keychain (#306):** klíč vaultu je na `main` jen v Keychainu zařízení; volba „sdílet klíč mezi mými zařízeními“ (výchozí vypnuto) je rozpracovaná v PR #320.
+- **KDF:** jen PBKDF2-HMAC-SHA256. Argon2id ADR 0009 odložilo (není v CryptoKitu ani swift-crypto, znamenal by novou závislost).
 - **Synchronizace klíčů zamčených poznámek a žurnál zámků** chybí (#230, #235, #260); šifrování příloh zamčených poznámek rozpracované (#235, #261).
 - **Změna hesla k zamčeným poznámkám** v aplikaci není, jen obnova klíčem pro obnovení. Souběžné první nastavení na dvou zařízeních (dva páry) se neřeší migrací.
 - **iOS:** zamčené poznámky neotevře, nastavení šifrování vaultu chybí (#304, #315).

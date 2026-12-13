@@ -95,6 +95,8 @@ Gramatika je v [03 – Data](03-data.md#úkoly).
 | `LockSession`, `UnlockedKey` | Odemčená relace: soukromý klíč v paměti, dešifrování a šifrování souborů (`LockSession.swift`). |
 | `KDFParameters`, `LockPolicy` | PBKDF2-HMAC-SHA256, výchozí 600 000 iterací (`LockKeys.swift`, `LockSupport.swift`). |
 | `RecoveryKey` | Klíč pro obnovení: 24 slov BIP-39 (`RecoveryKey.swift`, `BIP39WordList.swift`). Používá ho i šifrování vaultu v SyncKit. |
+| `LockKeySuite`, `HybridBackend`, `LockKeyWrap` | Sada zabalení klíčů: klasická X25519 nebo hybridní X-Wing (ML-KEM-768 + X25519, jen CryptoKit od macOS / iOS 26), `preferredForNewPairs` (`LockSuite.swift`, ADR 0009). |
+| `LockKeyFile.Upgrade` | Převod klasického páru na hybridní v pořadí bezpečném proti přerušení (`LockKeyUpgrade.swift`); zatím ho nic nevolá. |
 | `LockedFolderStorage` | Značky zamčených složek `.note62/locked-folders/<id>.json` (`LockedFolders.swift`). |
 | `LockDeviceKeyStore`, `LockBiometricAuthenticator`, `LockRandom` | Protokoly pro Keychain, biometrii a zdroj náhody; implementace pro Mac je `Apps/Note62-macOS/LockSupport.swift`. |
 | `LockPublicKey` | Veřejný klíč a jeho otisk. |
@@ -104,7 +106,7 @@ Podrobnosti v [04 – Šifrování](04-sifrovani.md#zamčené-poznámky). Balí�
 
 **Závislosti.** swift-crypto `3.10.0..<4.0.0` (`Crypto`, `_CryptoExtras`).
 
-**Testy.** `Packages/LockKit/Tests/LockKitTests/`: formát kontejneru, klíče, úložiště, zamčené složky, validace vstupů a testovací vektory (`VectorTests`).
+**Testy.** `Packages/LockKit/Tests/LockKitTests/`: formát kontejneru, klíče, úložiště, zamčené složky, validace vstupů a testovací vektory (`VectorTests`), hybridní sada, kompatibilita a převod (`Hybrid*Tests`).
 
 ## IndexKit
 
@@ -328,7 +330,7 @@ Co SharedUI ukládá (UserDefaults, soubory mimo vault, Keychain) je v [03 – D
 
 ## note62d
 
-**Účel.** Server bez GUI nad jedním nebo více vaulty: MCP přes Streamable HTTP (nástroje pro čtení i zápis s tokeny a oprávněními), iCal kanály úkolů, WebDAV server pro synchronizaci aplikace s rozšířením „změny od kurzoru“ a oznámeními přes WebSocket, režim šifrovaného přenosu (ADR 0008), metriky Prometheus, omezení počtu požadavků. TLS nedělá, patří za reverzní proxy.
+**Účel.** Server bez GUI nad jedním nebo více vaulty: MCP přes Streamable HTTP (nástroje pro čtení i zápis s tokeny a oprávněními), iCal kanály úkolů, WebDAV server pro synchronizaci aplikace s rozšířením „změny od kurzoru“ a oznámeními přes WebSocket, režim šifrovaného přenosu (ADR 0008), vzdálení agenti ACP přes WebSocket nad pracovní kopií vaultu, metriky Prometheus, omezení počtu požadavků. TLS nedělá, patří za reverzní proxy.
 
 **Struktura** (`Tools/note62d/Sources/`):
 
@@ -341,6 +343,7 @@ Co SharedUI ukládá (UserDefaults, soubory mimo vault, Keychain) je v [03 – D
 | Zápisy agentů | `AgentWrites.swift` (historie verzí, zámky), `AuditLog.swift` |
 | Přihlášení a limity | `Authentication.swift`, `SecretDigest.swift`, `TokenStore.swift`, `RateLimit.swift`, `Metrics.swift` |
 | Konfigurace | `ServerConfiguration*.swift`, `TOML.swift` |
+| Vzdálení agenti ACP | `NoteServer+ACP.swift`, `ACPConfiguration.swift`, `ACPHost.swift`, `ACPRelay.swift`, `ACPSession.swift`, `ACPWorkingCopy*.swift`, `ACPWriteBack.swift` |
 | Šifrovaný přenos | `TransportEncryption.swift`, `TransportGuards.swift`, `TransportLimits.swift`, `EncryptionCommands.swift` |
 | Ostatní | `SQLiteCapabilities.swift`, `WatchLimit.swift`, `SecretFile.swift` |
 
@@ -351,7 +354,7 @@ note62d [--config <soubor>]
 note62d --check-sqlite | --version | --help
 note62d history <cesta> [--vault <název>]
 note62d restore <cesta> [--version <id>] [--vault <název>]
-note62d tokens list | add <název> [--permission read|write|propose] [--vault <název>]... [--scope mcp|dav]... | revoke <název>
+note62d tokens list | add <název> [--permission read|write|propose] [--vault <název>]... [--scope mcp|dav|acp]... | revoke <název>
 note62d encryption init|password [--password-file <soubor>] [--vault <název>]
 note62d encryption status|disable [--vault <název>]
 ```
@@ -362,7 +365,7 @@ Konfigurační soubor: `--config`, jinak `$NOTE62D_CONFIG`, jinak `./note62d.tom
 
 **Závislosti.** Hummingbird 2, hummingbird-websocket 2, GRDB 7, MCPKit, VaultKit, IndexKit, TasksKit, SyncKit.
 
-**Testy.** `Tools/note62d/Tests/Note62dKitTests/` (27 souborů): server a konfigurace (TOML), více vaultů, WebDAV (bezpečnost, úložiště), log změn a oznámení, synchronizace klienta SyncKit proti serveru, iCal, zápisy agentů a jejich zabezpečení, limity, monitoring, šifrovaný přenos (příkazy, značka, server, synchronizace), schopnosti SQLite.
+**Testy.** `Tools/note62d/Tests/Note62dKitTests/` (35 souborů): server a konfigurace (TOML), více vaultů, WebDAV (bezpečnost, úložiště), log změn a oznámení, synchronizace klienta SyncKit proti serveru, iCal, zápisy agentů a jejich zabezpečení, limity, monitoring, šifrovaný přenos (příkazy, značka, server, synchronizace), vzdálení agenti ACP (konfigurace, spojení, pracovní kopie, procesy, zápis zpět a konflikty), schopnosti SQLite.
 
 ## n62
 
@@ -374,7 +377,7 @@ Konfigurační soubor: `--config`, jinak `$NOTE62D_CONFIG`, jinak `./note62d.tom
 | `n62 search <vault> <dotaz> [--limit] [--folder] [--whole-words]` | fulltext |
 | `n62 tasks <vault> <today\|overdue\|upcoming\|in-progress\|no-date\|tag\|done> [...]` | pohledy úkolů |
 | `n62 links <vault> --broken` | rozbité odkazy |
-| `n62 lock <soubor> [--vault] [--keep]` | zamkne poznámku (`.n62lock`) |
+| `n62 lock <soubor> [--vault] [--keep]` | zamkne poznámku (`.n62lock`); při prvním použití založí pár klíčů (hybridní, kde to sestavení umí, jinak klasický s upozorněním; na Linuxu vždy klasický) |
 | `n62 unlock <soubor.n62lock> [--vault] [--keep]` | odemkne |
 
 Společné volby `--json`, `--index-dir`, `--no-sync`. Heslo jen z `N62_PASSWORD`, terminálu bez ozvěny nebo řádku na stdin, nikdy z argumentu. Návratové kódy 0 (OK), 1 (chyba), 2 (použití). Verze 0.1.0.

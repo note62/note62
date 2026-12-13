@@ -16,6 +16,7 @@ Zdroj: nabídky `Apps/Note62-macOS/VaultActions.swift` (`Note62Commands`) a klá
 | Soubor | „Paleta příkazů…“ | ⇧⌘P |
 | Soubor | „Zavřít kartu“ (bez karet zavře okno) | ⌘W |
 | Soubor | „Uložit“ | ⌘S |
+| Soubor | „Archivovat“ (vybraná položka ve stromu, jinak otevřená poznámka) | ⌃⌘A |
 | Soubor | „Přesunout do koše“ (vybraná položka ve stromu; v editoru bez zkratky) | ⌘⌫ ve stromu souborů |
 | Soubor | „Zamknout vše“ | ⌘L |
 | Soubor | „Tisk…“ | ⌘P |
@@ -60,6 +61,7 @@ Psaní `[[`, `#`, `@`, `/` a `every ` otevře našeptávání (viz [průvodce](m
 | ↑ / ↓ | výběr ve stromu |
 | → / ← | rozbalit / sbalit složku |
 | ⌘⌫ | přesunout vybranou poznámku nebo složku do koše |
+| ⌃⌘A | archivovat vybranou poznámku nebo složku |
 | ⌘Z | vrátit poslední přesun do koše, přejmenování nebo přesun |
 | ⌘-klik | otevřít v nové kartě |
 | ↩ v rychlém otevření a hledání | otevřít (⌘↩ v nové kartě) |
