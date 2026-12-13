@@ -25,7 +25,7 @@
 | Přetažení souboru | kopie souboru, originál zůstane |
 | iOS fotoaparát / Fotky | `PHPickerViewController`, JPEG, volitelně zmenšení na max. 2560 px |
 | Skenování dokumentu (iOS) | `VNDocumentCameraViewController` → PDF |
-| Hlasová poznámka | `.m4a` + přepis, viz [17](17-hledani-a-ai.md) |
+| Hlasová poznámka (iOS) | `.m4a` (AAC, mono) jako příloha nové poznámky v Inboxu, pod odkazem přepis z `SFSpeechRecognizer` jen v zařízení; bez přepisu jen nahrávka, viz [09](09-gui.md) a [17](17-hledani-a-ai.md) |
 | Kresba | `.sketch.png`, viz Kresby níže |
 | Share extension | viz [10](10-integrace.md) |
 
