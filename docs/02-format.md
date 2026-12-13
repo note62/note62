@@ -29,6 +29,8 @@ aliases: [Note 62]
 
 **Rozlišení cíle:** nejdřív přesná cesta, pak unikátní název souboru, pak `aliases` z frontmatteru. Při více shodách se vybere nejbližší poznámka ve stromu (stejná složka, potom nadřazené složky). Editor takový odkaz podtrhne jako nejednoznačný a nabídne doplnit cestu.
 
+**Soubory z jiných editorů (BOM, CRLF):** poznámka, která má BOM nebo konce řádků CRLF, si je při ukládání ponechá; aplikace mění jen to, co uživatel upravil. Nové soubory vznikají v UTF-8 bez BOM s `\n`. Smíšené konce řádků v jednom souboru se zachovají po řádcích a nově vložené řádky mají konec, který převažuje (při shodě ten první v souboru). Konec souboru: neprázdná poznámka končí právě jedním koncem řádku, jen poznámka, která konec posledního řádku neměla, ho nedostane (dokud ho uživatel nepřidá). Podrobnosti a seznam zápisových cest jsou v [01](01-architektura.md#ukládání).
+
 **Přejmenování a přesun:** aplikace upraví odkazy ve všech poznámkách, které na soubor odkazují (najde je přes index). Při přesunu do jiné složky přepočítá i **odchozí relativní odkazy přesouvané poznámky** (`[B](B.md)`, `![](attachments/x.png)`, `[[složka/Poznámka]]` s relativní cestou) vůči nové složce tak, aby mířily na stejné soubory jako před přesunem. Cíle se vezmou z indexu před přesunem, takže odkaz nikdy tiše nezačne mířit na jiný soubor se stejným názvem v cílové složce. Totéž platí pro přesun celé složky (odkazy uvnitř přesouvané složky mezi sebou se nemění). Před hromadnou změnou ukáže, kolik souborů se změní. Akci jde vrátit (⌘Z vrátí celé přejmenování).
 
 **Jak se odkaz přepíše** (implementace `LinkRefactor`, IndexKit):

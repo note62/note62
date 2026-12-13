@@ -82,17 +82,37 @@ func replacingOnce(_ data: Data, _ old: String, with new: String) -> Data {
     return result
 }
 
-/// What `docs/01` says the app stores for a note it writes as a whole: UTF-8 without a BOM, `\n`, one final newline.
-func storedNormalized(_ data: Data) -> Data {
-    Data(NoteText.normalized(NoteText.decode(data) ?? "").utf8)
+extension NoteFixture {
+    /// What docs/01 says the app stores when it saves a note that has this form: the BOM and the line endings stay,
+    /// only the end of the file is normalized to exactly one line ending (the one the last line had). Built from the
+    /// bytes, not with the code under test.
+    ///
+    /// `ending` is the ending of the last line when that line is new (typed after the end of the note): a new line gets
+    /// the ending that most lines of the note have, the first one on a tie.
+    func stored(_ changed: Data, ending: String? = nil) -> Data {
+        // A note whose last line had no ending keeps it that way (the typed text decides).
+        if self.ending == .none { return changed }
+        var result = changed
+        while let last = result.last, last == 0x0A || last == 0x0D { result.removeLast() }
+        result.append(contentsOf: Array((ending ?? eol(Self.lines.count - 1)).utf8))
+        return result
+    }
+
+    /// The ending of most lines of the note; the ending of the first line on a tie.
+    var dominantEnding: String {
+        let endings = Self.lines.indices.map { eol($0) }
+        let crlf = endings.filter { $0 == "\r\n" }.count
+        return crlf > endings.count - crlf || (crlf * 2 == endings.count && endings[0] == "\r\n") ? "\r\n" : "\n"
+    }
 }
 
 /// The bytes of a note are the bytes the other editor wrote, except what the app was asked to change (issue 182).
 ///
 /// Two kinds of write exist, and the tests tell them apart on purpose:
 /// - writes that change only the bytes they mean to (rewriting links after a rename, linking a mention);
-/// - writes of a whole note as the app stores notes (the editor, the edits of views): line endings, BOM and the end of
-///   the file are normalized, which docs/01 and `ViewEditor` document. Those tests pin the documented result.
+/// - writes of a whole note as the app stores notes (the editor, the edits of views): the BOM and the line endings of
+///   the note stay (issue 252), the end of the file has exactly one line ending unless the note had none (docs/01 and
+///   `ViewEditor`). Those tests pin the documented result.
 @MainActor
 @Suite struct ByteFidelityTests {
     private let today: Date = {
@@ -192,11 +212,11 @@ func storedNormalized(_ data: Data) -> Data {
         #expect(after == expected)
     }
 
-    // MARK: - Writes of a whole note: stored the way the app stores notes
+    // MARK: - Writes of a whole note: the form of the note stays
 
     /// A task completed in a view, a block of a note or a widget, in a note that is not open (`ViewEditor`).
     @Test(.timeLimit(.minutes(1)), arguments: NoteFixture.all)
-    func aTaskCompletedInAClosedNoteChangesItsLineAndStoresTheNoteNormalized(_ fixture: NoteFixture) async throws {
+    func aTaskCompletedInAClosedNoteChangesItsLineAndKeepsTheFormOfTheNote(_ fixture: NoteFixture) async throws {
         let folder = try folder(with: fixture)
         let session = try await scenarioSession(folder)
         defer { session.stop() }
@@ -207,13 +227,13 @@ func storedNormalized(_ data: Data) -> Data {
         let changed = replacingOnce(
             fixture.bytes, NoteFixture.taskSource, with: "- [x] Call @2026-12-24 #home done:2026-12-11")
         let after = try folder.read("Note.md")
-        #expect(after == storedNormalized(changed))
-        assertNormalized(after)
+        #expect(after == fixture.stored(changed))
+        assertForm(after, of: fixture)
     }
 
     /// The same task in the note that is open: the editor takes the change and saves it as it saves everything.
     @Test(.timeLimit(.minutes(1)), arguments: NoteFixture.all)
-    func aTaskCompletedInTheOpenNoteIsSavedNormalized(_ fixture: NoteFixture) async throws {
+    func aTaskCompletedInTheOpenNoteIsSavedInItsForm(_ fixture: NoteFixture) async throws {
         let folder = try folder(with: fixture)
         let session = try await scenarioSession(folder)
         defer { session.stop() }
@@ -229,13 +249,13 @@ func storedNormalized(_ data: Data) -> Data {
         let changed = replacingOnce(
             fixture.bytes, NoteFixture.taskSource, with: "- [x] Call @2026-12-24 #home done:2026-12-11")
         let after = try folder.read("Note.md")
-        #expect(after == storedNormalized(changed))
-        assertNormalized(after)
+        #expect(after == fixture.stored(changed))
+        assertForm(after, of: fixture)
     }
 
     /// A property edited in a table view (`ViewEditor`, docs/18).
     @Test(.timeLimit(.minutes(1)), arguments: NoteFixture.all)
-    func aPropertySetInAViewChangesItsLineAndStoresTheNoteNormalized(_ fixture: NoteFixture) async throws {
+    func aPropertySetInAViewChangesItsLineAndKeepsTheFormOfTheNote(_ fixture: NoteFixture) async throws {
         let folder = try folder(with: fixture)
         let vault = try Vault.open(at: folder.url)
         let edit = ViewEdit.setProperty(notePath: "Note.md", key: "zeta", value: .number(2), expected: .any)
@@ -244,13 +264,13 @@ func storedNormalized(_ data: Data) -> Data {
         // `tags`, the comment and the order of the keys stay, only the value of `zeta` changes.
         let changed = replacingOnce(fixture.bytes, "zeta: 1", with: "zeta: 2")
         let after = try folder.read("Note.md")
-        #expect(after == storedNormalized(changed))
-        assertNormalized(after)
+        #expect(after == fixture.stored(changed))
+        assertForm(after, of: fixture)
     }
 
     /// The user types one character: the whole note is saved the way the app stores notes.
     @Test(.timeLimit(.minutes(1)), arguments: NoteFixture.all)
-    func typingInTheEditorSavesTheNoteNormalized(_ fixture: NoteFixture) async throws {
+    func typingInTheEditorSavesTheNoteInItsForm(_ fixture: NoteFixture) async throws {
         let folder = try folder(with: fixture)
         let session = try await scenarioSession(folder)
         defer { session.stop() }
@@ -260,15 +280,22 @@ func storedNormalized(_ data: Data) -> Data {
         #expect(await eventually { note.status == .saved })
 
         let after = try folder.read("Note.md")
-        #expect(after == storedNormalized(fixture.bytes + Data("X".utf8)))
-        assertNormalized(after)
+        // The typed text is a new line at the end of the note (the note ends with a line ending).
+        #expect(after == fixture.stored(fixture.bytes + Data("X".utf8), ending: fixture.dominantEnding))
+        assertForm(after, of: fixture)
     }
 
-    /// The documented storage format, checked without the helper that builds the expectation.
-    private func assertNormalized(_ data: Data, sourceLocation: SourceLocation = #_sourceLocation) {
-        #expect(!data.starts(with: [0xEF, 0xBB, 0xBF]), "no BOM", sourceLocation: sourceLocation)
-        #expect(!data.contains(0x0D), "no CR", sourceLocation: sourceLocation)
-        #expect(data.last == 0x0A, "ends with a newline", sourceLocation: sourceLocation)
-        #expect(data.suffix(2) != Data([0x0A, 0x0A]), "and only one", sourceLocation: sourceLocation)
+    /// The documented storage format, checked without the helper that builds the expectation: the BOM and the kind of
+    /// line endings are the ones of the fixture, and the file ends with one line ending.
+    private func assertForm(_ data: Data, of fixture: NoteFixture, sourceLocation: SourceLocation = #_sourceLocation) {
+        #expect(data.starts(with: [0xEF, 0xBB, 0xBF]) == fixture.bom, "the BOM stays", sourceLocation: sourceLocation)
+        #expect(
+            data.contains(0x0D) == fixture.bytes.contains(0x0D), "CR stays as it was", sourceLocation: sourceLocation)
+        #expect(
+            (data.last == 0x0A) == (fixture.ending != .none), "the final line ending is as it was",
+            sourceLocation: sourceLocation)
+        let tail = String(bytes: data.suffix(4), encoding: .utf8) ?? ""
+        #expect(
+            !tail.hasSuffix("\n\n") && !tail.hasSuffix("\r\n\r\n"), "and only one", sourceLocation: sourceLocation)
     }
 }

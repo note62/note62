@@ -126,8 +126,8 @@ public final class AgentPanelModel {
     @ObservationIgnored var acpEventGate: (@MainActor (ACPEvent) async -> Void)?
     static let flushInterval: Duration = .milliseconds(60)
     /// What the user took off the chips (the note, or the text of the selection), until it changes.
-    private var dismissedNote: String?
-    private var dismissedSelection: AgentContext.Selection?
+    var dismissedNote: String?
+    var dismissedSelection: AgentContext.Selection?
 
     struct Built {
         let session: AgentSession
@@ -288,8 +288,7 @@ public final class AgentPanelModel {
         guard canSend else { return }
         let text = draft.trimmingCharacters(in: .whitespacesAndNewlines)
         applySettings()
-        // A conversation that was opened for reading only is not continued: this message starts a new one.
-        if viewingOnly { resetConversation(notice: nil) }
+        leaveConversationThatCannotGoOn()
         refreshContext()
         guard willSend(nil) else {
             append(.notice(.noteNotSaved))

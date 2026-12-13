@@ -134,6 +134,8 @@ extension AgentPanelModel {
     /// A write that failed (a full disk): the conversation is changed again as far as the disk is concerned, so the next
     /// save (also the one of `saveHistoryNow()` and of the end of the window) writes it again.
     private func writeFailed(_ id: UUID) {
+        // A write that was refused because the conversation was deleted is not tried again.
+        if let directory = historyStore?.directory, AgentHistoryStore.wasDeleted(id, for: directory) { return }
         guard let state = conversation, state.id == id else {
             // The window moved to another conversation meanwhile: the last changes of the old one are not on the disk.
             Logger(subsystem: "app.note62", category: "agent-history").error(
@@ -145,6 +147,30 @@ extension AgentPanelModel {
         if !isShutDown { armHistorySave() }
     }
 
+    /// Before a message is added: a conversation opened for reading only is not continued, and one that another window
+    /// deleted is left; the message starts a new conversation.
+    func leaveConversationThatCannotGoOn() {
+        endConversationDeletedElsewhere()
+        if viewingOnly { resetConversation(notice: nil) }
+    }
+
+    /// The open conversation was deleted in another window: the panel starts a new one before the next message, so the
+    /// message goes to a conversation of its own (and is saved). Until then what is on the screen stays, and a turn that
+    /// is running goes on; it is only not saved.
+    func endConversationDeletedElsewhere() {
+        guard let directory = historyStore?.directory, let state = conversation,
+            AgentHistoryStore.wasDeleted(state.id, for: directory)
+        else { return }
+        // What the person took off the chips is not undone by the new conversation (a note they did not want to send
+        // stays unsent).
+        let chips = (note: dismissedNote, selection: dismissedSelection)
+        conversation = nil
+        resetConversation(notice: .conversationDeleted)
+        dismissedNote = chips.note
+        dismissedSelection = chips.selection
+        refreshHistoryLater()
+    }
+
     /// Hands the conversation to the disk: plain, or encrypted when it holds the text of a protected note (then it is
     /// never written plain again, not even when another window encrypted it: the file on the disk is looked at first).
     /// A conversation that is only shown is not written, and one that did not change is not either.
@@ -152,6 +178,11 @@ extension AgentPanelModel {
         historySaveTask?.cancel()
         historySaveTask = nil
         guard let store = historyStore, let state = conversation, state.isDirty else { return }
+        if AgentHistoryStore.wasDeleted(state.id, for: store.directory) {
+            // Deleted in another window: nothing is written, and nothing on the screen is touched.
+            state.isDirty = false
+            return
+        }
         reconcileHistory()
         adoptSealingByAnotherWindow()
         guard let snapshot = makeSnapshot(state) else { return }
@@ -393,7 +424,11 @@ extension AgentPanelModel {
             conversation = nil
             resetConversation(notice: nil)
         }
-        historyQueue.sync { store.delete(id) }
+        historyQueue.sync {
+            // Noted on the queue of the folder, so no write of another window runs between the note and the removal.
+            AgentHistoryStore.noteDeleted([id], for: store.directory)
+            store.delete(id)
+        }
         historyItems.removeAll { $0.id == id }
         refreshHistoryLater()
     }
@@ -403,7 +438,17 @@ extension AgentPanelModel {
         guard let store = historyStore else { return }
         conversation = nil
         if !entries.isEmpty || isRunning { resetConversation(notice: nil) }
-        historyQueue.sync { store.deleteAll() }
+        let directory = store.directory
+        historyQueue.sync {
+            // What is on the disk and what any window shows (it may not be on the disk yet) must not be written again.
+            let found = store.list().map { item -> UUID in
+                switch item {
+                case .plain(let id, _, _), .locked(let id, _): id
+                }
+            }
+            AgentHistoryStore.noteDeleted(Set(found).union(AgentHistoryStore.shownIDs(for: directory)), for: directory)
+            store.deleteAll()
+        }
         historyItems = []
         refreshHistoryLater()
     }

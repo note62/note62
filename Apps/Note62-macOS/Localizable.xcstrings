@@ -14385,6 +14385,22 @@
         }
       }
     },
+    "The note is being locked, so nothing was written.": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Poznámka se právě zamyká, proto se nic nezapsalo."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The note is being locked, so nothing was written."
+          }
+        }
+      }
+    },
     "The note is open with changes that could not be saved. Save it first.": {
       "localizations": {
         "cs": {
@@ -18461,6 +18477,22 @@
           "stringUnit": {
             "state": "translated",
             "value": "The agent gets nothing from this conversation: it starts with a new context, because the earlier messages may quote a note that is protected now."
+          }
+        }
+      }
+    },
+    "The conversation was deleted in another window, so a new one started.": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Konverzace byla smazána v jiném okně, proto začala nová."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The conversation was deleted in another window, so a new one started."
           }
         }
       }

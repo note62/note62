@@ -43,6 +43,7 @@ struct AgentHistoryStore: Sendable {
     }
 
     private nonisolated(unsafe) static var protectedByFolder: [String: [String: TimeInterval]] = [:]
+    private nonisolated(unsafe) static var deletedByFolder: [String: Set<UUID>] = [:]
     private nonisolated(unsafe) static var shownByFolder: [String: [WeakShown]] = [:]
 
     /// How long a note protected in this process counts as newly protected for the windows that have evidence the disk does
@@ -79,6 +80,17 @@ struct AgentHistoryStore: Sendable {
             protectedByFolder[folder] = fresh
             return Set(fresh.keys)
         }
+    }
+
+    /// Conversations that were deleted in this process, whichever window did it. A window that still has one open (it
+    /// is only on the screen of that window) must not write it again, or the person would find it in the history
+    /// after deleting it. UUIDs are not reused, so the memory is for the life of the process.
+    static func noteDeleted(_ ids: Set<UUID>, for directory: URL) {
+        queues.withLock { deletedByFolder[key(of: directory), default: []].formUnion(ids) }
+    }
+
+    static func wasDeleted(_ id: UUID, for directory: URL) -> Bool {
+        queues.withLock { deletedByFolder[key(of: directory)]?.contains(id) ?? false }
     }
 
     /// The conversations that any window over the folder shows, so no window purges what another one has open.
@@ -123,6 +135,8 @@ struct AgentHistoryStore: Sendable {
     enum StoreError: Error, Equatable {
         case unreadable
         case encryptionFailed
+        /// The conversation was deleted (in this or another window): it is not written again.
+        case deleted
         case io(String)
     }
 
@@ -287,6 +301,7 @@ struct AgentHistoryStore: Sendable {
 
     /// Writes the conversation and its header.
     func writePlain(_ record: ConversationRecord, evidence: ConversationEvidence, started: Set<String>) throws {
+        guard !Self.wasDeleted(record.id, for: directory) else { throw StoreError.deleted }
         try prepare()
         // The header first: when the conversation does not follow, the header names at least as many notes as it holds
         // (the evidence only grows), never fewer.
@@ -296,6 +311,7 @@ struct AgentHistoryStore: Sendable {
 
     /// Writes only the header of a plain conversation (the notes it holds moved, or less is protected now).
     func writeHeader(_ header: ConversationHeader) throws {
+        guard !Self.wasDeleted(header.id, for: directory) else { throw StoreError.deleted }
         try prepare()
         let data = try ConversationRecord.makeEncoder().encode(header)
         try Self.atomicWrite(data, to: metaURL(header.id), in: directory)
@@ -308,6 +324,7 @@ struct AgentHistoryStore: Sendable {
     }
 
     private func writeLocked(_ plain: Data, id: UUID, updatedAt: Date, key: LockPublicKey) throws {
+        guard !Self.wasDeleted(id, for: directory) else { throw StoreError.deleted }
         try prepare()
         let sealed: Data
         do { sealed = try LockedFile.encrypt(plain, to: key) } catch { throw StoreError.encryptionFailed }
