@@ -261,6 +261,103 @@ private final class UserEditBuffer: EditorBuffer {
         #expect(FrontmatterEditing.setting(.number("2"), for: "a", in: text) == nil)
     }
 
+    @Test func aCommentAtTheEndOfThePropertyLineSurvivesAnEditOfItsValue() throws {
+        let text = "---\na: 1  # keep me\nb: \"x # y\" # and me\nc: it's # third\nd: 4\n---\n"
+        let first = try #require(FrontmatterEditing.setting(.number("2"), for: "a", in: text))
+        #expect(first.contains("a: 2  # keep me\n"))
+        let second = try #require(FrontmatterEditing.setting(.text("new"), for: "b", in: text))
+        #expect(second.contains("b: new # and me\n"))
+        let third = try #require(FrontmatterEditing.setting(.text("z"), for: "c", in: text))
+        #expect(third.contains("c: z # third\n"))
+        let plain = try #require(FrontmatterEditing.setting(.text("x"), for: "d", in: text))
+        #expect(plain.contains("d: x\n"))
+    }
+
+    @Test func aHashInsideAValueIsNotACommentAndCRLFIsKept() throws {
+        let text = "---\r\na: \"x # y\"\r\nb: v#w\r\nc: 1 # n\r\n---\r\n"
+        let first = try #require(FrontmatterEditing.setting(.number("5"), for: "a", in: text))
+        #expect(first.contains("a: 5\r\n"))
+        let second = try #require(FrontmatterEditing.setting(.number("5"), for: "b", in: text))
+        #expect(second.contains("b: 5\r\n"))
+        let third = try #require(FrontmatterEditing.setting(.number("6"), for: "c", in: text))
+        #expect(third.contains("c: 6 # n\r\n"))
+    }
+
+    @Test func aCommentAfterTheKeyOfABlockValueSurvives() throws {
+        let text = "---\ntags: # the tags\n  - a\n  - b\nz: 1\n---\n"
+        let edited = try #require(FrontmatterEditing.setting(.tags(["q"]), for: "tags", in: text))
+        #expect(edited == "---\ntags: [q] # the tags\nz: 1\n---\n")
+    }
+
+    @Test func aDoubledApostropheDoesNotEndASingleQuotedValue() throws {
+        let text = "---\na: 'it''s # still value'\nb: 'x' # real\n---\n"
+        let first = try #require(FrontmatterEditing.setting(.text("new"), for: "a", in: text))
+        #expect(first == "---\na: new\nb: 'x' # real\n---\n")
+        let second = try #require(FrontmatterEditing.setting(.text("yeah"), for: "b", in: text))
+        #expect(second.contains("b: yeah # real\n"))
+    }
+
+    @Test func aTabBeforeQuotesAndEscapedQuotesAreRespected() throws {
+        let tabbed = "---\na:\t\"x # y\" # note\nb: 1\n---\n"
+        let first = try #require(FrontmatterEditing.setting(.text("new"), for: "a", in: tabbed))
+        #expect(first == "---\na: new # note\nb: 1\n---\n")
+        let escaped = "---\na: \"say \\\"hi\\\" # not a comment\\\\\" # c\nb: 1\n---\n"
+        let second = try #require(FrontmatterEditing.setting(.text("nova"), for: "a", in: escaped))
+        #expect(second == "---\na: nova # c\nb: 1\n---\n")
+    }
+
+    @Test func anApostropheInsideAPlainValueOpensNoQuote() throws {
+        let text = "---\na: rock 'n' roll # c\nb: don't # d\nc: 1\n---\n"
+        let first = try #require(FrontmatterEditing.setting(.text("nova"), for: "a", in: text))
+        #expect(first.contains("a: nova # c\nb: don't # d\n"))
+        let second = try #require(FrontmatterEditing.setting(.text("nova"), for: "b", in: text))
+        #expect(second.contains("b: nova # d\nc: 1\n"))
+    }
+
+    @Test func aQuestionMarkLineInsideAQuotedScalarIsNotAComplexKey() throws {
+        let text = "---\na: \"hello\n? world\nend\"\nb: 1\n---\n"
+        let edited = try #require(FrontmatterEditing.setting(.number("2"), for: "b", in: text))
+        #expect(edited == "---\na: \"hello\n? world\nend\"\nb: 2\n---\n")
+        let removed = try #require(FrontmatterEditing.removing("b", from: text))
+        #expect(removed == "---\na: \"hello\n? world\nend\"\n---\n")
+    }
+
+    @Test func aMultilineQuotedValueWithAHashLineIsReplacedWholeOrNotAtAll() throws {
+        let text = "---\na: 'one\n# two\n? three'\nb: 1\n---\n"
+        // The `? three'` line may be a complex key as far as a line can tell: the property is not edited, its
+        // neighbour is.
+        #expect(FrontmatterEditing.setting(.text("nova"), for: "a", in: text) == nil)
+        let edited = try #require(FrontmatterEditing.setting(.number("2"), for: "b", in: text))
+        #expect(edited == "---\na: 'one\n# two\n? three'\nb: 2\n---\n")
+        let plain = "---\na: 'one\n# two\nthree'\nb: 1\n---\n"
+        #expect(FrontmatterEditing.setting(.text("nova"), for: "a", in: plain) == "---\na: nova\nb: 1\n---\n")
+    }
+
+    @Test func aBlockScalarWithQuestionMarkAndHashLinesIsNotMisread() throws {
+        let text = "---\na: |\n  ? x\n  # x\n  tail\nb: 1\nc: >-\n  ? y\nd: 2\n---\n"
+        let edited = try #require(FrontmatterEditing.setting(.number("2"), for: "b", in: text))
+        #expect(edited == "---\na: |\n  ? x\n  # x\n  tail\nb: 2\nc: >-\n  ? y\nd: 2\n---\n")
+        let replaced = try #require(FrontmatterEditing.setting(.text("nova"), for: "a", in: text))
+        #expect(replaced == "---\na: nova\nb: 1\nc: >-\n  ? y\nd: 2\n---\n")
+        let last = try #require(FrontmatterEditing.setting(.number("3"), for: "d", in: text))
+        #expect(last.contains("  ? y\nd: 3\n"))
+    }
+
+    @Test func aComplexKeyBlocksOnlyItsOwnProperty() throws {
+        let text = "---\n? k\n: 1\nc: 2\n---\n"
+        #expect(FrontmatterEditing.setting(.number("3"), for: "k", in: text) == nil)
+        #expect(FrontmatterEditing.removing("k", from: text) == nil)
+        let edited = try #require(FrontmatterEditing.setting(.number("3"), for: "c", in: text))
+        #expect(edited == "---\n? k\n: 1\nc: 3\n---\n")
+        let bare = "---\n?\n  a\n: 1\nc: 2\n---\n"
+        #expect(FrontmatterEditing.setting(.number("3"), for: "a", in: bare) == nil)
+        let other = try #require(FrontmatterEditing.removing("c", from: bare))
+        #expect(other == "---\n?\n  a\n: 1\n---\n")
+        // The property before a complex key is the one whose lines end with the `?`.
+        let before = "---\nc: 2\n?\n  a\n: 1\n---\n"
+        #expect(FrontmatterEditing.setting(.number("3"), for: "c", in: before) == nil)
+    }
+
     @Test func removingTheOnlyPropertyOfAFrontmatterWithBlankLinesRemovesIt() throws {
         let removed = try #require(FrontmatterEditing.removing("a", from: "---\n\na: 1\n\n---\nB\n"))
         #expect(removed == "B\n")
