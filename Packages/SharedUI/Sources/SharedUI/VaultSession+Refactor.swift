@@ -273,6 +273,8 @@ extension VaultSession {
         expanded = Set(expanded.map(map))
         selection = selection.map(map)
         openAttachmentPath = openAttachmentPath.map(map)
+        items.pinned = items.pinned.map(map)
+        recordPathChange(moves: moves)
         if let path = note.path, map(path) != path {
             let newPath = map(path)
             noteTask?.cancel()
