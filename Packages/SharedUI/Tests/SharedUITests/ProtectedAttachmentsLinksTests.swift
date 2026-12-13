@@ -294,4 +294,19 @@ extension ProtectedAttachmentsTests {
         }
         #expect(folder.exists("attachments/pic.png.n62lock"))
     }
+
+    @Test func trashingAProtectedAttachmentKeepsItEncryptedAndCanBeUndone() async throws {
+        let folder = try folder()
+        let session = try await start(folder)
+        defer { session.stop() }
+        try await session.lockNote("Secret.md")
+        await session.reload()
+        _ = try await session.moveToTrash("attachments/pic.png.n62lock")
+        #expect(!folder.exists("attachments/pic.png.n62lock"))
+        // Whatever the trash holds is still the encrypted file.
+        #expect(filesContaining(marker + "a", below: folder.url).isEmpty)
+        try await session.restoreLastTrashed()
+        #expect(folder.exists("attachments/pic.png.n62lock"))
+        #expect(!folder.exists("attachments/pic.png"))
+    }
 }
