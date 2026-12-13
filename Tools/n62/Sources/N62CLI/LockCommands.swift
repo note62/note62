@@ -122,6 +122,8 @@ struct LockCommand: ParsableCommand, CLIExecutable {
         let storage = LockKeyStorage(vaultRoot: root)
 
         let (publicKey, created) = try resolvePublicKey(storage: storage, environment: environment)
+        // The first step: the suite of the keys must work on this build (no password prompt or index work before).
+        guard publicKey.suite.isSupportedHere else { throw LockError.hybridUnsupported }
         // Decided before anything is written: whether the note is in the index of this vault and under which path.
         let cleanup = try indexCleanup(root: root, source: source)
 
@@ -268,6 +270,8 @@ struct UnlockCommand: ParsableCommand, CLIExecutable {
         let data: Data
         do { data = try Data(contentsOf: locked) } catch { throw CLIError.failure("cannot read \(options.file)") }
         let kid = try LockedFile.keyID(of: data)
+        // Before the password is asked for.
+        guard try LockedFile.suite(of: data).isSupportedHere else { throw LockError.hybridUnsupported }
 
         let root = try vaultRoot(for: locked, explicit: options.vault)
         let storage = LockKeyStorage(vaultRoot: root)

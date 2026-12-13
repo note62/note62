@@ -245,6 +245,8 @@ public final class VaultLockModel {
     public func unlockWithBiometrics() async throws {
         guard biometricsAvailable, let store = services.keyStore else { throw LockModelError.biometricsUnavailable }
         let (file, files) = try loadForUnlock()
+        // Before the cached key is touched: a pair this system cannot use is not a stale item to forget.
+        guard file.suite.isSupportedHere else { throw LockModelError.hybridUnsupported }
         let requests = lockRequests
         let raw: Data?
         do { raw = try await store.load(kid: file.kid) } catch { throw LockModelError.biometricsUnavailable }

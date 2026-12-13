@@ -54,22 +54,23 @@ public struct KDFParameters: Codable, Sendable, Equatable {
 // MARK: - Unlocked key
 
 /// The private key of a vault key pair, in memory. Obtain it from ``LockKeyFile`` (password, recovery key, device cache).
-/// Drop it (and every copy) when the vault locks; Swift cannot guarantee zeroing of CryptoKit key storage.
-/// `@unchecked Sendable`: the only stored values are immutable (`Data`, `String`, enums); swift-crypto on Linux does not
+/// Drop it (and every copy) when the vault locks: the 32 secret bytes live in ``SecretBytes`` and are overwritten with zeros
+/// when the key is released. Swift cannot guarantee zeroing of CryptoKit key storage.
+/// `@unchecked Sendable`: the only stored values are immutable (`SecretBytes`, `String`, enums); swift-crypto on Linux does not
 /// declare its key types `Sendable`, which is why the key objects are rebuilt from the 32 secret bytes on use.
 public final class UnlockedKey: @unchecked Sendable {
     public let kid: String
     public let suite: LockKeySuite
     /// 32 bytes: the X25519 private key, or the X-Wing seed.
-    let secret: Data
+    let secret: SecretBytes
     public let publicKey: LockPublicKey
 
     /// Validates the key ID (it becomes a file name), so no unlocked key with an unusable `kid` can exist.
     /// Throws ``LockError/hybridUnsupported`` for a hybrid key on a device without X-Wing.
-    init(kid: String, suite: LockKeySuite, secret: Data) throws {
+    init(kid: String, suite: LockKeySuite, secret: Data, released: (@Sendable ([UInt8]) -> Void)? = nil) throws {
         self.kid = kid
         self.suite = suite
-        self.secret = Data(Array(secret))
+        self.secret = SecretBytes(secret, released: released)
         let raw: Data
         switch suite {
         case .classical:
@@ -99,8 +100,8 @@ public final class UnlockedKey: @unchecked Sendable {
 
     /// Raw private key bytes (32), for caching in the Keychain (see ``LockDeviceKeyStore``). Callers should wipe the result.
     public var rawPrivateKey: Data {
-        // Deep copy: callers (and we) wipe the result, and it must not alias the stored secret.
-        Data(Array(secret))
+        // A copy: callers (and we) wipe the result, and it must not alias the stored secret.
+        secret.withBytes { Data(Array($0)) }
     }
 
     func unwrap(_ parsed: LockedFile.Parsed, aad: Data) throws -> Data {

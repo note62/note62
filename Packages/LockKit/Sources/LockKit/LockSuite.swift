@@ -171,7 +171,9 @@ enum LockKeyWrap {
         case .classical:
             guard sealed.count > key.suite.encapsulatedKeyLength else { throw LockError.authenticationFailed }
             do {
-                let privateKey = try Curve25519.KeyAgreement.PrivateKey(rawRepresentation: key.secret)
+                let privateKey = try key.secret.withBytes {
+                    try Curve25519.KeyAgreement.PrivateKey(rawRepresentation: $0)
+                }
                 var recipient = try HPKE.Recipient(
                     privateKey: privateKey, ciphersuite: LockedFile.suite, info: info,
                     encapsulatedKey: sealed.prefix(key.suite.encapsulatedKeyLength))
@@ -180,7 +182,7 @@ enum LockKeyWrap {
                 throw LockError.authenticationFailed
             }
         case .hybrid:
-            return try HybridBackend.open(sealed, seed: key.secret, info: info, aad: aad)
+            return try key.secret.withBytes { try HybridBackend.open(sealed, seed: $0, info: info, aad: aad) }
         }
     }
 }
