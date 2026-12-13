@@ -89,6 +89,8 @@ final class ItemTracking {
     /// How long the undo of the trash is offered.
     var undoDuration = Duration.seconds(10)
     @ObservationIgnored var undoExpiry: Task<Void, Never>?
+    /// The emptying of the old items of the trash that runs after the vault was opened.
+    @ObservationIgnored var sweepTask: Task<Void, Never>?
 }
 
 extension VaultSession {
@@ -156,7 +158,7 @@ extension VaultSession {
         return item.isFolder ? count(item) : 1
     }
 
-    /// Moves a note or a folder to the trash of the vault (`.trash/` in the vault; nothing empties it yet). What is
+    /// Moves a note or a folder to the trash of the vault (`.trash/` in the vault; what lies there longer than 30 days is emptied, see `VaultSession+Trash.swift`). What is
     /// typed in the open note is written first, and the note is closed when it is the item or lies in it.
     @discardableResult
     public func moveToTrash(_ path: String) async throws -> TrashedItem {
@@ -227,19 +229,19 @@ extension VaultSession {
         persistWorkspace()
     }
 
-    /// A rename, not a copy: the item never exists twice, and nothing is replaced.
+    /// One atomic rename (`Vault.restoreFromTrash`): the item never exists twice, nothing is replaced, and there is
+    /// no moment between the check of the place and the move in which something else could take it. The folder
+    /// roles that the trash took away come back unless somebody gave the role away.
     nonisolated private static func restore(_ trashed: TrashedItem, in vault: Vault) throws {
-        let source = vault.rootURL.appendingPathComponent(trashed.trashPath)
-        let target = vault.rootURL.appendingPathComponent(trashed.path)
-        var info = stat()
-        guard lstat(source.path, &info) == 0 else { throw ItemError.notFound(trashed.trashPath) }
-        guard lstat(target.path, &info) != 0 else { throw ItemError.restoreTargetExists(trashed.path) }
-        let parent = VaultPath.parent(of: trashed.path)
-        if !parent.isEmpty { try vault.createDirectory(at: parent) }
-        try FileManager.default.moveItem(at: source, to: target)
-        // The trash took the roles of the folders away; they get them back unless somebody gave the role away.
-        for (name, path) in trashed.roles {
-            if let role = FolderRole(rawValue: name) { try? vault.setFolderRole(role, to: path) }
+        let roles = Dictionary(
+            trashed.roles.compactMap { name, path in FolderRole(rawValue: name).map { ($0, path) } },
+            uniquingKeysWith: { first, _ in first })
+        do {
+            try vault.restoreFromTrash(trashed.trashPath, to: trashed.path, roles: roles)
+        } catch VaultError.alreadyExists {
+            throw ItemError.restoreTargetExists(trashed.path)
+        } catch VaultError.notFound {
+            throw ItemError.notFound(trashed.trashPath)
         }
     }
 

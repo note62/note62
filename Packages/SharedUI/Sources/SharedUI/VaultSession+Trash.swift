@@ -1,0 +1,81 @@
+import Foundation
+import SyncKit
+import VaultKit
+
+// The trash of the vault (`.trash/`): emptying what is older than the retention, and the browser model. The move to
+// the trash and its undo are in `VaultSession+Items.swift`.
+
+/// Remembers when the trash of a vault was emptied last, so that it happens at most once a day.
+@MainActor
+public protocol TrashSweepStore: AnyObject {
+    func load(vault: UUID) -> Date?
+    func save(_ date: Date, vault: UUID)
+}
+
+/// Keeps the moment in `UserDefaults`, one per vault. The trash belongs to the device, so does this.
+@MainActor
+public final class UserDefaultsTrashSweepStore: TrashSweepStore {
+    private let defaults: UserDefaults
+
+    public init(defaults: UserDefaults = .standard) {
+        self.defaults = defaults
+    }
+
+    public func load(vault: UUID) -> Date? {
+        defaults.object(forKey: key(vault)) as? Date
+    }
+
+    public func save(_ date: Date, vault: UUID) {
+        defaults.set(date, forKey: key(vault))
+    }
+
+    private func key(_ vault: UUID) -> String { "trash.swept.\(vault.uuidString)" }
+}
+
+extension VaultSession {
+    /// The shortest time between two emptyings of the trash.
+    static let trashSweepInterval: TimeInterval = 86400
+
+    /// Starts the emptying of the old items of the trash; it runs off the main thread after the vault was opened.
+    func startTrashSweep() {
+        guard trashSweepStore != nil else { return }
+        items.sweepTask?.cancel()
+        items.sweepTask = Task { [weak self] in await self?.sweepTrashIfDue() }
+    }
+
+    /// Empties what has been in the trash for more than 30 days, unless that happened less than a day ago (the
+    /// clock is ``now``). Returns the number of files removed, or `nil` when nothing was due or the trash could not
+    /// be emptied (the next opening tries again).
+    @discardableResult
+    func sweepTrashIfDue() async -> Int? {
+        guard let store = trashSweepStore else { return nil }
+        let moment = now()
+        if let last = store.load(vault: vault.id) {
+            let elapsed = moment.timeIntervalSince(last)
+            if elapsed >= 0 && elapsed < Self.trashSweepInterval { return nil }
+        }
+        let vault = vault
+        let removed = try? await OffMain.job { try VaultTrash(vault: vault).emptyExpired(now: moment) }.value
+        guard let removed, !Task.isCancelled else { return nil }
+        store.save(moment, vault: vault.id)
+        return removed
+    }
+
+    /// The model of the trash browser. A restored file shows up in the tree at once, and the bar of the undo goes
+    /// when what it would take back is not in the trash any more.
+    public func makeTrashModel() -> TrashModel {
+        TrashModel(vault: vault, now: now) { [weak self] restored in
+            guard let self, !self.isStopped else { return }
+            await self.reload()
+            await self.handle(
+                restored.flatMap { [VaultChange.changed($0), .subtreeChanged(VaultPath.parent(of: $0))] })
+            self.dismissUndoWhenGone()
+        }
+    }
+
+    private func dismissUndoWhenGone() {
+        guard let trashed = items.lastTrashed else { return }
+        var info = stat()
+        if lstat(vault.rootURL.path + "/" + trashed.trashPath, &info) != 0 { dismissLastTrashed() }
+    }
+}

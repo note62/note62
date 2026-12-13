@@ -26,6 +26,7 @@ public final class AppModel {
     @ObservationIgnored private var enrichment: IndexEnrichment
     @ObservationIgnored private let recentsStore: (any NoteRecentsStore)?
     @ObservationIgnored private let workspaceStore: (any WorkspaceStore)?
+    @ObservationIgnored private let trashSweepStore: (any TrashSweepStore)?
     @ObservationIgnored private let lockServices: LockServices
     @ObservationIgnored private let syncServices: SyncServices?
     /// Identifies the latest request to open a vault; results of older requests are dropped.
@@ -41,6 +42,7 @@ public final class AppModel {
         enrichment: IndexEnrichment = .none,
         recentsStore: (any NoteRecentsStore)? = nil,
         workspaceStore: (any WorkspaceStore)? = nil,
+        trashSweepStore: (any TrashSweepStore)? = nil,
         lockServices: LockServices = LockServices(),
         syncServices: SyncServices? = nil,
         now: @escaping @MainActor () -> Date = { Date() }
@@ -53,6 +55,7 @@ public final class AppModel {
         self.enrichment = enrichment
         self.recentsStore = recentsStore
         self.workspaceStore = workspaceStore
+        self.trashSweepStore = trashSweepStore
         self.lockServices = lockServices
         self.syncServices = syncServices
         self.now = now
@@ -149,7 +152,7 @@ public final class AppModel {
             if let bookmark { remember(vault, bookmark: bookmark) }
             let session = VaultSession(
                 vault: vault, scope: scope, watcherBackend: watcherBackend, indexLocation: indexLocation,
-                recentsStore: recentsStore, workspaceStore: workspaceStore,
+                recentsStore: recentsStore, workspaceStore: workspaceStore, trashSweepStore: trashSweepStore,
                 lockServices: lockServices, sync: syncServices)
             session.setEnrichment(enrichment)
             phase = .vault(session)
