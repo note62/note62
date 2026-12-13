@@ -110,7 +110,18 @@ enum ViewText {
     }
 
     static func message(_ error: any Error) -> String {
-        if let text = savingMessage(error) { return text }
+        if let text = savingMessage(error) ?? savedViewMessage(error) { return text }
+        guard let error = error as? ViewEditError else {
+            switch error as? VaultError {
+            case .notFound?: return String(localized: "The note no longer exists.")
+            default: return (error as NSError).localizedDescription
+            }
+        }
+        return editMessage(error)
+    }
+
+    /// What went wrong with the file of a saved view, nil for any other error.
+    private static func savedViewMessage(_ error: any Error) -> String? {
         switch error {
         case SavedViewError.unreadable:
             return String(localized: "The saved view was written by a newer version of Note62 and was not changed.")
@@ -124,15 +135,12 @@ enum ViewText {
             return String(localized: "Another view has the same name except for the letter case.")
         case SavedViewError.unsafePath:
             return String(localized: "The folder of the saved views is not a regular folder, so nothing was written.")
-        default: break
+        default: return nil
         }
-        guard let error = error as? ViewEditError else {
-            switch error as? VaultError {
-            case .notFound?: return String(localized: "The note no longer exists.")
-            default: return (error as NSError).localizedDescription
-            }
-        }
-        return switch error {
+    }
+
+    private static func editMessage(_ error: ViewEditError) -> String {
+        switch error {
         case .stale:
             String(localized: "The note changed since the view was loaded. Nothing was written.")
         case .invalidFrontmatter(_, let line, _):
