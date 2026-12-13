@@ -54,8 +54,7 @@ private let gardenFile: JSONValue = ["file_path": "Garden.md"]
     func ask(_ setup: Setup, _ text: String, wait: Bool = true) async -> Bool {
         setup.panel.draft = text
         setup.panel.send()
-        guard wait else { return true }
-        return await eventually { !setup.panel.isRunning }
+        return wait ? await eventually { !setup.panel.isRunning } : true
     }
 
     private func toolCards(_ panel: AgentPanelModel) -> [AgentToolCard] {
@@ -349,12 +348,12 @@ private let gardenFile: JSONValue = ["file_path": "Garden.md"]
     @Test func aCrashRejectsWhatWaitedForApproval() async throws {
         let setup = try await setup([[.write(path: "Garden.md", content: "Replaced\n"), .text("never")]])
         defer { finish(setup) }
+        let panel = setup.panel
         #expect(await ask(setup, "Replace it", wait: false))
-        #expect(await eventually { proposal(setup.panel) != nil })
-        // The agent exits while the proposal is pending.
+        #expect(await waitUntil(watching: { _ = panel.entries }, until: { proposal(panel) != nil }))
         await setup.agent.crash()
-        #expect(await eventually { !setup.panel.isRunning })
-        #expect(await eventually { proposal(setup.panel)?.status == .rejected })
+        let watch: @MainActor () -> Void = { _ = (panel.isRunning, panel.entries) }  // the turn can end first
+        #expect(await waitUntil(watching: watch, until: { !panel.isRunning && proposal(panel)?.status == .rejected }))
         #expect(try setup.folder.text("Garden.md").contains("Water the plants"))
     }
 

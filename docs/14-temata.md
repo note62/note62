@@ -9,7 +9,7 @@ Téma neurčuje jen světlý nebo tmavý režim, ale celý vzhled aplikace: barv
 | **Rozhraní** (levý panel, lišta, karty, pravý panel) | nativní prvky: `tint` / `accentColor`, barva pozadí panelů (místo systémové průhlednosti volitelně plná tónovaná barva), styl výběru, tučné složky |
 | **Editor** | barvy tokenů syntaxe, pozadí, kurzor, výběr, chipy (datum, tag, badge), rodina písma (velikost písma a výška řádku jsou nastavení aplikace, ne tématu) |
 | **Náhled a export** | CSS proměnné vygenerované z tématu + volitelné vlastní CSS (jen pro náhled a export) |
-| **Ikona aplikace** | volitelně alternativní ikona (iOS `setAlternateIconName`, macOS přes Dock tile – ověřit) |
+| **Ikona aplikace** | volitelně alternativní ikona (zatím není; návrh: iOS `setAlternateIconName`, macOS přes Dock tile – ověřit) |
 
 Nativní rozhraní nejde stylovat CSS, proto téma není CSS soubor, ale **sada tokenů** (barvy, písma, přepínače), ze které aplikace nastaví nativní prvky a zároveň vygeneruje CSS pro náhled.
 
@@ -97,17 +97,17 @@ Téma je složka se souborem `theme.json` (a volitelně `preview.css` a náhledo
 
 - Téma se volí zvlášť pro světlý a tmavý režim (např. světlý Note62 a tmavý Papír), přepíná se podle systému. Nebo pevně jedno téma a jeden režim.
 - Témata, která mají jen jeden vzhled (`"appearances": ["dark"]`), jdou vybrat jen pro daný režim.
-- Volba tématu je **na zařízení** (Mac může mít jiné než iPhone). Návrh: volitelně „Použít stejné téma na všech zařízeních“ přes synchronizaci nastavení vaultu.
-- Volitelně téma pro konkrétní vault (např. pracovní vault jiný akcent, aby se nepletly).
+- Volba tématu je **na zařízení** (Mac může mít jiné než iPhone). „Použít stejné téma na všech zařízeních“ přes synchronizaci nastavení vaultu zatím není (návrh).
+- Téma pro konkrétní vault (např. pracovní vault jiný akcent, aby se nepletly) zatím není (návrh).
 - Akcent jde přepsat bez úpravy tématu (výběr barvy v Nastavení → Vzhled).
 
 ## Vlastní témata a úpravy
 
-- Uživatelská témata ve složce `.note62/themes/<id>/` ve vaultu (synchronizují se) nebo v `Application Support/Note62/Themes/` (jen zařízení).
-- **Editor tématu v Nastavení:** „Duplikovat a upravit“ u kteréhokoli tématu, živý náhled na ukázkové poznámce (všechny prvky formátu), výběr barev s kontrolou kontrastu (WCAG AA, varování pod 4,5 : 1).
-- **Vlastní CSS pro náhled** (`preview.css` v tématu nebo samostatné úryvky v `.note62/snippets/*.css`): jen pro náhled a export. Na nativní rozhraní nepůsobí.
-- Třídy z frontmatteru `cssclasses` se v náhledu přidají na kořenový element, takže úryvek může stylovat jen určité poznámky (např. finanční tabulky se zarovnanými čísly).
-- Export a import tématu jako `.note62theme` (zip složky), otevření souboru téma nainstaluje.
+- Uživatelská témata ve složce `.note62/themes/<id>/` ve vaultu (aplikace je čte; `.note62/` se zatím nesynchronizuje, viz [06](06-sync.md)) nebo v `Application Support/Note62/Themes/` (jen zařízení).
+- **Editor tématu v Nastavení** (zatím není): „Duplikovat a upravit“ u kteréhokoli tématu, živý náhled na ukázkové poznámce (všechny prvky formátu), výběr barev s kontrolou kontrastu (WCAG AA, varování pod 4,5 : 1).
+- **Vlastní CSS pro náhled** (`preview.css` v tématu nebo samostatné úryvky v `.note62/snippets/*.css`): jen pro náhled a export. Na nativní rozhraní nepůsobí. Zatím není: `preview.css` se načte (`LoadedTheme.previewCSS`), ale náhled ani export ho nepoužívají, složku `snippets/` aplikace nečte.
+- Třídy z frontmatteru `cssclasses` se v náhledu přidají na kořenový element (zatím není: náhled je nepřidává), takže úryvek může stylovat jen určité poznámky (např. finanční tabulky se zarovnanými čísly).
+- Export a import tématu jako `.note62theme` (zip složky): `ThemePackage` v ThemeKitu existuje, ale aplikace ho nevolá a typ dokumentu `.note62theme` v `project.yml` chybí, takže otevření souboru téma zatím nenainstaluje.
 
 ## Technika
 

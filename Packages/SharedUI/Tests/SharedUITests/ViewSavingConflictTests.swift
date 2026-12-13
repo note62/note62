@@ -15,8 +15,9 @@ private func conflictSession() async throws -> (VaultSession, TempFolder) {
 
 /// Waits until the list of the saved views (and what follows reading it) is what the test has made.
 @MainActor
-private func waitForList(_ session: VaultSession, _ names: [String]) async throws {
-    for _ in 0..<100 where session.savedViews.map(\.name) != names { try await Task.sleep(for: .milliseconds(50)) }
+private func waitForList(_ session: VaultSession, _ names: [String]) async {
+    let seen = await waitUntil(watching: { _ = session.savedViews }, until: { session.savedViews.map(\.name) == names })
+    #expect(seen, "the list of the saved views is \(names)")
 }
 
 private func file(_ folder: TempFolder, _ name: String) -> URL {
@@ -68,10 +69,11 @@ private func file(_ folder: TempFolder, _ name: String) -> URL {
         session.openNewView(.table)
         try session.saveOpenView(as: "A")
         let model = try #require(session.openView)
-        try await waitForList(session, ["A"])
+        await waitForList(session, ["A"])
         try FileManager.default.removeItem(at: file(folder, "A"))
         session.refreshSavedViews()
-        for _ in 0..<100 where model.name != nil { try await Task.sleep(for: .milliseconds(50)) }
+        let draft = await waitUntil(watching: { _ = model.name }, until: { model.name == nil })
+        #expect(draft, "the view lost its name")
         #expect(model.name == nil && session.openView === model)
         // Saving it does not bring the file back by itself: it is a view without a name now.
         #expect(!FileManager.default.fileExists(atPath: file(folder, "A").path))
@@ -84,7 +86,7 @@ private func file(_ folder: TempFolder, _ name: String) -> URL {
         try session.saveOpenView(as: "A")
         let model = try #require(session.openView)
         let store = SavedViewStore(vault: session.vault)
-        try await waitForList(session, ["A"])
+        await waitForList(session, ["A"])
         // This window has an edit; another one changed the file.
         let editor = ViewQueryEditorModel(panel: model, sleep: { _ in })
         await editor.edit { $0.limit = 5 }
@@ -105,11 +107,12 @@ private func file(_ folder: TempFolder, _ name: String) -> URL {
         session.openNewView(.table)
         try session.saveOpenView(as: "A")
         let model = try #require(session.openView)
-        try await waitForList(session, ["A"])
+        await waitForList(session, ["A"])
         try SavedViewStore(vault: session.vault).save(
             SavedView(name: "A", definitionText: "# new\ntype: table\nlimit: 3"))
         session.refreshSavedViews()
-        for _ in 0..<100 where model.definition.limit != 3 { try await Task.sleep(for: .milliseconds(50)) }
+        let adopted = await waitUntil(watching: { _ = model.definition }, until: { model.definition.limit == 3 })
+        #expect(adopted, "the view took the text of the file")
         #expect(model.definition.limit == 3 && model.sourceText.hasPrefix("# new") && !model.hasUnsavedChanges)
     }
 
@@ -117,7 +120,7 @@ private func file(_ folder: TempFolder, _ name: String) -> URL {
         let (session, folder) = try await conflictSession()
         session.openNewView(.table)
         try session.saveOpenView(as: "A")
-        try await waitForList(session, ["A"])
+        await waitForList(session, ["A"])
         try FileManager.default.removeItem(at: file(folder, "A"))
         #expect(throws: ViewSaveError.missing("A")) { try session.saveOpenView(as: "A") }
         #expect(!FileManager.default.fileExists(atPath: file(folder, "A").path))
@@ -184,6 +187,9 @@ private func file(_ folder: TempFolder, _ name: String) -> URL {
         session.openNewView(.table)
         try session.saveOpenView(as: "A")
         let model = try #require(session.openView)
+        // Saving started a read of the list, which compares the file with the text the view holds and could take
+        // the text given below for a change of the file; it is finished (and has changed nothing) before the test goes on.
+        await waitForList(session, ["A"])
         let editor = ViewQueryEditorModel(panel: model, sleep: { _ in })
         // Another window changed the file; this view has no edits, so it takes the new text.
         await model.adoptFileText("type: table\nlimit: 3")
