@@ -43,14 +43,17 @@ enum ACPPermissionPolicy {
                 kind: kind, name: call.name, title: call.title, paths: (call.locations ?? []).map(\.path),
                 input: call.rawInput, unsafeInput: unsafe),
             visibility: visibility)
-        let isWrite = writes(step: step, input: call.rawInput)
-        // Nothing may write to a protected place, whoever asks and whatever the level: the person is not asked.
-        if isWrite, step.targets.contains(.protected) || namesProtected(call, visibility: visibility) {
+        let isWrite = writes(step: step, call: call)
+        // Nothing may touch a protected place, whoever asks and whatever the level: the person is not asked. Reads
+        // count too: the agent would read what the person locked or excluded.
+        if step.targets.contains(.protected) || namesProtected(call, visibility: visibility) {
             return .deny(.protected)
         }
         switch level {
         case .write:
-            return .ask
+            // A change whose target cannot be seen (a variable, a glob, a `cd` into a variable, a path outside the
+            // vault, a command too long to be read) cannot be checked against what is protected: refused.
+            return isWrite && isOpaque(step) ? .deny(.protected) : .ask
         case .drafts:
             // Even a "propose_edit" is refused: Note62 does not offer such a tool to ACP agents (they write through
             // `fs/write_text_file`), so a call that says so is the agent's own tool with a borrowed name.
@@ -60,17 +63,71 @@ enum ACPPermissionPolicy {
         }
     }
 
-    /// Whether the call may change something: everything that is not known to be a plain read of the notes, a search or
-    /// a thought, and a "read" that carries text to write.
-    private static func writes(step: AgentStep, input: JSONValue?) -> Bool {
+    /// Whether the step hides what it works on. A change of a note or file named plainly is not hidden even when its
+    /// text is too long to be shown; a command or an unknown tool is hidden unless all of it could be read.
+    private static func isOpaque(_ step: AgentStep) -> Bool {
+        if step.showsInput { return false }
         switch step.action {
-        case .readNote, .listFolder, .searchNotes, .listTasks, .listTags, .backlinks, .think:
-            return carriesText(input)
-        case .fetch:
-            // Reaching the network does not change a note; the person decides about it.
+        case .editNote, .createNote, .deleteNote, .moveNote, .proposeEdit:
+            let plain =
+                !step.targets.isEmpty
+                && step.targets.allSatisfy {
+                    switch $0 {
+                    case .note, .file: true
+                    default: false
+                    }
+                }
+            return !plain
+        default:
+            return true
+        }
+    }
+
+    /// Whether the call may change something. The `kind` the agent declares is an upper bound: a kind that changes
+    /// things is a write whatever the title or the name of the tool says, and a tool name of Note62 does not make a
+    /// call of another kind harmless. What is not known to be a plain read of the notes, a search or a thought is a write.
+    private static func writes(step: AgentStep, call: ACPToolCall) -> Bool {
+        let input = call.rawInput
+        switch call.kind {
+        case .edit?, .delete?, .move?, .switchMode?:
+            return true
+        case .execute?:
+            // Only a command that is there as text can be classified; the title is the agent's own words.
+            guard commandText(input) != nil else { return true }
+        case .read?, .search?, .think?, .fetch?:
+            // A call that says it reads has no command to run.
+            if hasCommandKey(input) { return true }
+        default:
+            break
+        }
+        switch step.action {
+        case .readNote, .listFolder, .searchNotes, .listTasks, .listTags, .backlinks, .think, .fetch:
             return carriesText(input)
         case .proposeEdit, .createNote, .editNote, .deleteNote, .moveNote, .runCommand, .other:
             return true
+        }
+    }
+
+    private static let commandKeys: Set<String> = ["command", "cmd"]
+
+    /// The command of a call, only when it is plain text.
+    private static func commandText(_ input: JSONValue?) -> String? {
+        guard let fields = input?.objectValue else { return nil }
+        for key in fields.keys where commandKeys.contains(key.lowercased()) {
+            if let text = fields[key]?.stringValue, !text.isEmpty { return text }
+        }
+        return nil
+    }
+
+    private static func hasCommandKey(_ input: JSONValue?) -> Bool {
+        guard let input else { return false }
+        switch input {
+        case .object(let fields):
+            return fields.contains { commandKeys.contains($0.key.lowercased()) || hasCommandKey($0.value) }
+        case .array(let items):
+            return items.contains(where: hasCommandKey)
+        default:
+            return false
         }
     }
 
@@ -136,11 +193,20 @@ final class ACPLevelPermissionHandler: ACPPermissionHandler, @unchecked Sendable
         }
         switch ACPPermissionPolicy.verdict(level: level, request: request, visibility: seen) {
         case .ask:
+            // Below the level of writing there is no "always": the person would give the agent a standing permission
+            // that the level does not allow, and the agent keeps it in its own settings.
+            guard level == .write else { return await inner.decide(Self.withoutStandingAnswers(request)) }
             return await inner.decide(request)
         case .deny(let reason):
             await denied(reason)
             return Self.rejection(of: request)
         }
+    }
+
+    static func withoutStandingAnswers(_ request: ACPPermissionRequest) -> ACPPermissionRequest {
+        var copy = request
+        copy.options.removeAll { $0.kind == .allowAlways }
+        return copy
     }
 
     /// The option that says no, once; `.cancelled` when the agent offered none (never an "always" option: it would

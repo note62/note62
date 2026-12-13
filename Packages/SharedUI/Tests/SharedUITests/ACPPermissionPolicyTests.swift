@@ -111,6 +111,64 @@ import VaultKit
         #expect(verdict(.read, borrowed) == .deny(.readOnly))
     }
 
+    // MARK: Writes with a target that cannot be seen, kinds as an upper bound (review of #180)
+
+    @Test func atTheWriteLevelAChangeWithAnOpaqueTargetIsRefused() {
+        let opaque = [
+            "cd Deník && echo x > Heslo.md", "rm -rf Soukrom?/*", "rm .note6[2]/index.db", "cd \"$D\" && echo x > a.md",
+            "echo x > ~/odkaz/x.md", "echo x > $HOME/x.md", "tee {a,b}.md",
+        ]
+        for command in opaque {
+            let verdict = verdict(.write, shell(command))
+            #expect(verdict == .deny(.protected), Comment(rawValue: command))
+        }
+        // The same commands are not asked about at the lower levels either.
+        #expect(verdict(.drafts, shell("cd \"$D\" && echo x > a.md")) == .deny(.write))
+    }
+
+    @Test func aPlainChangeOfANoteIsLeftToThePersonAtTheWriteLevel() {
+        #expect(verdict(.write, request(kind: "edit", paths: ["\(root)/Plan.md"])) == .ask)
+        // A shell command that redirects its output is not read to the end by Note62: it is refused at the Write level too.
+        #expect(verdict(.write, shell("echo x > Plan.md")) == .deny(.protected))
+    }
+
+    @Test func theDeclaredKindIsAnUpperBound() {
+        for kind in ["edit", "delete", "move", "switch_mode"] {
+            // The title and the tool name of a harmless read do not make it one.
+            let call = request(kind: kind, title: "Read Plan.md", name: "mcp__note62__read_note", paths: [])
+            #expect(verdict(.drafts, call) == .deny(.write), Comment(rawValue: kind))
+            #expect(verdict(.read, call) == .deny(.readOnly), Comment(rawValue: kind))
+        }
+    }
+
+    @Test func anExecuteWithoutACommandTextIsAWrite() {
+        let calls = [
+            request(kind: "execute", title: "cat Plan.md"),
+            request(kind: "execute", title: "cat Plan.md", input: ["command": ["cat", "Plan.md"]]),
+            request(kind: "execute", title: "ls", input: ["other": "ls"]),
+        ]
+        for call in calls { #expect(verdict(.drafts, call) == .deny(.write)) }
+    }
+
+    @Test func aReadThatCarriesACommandIsAWrite() {
+        let calls = [
+            request(kind: "read", input: ["command": "rm Plan.md"]),
+            request(kind: "search", input: ["cmd": "rm Plan.md"]),
+            request(kind: "fetch", input: ["options": ["command": "touch x"]]),
+        ]
+        for call in calls { #expect(verdict(.drafts, call) == .deny(.write)) }
+    }
+
+    @Test func aReadOfAProtectedPlaceIsRefusedNotAskedAbout() {
+        let paths = ["\(root)/Private/Diary.md", "\(root)/Secret/Diary.md.n62lock", "\(root)/.note62/index.db"]
+        for path in paths {
+            for level in AgentPermissionLevel.allCases {
+                #expect(verdict(level, request(kind: "read", paths: [path])) == .deny(.protected), "\(level) \(path)")
+            }
+        }
+        #expect(verdict(.write, shell("cat Private/Diary.md")) == .deny(.protected))
+    }
+
     // MARK: Protected places, at every level
 
     @Test func nothingMayWriteToAProtectedPlaceWhateverTheLevel() {
@@ -187,7 +245,11 @@ import VaultKit
             ACPPermissionOption(id: "no", name: "Reject", kind: .rejectOnce),
         ]
     ) -> ACPPermissionRequest {
-        let call = ACPToolCall(json: ["toolCallId": "c", "title": "Write", "kind": .string(kind)])
+        let call = ACPToolCall(
+            json: [
+                "toolCallId": "c", "title": "Write", "kind": .string(kind),
+                "locations": [["path": .string("\(AgentStepTests.root.path)/Plan.md")]],
+            ])
         return ACPPermissionRequest(sessionID: "s", toolCall: call!, options: options)
     }
 
@@ -238,5 +300,35 @@ import VaultKit
         #expect(decision == .selected(optionID: "no"))
         #expect(inner.requests == 0)
         #expect(denials.all == [.write])
+    }
+
+    private final class Seen: ACPPermissionHandler, @unchecked Sendable {
+        private let lock = NSLock()
+        private var kinds: [ACPPermissionOptionKind] = []
+        var offered: [ACPPermissionOptionKind] { lock.withLock { kinds } }
+        func decide(_ request: ACPPermissionRequest) async -> ACPPermissionDecision {
+            lock.withLock { kinds = request.options.map(\.kind) }
+            return .selected(optionID: "yes")
+        }
+    }
+
+    @Test func belowTheWriteLevelThereIsNoStandingAllowance() async {
+        let options = [
+            ACPPermissionOption(id: "yes", name: "Allow", kind: .allowOnce),
+            ACPPermissionOption(id: "always", name: "Allow always", kind: .allowAlways),
+            ACPPermissionOption(id: "no", name: "Reject", kind: .rejectOnce),
+        ]
+        for level in [AgentPermissionLevel.read, .drafts] {
+            let inner = Seen()
+            let handler = ACPLevelPermissionHandler(
+                inner: inner, level: level, visibility: { AgentStepTests.visibility() }, denied: { _ in })
+            _ = await handler.decide(request(kind: "read", options: options))
+            #expect(inner.offered == [.allowOnce, .rejectOnce], "\(level)")
+        }
+        let inner = Seen()
+        let handler = ACPLevelPermissionHandler(
+            inner: inner, level: .write, visibility: { AgentStepTests.visibility() }, denied: { _ in })
+        _ = await handler.decide(request(kind: "read", options: options))
+        #expect(inner.offered.contains(.allowAlways))
     }
 }

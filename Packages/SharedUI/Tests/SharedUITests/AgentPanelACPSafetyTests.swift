@@ -186,3 +186,40 @@ final class Launches: @unchecked Sendable {
     var commands: [ACPAgentCommand] { lock.withLock { items } }
     func record(_ command: ACPAgentCommand) { lock.withLock { items.append(command) } }
 }
+
+@MainActor
+@Suite struct AgentFileChangeCardTests {
+    private let base = AgentPanelACPTests()
+
+    @Test func theSavedFormHasNoTextOfTheNote() throws {
+        let change = AgentFileChange(path: "Garden.md", kind: .modified, diff: [])
+        let data = try JSONEncoder().encode(change.record)
+        let json = try #require(String(data: data, encoding: .utf8))
+        #expect(!json.contains("diff") && !json.contains("before") && !json.contains("after"))
+        let back = try #require(
+            AgentFileChange(record: try JSONDecoder().decode(AgentFileChange.Record.self, from: data)))
+        #expect(back.path == "Garden.md" && back.kind == .modified)
+        #expect(back.diff.isEmpty)
+        // Nothing can be undone from the history: a change that was waiting for the undo comes back expired.
+        #expect(back.state == .expired && !back.canUndo)
+    }
+
+    @Test func aNewTurnTakesTheUndoFromTheEarlierCards() async throws {
+        let setup = try await base.setup([[]], permission: .drafts)
+        defer { base.finish(setup) }
+        setup.panel.append(.fileChange(AgentFileChange(path: "A.md", kind: .modified, diff: [])))
+        setup.panel.append(.fileChange(AgentFileChange(path: "B.md", kind: .created, diff: [], state: .undone)))
+        setup.panel.expireChangeCards()
+        let states = setup.panel.entries.compactMap { entry -> AgentFileChange.State? in
+            if case .fileChange(let change) = entry.kind { change.state } else { nil }
+        }
+        #expect(states == [.expired, .undone])
+    }
+
+    @Test func theLevelsBelowWriteTakeTheFileToolsAwayFromTheAgent() {
+        #expect(AgentPermissionLevel.write.disallowedAgentTools.isEmpty)
+        for level in [AgentPermissionLevel.read, .drafts] {
+            #expect(level.disallowedAgentTools.contains("Edit") && level.disallowedAgentTools.contains("Write"))
+        }
+    }
+}

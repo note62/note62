@@ -79,6 +79,10 @@ public enum AgentNotice: Equatable, Sendable {
     case agentWriteRefused(ACPPermissionDenial)
     /// The agent could not be put into a mode that does not write without asking; its own tools may change notes.
     case agentNotRestricted(String)
+    /// The vault could not be compared after the turn: what the agent changed with its own tools is not known.
+    case agentChangesUnknown
+    /// The agent left the mode it was put in; `restored` says whether Note62 put it back.
+    case agentModeLeft(restored: Bool)
 }
 
 /// What goes wrong when a proposal is approved, apart from a conflict (that is the status of the proposal).

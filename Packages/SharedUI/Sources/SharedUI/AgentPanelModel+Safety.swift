@@ -28,6 +28,27 @@ extension AgentPanelModel {
         append(.notice(.agentNotRestricted(acpAgentName ?? "")))
     }
 
+    /// Says that the comparison of the vault failed, so nothing is known about the notes the agent changed.
+    func noteChangesUnknown() {
+        flushText()
+        append(.notice(.agentChangesUnknown))
+    }
+
+    func noteModeLeft(restored: Bool) {
+        flushText()
+        append(.notice(.agentModeLeft(restored: restored)))
+    }
+
+    /// A new turn replaces what Note62 keeps for the undo: the cards of the turns before it no longer offer it.
+    func expireChangeCards() {
+        for index in entries.indices {
+            if case .fileChange(var change) = entries[index].kind, change.state == .pending {
+                change.state = .expired
+                entries[index].kind = .fileChange(change)
+            }
+        }
+    }
+
     /// The notes the agent changed with its own tools: one entry each, with the diff.
     func noteSettledChanges(_ changes: [ACPFileChange]) {
         flushText()
@@ -56,6 +77,8 @@ extension AgentPanelModel {
             change.state = .undone
         } catch ACPRevertError.conflict {
             change.state = .conflict
+        } catch ACPRevertError.notAvailable {
+            change.state = .expired
         } catch {
             change.state = .failed
         }
