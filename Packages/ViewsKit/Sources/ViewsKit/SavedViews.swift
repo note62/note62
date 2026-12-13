@@ -17,11 +17,23 @@ public struct SavedView: Sendable, Hashable, Codable {
         self.definition = definition.blockText
     }
 
+    /// A view with the text of its definition as the user wrote it (comments, the order of the keys). The text is
+    /// not checked here; ``parsedDefinition()`` says whether it can be read.
+    public init(name: String, definitionText: String) {
+        self.formatVersion = Self.formatVersion
+        self.name = name
+        self.definition = definitionText
+    }
+
     /// The definition, or why it cannot be read (a file written by hand or by a newer version).
     public func parsedDefinition() -> Result<ViewDefinition, ViewDefinitionError> {
         ViewDefinition.parse(block: definition)
     }
 }
+
+/// `rename(2)`: moves a file onto a name in one step, replacing what has that name. (Named so, because the stores
+/// have a method `rename` of their own.)
+private func posixRename(_ from: String, _ to: String) -> Int32 { rename(from, to) }
 
 public enum SavedViewError: Error, Sendable, Hashable {
     /// The name is empty, too long, starts with `.` or contains `/`, `\` or a control character.
@@ -33,6 +45,8 @@ public enum SavedViewError: Error, Sendable, Hashable {
     case unsafePath(String)
     /// Another view has the same name but for the case (the files of the two would be one on some systems).
     case nameConflict(String)
+    /// A view of that name exists already (a rename does not replace it).
+    case exists(String)
     /// The `name` inside the file is not the name of the file.
     case nameMismatch(file: String, name: String)
 }
@@ -44,6 +58,9 @@ public struct SavedViewStore: Sendable {
     public static let folderName = "views"
 
     public let vault: Vault
+
+    /// Moves a file onto a path in one step (`rename(2)`); tests replace it to make a move fail.
+    var move: @Sendable (_ from: String, _ to: String) -> Int32 = posixRename
 
     public init(vault: Vault) {
         self.vault = vault
@@ -124,6 +141,82 @@ public struct SavedViewStore: Sendable {
         guard FileManager.default.fileExists(atPath: url.path) else { throw SavedViewError.notFound(name) }
         try checkNotLink(url)
         try FileManager.default.removeItem(at: url)
+    }
+
+    /// Gives a view another name; its definition text stays as it is. A name that is the old one written in another
+    /// case is allowed, any other name of a view that exists is refused (``SavedViewError/exists(_:)``).
+    ///
+    /// The new content is written to a temporary file in the folder and moved to the new name in one step (also on a
+    /// file system that does not tell the two cases apart, where it replaces the old file); the old name is removed
+    /// afterwards, when it is still a file of its own. A failure before the move changes nothing, and one after
+    /// it removes the new file again, so there is never a half done rename.
+    public func rename(from old: String, to new: String) throws {
+        let source = try load(name: old)
+        let oldKey = old.precomposedStringWithCanonicalMapping
+        let newKey = new.precomposedStringWithCanonicalMapping
+        guard oldKey != newKey else { return }
+        let target = try fileURL(newKey)
+        let oldURL = try fileURL(oldKey)
+        let entries = listing()
+        // No other file may have exactly the new name (on a file system that tells the cases apart).
+        if entries.contains(newKey + ".json") { throw SavedViewError.exists(newKey) }
+        let caseOnly = oldKey.lowercased() == newKey.lowercased()
+        if !caseOnly {
+            if FileManager.default.fileExists(atPath: target.path) { throw SavedViewError.exists(newKey) }
+            // A view that differs from another one only in case is refused, as when saving.
+            for file in entries where file.hasSuffix(".json") {
+                let other = String(file.dropLast(5)).precomposedStringWithCanonicalMapping
+                if other.lowercased() == newKey.lowercased() { throw SavedViewError.nameConflict(other) }
+            }
+        }
+        try checkFolder(create: false)
+        try checkNotLink(oldURL)
+        let encoder = JSONEncoder()
+        encoder.outputFormatting = [.prettyPrinted, .sortedKeys, .withoutEscapingSlashes]
+        var data = try encoder.encode(SavedView(name: newKey, definitionText: source.definition))
+        data.append(0x0A)
+        // Beside the folder of the views, in `.note62`, where `*.tmp` is not synchronized.
+        let originalData = try? Data(contentsOf: oldURL)
+        let temporary = folderURL.deletingLastPathComponent().appendingPathComponent(
+            "view-" + UUID().uuidString + ".tmp")
+        do {
+            try data.write(to: temporary, options: .atomic)
+            try checkNotLink(target)
+            guard move(temporary.path, target.path) == 0 else {
+                throw CocoaError(.fileWriteUnknown, userInfo: [NSFilePathErrorKey: target.path])
+            }
+        } catch {
+            try? FileManager.default.removeItem(at: temporary)
+            throw error
+        }
+        // Where the file system ignores the case, the move above replaced the content of the one file and may have
+        // left it under its old spelling; renaming it onto the new spelling then only changes the case.
+        let remaining = listing()
+        let hasOld = remaining.contains(oldKey + ".json")
+        let hasNew = remaining.contains(newKey + ".json")
+        if hasOld && hasNew {
+            // Two files (the file system tells the cases apart): the old one goes.
+            do {
+                try FileManager.default.removeItem(at: oldURL)
+            } catch {
+                try? FileManager.default.removeItem(at: target)
+                throw error
+            }
+        } else if hasOld {
+            guard move(oldURL.path, target.path) == 0 else {
+                // The one file has the new content under the old spelling: give it back what it had.
+                if let originalData { try? originalData.write(to: oldURL, options: .atomic) }
+                throw CocoaError(.fileWriteUnknown, userInfo: [NSFilePathErrorKey: target.path])
+            }
+        }
+    }
+
+    /// The names of the files in the folder, in the normalization the names of the views have (a file system may
+    /// give them decomposed).
+    private func listing() -> [String] {
+        ((try? FileManager.default.contentsOfDirectory(atPath: folderURL.path)) ?? []).map {
+            $0.precomposedStringWithCanonicalMapping
+        }
     }
 
     private struct FormatHeader: Decodable { var formatVersion: Int }
