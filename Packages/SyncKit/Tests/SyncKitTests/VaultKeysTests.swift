@@ -233,4 +233,35 @@ import Testing
         for word in recovery.words { #expect(!text.contains(word + " ")) }
         #expect(text.contains("\"format\" : \"note62-vault\""))
     }
+
+    @Test func headerEditedOnTheServerNeverOpensWithAWrongResult() async throws {
+        let server = InMemoryRemoteServer()
+        let created = try await createVault(on: server)
+        let adapter = InMemorySyncAdapter(server: server)
+        let good = try VaultHeader.parse(try #require(await server.data(VaultHeader.fileName)))
+        let recovery = try #require(created.recoveryKey)
+
+        var unknownAlgorithm = good
+        unknownAlgorithm.kdf.alg = "scrypt"
+        await server.put(VaultHeader.fileName, try unknownAlgorithm.encoded())
+        await #expect(throws: VaultEncryptionError.unsupportedKDF) {
+            try await VaultEncryption.unlock(adapter, password: testPassword, configuration: fastEncryption)
+        }
+
+        var otherSalt = good
+        otherSalt.kdf.salt[0] ^= 1
+        await server.put(VaultHeader.fileName, try otherSalt.encoded())
+        await #expect(throws: VaultEncryptionError.wrongPassword) {
+            try await VaultEncryption.unlock(adapter, password: testPassword, configuration: fastEncryption)
+        }
+
+        var damagedRecovery = good
+        damagedRecovery.recoveryWrap?.sealed[0] ^= 1
+        await server.put(VaultHeader.fileName, try damagedRecovery.encoded())
+        await #expect(throws: VaultEncryptionError.wrongRecoveryKey) {
+            try await VaultEncryption.unlock(adapter, recoveryKey: recovery, configuration: fastEncryption)
+        }
+        // The password wrap is independent of the recovery wrap.
+        _ = try await openVault(on: server)
+    }
 }

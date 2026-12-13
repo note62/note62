@@ -289,4 +289,68 @@ import Testing
         #expect(report.failed.map(\.path) == [long])
         #expect(report.uploaded == ["fine.md"])
     }
+
+    // MARK: Errors of one path are errors of one path
+
+    @Test func renameToATooLongNameFailsOnlyThatPathAndLaterRunsGoOn() async throws {
+        let server = InMemoryRemoteServer()
+        let clock = TestClock()
+        let created = try await createVault(on: server)
+        let mac = TestDevice("Mac", clock: clock, encrypted: created.adapter)
+        await mac.edit("short.md", "# Short\nsome text of the note\n")
+        await mac.edit("other.md", "# Other\n")
+        try await mac.sync()
+
+        let moved = try #require(await mac.local.data("short.md"))
+        let long = String(repeating: "x", count: SyncEncryptionLimits.maximumNameBytes + 1) + ".md"
+        await mac.local.put(long, moved)
+        await mac.local.remove("short.md")
+        await mac.edit("other.md", "# Other\nedited\n")
+        let first = try await mac.sync()
+        #expect(first.failed.map(\.path).contains(long))
+        #expect(first.uploaded.contains("other.md"))
+        let second = try await mac.sync()  // the same again on the next run: nothing stops the whole run
+        #expect(second.failed.map(\.path).contains(long))
+        let stored = try #require(await server.data(VaultCrypto.encryptPath("other.md", key: created.key)))
+        let opened = try VaultCrypto.decryptFile(stored, path: "other.md", key: created.key)
+        #expect(opened == Data("# Other\nedited\n".utf8))
+        let kept = await mac.local.data(long)
+        #expect(kept == moved)
+    }
+
+    @Test func movingAFileWhoseRemoteVersionIsDamagedFailsOnlyThatPath() async throws {
+        let fixture = try await twoDevicesWithOneFile()
+        let (server, phone, key) = (fixture.server, fixture.phone, fixture.key)
+        let stored = try VaultCrypto.encryptPath("a.md", key: key)
+        var damaged = try #require(await server.data(stored))
+        damaged[damaged.count - 1] ^= 1
+        await server.put(stored, damaged)
+        let text = try #require(await phone.local.data("a.md"))
+        await phone.local.put("Moved/a.md", text)
+        await phone.local.remove("a.md")
+        await phone.edit("b.md", "# B\nedited on the phone\n")
+        let report = try await phone.sync()  // does not throw
+        #expect(report.uploaded.contains("b.md"))
+        let local = await phone.local.data("Moved/a.md")
+        #expect(local == text)
+        let again = try await phone.sync()  // and does not throw the next time either
+        _ = again
+    }
+
+    @Test func namesThatDoNotOpenAreNotADeletion() async throws {
+        let fixture = try await twoDevicesWithOneFile()
+        let (server, phone) = (fixture.server, fixture.phone)
+        // A proxy changed the letter case of every name: the tokens have the right shape and do not open.
+        for (path, data) in await storedFiles(server) {
+            await server.remove(path)
+            await server.put(path.uppercased(), data)
+        }
+        let before = await phone.local.files.mapValues(\.data)
+        let report = try await phone.sync()
+        #expect(report.deletedLocal.isEmpty)
+        let after = await phone.local.files.mapValues(\.data)
+        #expect(after == before)
+        let trashed = await phone.local.trashed
+        #expect(trashed.isEmpty)
+    }
 }

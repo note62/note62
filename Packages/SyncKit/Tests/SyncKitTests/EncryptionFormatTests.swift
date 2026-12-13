@@ -25,11 +25,11 @@ import Testing
 
     @Test func nameVectors() throws {
         let notes = try VaultCrypto.encryptComponent("Notes", parent: "", key: key)
-        #expect(notes == "AAcBbCCTVRxUoQ84UsVHgRAgP3gpqfRwtw0qgvIfnkn3")
+        #expect(notes == "b2Oe4FJ0gF8xPofp_b2DuqzJieTC")
         let file = try VaultCrypto.encryptComponent("a.md", parent: "Notes", key: key)
-        #expect(file == "WvQIbZ8ICtaFYuUzkP-DSmodRkoLlPIROpsAoBy_3lU")
+        #expect(file == "cLC9WgTbmLLOeXp_mIxKVNfdO28")
         let accented = try VaultCrypto.encryptComponent("Příliš žluťoučký.md", parent: "Složka", key: key)
-        #expect(accented == "OI88_DJ1t_H31VzE4OeQh0KozKnteV-d5H9NwFQ0v7fYKDXHmTmS8MkeXpWVSxPdnogxQwXe")
+        #expect(accented == "U26hLZPVCC6JMz8375V6NJ-5GBCm3adv5Y19ZjzdVXV95K4wNXKxys5b")
         let path = try VaultCrypto.encryptPath("Notes/a.md", key: key)
         #expect(path == "\(notes)/\(file)")
         let plain = try VaultCrypto.decryptPath(path, key: key)
@@ -54,6 +54,7 @@ import Testing
 
         // The file on the server parses back and opens with the password and with the recovery key.
         let encoded = try header.encoded()
+        #expect(String(bytes: encoded, encoding: .utf8) == Self.goldenHeader)
         let parsed = try VaultHeader.parse(encoded)
         #expect(parsed == header)
         let byPassword = try parsed.unlock(password: testPassword, policy: fastEncryption.policy)
@@ -145,7 +146,7 @@ import Testing
         }
         #expect(throws: VaultEncryptionError.invalidPath) { try VaultCrypto.encryptPath("a//b", key: key) }
         // A character of three bytes: the limit is in bytes.
-        let wide = String(repeating: "ž", count: 82)  // 164 bytes
+        let wide = String(repeating: "ž", count: 87)  // 174 bytes
         #expect(throws: VaultEncryptionError.self) { try VaultCrypto.encryptComponent(wide, parent: "", key: key) }
     }
 
@@ -158,4 +159,48 @@ import Testing
         ].map(\.description)
         for message in messages { #expect(!message.contains(hex)) }
     }
+
+    @Test func tokenChangedAnywhereDoesNotOpen() throws {
+        let token = try VaultCrypto.encryptComponent("Notes", parent: "", key: key)
+        let bytes = try #require(Base64URL.decode(token))
+        for index in bytes.indices {
+            var changed = bytes
+            changed[index] ^= 0x01
+            #expect(throws: VaultEncryptionError.invalidPath) {
+                try VaultCrypto.decryptComponent(Base64URL.encode(changed), parent: "", key: key)
+            }
+        }
+        let upper = token.uppercased()
+        #expect(throws: VaultEncryptionError.invalidPath) {
+            try VaultCrypto.decryptComponent(upper, parent: "", key: key)
+        }
+    }
+
+    @Test func pathNotInNFCIsRefused() throws {
+        let decomposed = "Cafe\u{0301}.md"
+        #expect(throws: VaultEncryptionError.invalidPath) { try VaultCrypto.encryptPath(decomposed, key: key) }
+    }
+
+    static let goldenHeader = """
+        {
+          "cipher" : "AES-256-GCM",
+          "format" : "note62-vault",
+          "kdf" : {
+            "alg" : "PBKDF2-HMAC-SHA256",
+            "iterations" : 1000,
+            "salt" : "QEFCQ0RFRkdISUpLTE1OTw=="
+          },
+          "keyCheck" : "wAQNhawKiknTF5gMhGeKnrnwCNQhg4ICeEPB/tFXTPI=",
+          "passwordWrap" : {
+            "nonce" : "UFFSU1RVVldYWVpb",
+            "sealed" : "LyH6qftHkE9aQ6WKmF6aoN6JYot+EHTkbNKcQzOnXuOfdUNwtsgLnP7zfMsbiWj+"
+          },
+          "recoveryWrap" : {
+            "nonce" : "cHFyc3R1dnd4eXp7",
+            "sealed" : "8kdxdeHxyeSxCDhUy4sqZjlhFOiePJEicFH4h9/3Vh05vHsfbN23iZBwua3Si87i"
+          },
+          "vaultID" : "YGFiY2RlZmdoaWprbG1ubw",
+          "version" : 1
+        }
+        """
 }

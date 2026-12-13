@@ -1,0 +1,87 @@
+#!/usr/bin/env python3
+"""Computes the expected values of EncryptionFormatTests with an implementation independent of the Swift code.
+
+Run (needs the `cryptography` package, version 42 or newer):
+
+    python3 -I Packages/SyncKit/Tests/SyncKitTests/Vectors/vectors.py
+
+The inputs are public test constants (bytes counted from a start value), never real keys. When the format changes
+on purpose, bump its version, run this script and update the expected values in EncryptionFormatTests.swift.
+"""
+import base64
+import hashlib
+import hmac
+import json
+import unicodedata
+
+from cryptography.hazmat.primitives import hashes
+from cryptography.hazmat.primitives.ciphers.aead import AESGCM, AESGCMSIV
+from cryptography.hazmat.primitives.kdf.hkdf import HKDF
+
+
+def hkdf(ikm, salt, info):
+    return HKDF(algorithm=hashes.SHA256(), length=32, salt=salt if salt else None, info=info).derive(ikm)
+
+
+def b64u(data):
+    return base64.urlsafe_b64encode(data).rstrip(b"=").decode()
+
+
+def b64(data):
+    return base64.b64encode(data).decode()
+
+
+key = bytes(range(32))  # the vault key of the vectors
+salt = bytes(range(0x20, 0x40))
+
+# File: "N62E" | 1 | salt | AES-256-GCM(HKDF(key, salt, "N62 file key v1"), zero nonce, aad "N62E 1\n" + path) | tag
+file_key = hkdf(key, salt, b"N62 file key v1")
+sealed = AESGCM(file_key).encrypt(bytes(12), b"Hello, vault\n", b"N62E 1\nNotes/a.md")
+print("file", (b"N62E" + bytes([1]) + salt + sealed).hex())
+
+# Names: AES-256-GCM-SIV(HKDF(key, "", "N62 name encryption key v1"), zero nonce, aad "N62N 1\n" + parent path)
+name_key = hkdf(key, b"", b"N62 name encryption key v1")
+
+
+def component(name, parent):
+    return b64u(AESGCMSIV(name_key).encrypt(bytes(12), name.encode(), ("N62N 1\n" + parent).encode()))
+
+
+print("name1", component("Notes", ""))
+print("name2", component("a.md", "Notes"))
+print("name3", component("Příliš žluťoučký.md", "Složka"))
+print("longest", len(component("a" * 173, "")))
+
+# Header
+vault_id = b64u(bytes(range(0x60, 0x70)))
+check = hmac.new(hkdf(key, b"", b"N62 key check v1"), vault_id.encode(), hashlib.sha256).digest()
+kdf_salt = bytes(range(0x40, 0x50))
+iterations = 1000
+password = unicodedata.normalize("NFC", "correct horse Příliš")
+kek = hashlib.pbkdf2_hmac("sha256", password.encode(), kdf_salt, iterations, 32)
+password_aad = (
+    f"N62VAULT 1\npassword\n{vault_id}\nAES-256-GCM\nPBKDF2-HMAC-SHA256\n{iterations}\n{b64(kdf_salt)}".encode()
+)
+password_nonce = bytes(range(0x50, 0x5C))
+password_sealed = AESGCM(kek).encrypt(password_nonce, key, password_aad)
+recovery = bytes(range(0xA0, 0xC0))
+recovery_key = hkdf(recovery, vault_id.encode(), b"N62VAULT 1 recovery wrap")
+recovery_aad = f"N62VAULT 1\nrecovery\n{vault_id}\nAES-256-GCM".encode()
+recovery_nonce = bytes(range(0x70, 0x7C))
+recovery_sealed = AESGCM(recovery_key).encrypt(recovery_nonce, key, recovery_aad)
+print("vaultID", vault_id)
+print("keyCheck", b64(check))
+print("pwrap", b64(password_sealed))
+print("rwrap", b64(recovery_sealed))
+header = {
+    "format": "note62-vault",
+    "version": 1,
+    "vaultID": vault_id,
+    "cipher": "AES-256-GCM",
+    "keyCheck": b64(check),
+    "kdf": {"alg": "PBKDF2-HMAC-SHA256", "iterations": iterations, "salt": b64(kdf_salt)},
+    "passwordWrap": {"nonce": b64(password_nonce), "sealed": b64(password_sealed)},
+    "recoveryWrap": {"nonce": b64(recovery_nonce), "sealed": b64(recovery_sealed)},
+}
+print("header json:")
+print(json.dumps(header, indent=2, sort_keys=True, separators=(",", " : "), ensure_ascii=False).replace("/", "/"))
