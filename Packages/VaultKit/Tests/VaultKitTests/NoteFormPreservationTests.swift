@@ -108,7 +108,11 @@ import Testing
         let old = (0..<count).map { "old \($0)" + ($0 % 3 == 0 ? "\n" : "\r\n") }.joined()
         let new = (0..<count).map { "new \($0)\n" }.joined()
         let result = stored(new, like: old)
-        #expect(result == (0..<count).map { "new \($0)" + ($0 % 3 == 0 ? "\n" : "\r\n") }.joined())
+        let expected = (0..<count).map { (index: Int) -> String in
+            let ending = index % 3 == 0 ? "\n" : "\r\n"
+            return "new \(index)" + ending
+        }.joined()
+        #expect(result == expected)
     }
 
     @Test func unchangedLinesOfABigMixedNoteKeepTheirEndingsWhenTheEndsAreEdited() {
