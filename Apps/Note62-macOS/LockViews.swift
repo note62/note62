@@ -50,18 +50,6 @@ struct LockFlowSheet: View {
         .task { await model.loadPlan() }
     }
 
-    /// The first names of a list, for a sentence.
-    private static func names(_ paths: [String]) -> String {
-        paths.prefix(3).map { VaultPath.name(of: $0) }.joined(separator: ", ")
-    }
-
-    private func loadPlan() async {
-        guard case .lock(let path, let isFolder) = flow else { return }
-        plan =
-            isFolder
-            ? await session.attachmentPlan(forLockingFolder: path) : await session.attachmentPlan(forLocking: [path])
-    }
-
     @ViewBuilder private var unlockAll: some View {
         Text(model.title).font(.headline)
         Text("Touch ID or the password unlocks all password protected notes of this vault until they lock again.")
