@@ -13,7 +13,7 @@ import { LineIndex } from "./lineindex.js";
 import { markOverdue, markOverdueIn } from "./hydrate.js";
 import { applyPatch, validTheme } from "./bridge.js";
 import { describeContext, sourceLine, viewTaskRef } from "./context-menu.js";
-import { initDiagramZoom } from "./diagram-zoom.js";
+import { close as closeDiagramZoom, initDiagramZoom } from "./diagram-zoom.js";
 import "./preview.css";
 
 const content = document.getElementById("content");
@@ -163,6 +163,7 @@ async function update(payload) {
     current.env = { links: {}, notes: {}, noteLinks: {} };
     envChanged = true;
   }
+  if (note !== current.note) closeDiagramZoom(); // the full-size view belongs to the note it was opened in
   if (note !== current.note) envChanged = true; // links in the note resolve relative to its path
   // which document revision (and note) this DOM shows: line-bound messages carry it so Swift can drop stale ones
   shown = { rev: Number.isInteger(payload.rev) ? payload.rev : null, note };

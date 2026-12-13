@@ -53,6 +53,25 @@ function shrunkSize(diagram) {
   return size && isShrunk(size.width, svg.getBoundingClientRect().width) ? size : null;
 }
 
+/**
+ * Gives the clone ids of its own and rewrites every reference to them (Mermaid scopes its embedded CSS with
+ * `#<root id>` and points markers to `url(#<root id>_...)`), so the clone is styled like the original and the
+ * document keeps unique ids.
+ */
+export function uniqueIds(svg) {
+  const rootId = svg.id;
+  if (!rootId) return;
+  // ids of this diagram all start with the root id; a digit after it would be another diagram's id
+  const pattern = new RegExp(`${rootId.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}(?!\\d)`, "g");
+  const suffixed = (text) => text.replace(pattern, `${rootId}-full`);
+  for (const el of [svg, ...svg.querySelectorAll("*")]) {
+    for (const attr of Array.from(el.attributes)) {
+      if (attr.name === "id" || attr.value.includes(rootId)) el.setAttribute(attr.name, suffixed(attr.value));
+    }
+    if (el.localName === "style" && el.textContent.includes(rootId)) el.textContent = suffixed(el.textContent);
+  }
+}
+
 let overlay = null;
 let opener = null;
 
@@ -78,7 +97,7 @@ export function open(diagram, labels = {}) {
   clone.style.width = `${size.width}px`;
   clone.style.height = size.height ? `${size.height}px` : "auto";
   clone.style.maxWidth = "none";
-  clone.removeAttribute("id");
+  uniqueIds(clone);
 
   const root = document.createElement("div");
   root.className = "diagram-zoom";
@@ -153,7 +172,11 @@ export function initDiagramZoom(content, getLabels = () => ({})) {
     });
   };
   // childList only: setting our own attributes must not trigger another pass
-  new MutationObserver(schedule).observe(content, { childList: true, subtree: true });
+  new MutationObserver(() => {
+    // the diagram the view was opened from is gone (note changed, content deleted): no stale view
+    if (overlay && opener && !opener.isConnected) close();
+    schedule();
+  }).observe(content, { childList: true, subtree: true });
   if (typeof ResizeObserver !== "undefined") new ResizeObserver(schedule).observe(content);
   content.addEventListener("toggle", schedule, true);
 

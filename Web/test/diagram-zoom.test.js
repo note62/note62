@@ -1,6 +1,7 @@
 // @vitest-environment jsdom
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
-import { close, initDiagramZoom, isOpen, isShrunk, lengthPx, naturalSize, open, refresh } from "../src/diagram-zoom.js";
+import { canonical } from "../src/canon.js";
+import { close, uniqueIds, initDiagramZoom, isOpen, isShrunk, lengthPx, naturalSize, open, refresh } from "../src/diagram-zoom.js";
 
 const LABELS = { diagramZoom: "Zoom", diagramZoomClose: "Close it" };
 
@@ -150,5 +151,60 @@ describe("wiring", () => {
     el.querySelector("rect").dispatchEvent(new MouseEvent("click", { bubbles: true }));
     el.dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", bubbles: true }));
     expect(isOpen()).toBe(false);
+  });
+});
+
+describe("clone ids", () => {
+  it("renames the root id and every reference to it, leaving other diagrams' ids alone", () => {
+    const el = diagram(
+      'id="mmd-1" width="100%" style="max-width: 900px" viewBox="0 0 900 300"',
+      450,
+      '<style>#mmd-1 .node{fill:red}#mmd-12 .x{fill:blue}</style><marker id="mmd-1_end"></marker><path marker-end="url(#mmd-1_end)"/>',
+    );
+    const clone = el.querySelector("svg").cloneNode(true);
+    uniqueIds(clone);
+    expect(clone.id).toBe("mmd-1-full");
+    expect(clone.querySelector("marker").id).toBe("mmd-1-full_end");
+    expect(clone.querySelector("path").getAttribute("marker-end")).toBe("url(#mmd-1-full_end)");
+    expect(clone.querySelector("style").textContent).toBe("#mmd-1-full .node{fill:red}#mmd-12 .x{fill:blue}");
+    expect(el.querySelector("svg").id).toBe("mmd-1"); // the original is untouched
+  });
+
+  it("opens with a scoped clone", () => {
+    const el = diagram('id="mmd-7" width="100%" style="max-width: 900px" viewBox="0 0 900 300"', 450, "<style>#mmd-7 g{fill:red}</style>");
+    open(el, LABELS);
+    const svg = document.querySelector(".diagram-zoom svg");
+    expect(svg.id).toBe("mmd-7-full");
+    expect(svg.querySelector("style").textContent).toContain("#mmd-7-full g");
+  });
+});
+
+describe("stale view and canonical form", () => {
+  it("closes when the diagram it was opened from leaves the document", async () => {
+    const content = document.createElement("div");
+    document.body.appendChild(content);
+    const el = document.createElement("div");
+    el.className = "diagram";
+    el.innerHTML = '<div class="diagram-body"><svg width="1000" height="500"></svg></div>';
+    el.querySelector("svg").getBoundingClientRect = () => ({ width: 500 });
+    content.appendChild(el);
+    initDiagramZoom(content, () => LABELS);
+    open(el, LABELS);
+    expect(isOpen()).toBe(true);
+    el.remove();
+    await new Promise((r) => setTimeout(r, 0)); // mutation observers run as microtasks
+    expect(isOpen()).toBe(false);
+  });
+
+  it("leaves the zoom decoration out of the canonical form", () => {
+    const plain = document.createElement("div");
+    plain.className = "diagram";
+    plain.dataset.hash = "a-1";
+    const marked = plain.cloneNode(true);
+    marked.className = "diagram zoomable";
+    marked.tabIndex = 0;
+    marked.setAttribute("role", "button");
+    marked.setAttribute("aria-label", "Zoom");
+    expect(canonical(marked)).toBe(canonical(plain));
   });
 });
