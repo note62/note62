@@ -19,11 +19,11 @@ public enum VaultEncryptionError: Error, Equatable, Sendable, CustomStringConver
     case remoteNotEmpty
     /// The remote store already has an encryption header.
     case alreadyEncrypted
-    /// The header is not valid (malformed, unknown fields, inconsistent sizes).
+    /// The header is not valid (malformed, inconsistent sizes; fields it does not know are ignored, a newer format has a newer version).
     case invalidHeader(String)
     /// The header or a file was written by a newer version of the format.
     case unsupportedVersion(Int)
-    case unsupportedKDF(String)
+    case unsupportedKDF
     /// KDF parameters outside the accepted range: too weak (a hostile server lowering them) or so strong that they
     /// would stall the app.
     case kdfParametersOutOfRange
@@ -57,7 +57,7 @@ public enum VaultEncryptionError: Error, Equatable, Sendable, CustomStringConver
         case .alreadyEncrypted: return "The remote store is already an encrypted vault."
         case .invalidHeader(let reason): return "The vault header is invalid: \(reason)."
         case .unsupportedVersion(let version): return "Unsupported encryption format version \(version)."
-        case .unsupportedKDF(let name): return "Unsupported key derivation: \(name)."
+        case .unsupportedKDF: return "Unsupported key derivation."
         case .kdfParametersOutOfRange: return "The key derivation parameters are outside the accepted range."
         case .keyDoesNotMatch: return "The stored key does not belong to this remote vault."
         case .headerMissing: return "The encryption header is missing from the remote store."
@@ -74,9 +74,9 @@ public enum VaultEncryptionError: Error, Equatable, Sendable, CustomStringConver
 
 /// Limits of the format that a user can run into.
 public enum SyncEncryptionLimits {
-    /// Longest name of one file or folder (UTF-8 bytes): the encrypted name (12 B nonce, 16 B tag, Base64) has to fit
+    /// Longest name of one file or folder (UTF-8 bytes): the encrypted name (16 B tag, Base64) has to fit
     /// into the 255 characters most servers allow.
-    public static let maximumNameBytes = 163
+    public static let maximumNameBytes = 173
 }
 
 /// Which KDF parameters a client accepts when it opens a header (the server controls the header, so it must not be

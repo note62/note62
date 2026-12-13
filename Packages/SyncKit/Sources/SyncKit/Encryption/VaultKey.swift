@@ -17,7 +17,6 @@ public final class VaultKey: @unchecked Sendable, CustomStringConvertible, Custo
 
     let rootKey: SymmetricKey
     let nameEncryptionKey: SymmetricKey
-    let nameAuthenticationKey: SymmetricKey
     let checkKey: SymmetricKey
 
     /// A key from its 32 bytes (a key store gives them back).
@@ -26,7 +25,6 @@ public final class VaultKey: @unchecked Sendable, CustomStringConvertible, Custo
         let rootKey = SymmetricKey(data: rawBytes)
         self.rootKey = rootKey
         nameEncryptionKey = Self.derive(rootKey, "N62 name encryption key v1")
-        nameAuthenticationKey = Self.derive(rootKey, "N62 name authentication key v1")
         checkKey = Self.derive(rootKey, "N62 key check v1")
     }
 
@@ -36,6 +34,8 @@ public final class VaultKey: @unchecked Sendable, CustomStringConvertible, Custo
         guard bytes.count == length else { throw VaultEncryptionError.randomSourceFailure }
         return try VaultKey(rawBytes: Data(bytes))
     }
+
+    func nameEncryptionKeyBytes() -> Data { nameEncryptionKey.withUnsafeBytes { Data($0) } }
 
     /// The 32 bytes, for a ``VaultKeyStore`` (Keychain) only.
     public func exportedBytes() -> Data { rootKey.withUnsafeBytes { Data($0) } }
@@ -86,5 +86,21 @@ public actor InMemoryVaultKeyStore: VaultKeyStore {
 
     public func removeKey(account: String) {
         keys[account] = nil
+    }
+}
+
+/// Small helpers for secret bytes (best effort: Swift gives no hard guarantee about copies).
+enum VaultBytes {
+    static func wipe(_ data: inout Data) {
+        guard !data.isEmpty else { return }
+        data.resetBytes(in: 0..<data.count)
+    }
+
+    /// Equality that does not stop at the first different byte.
+    static func constantTimeEquals(_ lhs: Data, _ rhs: Data) -> Bool {
+        guard lhs.count == rhs.count else { return false }
+        var difference: UInt8 = 0
+        for (left, right) in zip(lhs, rhs) { difference |= left ^ right }
+        return difference == 0
     }
 }

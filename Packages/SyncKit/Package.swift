@@ -24,6 +24,6 @@ let package = Package(
                 .product(name: "_CryptoExtras", package: "swift-crypto"),
             ]
         ),
-        .testTarget(name: "SyncKitTests", dependencies: ["SyncKit"]),
+        .testTarget(name: "SyncKitTests", dependencies: ["SyncKit"], exclude: ["Vectors"]),
     ]
 )

@@ -47,6 +47,7 @@ public struct EncryptedSyncAdapter: SyncAdapter {
     public func list(since token: String?) async throws -> RemoteListing {
         let listing = try await inner.list(since: token)
         var sawHeader = false
+        var lostNames = false
         var entries: [RemoteFileInfo] = []
         for entry in listing.entries {
             if entry.path == VaultHeader.fileName {
@@ -56,6 +57,7 @@ public struct EncryptedSyncAdapter: SyncAdapter {
             }
             guard let path = decrypted(entry.path) else {
                 state.noteIssue(entry.path)
+                if Self.looksLikeToken(entry.path) { lostNames = true }
                 continue
             }
             // A file too short to be an encrypted one is shown with size 0 and refused when it is read: hiding it
@@ -64,26 +66,28 @@ public struct EncryptedSyncAdapter: SyncAdapter {
         }
         // A complete listing without the header: the store was reset or tampered with. Nothing may be taken from it.
         if listing.isComplete && !sawHeader { throw VaultEncryptionError.headerMissing }
+        // A name that has the shape of ours and does not open (a proxy changed its letter case, a newer format) is
+        // not "deleted": the listing is then not complete, so the engine deletes only what the server says it deleted.
         return RemoteListing(
             entries: entries.sorted { $0.path < $1.path }, deleted: decryptedPaths(listing.deleted),
-            token: listing.token,
-            isComplete: listing.isComplete, completeFolders: decryptedPaths(listing.completeFolders))
+            token: listing.token, isComplete: listing.isComplete && !lostNames,
+            completeFolders: decryptedPaths(listing.completeFolders))
     }
 
-    public func stat(_ path: String) async throws -> RemoteFileInfo? {
+    private func checkedStat(_ path: String) async throws -> RemoteFileInfo? {
         let encrypted = try encrypt(path)
         guard let info = try await translated(path, { try await inner.stat(encrypted) }) else { return nil }
         return plain(info, path: path, size: VaultCrypto.plainSize(ofEncrypted: info.size) ?? 0)
     }
 
-    public func read(_ path: String) async throws -> RemoteFile {
+    private func checkedRead(_ path: String) async throws -> RemoteFile {
         let encrypted = try encrypt(path)
         let file = try await translated(path) { try await inner.read(encrypted) }
         let data = try VaultCrypto.decryptFile(file.data, path: path, key: key)
         return RemoteFile(info: plain(file.info, path: path, size: Int64(data.count)), data: data)
     }
 
-    public func write(_ path: String, data: Data, condition: WriteCondition) async throws -> RemoteFileInfo {
+    private func checkedWrite(_ path: String, data: Data, condition: WriteCondition) async throws -> RemoteFileInfo {
         let sealed = try VaultCrypto.encryptFile(data, path: path, key: key, salt: try salt())
         let encrypted = try encrypt(path)
         let info = try await translated(path) { try await inner.write(encrypted, data: sealed, condition: condition) }
@@ -94,9 +98,9 @@ public struct EncryptedSyncAdapter: SyncAdapter {
     /// read, sealed for the new path, written without overwriting, and the old one deleted if it is still the version
     /// that was read. When the delete fails after the write, both exist; the engine takes the new path as a new file
     /// with the same content and the old one as changed, and loses nothing.
-    public func move(from source: String, to destination: String) async throws -> RemoteFileInfo {
+    private func checkedMove(from source: String, to destination: String) async throws -> RemoteFileInfo {
         let target = try encrypt(destination)
-        let file = try await read(source)
+        let file = try await checkedRead(source)
         let existing = try await translated(destination) { try await inner.stat(target) }
         if existing != nil { throw SyncAdapterError.alreadyExists(destination) }
         let sealed = try VaultCrypto.encryptFile(file.data, path: destination, key: key, salt: try salt())
@@ -111,9 +115,40 @@ public struct EncryptedSyncAdapter: SyncAdapter {
         return plain(written, path: destination, size: Int64(file.data.count))
     }
 
-    public func delete(_ path: String, ifVersion version: String?) async throws {
+    private func checkedDelete(_ path: String, ifVersion version: String?) async throws {
         let encrypted = try encrypt(path)
         try await translated(path) { try await inner.delete(encrypted, ifVersion: version) }
+    }
+
+    public func stat(_ path: String) async throws -> RemoteFileInfo? {
+        try await rejecting { try await checkedStat(path) }
+    }
+
+    public func read(_ path: String) async throws -> RemoteFile {
+        try await rejecting { try await checkedRead(path) }
+    }
+
+    public func write(_ path: String, data: Data, condition: WriteCondition) async throws -> RemoteFileInfo {
+        try await rejecting { try await checkedWrite(path, data: data, condition: condition) }
+    }
+
+    public func move(from source: String, to destination: String) async throws -> RemoteFileInfo {
+        try await rejecting { try await checkedMove(from: source, to: destination) }
+    }
+
+    public func delete(_ path: String, ifVersion version: String?) async throws {
+        try await rejecting { try await checkedDelete(path, ifVersion: version) }
+    }
+
+    /// A damaged or unusable file, a name that cannot be encrypted: the engine must treat it as a problem of that
+    /// one path (`rejected`), not as an error of the whole run. A throw of anything else would stop every run
+    /// that touches the path, again and again.
+    private func rejecting<T>(_ body: () async throws -> T) async throws -> T {
+        do {
+            return try await body()
+        } catch let error as VaultEncryptionError {
+            throw SyncAdapterError.rejected(error.description)
+        }
     }
 
     // MARK: Helpers
@@ -137,6 +172,14 @@ public struct EncryptedSyncAdapter: SyncAdapter {
 
     private func plain(_ info: RemoteFileInfo, path: String, size: Int64) -> RemoteFileInfo {
         RemoteFileInfo(path: path, version: info.version, size: size, contentHash: nil, isRacy: info.isRacy)
+    }
+
+    /// Shape of an encrypted name: Base64URL components of at least the shortest token (a file of another client
+    /// has a dot, a space or a short name).
+    private static func looksLikeToken(_ name: String) -> Bool {
+        name.split(separator: "/", omittingEmptySubsequences: false).allSatisfy {
+            $0.count >= 23 && $0.utf8.allSatisfy(Base64URL.isAlphabet)
+        }
     }
 
     private func decryptedPaths(_ paths: [String]) -> [String] {

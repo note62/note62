@@ -114,7 +114,7 @@ public struct VaultHeader: Codable, Equatable, Sendable {
 
     /// True when `key` is the key this header belongs to (no password needed).
     func matches(_ key: VaultKey) -> Bool {
-        key.check(vaultID: vaultID) == keyCheck
+        VaultBytes.constantTimeEquals(key.check(vaultID: vaultID), keyCheck)
     }
 
     private func open(_ wrap: Wrap, _ kek: SymmetricKey, aad: Data, failure: VaultEncryptionError) throws -> VaultKey {
@@ -122,7 +122,9 @@ public struct VaultHeader: Codable, Equatable, Sendable {
             let box = try AES.GCM.SealedBox(
                 nonce: AES.GCM.Nonce(data: wrap.nonce), ciphertext: wrap.sealed.dropLast(VaultCrypto.tagLength),
                 tag: wrap.sealed.suffix(VaultCrypto.tagLength))
-            let key = try VaultKey(rawBytes: AES.GCM.open(box, using: kek, authenticating: aad))
+            var opened = try AES.GCM.open(box, using: kek, authenticating: aad)
+            defer { VaultBytes.wipe(&opened) }
+            let key = try VaultKey(rawBytes: opened)
             // A server cannot make a wrong key pass by editing the check: it must open under the right key too.
             guard matches(key) else { throw failure }
             return key
@@ -132,8 +134,10 @@ public struct VaultHeader: Codable, Equatable, Sendable {
     }
 
     private static func seal(_ key: VaultKey, with kek: SymmetricKey, nonce: Data, aad: Data) throws -> Wrap {
+        var bytes = key.exportedBytes()
+        defer { VaultBytes.wipe(&bytes) }
         let sealed = try AES.GCM.seal(
-            key.exportedBytes(), using: kek, nonce: AES.GCM.Nonce(data: nonce), authenticating: aad)
+            bytes, using: kek, nonce: AES.GCM.Nonce(data: nonce), authenticating: aad)
         return Wrap(nonce: nonce, sealed: sealed.ciphertext + sealed.tag)
     }
 
@@ -143,12 +147,13 @@ public struct VaultHeader: Codable, Equatable, Sendable {
     static func deriveKey(password: String, kdf: PasswordKDF, policy: VaultEncryptionPolicy) throws -> SymmetricKey {
         guard !password.isEmpty else { throw VaultEncryptionError.emptyPassword }
         guard kdf.alg == PasswordKDF.pbkdf2 else {
-            throw VaultEncryptionError.unsupportedKDF(String(kdf.alg.prefix(32)))
+            throw VaultEncryptionError.unsupportedKDF
         }
         guard (policy.minimumIterations...policy.maximumIterations).contains(kdf.iterations),
             (16...64).contains(kdf.salt.count)
         else { throw VaultEncryptionError.kdfParametersOutOfRange }
-        let passwordBytes = Data(password.precomposedStringWithCanonicalMapping.utf8)
+        var passwordBytes = Data(password.precomposedStringWithCanonicalMapping.utf8)
+        defer { VaultBytes.wipe(&passwordBytes) }
         do {
             return try KDF.Insecure.PBKDF2.deriveKey(
                 from: passwordBytes, salt: kdf.salt, using: .sha256, outputByteCount: 32,

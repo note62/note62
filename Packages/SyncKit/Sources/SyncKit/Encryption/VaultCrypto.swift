@@ -23,7 +23,6 @@ enum VaultCrypto {
     static let headerLength = 4 + 1 + saltLength
     /// Bytes an encrypted file is larger than its content.
     static let fileOverhead = headerLength + tagLength
-    static let nameNonceLength = 12
 
     // MARK: Content
 
@@ -45,7 +44,7 @@ enum VaultCrypto {
     /// ``VaultEncryptionError/corrupted(path:)``, except a newer format version.
     static func decryptFile(_ data: Data, path: String, key: VaultKey) throws -> Data {
         let bytes = Data(data)  // indices from 0
-        guard bytes.count >= fileOverhead, bytes.prefix(4) == fileMagic else {
+        guard bytes.count >= fileOverhead, bytes.prefix(4).elementsEqual(fileMagic) else {
             throw VaultEncryptionError.corrupted(path: path)
         }
         let version = bytes[4]
@@ -73,51 +72,40 @@ enum VaultCrypto {
     // MARK: Names
 
     /// Encrypts one name deterministically (so the same path always has the same name on the server, which listing,
-    /// moves and change cursors need). The nonce is the HMAC of the parent path and the name, which makes this a
-    /// synthetic-IV construction: equal input gives equal output, different input a different nonce. The parent path
-    /// is also authenticated, so a name taken from another folder does not open.
+    /// moves and change cursors need) with AES-256-GCM-SIV (``NameSIV``). The path above the name is authenticated,
+    /// so a token taken from another folder does not open, and the same name in two folders gives two tokens.
     ///
-    /// Token: Base64URL (no padding) of `nonce (12 B) | ciphertext | tag (16 B)`.
+    /// Token: Base64URL (no padding) of `ciphertext | tag (16 B)`.
     static func encryptComponent(_ component: String, parent: String, key: VaultKey) throws -> String {
         let name = Data(component.utf8)
         guard !name.isEmpty, !name.contains(0), !parent.utf8.contains(0) else { throw VaultEncryptionError.invalidPath }
         guard name.count <= SyncEncryptionLimits.maximumNameBytes else {
             throw VaultEncryptionError.nameTooLong(component)
         }
-        let aad = nameAAD(parent)
-        let nonce = syntheticNonce(name: name, aad: aad, key: key)
-        let sealed = try AES.GCM.seal(
-            name, using: key.nameEncryptionKey, nonce: AES.GCM.Nonce(data: nonce), authenticating: aad)
-        return Base64URL.encode(nonce + sealed.ciphertext + sealed.tag)
+        let sealed = try NameSIV.seal(name, key: key.nameEncryptionKeyBytes(), aad: nameAAD(parent))
+        return Base64URL.encode(sealed)
     }
 
     static func decryptComponent(_ token: String, parent: String, key: VaultKey) throws -> String {
-        guard let bytes = Base64URL.decode(token), bytes.count > nameNonceLength + tagLength else {
-            throw VaultEncryptionError.invalidPath
-        }
-        let nonce = bytes.prefix(nameNonceLength)
-        let ciphertext = bytes.dropFirst(nameNonceLength).dropLast(tagLength)
-        let tag = bytes.suffix(tagLength)
-        let aad = nameAAD(parent)
-        let name: Data
+        guard let bytes = Base64URL.decode(token) else { throw VaultEncryptionError.invalidPath }
         do {
-            let box = try AES.GCM.SealedBox(
-                nonce: AES.GCM.Nonce(data: nonce), ciphertext: ciphertext, tag: tag)
-            name = try AES.GCM.open(box, using: key.nameEncryptionKey, authenticating: aad)
+            let name = try NameSIV.open(bytes, key: key.nameEncryptionKeyBytes(), aad: nameAAD(parent))
+            guard let component = String(data: name, encoding: .utf8), !component.isEmpty else {
+                throw VaultEncryptionError.invalidPath
+            }
+            return component
         } catch {
             throw VaultEncryptionError.invalidPath
         }
-        // The nonce is a function of the name: another valid nonce for the same name is not an encoding we produce.
-        guard Data(nonce) == syntheticNonce(name: name, aad: aad, key: key),
-            let component = String(data: name, encoding: .utf8)
-        else {
-            throw VaultEncryptionError.invalidPath
-        }
-        return component
     }
 
     /// `a/b/c` as the names of its components, each bound to the path above it.
+    /// A path that is not in NFC is refused: the engine's paths are NFC, and a name made from another spelling would
+    /// never come back in the listing.
     static func encryptPath(_ path: String, key: VaultKey) throws -> String {
+        guard path.unicodeScalars.elementsEqual(path.precomposedStringWithCanonicalMapping.unicodeScalars) else {
+            throw VaultEncryptionError.invalidPath
+        }
         var parent = ""
         var tokens: [String] = []
         for component in path.split(separator: "/", omittingEmptySubsequences: false).map(String.init) {
@@ -137,14 +125,6 @@ enum VaultCrypto {
     }
 
     private static func nameAAD(_ parent: String) -> Data { Data("N62N 1\n\(parent)".utf8) }
-
-    private static func syntheticNonce(name: Data, aad: Data, key: VaultKey) -> Data {
-        var message = aad
-        message.append(0)
-        message.append(name)
-        let mac = HMAC<SHA256>.authenticationCode(for: message, using: key.nameAuthenticationKey)
-        return Data(mac.prefix(nameNonceLength))
-    }
 }
 
 /// Base64URL without padding, strict: only the canonical spelling is accepted.
@@ -164,7 +144,7 @@ enum Base64URL {
         return data
     }
 
-    private static func isAlphabet(_ byte: UInt8) -> Bool {
+    static func isAlphabet(_ byte: UInt8) -> Bool {
         (byte >= 0x30 && byte <= 0x39) || (byte >= 0x41 && byte <= 0x5A) || (byte >= 0x61 && byte <= 0x7A)
             || byte == 0x2D || byte == 0x5F
     }
