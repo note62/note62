@@ -4,8 +4,8 @@ import SwiftUI
 import ThemeKit
 import VaultKit
 
-/// Folder pickers for opening and creating vaults. A folder chosen in `NSOpenPanel` comes with
-/// security-scoped access, which the app turns into a bookmark.
+/// Folder picker for opening vaults and the entry to the dialog for creating one. A folder chosen in
+/// `NSOpenPanel` comes with security-scoped access, which the app turns into a bookmark.
 @MainActor
 enum VaultActions {
     static func openExistingFolder(in model: AppModel) {
@@ -20,28 +20,9 @@ enum VaultActions {
         Task { await model.open(folder: url) }
     }
 
+    /// Shows the "New Vault" dialog of the window (`NewVaultSheet`).
     static func createNewVault(in model: AppModel) {
-        let panel = NSOpenPanel()
-        panel.message = String(localized: "Choose or create a folder for the new vault")
-        panel.prompt = String(localized: "Create Vault")
-        panel.canChooseFiles = false
-        panel.canChooseDirectories = true
-        panel.canCreateDirectories = true
-        panel.allowsMultipleSelection = false
-        // Off by default: the structure is a suggestion, not a rule (docs/01, "Role složek").
-        let paraBox = NSButton(
-            checkboxWithTitle: String(localized: "Create PARA structure"), target: nil, action: nil)
-        paraBox.state = .off
-        let accessory = NSView(frame: NSRect(x: 0, y: 0, width: 320, height: 36))
-        paraBox.frame = NSRect(x: 12, y: 8, width: 296, height: 20)
-        accessory.addSubview(paraBox)
-        panel.accessoryView = accessory
-        guard panel.runModal() == .OK, let url = panel.url else { return }
-        let withPara = paraBox.state == .on
-        Task {
-            await model.open(folder: url, createWelcomeNote: true)
-            if withPara { try? model.session?.vault.applyParaTemplate(names: .forApp) }
-        }
+        model.isCreatingVault = true
     }
 }
 
