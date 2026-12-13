@@ -278,6 +278,22 @@ enum AttachmentProtection {
         return ReleasePlan(release: candidates.sorted(), issues: issues, owners: owners)
     }
 
+    /// The attachments of `paths` that a readable note outside `locking` links to now: what the plan took for used
+    /// only by the notes being protected may have got another user since. A note that cannot be read may link to
+    /// anything, so then all of them count as shared (the attachment stays readable, never the other way round).
+    static func sharedNow(paths: [String], vault: Vault, tree: TreeItem, locking: [String]) -> Set<String> {
+        guard !paths.isEmpty else { return [] }
+        let index = NoteLinkIndex(root: tree)
+        let own = Set(locking.map(VaultPath.normalized))
+        let wanted = Set(paths)
+        var shared = Set<String>()
+        for other in notes(in: tree, where: { !$0.isLocked && !own.contains(VaultPath.normalized($0.id)) }) {
+            guard let text = plainText(vault, other.id) else { return wanted }
+            shared.formUnion(attachments(in: text, of: other.id, index: index, tree: tree).filter(wanted.contains))
+        }
+        return shared
+    }
+
     /// The protected attachments that a protected note outside `releasing` links to now (a link added after the
     /// release was planned), or `nil` when such a note cannot be read: then nothing may be released.
     static func stillReferenced(

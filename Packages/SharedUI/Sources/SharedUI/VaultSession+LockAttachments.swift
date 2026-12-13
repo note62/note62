@@ -211,7 +211,12 @@ extension VaultSession {
         // A note that changed since the plan (a new attachment link) is not locked on the old plan: nothing is
         // touched, the user starts again with a fresh plan.
         let before = freshTree(job)
-        if job.paths.contains(where: { !isCovered($0, by: job, tree: before) }) {
+        // Nor on a classification that is out of date: an attachment that another note links to now is not
+        // exclusive any more (it would be taken away from that note without the offer of a copy).
+        let stale = !AttachmentProtection.sharedNow(
+            paths: job.plan.exclusive, vault: job.vault, tree: before, locking: job.paths
+        ).isEmpty
+        if stale || job.paths.contains(where: { !isCovered($0, by: job, tree: before) }) {
             return .done(job.paths.map { ($0, .failure(.sourceChanged($0))) }, AttachmentProtectionReport())
         }
         let records: [LockJournalRecord]
@@ -225,7 +230,16 @@ extension VaultSession {
         var failed = Set<String>()
         copySharedAttachments(job, into: &report)
         for path in job.plan.tooLarge { report.issues.append(AttachmentIssue(path: path, reason: .tooLarge)) }
+        // Looked at again right before the files go (the copies and the redirects took a while): an attachment that
+        // another note links to meanwhile stays readable and is reported, never encrypted away from that note.
+        let sharedMeanwhile = AttachmentProtection.sharedNow(
+            paths: job.plan.exclusive, vault: job.vault, tree: freshTree(job), locking: job.paths)
         for path in job.plan.exclusive {
+            if sharedMeanwhile.contains(path) {
+                report.keptReadable.append(path)
+                failed.insert(path)
+                continue
+            }
             let result = AttachmentProtection.encryptInPlace(
                 vault: job.vault, path: path, key: job.key, session: job.session)
             switch result {

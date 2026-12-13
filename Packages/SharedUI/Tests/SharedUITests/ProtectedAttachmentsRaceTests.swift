@@ -172,4 +172,61 @@ import VaultKit
         #expect(folder.exists("Private/attachments/pic.png.n62lock") && !folder.exists("Private/attachments/pic.png"))
         #expect(folder.exists("Private/One.md"))
     }
+
+    private func sharedLaterFolder() throws -> TempFolder {
+        let folder = try TempFolder()
+        try folder.write("Secret.md", "# Secret\n\n![](attachments/pic.png)\n")
+        try folder.write("Public.md", "# Public\n")
+        try folder.writeBytes("attachments/pic.png", imageBytes("a"))
+        return folder
+    }
+
+    @Test func anAttachmentAnotherNoteLinksToAfterThePlanIsNotEncryptedAway() async throws {
+        let folder = try sharedLaterFolder()
+        let session = try await start(folder)
+        defer { session.stop() }
+        let plan = await session.attachmentPlan(forLocking: ["Secret.md"])
+        #expect(plan.exclusive == ["attachments/pic.png"])
+        let input = try job(session, plan: plan, paths: ["Secret.md"])
+        // Another window, an editor or a synchronization lets Public.md use the picture meanwhile.
+        try folder.write("Public.md", "# Public\n\n![](attachments/pic.png)\n")
+        guard case .done(let outcomes, _) = VaultSession.runLock(input) else {
+            Issue.record("the job must finish")
+            return
+        }
+        #expect(outcomes.allSatisfy { (try? $0.1.get()) == nil }, "the lock is refused as a whole")
+        #expect(folder.exists("attachments/pic.png") && !folder.exists("attachments/pic.png.n62lock"))
+        #expect(folder.exists("Secret.md"))
+    }
+
+    @Test func aBatchWithOneAttachmentSharedLaterIsRefusedWhole() async throws {
+        let folder = try sharedLaterFolder()
+        try folder.write("Other.md", "# Other\n\n![](attachments/own.png)\n")
+        try folder.writeBytes("attachments/own.png", imageBytes("o"))
+        let session = try await start(folder)
+        defer { session.stop() }
+        let plan = await session.attachmentPlan(forLocking: ["Secret.md", "Other.md"])
+        let input = try job(session, plan: plan, paths: ["Secret.md", "Other.md"])
+        try folder.write("Public.md", "# Public\n\n![](attachments/own.png)\n")
+        guard case .done(let outcomes, _) = VaultSession.runLock(input) else {
+            Issue.record("the job must finish")
+            return
+        }
+        #expect(outcomes.count == 2 && outcomes.allSatisfy { (try? $0.1.get()) == nil })
+        #expect(folder.exists("attachments/pic.png") && folder.exists("attachments/own.png"))
+        #expect(folder.exists("Secret.md") && folder.exists("Other.md"))
+    }
+
+    @Test func anUnreadableNoteCountsAsASharerWhenTheOwnershipIsCheckedAgain() async throws {
+        let folder = try sharedLaterFolder()
+        let session = try await start(folder)
+        defer { session.stop() }
+        let tree = session.root
+        let path = folder.url.appendingPathComponent("Public.md")
+        try FileManager.default.removeItem(at: path)
+        try FileManager.default.createDirectory(at: path, withIntermediateDirectories: false)  // not readable as a note
+        let shared = AttachmentProtection.sharedNow(
+            paths: ["attachments/pic.png"], vault: session.vault, tree: tree, locking: ["Secret.md"])
+        #expect(shared == ["attachments/pic.png"])
+    }
 }

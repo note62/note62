@@ -1,8 +1,11 @@
 import Foundation
 import LockKit
+import MarkdownKit
 import PreviewKit
+import TasksKit
 import ThemeKit
 import VaultKit
+import ViewsKit
 
 #if canImport(AppKit)
 import AppKit
@@ -234,6 +237,38 @@ public final class PreviewHost: PreviewControllerDelegate {
 
     public func preview(_ preview: PreviewController, editLine line: Int) {
         showEditor()
+        session?.openNote?.editor.reveal(line: line)
+    }
+
+    public func preview(_ preview: PreviewController, setTask state: PreviewTaskState, of task: PreviewTaskTarget) {
+        switch task {
+        case .line(let line):
+            session?.openNote?.editor.setTask(atLine: line, to: Self.markerState(state))
+        case .viewTask(let path, let line, let source):
+            // Like a click on the circle: a refused change (the note changed since the block was drawn) leaves
+            // everything as it was.
+            guard let today = TaskDate(Date(), in: .current) else { return }
+            let change = TaskChange.setState(Self.taskState(state), today: today)
+            _ = try? session?.editTask(inNote: path, line: line, source: source, change: change)
+        }
+    }
+
+    static func markerState(_ state: PreviewTaskState) -> TaskMarkerState {
+        switch state {
+        case .open: .open
+        case .progress: .inProgress
+        case .done: .done
+        case .cancelled: .cancelled
+        }
+    }
+
+    static func taskState(_ state: PreviewTaskState) -> TaskState {
+        switch state {
+        case .open: .open
+        case .progress: .inProgress
+        case .done: .done
+        case .cancelled: .cancelled
+        }
     }
 
     public func preview(_ preview: PreviewController, didScrollToLine line: Double) {
