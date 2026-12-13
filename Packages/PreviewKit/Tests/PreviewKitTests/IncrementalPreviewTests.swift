@@ -228,7 +228,8 @@ import WebKit
         let path = "Docs/tok.puml.n62diagram.md"
         harness.controller.environment = PreviewEnvironment(
             links: [
-                "tok.puml": PreviewLinkTarget(path: path), "flow.mermaid": PreviewLinkTarget(path: "flow.mermaid.n62diagram.md"),
+                "tok.puml": PreviewLinkTarget(path: path),
+                "flow.mermaid": PreviewLinkTarget(path: "flow.mermaid.n62diagram.md"),
             ],
             embeddedNotes: [
                 path: "```plantuml\n@startuml\nAlice -> Bob : ahoj\n@enduml\n```\n",

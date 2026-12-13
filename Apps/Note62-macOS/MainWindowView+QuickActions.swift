@@ -2,6 +2,7 @@ import EditorKit
 import IntelligenceKit
 import SharedUI
 import SwiftUI
+import VaultKit
 
 extension MainWindowView {
     /// Move to Trash (the open note) and its undo (docs/09).
@@ -26,6 +27,15 @@ extension MainWindowView {
                 trashing.undo(in: session)
             },
         ]
+    }
+
+    /// New Diagram (Mermaid, PlantUML): a new file with the skeleton of the language, opened in the editor (docs/05).
+    func newDiagramCommand(_ language: DiagramFile) -> PaletteCommand {
+        PaletteCommand(id: "newDiagram-\(language.rawValue)", title: language.paletteTitle) {
+            Task {
+                await session.createDiagram(language, named: String(localized: "Untitled"), in: session.newNoteFolder)
+            }
+        }
     }
 
     /// Insert Badge: inserts a badge at the caret of the editor and asks for its color (docs/03).

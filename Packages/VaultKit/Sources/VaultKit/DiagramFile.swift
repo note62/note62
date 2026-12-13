@@ -18,8 +18,16 @@ public enum DiagramFile: String, Sendable, Hashable, CaseIterable {
     /// The extension a new file of this language gets.
     public var defaultExtension: String {
         switch self {
-        case .mermaid: "mmd"
+        case .mermaid: "mermaid"
         case .plantuml: "puml"
+        }
+    }
+
+    /// The text of a new file: the smallest diagram that is drawn.
+    public var skeleton: String {
+        switch self {
+        case .mermaid: "flowchart TD\n    A[Start] --> B[End]\n"
+        case .plantuml: "@startuml\nAlice -> Bob : Hello\n@enduml\n"
         }
     }
 

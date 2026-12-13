@@ -22,7 +22,9 @@ enum DiagramEmbeds {
         guard mightEmbed(text) else { return [] }
         var seen = Set<String>()
         return MarkdownDocument(text).links.compactMap { link in
-            guard link.kind == .embed, link.targetKind == .diagram, seen.insert(link.target).inserted else { return nil }
+            guard link.kind == .embed, link.targetKind == .diagram, seen.insert(link.target).inserted else {
+                return nil
+            }
             return link.target
         }
     }

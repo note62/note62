@@ -41,7 +41,10 @@ import VaultKit
         let folder = try vaultFolder()
         let vault = try Vault.open(at: folder.url)
         let index = try tree(vault)
-        #expect(DiagramEmbeds.texts(in: "# T\n![[photo.png]] [[seq.puml]] ![[Other]]", from: "N.md", index: index, vault: vault).isEmpty)
+        #expect(
+            DiagramEmbeds.texts(
+                in: "# T\n![[photo.png]] [[seq.puml]] ![[Other]]", from: "N.md", index: index, vault: vault
+            ).isEmpty)
         #expect(!DiagramEmbeds.mightEmbed("[[seq.puml]]"))
         #expect(DiagramEmbeds.mightEmbed("![[seq.PUML]]"))
         #expect(DiagramEmbeds.targets(in: "```\n![[seq.puml]]\n```\n").isEmpty)

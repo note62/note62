@@ -127,3 +127,51 @@ import VaultKit
         #expect(onDisk == plantuml + "Bob -> Carol\n")
     }
 }
+
+/// "New Diagram": a file with the skeleton of the language, opened in the editor.
+@MainActor
+@Suite struct NewDiagramTests {
+    @Test(arguments: [(DiagramFile.mermaid, "Untitled.mermaid"), (DiagramFile.plantuml, "Untitled.puml")])
+    func createsTheFileWithItsSkeletonAndOpensIt(language: DiagramFile, expected: String) async throws {
+        let folder = try TempFolder()
+        try folder.write("Docs/a.md", "# A\n")
+        let session = try await makeIndexedSession(folder)
+        defer { session.stop() }
+        let path = await session.createDiagram(language, named: "Untitled", in: "Docs")
+        #expect(path == "Docs/" + expected)
+        let stored = try String(contentsOf: folder.url.appendingPathComponent("Docs/" + expected), encoding: .utf8)
+        #expect(stored == language.skeleton)
+        #expect(await eventually { session.openNote?.path == "Docs/" + expected })
+        #expect(session.openDiagram == language)
+        #expect(session.root.item(at: "Docs/" + expected)?.isDiagram == true)
+    }
+
+    @Test func theSkeletonsAreDiagrams() {
+        #expect(DiagramFile.mermaid.skeleton.hasPrefix("flowchart TD\n"))
+        #expect(DiagramFile.plantuml.skeleton.hasPrefix("@startuml\n"))
+        #expect(DiagramFile.plantuml.skeleton.hasSuffix("@enduml\n"))
+        #expect(DiagramFile.mermaid.defaultExtension == "mermaid")
+        #expect(DiagramFile.plantuml.defaultExtension == "puml")
+    }
+
+    @Test func aTakenNameGetsANumberAndNothingIsReplaced() async throws {
+        let folder = try TempFolder()
+        try folder.write("Untitled.puml", "@startuml\nmine\n@enduml\n")
+        let session = try await makeIndexedSession(folder)
+        defer { session.stop() }
+        let first = await session.createDiagram(.plantuml, named: "Untitled")
+        let second = await session.createDiagram(.plantuml, named: "Untitled")
+        #expect(first == "Untitled 2.puml")
+        #expect(second == "Untitled 3.puml")
+        let mine = try String(contentsOf: folder.url.appendingPathComponent("Untitled.puml"), encoding: .utf8)
+        #expect(mine == "@startuml\nmine\n@enduml\n")
+    }
+
+    @Test func aNameWithForbiddenCharactersIsCleaned() async throws {
+        let folder = try TempFolder()
+        let session = try await makeIndexedSession(folder)
+        defer { session.stop() }
+        #expect(await session.createDiagram(.mermaid, named: "A/B: tok") == "AB tok.mermaid")
+        #expect(await session.createDiagram(.mermaid, named: "///") == nil)
+    }
+}

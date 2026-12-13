@@ -110,6 +110,10 @@ struct Note62Commands: Commands {
                 if templates.isEmpty { Text("No templates in the Templates folder") }
             }
             .disabled(model?.session == nil)
+            Menu("New Diagram") {
+                if let session = model?.session { NewDiagramButtons(session: session) { session.newNoteFolder } }
+            }
+            .disabled(model?.session == nil)
             Button("New Window") { openWindow(id: WindowID.main) }
                 .keyboardShortcut("n", modifiers: [.command, .shift])
             Button("New Tab") { model?.session?.newTab() }

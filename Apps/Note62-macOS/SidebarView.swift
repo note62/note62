@@ -230,7 +230,8 @@ private struct FilesSidebar: View {
             Button("Show in Finder") { AttachmentOpener.showInFinder(row.id, in: session) }
             Divider()
         case .folder:
-            EmptyView()
+            Menu("New Diagram") { NewDiagramButtons(session: session) { row.id } }
+            Divider()
         }
         let list = NoteActionList(session: session, items: itemActions, lockFlow: $lockFlow)
         NoteActionButtons(actions: list.actions(for: row.id), place: .contextMenu)

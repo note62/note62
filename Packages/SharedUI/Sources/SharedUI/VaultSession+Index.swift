@@ -345,6 +345,45 @@ extension VaultSession {
         return path
     }
 
+    /// Writes a new diagram file (`Name.mermaid` or `Name.puml`, a number is added when the name is taken) with the
+    /// skeleton of the language into `folder` and opens it (docs/05). Returns its path, or `nil` when it could not be
+    /// written. A diagram file is not encrypted in a locked folder, like any other attachment (docs/16).
+    @discardableResult
+    public func createDiagram(_ language: DiagramFile, named name: String, in folder: String = "") async -> String? {
+        guard !isHeldByMove(folder) else { return nil }
+        let vault = vault
+        let path = await OffMain.job {
+            Self.writeNewDiagram(vault: vault, language: language, name: name, folder: folder)
+        }.value
+        guard let path else { return nil }
+        await handle([.changed(path)])
+        open(path)
+        return path
+    }
+
+    /// Creates the file under the first free name. It is created exclusively, so a file that is there already is
+    /// never replaced: the next number is tried.
+    nonisolated static func writeNewDiagram(
+        vault: Vault, language: DiagramFile, name: String, folder: String
+    ) -> String? {
+        let base = fileName(forTitle: name)
+        guard !base.isEmpty else { return nil }
+        let data = Data(language.skeleton.utf8)
+        for number in 1..<1000 {
+            let file = (number == 1 ? base : "\(base) \(number)") + "." + language.defaultExtension
+            let path = VaultPath.join(folder, file)
+            do {
+                try vault.createFile(data, at: path)
+                return path
+            } catch VaultError.alreadyExists {
+                continue
+            } catch {
+                return nil
+            }
+        }
+        return nil
+    }
+
     /// Creates a folder called `name` (a number is added when the name is taken) in `folder`, expands the folders
     /// above it and selects it. Returns its path, or `nil` when it could not be created.
     @discardableResult
