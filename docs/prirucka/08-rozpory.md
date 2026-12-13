@@ -117,10 +117,11 @@ Značení: **Z** = zastaralý text (kód je dál), **N** = popsané, ale neimple
 
 74. **Z** ADR 0002: posun náhled → editor „ve Swiftu nezapojený“ a export „není součástí P2“ – obojí už existuje (`PreviewHost.swift`, `PreviewExport.swift`).
 75. **Z** ADR 0003: doporučení 10 (nahrávání ze souboru přes `URLSession.upload(fromFile:)`) se neuplatnilo, tělo je v paměti; stav „návrh“, přestože adaptér je hotový. (Poznámku o CI opravuje #318.)
-76. **Z** ADR 0004: předvolba agenta `claude-code-acp`; kód používá `claude-agent-acp`. Doporučená cesta přes `NSUserUnixTask` neimplementovaná.
+76. **Z** ADR 0004: předvolba agenta `claude-code-acp`; předvolba v kódu spouští `claude-agent-acp` (`ACPAgentProcess.swift`; nápověda v nastavení zmiňuje obě jména). Doporučená cesta přes `NSUserUnixTask` neimplementovaná.
 77. **Z** ADR 0006: stav „návrh“, přestože adaptér je hotový.
 
 ## Kód a konvence (mimo dokumenty)
 
 78. Složka v `Application Support/Note62/` je pro index a historii agenta pojmenovaná `UUID.uuidString` (velká písmena), pro synchronizaci a historii verzí `uuidString.lowercased()`. Na macOS (APFS bez rozlišení velikosti písmen) totéž; na Linuxu dvě složky.
 79. `Tools/gen-vault/Sources/gen-vault/main.swift` má hlášky pro uživatele česky v kódu, `AGENTS.md` chce kód anglicky a texty přes lokalizaci.
+80. Lokalizace okna konfliktů používá jednou slovo „trezor“ („Otevřete trezor se zapnutou synchronizací…“, `Apps/Note62-macOS/Localizable.xcstrings`), jinde aplikace všude říká „vault“.
