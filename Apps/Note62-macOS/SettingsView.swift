@@ -67,7 +67,10 @@ struct SettingsView: View {
         // The width is fixed, the height is the user's: long panes (roles of folders, agents) need the room.
         .frame(width: Self.width)
         .frame(minHeight: Self.minHeight, idealHeight: 620, maxHeight: .infinity)
-        .background(SettingsWindowSizing(width: Self.width, minHeight: Self.minHeight))
+        .background(
+            SettingsWindowSizing(
+                width: Self.width, minHeight: Self.minHeight, title: String(localized: "Settings"))
+        )
         .preferredColorScheme(appearance.preferredColorScheme)
         .tint(appearance.active(colorScheme, contrast).tint)
         #if DEBUG
