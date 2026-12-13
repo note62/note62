@@ -1,0 +1,165 @@
+import Foundation
+import Testing
+
+@testable import EditorKit
+
+@Suite struct AccessoryBarTests {
+    @Test func everyActionIsOnAPageOrTrailing() {
+        let onPages = AccessoryAction.pages.flatMap { $0 }
+        #expect(Set(onPages).union([.dismissKeyboard]) == Set(AccessoryAction.allCases))
+        #expect(onPages.count == Set(onPages).count)
+    }
+
+    @Test func editsUseTheCommandsOfTheShortcuts() {
+        #expect(AccessoryAction.bold.command == EditorKeyMap.command(for: KeyChord("b", .command)))
+        #expect(AccessoryAction.italic.command == EditorKeyMap.command(for: KeyChord("i", .command)))
+        #expect(AccessoryAction.link.command == EditorKeyMap.command(for: KeyChord("k", [.command, .shift])))
+        #expect(AccessoryAction.indent.command == EditorKeyMap.command(for: KeyChord("tab")))
+        #expect(AccessoryAction.outdent.command == EditorKeyMap.command(for: KeyChord("tab", .shift)))
+    }
+
+    @Test func platformActionsMakeNoEdit() {
+        #expect(AccessoryAction.undo.command == nil)
+        #expect(AccessoryAction.redo.command == nil)
+        #expect(AccessoryAction.dismissKeyboard.command == nil)
+    }
+
+    @Test func everyActionHasATitleOrASymbol() {
+        for action in AccessoryAction.allCases { #expect(action.title != nil || action.symbol != nil) }
+    }
+
+    // The parser of `.strings` files of Foundation is the one of Apple platforms.
+    #if canImport(Darwin)
+    @Test func everyActionHasALabelInBothLanguages() throws {
+        for language in ["en", "cs"] {
+            let path = try #require(
+                Bundle.module.path(
+                    forResource: "Localizable", ofType: "strings", inDirectory: nil, forLocalization: language))
+            let table = try #require(NSDictionary(contentsOfFile: path) as? [String: String])
+            for action in AccessoryAction.allCases {
+                #expect(table[action.labelKey]?.isEmpty == false, "\(language) \(action.labelKey)")
+            }
+        }
+    }
+    #endif
+}
+
+/// The inputs use `‸` for the caret and `‹…›` for the selection (see `Marked`).
+@Suite struct InsertCommandTests {
+    @Test(arguments: [
+        ("‸", "#‸"),
+        ("text ‸", "text #‸"),
+        ("text‸", "text #‸"),
+        ("(‸)", "(#‸)"),
+        ("a\n‸", "a\n#‸"),
+        ("a ‹b›", "a #‸b"),
+        ("a‹b›", "a #‸b"),
+    ])
+    func insertsATag(input: String, expected: String) {
+        #expect(run(.insertTag, input) == expected)
+    }
+
+    @Test(arguments: [("‸", "@‸"), ("do it‸", "do it @‸"), ("do ‹it›", "do @‸it")])
+    func insertsADate(input: String, expected: String) {
+        #expect(run(.insertDate, input) == expected)
+    }
+
+    @Test func triggersAreNotInsertedInCode() {
+        #expect(run(.insertTag, "‸", kind: .code) == nil)
+        #expect(run(.insertDate, "‸", kind: .frontmatter) == nil)
+        #expect(run(.insertWikiLink, "‸", kind: .code) == nil)
+    }
+
+    @Test(arguments: [
+        ("‸", "[[‸]]"),
+        ("see ‸", "see [[‸]]"),
+        ("see ‹note›", "see [[note]]‸"),
+        ("‹a b›\nc", "[[a b]]‸\nc"),
+    ])
+    func insertsAWikiLink(input: String, expected: String) {
+        #expect(run(.insertWikiLink, input) == expected)
+    }
+
+    @Test(arguments: [("‸", "![[‸]]"), ("‹pic.png›", "![[pic.png]]‸")])
+    func insertsAnEmbed(input: String, expected: String) {
+        #expect(run(.insertEmbed, input) == expected)
+    }
+
+    @Test(arguments: [
+        ("‸", "- [ ] ‸"),
+        ("text‸", "- [ ] text‸"),
+        ("te‸xt", "- [ ] te‸xt"),
+        ("  indented‸", "  - [ ] indented‸"),
+        ("> quoted‸", "> - [ ] quoted‸"),
+        ("- item‸", "- [ ] item‸"),
+        ("1. item‸", "1. [ ] item‸"),
+        ("  - item‸", "  - [ ] item‸"),
+        ("‹one\ntwo›", "- [ ] ‹one\n- [ ] two›"),
+        ("‹- [x] done\nplain›", "‹- [x] done\n- [ ] plain›"),
+    ])
+    func makesTasks(input: String, expected: String) {
+        #expect(run(.insertTask, input) == expected)
+    }
+
+    @Test func aTaskStaysATask() {
+        #expect(run(.insertTask, "- [ ] a‸") == nil)
+        #expect(run(.insertTask, "- [x] a‸") == nil)
+        #expect(run(.insertTask, "‸", kind: .code) == nil)
+    }
+
+    @Test(arguments: [
+        ("‸", "```\n‸\n```"),
+        ("text‸", "text\n```\n‸\n```"),
+        ("‸text", "```\n‸\n```\ntext"),
+        ("ab‸cd", "ab\n```\n‸\n```\ncd"),
+        ("first\n‸", "first\n```\n‸\n```"),
+        ("‹code›", "```\n‹code›\n```"),
+        ("a ‹b›\nc", "```\n‹a b›\n```\nc"),
+        ("‹one\ntwo›", "```\n‹one\ntwo›\n```"),
+    ])
+    func insertsACodeBlock(input: String, expected: String) {
+        #expect(run(.insertCodeBlock, input) == expected)
+    }
+
+    @Test func aCodeBlockUsesTheLineEndsOfTheText() {
+        #expect(run(.insertCodeBlock, "a\r\nb‸") == "a\r\nb\r\n```\r\n‸\r\n```")
+    }
+
+    @Test func noCodeBlockInsideCode() {
+        #expect(run(.insertCodeBlock, "‸", kind: .code) == nil)
+    }
+
+    @Test(arguments: [
+        ("- a‸", "    - a‸"),
+        ("- a\n- b‸", "- a\n    - b‸"),
+        ("‹- a\n- b›", "    ‹- a\n    - b›"),
+    ])
+    func indentsFromTheBar(input: String, expected: String) {
+        #expect(AccessoryAction.indent.command.flatMap { run($0, input) } == expected)
+    }
+
+    @Test(arguments: [("    - a‸", "- a‸"), ("‹    - a\n    - b›", "‹- a\n- b›")])
+    func outdentsFromTheBar(input: String, expected: String) {
+        #expect(AccessoryAction.outdent.command.flatMap { run($0, input) } == expected)
+    }
+
+    @Test(arguments: [
+        ("‸", "****"),
+        ("‹a›", "**a**"),
+    ])
+    func wrapsFromTheBar(input: String, expected: String) {
+        let bold = AccessoryAction.bold.command.flatMap { run($0, input) }
+        #expect(
+            bold?.replacingOccurrences(of: "‸", with: "").replacingOccurrences(of: "‹", with: "").replacingOccurrences(
+                of: "›", with: "") == expected)
+    }
+
+    @Test func linksFromTheBar() {
+        #expect(AccessoryAction.link.command.flatMap { run($0, "‹site›") } == "[site](‸)")
+        #expect(AccessoryAction.link.command.flatMap { run($0, "‸") } == "[‸]()")
+    }
+
+    @Test func italicFromTheBar() {
+        #expect(AccessoryAction.italic.command.flatMap { run($0, "‹a›") } == "*‹a›*")
+    }
+}
