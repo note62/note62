@@ -13,7 +13,7 @@ Všechno v této části běží **přímo v zařízení**, zdarma a bez odesíl
 | Shrnout poznámku nebo výběr | panel agenta, kontextové menu |
 | Převést text na úkoly | výběr → seznam úkolů v našem formátu (strukturovaný výstup – guided generation – rovnou do `Task` typů `TasksKit`) |
 | Navrhnout tagy a název | poznámka v editoru (kontextové menu a paleta příkazů); nová poznámka a Share extension (clip) zatím ne |
-| Opravit pravopis a styl, přeformulovat | výběr v editoru |
+| Opravit pravopis a styl, přeformulovat | výběr v editoru (zatím je jen `fixSpelling`, přeformulování není) |
 | Vyčistit přepis hlasové poznámky | po přepisu (viz níže) |
 | Zeptat se na aktuální poznámku | panel agenta, poskytovatel „Apple (v zařízení)“ |
 

@@ -12,16 +12,26 @@ public struct IndexedTaskCounts: Sendable, Equatable {
     public var inProgress = 0
     /// Open and in-progress tasks due after today and within ``TaskQuery/upcomingDays``.
     public var upcoming = 0
+    /// Open tasks (state `[ ]`) without a due date.
+    public var noDate = 0
+    /// Tasks in state `[x]` whose `done:` date lies in the look back of the done view (`doneDays`).
+    public var done = 0
+    /// Every open and in-progress task, whatever its date: what the view by area shows.
+    public var byArea = 0
     /// The distinct due times of the tasks counted in ``today``, for the timer that moves them to overdue.
     public var dueTimesToday: [TaskTime] = []
 
     public init(
-        today: Int = 0, overdue: Int = 0, inProgress: Int = 0, upcoming: Int = 0, dueTimesToday: [TaskTime] = []
+        today: Int = 0, overdue: Int = 0, inProgress: Int = 0, upcoming: Int = 0, noDate: Int = 0, done: Int = 0,
+        byArea: Int = 0, dueTimesToday: [TaskTime] = []
     ) {
         self.today = today
         self.overdue = overdue
         self.inProgress = inProgress
         self.upcoming = upcoming
+        self.noDate = noDate
+        self.done = done
+        self.byArea = byArea
         self.dueTimesToday = dueTimesToday
     }
 }
@@ -38,13 +48,19 @@ public struct IndexedTaskTagCount: Sendable, Hashable {
 }
 
 extension VaultIndex {
-    /// Counts what the views `today`, `overdue`, `in-progress` and `upcoming` of ``tasks(_:context:)`` would hold,
-    /// in SQL, without reading and parsing the tasks. The result is the same as evaluating those views with
-    /// `TaskQuery.evaluate` (tested): `today` counts only the group of today, not the overdue ones.
-    public func taskCounts(context: TaskViewContext, upcomingDays: Int = 14) async throws -> IndexedTaskCounts {
+    /// Counts what the views `today`, `overdue`, `in-progress`, `upcoming`, `no-date` and `done` of
+    /// ``tasks(_:context:)`` would hold, and the open tasks of the view by area, in SQL, without reading and parsing
+    /// the tasks. The result is the same as evaluating those views with `TaskQuery.evaluate` (tested): `today`
+    /// counts only the group of today, not the overdue ones. `doneDays` is the look back of the done view (the
+    /// view starts with 7).
+    public func taskCounts(
+        context: TaskViewContext, upcomingDays: Int = 14, doneDays: Int = 7
+    ) async throws -> IndexedTaskCounts {
         let today = context.today.description
         // A window that reaches past the last day of the calendar has no end.
         let upcomingEnd = upcomingDays < 1 ? nil : context.today.adding(days: upcomingDays)?.description
+        // The first day of the done window; a window that reaches past the first day of the calendar has no start.
+        let doneStart = doneDays < 1 ? nil : context.today.adding(days: 1 - doneDays)?.description
         let overdue = """
             (due IS NOT NULL AND (substr(due, 1, 10) < :today
               OR (substr(due, 1, 10) = :today AND :now IS NOT NULL AND has_time != 0 AND substr(due, 12, 5) <= :now)))
@@ -57,8 +73,12 @@ extension VaultIndex {
               coalesce(sum(status IN (' ', '@') AND \(overdue)), 0) AS overdue,
               coalesce(sum(status = '@'), 0) AS in_progress,
               coalesce(sum(status IN (' ', '@') AND :upcomingDays >= 1 AND due IS NOT NULL
-                AND substr(due, 1, 10) > :today AND (:end IS NULL OR substr(due, 1, 10) <= :end)), 0) AS upcoming
-            FROM tasks WHERE status IN (' ', '@')
+                AND substr(due, 1, 10) > :today AND (:end IS NULL OR substr(due, 1, 10) <= :end)), 0) AS upcoming,
+              coalesce(sum(status = ' ' AND due IS NULL), 0) AS no_date,
+              coalesce(sum(status = 'x' AND :doneDays >= 1 AND done_date IS NOT NULL
+                AND (:doneStart IS NULL OR done_date >= :doneStart)), 0) AS done,
+              coalesce(sum(status IN (' ', '@')), 0) AS by_area
+            FROM tasks WHERE status IN (' ', '@', 'x')
             """
         let timesSQL = """
             SELECT DISTINCT substr(due, 12, 5) FROM tasks
@@ -67,13 +87,15 @@ extension VaultIndex {
             """
         let arguments: StatementArguments = [
             "today": today, "now": context.time?.description, "upcomingDays": upcomingDays, "end": upcomingEnd,
+            "doneDays": doneDays, "doneStart": doneStart,
         ]
         return try await read { db in
             guard let row = try Row.fetchOne(db, sql: sql, arguments: arguments) else { return IndexedTaskCounts() }
             let times = try String.fetchAll(db, sql: timesSQL, arguments: arguments).compactMap(Self.taskTime)
             return IndexedTaskCounts(
                 today: row["today"], overdue: row["overdue"], inProgress: row["in_progress"],
-                upcoming: row["upcoming"], dueTimesToday: times.sorted())
+                upcoming: row["upcoming"], noDate: row["no_date"], done: row["done"], byArea: row["by_area"],
+                dueTimesToday: times.sorted())
         }
     }
 

@@ -2,6 +2,8 @@
 
 Stav: návrh k potvrzení. Issue #10, kód v `Web/` (JS bundle, základ pro PreviewKit) a `Prototypes/Preview/` (aplikace pro macOS a iOS).
 
+Poznámka o aktuálním stavu (#335): text níže popisuje prototyp P2. Posun náhled → editor a export už existují: `PreviewHost.swift` (SharedUI) a `PreviewExport.swift` (PreviewKit; HTML a PDF zapojené jen na macOS, viz [04](../04-nahled.md)). Body „index není součástí P2“ a „export není součástí P2“ v části „Co nefunguje“ proto neplatí.
+
 ## Kontext
 
 `docs/04-nahled.md` předpokládá `WKWebView` s přibaleným bundlem (markdown-it + pluginy, DOMPurify, morphdom, Mermaid, KaTeX, PlantUML přes `@plantuml/core`), vlastní schéma `note62://`, CSP bez vzdálených zdrojů, aktualizaci s prodlevou 150 ms a synchronizaci posunu podle `data-line`. Prototyp měl ověřit, že se to dá postavit, jak je to velké a rychlé a které balíčky z tabulky spolu nefungují.

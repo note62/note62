@@ -337,6 +337,22 @@
         }
       }
     },
+    "Last Used": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Naposledy použitý"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Last Used"
+          }
+        }
+      }
+    },
     "Locked notes cannot be moved to the trash from here.": {
       "localizations": {
         "cs": {
@@ -433,6 +449,22 @@
         }
       }
     },
+    "Open Notes In": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Otevírat poznámky v režimu"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Open Notes In"
+          }
+        }
+      }
+    },
     "Open Settings": {
       "localizations": {
         "cs": {
@@ -465,6 +497,38 @@
         }
       }
     },
+    "Reopen Last Vault and Tabs": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Obnovit poslední vault a karty"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Reopen Last Vault and Tabs"
+          }
+        }
+      }
+    },
+    "Reopening brings back the vault you used last with its tabs. An empty window shows your vaults.": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Obnovení vrátí vault, který jste používali naposledy, i s jeho kartami. Prázdné okno ukáže vaulty k otevření."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Reopening brings back the vault you used last with its tabs. An empty window shows your vaults."
+          }
+        }
+      }
+    },
     "Restore": {
       "localizations": {
         "cs": {
@@ -493,6 +557,22 @@
           "stringUnit": {
             "state": "translated",
             "value": "Restore “%@”"
+          }
+        }
+      }
+    },
+    "Start With an Empty Window": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Začít prázdným oknem"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Start With an Empty Window"
           }
         }
       }
@@ -589,6 +669,22 @@
           "stringUnit": {
             "state": "translated",
             "value": "The item is being moved to the trash, so nothing was written."
+          }
+        }
+      }
+    },
+    "The mode a note opens in. “Last Used” keeps the mode you chose most recently.": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Režim, ve kterém se poznámka otevře. „Naposledy použitý“ ponechá režim, který jste zvolili naposledy."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The mode a note opens in. “Last Used” keeps the mode you chose most recently."
           }
         }
       }
@@ -17553,6 +17649,22 @@
         }
       }
     },
+    "When Note62 Starts": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Při spuštění Note62"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "When Note62 Starts"
+          }
+        }
+      }
+    },
     "Whole vault": {
       "localizations": {
         "cs": {
@@ -21037,6 +21149,54 @@
           "stringUnit": {
             "state": "translated",
             "value": "Key Protection"
+          }
+        }
+      }
+    },
+    "Share the key between my devices through iCloud Keychain": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Sdílet klíč mezi mými zařízeními přes iCloud Keychain"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Share the key between my devices through iCloud Keychain"
+          }
+        }
+      }
+    },
+    "A new device then joins the encrypted server without the password. The security of the vault then also depends on your Apple Account and on the passcodes of all devices signed in to it. Turning this off removes the shared copy of the key; devices that already received it keep it.": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Nové zařízení se pak k šifrovanému serveru připojí bez hesla. Bezpečnost vaultu pak stojí i na vašem účtu Apple a na kódech všech zařízení, která jsou v něm přihlášená. Vypnutím se sdílená kopie klíče odstraní; zařízení, která ji už dostala, si klíč ponechají."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "A new device then joins the encrypted server without the password. The security of the vault then also depends on your Apple Account and on the passcodes of all devices signed in to it. Turning this off removes the shared copy of the key; devices that already received it keep it."
+          }
+        }
+      }
+    },
+    "The state could not be read. Check the connection to the server.": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Stav se nepodařilo zjistit. Zkontrolujte spojení se serverem."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The state could not be read. Check the connection to the server."
           }
         }
       }
