@@ -121,7 +121,9 @@ struct ACPBaseline: Sendable {
 
     /// Reads the notes the agent may see. Symbolic links, locked notes, ignored paths, `.note62/` and the folders
     /// excluded from agents are not in the tree or are refused by `AgentNoteAccess`.
-    static func capture(access: AgentNoteAccess, limits: ACPChangeLimits) -> ACPBaseline {
+    static func capture(
+        access: AgentNoteAccess, limits: ACPChangeLimits, unreadable: Set<String> = []
+    ) -> ACPBaseline {
         var baseline = ACPBaseline()
         guard let tree = try? access.vault.scan() else {
             baseline.isComplete = false
@@ -132,7 +134,14 @@ struct ACPBaseline: Sendable {
             baseline.lockedBefore.insert(String(file.path.dropLast(Vault.lockedSuffix.count)))
         }
         var kept = 0
-        for node in tree.notes where access.canUseNow(node.path) {
+        for node in tree.notes where access.canUse(node.path) {
+            // A note that cannot be opened is there, but its text is not known: when it can be read later, it must not
+            // look created.
+            if unreadable.contains(node.path) || access.isUnreadable(node.path) {
+                baseline.isComplete = false
+                continue
+            }
+            guard access.isPlainNote(node.path) else { continue }
             if baseline.entries.count >= limits.maxNotes {
                 baseline.isComplete = false
                 break
@@ -245,7 +254,10 @@ extension ACPClient {
         userEdited = []
         capturing = true
         for id in sessions.keys { sessions[id]?.modeRestores = 0 }
-        let captured = await Task.detached { ACPBaseline.capture(access: access, limits: limits) }.value
+        let unreadable = unreadableNotes
+        let captured = await Task.detached {
+            ACPBaseline.capture(access: access, limits: limits, unreadable: unreadable)
+        }.value
         capturing = false
         baseline = captured
     }
@@ -361,6 +373,12 @@ extension ACPClient {
 
     /// What the last turn changed and has not been undone.
     public var settledChanges: [ACPFileChange] { settled.values.sorted { $0.path < $1.path } }
+
+    /// Test hook: notes the next snapshot cannot open.
+    func setUnreadableNotes(_ paths: Set<String>) { unreadableNotes = paths }
+
+    /// Test hook: what runs after the snapshot of the next turn.
+    func setAfterCaptureHook(_ hook: (@Sendable () async -> Void)?) { afterCaptureHook = hook }
 
     /// Test hook: folders the next comparison treats as unreadable (a permission cannot be relied on in a test).
     func setUnreadableFolders(_ folders: [String]) { unreadableFolders = folders }

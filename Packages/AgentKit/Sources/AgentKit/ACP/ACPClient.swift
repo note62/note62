@@ -73,6 +73,10 @@ public actor ACPClient {
     private var initializing = false
     var sessions: [ACPSessionID: SessionState] = [:]
     var appliedTexts: [String: String] = [:]
+    /// Test hook: runs after the notes were read at the start of a turn, before the prompt is sent.
+    var afterCaptureHook: (@Sendable () async -> Void)?
+    /// Notes the snapshot treats as unopenable besides those that really are (set by tests only).
+    var unreadableNotes: Set<String> = []
     /// Folders the comparison counts as unreadable besides those the scan reports (set by tests only).
     var unreadableFolders: [String] = []
     /// The notes before the running turn, and what the last turn changed outside ACP (`ACPChangeTracker.swift`).
@@ -201,6 +205,13 @@ public actor ACPClient {
         defer { sessions[sessionID]?.promptActive = false }
         // What the notes are before the agent starts: the changes it makes with its own tools are shown against it.
         await captureBaseline()
+        await afterCaptureHook?()
+        // Cancelled while the notes were read: the agent has not got the prompt, and it does not get it now.
+        if sessions[sessionID]?.cancelling == true || Task.isCancelled {
+            await settleChanges()
+            eventSink.yield(.turnEnded(sessionID: sessionID, .cancelled))
+            return .cancelled
+        }
 
         let connection = connection
         let params: JSONValue = ["sessionId": .string(sessionID), "prompt": .array(blocks.map(\.json))]
@@ -271,9 +282,10 @@ public actor ACPClient {
         // (also between turns): later the same text is a different write, made by someone else.
         for change in changes {
             switch change {
-            case .rescan: appliedTexts = [:]
+            // Events may have been dropped: what an approved write left in a note stays while the note still has it.
+            case .rescan: appliedTexts = appliedTexts.filter { isOwnWrite($0.key) }
             case .subtreeChanged(let path):
-                appliedTexts = appliedTexts.filter { !VaultPath.isDescendant($0.key, of: path) }
+                appliedTexts = appliedTexts.filter { !VaultPath.isDescendant($0.key, of: path) || isOwnWrite($0.key) }
             case .changed(let path): if appliedTexts[path] != nil, !isOwnWrite(path) { appliedTexts[path] = nil }
             }
         }

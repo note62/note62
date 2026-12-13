@@ -312,6 +312,8 @@ extension ACPClient {
     func testEdited() -> Set<String> { userEdited }
     func testBeginSettling() { settling = Task {} }
     func testSetApplied(_ path: String, _ text: String) { appliedTexts[path] = text }
+    func testMarkCancelling(_ id: String) { sessions[id]?.cancelling = true }
+    func testApplied() -> [String: String] { appliedTexts }
 }
 
 @Suite("ACP changes: saves during settlement and unreadable folders")
@@ -383,5 +385,38 @@ struct ACPSettlementSafetyTests {
         let kept = try rig.env.read("Plan.md")
         #expect(kept == "typed meanwhile\n")
         await rig.client.shutdown()
+    }
+
+    @Test func aRescanKeepsTheApprovedTextWhileTheNoteStillHasIt() async throws {
+        let rig = try await ACPHarness.make(files: ["Plan.md": "approved\n", "Other.md": "typed\n"], excluded: [])
+        await rig.client.testSetApplied("Plan.md", "approved\n")
+        await rig.client.testSetApplied("Other.md", "approved\n")
+        await rig.client.vaultDidChange([.rescan])
+        #expect(await rig.client.testApplied() == ["Plan.md": "approved\n"])
+        await rig.client.shutdown()
+    }
+
+    @Test func aNoteTheSnapshotCouldNotOpenIsNotCreatedLater() async throws {
+        let rig = try await ACPHarness.make(files: ["Plan.md": "one\n"], excluded: [])
+        let session = try await rig.openSession()
+        await rig.client.setUnreadableNotes(["Plan.md"])
+        try await turn(rig, session) {}
+        let changes = await rig.log.settledChanges().flatMap { $0 }
+        let plan = changes.first { $0.path == "Plan.md" }
+        #expect(plan?.kind != .created)
+        #expect(plan?.reason == .incompleteSnapshot)
+        #expect(plan?.isRevertible == false)
+        await rig.client.shutdown()
+    }
+
+    @Test func aTurnCancelledWhileTheNotesAreReadSendsNoPrompt() async throws {
+        let rig = try await ACPHarness.make(files: ["Plan.md": "one\n"], excluded: [])
+        let session = try await rig.openSession()
+        let client = rig.client
+        await client.setAfterCaptureHook { await client.testMarkCancelling(session) }
+        let reason = try await client.prompt(session: session, [.text("work")])
+        #expect(reason == .cancelled)
+        #expect(await rig.agent.requests("session/prompt").isEmpty)
+        await client.shutdown()
     }
 }
