@@ -40,6 +40,8 @@ public struct AgentPlatformPolicy: Sendable, Equatable {
         case .api: true
         case .onDevice: allowsOnDeviceModel
         case .acp: allowsLocalAgents
+        // A remote agent runs on a server; the device only keeps a connection to it, so no process is started.
+        case .remote: true
         }
     }
 
