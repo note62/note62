@@ -43,6 +43,7 @@ private final class RecordingOnDeviceModel: OnDeviceModel, @unchecked Sendable {
         try folder.write("Garden.md", "# Garden\n\nWater the plants.\n")
         try folder.write("Open.md", "Text #gardening #shared\n")
         try folder.write("Secret/Plan.md", "Text #secret-plan #shared\n")
+        try folder.write("Stale.md", "Text #stale-tag #shared\n")
         try folder.write("Garden Notes.md", "Other note in the same folder\n")
         try folder.write("Locked Away.md.n62lock", "N62LOCK")
         let session = try await makeIndexedSession(folder)
@@ -92,6 +93,21 @@ private final class RecordingOnDeviceModel: OnDeviceModel, @unchecked Sendable {
         await setup.panel.approve(found.id)
         let after = try setup.folder.text("Garden.md")
         #expect(after == "---\ntags: [gardening, watering]\n---\n# Garden\n\nWater the plants.\n")
+    }
+
+    @Test func aNoteLockedAfterIndexingGivesNoTagsToTheModel() async throws {
+        let model = RecordingOnDeviceModel("gardening")
+        let setup = try await setup(onDevice: model)
+        defer { finish(setup) }
+        // The index still has the plain record of Stale.md, but on the disk it has a locked twin now.
+        try setup.folder.write("Stale.md.n62lock", "N62LOCK")
+
+        setup.panel.runQuickAction(.suggestTags, on: .note)
+        #expect(await eventually { !setup.panel.isRunning && proposal(in: setup.panel) != nil })
+
+        let told = try #require(model.instructions.first)
+        #expect(told.contains("gardening"))
+        #expect(!told.contains("stale-tag"))
     }
 
     @Test func aSuggestedTitleGoesToTheRenameDialogAndRenamesNothing() async throws {

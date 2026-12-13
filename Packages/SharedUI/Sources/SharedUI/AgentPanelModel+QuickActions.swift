@@ -136,15 +136,14 @@ extension AgentPanelModel {
     /// work, so the tags of locked notes and of folders excluded from the agent stay out.
     private func knownTags(access: AgentNoteAccess) async -> [String] {
         guard let index = indexProvider(), let uses = try? await index.tagUses() else { return [] }
-        // One row for each note and tag: the notes the agent may not use are left out first, so their tags, and the
-        // spelling they gave to a tag, do not count at all.
-        var allowed: [String: Bool] = [:]
+        // One row for each note and tag. The index lags behind the disk, so a note that was locked meanwhile may still
+        // be there with its old plain record: `canUseNow` asks the disk (a plain file, no locked twin), and only the
+        // notes it accepts count, with the tags and the spelling they give. Off the main thread: it opens files.
+        let paths = Array(Set(uses.map(\.path)))
+        let allowed = await OffMain.job { () -> Set<String> in Set(paths.filter { access.canUseNow($0) }) }.value
         var notes: [String: Int] = [:]
         var spellings: [String: [String: Int]] = [:]
-        for use in uses {
-            let ok = allowed[use.path] ?? access.canUse(use.path)
-            allowed[use.path] = ok
-            guard ok else { continue }
+        for use in uses where allowed.contains(use.path) {
             notes[use.tag, default: 0] += 1
             spellings[use.tag, default: [:]][use.name, default: 0] += 1
         }
