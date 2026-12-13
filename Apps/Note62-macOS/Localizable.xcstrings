@@ -19145,18 +19145,18 @@
         }
       }
     },
-    "This card describes a note. A view, a list of tasks or an attachment has none.": {
+    "This card describes a note. A view, a list of tasks, an attachment or a diagram file has none.": {
       "localizations": {
         "cs": {
           "stringUnit": {
             "state": "translated",
-            "value": "Tato karta popisuje poznámku. Pohled, seznam úkolů ani příloha žádnou nemá."
+            "value": "Tato karta popisuje poznámku. Pohled, seznam úkolů, příloha ani soubor diagramu žádnou nemá."
           }
         },
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "This card describes a note. A view, a list of tasks or an attachment has none."
+            "value": "This card describes a note. A view, a list of tasks, an attachment or a diagram file has none."
           }
         }
       }

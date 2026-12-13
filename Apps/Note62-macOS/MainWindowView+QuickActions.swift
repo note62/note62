@@ -32,7 +32,7 @@ extension MainWindowView {
     var insertBadgeCommand: PaletteCommand {
         PaletteCommand(
             id: "insertBadge", title: String(localized: "Insert Badge"),
-            isEnabled: session.openNote != nil && viewMode != .preview
+            isEnabled: session.openNote != nil && session.openDiagram == nil && viewMode != .preview
         ) {
             // the palette closes first: the list of colors needs the editor to be the first responder
             Task {
