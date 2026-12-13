@@ -1,4 +1,4 @@
-// Mermaid and PlantUML rendering in the page. Both engines are loaded lazily (dynamic import ->
+// Mermaid, PlantUML, Graphviz (DOT) and Markmap rendering in the page. All engines are loaded lazily (dynamic import ->
 // separate chunk), so a note without diagrams never pays for them. The SVG result is cached by the
 // hash of the diagram source (+ theme), so typing elsewhere in the note never re-renders a diagram.
 // Errors become a red block in place of the diagram, the rest of the preview keeps working.
@@ -15,6 +15,8 @@ let theme = "light";
 let mermaidPromise = null;
 let mermaidTheme = null;
 let plantumlPromise = null;
+let graphvizPromise = null;
+let markmapPromise = null;
 let labels = {};
 let nextId = 0;
 const inflight = new Set();
@@ -91,6 +93,46 @@ async function renderPlantUML(src, theme) {
   return DOMPurify.sanitize(svg, { USE_PROFILES: { svg: true, svgFilters: true } });
 }
 
+const SANITIZE_SVG = { USE_PROFILES: { svg: true, svgFilters: true } };
+
+function themeText() {
+  const v = getComputedStyle(document.documentElement).getPropertyValue("--n62-text").trim();
+  return v || (theme === "dark" ? "#f2f2f7" : "#1d1d1f");
+}
+
+async function renderGraphviz(src) {
+  graphvizPromise ||= import("./graphviz-loader.js");
+  const { renderDot } = await graphvizPromise;
+  const svg = await renderDot(src, { text: themeText() });
+  return DOMPurify.sanitize(svg, SANITIZE_SVG);
+}
+
+async function renderMarkmapDiagram(src) {
+  markmapPromise ||= import("./markmap-loader.js");
+  const { renderMarkmap } = await markmapPromise;
+  let svg;
+  try {
+    svg = await renderMarkmap(src);
+  } catch (e) {
+    if (e && e.code === "empty") throw new Error(own(labels, "markmapEmpty") || e.message);
+    throw e;
+  }
+  // node text lives in <foreignObject> (inline HTML made by markdown-it with raw HTML off): allowed here only
+  return DOMPurify.sanitize(svg, {
+    USE_PROFILES: { svg: true, svgFilters: true, html: true },
+    ADD_TAGS: ["foreignObject"],
+    HTML_INTEGRATION_POINTS: { foreignobject: true },
+    FORBID_TAGS: ["script", "iframe", "object", "embed", "form", "input", "button", "img", "video", "audio"],
+  });
+}
+
+const RENDERERS = {
+  mermaid: (src, jobTheme) => renderMermaid(src, jobTheme),
+  plantuml: (src, jobTheme) => renderPlantUML(src, jobTheme),
+  graphviz: (src) => renderGraphviz(src),
+  markmap: (src) => renderMarkmapDiagram(src),
+};
+
 /** The diagram source: kept as text of the placeholder (attributes cannot carry "-->" through DOMPurify). */
 export function sourceOf(el) {
   if (el._src !== undefined) return el._src;
@@ -161,7 +203,9 @@ export function hydrateDiagrams(root, onChange, scopes = null) {
       const t0 = performance.now();
       let entry;
       try {
-        const html = kind === "mermaid" ? await renderMermaid(src, jobTheme) : await renderPlantUML(src, jobTheme);
+        const render = own(RENDERERS, kind);
+        if (!render) throw new Error(`Unknown diagram kind: ${kind}`);
+        const html = await render(src, jobTheme);
         entry = { html };
       } catch (e) {
         stats.errors++;
