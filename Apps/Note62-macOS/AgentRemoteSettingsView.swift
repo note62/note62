@@ -121,9 +121,9 @@ private struct RemoteAgentEditor: View {
 
     /// The address and the agent are written when the field is left or submitted, not at every key: a half-typed
     /// address would otherwise be saved (and a token for the old origin deleted) on the way.
-    private func field(_ title: LocalizedStringKey, text: Binding<String>, prompt: Text, focus field: Field)
-        -> some View
-    {
+    private func field(
+        _ title: LocalizedStringKey, text: Binding<String>, prompt: Text, focus field: Field
+    ) -> some View {
         LabeledContent(title) {
             TextField(title, text: text, prompt: prompt)
                 .labelsHidden()

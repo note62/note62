@@ -3,11 +3,17 @@ import Foundation
 /// Opens one connection to a remote agent: the upgrade with the token in the header, then the hello of the server
 /// (docs/08, "Vzdálení agenti"). The result is a transport, or an error that says whether trying again makes sense.
 enum ACPRemoteDialer {
+    /// How a connection is made: the network, the limits and the clock (injected in tests).
+    struct Environment {
+        let connector: any ACPRemoteSocketConnector
+        let options: ACPRemoteOptions
+        let sleep: @Sendable (TimeInterval) async -> Void
+    }
+
     static func dial(
-        endpoint: ACPRemoteEndpoint, token: String?, policy: ACPRemotePolicy,
-        connector: any ACPRemoteSocketConnector, options: ACPRemoteOptions,
-        sleep: @escaping @Sendable (TimeInterval) async -> Void
+        endpoint: ACPRemoteEndpoint, token: String?, policy: ACPRemotePolicy, environment: Environment
     ) async throws -> ACPRemoteTransport {
+        let (connector, options, sleep) = (environment.connector, environment.options, environment.sleep)
         guard let token = token?.trimmingCharacters(in: .whitespacesAndNewlines), !token.isEmpty else {
             throw ACPRemoteLinkError.authenticationFailed(.missingToken)
         }

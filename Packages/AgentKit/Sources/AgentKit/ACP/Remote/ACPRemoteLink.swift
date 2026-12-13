@@ -167,6 +167,45 @@ public actor ACPRemoteLink {
         failWaiters(ACPRemoteLinkError.authenticationFailed(reason))
     }
 
+    private enum AfterConnection {
+        case stop
+        case again
+        case lost(ACPRemoteFailure)
+    }
+
+    /// Waits for the end of a connection and says what the loop does next.
+    private func afterConnection(
+        _ transport: ACPRemoteTransport, since: Date, failures: inout Int
+    ) async -> AfterConnection {
+        let end = await transport.waitUntilEnded()
+        if claimed === transport { claimed = nil }
+        let failure: ACPRemoteFailure
+        switch end {
+        case .closedLocally:
+            // A new `open()` may have come before this task woke up: it is answered, not left waiting.
+            if closedForGood { return .stop }
+            if waiters.isEmpty {
+                runner = nil
+                setState(.idle)
+                return .stop
+            }
+            failures = 0
+            return .again
+        case .authRevoked(let reason):
+            authenticationFailed(reason)
+            return .stop
+        case .failed(let reason):
+            failure = reason
+        }
+        if now().timeIntervalSince(since) >= options.stableAfter { failures = 0 }
+        if waiters.isEmpty {
+            runner = nil
+            setState(failure.isPermanent ? .failed(failure) : .disconnected(failure))
+            return .stop
+        }
+        return .lost(failure)
+    }
+
     private func run() async {
         var failures = 0
         while !Task.isCancelled {
@@ -175,8 +214,8 @@ public actor ACPRemoteLink {
             do {
                 let secret = try? await token()
                 let transport = try await ACPRemoteDialer.dial(
-                    endpoint: endpoint, token: secret, policy: policy(), connector: connector, options: options,
-                    sleep: sleep)
+                    endpoint: endpoint, token: secret, policy: policy(),
+                    environment: .init(connector: connector, options: options, sleep: sleep))
                 if Task.isCancelled || closedForGood || !deliver(transport) {
                     // Nobody wants it any more: no agent is left running on the server for nobody.
                     await transport.close()
@@ -188,30 +227,10 @@ public actor ACPRemoteLink {
                 }
                 let since = now()
                 setState(.connected)
-                let end = await transport.waitUntilEnded()
-                if claimed === transport { claimed = nil }
-                switch end {
-                case .closedLocally:
-                    // A new `open()` may have come before this task woke up: it is answered, not left waiting.
-                    if closedForGood { return }
-                    if waiters.isEmpty {
-                        runner = nil
-                        setState(.idle)
-                        return
-                    }
-                    failures = 0
-                    continue
-                case .authRevoked(let reason):
-                    authenticationFailed(reason)
-                    return
-                case .failed(let reason):
-                    failure = reason
-                }
-                if now().timeIntervalSince(since) >= options.stableAfter { failures = 0 }
-                if waiters.isEmpty {
-                    runner = nil
-                    setState(failure.isPermanent ? .failed(failure) : .disconnected(failure))
-                    return
+                switch await afterConnection(transport, since: since, failures: &failures) {
+                case .stop: return
+                case .again: continue
+                case .lost(let reason): failure = reason
                 }
             } catch is CancellationError {
                 return

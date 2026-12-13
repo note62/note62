@@ -32,8 +32,8 @@ public enum ACPRemoteProbe {
         let transport: ACPRemoteTransport
         do {
             transport = try await ACPRemoteDialer.dial(
-                endpoint: endpoint, token: token, policy: policy, connector: connector, options: options,
-                sleep: sleep)
+                endpoint: endpoint, token: token, policy: policy,
+                environment: .init(connector: connector, options: options, sleep: sleep))
         } catch ACPRemoteLinkError.authenticationFailed(let reason) {
             return .authenticationFailed(reason)
         } catch ACPRemoteLinkError.failed(let reason) {
