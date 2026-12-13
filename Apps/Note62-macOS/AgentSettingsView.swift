@@ -6,8 +6,7 @@ import VaultKit
 
 /// The Agent pane of the settings (docs/09, "Nastavení > Agent"), in sections: the agent of the panel, the basic
 /// instructions, the permission level, the connection of an external agent (MCP), the history of conversations and the privacy. The settings are
-/// kept on this device; a vault can have settings of its own ("For this vault: Custom"). The API keys live only in
-/// the Keychain.
+/// kept on this device, separately for each vault. The API keys live only in the Keychain.
 struct AgentSettingsView: View {
     @Environment(AgentSettingsModel.self) private var settings
     @Environment(ActiveSync.self) private var activeSync
@@ -24,14 +23,20 @@ struct AgentSettingsView: View {
 
     var body: some View {
         Form {
-            if let vault { scopeSection(vault) }
-            AgentListSection(vaultID: vaultID, searchPath: searchPath, detecting: detecting)
-            RemoteAgentsSection(vaultID: vaultID)
-            InstructionsSection(vaultID: vaultID)
-            PermissionSection(vaultID: vaultID)
-            McpSettingsSection()
-            HistorySection(vaultID: vaultID)
-            PrivacySection(vaultID: vaultID)
+            if let vault {
+                scopeSection(vault)
+                AgentListSection(vaultID: vaultID, searchPath: searchPath, detecting: detecting)
+                RemoteAgentsSection(vaultID: vaultID)
+                InstructionsSection(vaultID: vaultID)
+                PermissionSection(vaultID: vaultID)
+                McpSettingsSection()
+                HistorySection(vaultID: vaultID)
+                PrivacySection(vaultID: vaultID)
+            } else {
+                // The settings belong to a vault: without one there is nothing to edit.
+                Section { Text("Open a vault to set up its agent.").foregroundStyle(.secondary) }
+                McpSettingsSection()
+            }
         }
         .formStyle(.grouped)
         .padding(.vertical, 4)
@@ -41,29 +46,23 @@ struct AgentSettingsView: View {
             if !BuildFlavor.isSandboxed { searchPath = await LoginShellPath.read() }
             detecting = false
         }
-        .task(id: vaultID) { await settings.refreshACPSecrets(for: vaultID) }
+        .task(id: vaultID) {
+            // A vault that has no settings of its own yet gets them (a copy of the earlier shared ones, or an empty start).
+            if let vaultID { settings.ensureOwnSettings(for: vaultID) }
+            await settings.refreshACPSecrets(for: vaultID)
+        }
     }
 
     // MARK: Scope
 
+    /// The settings are the vault's own (docs/09): a note says whose they are and where they live.
     private func scopeSection(_ vault: Vault) -> some View {
         Section {
-            LabeledContent {
-                AppSegmentedControl(
-                    options: [(false, Text("Default")), (true, Text("Custom"))],
-                    selection: Binding(
-                        get: { settings.usesOwnSettings(vault.id) },
-                        set: { settings.setUsesOwnSettings($0, for: vault.id) })
-                )
-            } label: {
-                Text(verbatim: vault.name)
-            }
+            LabeledContent("Vault") { Text(verbatim: vault.name) }
         } header: {
             Text("Settings for This Vault")
         } footer: {
-            Text(
-                "The settings are kept on this Mac and are not synchronized. “Custom” gives the vault “\(vault.name)” a copy of its own."
-            )
+            Text("These settings apply to this vault only. They are kept on this Mac and are not synchronized.")
         }
     }
 }
@@ -83,11 +82,8 @@ private struct AgentListSection: View {
     @State private var customCommand = ""
 
     private var current: AgentSettings { settings.settings(for: vaultID) }
-    /// Changes with the vault and with Default / Custom, so the editors below start over with the settings of the
-    /// new scope.
-    private var scopeID: String {
-        "\(vaultID?.uuidString ?? "-")-\(vaultID.map { settings.usesOwnSettings($0) } ?? false)"
-    }
+    /// Changes with the vault, so the editors below start over with the settings of the new vault.
+    private var scopeID: String { vaultID?.uuidString ?? "-" }
 
     var body: some View {
         Section {
