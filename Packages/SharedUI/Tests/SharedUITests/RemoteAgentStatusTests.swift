@@ -203,3 +203,37 @@ import Testing
         #expect(tracker.runEnded(reset) == reset)
     }
 }
+
+@Suite struct SyncReadinessReasonsTests {
+    private func report(_ edit: (inout SyncReport) -> Void) -> SyncReport {
+        var report = SyncReport()
+        edit(&report)
+        return report
+    }
+
+    @Test func everyReasonAFileIsNotOnTheServerBlocksAMessageAboutIt() {
+        let reports = [
+            report { $0.failed = [SyncReport.Failure(path: "Failed.md", message: "x")] },
+            report { $0.collisions = [["A.md", "a.md"]] },
+            report { $0.skipped = ["Big.md"] },
+            report { $0.deferred = ["Racy.md"] },
+            report { $0.conflicts = [SyncReport.Conflict(path: "Clash.md", copyPath: "Clash (conflict).md")] },
+        ]
+        let left = SyncReadiness.unsynchronized(in: reports)
+        #expect(left == ["Failed.md", "A.md", "a.md", "Big.md", "Racy.md", "Clash.md"])
+        for path in left { #expect(!SyncReadiness.failedFiles(left).allows(note: path)) }
+        #expect(SyncReadiness.failedFiles(left).allows(note: "Fine.md"))
+    }
+
+    @Test func aFileThatALaterRunDidPutOnTheServerDoesNotBlock() {
+        let reports = [
+            report { $0.deferred = ["Racy.md"] },
+            report { $0.uploaded = ["Racy.md"] },
+        ]
+        #expect(SyncReadiness.unsynchronized(in: reports).isEmpty)
+    }
+
+    @Test func aCleanRunLeavesNothing() {
+        #expect(SyncReadiness.unsynchronized(in: [SyncReport()]).isEmpty)
+    }
+}

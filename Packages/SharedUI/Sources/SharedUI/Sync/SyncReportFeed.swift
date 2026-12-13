@@ -47,6 +47,8 @@ public struct SyncPull: Sendable, Equatable {
 public final class SyncReportFeed: @unchecked Sendable {
     private let lock = NSLock()
     private var listeners: [UUID: AsyncStream<SyncPull>.Continuation] = [:]
+    private var history: [SyncReport] = []
+    private var count = 0
 
     public init() {}
 
@@ -60,7 +62,25 @@ public final class SyncReportFeed: @unchecked Sendable {
     }
 
     /// A run ended successfully (also one that found nothing: the listener counts the runs).
-    public func publish(_ report: SyncReport) { publish(SyncPull(report)) }
+    public func publish(_ report: SyncReport) {
+        lock.withLock {
+            history.append(report)
+            if history.count > 8 { history.removeFirst() }
+            count += 1
+        }
+        publish(SyncPull(report))
+    }
+
+    /// How many reports were published so far.
+    var publishedCount: Int { lock.withLock { count } }
+
+    /// The reports published after the first `count` ones (the newest 8 at most).
+    func reports(after earlier: Int) -> [SyncReport] {
+        lock.withLock {
+            let fresh = max(0, count - earlier)
+            return Array(history.suffix(min(fresh, history.count)))
+        }
+    }
 
     public func publish(_ pull: SyncPull) {
         let all = lock.withLock { Array(listeners.values) }

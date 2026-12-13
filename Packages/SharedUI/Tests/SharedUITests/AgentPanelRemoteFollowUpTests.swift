@@ -207,6 +207,44 @@ import VaultKit
         #expect(setup.answers == ["First.", "Second."])
     }
 
+    @Test func sendingAgainGoesTheSameWayAsANewMessage() async throws {
+        let setup = try await RemoteSetup.make()
+        defer { setup.finish() }
+        let outcomes = Outcomes([.failed, .ready])
+        setup.panel.attachSyncRuns(SyncReportFeed().stream(), syncPending: { outcomes.next() })
+        setup.connector.serve(ScriptedACPAgent([[.text("Retried.")]]))
+        setup.panel.selectBackend(.remote(setup.agentID))
+        #expect(await setup.ask("Look"))
+        #expect(setup.failures == [.remoteLink(.notSynchronized)])
+        let failureID = try #require(setup.panel.entries.last?.id)
+        #expect(setup.panel.canRetry(failure: failureID))
+        #expect(setup.connector.requests.isEmpty)
+        // The retry synchronizes first, like any message, and only then connects.
+        setup.panel.retryLastMessage()
+        #expect(await eventually { !setup.panel.isRunning })
+        #expect(setup.connector.requests.count == 1)
+        #expect(setup.answers == ["Retried."])
+        #expect(setup.failures.isEmpty)
+    }
+
+    @Test func sendingAgainIsNotOfferedOnceTheTargetChangedAndTheNextMessageGoesToTheNewOne() async throws {
+        let setup = try await RemoteSetup.make()
+        defer { setup.finish() }
+        setup.panel.attachSyncRuns(SyncReportFeed().stream(), syncPending: { .failed })
+        setup.panel.selectBackend(.remote(setup.agentID))
+        #expect(await setup.ask("Look"))
+        let failureID = try #require(setup.panel.entries.last?.id)
+        #expect(setup.panel.canRetry(failure: failureID))
+        try await setup.settings.updateRemoteAgent(
+            setup.agentID, name: "Server Agent", address: panelRemoteAddress, agentID: "other")
+        setup.panel.applySettings()
+        #expect(!setup.panel.canRetry(failure: failureID))
+        setup.panel.attachSyncRuns(SyncReportFeed().stream(), syncPending: { .ready })
+        setup.connector.serve(ScriptedACPAgent([[.text("New.")]]))
+        #expect(await setup.ask("Look again"))
+        #expect(setup.connector.requests.last?.headers["X-Note62-Agent"] == "other")
+    }
+
     @Test func withoutALocalEditTheConnectionIsKeptAndNothingIsSynchronized() async throws {
         let setup = try await RemoteSetup.make()
         defer { setup.finish() }

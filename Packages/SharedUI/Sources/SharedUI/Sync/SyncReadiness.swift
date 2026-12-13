@@ -1,4 +1,5 @@
 import Foundation
+import SyncKit
 
 /// How a synchronization that was run to put the latest edits on the server ended.
 public enum SyncReadiness: Equatable, Sendable {
@@ -28,14 +29,41 @@ private enum VaultPathMatch {
     }
 }
 
+extension SyncReadiness {
+    /// The paths that the runs of one synchronization left off the server, in the order the runs ended. A path that a
+    /// later run did put there (uploaded, downloaded or merged) is not among them.
+    ///
+    /// What is left off: files that failed, files in a group that differs only in letter case (they are left alone),
+    /// files over the size limit, files that were still changing on the server (the next run decides), and files in
+    /// conflict (the server holds the other version until the person decides). Files that the synchronization ignores
+    /// by the person's own rules are not on the server by choice, and files in locked or excluded folders are never
+    /// attached to a message, so neither of them blocks a start.
+    static func unsynchronized(in reports: [SyncReport]) -> Set<String> {
+        var left = Set<String>()
+        for report in reports {
+            left.subtract(report.uploaded + report.downloaded + report.merged)
+            left.formUnion(report.failed.map(\.path))
+            left.formUnion(report.collisions.flatMap { $0 })
+            left.formUnion(report.skipped)
+            left.formUnion(report.deferred)
+            left.formUnion(report.conflicts.map(\.path))
+        }
+        return left
+    }
+}
+
 extension SyncService {
     /// Synchronizes (twice: a run that was going may have looked at the vault before the last edit) and says how it
-    /// went. `syncNow()` returns normally also when the run failed; the result is in the state of the service.
+    /// went. `syncNow()` returns normally also when the run failed; the result is in the state of the service and in
+    /// the reports of the runs.
     func synchronizeBeforeConnecting() async -> SyncReadiness {
         guard started, account.isEnabled else { return .ready }
+        let earlier = reports.publishedCount
         await syncNow()
         await syncNow()
         if failure != nil { return .failed }
-        return failedFiles.isEmpty ? .ready : .failedFiles(Set(failedFiles.map(\.path)))
+        var left = SyncReadiness.unsynchronized(in: reports.reports(after: earlier))
+        left.formUnion(failedFiles.map(\.path))
+        return left.isEmpty ? .ready : .failedFiles(left)
     }
 }
