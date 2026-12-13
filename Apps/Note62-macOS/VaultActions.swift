@@ -20,17 +20,14 @@ enum VaultActions {
         Task { await model.open(folder: url) }
     }
 
-    /// Asks for the name of the vault and where to put it, and makes the folder: a save panel, so that the name is
-    /// typed like the name of a new document. An existing folder becomes a vault with "Open Folder…".
     static func createNewVault(in model: AppModel) {
-        let panel = NSSavePanel()
-        panel.message = String(localized: "Name the new vault and choose where to create its folder")
-        panel.nameFieldLabel = String(localized: "Vault name:")
-        panel.nameFieldStringValue = String(localized: "My Vault")
-        panel.prompt = String(localized: "Create")
+        let panel = NSOpenPanel()
+        panel.message = String(localized: "Choose or create a folder for the new vault")
+        panel.prompt = String(localized: "Create Vault")
+        panel.canChooseFiles = false
+        panel.canChooseDirectories = true
         panel.canCreateDirectories = true
-        panel.showsTagField = false
-        panel.isExtensionHidden = true
+        panel.allowsMultipleSelection = false
         // Off by default: the structure is a suggestion, not a rule (docs/01, "Role složek").
         let paraBox = NSButton(
             checkboxWithTitle: String(localized: "Create PARA structure"), target: nil, action: nil)
@@ -41,18 +38,8 @@ enum VaultActions {
         panel.accessoryView = accessory
         guard panel.runModal() == .OK, let url = panel.url else { return }
         let withPara = paraBox.state == .on
-        // A folder of that name that is already there is opened as it is: nothing in it is replaced.
-        let isNew = !FileManager.default.fileExists(atPath: url.path)
-        if isNew {
-            do {
-                try FileManager.default.createDirectory(at: url, withIntermediateDirectories: true)
-            } catch {
-                NSAlert(error: error).runModal()
-                return
-            }
-        }
         Task {
-            await model.open(folder: url, createWelcomeNote: isNew)
+            await model.open(folder: url, createWelcomeNote: true)
             if withPara { try? model.session?.vault.applyParaTemplate(names: .forApp) }
         }
     }

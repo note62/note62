@@ -417,38 +417,6 @@
         }
       }
     },
-    "My Vault": {
-      "localizations": {
-        "cs": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Můj vault"
-          }
-        },
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "My Vault"
-          }
-        }
-      }
-    },
-    "Name the new vault and choose where to create its folder": {
-      "localizations": {
-        "cs": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Pojmenujte nový vault a vyberte, kde se má vytvořit jeho složka"
-          }
-        },
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Name the new vault and choose where to create its folder"
-          }
-        }
-      }
-    },
     "No folder has the role Archive. Choose one in Settings › Vault.": {
       "localizations": {
         "cs": {
@@ -4253,6 +4221,22 @@
           "stringUnit": {
             "state": "translated",
             "value": "Choose a password for the locked notes of this vault. It is not stored anywhere. Without it and without the recovery key, locked notes are lost for good."
+          }
+        }
+      }
+    },
+    "Choose or create a folder for the new vault": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Vyberte nebo vytvořte složku pro nový vault"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Choose or create a folder for the new vault"
           }
         }
       }
@@ -17533,22 +17517,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "Vault"
-          }
-        }
-      }
-    },
-    "Vault name:": {
-      "localizations": {
-        "cs": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Název vaultu:"
-          }
-        },
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Vault name:"
           }
         }
       }
