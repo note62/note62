@@ -48,9 +48,22 @@ public final class SyncSettingsModel {
 
     public private(set) var testState: TestState = .idle
     /// Why the last save or switch failed (the Keychain refused, the connection was never tested).
-    public private(set) var setupError: SyncSetupError?
+    public internal(set) var setupError: SyncSetupError?
     /// The Keychain holds a secret for this vault (so the password field may stay empty).
     public private(set) var hasStoredSecret = false
+
+    // MARK: Encryption (SyncSettingsModel+Encryption.swift)
+
+    /// The user wants the data on the server encrypted (only for a server that is empty or already encrypted).
+    public var encryptServer = false
+    /// The password being typed: to set one up, or to open an encrypted server. Never stored, emptied after use.
+    public var encryptionPassword = ""
+    public var encryptionPasswordRepeat = ""
+    /// The user confirmed that a lost password cannot be recovered without the recovery key.
+    public var understandsPasswordLoss = false
+    public internal(set) var encryptionStep: EncryptionStep = .idle
+    /// Whether the confirmation of the recovery key turns the synchronization on (it was set up just now).
+    @ObservationIgnored var enablesAfterRecoveryKey = false
     @ObservationIgnored private var storedKind: SyncAdapterKind?
     @ObservationIgnored private var storedIdentity = ""
     /// The probe result for exactly the connection that is in the form now.
@@ -79,6 +92,7 @@ public final class SyncSettingsModel {
         s3PathStyle = account.s3PathStyle
         password = ""
         secretKey = ""
+        encryptServer = account.isEncrypted
         headers = account.customHeaderNames.map { HeaderRow(name: $0) }
         storedKind = stored?.kind
         storedIdentity = stored?.identity ?? ""
@@ -152,7 +166,8 @@ public final class SyncSettingsModel {
         var account = SyncAccount(
             kind: kind, isEnabled: service.account.isEnabled, webDAVURL: webDAVURL, s3Endpoint: s3Endpoint,
             s3Region: s3Region, s3Bucket: s3Bucket, s3Prefix: s3Prefix, s3PathStyle: s3PathStyle,
-            customHeaderNames: kind == .webDAV ? headers.map { $0.name.trimmingCharacters(in: .whitespaces) } : [])
+            customHeaderNames: kind == .webDAV ? headers.map { $0.name.trimmingCharacters(in: .whitespaces) } : [],
+            isEncrypted: service.account.isEncrypted)
         if let tested { account.webDAVProfile = tested.webDAVProfile }
         if let tested { account.s3Profile = tested.s3Profile }
         return account
@@ -221,7 +236,7 @@ public final class SyncSettingsModel {
             return
         }
         if service.isEnabled && !hasChanges { return }
-        await apply(enable: true)
+        await enableSynchronization()
     }
 
     /// Stores the form (after a test of the connection) and keeps the switch as it is.
@@ -254,7 +269,7 @@ public final class SyncSettingsModel {
         }
     }
 
-    private func perform(_ work: () async throws -> Void) async {
+    func perform(_ work: () async throws -> Void) async {
         do {
             try await work()
         } catch {
