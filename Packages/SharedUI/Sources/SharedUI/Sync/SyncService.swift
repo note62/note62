@@ -109,6 +109,10 @@ public final class SyncService {
     @ObservationIgnored let accounts: any SyncAccountStore
     @ObservationIgnored let credentials: any SyncCredentialStore
     @ObservationIgnored let backend: any SyncBackend
+    /// Where this device keeps the key of an encrypted vault (the Keychain in the app).
+    @ObservationIgnored let keys: any VaultKeyStore
+    /// The cost of the password derivation and the bounds accepted from a header (tests make it cheap).
+    @ObservationIgnored let encryption: VaultEncryptionConfiguration
     @ObservationIgnored let schedule: SyncSchedule
     @ObservationIgnored let clock: @Sendable () -> Date
     @ObservationIgnored var engine: SyncEngine?
@@ -156,13 +160,16 @@ public final class SyncService {
 
     public init(
         vault: Vault, accounts: any SyncAccountStore, credentials: any SyncCredentialStore,
-        backend: any SyncBackend, schedule: SyncSchedule = SyncSchedule(),
-        clock: @escaping @Sendable () -> Date = { Date() }
+        backend: any SyncBackend, keys: any VaultKeyStore,
+        encryption: VaultEncryptionConfiguration = .standard,
+        schedule: SyncSchedule = SyncSchedule(), clock: @escaping @Sendable () -> Date = { Date() }
     ) {
         self.vault = vault
         self.accounts = accounts
         self.credentials = credentials
         self.backend = backend
+        self.keys = keys
+        self.encryption = encryption
         self.schedule = schedule
         self.clock = clock
         account = accounts.load(vault: vault.id) ?? SyncAccount()
@@ -172,7 +179,7 @@ public final class SyncService {
     public convenience init(vault: Vault, services: SyncServices) {
         self.init(
             vault: vault, accounts: services.accounts, credentials: services.credentials, backend: services.backend,
-            schedule: services.schedule)
+            keys: services.keys, encryption: services.encryption, schedule: services.schedule)
     }
 
     /// The service of `vault` that all its windows share: the same vault open in two windows must not run two
@@ -370,7 +377,9 @@ public final class SyncService {
             failure = failed
             consecutiveFailures += 1
             // The next run must not reuse an engine that may have been built from a state that failed.
-            if failed.kind == .notConfigured { engine = nil }
+            // A vault that was set up again on the server (or a key that no longer fits) is not found by the old engine
+            // either: the password brings a new one.
+            if [.notConfigured, .passwordRequired, .encryption].contains(failed.kind) { engine = nil }
             if failed.retriesAutomatically {
                 arm(after: schedule.backoff(afterFailures: consecutiveFailures))
             } else {
@@ -404,7 +413,8 @@ public final class SyncService {
         // Secrets of another kind than the account (WebDAV secrets for an S3 account) are no secrets for it.
         guard let secret, secret.kind == account.kind else { throw SyncSetupError.missingCredentials }
         let built = try await backend.makeEngine(
-            account: account, vault: vault, principal: secret.identity, allowMassDeletion: allowMassDeletion)
+            account: account, vault: vault, principal: secret.identity, allowMassDeletion: allowMassDeletion,
+            preparation: AdapterPreparation(account: account, vault: vault.id, keys: keys))
         // The account or the secrets changed while the engine was being built: it belongs to the old ones and must
         // not be kept for the next run.
         guard current == generation else { throw CancellationError() }
@@ -505,15 +515,21 @@ public struct SyncServices: Sendable {
     public var accounts: any SyncAccountStore
     public var credentials: any SyncCredentialStore
     public var backend: any SyncBackend
+    /// Where the keys of encrypted vaults live: the Keychain in the app, memory in tests (which then lose them).
+    public var keys: any VaultKeyStore
+    public var encryption: VaultEncryptionConfiguration
     public var schedule: SyncSchedule
 
     public init(
         accounts: any SyncAccountStore, credentials: any SyncCredentialStore, backend: any SyncBackend,
+        keys: any VaultKeyStore, encryption: VaultEncryptionConfiguration = .standard,
         schedule: SyncSchedule = SyncSchedule()
     ) {
         self.accounts = accounts
         self.credentials = credentials
         self.backend = backend
+        self.keys = keys
+        self.encryption = encryption
         self.schedule = schedule
     }
 
@@ -521,12 +537,15 @@ public struct SyncServices: Sendable {
     /// The app: accounts in `Application Support`, secrets in the Keychain, WebDAV and S3 over the network.
     public static func live(
         applicationSupport: URL = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0],
-        credentials: any SyncCredentialStore = KeychainSyncCredentialStore()
+        credentials: any SyncCredentialStore = KeychainSyncCredentialStore(),
+        keys: any VaultKeyStore = KeychainVaultKeyStore(),
+        encryption: VaultEncryptionConfiguration = .standard
     ) -> SyncServices {
         SyncServices(
             accounts: FileSyncAccountStore(applicationSupport: applicationSupport), credentials: credentials,
             backend: LiveSyncBackend(
-                credentials: credentials, applicationSupport: applicationSupport, deviceName: deviceName()))
+                credentials: credentials, applicationSupport: applicationSupport, deviceName: deviceName()),
+            keys: keys, encryption: encryption)
     }
     #endif
 

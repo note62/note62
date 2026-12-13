@@ -23,6 +23,7 @@ private struct Setup {
             vault: vault,
             services: SyncServices(
                 accounts: FileSyncAccountStore(applicationSupport: support.url), credentials: stores, backend: backend,
+                keys: InMemoryVaultKeyStore(),
                 schedule: SyncSchedule(debounce: .milliseconds(60), interval: .seconds(30))))
     }
 
