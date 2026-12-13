@@ -199,4 +199,39 @@ import Testing
             #expect(!folder.exists(".trash/Bulk"))
         }
     }
+
+    // MARK: One grouping for the listing and the deletion
+
+    @Test func pathsThatFoldToOneKeyAreOneGroupWhateverTheSpelling() throws {
+        try withVault { _, folder in
+            try folder.write("one.md", "1\n")
+            try folder.write("two.md", "22\n")
+            var first = stat()
+            var second = stat()
+            #expect(stat(folder.path("one.md"), &first) == 0)
+            #expect(stat(folder.path("two.md"), &second) == 0)
+            var identities: [String: TrashLedger.Identity] = [:]
+            Vault.addIdentity(of: first, at: ".trash/Dir/a.md", to: &identities)
+            Vault.addIdentity(of: second, at: ".trash/dir/A.MD", to: &identities)
+            #expect(identities.count == 1)
+            let expected = TrashLedger.Identity(first).combined(with: TrashLedger.Identity(second))
+            #expect(identities[VaultPath.folded(".trash/dir/a.md")] == expected)
+        }
+    }
+
+    /// With `Dir` and `dir` as two folders (a file system that tells letters' case) the entries of both are one group
+    /// each; where they are one folder the case is plain. Either way what was listed can be emptied by age.
+    @Test func entriesInFoldersThatFoldToOnePathAreDeletedOnTheirListedRecords() throws {
+        try withVault { vault, folder in
+            try folder.write(".trash/Dir/a.md", "upper\n")
+            try folder.write(".trash/dir/a.md", "lower\n")
+            let entries = try vault.listTrash(now: at(1))
+            #expect(!entries.isEmpty)
+            let result = vault.deleteFromTrash(entries, requireRecord: true)
+            #expect(result.failure == nil)
+            #expect(result.deleted == entries.count)
+            #expect(!folder.exists(".trash/Dir/a.md"))
+            #expect(!folder.exists(".trash/dir/a.md"))
+        }
+    }
 }

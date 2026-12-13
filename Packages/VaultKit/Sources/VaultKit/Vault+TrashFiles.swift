@@ -240,37 +240,64 @@ extension Vault {
     }
 
     /// Opens the folder that holds the item (by descriptors, `O_NOFOLLOW`) and tells the identity of every
-    /// component on the way, by folded path, the way ``listTrash(now:)`` keys them: when several names fold to
-    /// one key (a file system that tells letters' case) the identity is the combined one of them all.
+    /// component on the way, by folded path, exactly as ``listTrash(now:)`` keys them (both go through
+    /// ``addIdentity(of:at:to:)``): everything on a file system that tells letters' case whose path folds to the
+    /// same key is one group, however many real folders (`Dir` and `dir`) it is spread over, so the folders of
+    /// every level are followed as a set, not as the one chain of the item.
     private func openTrashChain(
         _ parts: [String], names: inout NameIndex
     ) throws -> (Int32, [String: TrashLedger.Identity]) {
+        struct Level {
+            var descriptor: Int32
+            var path: String
+            /// The folder that is on the real path of the item.
+            var isOnItsPath: Bool
+        }
         var identities: [String: TrashLedger.Identity] = [:]
-        var current = try openDirectory([Self.trashFolderName], create: false, path: parts.joined(separator: "/"))
-        var path = Self.trashFolderName
+        let root = try openDirectory([Self.trashFolderName], create: false, path: parts.joined(separator: "/"))
+        var levels = [Level(descriptor: root, path: Self.trashFolderName, isOnItsPath: true)]
+        func closeAll(_ levels: [Level]) { for level in levels { close(level.descriptor) } }
         for index in 1..<parts.count {
             let name = parts[index]
-            path += "/" + name
+            let isLast = index == parts.count - 1
+            var next: [Level] = []
             do {
-                var group: TrashLedger.Identity?
-                for sibling in try names.group(of: name, in: current, at: path) {
-                    var info = stat()
-                    guard fstatat(current, sibling, &info, AT_SYMLINK_NOFOLLOW) == 0 else { continue }
-                    let identity = TrashLedger.Identity(info)
-                    group = group.map { $0.combined(with: identity) } ?? identity
+                for level in levels {
+                    let siblings = try names.group(of: name, in: level.descriptor, at: level.path + "/" + name)
+                    for sibling in siblings {
+                        var info = stat()
+                        guard fstatat(level.descriptor, sibling, &info, AT_SYMLINK_NOFOLLOW) == 0 else { continue }
+                        let path = level.path + "/" + sibling
+                        Self.addIdentity(of: info, at: path, to: &identities)
+                        guard !isLast, info.st_mode & mode_t(S_IFMT) == mode_t(S_IFDIR) else { continue }
+                        let child = openat(level.descriptor, sibling, O_RDONLY | O_DIRECTORY | O_NOFOLLOW | O_CLOEXEC)
+                        guard child >= 0 else { continue }
+                        next.append(
+                            Level(descriptor: child, path: path, isOnItsPath: level.isOnItsPath && sibling == name))
+                    }
                 }
-                if let group { identities[VaultPath.folded(path)] = group }
-                guard index < parts.count - 1 else { return (current, identities) }
-                let child = openat(current, name, O_RDONLY | O_DIRECTORY | O_NOFOLLOW | O_CLOEXEC)
-                guard child >= 0 else { throw VaultError.notFound(path) }
-                close(current)
-                current = child
+                if isLast {
+                    guard let holder = levels.first(where: \.isOnItsPath) else {
+                        throw VaultError.notFound(parts.joined(separator: "/"))
+                    }
+                    let kept = dup(holder.descriptor)
+                    guard kept >= 0 else { throw VaultError.io(path: parts.joined(separator: "/"), message: "dup") }
+                    closeAll(levels)
+                    return (kept, identities)
+                }
+                guard next.contains(where: \.isOnItsPath) else {
+                    throw VaultError.notFound(parts.joined(separator: "/"))
+                }
             } catch {
-                close(current)
+                closeAll(levels)
+                closeAll(next)
                 throw error
             }
+            closeAll(levels)
+            levels = next
         }
-        return (current, identities)
+        closeAll(levels)
+        throw VaultError.notFound(parts.joined(separator: "/"))
     }
 
     /// Removes the folders of the trash that have nothing in them, under the lock of the trash (which
@@ -324,13 +351,13 @@ extension Vault {
                 guard child >= 0 else { continue }
                 defer { close(child) }
                 let folder = ([Self.trashFolderName] + prefix + [name]).joined(separator: "/")
-                Self.add(&identities, VaultPath.folded(folder), TrashLedger.Identity(info))
+                Self.addIdentity(of: info, at: folder, to: &identities)
                 try walkTrash(child, prefix: prefix + [name], into: &found, identities: &identities)
             } else {
                 if prefix.isEmpty && TrashLedger.isReserved(name) { continue }
                 let entryIdentity = Self.identity(of: info)
                 let path = ([Self.trashFolderName] + prefix + [name]).joined(separator: "/")
-                Self.add(&identities, VaultPath.folded(path), TrashLedger.Identity(info))
+                Self.addIdentity(of: info, at: path, to: &identities)
                 found.append(
                     RawTrashEntry(
                         path: path, kind: entryIdentity.kind,
@@ -340,10 +367,14 @@ extension Vault {
         }
     }
 
-    /// Notes the identity of what lies at a folded path; several items that fold to one path are one group.
-    private static func add(
-        _ identities: inout [String: TrashLedger.Identity], _ key: String, _ identity: TrashLedger.Identity
+    /// Notes the identity of what lies at `path` under its folded key; several items whose paths fold to one key
+    /// are one group, with one combined identity. The only place that decides this, for the listing (which walks
+    /// everything) and for the deletion (which looks at the way to one item).
+    static func addIdentity(
+        of info: stat, at path: String, to identities: inout [String: TrashLedger.Identity]
     ) {
+        let key = VaultPath.folded(path)
+        let identity = TrashLedger.Identity(info)
         identities[key] = identities[key].map { $0.combined(with: identity) } ?? identity
     }
 
