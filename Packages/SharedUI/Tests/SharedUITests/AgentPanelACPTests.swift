@@ -6,6 +6,8 @@ import VaultKit
 @testable import SharedUI
 
 /// The panel over an ACP agent played by a script (`ScriptedACPAgent`): no process is started, no real agent runs.
+private let gardenFile: JSONValue = ["file_path": "Garden.md"]
+
 @MainActor
 @Suite struct AgentPanelACPTests {
     struct Setup {
@@ -182,7 +184,7 @@ import VaultKit
                     options: [
                         .init("allow", "Allow once", "allow_once"),
                         .init("deny", "Reject", "reject_once"),
-                    ]),
+                    ], rawInput: gardenFile),
                 .text("Done."),
             ]
         ])
@@ -208,7 +210,9 @@ import VaultKit
 
     @Test func aRejectingChoiceIsPassedOnToo() async throws {
         let setup = try await setup([
-            [.permission(title: "Delete", options: [.init("no", "Reject", "reject_once")])]
+            [
+                .permission(title: "Delete", options: [.init("no", "Reject", "reject_once")], rawInput: gardenFile)
+            ]
         ])
         defer { finish(setup) }
         #expect(await ask(setup, "Delete it", wait: false))
@@ -220,7 +224,9 @@ import VaultKit
 
     @Test func cancellingAnswersAWaitingPermissionAsCancelled() async throws {
         let setup = try await setup([
-            [.permission(title: "Edit", options: [.init("yes", "Allow", "allow_once")])]
+            [
+                .permission(title: "Edit", options: [.init("yes", "Allow", "allow_once")], rawInput: gardenFile)
+            ]
         ])
         defer { finish(setup) }
         #expect(await ask(setup, "Edit it", wait: false))

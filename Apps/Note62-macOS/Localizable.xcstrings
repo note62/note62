@@ -18281,22 +18281,6 @@
         }
       }
     },
-    "A newer turn replaced this one: the undo is not available here any more. The version history of the note still has the earlier text.": {
-      "localizations": {
-        "cs": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Novější tah tento nahradil: vrácení tu už není k dispozici. Dřívější text zůstává v historii verzí poznámky."
-          }
-        },
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "A newer turn replaced this one: the undo is not available here any more. The version history of the note still has the earlier text."
-          }
-        }
-      }
-    },
     "A request of the agent that touches a locked note, an excluded folder or the internal folder of the vault, or whose target cannot be checked, was refused.": {
       "localizations": {
         "cs": {
@@ -18405,6 +18389,54 @@
           "stringUnit": {
             "state": "translated",
             "value": "Too many notes to compare in detail. Check the note yourself: nothing can be undone here."
+          }
+        }
+      }
+    },
+    "A newer turn replaced this one: the undo is not available here any more.": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Novější tah tento nahradil: vrácení tu už není k dispozici."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "A newer turn replaced this one: the undo is not available here any more."
+          }
+        }
+      }
+    },
+    "A request of the agent was refused because Note62 cannot check what it would change. Do it yourself or ask the agent for something simpler.": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Požadavek agenta byl odmítnut, protože Note62 nedokáže ověřit, co by změnil. Udělejte to sami, nebo požádejte agenta o něco jednoduššího."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "A request of the agent was refused because Note62 cannot check what it would change. Do it yourself or ask the agent for something simpler."
+          }
+        }
+      }
+    },
+    "You saved this note from the editor during the turn as well, so the agent’s part cannot be told apart. Check the note yourself: nothing can be undone here.": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Tuto poznámku jste během tahu uložili i z editoru, takže podíl agenta nejde oddělit. Zkontrolujte ji sami: tady se nedá nic vrátit."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "You saved this note from the editor during the turn as well, so the agent’s part cannot be told apart. Check the note yourself: nothing can be undone here."
           }
         }
       }

@@ -36,6 +36,8 @@ extension AgentPanelModel {
 
     func noteModeLeft(restored: Bool) {
         flushText()
+        // An agent that leaves its mode again and again is told once in a row.
+        if let last = entries.last, case .notice(.agentModeLeft(let known)) = last.kind, known == restored { return }
         append(.notice(.agentModeLeft(restored: restored)))
     }
 

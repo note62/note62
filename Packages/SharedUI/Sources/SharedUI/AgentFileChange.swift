@@ -75,7 +75,7 @@ extension AgentFileChange {
                 Self.name(of: $0) == record.kind
             })
         else { return nil }
-        let reasons: [ACPChangeReason] = [.tooLarge, .notText, .limit, .incompleteSnapshot]
+        let reasons: [ACPChangeReason] = [.tooLarge, .notText, .limit, .incompleteSnapshot, .editedByYou]
         let state: State = [.undone, .conflict, .failed].first { Self.name(of: $0) == record.state } ?? .expired
         self.init(
             path: record.path, kind: kind, diff: [], state: state,
@@ -97,6 +97,7 @@ extension AgentFileChange {
         case .notText: "notText"
         case .limit: "limit"
         case .incompleteSnapshot: "incompleteSnapshot"
+        case .editedByYou: "editedByYou"
         }
     }
 

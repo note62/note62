@@ -1,5 +1,6 @@
 import AgentKit
 import Foundation
+import VaultKit
 
 // What an ACP agent may even ask the person for (docs/08, "Zápis mimo Note62"). The agent has tools of its own (a shell,
 // an editor of files) that write to the disk without Note62, and the only moment Note62 can stop them is the agent's
@@ -20,6 +21,9 @@ public enum ACPPermissionDenial: Equatable, Sendable {
     case write
     /// The level lets nothing through.
     case readOnly
+    /// A change that Note62 cannot check against the protected places (a name made at run time, a program that runs
+    /// what it is given, a path it cannot see), so the person is not asked about it.
+    case unverifiable
     /// The request touches something the agent may never change: a locked note, an excluded folder, `.note62/`.
     case protected
 }
@@ -51,9 +55,14 @@ enum ACPPermissionPolicy {
         }
         switch level {
         case .write:
-            // A change whose target cannot be seen (a variable, a glob, a `cd` into a variable, a path outside the
-            // vault, a command too long to be read) cannot be checked against what is protected: refused.
-            return isWrite && isOpaque(step) ? .deny(.protected) : .ask
+            // A change whose target cannot be seen (a variable, a glob, a program that runs what it is given, a
+            // path outside the vault) cannot be checked against what is protected: refused, with its own reason.
+            guard isWrite else { return .ask }
+            switch writeCheck(call: call, step: step, visibility: visibility) {
+            case .fine: return .ask
+            case .protected: return .deny(.protected)
+            case .unverifiable: return .deny(.unverifiable)
+            }
         case .drafts:
             // Even a "propose_edit" is refused: Note62 does not offer such a tool to ACP agents (they write through
             // `fs/write_text_file`), so a call that says so is the agent's own tool with a borrowed name.
@@ -63,24 +72,33 @@ enum ACPPermissionPolicy {
         }
     }
 
-    /// Whether the step hides what it works on. A change of a note or file named plainly is not hidden even when its
-    /// text is too long to be shown; a command or an unknown tool is hidden unless all of it could be read.
-    private static func isOpaque(_ step: AgentStep) -> Bool {
-        if step.showsInput { return false }
-        switch step.action {
-        case .editNote, .createNote, .deleteNote, .moveNote, .proposeEdit:
-            let plain =
-                !step.targets.isEmpty
-                && step.targets.allSatisfy {
-                    switch $0 {
-                    case .note, .file: true
-                    default: false
-                    }
-                }
-            return !plain
-        default:
-            return true
+    /// What is known about the targets of a change at the level that lets the person allow it.
+    private static func writeCheck(
+        call: ACPToolCall, step: AgentStep, visibility: AgentStepVisibility
+    ) -> ACPWriteCheck {
+        if let command = AgentStepDescriber.commandString(call.rawInput) {
+            return ACPCommandGuard.check(command, visibility: visibility)
         }
+        // Leaving a mode names nothing to change.
+        if call.kind == .switchMode { return .fine }
+        // A call with no command: its targets are the paths of the call. Without any, nothing is known.
+        var known = false
+        for target in step.targets {
+            switch target {
+            case .note, .file: known = true
+            case .folder(let relative):
+                known = true
+                let folded = VaultPath.components(relative).map(VaultPath.folded).joined(separator: "/")
+                let holds = visibility.protectedNames.contains {
+                    folded.isEmpty || $0 == folded || $0.hasPrefix(folded + "/")
+                }
+                if holds, step.action != .listFolder { return .protected }
+            case .protected: return .protected
+            case .outsideVault: return .unverifiable
+            case .query, .program: break
+            }
+        }
+        return known ? .fine : .unverifiable
     }
 
     /// Whether the call may change something. The `kind` the agent declares is an upper bound: a kind that changes
@@ -92,32 +110,42 @@ enum ACPPermissionPolicy {
         case .edit?, .delete?, .move?, .switchMode?:
             return true
         case .execute?:
-            // Only a command that is there as text can be classified; the title is the agent's own words.
-            guard commandText(input) != nil else { return true }
+            // Only a command that is there as text (or a list of words) can be classified; the title is the agent's
+            // own words.
+            guard AgentStepDescriber.commandString(input) != nil else { return true }
         case .read?, .search?, .think?, .fetch?:
             // A call that says it reads has no command to run.
             if hasCommandKey(input) { return true }
         default:
-            break
+            // A tool of Note62 is trusted as a read by its qualified (MCP) name only; a bare `read_note` of a tool of
+            // another or no kind is the agent's own tool with a borrowed name.
+            if hasCommandKey(input) || (isNote62Read(step) && !hasQualifiedNote62Name(call)) { return true }
         }
         switch step.action {
-        case .readNote, .listFolder, .searchNotes, .listTasks, .listTags, .backlinks, .think, .fetch:
+        case .readNote, .listFolder, .searchNotes, .listTasks, .listTags, .backlinks, .think:
+            return carriesText(input)
+        case .fetch:
+            // Reaching the network does not change a note; the person decides about it.
             return carriesText(input)
         case .proposeEdit, .createNote, .editNote, .deleteNote, .moveNote, .runCommand, .other:
             return true
         }
     }
 
-    private static let commandKeys: Set<String> = ["command", "cmd"]
-
-    /// The command of a call, only when it is plain text.
-    private static func commandText(_ input: JSONValue?) -> String? {
-        guard let fields = input?.objectValue else { return nil }
-        for key in fields.keys where commandKeys.contains(key.lowercased()) {
-            if let text = fields[key]?.stringValue, !text.isEmpty { return text }
+    private static func isNote62Read(_ step: AgentStep) -> Bool {
+        switch step.action {
+        case .readNote, .searchNotes, .listFolder, .listTasks, .listTags, .backlinks: true
+        default: false
         }
-        return nil
     }
+
+    private static func hasQualifiedNote62Name(_ call: ACPToolCall) -> Bool {
+        [call.name, call.title].compactMap { $0?.lowercased() }.contains {
+            $0.contains("note62") && AgentStepDescriber.note62Tool([$0]) != nil
+        }
+    }
+
+    private static let commandKeys: Set<String> = ["command", "cmd"]
 
     private static func hasCommandKey(_ input: JSONValue?) -> Bool {
         guard let input else { return false }
@@ -149,7 +177,25 @@ enum ACPPermissionPolicy {
             }
         }
         if let input = call.rawInput { collect(input, depth: 0) }
-        return texts.contains { AgentStepDescriber.namesProtected($0, visibility: visibility) }
+        return texts.contains { mentions($0, visibility: visibility) }
+    }
+
+    /// Whether a text names a protected place as a whole name (a word or a part of a path), in any spelling: the case
+    /// and the Unicode form are folded and the quotes taken out. A word that only contains the name of a folder
+    /// (`Archivuj` and the folder `Archiv`) does not.
+    static func mentions(_ text: String, visibility: AgentStepVisibility) -> Bool {
+        let plain = VaultPath.folded(text.filter { !"\"'\\".contains($0) })
+        func isWordCharacter(_ character: Character) -> Bool { character.isLetter || character.isNumber }
+        for name in visibility.protectedNames where !name.isEmpty {
+            var start = plain.startIndex
+            while let range = plain.range(of: name, range: start..<plain.endIndex) {
+                let before = range.lowerBound > plain.startIndex ? plain[plain.index(before: range.lowerBound)] : nil
+                let after = range.upperBound < plain.endIndex ? plain[range.upperBound] : nil
+                if !(before.map(isWordCharacter) ?? false), !(after.map(isWordCharacter) ?? false) { return true }
+                start = plain.index(after: range.lowerBound)
+            }
+        }
+        return false
     }
 
     private static func carriesText(_ input: JSONValue?) -> Bool {
@@ -193,10 +239,9 @@ final class ACPLevelPermissionHandler: ACPPermissionHandler, @unchecked Sendable
         }
         switch ACPPermissionPolicy.verdict(level: level, request: request, visibility: seen) {
         case .ask:
-            // Below the level of writing there is no "always": the person would give the agent a standing permission
-            // that the level does not allow, and the agent keeps it in its own settings.
-            guard level == .write else { return await inner.decide(Self.withoutStandingAnswers(request)) }
-            return await inner.decide(request)
+            // There is no "always" at any level: it would give the agent a standing permission (a rule of its own for
+            // `rm`, say), and what it then runs never comes back here to be looked at.
+            return await inner.decide(Self.withoutStandingAnswers(request))
         case .deny(let reason):
             await denied(reason)
             return Self.rejection(of: request)

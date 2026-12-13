@@ -365,14 +365,21 @@ enum AgentStepDescriber {
         }
         let safe = !call.unsafeInput
         func files() -> [AgentStep.Target] {
+            // The paths of the call are all the places it names (`locations` and every argument that is a path), each
+            // looked at on its own: one innocent path does not vouch for another.
             var paths = call.paths
-            if paths.isEmpty {
-                for key in ["file_path", "filePath", "path", "notebook_path", "source", "from"] {
-                    if let value = call.input?[key]?.stringValue, !value.isEmpty {
-                        paths = [value]
-                        break
-                    }
+            let keys = [
+                "file_path", "filePath", "path", "notebook_path", "source", "from", "to", "dest", "destination",
+                "target", "new_path", "old_path", "directory", "dir", "folder",
+            ]
+            for key in keys {
+                if let value = call.input?[key]?.stringValue, !value.isEmpty, !paths.contains(value) {
+                    paths.append(value)
                 }
+            }
+            for key in ["paths", "files"] {
+                let listed = call.input?[key]?.arrayValue?.compactMap(\.stringValue) ?? []
+                for value in listed where !paths.contains(value) { paths.append(value) }
             }
             return paths.map { target(path: $0, folder: false, visibility) }
         }

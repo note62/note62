@@ -219,6 +219,11 @@ struct AgentPermissionCardView: View {
                 Text(card.title).chromeFont(11.5).foregroundStyle(chrome.text)
                     .frame(maxWidth: .infinity, alignment: .leading)
             }
+            if let detail = card.detail, detail != card.title {
+                Text(detail).font(.system(size: 11, design: .monospaced)).foregroundStyle(chrome.muted)
+                    .lineLimit(8).textSelection(.enabled)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+            }
             switch card.state {
             case .pending:
                 VStack(spacing: 6) {
@@ -360,6 +365,9 @@ struct AgentFileChangeCard: View {
         case .incompleteSnapshot?:
             // swiftlint:disable:next line_length
             "The notes could not be read completely before the turn, so it is not known whether this note is new. Check the note yourself: nothing can be undone here."
+        case .editedByYou?:
+            // swiftlint:disable:next line_length
+            "You saved this note from the editor during the turn as well, so the agent’s part cannot be told apart. Check the note yourself: nothing can be undone here."
         case .tooLarge?, nil: "Too large to compare. Check the note yourself: nothing can be undone here."
         }
     }
@@ -407,8 +415,7 @@ struct AgentFileChangeCard: View {
                     .chromeFont(11.5, .medium).foregroundStyle(chrome.dangerText)
                 case .expired:
                     Label(
-                        // swiftlint:disable:next line_length
-                        "A newer turn replaced this one: the undo is not available here any more. The version history of the note still has the earlier text.",
+                        "A newer turn replaced this one: the undo is not available here any more.",
                         systemImage: "clock.arrow.circlepath"
                     )
                     .chromeFont(11.5, .medium).foregroundStyle(chrome.muted)

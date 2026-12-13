@@ -397,6 +397,12 @@ private struct EntryView: View {
                 )
             case .readOnly:
                 String(localized: "A write by the agent’s own tool was refused: the permission level is Read.")
+            case .unverifiable:
+                String(
+                    localized:
+                        // swiftlint:disable:next line_length
+                        "A request of the agent was refused because Note62 cannot check what it would change. Do it yourself or ask the agent for something simpler."
+                )
             case .protected:
                 String(
                     localized:

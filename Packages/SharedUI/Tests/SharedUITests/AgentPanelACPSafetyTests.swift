@@ -80,7 +80,14 @@ import VaultKit
 
     @Test func atWriteTheOwnToolIsLeftToThePerson() async throws {
         let setup = try await base.setup(
-            [[.permission(title: "Edit Garden.md", options: [allow, reject], kind: "edit")]], permission: .write)
+            [
+                [
+                    .permission(
+                        title: "Edit Garden.md", options: [allow, reject], kind: "edit",
+                        rawInput: ["file_path": "Garden.md"])
+                ]
+            ],
+            permission: .write)
         defer { base.finish(setup) }
         #expect(await base.ask(setup, "Edit it", wait: false))
         #expect(await eventually { !cards(setup.panel).isEmpty })
@@ -221,5 +228,39 @@ final class Launches: @unchecked Sendable {
         for level in [AgentPermissionLevel.read, .drafts] {
             #expect(level.disallowedAgentTools.contains("Edit") && level.disallowedAgentTools.contains("Write"))
         }
+    }
+
+    @Test func theCardOfARequestShowsTheCommandNotOnlyTheTitle() throws {
+        let call = try #require(
+            ACPToolCall(
+                json: [
+                    "toolCallId": "c", "title": "Run a command", "kind": "execute",
+                    "rawInput": ["command": "git commit -m x"],
+                ]))
+        #expect(AgentPanelModel.permissionDetail(call) == "git commit -m x")
+        let edit = try #require(
+            ACPToolCall(
+                json: ["toolCallId": "c", "title": "Edit", "kind": "edit", "locations": [["path": "/v/Plan.md"]]]))
+        #expect(AgentPanelModel.permissionDetail(edit) == "/v/Plan.md")
+    }
+
+    @Test func anAgentThatLeavesItsModeAgainAndAgainIsToldOnceInARow() async throws {
+        let setup = try await base.setup([[]], permission: .drafts)
+        defer { base.finish(setup) }
+        for _ in 0..<5 { setup.panel.noteModeLeft(restored: true) }
+        setup.panel.noteModeLeft(restored: false)
+        let notices = setup.panel.entries.compactMap { entry -> AgentNotice? in
+            if case .notice(let notice) = entry.kind { notice } else { nil }
+        }
+        #expect(notices == [.agentModeLeft(restored: true), .agentModeLeft(restored: false)])
+    }
+
+    @Test func aConversationThatEndsDropsWhatWasKeptForTheUndo() async throws {
+        let setup = try await base.setup([[]], permission: .drafts)
+        defer { base.finish(setup) }
+        #expect(await base.ask(setup, "Hello"))
+        #expect(setup.panel.acp.changeClient != nil)
+        setup.panel.endACPConversation()
+        #expect(setup.panel.acp.changeClient == nil)
     }
 }

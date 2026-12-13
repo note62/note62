@@ -336,6 +336,8 @@ extension AgentPanelModel {
         acp.earlyCancelled = []
         acp.agentWrites = []
         acp.lastProposals = nil
+        // What Note62 kept for the undo (texts and bytes of the notes) goes with the conversation.
+        acp.changeClient = nil
         guard let run = acp.run else { return }
         acp.run = nil
         run.eventTask?.cancel()

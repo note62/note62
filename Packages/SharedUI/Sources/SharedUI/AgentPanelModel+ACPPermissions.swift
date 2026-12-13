@@ -30,7 +30,7 @@ extension AgentPanelModel {
             .permission(
                 AgentPermissionCard(
                     id: id, title: call.title ?? call.name ?? "", kind: AgentToolCard.Kind(call.kind), options: options,
-                    state: .pending)))
+                    state: .pending, detail: Self.permissionDetail(call))))
     }
 
     /// The user chose one of the options the agent offered.
@@ -70,5 +70,17 @@ extension AgentPanelModel {
             else { continue }
             entries[index].kind = .proposal(fresh, problem: problem, isBusy: busy)
         }
+    }
+
+    /// The command, or the paths, of a request (shortened): what the person is allowing.
+    static func permissionDetail(_ call: ACPToolCall) -> String? {
+        if let command = AgentStepDescriber.commandString(call.rawInput) {
+            return AgentStepText.shortened(command, limit: 600)
+        }
+        var paths = (call.locations ?? []).map(\.path)
+        for key in ["file_path", "filePath", "path", "notebook_path", "source", "from", "to", "destination"] {
+            if let value = call.rawInput?[key]?.stringValue, !paths.contains(value) { paths.append(value) }
+        }
+        return paths.isEmpty ? nil : AgentStepText.shortened(paths.joined(separator: "\n"), limit: 600)
     }
 }

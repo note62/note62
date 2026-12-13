@@ -70,7 +70,9 @@ import VaultKit
         for write in writes {
             #expect(verdict(.drafts, write) == .deny(.write))
             #expect(verdict(.read, write) == .deny(.readOnly))
-            #expect(verdict(.write, write) == .ask)
+            // At the Write level the person is asked when the change names what it touches (or names nothing).
+            let names = write.toolCall.kind == .switchMode || !(write.toolCall.locations ?? []).isEmpty
+            #expect(verdict(.write, write) == (names ? .ask : .deny(.unverifiable)))
         }
     }
 
@@ -113,23 +115,113 @@ import VaultKit
 
     // MARK: Writes with a target that cannot be seen, kinds as an upper bound (review of #180)
 
-    @Test func atTheWriteLevelAChangeWithAnOpaqueTargetIsRefused() {
+    /// The visibility of a vault with an excluded folder, a locked note inside an ordinary folder and the usual
+    /// internal folder: the names are whole paths, as the panel builds them.
+    private let strict = AgentStepVisibility(
+        root: AgentStepTests.root,
+        isHidden: { VaultPath.folded($0).hasPrefix("deník") || VaultPath.folded($0) == "projects/locked.md" },
+        protectedNames: ["Deník", "Archiv", "Projects/locked"])
+
+    private func writeVerdict(_ command: String) -> ACPPermissionVerdict {
+        ACPPermissionPolicy.verdict(level: .write, request: shell(command), visibility: strict)
+    }
+
+    @Test func atTheWriteLevelAChangeThatCannotBeCheckedIsRefusedAsUnverifiable() {
         let opaque = [
-            "cd Deník && echo x > Heslo.md", "rm -rf Soukrom?/*", "rm .note6[2]/index.db", "cd \"$D\" && echo x > a.md",
-            "echo x > ~/odkaz/x.md", "echo x > $HOME/x.md", "tee {a,b}.md",
+            "rm -rf Soukrom?/*", "rm .note6[2]/index.db", "cd \"$D\" && echo x > a.md", "echo x > ~/odkaz/x.md",
+            "echo x > $HOME/x.md", "tee {a,b}.md", "printf 'Priv%s' ate | xargs rm -r", "python3 -c \"import os\"",
+            "perl -e 'unlink q(a)'", "ruby -e 'x'", "node -e 'x'", "osascript -e 'tell app \"Finder\" to delete x'",
+            "sh -c 'rm -rf $X'", "bash -c \"cd $X && rm a\"", "find . -name x -delete", "find Plans -exec rm {} +",
+            "git clean -fdx", "git checkout -- .", "git reset --hard", "git stash", "git restore .",
+            "rsync -a --delete src/ dst/", "grep -rl x Plans | xargs sed -i s/a/b/", "eval \"$CMD\"", "source ./x.sh",
+            "echo x > /Users/someone/Documents/a.md", "(cd Plans && rm a.md)", "cat a.md | (rm b.md)",
         ]
         for command in opaque {
-            let verdict = verdict(.write, shell(command))
-            #expect(verdict == .deny(.protected), Comment(rawValue: command))
+            #expect(writeVerdict(command) == .deny(.unverifiable), Comment(rawValue: command))
         }
         // The same commands are not asked about at the lower levels either.
         #expect(verdict(.drafts, shell("cd \"$D\" && echo x > a.md")) == .deny(.write))
     }
 
+    @Test func atTheWriteLevelAChangeOfAProtectedPlaceOrOfAFolderThatHoldsOneIsRefusedAsProtected() {
+        let protected = [
+            "cd Deník && echo x > Heslo.md", "rm -rf Archiv", "rm -rf .", "rm -rf ./", "mv . ../x",
+            "cp -r . /tmp/backup",
+            "rm -rf Projects", "mv Projects Old", "rsync -a Projects/ /tmp/x", "chmod -R 000 .",
+            "echo x > Projects/locked.md",
+            "rm .note62/index.db", "cat a.md > Deník/b.md", "tar cf /tmp/a.tar .",
+        ]
+        for command in protected {
+            #expect(writeVerdict(command) == .deny(.protected), Comment(rawValue: command))
+        }
+    }
+
+    @Test func atTheWriteLevelTheUsualWorkIsLeftToThePerson() {
+        let usual = [
+            "git commit -m \"$(cat <<'EOF'\nFix the plan?\n\n- one [x]\n- two ~ three\nEOF\n)\"",
+            "git add . && git commit -m 'Archivuj stará data' && git push", "git add -A", "git status",
+            "git push origin main",
+            "curl https://example.com/api?q=1", "curl -s https://example.com/x -o /tmp/x.json",
+            "wget https://example.com/a.zip",
+            "echo hello > Plan.md", "echo 'a ~ b ? [c]' >> Notes.md", "printf '%s' x > Out.md", "mkdir -p Plans/new",
+            "mv Plan.md Plans/Plan.md", "rm Plans/old.md", "touch New.md", "swift test --package-path Packages/X",
+            "make build", "npm install", "git commit -m 'Archivuj'", "echo x > /dev/null", "sed -i '' 's/a/b/' Plan.md",
+            "cat <<'EOF' > Plan.md\ntext with $(rm -rf x) and `y`\nEOF",
+            "git commit -m \"Fix: a? [b] ~c\"",
+        ]
+        for command in usual {
+            #expect(writeVerdict(command) == .ask, Comment(rawValue: command))
+        }
+    }
+
+    @Test func aTextThatOnlyContainsTheNameOfAFolderIsNotThatFolder() {
+        let words = AgentStepVisibility(root: AgentStepTests.root, protectedNames: ["Archiv"])
+        func verdict(_ command: String) -> ACPPermissionVerdict {
+            ACPPermissionPolicy.verdict(level: .write, request: shell(command), visibility: words)
+        }
+        #expect(verdict("git commit -m 'Archivuj poznámky'") == .ask)
+        #expect(verdict("echo Archivy > Plan.md") == .ask)
+        #expect(verdict("git commit -m 'Smazat Archiv'") == .deny(.protected))
+        #expect(verdict("echo x > Archiv/a.md") == .deny(.protected))
+        #expect(verdict("echo x > Archiv-2024.md") == .deny(.protected))
+        #expect(verdict("rm 'Arch'iv/a.md") == .deny(.protected))
+    }
+
     @Test func aPlainChangeOfANoteIsLeftToThePersonAtTheWriteLevel() {
         #expect(verdict(.write, request(kind: "edit", paths: ["\(root)/Plan.md"])) == .ask)
-        // A shell command that redirects its output is not read to the end by Note62: it is refused at the Write level too.
-        #expect(verdict(.write, shell("echo x > Plan.md")) == .deny(.protected))
+        #expect(verdict(.write, shell("echo x > Plan.md")) == .ask)
+        // A tool that names no path, or a path outside the vault, cannot be checked.
+        #expect(verdict(.write, request(kind: "edit")) == .deny(.unverifiable))
+        #expect(verdict(.write, request(kind: "edit", paths: ["/Users/someone/else.md"])) == .deny(.unverifiable))
+    }
+
+    @Test func everyPathOfAnEditIsLookedAtNotOnlyTheLocations() {
+        // `locations` names an ordinary note, the arguments another place.
+        let hidden = request(
+            kind: "edit", input: ["file_path": .string("\(root)/Private/Diary.md")], paths: ["\(root)/Plan.md"])
+        #expect(verdict(.write, hidden) == .deny(.protected))
+        let outside = request(kind: "edit", input: ["file_path": "/Users/someone/x.md"], paths: ["\(root)/Plan.md"])
+        #expect(verdict(.write, outside) == .deny(.unverifiable))
+        let second = request(
+            kind: "move", input: ["from": "Plan.md", "to": "Private/Plan.md"], paths: ["\(root)/Plan.md"])
+        #expect(verdict(.write, second) == .deny(.protected))
+    }
+
+    @Test func aBareNameOfANote62ToolDoesNotMakeAToolOfAnotherKindARead() {
+        let bare = request(kind: "other", title: "read_note", name: "read_note", input: ["path": "Plan.md"])
+        #expect(verdict(.drafts, bare) == .deny(.write))
+        let missing = request(kind: nil, title: "read_note", input: ["path": "Plan.md"])
+        #expect(verdict(.drafts, missing) == .deny(.write))
+        let qualified = request(
+            kind: "other", title: "note62: read_note", name: "mcp__note62__read_note", input: ["path": "Plan.md"])
+        #expect(verdict(.drafts, qualified) == .ask)
+    }
+
+    @Test func aCommandGivenAsAListOfWordsIsReadLikeAnyOther() {
+        let list = request(kind: "execute", title: "run", input: ["command": ["rm", "-rf", "Private"]])
+        #expect(verdict(.write, list) == .deny(.protected))
+        let shellList = request(kind: "execute", title: "run", input: ["command": ["bash", "-lc", "cat Plan.md"]])
+        #expect(verdict(.drafts, shellList) == .ask)
     }
 
     @Test func theDeclaredKindIsAnUpperBound() {
@@ -144,7 +236,7 @@ import VaultKit
     @Test func anExecuteWithoutACommandTextIsAWrite() {
         let calls = [
             request(kind: "execute", title: "cat Plan.md"),
-            request(kind: "execute", title: "cat Plan.md", input: ["command": ["cat", "Plan.md"]]),
+            request(kind: "execute", title: "cat Plan.md", input: ["command": ["a": "cat Plan.md"]]),
             request(kind: "execute", title: "ls", input: ["other": "ls"]),
         ]
         for call in calls { #expect(verdict(.drafts, call) == .deny(.write)) }
@@ -312,7 +404,7 @@ import VaultKit
         }
     }
 
-    @Test func belowTheWriteLevelThereIsNoStandingAllowance() async {
+    @Test func thereIsNoStandingAllowanceAtAnyLevel() async {
         let options = [
             ACPPermissionOption(id: "yes", name: "Allow", kind: .allowOnce),
             ACPPermissionOption(id: "always", name: "Allow always", kind: .allowAlways),
@@ -325,10 +417,11 @@ import VaultKit
             _ = await handler.decide(request(kind: "read", options: options))
             #expect(inner.offered == [.allowOnce, .rejectOnce], "\(level)")
         }
+        // Not at the Write level either: a rule the agent adds for itself would hide what it runs next.
         let inner = Seen()
         let handler = ACPLevelPermissionHandler(
             inner: inner, level: .write, visibility: { AgentStepTests.visibility() }, denied: { _ in })
         _ = await handler.decide(request(kind: "read", options: options))
-        #expect(inner.offered.contains(.allowAlways))
+        #expect(inner.offered == [.allowOnce, .rejectOnce])
     }
 }
