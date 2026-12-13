@@ -144,11 +144,17 @@ public struct ProviderResponse: Sendable, Hashable {
     public var message: AgentMessage
     public var stopReason: StopReason
     public var usage: TokenUsage
+    /// The rate limits the API reported with the answer (empty when it does not say).
+    public var quota: AgentQuotaUpdate
 
-    public init(message: AgentMessage, stopReason: StopReason, usage: TokenUsage) {
+    public init(
+        message: AgentMessage, stopReason: StopReason, usage: TokenUsage,
+        quota: AgentQuotaUpdate = AgentQuotaUpdate()
+    ) {
         self.message = message
         self.stopReason = stopReason
         self.usage = usage
+        self.quota = quota
     }
 }
 

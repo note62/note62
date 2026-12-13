@@ -81,8 +81,16 @@ public actor InMemoryLocalStore: SyncLocalStore {
     /// Called before every store operation (the fuzz test uses it to change files in the middle of a run).
     private var beforeOperation: (@Sendable (InMemoryLocalStore, String) async -> Void)?
 
-    public init(clock: TestClock) {
+    /// Folders the store leaves out on purpose, like the ignore rules of a vault.
+    public nonisolated let ignoredFolders: [String]
+
+    public init(clock: TestClock, ignoring ignoredFolders: [String] = []) {
         self.clock = clock
+        self.ignoredFolders = ignoredFolders
+    }
+
+    public nonisolated func isIgnored(_ path: String) -> Bool {
+        ignoredFolders.contains { path.hasPrefix($0 + "/") }
     }
 
     public func setBeforeOperation(_ hook: (@Sendable (InMemoryLocalStore, String) async -> Void)?) {

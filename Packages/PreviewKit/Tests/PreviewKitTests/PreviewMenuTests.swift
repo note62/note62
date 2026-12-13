@@ -22,6 +22,66 @@ import Testing
             ])
     }
 
+    // MARK: priority, repeat and due date
+
+    private func submenus(_ details: PreviewTaskDetails) -> [PreviewTaskSubmenu: [PreviewTaskChoice]] {
+        let context = PreviewMenuContext(task: .init(state: .open, target: .line(1), details: details))
+        var result: [PreviewTaskSubmenu: [PreviewTaskChoice]] = [:]
+        for case .taskSubmenu(let kind, let choices) in PreviewMenu.items(for: context) { result[kind] = choices }
+        return result
+    }
+
+    @Test func aTaskWithDetailsOffersThreeSubmenusAfterTheStates() {
+        let context = PreviewMenuContext(task: .init(state: .open, target: .line(1), details: PreviewTaskDetails()))
+        let items = PreviewMenu.items(for: context)
+        #expect(items.count == 10)  // 4 states, 3 submenus, "Edit Note" and 2 separators
+        #expect(items[4] == .separator && items[8] == .separator && items[9] == .editNote)
+        let kinds = items.compactMap { item -> PreviewTaskSubmenu? in
+            if case .taskSubmenu(let kind, _) = item { kind } else { nil }
+        }
+        #expect(kinds == [.priority, .recurrence, .due])
+    }
+
+    @Test func theCurrentPriorityRepeatAndDueAreChecked() {
+        let details = PreviewTaskDetails(priority: .medium, recurrence: .week, due: .tomorrow)
+        let menus = submenus(details)
+        #expect(menus[.priority]?.filter(\.isCurrent).map(\.change) == [.priority(.medium)])
+        #expect(menus[.recurrence]?.filter(\.isCurrent).map(\.change) == [.recurrence(.week)])
+        #expect(menus[.due]?.filter(\.isCurrent).map(\.change) == [.due(.tomorrow)])
+        #expect(menus[.priority]?.map(\.change) == PreviewTaskPriority.allCases.map { .priority($0) })
+        #expect(menus[.due]?.count == 4)
+    }
+
+    @Test func aRepeatWrittenByHandIsOneMoreCheckedChoice() throws {
+        let menus = submenus(PreviewTaskDetails(customRecurrence: "Every 2 weeks"))
+        let choices = try #require(menus[.recurrence])
+        #expect(choices.count == 6)
+        #expect(choices.filter(\.isCurrent).map(\.customTitle) == ["Every 2 weeks"])
+        #expect(choices.first { $0.change == .recurrence(.none) }?.isCurrent == false)
+    }
+
+    @Test func aDueDateThatIsNoQuickChoiceChecksNothing() {
+        let menus = submenus(PreviewTaskDetails(due: nil))
+        #expect(menus[.due]?.contains(where: \.isCurrent) == false)
+        #expect(submenus(PreviewTaskDetails())[.due]?.filter(\.isCurrent).map(\.change) == [.due(.none)])
+    }
+
+    @Test func everyChoiceHasATitleInBothLanguages() {
+        let changes: [PreviewTaskChange] =
+            PreviewTaskPriority.allCases.map { .priority($0) } + PreviewTaskRecurrence.allCases.map { .recurrence($0) }
+            + PreviewTaskDue.allCases.map { .due($0) }
+        var keys = changes.map(PreviewController.titleKey(of:))
+        keys += PreviewTaskSubmenu.allCases.map { "menu.task.\($0.rawValue)" }
+        for language in ["cs", "en"] {
+            let path = Bundle.module.path(forResource: language, ofType: "lproj")
+            let bundle = path.flatMap { Bundle(path: $0) }
+            for key in keys {
+                let text = bundle?.localizedString(forKey: key, value: "MISSING", table: nil)
+                #expect(text != "MISSING", "\(language) \(key)")
+            }
+        }
+    }
+
     @Test func aLinkOffersOpenAndCopy() {
         #expect(PreviewMenu.items(for: PreviewMenuContext(link: web)) == [.openLink, .copyLink, .separator, .editNote])
     }
