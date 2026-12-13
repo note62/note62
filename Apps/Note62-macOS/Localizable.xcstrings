@@ -785,22 +785,6 @@
         }
       }
     },
-    "Edit View": {
-      "localizations": {
-        "cs": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Upravit pohled"
-          }
-        },
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Edit View"
-          }
-        }
-      }
-    },
     "Filters": {
       "localizations": {
         "cs": {
@@ -813,22 +797,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "Filters"
-          }
-        }
-      }
-    },
-    "Filters, sort and grouping of the view, and its text": {
-      "localizations": {
-        "cs": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Filtry, řazení a seskupení pohledu a jeho text"
-          }
-        },
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Filters, sort and grouping of the view, and its text"
           }
         }
       }
@@ -15473,18 +15441,18 @@
         }
       }
     },
-    "The same text as in a view block in a note. A change here or above shows in the other at once.": {
+    "The same text as in a view block in a note. A change here or in the bar shows in the other at once.": {
       "localizations": {
         "cs": {
           "stringUnit": {
             "state": "translated",
-            "value": "Stejný text jako v bloku view v poznámce. Změna tady nebo nahoře se hned projeví v druhém."
+            "value": "Stejný text jako v bloku view v poznámce. Změna tady nebo na liště se hned projeví v druhém."
           }
         },
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "The same text as in a view block in a note. A change here or above shows in the other at once."
+            "value": "The same text as in a view block in a note. A change here or in the bar shows in the other at once."
           }
         }
       }
@@ -15889,18 +15857,18 @@
         }
       }
     },
-    "The text is written differently from how the editor writes it. Convert it to use the controls above; the meaning stays.": {
+    "The text is written differently from how the editor writes it. Convert it to use the controls of the bar; the meaning stays.": {
       "localizations": {
         "cs": {
           "stringUnit": {
             "state": "translated",
-            "value": "Text je zapsaný jinak, než by ho zapsal editor. Převeď ho, aby šly použít ovládací prvky nahoře; význam zůstane."
+            "value": "Text je zapsaný jinak, než by ho zapsal editor. Převeď ho, aby šly použít ovládací prvky na liště; význam zůstane."
           }
         },
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "The text is written differently from how the editor writes it. Convert it to use the controls above; the meaning stays."
+            "value": "The text is written differently from how the editor writes it. Convert it to use the controls of the bar; the meaning stays."
           }
         }
       }
@@ -16673,22 +16641,6 @@
         }
       }
     },
-    "This view is not saved. Save it with Save View… in the header.": {
-      "localizations": {
-        "cs": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Tento pohled není uložený. Ulož ho tlačítkem Uložit pohled… v záhlaví."
-          }
-        },
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "This view is not saved. Save it with Save View… in the header."
-          }
-        }
-      }
-    },
     "Thought": {
       "localizations": {
         "cs": {
@@ -17245,22 +17197,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "Unsaved changes"
-          }
-        }
-      }
-    },
-    "Unsaved changes of the view “%@”. Save them with Save in the header.": {
-      "localizations": {
-        "cs": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Neuložené změny pohledu „%@“. Ulož je tlačítkem Uložit v záhlaví."
-          }
-        },
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Unsaved changes of the view “%@”. Save them with Save in the header."
           }
         }
       }
@@ -21005,6 +20941,150 @@
           "stringUnit": {
             "state": "translated",
             "value": "The synchronization with this server is encrypted, but this connection is not: the agent receives and sends the notes readable, protected by TLS only."
+          }
+        }
+      }
+    },
+    "Filter": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Filtr"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Filter"
+          }
+        }
+      }
+    },
+    "Sorting": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Řazení"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Sorting"
+          }
+        }
+      }
+    },
+    "Grouping": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Seskupení"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Grouping"
+          }
+        }
+      }
+    },
+    "Advanced": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Pokročilé"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Advanced"
+          }
+        }
+      }
+    },
+    "View": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Pohled"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "View"
+          }
+        }
+      }
+    },
+    "Board of Notes": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Kanban poznámek"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Board of Notes"
+          }
+        }
+      }
+    },
+    "Board of Tasks": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Kanban úkolů"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Board of Tasks"
+          }
+        }
+      }
+    },
+    "The text of the definition of the view": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Text definice pohledu"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The text of the definition of the view"
+          }
+        }
+      }
+    },
+    "The text of the view is written differently from how the editor writes it. Use Advanced.": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Text pohledu je zapsaný jinak, než ho zapisuje editor. Použij Pokročilé."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The text of the view is written differently from how the editor writes it. Use Advanced."
           }
         }
       }

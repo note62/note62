@@ -140,6 +140,13 @@ extension VaultSession {
     /// The model of a view that is open in a tab and was not saved (the board and the calendar of the ribbon).
     public func draftModel(_ id: UUID) -> ViewPanelModel? { draftViews[id] }
 
+    /// The title of the tab of a view that was not saved: the name of its kind, also when its model is not there.
+    public func draftTitle(_ id: UUID) -> String {
+        if let model = draftViews[id] { return model.title }
+        if let kind = fixedViewDrafts[id] { return ViewTypeName.name(of: kind) }
+        return String(localized: "View")
+    }
+
     /// Shows the board or the calendar of tasks of the ribbon: the one that is already open in a tab is shown
     /// again, otherwise a new one is made (the views are not saved, docs/09).
     public func openFixedView(_ kind: NewViewKind) {
