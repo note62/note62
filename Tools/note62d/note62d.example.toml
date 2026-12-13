@@ -113,6 +113,7 @@ completed_days = 7            # keep tasks done in the last 7 days (default: lea
 # max_snapshot_bytes = 536870912
 # max_file_bytes = 8388608
 # max_changes_per_sync = 500         # notes applied after a turn; the end of the session applies all of them
+# max_changes_per_session = 5000     # notes applied in a whole session (a tree of tools must not fill the vault)
 # max_deletes_per_sync = 50           # deletions applied in one go (a deletion reaches every device)
 #
 # [[acp.agents]]
