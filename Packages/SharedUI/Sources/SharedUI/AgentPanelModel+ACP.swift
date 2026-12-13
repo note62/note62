@@ -262,8 +262,10 @@ extension AgentPanelModel {
             }
             acp.run = run
             if case .acp(let agent) = backend {
-                announceACPOptions(
-                    await prepareACPOptions(client: client, session: session, agent: agent, isRestored: isRestored))
+                let options = await prepareACPOptions(
+                    client: client, session: session, agent: agent, isRestored: isRestored)
+                await acp.optionsGate?()
+                try announce(options, of: run, turn: turn)
             }
             return run
         } catch {
@@ -272,6 +274,22 @@ extension AgentPanelModel {
             if restart, turn == generation, !isShutDown { return try await ensureACPRun(turn: turn) }
             throw error
         }
+    }
+
+    /// Announces the options prepared for a run, unless the run is no longer the one of the panel.
+    ///
+    /// Setting the remembered choices can take a while: the conversation may have been reset or another agent chosen
+    /// meanwhile. The options of this session are then nobody's, and announcing them would also save them as the
+    /// offer of the agent that is selected now.
+    private func announce(_ options: [ACPConfigOption], of run: ACPRun, turn: Int) throws {
+        guard turn == generation, !isShutDown, acp.run === run else {
+            if acp.run === run {
+                acp.run = nil
+                run.eventTask?.cancel()
+            }
+            throw CancellationError()
+        }
+        announceACPOptions(options)
     }
 
     private func newACPSession(client: ACPClient, capabilities: ACPAgentCapabilities) async throws -> ACPSessionID {

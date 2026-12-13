@@ -101,6 +101,24 @@ import Testing
         #expect(setup.settings.settings.acpOffers["other"] == nil)
     }
 
+    @Test func optionsPreparedForAnAgentTheUserLeftAreNotAnnounced() async throws {
+        let setup = try await base.setup([[.text("One")]], configOptions: base.options)
+        defer { helper.finish(setup) }
+        setup.settings.addACPAgent(preset: ACPAgentCommand(id: "other", name: "Other", executable: "other-acp"))
+        // The user chooses another agent while the session of the first one is still being set up.
+        var switched = false
+        setup.panel.acp.optionsGate = {
+            guard !switched else { return }
+            switched = true
+            setup.panel.selectBackend(.acp("other"))
+        }
+        _ = await helper.ask(setup, "Hello", wait: false)
+        #expect(await eventually { switched && !setup.panel.isRunning })
+        #expect(setup.panel.acpOptions.isEmpty)
+        #expect(setup.settings.settings.acpOffers["other"] == nil)
+        #expect(setup.panel.acpModelTitle == "Other")
+    }
+
     @Test func anotherVaultWithItsOwnSettingsDoesNotGetTheOffer() async throws {
         let setup = try await base.setup([[.text("One")]], configOptions: base.options)
         defer { helper.finish(setup) }

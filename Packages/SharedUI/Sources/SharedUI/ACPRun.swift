@@ -50,6 +50,8 @@ final class ACPState {
     var announced = false
     /// The last change of an option sent to the agent: the next change and the next prompt wait for it.
     var configTask: Task<Void, Never>?
+    /// Test hook: awaited after the options of a new session were prepared, before they are announced.
+    var optionsGate: (@MainActor () async -> Void)?
     var run: ACPRun?
     /// The store of an agent that is gone: its proposals can still be shown as rejected.
     var lastProposals: ProposalStore?
