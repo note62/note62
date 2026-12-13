@@ -180,7 +180,11 @@ public final class VaultSearchModel {
         await open(result)
     }
 
-    public func open(_ result: SearchResult) async {
+    /// Opens a result at the line of the first match. The line is looked up off the main thread; `isWanted` is
+    /// asked when that is done, and a result nobody waits for any more (the phone changed its tab meanwhile) is not
+    /// opened, so that it cannot replace the note shown elsewhere. Returns whether the note was opened.
+    @discardableResult
+    public func open(_ result: SearchResult, isWanted: @MainActor () -> Bool = { true }) async -> Bool {
         let parsed = parsedQuery
         let vault = session.vault
         let path = result.path
@@ -192,7 +196,9 @@ public final class VaultSearchModel {
             else { return found }
             return LineLocator.firstLine(matching: parsed, in: text) ?? found
         }.value
+        guard isWanted() else { return false }
         session.open(path, line: line)
+        return true
     }
 
     // MARK: Index query (off the main thread)

@@ -38,4 +38,21 @@ import Testing
         #expect(memory.path(for: .search) == nil)
         #expect(memory.path(for: .tasks) == "B.md")
     }
+
+    @Test func aTabFollowsTheNoteItShowsNotesOpenedFromIt() {
+        var memory = NoteTabMemory<Tab>()
+        memory.record("A.md", for: .notes)
+        memory.noteChanged(to: "B.md", in: .notes)
+        #expect(memory.path(for: .notes) == "B.md")
+        #expect(memory.noteToOpen(whenChoosing: .notes, current: "C.md") == "B.md")
+    }
+
+    @Test func aTabAtItsListDoesNotTakeANoteThatWasOpenedElsewhere() {
+        var memory = NoteTabMemory<Tab>()
+        memory.noteChanged(to: "B.md", in: .tasks)
+        #expect(memory.path(for: .tasks) == nil)
+        memory.record("A.md", for: .search)
+        memory.noteChanged(to: nil, in: .search)
+        #expect(memory.path(for: .search) == "A.md")
+    }
 }

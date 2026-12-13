@@ -13,6 +13,13 @@ public struct NoteTabMemory<Tab: Hashable & Sendable>: Sendable {
         paths[tab] = path
     }
 
+    /// The open note changed while `tab` was on screen (a link followed, a note opened from the note): a tab that
+    /// shows a note remembers the new one; a tab at its list stays as it is.
+    public mutating func noteChanged(to path: String?, in tab: Tab) {
+        guard paths[tab] != nil, let path else { return }
+        paths[tab] = path
+    }
+
     /// The note the tab shows, if any.
     public func path(for tab: Tab) -> String? { paths[tab] }
 

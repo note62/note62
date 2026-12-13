@@ -46,7 +46,7 @@ struct PhoneTabs: View {
             Tab("Search", systemImage: "magnifyingglass", value: PhoneTab.search) {
                 PhoneSearchTab(
                     session: session, search: search, host: host, mode: $mode, isActive: tab == .search,
-                    memory: $memory)
+                    isCurrent: { tab == .search }, memory: $memory)
             }
             Tab("Today", systemImage: "calendar", value: PhoneTab.today) {
                 PhoneTodayTab(
@@ -57,6 +57,10 @@ struct PhoneTabs: View {
         .onChange(of: tab) { _, new in
             session.openNote?.saveNow()
             restoreNote(for: new)
+        }
+        // A note opened from the note on screen (a link) is the one the tab shows now.
+        .onChange(of: session.openNotePath) {
+            memory.noteChanged(to: session.openNotePath, in: tab)
         }
         // The Notes tab shows a note while its stack is at the note.
         .onChange(of: column) {
@@ -139,6 +143,8 @@ struct PhoneSearchTab: View {
     let host: PreviewHost
     @Binding var mode: ViewMode
     let isActive: Bool
+    /// Asked when a result is ready: whether the Search tab is still the one on screen.
+    let isCurrent: @MainActor () -> Bool
     @Binding var memory: NoteTabMemory<PhoneTab>
     @State private var path: [PhoneNoteRoute] = []
     @State private var missing = false
@@ -150,10 +156,15 @@ struct PhoneSearchTab: View {
             List {
                 SearchResultsList(search: search) { result in
                     Task {
-                        await search.open(result)
-                        if opened(result.path, in: session) {
+                        // Another tab may have been chosen while the line was looked up: the result is then kept
+                        // for the return to this tab, and not shown in the other one.
+                        let wasOpened = await search.open(result, isWanted: isCurrent)
+                        if wasOpened, opened(result.path, in: session) {
                             path = [PhoneNoteRoute()]
                             memory.record(session.openNotePath, for: .search)
+                        } else if !wasOpened, session.root.item(at: result.path)?.kind == .note {
+                            path = [PhoneNoteRoute()]
+                            memory.record(result.path, for: .search)
                         } else {
                             missing = true
                         }
