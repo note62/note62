@@ -19,16 +19,49 @@ public enum VaultSupportFolder {
         return parent.appendingPathComponent(name(for: vaultID), isDirectory: true)
     }
 
-    /// Renames the uppercase folder of `vaultID` in `parent` to the lowercase name when only that one exists.
-    /// A failure is ignored: the vault then simply starts with fresh state, which is rebuilt or reset.
+    /// Brings the uppercase folder of `vaultID` in `parent` (left by an older version) under the lowercase name:
+    /// it is renamed when it is the only one, and merged into the lowercase one when both exist (a file system
+    /// with case sensitivity). A failure is ignored: what could not be moved stays where it is.
     static func adoptLegacyFolder(in parent: URL, vaultID: UUID) {
         let fileManager = FileManager.default
         let current = parent.appendingPathComponent(name(for: vaultID), isDirectory: true)
         let legacy = parent.appendingPathComponent(legacyName(for: vaultID), isDirectory: true)
-        // Both names are the same on a file system without case sensitivity; there is nothing to rename then.
-        guard legacy.path != current.path, !fileManager.fileExists(atPath: current.path),
-            fileManager.fileExists(atPath: legacy.path)
-        else { return }
-        try? fileManager.moveItem(at: legacy, to: current)
+        guard legacy.path != current.path, fileManager.fileExists(atPath: legacy.path) else { return }
+        if !fileManager.fileExists(atPath: current.path) {
+            try? fileManager.moveItem(at: legacy, to: current)
+        } else if !isSameItem(legacy, current) {
+            merge(legacy, into: current)
+        }
+    }
+
+    /// Moves what is in `source` and not in `destination` into it, never overwriting. Folders that are in both
+    /// are merged the same way; a file that is in both stays in `source`, which is removed only when it is empty.
+    static func merge(_ source: URL, into destination: URL) {
+        let fileManager = FileManager.default
+        for name in (try? fileManager.contentsOfDirectory(atPath: source.path)) ?? [] {
+            let from = source.appendingPathComponent(name)
+            let to = destination.appendingPathComponent(name)
+            if !fileManager.fileExists(atPath: to.path) {
+                try? fileManager.moveItem(at: from, to: to)
+            } else if isDirectory(from), isDirectory(to) {
+                merge(from, into: to)
+            }
+        }
+        if (try? fileManager.contentsOfDirectory(atPath: source.path))?.isEmpty == true {
+            try? fileManager.removeItem(at: source)
+        }
+    }
+
+    private static func isDirectory(_ url: URL) -> Bool {
+        (try? url.resourceValues(forKeys: [.isDirectoryKey]))?.isDirectory == true
+    }
+
+    /// Whether both paths are one folder (the two names of it on a file system that ignores case).
+    private static func isSameItem(_ first: URL, _ second: URL) -> Bool {
+        func number(_ url: URL) -> Int? {
+            (try? FileManager.default.attributesOfItem(atPath: url.path))?[.systemFileNumber] as? Int
+        }
+        guard let a = number(first), let b = number(second) else { return false }
+        return a == b
     }
 }
