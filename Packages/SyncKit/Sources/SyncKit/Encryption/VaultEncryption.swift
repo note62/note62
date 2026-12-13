@@ -28,6 +28,33 @@ public enum VaultEncryption {
         return .plain(isEmpty: try await adapter.list(since: nil).entries.isEmpty)
     }
 
+    /// A new encrypted vault that is not stored anywhere yet: the header and the key it belongs to.
+    public struct NewVault: Sendable {
+        public let header: VaultHeader
+        public let key: VaultKey
+        /// Show it to the user once; it is never stored by this type.
+        public let recoveryKey: RecoveryKey?
+        /// The 24 words of ``recoveryKey``.
+        public var recoveryPhrase: String? { recoveryKey?.phrase }
+    }
+
+    /// Makes the key and the header of a new vault without touching any store (`note62d encryption init` keeps them
+    /// on the server, ``create(on:password:withRecoveryKey:configuration:)`` writes the header to a remote store).
+    public static func makeVault(
+        password: String, withRecoveryKey: Bool = true, configuration: VaultEncryptionConfiguration = .standard
+    ) throws -> NewVault {
+        guard !password.isEmpty else { throw VaultEncryptionError.emptyPassword }
+        let random = configuration.random
+        let key = try VaultKey.generate(random: random)
+        let recovery = withRecoveryKey ? try RecoveryKey.generate(random: random) : nil
+        let header = try VaultHeader.make(
+            key: key, vaultID: Base64URL.encode(try bytes(random, 16)), password: password,
+            kdfSalt: try bytes(random, 16), passwordNonce: try bytes(random, 12),
+            recovery: try recovery.map { ($0, try bytes(random, 12)) }, iterations: configuration.kdfIterations,
+            policy: configuration.policy)
+        return NewVault(header: header, key: key, recoveryKey: recovery)
+    }
+
     /// Turns the (empty) remote store into an encrypted vault. The header is written with `createOnly`, so two
     /// devices that set it up at the same time cannot both succeed (where the server honors conditions).
     public static func create(
@@ -39,21 +66,16 @@ public enum VaultEncryption {
         case .encrypted: throw VaultEncryptionError.alreadyEncrypted
         case .plain(let isEmpty): guard isEmpty else { throw VaultEncryptionError.remoteNotEmpty }
         }
-        let random = configuration.random
-        let key = try VaultKey.generate(random: random)
-        let recovery = withRecoveryKey ? try RecoveryKey.generate(random: random) : nil
-        let header = try VaultHeader.make(
-            key: key, vaultID: Base64URL.encode(try bytes(random, 16)), password: password,
-            kdfSalt: try bytes(random, 16), passwordNonce: try bytes(random, 12),
-            recovery: try recovery.map { ($0, try bytes(random, 12)) }, iterations: configuration.kdfIterations,
-            policy: configuration.policy)
+        let vault = try makeVault(
+            password: password, withRecoveryKey: withRecoveryKey, configuration: configuration)
         do {
-            _ = try await adapter.write(VaultHeader.fileName, data: try header.encoded(), condition: .createOnly)
+            _ = try await adapter.write(VaultHeader.fileName, data: try vault.header.encoded(), condition: .createOnly)
         } catch SyncAdapterError.preconditionFailed {
             throw VaultEncryptionError.alreadyEncrypted
         }
-        let opened = try EncryptedSyncAdapter(inner: adapter, key: key, header: header, random: random)
-        return Unlocked(adapter: opened, key: key, recoveryKey: recovery)
+        let opened = try EncryptedSyncAdapter(
+            inner: adapter, key: vault.key, header: vault.header, random: configuration.random)
+        return Unlocked(adapter: opened, key: vault.key, recoveryKey: vault.recoveryKey)
     }
 
     public static func unlock(

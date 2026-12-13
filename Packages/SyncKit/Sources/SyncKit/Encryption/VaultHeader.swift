@@ -113,7 +113,7 @@ public struct VaultHeader: Codable, Equatable, Sendable {
     }
 
     /// True when `key` is the key this header belongs to (no password needed).
-    func matches(_ key: VaultKey) -> Bool {
+    public func matches(_ key: VaultKey) -> Bool {
         VaultBytes.constantTimeEquals(key.check(vaultID: vaultID), keyCheck)
     }
 
