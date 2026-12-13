@@ -1,4 +1,5 @@
 import AppKit
+import SharedUI
 import SwiftUI
 
 /// The left panel as a floating layer over the note (docs/09): the same `SidebarView` as the docked panel, the
