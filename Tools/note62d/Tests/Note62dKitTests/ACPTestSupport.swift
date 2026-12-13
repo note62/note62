@@ -56,7 +56,7 @@ enum FakeAgent {
               swapdir) rm -rf "$1"; ln -s "$2" "$1"; out=done ;;
               many) mkdir -p "$(dirname "$1")"; i=0; while [ $i -lt "$2" ]; do printf 'text %s\n' "$i" > "$1$i$3"; i=$((i+1)); done; out=done ;;
               late) ( while [ ! -e "$3" ]; do sleep 0.05; done; printf late > "$1"; : > "$2" ) > /dev/null 2>&1 & out=started ;;
-              fds) n=3; while [ $n -lt 64 ]; do [ -e /dev/fd/$n ] && out="$out$n,"; n=$((n+1)); done ;;
+              fds) n=3; while [ $n -lt 4096 ]; do [ -e /dev/fd/$n ] && out="$out$n,"; n=$((n+1)); done ;;
               stderr) head -c "$1" /dev/zero | tr '\0' 'e' >&2; echo >&2; out=done ;;
             esac
             update "$out"

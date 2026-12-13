@@ -61,9 +61,9 @@ struct ACPWriteBackSafetyTests {
         try await env.sessionsEnded()
         #expect(env.exists("Dir/A.md"))
         #expect(env.exists("Dir/B.md"))
-        // Nothing was applied while the copy could not be read (a user that may read everything sees no error).
+        // What could be seen is applied (the new note), nothing is deleted, and the audit log names the folder.
+        #expect(env.text("New.md") == "written after\n")
         if getuid() != 0 {
-            #expect(!env.exists("New.md"))
             #expect(env.audit.contains("could not be read"))
         }
     }
@@ -117,9 +117,11 @@ struct ACPWriteBackSafetyTests {
             }
         }
         try await env.sessionsEnded()
-        // Two at the end of the turn, two more at the end of the session; the last two stay and are said in the audit.
+        // Two at the end of the turn, two more at the end of the session; the last two stay and are named in the audit.
         #expect(env.count(in: "Many") == 2)
-        #expect(env.audit.contains("2 deletions not applied"))
+        let lines = env.audit.split(separator: "\n").filter { $0.contains("more than 2 deletions") }
+        #expect(lines.count == 2)
+        #expect(lines.allSatisfy { $0.contains("Many/n") })
     }
 
     @Test(.timeLimit(.minutes(1))) func aRevokedTokenDoesNotApplyWhatTheAgentDidMeanwhile() async throws {
@@ -148,11 +150,63 @@ struct ACPWriteBackSafetyTests {
                     FileManager.default.fileExists(atPath: done.path)
                 }
                 try TokenCommands.revoke(name: "revocable", store: TokenStore(path: store.path))
+                // The client does not take the close: it sends what is not a message, so the connection ends as a
+                // violation and not as a revocation. Nothing the agent did is applied all the same.
+                try await eventually(seconds: 20, "the token was not dropped") {
+                    env.server.registry.all().allSatisfy { $0.name != "revocable" }
+                }
+                try? await link.send("this is not json")
                 try await drain(link)
             }
-            #expect(code == 4401)
+            #expect(code == 4401 || code == 1008)
         }
         try await env.sessionsEnded()
         #expect(!env.exists("Late.md"))
+    }
+}
+
+struct ACPWriteBackLimitTests {
+    @Test(.timeLimit(.minutes(1))) func theNotesOfOneSessionAreCappedAndTheRestIsNamedInTheAudit() async throws {
+        let env = try await Env.withAgent { $0.acp.maxChangesPerSession = 3 }
+        try await env.live { port in
+            try await connectAgent(port: port) { link in
+                try await link.begin()
+                try await link.open()
+                _ = try await link.prompt("many Cap/n 6 .md")
+            }
+        }
+        try await env.sessionsEnded()
+        #expect(env.count(in: "Cap") == 3)
+        let lines = env.audit.split(separator: "\n").filter { $0.contains("more than 3 notes in one session") }
+        #expect(lines.count == 3)
+        #expect(lines.allSatisfy { $0.contains("Cap/n") })
+    }
+
+    @Test(.timeLimit(.minutes(1))) func aRefusedNoteIsLookedAtOnceNotAfterEveryTurn() async throws {
+        let env = try await Env.withAgent()
+        try await env.live { port in
+            try await connectAgent(port: port) { link in
+                try await link.begin()
+                try await link.open()
+                _ = try await link.prompt("hardlink Plán.md Copy.md")
+                _ = try await link.prompt("list")
+                _ = try await link.prompt("list")
+            }
+        }
+        try await env.sessionsEnded()
+        let lines = env.audit.split(separator: "\n").filter { $0.contains("Copy.md") }
+        #expect(lines.count == 1)
+    }
+
+    @Test func aFileIsReadUpToTheLimitAndNoFurther() throws {
+        // An endless source: the read stops after the limit and the file is refused, nothing grows in memory.
+        let handle = try #require(FileHandle(forReadingAtPath: "/dev/zero"))
+        defer { try? handle.close() }
+        let tooMuch = ACPWorkingCopy.readBounded(handle, limit: 100)
+        #expect(tooMuch == nil)
+        let small = try #require(FileHandle(forReadingAtPath: "/dev/null"))
+        defer { try? small.close() }
+        let nothing = ACPWorkingCopy.readBounded(small, limit: 100)
+        #expect(nothing?.isEmpty == true)
     }
 }
