@@ -1,21 +1,24 @@
 import Foundation
-import LocalAuthentication
 import LockKit
+
+#if canImport(LocalAuthentication) && canImport(Security)
+import LocalAuthentication
 import Security
-import SharedUI
 
 /// The Keychain as the device cache of the unlocked private key (docs/16): the item is readable only when the
 /// device is unlocked, never leaves this device and is protected by `SecAccessControl` with the current set of
-/// fingerprints (`.biometryCurrentSet`): a new fingerprint invalidates it and the password is needed once.
+/// biometrics (`.biometryCurrentSet`): a new fingerprint or face invalidates it and the password is needed once.
 ///
-/// Creating such an item needs a signed build with a keychain access group; an unsigned (ad hoc) build fails with
-/// `errSecMissingEntitlement`. The error is thrown and the lock model then offers the password only.
-struct KeychainLockKeyStore: LockDeviceKeyStore {
-    struct Failure: Error, Equatable {
-        let status: OSStatus
+/// On the Mac, creating such an item needs a signed build with a keychain access group; an unsigned (ad hoc) build
+/// fails with `errSecMissingEntitlement`. The error is thrown and the lock model then offers the password only.
+public struct KeychainLockKeyStore: LockDeviceKeyStore {
+    public struct Failure: Error, Equatable {
+        public let status: OSStatus
     }
 
-    static let service = "com.note62.lock-key"
+    public static let service = "com.note62.lock-key"
+
+    public init() {}
 
     private static func query(kid: String) -> [String: Any] {
         [
@@ -26,7 +29,7 @@ struct KeychainLockKeyStore: LockDeviceKeyStore {
         ]
     }
 
-    func store(rawPrivateKey: Data, kid: String) async throws {
+    public func store(rawPrivateKey: Data, kid: String) async throws {
         try await Self.background {
             let query = Self.query(kid: kid)
             var error: Unmanaged<CFError>?
@@ -43,7 +46,7 @@ struct KeychainLockKeyStore: LockDeviceKeyStore {
         }
     }
 
-    func load(kid: String) async throws -> Data? {
+    public func load(kid: String) async throws -> Data? {
         try await Self.background {
             let query = Self.query(kid: kid)
             let context = LAContext()
@@ -60,7 +63,7 @@ struct KeychainLockKeyStore: LockDeviceKeyStore {
         }
     }
 
-    func remove(kid: String) async throws {
+    public func remove(kid: String) async throws {
         try await Self.background {
             let query = Self.query(kid: kid)
             let status = SecItemDelete(query as CFDictionary)
@@ -68,7 +71,7 @@ struct KeychainLockKeyStore: LockDeviceKeyStore {
         }
     }
 
-    /// Keychain calls block (and `load` waits for the fingerprint): never on the main thread.
+    /// Keychain calls block (and `load` waits for the biometry): never on the main thread.
     private static func background<T: Sendable>(_ work: @escaping @Sendable () throws -> T) async throws -> T {
         try await withCheckedThrowingContinuation { continuation in
             DispatchQueue.global(qos: .userInitiated).async {
@@ -78,24 +81,37 @@ struct KeychainLockKeyStore: LockDeviceKeyStore {
     }
 }
 
-/// Touch ID availability. The biometric prompt itself comes from the Keychain item (its access control), so the
+/// Biometry availability. The biometric prompt itself comes from the Keychain item (its access control), so the
 /// gate cannot be skipped by calling `authenticate` less.
-struct LocalBiometrics: LockBiometricAuthenticator {
-    var isAvailable: Bool {
+public struct LocalBiometrics: LockBiometricAuthenticator {
+    public init() {}
+
+    public var isAvailable: Bool { Self.kind != .none }
+
+    /// The biometry of this device (`.none` when there is none or it is not set up).
+    public static var kind: BiometryKind {
+        let context = LAContext()
         var error: NSError?
-        return LAContext().canEvaluatePolicy(.deviceOwnerAuthenticationWithBiometrics, error: &error)
+        guard context.canEvaluatePolicy(.deviceOwnerAuthenticationWithBiometrics, error: &error) else { return .none }
+        switch context.biometryType {
+        case .touchID: return .touchID
+        case .faceID: return .faceID
+        case .opticID: return .opticID
+        default: return .none
+        }
     }
 
-    func authenticate(reason: String) async throws {
+    public func authenticate(reason: String) async throws {
         try await LAContext().evaluatePolicy(.deviceOwnerAuthenticationWithBiometrics, localizedReason: reason)
     }
 }
 
 extension LockServices {
     /// Minutes of inactivity until the notes lock (`UserDefaults` key `lockIdleMinutes`, default 5, `0` never).
-    static let idleMinutesKey = "lockIdleMinutes"
+    public static let idleMinutesKey = "lockIdleMinutes"
 
-    static var app: LockServices {
+    /// The services of the app: the Keychain, the biometry of the device and the idle time of the settings.
+    public static var app: LockServices {
         #if DEBUG
         // Automation without the Keychain (`-N62NoKeychain YES`): the password is the only way, nothing is stored.
         if UserDefaults.standard.bool(forKey: "N62NoKeychain") {
@@ -105,8 +121,35 @@ extension LockServices {
         return LockServices(keyStore: KeychainLockKeyStore(), biometrics: LocalBiometrics(), idleTimeout: idleTimeout)
     }
 
-    static var idleTimeout: TimeInterval {
+    public static var idleTimeout: TimeInterval {
         let minutes = UserDefaults.standard.object(forKey: idleMinutesKey) as? Int ?? 5
         return TimeInterval(max(0, minutes) * 60)
+    }
+}
+#endif
+
+/// The biometry a device has: the apps name it in their buttons and notices.
+public enum BiometryKind: Equatable, Sendable {
+    case none
+    case touchID
+    case faceID
+    case opticID
+
+    /// The SF Symbol of the button.
+    public var symbol: String {
+        switch self {
+        case .none, .touchID: "touchid"
+        case .faceID: "faceid"
+        case .opticID: "opticid"
+        }
+    }
+
+    /// The title of the button that unlocks with it.
+    public var unlockTitle: String {
+        switch self {
+        case .none, .touchID: String(localized: "Unlock with Touch ID")
+        case .faceID: String(localized: "Unlock with Face ID")
+        case .opticID: String(localized: "Unlock with Optic ID")
+        }
     }
 }

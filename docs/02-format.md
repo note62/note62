@@ -13,7 +13,7 @@ aliases: [Note 62]
 ---
 ```
 
-- Note62 frontmatter nevynucuje. Rozumí jen polím `tags`, `aliases`, `title` (přepíše název v seznamu), `cssclasses` (třída pro náhled) a `task_area` (oblast úkolů poznámky, viz [07](07-ukoly.md)).
+- Note62 frontmatter nevynucuje. Rozumí jen polím `tags`, `aliases`, `title` (přepíše název v seznamu), `cssclasses` (třída pro náhled; zatím není: kód ji čte, ale náhled ji na prvek nepřidává) a `task_area` (oblast úkolů poznámky, viz [07](07-ukoly.md)). V kódu zná `MarkdownKit.Frontmatter` jen `title`, `tags`, `aliases` a `cssclasses`; `task_area` čte TasksKit z hodnot vlastností.
 - V editoru je frontmatter zvýrazněný jako YAML. V náhledu se zobrazí jako sbalitelná tabulka vlastností, výchozí stav je sbalený (návrh).
 
 ## Odkazy
@@ -102,6 +102,10 @@ MultiMarkdown rozšíření nad GFM tabulkou:
 
 - HTML se v náhledu sanitizuje (DOMPurify). Povolené jsou bezpečné značky (`<kbd>`, `<sub>`, `<sup>`, `<details>`, `<br>`), skripty ani iframe ne.
 - Dotazovací jazyk nad poznámkami a úkoly – místo něj jsou pevné pohledy na úkoly (07).
+
+## Co se ignoruje
+
+Strom vaultu, sledování, index i synchronizace vynechávají `.note62/` v kořeni, `.git`, `.DS_Store`, `.trash` a `.n62tmp-*` (dočasné soubory zápisu), bez ohledu na velikost písmen. K tomu přibývají vzory z klíče `ignore` v `.note62/settings.json` (podmnožina gitignore bez negace). Ostatní skryté soubory se neignorují. Symbolické odkazy se nesledují. Podrobně v [příručce](prirucka/03-data.md#co-se-ignoruje).
 
 ## Upřesnění okrajových případů
 

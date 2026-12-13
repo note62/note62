@@ -36,17 +36,10 @@ struct UnlockPanel: View {
 
     init(session: VaultSession, startsWithRecovery: Bool = false) {
         self.session = session
-        _showsRecovery = State(initialValue: startsWithRecovery)
+        _model = State(initialValue: UnlockPanelModel(locks: session.locks, startsWithRecovery: startsWithRecovery))
     }
 
-    @State private var password = ""
-    @State private var busy = false
-    @State private var error: String?
-    /// A neutral hint (not an error): Touch ID has nothing stored yet.
-    @State private var hint: String?
-    @State private var showsRecovery = false
-    @State private var phrase = ""
-    @State private var newPassword = ""
+    @State private var model: UnlockPanelModel
     @Environment(\.chrome) private var chrome
 
     private var locks: VaultLockModel { session.locks }
@@ -54,10 +47,10 @@ struct UnlockPanel: View {
     var body: some View {
         VStack(spacing: 14) {
             content
-            if let error {
+            if let error = model.error {
                 Text(error).font(.callout).foregroundStyle(.red).multilineTextAlignment(.center)
             }
-            if let hint {
+            if let hint = model.hint {
                 Text(hint).font(.callout).foregroundStyle(chrome.muted).multilineTextAlignment(.center)
             }
             if locks.deviceKeyStoreFailed { DeviceKeyNotice() }
@@ -66,6 +59,7 @@ struct UnlockPanel: View {
     }
 
     @ViewBuilder private var content: some View {
+        @Bindable var model = model
         if locks.state == .notConfigured {
             Text("This vault has no keys for locked notes on this device. Sync the vault or check again.")
                 .font(.callout).foregroundStyle(.secondary).multilineTextAlignment(.center)
@@ -77,43 +71,36 @@ struct UnlockPanel: View {
         } else {
             if locks.biometricsAvailable && !locks.deviceKeyStoreFailed {
                 Button {
-                    Task { await unlock { try await locks.unlockWithBiometrics() } }
+                    Task { await model.unlockWithBiometrics() }
                 } label: {
                     Label("Unlock with Touch ID", systemImage: "touchid").frame(maxWidth: .infinity)
                 }
                 .buttonStyle(AppButtonStyle(.primary, palette: chrome))
-                .disabled(busy)
+                .disabled(model.busy)
             }
-            SecureField("Password", text: $password)
+            SecureField("Password", text: $model.password)
                 .textFieldStyle(.roundedBorder)
-                .onSubmit { unlockWithPassword() }
-                .disabled(busy)
-            Button("Unlock") { unlockWithPassword() }
+                .onSubmit { Task { await model.unlockWithPassword() } }
+                .disabled(model.busy)
+            Button("Unlock") { Task { await model.unlockWithPassword() } }
                 .buttonStyle(AppButtonStyle(.secondary, palette: chrome))
-                .disabled(busy || password.isEmpty)
+                .disabled(!model.canUnlockWithPassword)
             recoverySection
         }
     }
 
     @ViewBuilder private var recoverySection: some View {
-        DisclosureGroup("Forgot the password?", isExpanded: $showsRecovery) {
+        @Bindable var model = model
+        DisclosureGroup("Forgot the password?", isExpanded: $model.showsRecovery) {
             if locks.hasRecoveryKey {
                 VStack(alignment: .leading, spacing: 8) {
-                    TextField("Recovery key (24 words)", text: $phrase, axis: .vertical)
+                    TextField("Recovery key (24 words)", text: $model.phrase, axis: .vertical)
                         .textFieldStyle(.roundedBorder)
                         .lineLimit(2...4)
                         .autocorrectionDisabled()
-                    SecureField("New password", text: $newPassword).textFieldStyle(.roundedBorder)
-                    Button("Reset Password and Unlock") {
-                        let words = phrase
-                        let fresh = newPassword
-                        Task {
-                            await unlock { try await locks.resetPassword(recoveryPhrase: words, newPassword: fresh) }
-                            phrase = ""
-                            newPassword = ""
-                        }
-                    }
-                    .disabled(busy || phrase.isEmpty || newPassword.isEmpty)
+                    SecureField("New password", text: $model.newPassword).textFieldStyle(.roundedBorder)
+                    Button("Reset Password and Unlock") { Task { await model.resetPassword() } }
+                        .disabled(!model.canReset)
                 }
                 .padding(.top, 6)
             } else {
@@ -122,31 +109,5 @@ struct UnlockPanel: View {
             }
         }
         .padding(.top, 8)
-    }
-
-    private func unlockWithPassword() {
-        guard !password.isEmpty, !busy else { return }
-        let entered = password
-        Task {
-            await unlock { try await locks.unlock(password: entered) }
-            password = ""
-        }
-    }
-
-    private func unlock(_ action: () async throws -> Void) async {
-        busy = true
-        defer { busy = false }
-        do {
-            try await action()
-            error = nil
-            hint = nil
-        } catch LockModelError.biometricsUnavailable {
-            // Expected before the first unlock with the password: information, not a failure.
-            error = nil
-            hint = LockText.message(LockModelError.biometricsUnavailable)
-        } catch {
-            hint = nil
-            self.error = LockText.message(error)
-        }
     }
 }
