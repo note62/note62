@@ -167,7 +167,9 @@ struct DocumentBuilder {
             error: nil)
         do {
             result.entries = try FrontmatterParser.parse(yaml).map {
-                FrontmatterEntry(key: $0.key, value: $0.value, line: documentLine(yamlLine: $0.line, closing: closing))
+                FrontmatterEntry(
+                    key: $0.key, value: $0.value, line: documentLine(yamlLine: $0.line, closing: closing),
+                    scalarStyle: $0.scalarStyle)
             }
         } catch let failure as FrontmatterParser.Failure {
             result.error = error(failure, closing: closing)
