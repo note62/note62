@@ -87,11 +87,11 @@ private func onDisk(_ folder: TempFolder, _ path: String) throws -> String {
         let (note, buffer) = try openNote(folder, "A.md")
         buffer.type("x", in: note)
         #expect(await eventually { note.status == .saved })
-        // The file has LF endings and a final newline now; the editor still holds what the user typed.
+        // The file keeps its CRLF and has a final line ending now; the editor holds `\n` only and what the user typed.
         buffer.type("y", in: note)
         note.diskDidChange(try onDisk(folder, "A.md"))
         #expect(note.conflict == nil)
-        #expect(buffer.text == "# A\r\nxy")
+        #expect(buffer.text == "# A\nxy")
     }
 
     @Test func aSaveThatIsStillWaitingNeverLandsAfterTheClosingWrite() async throws {
