@@ -60,6 +60,7 @@ private struct FolderList: View {
     @Binding var folder: String
     @Binding var section: ContentSection
     @Binding var column: NavigationSplitViewColumn
+    @State private var dailyFailed = false
     @Environment(\.themePalette) private var palette
 
     var body: some View {
@@ -78,6 +79,11 @@ private struct FolderList: View {
         .listStyle(.plain)
         .scrollContentBackground(.hidden)
         .background(palette.chrome)
+        .alert("No daily note", isPresented: $dailyFailed) {
+            Button("OK", role: .cancel) {}
+        } message: {
+            Text("This vault has no folder for the daily notes.")
+        }
         .safeAreaInset(edge: .bottom, spacing: 0) { status }
         .overlay {
             if session.isLoading { ProgressView("Reading vault…") }
@@ -137,7 +143,7 @@ private struct FolderList: View {
     /// The daily note of today (created when it is missing), the same as on the Mac.
     private func openToday() {
         Task {
-            if await session.openDailyNote() != nil { column = .detail }
+            if await session.openDailyNote() != nil { column = .detail } else { dailyFailed = true }
         }
     }
 

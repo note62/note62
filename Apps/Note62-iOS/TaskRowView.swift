@@ -14,7 +14,7 @@ struct TaskRowView: View {
 
     var body: some View {
         HStack(alignment: .top, spacing: 0) {
-            TaskMarker(state: task.state) { model.toggle(row) }
+            TaskMarker(state: task.state, text: task.text) { model.toggle(row) }
             Button {
                 open(row)
             } label: {
@@ -41,7 +41,7 @@ struct TaskRowView: View {
                 Button {
                     model.complete(row)
                 } label: {
-                    Label("Done", systemImage: "checkmark")
+                    Label("Done", systemImage: "checkmark").foregroundStyle(palette.background)
                 }
                 .tint(palette.accent)
             }
@@ -51,9 +51,9 @@ struct TaskRowView: View {
                 Button {
                     model.postponeToTomorrow(row)
                 } label: {
-                    Label("Tomorrow", systemImage: "calendar.badge.clock")
+                    Label("Tomorrow", systemImage: "calendar.badge.clock").foregroundStyle(palette.background)
                 }
-                .tint(palette.muted)
+                .tint(palette.text)
             }
         }
     }
@@ -105,6 +105,8 @@ struct TaskRowView: View {
 /// with a minus (cancelled). The touch target is the size of a finger.
 struct TaskMarker: View {
     let state: TaskState
+    /// The text of the task, for VoiceOver.
+    let text: String
     let action: () -> Void
     @Environment(\.themePalette) private var palette
     @ScaledMetric(relativeTo: .body) private var side: CGFloat = 20
@@ -123,7 +125,7 @@ struct TaskMarker: View {
                         .mask(alignment: .leading) { Rectangle().frame(width: side / 2) }
                 case .done:
                     square.fill(palette.accent)
-                    Image(systemName: "checkmark").font(.caption.weight(.bold)).foregroundStyle(.white)
+                    Image(systemName: "checkmark").font(.caption.weight(.bold)).foregroundStyle(palette.background)
                 case .cancelled:
                     square.strokeBorder(palette.faint, lineWidth: 1.5)
                     Rectangle().fill(palette.faint).frame(width: side / 2, height: 1.5)
@@ -134,11 +136,13 @@ struct TaskMarker: View {
             .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
-        .accessibilityLabel(Text(label))
-        .accessibilityHint(Text("Changes the state of the task"))
+        .accessibilityLabel(isClosed ? Text("Reopen: \(text)") : Text("Complete: \(text)"))
+        .accessibilityValue(Text(stateLabel))
     }
 
-    private var label: LocalizedStringKey {
+    private var isClosed: Bool { state == .done || state == .cancelled }
+
+    private var stateLabel: LocalizedStringKey {
         switch state {
         case .open: "Task open"
         case .inProgress: "Task in progress"

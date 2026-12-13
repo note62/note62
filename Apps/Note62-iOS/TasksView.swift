@@ -10,7 +10,23 @@ struct TasksView: View {
     let session: VaultSession
     /// A tap on the row of a task.
     let open: (TaskViewRow) -> Void
-    @State private var model: TaskViewModel
+    /// Made once, when the view appears (a view is built many times, its state only once).
+    @State private var model: TaskViewModel?
+
+    var body: some View {
+        if let model {
+            TasksContent(session: session, model: model, open: open)
+        } else {
+            Color.clear.onAppear { model = TaskViewModel(session: session, kind: .today) }
+        }
+    }
+}
+
+/// The list of tasks of ``TasksView``.
+private struct TasksContent: View {
+    let session: VaultSession
+    let model: TaskViewModel
+    let open: (TaskViewRow) -> Void
     @Environment(\.themePalette) private var palette
     @Environment(\.scenePhase) private var scenePhase
 
@@ -26,12 +42,6 @@ struct TasksView: View {
         var stale: Bool
         /// The roles of the folders and the areas under them decide how tasks are grouped.
         var roles: String
-    }
-
-    init(session: VaultSession, open: @escaping (TaskViewRow) -> Void) {
-        self.session = session
-        self.open = open
-        _model = State(initialValue: TaskViewModel(session: session, kind: .today))
     }
 
     var body: some View {
@@ -77,12 +87,16 @@ struct TasksView: View {
                         title(kind)
                     }
                     .buttonStyle(AppButtonStyle(model.kind == kind ? .selected : .secondary, palette: palette))
+                    // The style is 24 pt high; the touch target is the size of a finger.
                     .frame(minHeight: 44)
+                    .contentShape(Rectangle())
+                    .onTapGesture { model.select(kind) }
                     .accessibilityAddTraits(model.kind == kind ? .isSelected : [])
                 }
             }
             .padding(.horizontal, 14)
         }
+        .accessibilityElement(children: .contain)
         .accessibilityLabel(Text("Views of tasks"))
     }
 

@@ -97,22 +97,6 @@
         }
       }
     },
-    "Changes the state of the task": {
-      "localizations": {
-        "cs": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Změní stav úkolu"
-          }
-        },
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Changes the state of the task"
-          }
-        }
-      }
-    },
     "Close Vault": {
       "localizations": {
         "cs": {
@@ -141,6 +125,22 @@
           "stringUnit": {
             "state": "translated",
             "value": "Collapse"
+          }
+        }
+      }
+    },
+    "Complete: %@": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Dokončit: %@"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Complete: %@"
           }
         }
       }
@@ -833,6 +833,22 @@
         }
       }
     },
+    "Reopen: %@": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Znovu otevřít: %@"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Reopen: %@"
+          }
+        }
+      }
+    },
     "Saved": {
       "localizations": {
         "cs": {
@@ -886,7 +902,7 @@
         "cs": {
           "stringUnit": {
             "state": "translated",
-            "value": "Hledání pro tento trezor není k dispozici."
+            "value": "Hledání pro tento vault není k dispozici."
           }
         },
         "en": {
@@ -918,7 +934,7 @@
         "cs": {
           "stringUnit": {
             "state": "translated",
-            "value": "Hledat v trezoru"
+            "value": "Hledat ve vaultu"
           }
         },
         "en": {
@@ -1281,6 +1297,22 @@
         }
       }
     },
+    "This vault has no folder for the daily notes.": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Tento vault nemá složku pro denní poznámky."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "This vault has no folder for the daily notes."
+          }
+        }
+      }
+    },
     "This vault was created by a newer version of Note62. Update the app to open it.": {
       "localizations": {
         "cs": {
@@ -1313,22 +1345,6 @@
         }
       }
     },
-    "Today's note cannot be opened or created in this vault.": {
-      "localizations": {
-        "cs": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Dnešní poznámku nejde ve vaultu otevřít ani vytvořit."
-          }
-        },
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Today's note cannot be opened or created in this vault."
-          }
-        }
-      }
-    },
     "Tomorrow": {
       "localizations": {
         "cs": {
@@ -1350,7 +1366,7 @@
         "cs": {
           "stringUnit": {
             "state": "translated",
-            "value": "Kořen trezoru"
+            "value": "Kořen vaultu"
           }
         },
         "en": {

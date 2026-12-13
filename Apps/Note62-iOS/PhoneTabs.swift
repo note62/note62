@@ -1,5 +1,6 @@
 import SharedUI
 import SwiftUI
+import VaultKit
 
 /// The tabs of the phone (docs/09, "iPhone").
 enum PhoneTab: Hashable {
@@ -25,32 +26,56 @@ struct PhoneTabs: View {
     @Binding var section: ContentSection
     @Binding var column: NavigationSplitViewColumn
     @Binding var visibility: NavigationSplitViewVisibility
-    @State private var selection = PhoneTab.notes
+    @Binding var tab: PhoneTab
+    @State private var memory = NoteTabMemory<PhoneTab>()
     @Environment(\.themePalette) private var palette
 
     var body: some View {
-        TabView(selection: $selection) {
+        TabView(selection: $tab) {
             Tab("Notes", systemImage: "doc.text", value: PhoneTab.notes) {
                 NotesSplitView(
                     session: session, model: model, host: host, mode: $mode, search: search, isPhone: true,
-                    showsNote: selection == .notes, folder: $folder, section: $section, column: $column,
+                    showsNote: tab == .notes, folder: $folder, section: $section, column: $column,
                     visibility: $visibility)
             }
             Tab("Tasks", systemImage: "checkmark.circle", value: PhoneTab.tasks) {
-                PhoneTasksTab(session: session, host: host, mode: $mode, isActive: selection == .tasks)
+                PhoneTasksTab(
+                    session: session, host: host, mode: $mode, isActive: tab == .tasks,
+                    memory: $memory)
             }
             Tab("Search", systemImage: "magnifyingglass", value: PhoneTab.search) {
                 PhoneSearchTab(
-                    session: session, search: search, host: host, mode: $mode, isActive: selection == .search)
+                    session: session, search: search, host: host, mode: $mode, isActive: tab == .search,
+                    memory: $memory)
             }
             Tab("Today", systemImage: "calendar", value: PhoneTab.today) {
-                PhoneTodayTab(session: session, host: host, mode: $mode, isActive: selection == .today)
+                PhoneTodayTab(
+                    session: session, host: host, mode: $mode, isActive: tab == .today, restore: restoreNote)
             }
+        }
+        // Every tab gets its own note back (nothing typed is lost: the open one is written first).
+        .onChange(of: tab) { _, new in
+            session.openNote?.saveNow()
+            restoreNote(for: new)
+        }
+        // The Notes tab shows a note while its stack is at the note.
+        .onChange(of: column) {
+            if tab == .notes { memory.record(column == .detail ? session.openNotePath : nil, for: .notes) }
         }
         // A solid bar in the colors of the theme.
         .toolbarBackground(palette.chrome, for: .tabBar)
         .toolbarBackgroundVisibility(.visible, for: .tabBar)
     }
+}
+
+extension PhoneTabs {
+    /// Opens the note that the tab showed last.
+    func restoreNote(for tab: PhoneTab) {
+        if let path = memory.noteToOpen(whenChoosing: tab, current: session.openNotePath) { session.open(path) }
+    }
+
+    /// Opens the note of the tab on screen again (a slow job of another tab has replaced it meanwhile).
+    func restoreNote() { restoreNote(for: tab) }
 }
 
 /// The note pushed by a tab: the editor when the tab is on screen, a blank page while another tab is.
@@ -75,19 +100,36 @@ struct PhoneTasksTab: View {
     let host: PreviewHost
     @Binding var mode: ViewMode
     let isActive: Bool
+    @Binding var memory: NoteTabMemory<PhoneTab>
     @State private var path: [PhoneNoteRoute] = []
+    @State private var missing = false
 
     var body: some View {
         NavigationStack(path: $path) {
             TasksView(session: session) { row in
                 session.open(row.notePath, line: row.line)
-                path.append(PhoneNoteRoute())
+                if opened(row.notePath, in: session) {
+                    // One note at a time: a second tap must not push a second editor.
+                    path = [PhoneNoteRoute()]
+                    memory.record(session.openNotePath, for: .tasks)
+                } else {
+                    missing = true
+                }
             }
             .navigationDestination(for: PhoneNoteRoute.self) { _ in
                 PhoneNoteDestination(session: session, host: host, mode: $mode, isActive: isActive)
             }
         }
+        .onChange(of: path.isEmpty) { if path.isEmpty { memory.record(nil, for: .tasks) } }
+        .alert("The note no longer exists.", isPresented: $missing) { Button("OK", role: .cancel) {} }
     }
+}
+
+/// Whether the note at `path` is the open one (a path that is not a note in the vault is refused by the session).
+@MainActor
+func opened(_ path: String, in session: VaultSession) -> Bool {
+    guard let open = session.openNotePath else { return false }
+    return VaultPath.normalized(open) == VaultPath.normalized(path)
 }
 
 /// Search: the results of the index with their snippets; a tap opens the note at the first match.
@@ -97,7 +139,9 @@ struct PhoneSearchTab: View {
     let host: PreviewHost
     @Binding var mode: ViewMode
     let isActive: Bool
+    @Binding var memory: NoteTabMemory<PhoneTab>
     @State private var path: [PhoneNoteRoute] = []
+    @State private var missing = false
     @Environment(\.themePalette) private var palette
 
     var body: some View {
@@ -107,7 +151,12 @@ struct PhoneSearchTab: View {
                 SearchResultsList(search: search) { result in
                     Task {
                         await search.open(result)
-                        path.append(PhoneNoteRoute())
+                        if opened(result.path, in: session) {
+                            path = [PhoneNoteRoute()]
+                            memory.record(session.openNotePath, for: .search)
+                        } else {
+                            missing = true
+                        }
                     }
                 }
             }
@@ -124,12 +173,15 @@ struct PhoneSearchTab: View {
             .navigationTitle("Search")
             .navigationBarTitleDisplayMode(.inline)
             .searchable(
-                text: $search.query, placement: .navigationBarDrawer(displayMode: .always), prompt: Text("Search Vault")
+                text: $search.query, placement: .navigationBarDrawer(displayMode: .always),
+                prompt: Text("Search Vault")
             )
             .navigationDestination(for: PhoneNoteRoute.self) { _ in
                 PhoneNoteDestination(session: session, host: host, mode: $mode, isActive: isActive)
             }
         }
+        .onChange(of: path.isEmpty) { if path.isEmpty { memory.record(nil, for: .search) } }
+        .alert("The note no longer exists.", isPresented: $missing) { Button("OK", role: .cancel) {} }
     }
 }
 
@@ -140,6 +192,8 @@ struct PhoneTodayTab: View {
     let host: PreviewHost
     @Binding var mode: ViewMode
     let isActive: Bool
+    /// Opens the note of the tab that is on screen again.
+    let restore: () -> Void
     @State private var failed = false
 
     var body: some View {
@@ -148,7 +202,7 @@ struct PhoneTodayTab: View {
                 if failed {
                     ContentUnavailableView(
                         "No daily note", systemImage: "calendar.badge.exclamationmark",
-                        description: Text("Today's note cannot be opened or created in this vault."))
+                        description: Text("This vault has no folder for the daily notes."))
                 } else {
                     PhoneNoteDestination(session: session, host: host, mode: $mode, isActive: isActive)
                 }
@@ -157,7 +211,14 @@ struct PhoneTodayTab: View {
         }
         .task(id: isActive) {
             guard isActive else { return }
-            failed = await session.openDailyNote() == nil
+            failed = false
+            let path = await session.openDailyNote()
+            // Another tab was chosen while the note was made: it gets its own note back.
+            guard !Task.isCancelled else {
+                restore()
+                return
+            }
+            failed = path == nil
         }
     }
 }

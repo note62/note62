@@ -21,7 +21,10 @@ struct VaultView: View {
     @AppStorage("viewMode") private var mode = ViewMode.editor
     @State private var host = PreviewHost()
     @State private var search: VaultSearchModel
-    @Environment(\.horizontalSizeClass) private var sizeClass
+    @State private var phoneTab = PhoneTab.notes
+    /// The phone gets the tab bar, whatever its orientation; the tablet always the columns (they fold by themselves
+    /// in a narrow window).
+    private let isPhone = UIDevice.current.userInterfaceIdiom == .phone
 
     init(session: VaultSession, model: AppModel) {
         self.session = session
@@ -31,10 +34,10 @@ struct VaultView: View {
 
     var body: some View {
         Group {
-            if sizeClass == .compact {
+            if isPhone {
                 PhoneTabs(
                     session: session, model: model, host: host, mode: $mode, search: search, folder: $folder,
-                    section: $section, column: $column, visibility: $visibility)
+                    section: $section, column: $column, visibility: $visibility, tab: $phoneTab)
             } else {
                 NotesSplitView(
                     session: session, model: model, host: host, mode: $mode, search: search, isPhone: false,
@@ -58,7 +61,7 @@ struct VaultView: View {
         }
         // The list of notes follows the note that was opened from a link or from the search.
         .onChange(of: session.openNotePath) {
-            if let path = session.openNotePath { folder = VaultPath.parent(of: path) }
+            if let path = session.openNotePath, !isPhone || phoneTab == .notes { folder = VaultPath.parent(of: path) }
         }
         .onChange(of: session.indexRevision) { search.refresh() }
         .onChange(of: session.searchRevision) { search.refresh() }
@@ -89,7 +92,7 @@ struct NotesSplitView: View {
             )
             .navigationSplitViewColumnWidth(min: 240, ideal: 280, max: 320)
         } content: {
-            switch section {
+            switch isPhone ? .notes : section {
             case .notes:
                 NoteListColumn(session: session, folder: folder, column: $column)
                     .navigationSplitViewColumnWidth(min: 280, ideal: 320, max: 400)
