@@ -4,18 +4,6 @@ import SharedUI
 import SwiftUI
 
 extension MainWindowView {
-    /// The board and the calendar of tasks, like the icons of the ribbon.
-    var viewCommands: [PaletteCommand] {
-        [
-            PaletteCommand(id: "taskBoard", title: String(localized: "Kanban Board of Tasks")) {
-                session.openFixedView(.taskBoard)
-            },
-            PaletteCommand(id: "taskCalendar", title: String(localized: "Calendar of Tasks")) {
-                session.openFixedView(.calendar)
-            },
-        ]
-    }
-
     /// Move to Trash (the open note) and its undo (docs/09).
     var trashCommands: [PaletteCommand] {
         [
