@@ -294,16 +294,23 @@ extension SyncEngine {
     /// other conflict (the badge and the conflict window show it). Both versions are encrypted: nothing readable
     /// is stored. The copy is the local version (the edit), the locked note the remote one.
     func registerConflict(
-        edit: (path: String, data: Data), locked: (path: String, data: Data)
+        edit: (path: String, data: Data), locked: (path: String, data: Data), editIsRemote: Bool = false,
+        sourceVersion: String? = nil
     ) async throws {
         let editHash = ContentHash.sha256Hex(edit.data)
         let lockedHash = ContentHash.sha256Hex(locked.data)
         try await storage.saveBaseContent(edit.data, hash: editHash)
         try await storage.saveBaseContent(locked.data, hash: lockedHash)
+        // Each version keeps its origin: "mine" is the edit made here, or the locked note when the lock was made here.
         var conflict = SyncConflict(
             id: UUID().uuidString.lowercased(), path: edit.path, copyPath: locked.path, baseHash: nil,
-            localHash: editHash, remoteHash: lockedHash, createdAt: clock(), device: options.deviceName)
+            localHash: editIsRemote ? lockedHash : editHash, remoteHash: editIsRemote ? editHash : lockedHash,
+            createdAt: clock(), device: options.deviceName)
         conflict.isLockConflict = true
+        if editIsRemote {
+            conflict.editIsRemote = true
+            conflict.sourceVersion = sourceVersion
+        }
         state.conflicts.append(conflict)
     }
 

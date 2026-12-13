@@ -6689,6 +6689,22 @@
         }
       }
     },
+    "Protected attachments, and folders that hold them, cannot be renamed or moved yet: the links to them would break.": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Chráněné přílohy a složky, které je obsahují, zatím nejde přejmenovat ani přesunout: odkazy na ně by se rozbily."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Protected attachments, and folders that hold them, cannot be renamed or moved yet: the links to them would break."
+          }
+        }
+      }
+    },
     "Locked notes were set up in this vault in the meantime. Unlock with that password.": {
       "localizations": {
         "cs": {

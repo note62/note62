@@ -33,6 +33,9 @@ public enum RefactorError: Error, Equatable, Sendable {
     case unsavedConflict
     /// Locked notes are not renamed or moved from here.
     case lockedNote
+    /// The item is (or holds) a protected attachment: plain notes link to it by its plain name, which the index and
+    /// the rewriting of links do not know, so the links would break silently.
+    case protectedAttachment
     /// A note that the change touches is being encrypted: nothing is written until it is done.
     case noteBeingLocked
     /// What `LinkRefactor` said.
@@ -76,6 +79,9 @@ extension VaultSession {
     /// Saves what is open, makes the index current and plans the operation. Nothing is written.
     public func planRefactor(_ request: RefactorRequest) async throws -> RefactorPreview {
         guard !isLockedPath(request.path) else { throw RefactorError.lockedNote }
+        if let item = root.item(at: request.path), Self.holdsProtectedAttachment(item) {
+            throw RefactorError.protectedAttachment
+        }
         try refuseWhileLocking([request.path])
         try flushForRefactor()
         let (refactor, _) = try await refactorTools()
@@ -100,6 +106,12 @@ extension VaultSession {
             throw RefactorError.other((error as NSError).localizedDescription)
         }
         return RefactorPreview(request: request, plan: plan, lockedNoteCount: lockedNoteCount)
+    }
+
+    /// Whether `item` is a protected attachment (`pic.png.n62lock`) or a folder with one somewhere below.
+    private static func holdsProtectedAttachment(_ item: TreeItem) -> Bool {
+        if item.kind == .attachment { return LockedAttachment.plainName(of: item.name) != nil }
+        return item.children.contains { holdsProtectedAttachment($0) }
     }
 
     /// A note must not take the name of a locked note (`B.md` beside `B.md.n62lock`): both would be the note `B`.

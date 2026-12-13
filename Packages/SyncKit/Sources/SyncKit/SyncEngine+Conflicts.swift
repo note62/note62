@@ -135,7 +135,8 @@ extension SyncEngine {
                 // never touched.
                 if try await current(conflict.path) == nil {
                     _ = try await local.write(
-                        try await content(conflict.localHash), to: conflict.path, expectedHash: nil)
+                        try await content(conflict.editIsRemote == true ? conflict.remoteHash : conflict.localHash),
+                        to: conflict.path, expectedHash: nil)
                 }
                 update(id) {
                     $0.resolution = nil
@@ -206,20 +207,26 @@ extension SyncEngine {
             kind = .keepBoth
         case .keepMine:
             kind = .keepMine
+            // The lock was made here: the copy holds the other device's version, which "mine" does not keep.
+            if conflict.editIsRemote == true { try await trashEdit(of: conflict, progress: &progress) }
         case .keepRemote:
             kind = .keepRemote
-            if let copy = try await current(conflict.path) {
-                try await history.preserve(path: conflict.path, data: copy, reason: .beforeConflictResolution)
-                guard try await current(conflict.path).map(ContentHash.sha256Hex) == ContentHash.sha256Hex(copy) else {
-                    throw ConflictError.changedMeanwhile(conflict.path)
-                }
-                try await local.trash(conflict.path)
-                progress.trashedEdit = copy
-            }
+            if conflict.editIsRemote != true { try await trashEdit(of: conflict, progress: &progress) }
         case .custom:
             throw ConflictError.notForLockedNote(conflict.path)
         }
         return (kind, try await current(conflict.path).map(ContentHash.sha256Hex))
+    }
+
+    /// The encrypted copy at `conflict.path` goes to the history (encrypted) and the trash; the locked note stays.
+    private func trashEdit(of conflict: SyncConflict, progress: inout ResolutionProgress) async throws {
+        guard let copy = try await current(conflict.path) else { return }
+        try await history.preserve(path: conflict.path, data: copy, reason: .beforeConflictResolution)
+        guard try await current(conflict.path).map(ContentHash.sha256Hex) == ContentHash.sha256Hex(copy) else {
+            throw ConflictError.changedMeanwhile(conflict.path)
+        }
+        try await local.trash(conflict.path)
+        progress.trashedEdit = copy
     }
 
     // MARK: Internals

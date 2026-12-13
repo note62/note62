@@ -27,29 +27,44 @@ extension SyncEngine {
             holdLocalFile(from)
             return
         }
-        for counter in 1...1000 {
-            let copy = conflictCopyName(for: from, counter: counter) + "." + LockedFile.pathExtension
-            guard remoteView.entries[copy] == nil, state.entries[copy] == nil else { continue }
-            guard try await local.write(encrypted, to: copy, expectedHash: nil) else { continue }
-            localInfos[copy] = (try? await local.stat(copy)) ?? nil
-            order.append(copy)
-            do {
-                try await registerConflict(edit: (copy, encrypted), locked: (to, locked))
-            } catch {
-                report.lockJournalFailures.append(.init(path: copy, message: "\(error)"))
+        // Retried (the deletion was refused before): the version that was preserved is reused, not copied again.
+        var preserved = state.conflicts.first {
+            $0.isLockConflict == true && $0.editIsRemote == true && $0.isOpen && $0.copyPath == to
+                && $0.sourceVersion == remote.info.version
+        }?.path
+        if let existing = preserved, (try? await local.stat(existing)) == nil { preserved = nil }
+        if preserved == nil {
+            for counter in 1...1000 {
+                let copy = conflictCopyName(for: from, counter: counter) + "." + LockedFile.pathExtension
+                guard remoteView.entries[copy] == nil, state.entries[copy] == nil else { continue }
+                guard try await local.write(encrypted, to: copy, expectedHash: nil) else { continue }
+                localInfos[copy] = (try? await local.stat(copy)) ?? nil
+                order.append(copy)
+                do {
+                    try await registerConflict(
+                        edit: (copy, encrypted), locked: (to, locked), editIsRemote: true,
+                        sourceVersion: remote.info.version)
+                } catch {
+                    report.lockJournalFailures.append(.init(path: copy, message: "\(error)"))
+                }
+                report.conflicts.append(.init(path: to, copyPath: copy))
+                preserved = copy
+                break
             }
-            report.conflicts.append(.init(path: to, copyPath: copy))
-            do {
-                try await adapter.delete(from, ifVersion: remote.info.version)
-            } catch {
-                // Changed again meanwhile (or refused): the readable file stays on the server and is not downloaded.
-                holdLocalFile(from)
-                return
-            }
-            finishLocalFile(from)
-            report.deletedRemote.append(from)
+        }
+        guard preserved != nil else {
+            holdLocalFile(from)
             return
         }
-        holdLocalFile(from)
+        do {
+            try await adapter.delete(from, ifVersion: remote.info.version)
+        } catch {
+            // Changed again meanwhile (or refused): the readable file stays on the server and is not downloaded.
+            holdLocalFile(from)
+            return
+        }
+        finishLocalFile(from)
+        report.deletedRemote.append(from)
+        return
     }
 }

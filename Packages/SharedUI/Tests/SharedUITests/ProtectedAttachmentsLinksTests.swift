@@ -275,4 +275,23 @@ extension ProtectedAttachmentsTests {
         #expect(filesContaining(marker + "g", below: folder.url).isEmpty)
         #expect(filesContaining(marker + "l", below: folder.url).isEmpty)
     }
+
+    // MARK: - Rename and move
+
+    @Test func aProtectedAttachmentIsNotRenamedOrMovedWhilePlainLinksCannotFollowIt() async throws {
+        let folder = try folder()
+        let session = try await start(folder)
+        defer { session.stop() }
+        try await session.lockNote("Secret.md")
+        await session.reload()
+        #expect(folder.exists("attachments/pic.png.n62lock"))
+        for request in [
+            RefactorRequest.rename(path: "attachments/pic.png.n62lock", name: "other.png"),
+            RefactorRequest.move(path: "attachments/pic.png.n62lock", folder: "Archive"),
+            RefactorRequest.rename(path: "attachments", name: "files"),
+        ] {
+            await #expect(throws: RefactorError.protectedAttachment) { try await session.planRefactor(request) }
+        }
+        #expect(folder.exists("attachments/pic.png.n62lock"))
+    }
 }
