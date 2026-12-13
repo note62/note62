@@ -2,14 +2,14 @@ import Foundation
 import GenVaultCore
 
 let usage = """
-    Použití: gen-vault [--count N] [--seed S] <cílová složka>
+    Usage: gen-vault [--count N] [--seed S] <target folder>
 
-      --count N   počet poznámek (výchozí 10000)
-      --seed S    seed generátoru (výchozí 1); stejný seed a count dají stejný strom
-      --force     povolí zápis do neprázdné složky (existující soubory se přepíšou)
-      --help      tato nápověda
+      --count N   number of notes (default 10000)
+      --seed S    generator seed (default 1); the same seed and count give the same tree
+      --force     allow writing into a folder that is not empty (existing files are overwritten)
+      --help      this help
 
-    Cílová složka musí být nová nebo prázdná. Na konci se vypíše hash stromu (FNV-1a 64).
+    The target folder must be new or empty. The hash of the tree (FNV-1a 64) is printed at the end.
     """
 
 func fail(_ message: String) -> Never {
@@ -29,26 +29,28 @@ while let arg = args.popFirst() {
         print(usage)
         exit(0)
     case "--count":
-        guard let value = args.popFirst(), let n = Int(value), n >= 0 else { fail("--count očekává nezáporné číslo") }
+        guard let value = args.popFirst(), let n = Int(value), n >= 0 else {
+            fail("--count expects a non-negative number")
+        }
         count = n
     case "--seed":
-        guard let value = args.popFirst(), let n = UInt64(value) else { fail("--seed očekává nezáporné číslo") }
+        guard let value = args.popFirst(), let n = UInt64(value) else { fail("--seed expects a non-negative number") }
         seed = n
     case "--force":
         force = true
     default:
-        if arg.hasPrefix("--") { fail("neznámý přepínač \(arg)") }
-        guard target == nil else { fail("cíl je zadaný dvakrát") }
+        if arg.hasPrefix("--") { fail("unknown option \(arg)") }
+        guard target == nil else { fail("the target folder is given twice") }
         target = arg
     }
 }
 
-guard let target else { fail("chybí cílová složka\n\n\(usage)") }
+guard let target else { fail("the target folder is missing\n\n\(usage)") }
 let root = URL(fileURLWithPath: target, isDirectory: true)
 let fm = FileManager.default
 
 if let existing = try? fm.contentsOfDirectory(atPath: root.path), !existing.isEmpty, !force {
-    fail("cílová složka \(target) není prázdná (použijte --force)")
+    fail("the target folder \(target) is not empty (use --force)")
 }
 
 let clock = ContinuousClock()
@@ -65,13 +67,13 @@ do {
         try data.write(to: file)
     }
     let elapsed = clock.now - start
-    print("poznámek: \(result.noteCount), příloh: \(result.attachmentCount), úkolů: \(result.taskCount)")
+    print("notes: \(result.noteCount), attachments: \(result.attachmentCount), tasks: \(result.taskCount)")
     print(
-        "odkazů: \(result.linkCount) (nevyřešených poznámek: \(result.unresolvedLinkCount), "
-            + "nevyřešených nadpisů a bloků: \(result.unresolvedFragmentCount))"
+        "links: \(result.linkCount) (unresolved notes: \(result.unresolvedLinkCount), "
+            + "unresolved headings and blocks: \(result.unresolvedFragmentCount))"
     )
-    print("hash stromu: \(result.treeHashString)")
-    print("čas: \(elapsed)")
+    print("tree hash: \(result.treeHashString)")
+    print("time: \(elapsed)")
 } catch {
-    fail("zápis selhal: \(error)")
+    fail("writing failed: \(error)")
 }

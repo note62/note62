@@ -9654,7 +9654,7 @@
         "cs": {
           "stringUnit": {
             "state": "translated",
-            "value": "Otevřete trezor se zapnutou synchronizací, ukážou se jeho konflikty."
+            "value": "Otevřete vault se zapnutou synchronizací, ukážou se jeho konflikty."
           }
         },
         "en": {
@@ -12230,7 +12230,7 @@
         "cs": {
           "stringUnit": {
             "state": "translated",
-            "value": "Hledat v trezoru"
+            "value": "Hledat ve vaultu"
           }
         },
         "en": {
@@ -14742,7 +14742,7 @@
         "cs": {
           "stringUnit": {
             "state": "translated",
-            "value": "Index trezoru není k dispozici, pohled nejde sestavit."
+            "value": "Index vaultu není k dispozici, pohled nejde sestavit."
           }
         },
         "en": {
