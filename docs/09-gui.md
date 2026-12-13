@@ -159,6 +159,10 @@ Zkratky půjdou přemapovat v nastavení (pozdější verze).
 | Agent | ACP agenti (cesty, vzdálené), API klíče, výchozí model, vyloučené složky |
 | Diagnostika | logy, přestavění indexu, reset synchronizace |
 
+### Okno „O aplikaci Note62“ (Mac, #367)
+
+Nabídka Note62 › „O aplikaci Note62“ otevře vlastní okno místo systémového panelu (`AboutWindow.swift`, scéna `Window` s `WindowID.about`, příkaz `AboutCommands`). Okno je jedno (druhé vyvolání ho jen ukáže), má pevnou velikost, plný podklad podle motivu (bez Liquid Glass) a tlačítka v `AppButtonStyle`. Obsah: logo (asset `Logo`), název, slogan, řádek „Verze 0.1.0 (42)“, copyright a tlačítka „Web“ (`https://note62.com`), „Zdrojový kód“ (repozitář `https://github.com/note62/note62`), „Kopírovat verzi“ (do schránky jde „Note62 0.1.0 (42)“ pro hlášení chyb; verzi jde označit i myší) a jen v přímé verzi „Zkontrolovat aktualizace…“ (stejná akce jako v nabídce, `AppUpdater`). Skládání textů je v `SharedUI` (`AboutInfo`, s testy): verze a build z `CFBundleShortVersionString` a `CFBundleVersion`, copyright z `NSHumanReadableCopyright` (nastaveno v `project.yml`, zatím „© 2026 Note62“, konečné znění určí vlastník). Oddíl „O aplikaci“ v iOS Nastavení zatím chybí.
+
 ### Koš vaultu (#283)
 
 Koš je složka `.trash/` ve vaultu; patří zařízení a nesynchronizuje se ([06](06-sync.md)). Do koše jde poznámka nebo složka přesunutá z aplikace (Mac, iOS), soubor smazaný synchronizací a kopie konfliktu.

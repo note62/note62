@@ -47,6 +47,16 @@ public enum RemoteAgentIssue: Equatable, Sendable {
         }
     }
 
+    /// Whether sending the message again can help without the person changing anything else: a connection that was
+    /// lost, a start that failed for a moment, a synchronization that did not go through. What the settings have to
+    /// mend (the address, the token) or the server cannot do (no isolation, another protocol) it cannot.
+    var allowsRetry: Bool {
+        switch self {
+        case .sessionEnded, .settingsChanged, .notSynchronized, .agentNotStarted, .failure: true
+        case .invalidAddress, .authentication, .notOffered, .notIsolated, .incompatible: false
+        }
+    }
+
     /// Whether the person can mend it in the settings (the address, the token): the panel then offers them.
     public var needsSettings: Bool {
         switch self {
