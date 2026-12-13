@@ -27,6 +27,7 @@ struct VaultView: View {
     @State private var searchRequest = 0
     @State private var windowCount = NoteWindows.count
     @State private var metrics = NoteColumnMetrics()
+    @State private var agent: AgentSheetHost
     @State private var window = WindowHandle()
     /// The attachment shown by Quick Look, and why an attachment could not be opened.
     @State private var attachmentPreview: URL?
@@ -40,6 +41,7 @@ struct VaultView: View {
         self.session = session
         self.model = model
         _search = State(initialValue: VaultSearchModel(session: session))
+        _agent = State(initialValue: AgentSheetHost(session: session))
     }
 
     var body: some View {
@@ -56,6 +58,8 @@ struct VaultView: View {
             }
         }
         .environment(metrics)
+        .environment(agent)
+        .onDisappear { agent.shutdown() }
         .background(WindowSceneReader(handle: window))
         // The shortcuts of the hardware keyboard and the menu that ⌘ shows (the iPad only).
         .focusedSceneValue(\.tabletScene, isPhone ? nil : TabletScene(context: shortcutContext, perform: perform))
