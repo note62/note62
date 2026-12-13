@@ -1,0 +1,71 @@
+import Foundation
+
+/// What one window (scene) of the iPad shows: a vault and a note. It is kept with the scene (`SceneStorage`), so a
+/// restart brings every window back with its own note, and it travels in the `NSUserActivity` that opens a note in
+/// a new window.
+public struct SceneRestoration: Equatable, Sendable {
+    public var vaultID: UUID
+    public var notePath: String?
+
+    public init(vaultID: UUID, notePath: String?) {
+        self.vaultID = vaultID
+        self.notePath = notePath
+    }
+
+    /// The type of the activity that opens a window.
+    public static let activityType = "com.note62.app.window"
+
+    private static let vaultKey = "vault"
+    private static let noteKey = "note"
+
+    public var userInfo: [String: String] {
+        var info = [Self.vaultKey: vaultID.uuidString]
+        if let notePath { info[Self.noteKey] = notePath }
+        return info
+    }
+
+    public init?(userInfo: [AnyHashable: Any]?) {
+        guard let text = userInfo?[Self.vaultKey] as? String, let id = UUID(uuidString: text) else { return nil }
+        self.init(vaultID: id, notePath: userInfo?[Self.noteKey] as? String)
+    }
+
+    /// The two strings of `SceneStorage` (empty: nothing is stored).
+    public var stored: (vault: String, note: String) { (vaultID.uuidString, notePath ?? "") }
+
+    public init?(storedVault: String, storedNote: String) {
+        guard let id = UUID(uuidString: storedVault) else { return nil }
+        self.init(vaultID: id, notePath: storedNote.isEmpty ? nil : storedNote)
+    }
+
+    /// What the window does next to come back to the state.
+    public enum Step: Equatable, Sendable {
+        /// The vault is being opened (or none is yet): ask again when that is done.
+        case wait
+        /// Open the vault of the state first (a window of another vault is restored), then ask again.
+        case switchVault(UUID)
+        case openNote(String)
+        /// Nothing (more) to restore: the state is used up, or it cannot be restored.
+        case done
+    }
+
+    /// - Parameters:
+    ///   - openVault: the vault the window has open now (nil: none).
+    ///   - isOpening: a vault is being opened.
+    ///   - knownVaults: the vaults the app remembers.
+    ///   - alreadySwitched: the window already switched to the vault of the state once; a vault that does not open
+    ///     is not asked for again.
+    ///   - noteExists: whether the note is still in the vault that is open.
+    public func step(
+        openVault: UUID?, isOpening: Bool, knownVaults: Set<UUID>, alreadySwitched: Bool,
+        noteExists: (String) -> Bool
+    ) -> Step {
+        if isOpening { return .wait }
+        guard let openVault else { return .wait }
+        if openVault == vaultID {
+            guard let notePath, noteExists(notePath) else { return .done }
+            return .openNote(notePath)
+        }
+        if alreadySwitched || !knownVaults.contains(vaultID) { return .done }
+        return .switchVault(vaultID)
+    }
+}
