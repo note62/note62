@@ -54,10 +54,7 @@ public final class VaultIndex: Sendable {
     public static func defaultDirectory(for vaultID: UUID) throws -> URL {
         let base = try FileManager.default.url(
             for: .applicationSupportDirectory, in: .userDomainMask, appropriateFor: nil, create: true)
-        return
-            base
-            .appendingPathComponent("Note62", isDirectory: true)
-            .appendingPathComponent(vaultID.uuidString, isDirectory: true)
+        return VaultSupportFolder.root(applicationSupport: base, vaultID: vaultID)
             .appendingPathComponent("index", isDirectory: true)
     }
 
