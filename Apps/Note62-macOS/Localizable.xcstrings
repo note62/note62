@@ -33,6 +33,38 @@
         }
       }
     },
+    "A diamond among note-taking apps": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Diamant mezi poznámkovými aplikacemi"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "A diamond among note-taking apps"
+          }
+        }
+      }
+    },
+    "About Note62": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "O aplikaci Note62"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "About Note62"
+          }
+        }
+      }
+    },
     "Add column": {
       "localizations": {
         "cs": {
@@ -177,6 +209,22 @@
         }
       }
     },
+    "Build %@": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Build %@"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Build %@"
+          }
+        }
+      }
+    },
     "Cards": {
       "localizations": {
         "cs": {
@@ -237,6 +285,22 @@
           "stringUnit": {
             "state": "translated",
             "value": "Columns"
+          }
+        }
+      }
+    },
+    "Copy Version": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Kopírovat verzi"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Copy Version"
           }
         }
       }
@@ -605,6 +669,22 @@
           "stringUnit": {
             "state": "translated",
             "value": "Restore “%@”"
+          }
+        }
+      }
+    },
+    "Source Code": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Zdrojový kód"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Source Code"
           }
         }
       }
@@ -17585,6 +17665,54 @@
         }
       }
     },
+    "Version %@": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Verze %@"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Version %@"
+          }
+        }
+      }
+    },
+    "Version %@ (%@)": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Verze %1$@ (%2$@)"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Version %1$@ (%2$@)"
+          }
+        }
+      }
+    },
+    "Version unknown": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Verze neznámá"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Version unknown"
+          }
+        }
+      }
+    },
     "View Mode": {
       "localizations": {
         "cs": {
@@ -17661,6 +17789,22 @@
           "stringUnit": {
             "state": "translated",
             "value": "WebDAV"
+          }
+        }
+      }
+    },
+    "Website": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Web"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Website"
           }
         }
       }
