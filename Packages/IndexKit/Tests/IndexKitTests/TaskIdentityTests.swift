@@ -234,6 +234,32 @@ struct TaskIdentityTests {
         #expect(after == [ids[0], ids[2]])
     }
 
+    @Test func completingNextToAnExistingOccurrenceKeepsBothIds() async throws {
+        try await write("a.md", "- [ ] a @2026-12-18 every week\n- [ ] a @2026-12-11 every week\n")
+        let ids = try await tasks("a.md").map(\.id)
+        // the completion found its next occurrence on the line above and inserted none
+        try await write("a.md", "- [ ] a @2026-12-18 every week\n- [x] a @2026-12-11 every week done:2026-12-11\n")
+        #expect(try await tasks("a.md").map(\.id) == ids)
+    }
+
+    @Test func reopeningACompletedTaskWithoutADoneDateKeepsTheId() async throws {
+        try await write("a.md", "- [ ] a @2026-12-18 every week\n- [x] a @2026-12-11 every week\n")
+        let ids = try await tasks("a.md").map(\.id)
+        try await write("a.md", "- [ ] a @2026-12-11 every week\n")
+        #expect(try await tasks("a.md").map(\.id) == [ids[1]])
+    }
+
+    @Test func editingTheTextOfAReopenedRecurringTaskKeepsItsId() async throws {
+        try await write(
+            "a.md",
+            "- [ ] Vynést bioodpad @2026-12-24 every week\n- [x] Vynést bioodpad @2026-12-17 every week done:2026-12-17\n"
+        )
+        let ids = try await tasks("a.md").map(\.id)
+        try await write("a.md", "- [ ] Vynést bioodpad @2026-12-17 every week\n")
+        try await write("a.md", "- [ ] Vynést bioodpad a papír @2026-12-17 every week\n")
+        #expect(try await tasks("a.md").map(\.id) == [ids[1]])
+    }
+
     @Test func aRecurringTaskThatJustChangedItsDateIsNotTakenForACompletion() async throws {
         try await write("a.md", "- [ ] Vynést bioodpad @2026-12-17 every week\n")
         let original = try await id("a.md", containing: "bioodpad")

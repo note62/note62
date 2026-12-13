@@ -99,4 +99,40 @@ private func reopen(_ note: String, line: Int, to state: TaskState = .open, _ da
         let text = try #require(complete(note, line: 1))
         #expect(text.split(separator: "\n").count == 3)
     }
+
+    @Test(arguments: [
+        "- [ ] a @2026-12-11 every day\n", "- [ ] a @2026-12-11 every 2 weeks\n",
+        "- [ ] a @2026-12-11 every mon,thu\n", "- [ ] a @2026-01-31 every month\n", "- [ ] a @2026-11-01 every week\n",
+        "- [ ] a @2024-02-29 every year\n", "- [ ] a every week\n", "- [ ] a @2026-12-11 09:30 every day !!! #t\n",
+    ])
+    func everyRuleCompletesAndReopensToTheOriginal(original: String) throws {
+        let completed = try #require(complete(original, line: 0))
+        #expect(completed.split(separator: "\n").count == 2)
+        #expect(reopen(completed, line: 1) == original)
+        #expect(complete(try #require(reopen(completed, line: 1)), line: 0) == completed)
+    }
+
+    @Test func reopeningWithoutADoneTokenUsesToday() {
+        let note = "- [ ] a @2026-12-18 every week\n- [x] a @2026-12-11 every week\n"
+        #expect(reopen(note, line: 1) == "- [ ] a @2026-12-11 every week\n")
+    }
+
+    @Test func completingATaskWithoutADueDateSkipsAnExistingOccurrence() throws {
+        let note = "- [ ] a every week @2026-12-17\n- [ ] a every week\n"
+        let result = try #require(TaskItem.completeRecurring(in: note, line: 1, today: today))
+        #expect(result.text == "- [ ] a every week @2026-12-17\n- [x] a every week done:2026-12-10\n")
+        #expect(result.openLine == 0)
+    }
+
+    @Test func aTaskWhoseTextWasEditedAfterTheCompletionKeepsItsNeighbour() throws {
+        let completed = try #require(complete("- [ ] a @2026-12-11 every week\n", line: 0))
+        let edited = completed.replacingOccurrences(of: "- [x] a ", with: "- [x] a b ")
+        #expect(reopen(edited, line: 1) == nil)
+    }
+
+    @Test func cancelledAndPlainTasksAreNotReopened() {
+        let note = "- [ ] a @2026-12-18 every week\n- [-] a @2026-12-11 every week\n"
+        #expect(reopen(note, line: 1) == nil)
+        #expect(reopen("- [ ] a\n- [x] a done:2026-12-10\n", line: 1) == nil)
+    }
 }

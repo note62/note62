@@ -218,7 +218,7 @@ enum TaskIdentityMatcher {
         mutating func matchReopenedRecurrences() {
             for doneIndex in oldFree {
                 let done = old[doneIndex].columns
-                guard done.isDone, done.recurrence != nil, done.doneDate != nil,
+                guard done.isDone, done.recurrence != nil,
                     let open = oldFree.first(where: { isOccurrence(old[$0], above: old[doneIndex]) }),
                     // the occurrence has no new line of its own: it was removed, not left alone
                     !hasSurplus(old[open].columns, besides: [doneIndex, open]),
@@ -270,10 +270,10 @@ enum TaskIdentityMatcher {
                 !used.contains($0) && new[$0].isOpenLike && new[$0].text == columns.text
                     && new[$0].recurrence != nil && new[$0].due != nil && new[$0].due != columns.due
             }
-            // Not a line that is still the same as another old task: that one is not a new occurrence.
-            let oldKeys = Set(oldFree.map { old[$0].columns.fullKey })
-            return fits.first { lines[$0] == lines[done] - 1 } ?? fits.first { !oldKeys.contains(new[$0].fullKey) }
-                ?? fits.first
+            // Not a line that is still the same as another old task: that one was there already (a completion
+            // that found its next occurrence below or above it inserts none), so it is not a new occurrence.
+            let spare = fits.filter { hasSurplus(new[$0], besides: []) }
+            return spare.first { lines[$0] == lines[done] - 1 } ?? spare.first
         }
 
         /// Pairs old and new tasks with the same key, the k-th with the k-th in file order.
