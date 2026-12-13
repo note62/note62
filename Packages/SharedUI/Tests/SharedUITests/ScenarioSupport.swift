@@ -83,17 +83,18 @@ final class ReportedChanges: @unchecked Sendable {
 
     init(_ stream: AsyncStream<[VaultChange]>) { iterator = stream.makeAsyncIterator() }
 
+    /// Only a report of the path itself counts. A `.rescan` or a report of a folder says nothing about this file: a
+    /// polling watcher that recovers from an error reports `.rescan` and may still hold a snapshot without it.
     private static func concerns(_ change: VaultChange, _ path: String) -> Bool {
-        switch change {
-        case .rescan: return true
-        case .changed(let changed): return changed == path
-        case .subtreeChanged(let folder): return folder.isEmpty || path.hasPrefix(folder + "/")
-        }
+        if case .changed(let changed) = change { return changed == path }
+        return false
     }
 
-    /// Waits for the next batch that mentions `path`. `timeout` is only a guard against a watcher that never reports:
-    /// the wait itself ends on the batch.
-    func report(of path: String, timeout: Duration = .seconds(60)) async -> Bool {
+    /// Waits for the next batch that reports `path` (the event does not say whether it was created or removed; a
+    /// batch of the creation that is still waiting is taken for the removal, and the tree check that follows waits
+    /// for the real one). `timeout` is only a guard against a watcher that never reports, shorter than the limit of
+    /// the tests, so a missing report is a message and not a time limit.
+    func report(of path: String, timeout: Duration = .seconds(15)) async -> Bool {
         let reader = Task { [self] in
             while let batch = await iterator.next() {
                 if batch.contains(where: { Self.concerns($0, path) }) { return true }

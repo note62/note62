@@ -88,7 +88,10 @@ func waitForSleepers(_ clock: ManualClock, count: Int) async {
 /// Lets the main actor run until `condition` holds. It does not look at the time: every turn gives the tasks that are
 /// waiting their go, and a condition that never holds ends the test through the issue and not by hanging.
 @MainActor
-func yieldUntil(_ message: String = "the condition never held", _ condition: () -> Bool) async {
+func yieldUntil(
+    _ message: String = "the condition never held", sourceLocation: SourceLocation = #_sourceLocation,
+    _ condition: () -> Bool
+) async {
     for _ in 0..<100_000 where !condition() { await Task.yield() }
-    #expect(condition(), Comment(rawValue: message))
+    #expect(condition(), Comment(rawValue: message), sourceLocation: sourceLocation)
 }
