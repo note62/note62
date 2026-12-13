@@ -72,7 +72,24 @@ export function uniqueIds(svg) {
   }
 }
 
+/** A copy of the rendered SVG at its natural size, with ids of its own. */
+function fullSizeClone(svg, size) {
+  const clone = svg.cloneNode(true);
+  clone.style.width = `${size.width}px`;
+  clone.style.height = size.height ? `${size.height}px` : "auto";
+  clone.style.maxWidth = "none";
+  uniqueIds(clone);
+  return clone;
+}
+
+/** Elements of the dialog that take focus, in order: the panel, links of the diagram, the close button. */
+function focusables(root) {
+  const links = Array.from(root.querySelectorAll(".diagram-zoom-panel a")).filter((a) => a.hasAttribute("href") || a.hasAttribute("xlink:href"));
+  return [root.querySelector(".diagram-zoom-panel"), ...links, root.querySelector(".diagram-zoom-close")];
+}
+
 let overlay = null;
+let source = null; // the SVG of the page the clone was made from
 let opener = null;
 
 export function isOpen() {
@@ -83,9 +100,29 @@ export function close() {
   if (!overlay) return;
   overlay.remove();
   overlay = null;
+  source = null;
   const back = opener;
   opener = null;
   if (back && back.isConnected) back.focus({ preventScroll: true });
+}
+
+/**
+ * The page replaced the SVG the view was made from (the diagram was rendered again, e.g. after a theme change):
+ * the clone is rebuilt from the new one, or the view closes when the diagram is no longer shrunk.
+ */
+function resync() {
+  if (!overlay || !opener) return;
+  if (!opener.isConnected) return close();
+  const svg = svgOf(opener);
+  if (svg === source) return;
+  const size = shrunkSize(opener);
+  if (!size) return close();
+  const panel = overlay.querySelector(".diagram-zoom-panel");
+  const old = panel.querySelector("svg");
+  const hadFocus = old && old.contains(document.activeElement);
+  old?.replaceWith(fullSizeClone(svg, size));
+  source = svg;
+  if (hadFocus) panel.focus({ preventScroll: true });
 }
 
 /** Opens the full-size view of `diagram`; false when the diagram is not shrunk. */
@@ -93,11 +130,7 @@ export function open(diagram, labels = {}) {
   const size = shrunkSize(diagram);
   if (!size) return false;
   close();
-  const clone = svgOf(diagram).cloneNode(true);
-  clone.style.width = `${size.width}px`;
-  clone.style.height = size.height ? `${size.height}px` : "auto";
-  clone.style.maxWidth = "none";
-  uniqueIds(clone);
+  const clone = fullSizeClone(svgOf(diagram), size);
 
   const root = document.createElement("div");
   root.className = "diagram-zoom";
@@ -128,14 +161,20 @@ export function open(diagram, labels = {}) {
       event.stopPropagation();
       close();
     } else if (event.key === "Tab") {
-      // focus stays in the dialog: the panel (keyboard scrolling) and the button
-      event.preventDefault();
-      (document.activeElement === button ? panel : button).focus();
+      // focus stays in the dialog and wraps only at its ends; between them the browser moves it
+      const order = focusables(root);
+      const at = order.indexOf(document.activeElement);
+      const target = at === -1 ? order[0] : event.shiftKey && at === 0 ? order[order.length - 1] : !event.shiftKey && at === order.length - 1 ? order[0] : null;
+      if (target) {
+        event.preventDefault();
+        target.focus();
+      }
     }
   });
   document.body.appendChild(root);
   overlay = root;
   opener = diagram;
+  source = svgOf(diagram);
   panel.focus({ preventScroll: true });
   return true;
 }
@@ -173,8 +212,8 @@ export function initDiagramZoom(content, getLabels = () => ({})) {
   };
   // childList only: setting our own attributes must not trigger another pass
   new MutationObserver(() => {
-    // the diagram the view was opened from is gone (note changed, content deleted): no stale view
-    if (overlay && opener && !opener.isConnected) close();
+    // the diagram the view was opened from is gone or drawn again: no stale view
+    resync();
     schedule();
   }).observe(content, { childList: true, subtree: true });
   if (typeof ResizeObserver !== "undefined") new ResizeObserver(schedule).observe(content);

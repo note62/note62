@@ -208,3 +208,60 @@ describe("stale view and canonical form", () => {
     expect(canonical(marked)).toBe(canonical(plain));
   });
 });
+
+describe("keyboard and redraw", () => {
+  const tab = (shiftKey = false) => document.querySelector(".diagram-zoom").dispatchEvent(new KeyboardEvent("keydown", { key: "Tab", shiftKey, bubbles: true, cancelable: true }));
+
+  it("cycles focus through the panel, the links of the diagram and the button, wrapping at the ends", () => {
+    const el = diagram('width="1000" height="500"', 500, '<a href="#a"><text>a</text></a><a href="#b"><text>b</text></a><a><text>no href</text></a>');
+    open(el, LABELS);
+    const panel = document.querySelector(".diagram-zoom-panel");
+    const [a, b] = document.querySelectorAll(".diagram-zoom a[href]");
+    const button = document.querySelector(".diagram-zoom-close");
+    expect(document.activeElement).toBe(panel);
+    tab(true); // before the first: wraps to the last
+    expect(document.activeElement).toBe(button);
+    tab(); // after the last: wraps to the first
+    expect(document.activeElement).toBe(panel);
+    a.focus(); // in between the browser moves focus: no interference
+    const event = new KeyboardEvent("keydown", { key: "Tab", bubbles: true, cancelable: true });
+    a.dispatchEvent(event);
+    expect(event.defaultPrevented).toBe(false);
+    b.focus();
+    expect(document.activeElement).toBe(b);
+  });
+
+  function inContent(attrs) {
+    const content = document.createElement("div");
+    document.body.appendChild(content);
+    const el = document.createElement("div");
+    el.className = "diagram";
+    content.appendChild(el);
+    const draw = (color, width) => {
+      el.innerHTML = `<div class="diagram-body"><svg ${attrs}><rect fill="${color}"/></svg></div>`;
+      el.querySelector("svg").getBoundingClientRect = () => ({ width });
+    };
+    draw("black", 500);
+    initDiagramZoom(content, () => LABELS);
+    return { el, draw };
+  }
+
+  it("redraws the clone when the page draws the diagram again (theme change)", async () => {
+    const { el, draw } = inContent('width="1000" height="500"');
+    open(el, LABELS);
+    expect(document.querySelector(".diagram-zoom rect").getAttribute("fill")).toBe("black");
+    draw("white", 500);
+    await new Promise((r) => setTimeout(r, 0));
+    expect(isOpen()).toBe(true);
+    expect(document.querySelectorAll(".diagram-zoom svg")).toHaveLength(1);
+    expect(document.querySelector(".diagram-zoom rect").getAttribute("fill")).toBe("white");
+  });
+
+  it("closes when the redrawn diagram is no longer shrunk", async () => {
+    const { el, draw } = inContent('width="1000" height="500"');
+    open(el, LABELS);
+    draw("white", 1000);
+    await new Promise((r) => setTimeout(r, 0));
+    expect(isOpen()).toBe(false);
+  });
+});
