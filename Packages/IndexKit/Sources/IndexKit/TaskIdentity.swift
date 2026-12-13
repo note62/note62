@@ -221,10 +221,8 @@ enum TaskIdentityMatcher {
                 guard done.isDone, done.recurrence != nil, done.doneDate != nil,
                     let open = oldFree.first(where: { isOccurrence(old[$0], above: old[doneIndex]) }),
                     // the occurrence has no new line of its own: it was removed, not left alone
-                    !newFree.contains(where: { new[$0].fullKey == old[open].columns.fullKey }),
-                    let line = newFree.first(where: {
-                        isReopening(of: done, new[$0], not: unchanged(except: [doneIndex, open]))
-                    })
+                    !hasSurplus(old[open].columns, besides: [doneIndex, open]),
+                    let line = reopenedLine(of: old[doneIndex], besides: [doneIndex, open])
                 else { continue }
                 pair(doneIndex, line)
                 oldFree.removeAll { $0 == open }
@@ -238,15 +236,27 @@ enum TaskIdentityMatcher {
                 && columns.recurrence == done.columns.recurrence && columns.due != done.columns.due
         }
 
-        /// The full keys of the other old tasks: a new line that is still one of them is an unchanged task.
-        private func unchanged(except skipped: [Int]) -> Set<String> {
-            Set(oldFree.filter { !skipped.contains($0) }.map { old[$0].columns.fullKey })
+        /// The new line of a reopened task: where the done line was (the removed occurrence above it is gone), else
+        /// the last fitting one, because identical lines before it are the unchanged copies (file order).
+        private func reopenedLine(of done: StoredTask, besides skipped: [Int]) -> Int? {
+            let fits = newFree.filter {
+                isReopening(of: done.columns, new[$0]) && hasSurplus(new[$0], besides: skipped)
+            }
+            return fits.first { lines[$0] == done.line - 1 } ?? fits.last
         }
 
-        private func isReopening(of done: TaskColumns, _ candidate: TaskColumns, not unchanged: Set<String>) -> Bool {
+        /// Whether `candidate` is a line that no unchanged old task accounts for: of the new lines with its full key,
+        /// as many as there are other old tasks with that key are those unchanged tasks, only the surplus is new.
+        private func hasSurplus(_ candidate: TaskColumns, besides skipped: [Int]) -> Bool {
+            let key = candidate.fullKey
+            let olds = oldFree.filter { !skipped.contains($0) && old[$0].columns.fullKey == key }.count
+            return newFree.filter { new[$0].fullKey == key }.count > olds
+        }
+
+        private func isReopening(of done: TaskColumns, _ candidate: TaskColumns) -> Bool {
             candidate.isOpenLike && candidate.text == done.text && candidate.recurrence == done.recurrence
                 && candidate.due == done.due && candidate.doneDate == nil && candidate.priority == done.priority
-                && candidate.tags == done.tags && !unchanged.contains(candidate.fullKey)
+                && candidate.tags == done.tags
         }
 
         private func isCompletion(of columns: TaskColumns, _ candidate: TaskColumns) -> Bool {

@@ -60,6 +60,11 @@ import Testing
                 == "x\n- [ ] a @2026-12-11 every week|\n")
     }
 
+    @Test func reopeningKeepsTheCaretInAQuoteWithCRLF() {
+        let note = "> - [ ] a @2026-12-18 every week\r\n> - [x] a @2026-12-11 every week| done:2026-12-11\r\n> b\r\n"
+        #expect(run(.toggleTask, note) == "> - [ ] a @2026-12-11 every week|\r\n> b\r\n")
+    }
+
     @Test func aPlainTaskIsNotRecurring() {
         #expect(run(.toggleTask, "- [ ] a @2026-12-11|") == "- [x] a @2026-12-11 done:2026-12-11|")
     }
