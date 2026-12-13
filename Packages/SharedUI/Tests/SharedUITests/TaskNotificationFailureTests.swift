@@ -166,7 +166,7 @@ import VaultKit
     }
 }
 
-/// A notification of a vault that no window has open asks the app to open it (issue 242).
+/// A notification of a vault that no window has open asks the window to open it, one vault at a time (issue 242).
 @MainActor
 @Suite struct TaskNotificationVaultRequestTests {
     private func response(vault: UUID) -> TaskNotificationResponse {
@@ -175,15 +175,23 @@ import VaultKit
             source: "- [ ] call @2026-12-11 14:30")
     }
 
-    @Test func aResponseOfAVaultThatIsNotOpenRequestsThatVaultOnce() async throws {
+    @Test func aResponseOfAVaultThatIsNotOpenIsRequestedWhenTheWindowIsFree() async throws {
         let harness = try await Harness(["A.md": "- [ ] call @2026-12-11 14:30\n"])
         defer { harness.stop() }
         harness.service.attach(harness.session)
         let other = UUID()
         harness.service.handle(response(vault: other))
         #expect(harness.service.requestedVaultID == other)
-        #expect(harness.service.takeRequestedVault() == other)
-        #expect(harness.service.takeRequestedVault() == nil)
+        #expect(harness.service.vaultToOpen(current: harness.session, isOpening: false) == other)
+        #expect(harness.service.vaultToOpen(current: nil, isOpening: false) == other)
+    }
+
+    @Test func nothingIsOpenedWhileAVaultIsBeingOpened() async throws {
+        let service = try await Harness(["A.md": "x\n"]).service
+        service.handle(response(vault: UUID()))
+        #expect(service.vaultToOpen(current: nil, isOpening: true) == nil)
+        // The opening has ended without a vault (it failed): the request is asked again and now goes through.
+        #expect(service.vaultToOpen(current: nil, isOpening: false) != nil)
     }
 
     @Test func aResponseOfAnOpenVaultRequestsNothing() async throws {
@@ -192,6 +200,38 @@ import VaultKit
         harness.service.attach(harness.session)
         harness.service.handle(response(vault: harness.session.vault.id))
         #expect(harness.service.requestedVaultID == nil)
+        #expect(harness.service.vaultToOpen(current: harness.session, isOpening: false) == nil)
+    }
+
+    @Test func theWindowDoesNotSwitchWhileItsOwnVaultIsCarryingOutAResponse() async throws {
+        let harness = try await Harness(["A.md": "- [ ] call @2026-12-11 14:30\n"])
+        defer { harness.stop() }
+        let mine = harness.session
+        let first = UUID()
+        harness.service.attach(mine)
+        harness.service.handle(response(vault: first))
+        // The response of the shown vault is carried out (in the background) before the window moves on.
+        harness.service.handle(response(vault: mine.vault.id))
+        #expect(harness.service.requestedVaultID == first)
+        #expect(harness.service.vaultToOpen(current: mine, isOpening: false) == nil)
+        #expect(
+            await waitUntil(
+                watching: { _ = harness.service.revision },
+                until: { harness.service.vaultToOpen(current: mine, isOpening: false) == first }))
+        #expect(mine.selection == "A.md")
+    }
+
+    @Test func twoVaultsAreRequestedOneAfterTheOther() async throws {
+        let service = try await Harness(["A.md": "x\n"]).service
+        let first = UUID()
+        let second = UUID()
+        service.handle(response(vault: first))
+        service.handle(response(vault: second))
+        #expect(service.vaultToOpen(current: nil, isOpening: false) == first)
+        service.discardWaiting(forVault: first)
+        #expect(service.vaultToOpen(current: nil, isOpening: false) == second)
+        service.discardWaiting(forVault: second)
+        #expect(service.vaultToOpen(current: nil, isOpening: false) == nil)
     }
 
     @Test func theRequestedVaultIsReplayedWhenItIsAttached() async throws {
@@ -203,13 +243,5 @@ import VaultKit
         harness.service.attach(harness.session)
         #expect(harness.service.requestedVaultID == nil)
         #expect(await eventually { harness.session.selection == "A.md" })
-    }
-
-    @Test func discardingDropsTheWaitingResponsesAndTheRequest() async throws {
-        let harness = try await Harness(["A.md": "- [ ] call @2026-12-11 14:30\n"])
-        defer { harness.stop() }
-        harness.service.handle(response(vault: harness.session.vault.id))
-        harness.service.discardWaiting(forVault: harness.session.vault.id)
-        #expect(harness.service.requestedVaultID == nil)
     }
 }

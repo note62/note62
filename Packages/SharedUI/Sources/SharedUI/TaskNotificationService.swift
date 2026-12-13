@@ -51,10 +51,12 @@ public final class TaskNotificationService {
     @ObservationIgnored private var running = false
     @ObservationIgnored private var again = false
     @ObservationIgnored private var handedOver = false
-    @ObservationIgnored private var waiting: [TaskNotificationResponse] = []
-    /// The vault of a response that no window has open: the app opens it (``takeRequestedVault()``) and the
-    /// response is replayed once the vault is attached and ready.
-    public private(set) var requestedVaultID: UUID?
+    private var waiting: [TaskNotificationResponse] = []
+    /// Responses that are being carried out; a window must not switch vaults under them.
+    @ObservationIgnored private var inFlight = 0
+    /// Changes whenever a vault gets ready, waiting responses are replayed or one is carried out, so a window can
+    /// ask again what to open (``vaultToOpen(current:isOpening:)``).
+    public private(set) var revision = 0
     @ObservationIgnored private var replenishTask: Task<Void, Never>?
     /// When the plan is made again because the reminders handed over have fired (only set while more tasks are
     /// waiting than the limit lets through).
@@ -103,7 +105,6 @@ public final class TaskNotificationService {
     public func attach(_ session: VaultSession) {
         guard sessions.updateValue(session, forKey: ObjectIdentifier(session)) == nil else { return }
         attachOrder.append(session)
-        if requestedVaultID == session.vault.id { requestedVaultID = nil }
         watch(session)
         flushWaiting()
         refresh()
@@ -296,11 +297,14 @@ public final class TaskNotificationService {
         guard let session, Self.isReady(session) else {
             waiting.append(response)
             if waiting.count > 20 { waiting.removeFirst() }
-            // No window has the vault: someone has to open it, or the response waits for ever.
-            if session == nil { requestedVaultID = response.vaultID }
             return
         }
-        Task { await perform(response, in: session) }
+        inFlight += 1
+        Task {
+            await perform(response, in: session)
+            inFlight -= 1
+            revision += 1
+        }
     }
 
     /// The vault has been scanned and its index is built (or there is none): a response can find its note.
@@ -308,21 +312,36 @@ public final class TaskNotificationService {
         !session.isLoading && session.indexState != .building
     }
 
-    /// The vault the app has to open for a waiting response, if any. Asking clears the request, so the vault is
-    /// opened once.
-    public func takeRequestedVault() -> UUID? {
-        defer { requestedVaultID = nil }
-        return requestedVaultID
+    /// The vault of the oldest waiting response that no window has open: the app has to open it, or the response
+    /// waits for ever.
+    public var requestedVaultID: UUID? {
+        let open = Set(sessions.values.map(\.vault.id))
+        return waiting.first { !open.contains($0.vaultID) }?.vaultID
+    }
+
+    /// The vault a window should open now, or `nil`. One vault at a time: nothing while the window is opening a
+    /// vault, while its vault is still loading, has responses to replay or is carrying them out (switching would
+    /// stop the vault under them). Asked again when `revision` or the end of an opening changes.
+    public func vaultToOpen(current: VaultSession?, isOpening: Bool) -> UUID? {
+        guard !isOpening, inFlight == 0, let wanted = requestedVaultID else { return nil }
+        if let current {
+            guard Self.isReady(current), !waiting.contains(where: { $0.vaultID == current.vault.id }) else {
+                return nil
+            }
+            if current.vault.id == wanted { return nil }
+        }
+        return wanted
     }
 
     /// The vault cannot be opened (it is not remembered or its folder is gone): its responses are dropped.
     public func discardWaiting(forVault id: UUID) {
         waiting.removeAll { $0.vaultID == id }
-        if requestedVaultID == id { requestedVaultID = nil }
+        revision += 1
     }
 
     /// Replays the responses that waited for their vault to be ready.
     private func flushWaiting() {
+        revision += 1
         let queued = waiting
         waiting = []
         for response in queued { handle(response) }
