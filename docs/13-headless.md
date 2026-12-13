@@ -63,7 +63,7 @@ Kdo synchronizuje přes iCloud a chce MCP pro mobily, potřebuje `note62d` na Ma
 
 - MCP resources: `note62://note/<cesta>` pro poznámky, aby je klient mohl připojit jako kontext.
 - Bez GUI není schvalování zápisů jako v aplikaci. Ochrana: oprávnění tokenu, vyloučené složky, **každý zápis se uloží do historie verzí** a do auditního logu (kdo – token, kdy, co), takže jde vrátit. Volitelně režim „jen návrhy“ (viz níže).
-- Headless může zároveň sloužit jako **vzdálený ACP agent pro iOS** (08): `note62-bridge` běží vedle a vault má lokálně.
+- Headless může zároveň sloužit jako **vzdálený ACP agent pro iOS** (08): `note62-bridge` běží vedle a vault má lokálně. Klient je hotový (F7-2b); protokol, který od serveru očekává (WebSocket `…/.note62d/acp`, hlavička `Authorization: Bearer`, první zpráva `hello`, rámcování, kódy zavření 4401 a 4403, heartbeat), je v [08](08-agent.md#vzdálení-agenti-f7-2b-klient-hotový-server-zbývá). Serverová část zatím chybí, `X-Note62-Features` proto `acp` zatím nenese.
 
 ### Zápisové nástroje (F6-4)
 
