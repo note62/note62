@@ -56,6 +56,14 @@ import Testing
         #expect(stored("a\nnew\nb\nc\nd", like: "a\nb\r\nc\nd\r\n") == "a\nnew\nb\r\nc\nd\r\n")
     }
 
+    @Test func aBlankLineAfterALoneCRSurvives() {
+        // "a\r" followed by an empty line ending with LF would read as "a\r\n" and the empty line would vanish.
+        #expect(stored("a\n\nc\n", like: "a\rb\nc\n") == "a\r\rc\n")
+        let bytes = NoteText.stored("a\n\nc\n", like: Data("a\rb\nc\n".utf8))
+        let text = String(validating: [UInt8](bytes), as: UTF8.self) ?? ""
+        #expect(NoteText.normalized(text) == "a\n\nc\n")
+    }
+
     @Test func removedLinesTakeTheirEndingsWithThem() {
         #expect(stored("a\nc", like: "a\r\nb\nc\r\n") == "a\r\nc\r\n")
     }

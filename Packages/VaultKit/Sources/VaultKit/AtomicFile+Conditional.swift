@@ -64,14 +64,22 @@ extension AtomicFile {
     static func replaceIfUnchanged(
         _ data: Data, in target: ReplaceTarget, matches: (Data) -> Bool
     ) throws {
-        try replaceIfUnchanged(in: target, matches: matches, replacement: { _ in data })
+        try replaceIfUnchanged(in: target, matches: matches, replacement: { _ in data }, exactSource: false)
     }
 
     /// Like ``replaceIfUnchanged(_:in:matches:)``, with the new content made from the bytes of the file that passed
     /// the first check (what has to stay of it, like a BOM or the line endings, is taken from the very file that is
-    /// replaced).
+    /// replaced). The publication is checked against those very bytes (a writer that changed only the BOM or the line
+    /// endings in between is a conflict: the replacement would silently take its form back), while the first check
+    /// is the one of `matches`.
     static func replaceIfUnchanged(
         in target: ReplaceTarget, matches: (Data) -> Bool, replacement: (Data) -> Data
+    ) throws {
+        try replaceIfUnchanged(in: target, matches: matches, replacement: replacement, exactSource: true)
+    }
+
+    private static func replaceIfUnchanged(
+        in target: ReplaceTarget, matches: (Data) -> Bool, replacement: (Data) -> Data, exactSource: Bool
     ) throws {
         let (directory, name, path) = (target.directory, target.name, target.path)
         let first = try readRegular(inDirectory: directory, name: name, path: path)
@@ -79,7 +87,8 @@ extension AtomicFile {
         let data = replacement(first)
         let temporaryName = try stageReplacement(data, inDirectory: directory, name: name, path: path)
         do {
-            try publishIfUnchanged(temporaryName, replacement: data, in: target, matches: matches)
+            try publishIfUnchanged(
+                temporaryName, replacement: data, in: target, matches: exactSource ? { $0 == first } : matches)
         } catch let kept as KeptTemporary {
             throw kept.error  // the temporary file holds somebody's data and stays
         } catch {

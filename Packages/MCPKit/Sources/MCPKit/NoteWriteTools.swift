@@ -196,7 +196,7 @@ func appended(_ text: String, to current: String, heading: String?) throws -> No
         summary += " to a section"
     } else {
         result = current
-        if !result.isEmpty && result.utf8.last != 10 { result += ending }
+        if let last = result.utf8.last, last != 10, last != 13 { result += ending }
         result += addition
     }
     return NoteChange(text: result, summary: summary)

@@ -14,13 +14,23 @@ extension Vault {
         let wantedData = Data(wantedBytes)
         let target = AtomicFile.ReplaceTarget(
             directory: directory, name: parts[parts.count - 1], path: path, hookKey: url.path)
-        try AtomicFile.replaceIfUnchanged(
-            in: target,
-            matches: { data in
-                data == wantedData
-                    || NoteText.decode(data).map { Array(NoteText.normalized($0).utf8) } == wantedBytes
-            },
-            replacement: { NoteText.stored(text, like: $0) })
+        // A writer that changes only the form of the file (BOM, line endings) between the read and the publication
+        // makes one round conflict; the next round reads and keeps the newer form. A real change conflicts again.
+        var attempt = 0
+        while true {
+            do {
+                try AtomicFile.replaceIfUnchanged(
+                    in: target,
+                    matches: { data in
+                        data == wantedData
+                            || NoteText.decode(data).map { Array(NoteText.normalized($0).utf8) } == wantedBytes
+                    },
+                    replacement: { NoteText.stored(text, like: $0) })
+                break
+            } catch VaultError.conflict where attempt < 2 {
+                attempt += 1
+            }
+        }
         ownWrites.record(normalized, at: path)
     }
 }

@@ -114,6 +114,24 @@ import Testing
         }
     }
 
+    /// A writer that changes only the form of the file (BOM, CRLF) after the first read: its form is not taken back.
+    @Test func aChangeOfOnlyTheFormAfterTheFirstCheckIsKept() throws {
+        try withVault { vault, folder in
+            try folder.write("a.md", "one\ntwo\n")
+            let prefix = vault.rootURL.path
+            let path = folder.path("a.md")
+            AtomicFile.replaceHook.set(
+                prefix: prefix,
+                afterCheck: {
+                    try? Data("\u{FEFF}one\r\ntwo\r\n".utf8).write(to: URL(fileURLWithPath: path))
+                })
+            defer { AtomicFile.replaceHook.clear(prefix: prefix) }
+            try vault.writeNote("one\nTWO\n", to: "a.md", ifUnchangedFrom: "one\ntwo\n")
+            let after = try folder.read("a.md")
+            #expect(after == Data("\u{FEFF}one\r\nTWO\r\n".utf8))
+        }
+    }
+
     @Test func readingAnoteTellsAboutTheBOM() throws {
         try withVault { vault, folder in
             try folder.write("a.md", "\u{FEFF}one\r\n")

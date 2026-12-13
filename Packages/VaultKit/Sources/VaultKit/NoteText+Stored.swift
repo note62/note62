@@ -200,12 +200,18 @@ extension NoteText {
             for (newOffset, oldOffset) in matched { source[head + newOffset] = head + oldOffset }
         }
 
+        var endings = source.map { $0.flatMap { old.endings[$0] } ?? old.dominant }
+        // A lone CR followed by an empty line that ends with LF would read as one CRLF and the empty line would
+        // vanish: that line ends with CR as well.
+        for index in newLines.indices.dropLast()
+        where endings[index] == .cr && newLines[index + 1].isEmpty && endings[index + 1] == .lf {
+            endings[index + 1] = .cr
+        }
         var result: [UInt8] = []
         result.reserveCapacity(new.count + new.count / 20)
         for (index, line) in newLines.enumerated() {
             result.append(contentsOf: line)
-            let ending = source[index].flatMap { old.endings[$0] } ?? old.dominant
-            result.append(contentsOf: ending.bytes)
+            result.append(contentsOf: endings[index].bytes)
         }
         return result
     }
