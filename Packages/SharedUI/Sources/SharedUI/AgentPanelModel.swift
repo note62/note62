@@ -116,6 +116,8 @@ public final class AgentPanelModel {
     /// quoted) before, so the conversation ends (docs/16).
     @ObservationIgnored var transcriptProtected: Set<String>?
     @ObservationIgnored var runTask: Task<Void, Never>?
+    /// The last message sent and who got it, for "Try Again" after a failure (see `AgentPanelModel+Retry`).
+    var retryableTurn: RetryableTurn?
     /// Changes with every new conversation; a turn of an older one does not touch the entries any more.
     @ObservationIgnored var generation = 0
     @ObservationIgnored var cancelRequested = false
@@ -281,28 +283,7 @@ public final class AgentPanelModel {
             append(.notice(.noteNotSaved))
             return
         }
-        let attached = attachedContext
-        if case .acp = backend {
-            sendACP(text, attached: attached)
-            return
-        }
-        let session: AgentSession
-        do {
-            session = try prepareSession()
-        } catch {
-            return
-        }
-        draft = ""
-        cancelRequested = false
-        append(
-            .user(
-                text: text, note: attached.currentNote, selectionCharacters: attached.selection?.text.count))
-        recordContext(attached)
-        isRunning = true
-        let turn = generation
-        runTask = Task { [weak self] in
-            await self?.run(text, context: attached, session: session, generation: turn)
-        }
+        _ = beginTurn(text, attached: attachedContext, retrying: nil)
     }
 
     /// Cancels the running turn. What had arrived stays on screen, the history of the conversation is as it was
@@ -407,7 +388,7 @@ public final class AgentPanelModel {
         if let notice { append(.notice(notice)) }
     }
 
-    private func run(_ text: String, context: AgentContext, session: AgentSession, generation turn: Int) async {
+    func run(_ text: String, context: AgentContext, session: AgentSession, generation turn: Int) async {
         do {
             let stream = await session.send(text, context: context)
             for try await event in stream {
@@ -421,6 +402,7 @@ public final class AgentPanelModel {
             guard turn == generation else { return }
             flushText()
             fail(error)
+            noteTurnFailure()
         }
         // A cancelled turn ends its stream at once, but the session is busy until the turn itself has exited (a
         // tool may still wait for the index): another message is refused until then.
