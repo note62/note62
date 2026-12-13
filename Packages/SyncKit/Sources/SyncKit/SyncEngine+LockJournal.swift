@@ -104,11 +104,8 @@ extension SyncEngine {
         for record in records where record.kind == .transition && record.direction == .lock {
             for item in record.items where item.mode == .inPlace {
                 guard !cancelled.contains(Self.cancelKey(record.id, item.from)) else { continue }
-                if let unlock = unlocks[VaultPath.normalized(item.to)],
-                    (unlock.time, unlock.id) > (record.time, record.id)
-                {
-                    continue
-                }
+                let unlock = unlocks[VaultPath.normalized(item.to)]
+                guard unlock == nil || (unlock!.time, unlock!.id) <= (record.time, record.id) else { continue }
                 try await applyOwnLock(item, support: support)
             }
         }
