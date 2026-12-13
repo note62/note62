@@ -21185,6 +21185,54 @@
         }
       }
     },
+    "Share the key between my devices through iCloud Keychain": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Sdílet klíč mezi mými zařízeními přes iCloud Keychain"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Share the key between my devices through iCloud Keychain"
+          }
+        }
+      }
+    },
+    "A new device then joins the encrypted server without the password. The security of the vault then also depends on your Apple Account and on the passcodes of all devices signed in to it. Turning this off removes the shared copy of the key; devices that already received it keep it.": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Nové zařízení se pak k šifrovanému serveru připojí bez hesla. Bezpečnost vaultu pak stojí i na vašem účtu Apple a na kódech všech zařízení, která jsou v něm přihlášená. Vypnutím se sdílená kopie klíče odstraní; zařízení, která ji už dostala, si klíč ponechají."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "A new device then joins the encrypted server without the password. The security of the vault then also depends on your Apple Account and on the passcodes of all devices signed in to it. Turning this off removes the shared copy of the key; devices that already received it keep it."
+          }
+        }
+      }
+    },
+    "The state could not be read. Check the connection to the server.": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Stav se nepodařilo zjistit. Zkontrolujte spojení se serverem."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The state could not be read. Check the connection to the server."
+          }
+        }
+      }
+    },
     "Filter": {
       "localizations": {
         "cs": {
