@@ -52,6 +52,9 @@ public final class TaskNotificationService {
     @ObservationIgnored private var again = false
     @ObservationIgnored private var handedOver = false
     @ObservationIgnored private var waiting: [TaskNotificationResponse] = []
+    /// The vault of a response that no window has open: the app opens it (``takeRequestedVault()``) and the
+    /// response is replayed once the vault is attached and ready.
+    public private(set) var requestedVaultID: UUID?
     @ObservationIgnored private var replenishTask: Task<Void, Never>?
     /// When the plan is made again because the reminders handed over have fired (only set while more tasks are
     /// waiting than the limit lets through).
@@ -100,6 +103,7 @@ public final class TaskNotificationService {
     public func attach(_ session: VaultSession) {
         guard sessions.updateValue(session, forKey: ObjectIdentifier(session)) == nil else { return }
         attachOrder.append(session)
+        if requestedVaultID == session.vault.id { requestedVaultID = nil }
         watch(session)
         flushWaiting()
         refresh()
@@ -288,10 +292,12 @@ public final class TaskNotificationService {
     /// A click on a notification or on one of its buttons. A response that arrives before its vault is open (the
     /// button launched the app) waits for it.
     public func handle(_ response: TaskNotificationResponse) {
-        guard let session = sessions.values.first(where: { $0.vault.id == response.vaultID }), Self.isReady(session)
-        else {
+        let session = sessions.values.first(where: { $0.vault.id == response.vaultID })
+        guard let session, Self.isReady(session) else {
             waiting.append(response)
             if waiting.count > 20 { waiting.removeFirst() }
+            // No window has the vault: someone has to open it, or the response waits for ever.
+            if session == nil { requestedVaultID = response.vaultID }
             return
         }
         Task { await perform(response, in: session) }
@@ -300,6 +306,19 @@ public final class TaskNotificationService {
     /// The vault has been scanned and its index is built (or there is none): a response can find its note.
     private static func isReady(_ session: VaultSession) -> Bool {
         !session.isLoading && session.indexState != .building
+    }
+
+    /// The vault the app has to open for a waiting response, if any. Asking clears the request, so the vault is
+    /// opened once.
+    public func takeRequestedVault() -> UUID? {
+        defer { requestedVaultID = nil }
+        return requestedVaultID
+    }
+
+    /// The vault cannot be opened (it is not remembered or its folder is gone): its responses are dropped.
+    public func discardWaiting(forVault id: UUID) {
+        waiting.removeAll { $0.vaultID == id }
+        if requestedVaultID == id { requestedVaultID = nil }
     }
 
     /// Replays the responses that waited for their vault to be ready.
