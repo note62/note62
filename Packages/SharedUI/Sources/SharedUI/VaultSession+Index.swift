@@ -251,7 +251,7 @@ extension VaultSession {
             for child in item.children {
                 if child.isFolder {
                     walk(child)
-                } else if child.isDiagram {
+                } else if child.kind == .attachment, child.opensInEditor {
                     // Found by its name (with the extension); a diagram has no title, aliases or tags.
                     result.append(QuickOpenCandidate(path: child.id, title: child.displayName, aliases: []))
                 } else if child.kind == .note {

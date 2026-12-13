@@ -30,7 +30,7 @@ import VaultKit
 
     @Test func theNameOfADiagramKeepsItsExtension() {
         #expect(LockedNoteName.stem("flow.puml") == "flow.puml")
-        #expect(LockedNoteName.stem("Docs/seq.MERMAID") == "seq.MERMAID")
+        #expect(LockedNoteName.stem("Docs/seq.MERMAID") == "Docs/seq.MERMAID")
         #expect(LockedNoteName.stem("Note.md") == "Note")
         #expect(LockedNoteName.stem("Note.md.n62lock") == "Note")
     }
@@ -173,5 +173,55 @@ import VaultKit
         defer { session.stop() }
         #expect(await session.createDiagram(.mermaid, named: "A/B: tok") == "AB tok.mermaid")
         #expect(await session.createDiagram(.mermaid, named: "///") == nil)
+    }
+}
+
+/// What the review of the first part found: the place of a diagram file in names, paths and platforms.
+@MainActor
+@Suite struct DiagramFileReviewTests {
+    @Test func quickOpenFindsADiagramByItsFolderAndName() {
+        let model = QuickOpenModel(candidates: [
+            QuickOpenCandidate(path: "Docs/flow.puml", title: "flow.puml"),
+            QuickOpenCandidate(path: "Other/flow.puml", title: "flow.puml"),
+            QuickOpenCandidate(path: "Docs/flow.md", title: "flow"),
+        ])
+        model.query = "Docs/flow"
+        #expect(Set(model.results.map(\.path)) == ["Docs/flow.puml", "Docs/flow.md"])
+        model.query = "Other/flow"
+        #expect(model.results.map(\.path) == ["Other/flow.puml"])
+    }
+
+    @Test func quickOpenOffersDiagramsOnlyWhereTheEditorHandlesThem() {
+        let root = TreeItem(
+            id: "", name: "Vault", kind: .folder,
+            children: [
+                TreeItem(id: "a.md", name: "a.md", kind: .note),
+                TreeItem(id: "flow.puml", name: "flow.puml", kind: .attachment),
+            ])
+        let paths = Set(VaultSession.candidates(tree: root, indexed: []).map(\.path))
+        #expect(paths == (TreeItem.editsDiagrams ? ["a.md", "flow.puml"] : ["a.md"]))
+        let diagram = root.item(at: "flow.puml")
+        #expect(diagram?.opensInEditor == TreeItem.editsDiagrams)
+        #if os(macOS)
+        #expect(TreeItem.editsDiagrams)
+        #endif
+    }
+
+    @Test(arguments: [("flow.puml", "flow (local copy).puml"), ("Docs/Seq.MERMAID", "Docs/Seq (local copy).MERMAID")])
+    func aConflictKeepsTheTypedTextInACopyOfTheSameKind(path: String, copy: String) async throws {
+        let folder = try TempFolder()
+        try folder.write(path, "graph TD\n")
+        let vault = try Vault.open(at: folder.url)
+        let note = OpenNote(vault: vault, path: path, text: "graph TD\n", autosaveDelay: .seconds(60))
+        let buffer = FakeBuffer()
+        note.editor.attach(buffer)
+        buffer.type("A --> B\n", in: note)
+        try folder.write(path, "graph LR\n")
+        #expect(note.close())
+        let kept = try String(contentsOf: folder.url.appendingPathComponent(copy), encoding: .utf8)
+        #expect(kept == "graph TD\nA --> B\n")
+        let theirs = try String(contentsOf: folder.url.appendingPathComponent(path), encoding: .utf8)
+        #expect(theirs == "graph LR\n")
+        #expect(!FileManager.default.fileExists(atPath: folder.url.appendingPathComponent("flow (local copy).md").path))
     }
 }

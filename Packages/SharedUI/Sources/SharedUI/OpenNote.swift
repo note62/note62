@@ -325,7 +325,8 @@ public final class OpenNote {
         }
     }
 
-    /// Writes the text of the editor to `Name (local copy).md` (a number is added when it exists). A locked note
+    /// Writes the text of the editor to `Name (local copy).md` (a number is added when it exists); a diagram file keeps
+    /// its extension (`flow (local copy).puml`), so the copy is a diagram too. A locked note
     /// gets `Name (local copy).md.n62lock`, encrypted, never a readable copy. A plain note whose file was locked
     /// elsewhere meanwhile (a `.n62lock` twin exists) gets an encrypted copy too; without a key to encrypt with
     /// nothing is written and the text stays in the editor.
@@ -337,10 +338,12 @@ public final class OpenNote {
             (writer, suffix) = (encrypting, Vault.lockedSuffix)
         }
         guard let writer else { return false }
-        let stem = ((String(path.dropLast(Self.lockedSuffix(of: path).count))) as NSString).deletingPathExtension
+        let original = String(path.dropLast(Self.lockedSuffix(of: path).count))
+        let stem = (original as NSString).deletingPathExtension
+        let fileExtension = diagram == nil ? "md" : (original as NSString).pathExtension
         let text = NoteText.normalized(editor.text)
         for number in 1..<100 {
-            let copy = stem + (number == 1 ? " (local copy)" : " (local copy \(number))") + ".md" + suffix
+            let copy = stem + (number == 1 ? " (local copy)" : " (local copy \(number))") + "." + fileExtension + suffix
             do {
                 try writer(text, copy)
                 return true
@@ -356,6 +359,8 @@ public final class OpenNote {
     /// The plain note has a locked file beside it now (another device or session locked it): its text must never
     /// be written as a readable file again.
     private var hasLockedTwin: Bool {
+        // Only notes are locked; a diagram file has no encrypted twin.
+        guard diagram == nil else { return false }
         guard let twin = try? vault.url(for: path + Vault.lockedSuffix) else { return false }
         var info = stat()
         return lstat(twin.path, &info) == 0

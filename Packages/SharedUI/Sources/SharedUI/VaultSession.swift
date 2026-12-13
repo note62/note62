@@ -443,7 +443,7 @@ public final class VaultSession {
         guard let path, let item = root.item(at: path) else { return }
         switch item.kind {
         case .note: navigate(to: path)
-        case .attachment where item.isDiagram: navigate(to: path)
+        case .attachment where item.opensInEditor: navigate(to: path)
         case .attachment:
             if item.attachmentKind.hasPreview {
                 openView = nil
