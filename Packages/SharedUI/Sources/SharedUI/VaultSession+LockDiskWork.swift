@@ -3,6 +3,17 @@ import Foundation
 import LockKit
 import VaultKit
 
+/// Tells the running transition that a target was written and verified (before its source is removed): the journal
+/// then remembers how the file looked, so a recovery after a crash removes only a target that still looks like that.
+enum PublishWitness {
+    @TaskLocal static var record: (@Sendable (_ path: String, _ file: URL) -> Void)?
+
+    static func published(_ path: String, in vault: Vault) {
+        guard let record, let url = try? vault.url(for: path) else { return }
+        record(path, url)
+    }
+}
+
 // Encrypting and decrypting a note in place; runs off the main thread.
 extension VaultSession {
     // MARK: - Disk work (off the main thread)
@@ -74,5 +85,6 @@ extension VaultSession {
         guard let url = try? vault.url(for: path), (try? Data(contentsOf: url)) == data else {
             throw NoteLockFailure.failed("the written file could not be verified")
         }
+        PublishWitness.published(path, in: vault)
     }
 }

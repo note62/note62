@@ -47,6 +47,10 @@ import VaultKit
         // A readable target and an encrypted source that a recovery without the key would turn around.
         try folder.writeBytes("attachments/pic.png.n62lock", Array("N62LOCK 1\ntruncated".utf8))
         try mark(first.lockJournal, .unlock)
+        // The unlock has written the readable file and remembered how it looked.
+        let id = try #require(first.lockJournal.pending().first?.record.id)
+        first.lockJournal.recordPublished(
+            id: id, path: "attachments/pic.png", file: folder.url.appendingPathComponent("attachments/pic.png"))
         let hold = try #require(first.lockJournal.holdTransition())  // the first window is in the middle of the unlock
         await second.recoverLockTransitions()
         #expect(second.lockJournal.pending().count == 1, "the mark of the other window stays")

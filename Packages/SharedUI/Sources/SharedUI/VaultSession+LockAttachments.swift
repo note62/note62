@@ -226,6 +226,14 @@ extension VaultSession {
         } catch {
             return .journalFailed
         }
+        return PublishWitness.$record.withValue(publishWitness(journal, records)) {
+            performLock(job, journal: journal, records: records)
+        }
+    }
+
+    private nonisolated static func performLock(
+        _ job: LockJobInput, journal: LockJournalStorage, records: [LockJournalRecord]
+    ) -> LockJobResult {
         var report = AttachmentProtectionReport()
         var failed = Set<String>()
         copySharedAttachments(job, into: &report)
@@ -272,6 +280,21 @@ extension VaultSession {
         AttachmentProtection.note(path, isCoveredBy: job.plan, vault: job.vault, tree: tree)
     }
 
+    /// Remembers, for the transition that owns the target `path`, how the file looked when it was written.
+    nonisolated static func publishWitness(
+        _ journal: LockJournalStorage, _ records: [LockJournalRecord]
+    ) -> @Sendable (String, URL) -> Void {
+        { path, file in
+            let wanted = VaultPath.normalized(path)
+            for record in records {
+                if let item = record.items.first(where: { VaultPath.normalized($0.to) == wanted }) {
+                    journal.recordPublished(id: record.id, path: item.to, file: file)
+                    return
+                }
+            }
+        }
+    }
+
     /// Decrypts the notes of `paths`, then the attachments only they use. The notes go first: an attachment never
     /// becomes readable while its note is still protected.
     nonisolated static func runUnlock(_ job: UnlockJobInput) -> LockJobResult {
@@ -290,6 +313,14 @@ extension VaultSession {
         } catch {
             return .journalFailed
         }
+        return PublishWitness.$record.withValue(publishWitness(journal, records)) {
+            performUnlock(job, journal: journal, records: records)
+        }
+    }
+
+    private nonisolated static func performUnlock(
+        _ job: UnlockJobInput, journal: LockJournalStorage, records: [LockJournalRecord]
+    ) -> LockJobResult {
         let outcomes = job.paths.map { ($0, decryptInPlace(vault: job.vault, path: $0, session: job.session)) }
         var report = AttachmentProtectionReport()
         report.issues = job.issues
@@ -408,7 +439,7 @@ extension VaultSession {
         var kept: [String] = []
     }
 
-    private enum RecoveredItem {
+    enum RecoveredItem {
         case settled
         case unresolved
         case kept(String)
@@ -417,9 +448,20 @@ extension VaultSession {
     nonisolated static func recoverPending(
         vault: Vault, journal: LockJournalStorage, key: LockPublicKey?, session: LockSession?
     ) -> RecoveryResult {
-        var result = RecoveryResult()
         let marks = journal.pending()
+        // What the recovery writes again is remembered for the marks as well (a crash during the recovery).
+        let witness = publishWitness(journal, marks.map(\.record))
+        return PublishWitness.$record.withValue(witness) {
+            recoverMarks(marks, vault: vault, journal: journal, key: key, session: session)
+        }
+    }
+
+    private nonisolated static func recoverMarks(
+        _ marks: [LockPendingMark], vault: Vault, journal: LockJournalStorage, key: LockPublicKey?,
+        session: LockSession?
+    ) -> RecoveryResult {
         var resumed = Set<String>()  // operations whose copies were made
+        var result = RecoveryResult()
         for mark in marks {
             let record = mark.record
             let existing = Set(mark.existingTargets)
@@ -444,6 +486,8 @@ extension VaultSession {
                     AttachmentProtection.regularFile(vault, item.to) != nil
                 )
                 let ours = !existing.contains(item.to)
+                // The target still looks as the transition left it: only then it may be taken back.
+                let unchanged = mark.published?[item.to].map { $0 == stampOf(item.to, vault: vault) } ?? false
                 // An attachment is released only once the notes of its operation are plain: a note that stayed
                 // protected needs it encrypted, so it is left as it is.
                 if record.direction == .unlock, item.isAttachment, hasProtectedNote(operation, vault: vault) {
@@ -451,8 +495,11 @@ extension VaultSession {
                 }
                 let outcome =
                     record.direction == .lock
-                    ? recoverLock(item, ours: ours, vault: vault, key: key, session: session)
-                    : recoverUnlock(item, ours: ours, vault: vault, session: session)
+                    ? recoverLock(
+                        item, standing: Standing(ours: ours, unchanged: unchanged), vault: vault, key: key,
+                        session: session)
+                    : recoverUnlock(
+                        item, standing: Standing(ours: ours, unchanged: unchanged), vault: vault, session: session)
                 switch outcome {
                 case .settled: break
                 case .unresolved: unresolved = true
@@ -506,59 +553,5 @@ extension VaultSession {
         operation.contains { mark in
             mark.record.items.contains { !$0.isAttachment && AttachmentProtection.regularFile(vault, $0.from) != nil }
         }
-    }
-
-    private nonisolated static func removeFile(_ url: URL) -> Bool {
-        (try? FileManager.default.removeItem(at: url)) != nil
-    }
-
-    private nonisolated static func recoverLock(
-        _ item: LockJournalRecord.Item, ours: Bool, vault: Vault, key: LockPublicKey?, session: LockSession?
-    ) -> RecoveredItem {
-        guard let from = AttachmentProtection.regularFile(vault, item.from) else { return .settled }
-        if let to = AttachmentProtection.regularFile(vault, item.to) {
-            // Both files exist: the plain one goes only when the encrypted one is proven to hold the same bytes.
-            if let session, let plain = try? Data(contentsOf: from), let locked = try? Data(contentsOf: to) {
-                let proven = (try? session.decrypt(locked)) == plain
-                if proven { return removeFile(from) ? .settled : .unresolved }
-            }
-            // Not proven. An encrypted file that was there before the transition is not ours (it may come from
-            // another device): both files stay and the user is told.
-            guard ours else { return .kept(item.to) }
-            // It is ours and the plain file is still here, so it is dropped and written again.
-            guard key != nil, removeFile(to) else { return .unresolved }
-        }
-        guard let key else { return .unresolved }
-        if item.isAttachment {
-            let done = try? AttachmentProtection.encryptInPlace(
-                vault: vault, path: item.from, key: key, session: session
-            ).get()
-            return done != nil ? .settled : .unresolved
-        }
-        if case .success = encryptInPlace(vault: vault, path: item.from, key: key) { return .settled }
-        return .unresolved
-    }
-
-    private nonisolated static func recoverUnlock(
-        _ item: LockJournalRecord.Item, ours: Bool, vault: Vault, session: LockSession?
-    ) -> RecoveredItem {
-        guard let from = AttachmentProtection.regularFile(vault, item.from) else { return .settled }
-        if let to = AttachmentProtection.regularFile(vault, item.to) {
-            if let session, let locked = try? Data(contentsOf: from), let plain = try? Data(contentsOf: to) {
-                let proven = (try? session.decrypt(locked)) == plain
-                if proven { return removeFile(from) ? .settled : .unresolved }
-            }
-            // A plain file that was there before is not ours (a newer text the unlock refused to replace): it
-            // stays. Only the file this transition wrote and did not finish is taken back.
-            guard ours else { return .kept(item.to) }
-            guard removeFile(to) else { return .unresolved }
-        }
-        guard let session else { return .settled }  // the note stays protected; nothing more to do without the key
-        if item.isAttachment {
-            let done = try? AttachmentProtection.decryptInPlace(vault: vault, path: item.from, session: session).get()
-            return done != nil ? .settled : .unresolved
-        }
-        if case .success = decryptInPlace(vault: vault, path: item.from, session: session) { return .settled }
-        return .unresolved
     }
 }

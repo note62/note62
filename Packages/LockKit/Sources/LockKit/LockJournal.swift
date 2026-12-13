@@ -239,12 +239,49 @@ public struct LockPendingMark: Codable, Sendable, Equatable {
     public var operation: String?
     /// The position of the record in its operation (the recovery goes in this order).
     public var part: Int?
+    /// What the transition wrote, by target (`to`): size, modification time and identity of the file right after it
+    /// was written and verified. A recovery removes a target only when it still looks exactly like this (no content
+    /// of any note is stored here, only the look of the file).
+    public var published: [String: LockFileStamp]?
 
-    public init(record: LockJournalRecord, existingTargets: [String], operation: String? = nil, part: Int? = nil) {
+    public init(
+        record: LockJournalRecord, existingTargets: [String], operation: String? = nil, part: Int? = nil,
+        published: [String: LockFileStamp]? = nil
+    ) {
         self.record = record
         self.existingTargets = existingTargets
         self.operation = operation
         self.part = part
+        self.published = published
+    }
+}
+
+/// How a file looks: size, modification time (nanoseconds) and inode. A different content, a save by an editor and a
+/// replacement of the file all change at least one of them.
+public struct LockFileStamp: Codable, Sendable, Equatable {
+    public var size: Int64
+    public var modified: Int64
+    public var inode: UInt64
+
+    public init(size: Int64, modified: Int64, inode: UInt64) {
+        self.size = size
+        self.modified = modified
+        self.inode = inode
+    }
+
+    /// The stamp of the regular file at `url`, `nil` when there is none.
+    public static func of(_ url: URL) -> LockFileStamp? {
+        var info = stat()
+        guard lstat(url.path, &info) == 0, (info.st_mode & S_IFMT) == S_IFREG else { return nil }
+        #if canImport(Darwin)
+        let time = info.st_mtimespec
+        #else
+        let time = info.st_mtim
+        #endif
+        let seconds = Int64(time.tv_sec)
+        let nanoseconds = Int64(time.tv_nsec)
+        return LockFileStamp(
+            size: Int64(info.st_size), modified: seconds * 1_000_000_000 + nanoseconds, inode: info.st_ino)
     }
 }
 
@@ -398,6 +435,19 @@ public struct LockJournalStorage: Sendable {
         let mark = LockPendingMark(
             record: record, existingTargets: existingTargets.sorted(), operation: operation, part: part)
         try LockAtomicFile.write(try LockKeyStorage.encode(mark), to: url)
+    }
+
+    /// Remembers how the file `path` (a target of the pending transition `id`) looked right after the transition
+    /// wrote it. Does nothing when the mark is gone or the file cannot be looked at.
+    public func recordPublished(id: String, path: String, file: URL) {
+        let url = pendingDirectory.appendingPathComponent("\(id.lowercased()).json")
+        guard let stamp = LockFileStamp.of(file), let data = try? Data(contentsOf: url),
+            var mark = Self.decode(LockPendingMark.self, from: data), mark.record.id == id.lowercased()
+        else { return }
+        var published = mark.published ?? [:]
+        published[path] = stamp
+        mark.published = published
+        if let encoded = try? LockKeyStorage.encode(mark) { try? LockAtomicFile.write(encoded, to: url) }
     }
 
     /// The transitions that were begun and not finished (the app was closed or crashed in the middle).

@@ -382,7 +382,7 @@ extension ProtectedAttachmentsTests {
         #expect(bytes == Data(imageBytes("a")))
     }
 
-    @Test func aHalfWrittenUnlockIsRolledBackWithoutTheKey() async throws {
+    @Test func aHalfWrittenUnlockWithoutAStampIsNotRemovedWithoutTheKey() async throws {
         let folder = try folder()
         let first = try await start(folder)
         try await first.lockNote("Secret.md")
@@ -398,9 +398,10 @@ extension ProtectedAttachmentsTests {
 
         let session = try await makeLockSession(folder, services: lockServices())
         defer { session.stop() }
-        #expect(!folder.exists("attachments/pic.png"), "no readable file stays when the key is not there")
+        // Nothing shows the plain file is what the unlock wrote, so it is not deleted: the decision waits for the key.
+        #expect(try fileBytes(folder, "attachments/pic.png") == Data(imageBytes("a")))
         #expect(try fileBytes(folder, "attachments/pic.png.n62lock") == locked)
-        #expect(journal.pending().isEmpty)
+        #expect(journal.pending().count == 1)
     }
 
     @Test func aFinishedEncryptionIsVerifiedBeforeThePlainFileGoes() async throws {

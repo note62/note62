@@ -372,6 +372,7 @@ enum AttachmentProtection {
             discard(path, in: vault)
             return .failed
         }
+        PublishWitness.published(path, in: vault)
         // The private key is there only in an unlocked session: then the whole round trip is checked.
         if let session, let opened = try? session.decrypt(encrypted), opened != plain {
             discard(path, in: vault)
@@ -395,6 +396,7 @@ enum AttachmentProtection {
             discard(plainPath, in: vault)
             return .failure(.failed)
         }
+        PublishWitness.published(plainPath, in: vault)
         guard (try? Data(contentsOf: source)) == locked else { return .failure(.sourceChanged) }
         do { try FileManager.default.removeItem(at: source) } catch { return .failure(.failed) }
         return .success(plainPath)

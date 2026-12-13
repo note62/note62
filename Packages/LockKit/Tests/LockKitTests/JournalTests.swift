@@ -231,3 +231,46 @@ import Testing
         #expect(LockJournalAcks.processed(in: empty, device: "mac-1").isEmpty)
     }
 }
+
+@Suite struct LockFileStampTests {
+    private func temp() throws -> URL {
+        let url = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        try FileManager.default.createDirectory(at: url, withIntermediateDirectories: true)
+        return url
+    }
+
+    @Test func aStampChangesWhenTheContentGrows() throws {
+        let dir = try temp()
+        defer { try? FileManager.default.removeItem(at: dir) }
+        let file = dir.appendingPathComponent("a")
+        try Data("one".utf8).write(to: file)
+        let before = try #require(LockFileStamp.of(file))
+        #expect(LockFileStamp.of(file) == before)
+        let handle = try FileHandle(forWritingTo: file)
+        try handle.seekToEnd()
+        try handle.write(contentsOf: Data("more".utf8))
+        try handle.close()
+        #expect(LockFileStamp.of(file) != before)
+    }
+
+    @Test func aMissingFileOrAFolderHasNoStamp() throws {
+        let dir = try temp()
+        defer { try? FileManager.default.removeItem(at: dir) }
+        #expect(LockFileStamp.of(dir) == nil)
+        #expect(LockFileStamp.of(dir.appendingPathComponent("missing")) == nil)
+    }
+
+    @Test func aRecordedStampSurvivesTheMark() throws {
+        let dir = try temp()
+        defer { try? FileManager.default.removeItem(at: dir) }
+        let journal = LockJournalStorage(vaultRoot: dir)
+        let record = try LockJournalRecord.transition(
+            .unlock, items: [.init(from: "a.n62lock", to: "a", isAttachment: true)], device: "d")
+        try journal.beginPending(record)
+        let file = dir.appendingPathComponent("a")
+        try Data("x".utf8).write(to: file)
+        journal.recordPublished(id: record.id, path: "a", file: file)
+        let mark = try #require(journal.pending().first)
+        #expect(mark.published?["a"] == LockFileStamp.of(file))
+    }
+}
