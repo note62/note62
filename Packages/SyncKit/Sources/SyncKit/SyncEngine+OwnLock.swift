@@ -22,7 +22,7 @@ extension SyncEngine {
         // late upload of another device; the encrypted twin on the server tells the lock is still in force (an
         // unlock elsewhere removes it).
         let base = state.entries[from]
-        if base == nil, case .absent = initialRemote(to) { return }
+        guard base != nil || isPresentRemotely(to) else { return }
         guard let remote = try? await adapter.read(from) else {
             holdLocalFile(from)
             return
@@ -63,13 +63,9 @@ extension SyncEngine {
         }
         // Without conditional requests the server cannot refuse the deletion of a changed file: the version is looked
         // at right before it (as `deleteRemote` does), and a changed source is held for the next run.
-        if !adapter.capabilities.contains(.conditionalWrite) {
-            let unchanged =
-                (try? await remoteMatches(from, expected: .present(version: remote.info.version, hash: nil)))
-            guard unchanged == true else {
-                holdLocalFile(from)
-                return
-            }
+        guard await sourceStillMatches(from, version: remote.info.version) else {
+            holdLocalFile(from)
+            return
         }
         do {
             try await adapter.delete(from, ifVersion: remote.info.version)
@@ -81,5 +77,16 @@ extension SyncEngine {
         finishLocalFile(from)
         report.deletedRemote.append(from)
         return
+    }
+
+    private func isPresentRemotely(_ path: String) -> Bool {
+        if case .present = initialRemote(path) { return true }
+        return false
+    }
+
+    /// A server that can refuse a conditional deletion does the check itself; any other is asked right before.
+    private func sourceStillMatches(_ path: String, version: String) async -> Bool {
+        guard !adapter.capabilities.contains(.conditionalWrite) else { return true }
+        return (try? await remoteMatches(path, expected: .present(version: version, hash: nil))) == true
     }
 }
