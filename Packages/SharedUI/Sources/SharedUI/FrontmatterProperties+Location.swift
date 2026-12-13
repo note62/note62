@@ -37,20 +37,29 @@ extension FrontmatterEditing.Layout {
         // The `?` of a complex key is on the key's line or, alone, on the line before the key node; inside the
         // range it can also be text of a scalar, which is as good as a doubt.
         if (start..<limit).contains(where: { Self.isComplexKeyIndicator(lines[$0]) }) { return .unsure }
-        if start > 0, lines[start - 1].trimmingCharacters(in: .whitespacesAndNewlines) == "?" { return .unsure }
+        // Only at the start of the line: the lines of a block scalar are indented, so a lone `?` in one is text.
+        let previous = start > 0 ? lines[start - 1] : ""
+        if previous.hasPrefix("?"), previous.trimmingCharacters(in: .whitespacesAndNewlines) == "?" { return .unsure }
+        let value = valueText(line: start, key: key)
+        // A block scalar with its header on the key line has text from the next line on. With the header on a line
+        // of its own (`a:` then `|`) comments may come first; the first other line is the header, then the text.
+        var inBlock = false
+        if entry.scalarStyle == .block {
+            // A key that is not written plain says nothing about where its header is.
+            guard let value else { return .unsure }
+            inBlock = Self.hasBlockHeader(value)
+        }
         var end = start + 1
         var trailingIndentedComment = false
-        var blockStarted = false
         var line = start + 1
         while line < limit {
             let text = lines[line].trimmingCharacters(in: .whitespacesAndNewlines)
             let indented = lines[line].first.map { $0 == " " || $0 == "\t" } ?? false
             if entry.scalarStyle == .block {
                 if text.isEmpty { line += 1; continue }
-                // Comments before the header (on its own line) or before the first line of text are skipped.
-                if !blockStarted, text.hasPrefix("#") { line += 1; continue }
+                if !inBlock, text.hasPrefix("#") { line += 1; continue }
                 if !indented { break }
-                blockStarted = true
+                inBlock = true  // the header line, then the text (a `#` line in it is text)
                 end = line + 1
             } else if !text.isEmpty, !text.hasPrefix("#") {
                 end = line + 1
@@ -61,7 +70,6 @@ extension FrontmatterEditing.Layout {
             line += 1
         }
         let range = start..<end
-        let value = valueText(line: start, key: key)
         if trailingIndentedComment, entry.scalarStyle != .plain {
             // Indented `#` lines after a quoted or nested value may be the end of a scalar; only a quoted
             // string that closes on its own line is known to be over.
@@ -70,6 +78,13 @@ extension FrontmatterEditing.Layout {
             }
         }
         return .found(range: range, comment: keptComment(entry, range: range, value: value))
+    }
+
+    /// True when the text after `key:` has a block scalar indicator (`|`, `>-`, after a tag or an anchor).
+    private static func hasBlockHeader(_ value: Substring) -> Bool {
+        let word = value.split(whereSeparator: { $0 == " " || $0 == "\t" })
+            .first { !$0.hasPrefix("!") && !$0.hasPrefix("&") }
+        return word.map { $0.hasPrefix("|") || $0.hasPrefix(">") } ?? false
     }
 
     /// `text` without the blanks at its start.
