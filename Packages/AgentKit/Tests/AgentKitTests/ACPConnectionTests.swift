@@ -8,14 +8,36 @@ actor Holder<Value: Sendable> {
     func set(_ newValue: Value) { value = newValue }
 }
 
-/// A handler for the requests of the peer: "slow" waits, "fail" answers with an error, the rest is echoed.
+/// Holds back whoever waits until the test opens it, so the order of events does not depend on timing.
+actor Gate {
+    private var isOpen = false
+    private var waiters: [CheckedContinuation<Void, Never>] = []
+
+    /// How many tasks wait for the gate right now.
+    var waiting: Int { waiters.count }
+
+    func wait() async {
+        if isOpen { return }
+        await withCheckedContinuation { waiters.append($0) }
+    }
+
+    func open() {
+        isOpen = true
+        let released = waiters
+        waiters = []
+        for waiter in released { waiter.resume() }
+    }
+}
+
+/// A handler for the requests of the peer: "slow" waits for the gate, "fail" answers with an error, the rest is echoed.
 private struct EchoHandler: ACPMessageHandler {
     let notifications: Holder<[String]>
+    let slowGate: Gate
 
     func handleRequest(method: String, params: JSONValue?) async throws -> JSONValue {
         switch method {
         case "slow":
-            try await Task.sleep(for: .milliseconds(params?["ms"]?.intValue ?? 100))
+            await slowGate.wait()
             return ["method": "slow"]
         case "fail":
             throw ACPError.rpc(code: -32000, message: "Failed on purpose", data: ["why": "test"])
@@ -36,6 +58,7 @@ private struct ConnectionRig {
     let connection: ACPConnection
     let agent: FakeAgent
     let notifications: Holder<[String]>
+    let slowGate: Gate
 }
 
 private func makeConnection(diagnostics: Holder<[String]>? = nil) async -> ConnectionRig {
@@ -44,7 +67,8 @@ private func makeConnection(diagnostics: Holder<[String]>? = nil) async -> Conne
     let connection = ACPConnection(transport: clientTransport) { text in
         if let diagnostics { Task { await diagnostics.set((await diagnostics.value ?? []) + [text]) } }
     }
-    await connection.start(handler: EchoHandler(notifications: notifications))
+    let slowGate = Gate()
+    await connection.start(handler: EchoHandler(notifications: notifications, slowGate: slowGate))
     let agent = FakeAgent(
         transport: agentTransport,
         handler: { agent, method, id, params in
@@ -54,12 +78,15 @@ private func makeConnection(diagnostics: Holder<[String]>? = nil) async -> Conne
                 await agent.reply(id, ["n": params["n"] ?? .null])
             case "error":
                 await agent.replyError(id, code: -32001, "Nope")
+            case "hold":
+                // Never answers by itself: the test replies when it wants to.
+                break
             default:
                 break
             }
         })
     await agent.start()
-    return ConnectionRig(connection: connection, agent: agent, notifications: notifications)
+    return ConnectionRig(connection: connection, agent: agent, notifications: notifications, slowGate: slowGate)
 }
 
 @Suite("ACP connection")
@@ -92,10 +119,14 @@ struct ACPConnectionTests {
         let diagnostics = Holder<[String]>()
         let rig = await makeConnection(diagnostics: diagnostics)
         let connection = rig.connection
-        let task = Task { try await connection.request("echo", ["n": 1, "delay": 200]) }
-        try await Task.sleep(for: .milliseconds(50))
+        let task = Task { try await connection.request("hold") }
+        // Cancel only once the request has left, so there is a response to arrive late.
+        await eventually("request at the agent") { await rig.agent.requests("hold").count == 1 }
         task.cancel()
+        // The request throws only after it was abandoned, so the response below is surely late.
         await #expect(throws: CancellationError.self) { try await task.value }
+        let heldID = await rig.agent.requests("hold").first?["id"]
+        await rig.agent.reply(heldID, ["late": true])
         // The connection still works and the late response is ignored.
         let next = try await connection.request("echo", ["n": 2])
         #expect(next["n"]?.intValue == 2)
@@ -109,12 +140,14 @@ struct ACPConnectionTests {
         let rig = await makeConnection()
         let (connection, agent) = (rig.connection, rig.agent)
         _ = connection
-        async let slow = agent.call("slow", ["ms": 300])
-        try await Task.sleep(for: .milliseconds(30))
+        async let slow = agent.call("slow", ["x": 0])
+        // The slow request is under way once the handler of the peer holds it; the gate keeps it there.
+        await eventually("slow request at the handler") { await rig.slowGate.waiting == 1 }
         let fast = await agent.call("fast", ["x": 1])
         #expect(fast["result"]?["x"]?.intValue == 1)
         // The fast answer is ahead of the slow one.
         #expect(await agent.responses().count == 1)
+        await rig.slowGate.open()
         let slowResponse = await slow
         #expect(slowResponse["result"]?["method"]?.stringValue == "slow")
         await connection.close()
@@ -156,7 +189,7 @@ struct ACPConnectionTests {
         let rig = await makeConnection()
         let (connection, agent) = (rig.connection, rig.agent)
         let task = Task { try await connection.request("never", [:]) }
-        try await Task.sleep(for: .milliseconds(50))
+        await eventually("request at the agent") { await agent.requests("never").count == 1 }
         await agent.crash()
         do {
             _ = try await task.value
@@ -184,12 +217,13 @@ struct ACPConnectionTests {
         let (clientTransport, _) = makePipePair()
         let connection = ACPConnection(transport: clientTransport)
         await connection.start(
-            handler: EchoHandler(notifications: Holder<[String]>()),
+            handler: EchoHandler(notifications: Holder<[String]>(), slowGate: Gate()),
             onClose: { _ in Task { await closed.set((await closed.value ?? 0) + 1) } })
         await connection.close()
         await connection.close()
+        // Both calls have returned, so a second callback would already be scheduled; let it run before counting.
         await eventually("close callback") { await closed.value == 1 }
-        try? await Task.sleep(for: .milliseconds(50))
+        for _ in 0..<20 { await Task.yield() }
         #expect(await closed.value == 1)
     }
 }
