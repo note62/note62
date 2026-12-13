@@ -29,7 +29,7 @@
       "kind": "intentional"
     },
     "referenceLinks": {
-      "description": "A definition of a link reference that goes over several lines is not recognised; the single line form `[foo]: /url \"title\"` is. Known limitation, to be fixed (it is no wanted difference). Examples 193, 195 and 198 have the destination on the line after `[foo]:` (193 and 195 the title on a third line) and 217 the title on the line after a complete definition: one line of lookahead, which the tokenizer has, and the state of the line before would be enough, but the model (`Link.location`, `targetRange`, docs/02) reads a definition from one line and TasksKit has to follow. Examples 196 (a title over several lines) and 541 (a label over lines) need as many lines of lookahead as the title or the label spans, which the line based tokenizer of docs/03 does not do.",
+      "description": "A definition of a link reference whose title or label goes over several lines is not recognised; the forms of up to three lines (`[foo]: /url \"title\"`, the destination on the line after `[foo]:`, a title on its own line after the destination) are. Known limitation, to be fixed (it is no wanted difference). Example 196 has a title over several lines and 541 a label over lines: they need as many lines of lookahead as the title or the label spans, which the line based tokenizer of docs/03 does not do. A lazy continuation line (`> [foo]:` and `/url` below it without `>`, or a title on an unindented line below a list item) is no destination and no title, unlike in CommonMark.",
       "kind": "limitation"
     },
     "strikethrough": {
@@ -163,29 +163,13 @@
         "category": "rawHTML",
         "difference": "table 1/0"
       },
-      "193": {
-        "category": "referenceLinks",
-        "difference": "link 1/0"
-      },
-      "195": {
-        "category": "referenceLinks",
-        "difference": "link 1/0"
-      },
       "196": {
-        "category": "referenceLinks",
-        "difference": "link 1/0"
-      },
-      "198": {
         "category": "referenceLinks",
         "difference": "link 1/0"
       },
       "21": {
         "category": "rawHTML",
         "difference": "link 1/0"
-      },
-      "217": {
-        "category": "referenceLinks",
-        "difference": "link 3/2"
       },
       "31": {
         "category": "rawHTML",
@@ -467,29 +451,13 @@
         "category": "rawHTML",
         "difference": "table 1/0"
       },
-      "commonmark:193": {
-        "category": "referenceLinks",
-        "difference": "link 1/0"
-      },
-      "commonmark:195": {
-        "category": "referenceLinks",
-        "difference": "link 1/0"
-      },
       "commonmark:196": {
-        "category": "referenceLinks",
-        "difference": "link 1/0"
-      },
-      "commonmark:198": {
         "category": "referenceLinks",
         "difference": "link 1/0"
       },
       "commonmark:21": {
         "category": "rawHTML",
         "difference": "link 1/0"
-      },
-      "commonmark:217": {
-        "category": "referenceLinks",
-        "difference": "link 3/2"
       },
       "commonmark:31": {
         "category": "rawHTML",

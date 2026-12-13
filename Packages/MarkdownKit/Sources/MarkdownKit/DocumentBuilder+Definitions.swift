@@ -12,21 +12,9 @@ extension DocumentBuilder {
         var seen = Set<String>()
         var added: [Link] = []
         for token in definitionTokens {
-            let end = index.contentEnds[index.line(at: token.range.lowerBound)]
-            let decoded = DecodedLine(units[token.range.lowerBound..<min(end, units.count)])
-            let s = decoded.scalars
-            // `[^note]: text` is a footnote and is read first, as the line scanner does.
-            guard LinkReferences.footnoteDefinition(s, from: 0) == nil,
-                let definition = LinkReferences.definition(s, from: 0), seen.insert(definition.key).inserted
-            else { continue }
-            let destination = LinkDestination(
-                target: definition.destination, title: definition.title, end: definition.end)
-            let base = token.range.lowerBound
+            guard let definition = definitionParts(of: token), seen.insert(definition.key).inserted else { continue }
             added.append(
-                markdownLink(
-                    kind: kinds[definition.key] == .image ? .image : .markdown,
-                    location: base..<(base + decoded.offsets[definition.end]), line: decoded, destination: destination,
-                    label: definition.label))
+                markdownLink(kind: kinds[definition.key] == .image ? .image : .markdown, parts: definition.parts))
         }
         guard !added.isEmpty else { return }
         // The links are in the order of the text.
@@ -63,5 +51,82 @@ extension DocumentBuilder {
         guard let range = label ?? text else { return nil }
         let decoded = DecodedLine(units[range.lowerBound..<min(range.upperBound, units.count)])
         return LinkReferences.key(decoded.scalars[...])
+    }
+}
+
+/// The parts of a link as the scalars of its text and where they are (UTF-16): the parts of a definition may be
+/// on different lines (up to three: `[label]:`, the destination, the title, see `DefinitionStage`).
+struct LinkParts {
+    /// From `[` to the end of the destination or the title.
+    var location: Range<Int>
+    var target: ArraySlice<Unicode.Scalar>
+    var targetRange: Range<Int>?
+    var title: ArraySlice<Unicode.Scalar>?
+    var label: (text: ArraySlice<Unicode.Scalar>, range: Range<Int>)?
+}
+
+struct DefinitionParts {
+    var key: String
+    var parts: LinkParts
+}
+
+extension DocumentBuilder {
+    /// The scalars of a line of a definition that follows the first one, from its first character that is not a
+    /// space behind the markers of its containers, and the UTF-16 offset where they start. Nil for another line.
+    private func partLine(_ line: Int) -> (decoded: DecodedLine, origin: Int)? {
+        guard line < infos.count, infos[line].kind == .definitionPart else { return nil }
+        var lower = max(markerEnd[line], index.starts[line])
+        let end = index.contentEnds[line]
+        while lower < end, units[lower] == 0x20 || units[lower] == 0x09 { lower += 1 }
+        return (DecodedLine(units[lower..<end]), lower)
+    }
+
+    /// The title that is alone on the line after the one at `line` (a definition that has none yet).
+    private func titleLine(after line: Int) -> (text: ArraySlice<Unicode.Scalar>, end: Int)? {
+        guard let part = partLine(line + 1), let title = LinkReferences.titleLine(part.decoded.scalars, from: 0) else {
+            return nil
+        }
+        return (part.decoded.scalars[title.title], part.origin + part.decoded.offsets[title.end])
+    }
+
+    func definitionParts(of token: Token) -> DefinitionParts? {
+        let base = token.range.lowerBound
+        let line = index.line(at: base)
+        let decoded = DecodedLine(units[base..<min(index.contentEnds[line], units.count)])
+        let s = decoded.scalars
+        func absolute(_ range: Range<Int>) -> Range<Int> {
+            (base + decoded.offsets[range.lowerBound])..<(base + decoded.offsets[range.upperBound])
+        }
+        // `[^note]: text` is a footnote and is read first, as the line scanner does.
+        guard LinkReferences.footnoteDefinition(s, from: 0) == nil else { return nil }
+        if let definition = LinkReferences.definition(s, from: 0) {
+            var title = definition.title.map { s[$0] }
+            var end = base + decoded.offsets[definition.end]
+            if title == nil, let next = titleLine(after: line) { (title, end) = (next.text, next.end) }
+            return DefinitionParts(
+                key: definition.key,
+                parts: LinkParts(
+                    location: base..<end, target: s[definition.destination],
+                    targetRange: definition.destination.isEmpty ? nil : absolute(definition.destination), title: title,
+                    label: (s[definition.label], absolute(definition.label))))
+        }
+        // `[label]:` and the destination (and the title) on the lines after it.
+        guard let opening = LinkReferences.definitionOpening(s, from: 0), let part = partLine(line + 1),
+            let destination = LinkReferences.destinationLine(part.decoded.scalars, from: 0)
+        else { return nil }
+        let text = part.decoded.scalars
+        func absolutePart(_ range: Range<Int>) -> Range<Int> {
+            (part.origin + part.decoded.offsets[range.lowerBound])..<(part.origin
+                + part.decoded.offsets[range.upperBound])
+        }
+        var title = destination.title.map { text[$0] }
+        var end = part.origin + part.decoded.offsets[destination.end]
+        if title == nil, let next = titleLine(after: line + 1) { (title, end) = (next.text, next.end) }
+        return DefinitionParts(
+            key: opening.key,
+            parts: LinkParts(
+                location: base..<end, target: text[destination.destination],
+                targetRange: destination.destination.isEmpty ? nil : absolutePart(destination.destination),
+                title: title, label: (s[opening.label], absolute(opening.label))))
     }
 }

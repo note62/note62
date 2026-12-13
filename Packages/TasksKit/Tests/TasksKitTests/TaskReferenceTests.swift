@@ -63,4 +63,15 @@ import Testing
         #expect(task.due == nil)
         #expect(task.priority == .high)
     }
+
+    @Test func definitionOverLinesDefinesTheLabel() {
+        // The destination on the line after `[ref]:`, and a title after it, make a definition.
+        #expect(first("- [ ] [x @2026-12-24 y][ref]\n\n[ref]:\n/url\n").due == nil)
+        #expect(first("- [ ] [x @2026-12-24 y][ref]\n\n[ref]:\n  /url\n  'title'\n").due == nil)
+        #expect(first("- [ ] [x @2026-12-24 y][ref]\n\n[ref]: /url\n(title)\n").due == nil)
+        // Nothing, a blank line or a block of its own after `[ref]:` does not.
+        #expect(first("- [ ] [x @2026-12-24 y][ref]\n\n[ref]:\n\n/url\n").due != nil)
+        #expect(first("- [ ] [x @2026-12-24 y][ref]\n\n[ref]:\n> /url\n").due != nil)
+        #expect(first("- [ ] [x @2026-12-24 y][ref]\n\n[ref]:\n/url %% c\n").due != nil)
+    }
 }

@@ -14449,6 +14449,22 @@
         }
       }
     },
+    "The note has unsaved changes that could not be written.": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Poznámka má neuložené změny, které se nepodařilo zapsat."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The note has unsaved changes that could not be written."
+          }
+        }
+      }
+    },
     "The note is a symbolic link, which Note62 does not follow.": {
       "localizations": {
         "cs": {
@@ -15069,6 +15085,54 @@
           "stringUnit": {
             "state": "translated",
             "value": "The table has totals, which the editor cannot set."
+          }
+        }
+      }
+    },
+    "The task is in a locked note, so the notification cannot change it.": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Úkol je v zamčené poznámce, proto ho upozornění nemůže změnit."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The task is in a locked note, so the notification cannot change it."
+          }
+        }
+      }
+    },
+    "The task is no longer where the notification says.": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Úkol už není tam, kde říká upozornění."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The task is no longer where the notification says."
+          }
+        }
+      }
+    },
+    "The task was not changed": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Úkol se nezměnil"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The task was not changed"
           }
         }
       }
@@ -18589,6 +18653,182 @@
           "stringUnit": {
             "state": "translated",
             "value": "The conversation was deleted in another window, so a new one started."
+          }
+        }
+      }
+    },
+    "Suggest Tags": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Navrhnout tagy"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Suggest Tags"
+          }
+        }
+      }
+    },
+    "Suggest Title": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Navrhnout název"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Suggest Title"
+          }
+        }
+      }
+    },
+    "Suggest Tags for Note": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Navrhnout tagy pro poznámku"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Suggest Tags for Note"
+          }
+        }
+      }
+    },
+    "Suggest Title for Note": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Navrhnout název poznámky"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Suggest Title for Note"
+          }
+        }
+      }
+    },
+    "This action works on a whole note, not on a selection.": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Tato akce pracuje s celou poznámkou, ne s výběrem."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "This action works on a whole note, not on a selection."
+          }
+        }
+      }
+    },
+    "The model did not suggest any new tag that this note can have.": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Model nenavrhl žádný nový tag, který by poznámka mohla mít."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The model did not suggest any new tag that this note can have."
+          }
+        }
+      }
+    },
+    "The properties at the top of the note cannot be extended with tags safely. Add the tags by hand.": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Vlastnosti na začátku poznámky nejde bezpečně doplnit o tagy. Přidejte je ručně."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The properties at the top of the note cannot be extended with tags safely. Add the tags by hand."
+          }
+        }
+      }
+    },
+    "Every variation of the suggested title is taken by another note.": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Každá varianta navrženého názvu je obsazená jinou poznámkou."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Every variation of the suggested title is taken by another note."
+          }
+        }
+      }
+    },
+    "Suggested title: “%@”. Confirm the rename in the dialog.": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Navržený název: „%@“. Přejmenování potvrďte v dialogu."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Suggested title: “%@”. Confirm the rename in the dialog."
+          }
+        }
+      }
+    },
+    "Suggested title: “%@”. The note cannot be renamed from here now.": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Navržený název: „%@“. Poznámku teď odtud nejde přejmenovat."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Suggested title: “%@”. The note cannot be renamed from here now."
+          }
+        }
+      }
+    },
+    "The model on this device answered in a form that could not be read.": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Model v tomto zařízení odpověděl ve tvaru, který nejde přečíst."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The model on this device answered in a form that could not be read."
           }
         }
       }
