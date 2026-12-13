@@ -40,7 +40,7 @@ struct AgentSettingsView: View {
         }
         .formStyle(.grouped)
         .padding(.vertical, 4)
-        .frame(height: 640)
+        .frame(maxHeight: .infinity)
         .task { await settings.refreshAllKeys() }
         .task {
             if !BuildFlavor.isSandboxed { searchPath = await LoginShellPath.read() }

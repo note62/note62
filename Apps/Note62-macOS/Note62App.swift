@@ -51,6 +51,8 @@ struct Note62App: App {
                 .environment(taskNotifications)
                 .environment(agentSettings)
         }
+        .windowResizability(.contentMinSize)
+        .defaultSize(width: SettingsWindowSize.width, height: SettingsWindowSize.defaultHeight)
     }
 }
 

@@ -53,11 +53,17 @@ struct SettingsView: View {
             .background(chrome.chrome)
             .overlay(alignment: .bottom) { chrome.hairline.frame(height: 1) }
             vaultBanner
-            pane
+            pane.frame(maxHeight: .infinity, alignment: .top)
         }
         .background(chrome.background)
         .environment(\.chrome, chrome)
-        .frame(width: 520)
+        // The width is fixed, the height is the user's: every pane fills it and scrolls when it does not fit.
+        .frame(width: SettingsWindowSize.width)
+        .frame(
+            minHeight: SettingsWindowSize.minHeight, idealHeight: SettingsWindowSize.defaultHeight,
+            maxHeight: .infinity
+        )
+        .background(SettingsWindowResizing())
         .preferredColorScheme(appearance.preferredColorScheme)
         .tint(appearance.active(colorScheme, contrast).tint)
         #if DEBUG
