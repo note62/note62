@@ -188,20 +188,7 @@ public struct VaultHistory: Sendable {
     /// Opens the history of the vault `name` (the only vault when `nil`) of a configuration, for the command line
     /// and the tests.
     public init(configuration: ServerConfiguration, vault name: String? = nil) throws {
-        // The same checks as at the start of the server: a state folder inside a vault or an index is refused here too.
-        let opened = try NoteServer.openVaults(configuration)
-        let found: NoteServer.OpenedVault
-        if let name {
-            guard let match = opened.first(where: { $0.configuration.name == name }) else {
-                throw ConfigurationError("There is no vault named '\(name)'.")
-            }
-            found = match
-        } else {
-            guard opened.count == 1 else {
-                throw ConfigurationError("The configuration has several vaults: say which one with --vault <name>.")
-            }
-            found = opened[0]
-        }
+        let found = try NoteServer.openedVault(configuration, named: name)
         let entry = found.configuration
         vault = found.vault
         state = VaultState(directory: found.state)

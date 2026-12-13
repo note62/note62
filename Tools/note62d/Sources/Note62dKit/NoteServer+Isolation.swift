@@ -32,6 +32,22 @@ extension NoteServer {
         return opened
     }
 
+    /// One opened vault for a command of the command line (`history`, `restore`, `encryption`): the vault called
+    /// `name`, or the only one. The same checks as at the start of the server.
+    static func openedVault(_ configuration: ServerConfiguration, named name: String?) throws -> OpenedVault {
+        let opened = try openVaults(configuration)
+        if let name {
+            guard let match = opened.first(where: { $0.configuration.name == name }) else {
+                throw ConfigurationError("There is no vault named '\(name)'.")
+            }
+            return match
+        }
+        guard opened.count == 1 else {
+            throw ConfigurationError("The configuration has several vaults: say which one with --vault <name>.")
+        }
+        return opened[0]
+    }
+
     /// Where the index of a vault lives when the configuration does not say. The folder of the vault's own id is used
     /// as before (`Application Support/Note62/<vaultID>/`), but with several vaults the name is part of the folder
     /// too: a copy of a vault has the same id, and two vaults must never share an index.
