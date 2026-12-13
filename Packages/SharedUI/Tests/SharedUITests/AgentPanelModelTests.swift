@@ -28,7 +28,7 @@ import VaultKit
         func record(_ id: String) { lock.withLock { ids.append(id) } }
     }
 
-    private func setup(
+    func setup(
         _ answers: [[ScriptedAgentProvider.Step]], withKey: Bool = true,
         files: [String: String] = ["Garden.md": "# Garden\n\n- [ ] Water the plants !!!\n- [ ] Buy seeds\n"]
     ) async throws -> Setup {
@@ -50,7 +50,7 @@ import VaultKit
             folder: folder, session: session, settings: settings, provider: provider, panel: panel, models: models)
     }
 
-    private func finish(_ setup: Setup) {
+    func finish(_ setup: Setup) {
         setup.panel.shutdown()
         setup.session.stop()
         withExtendedLifetime(setup.folder) {}
@@ -393,6 +393,20 @@ import VaultKit
         panel.refreshContext()
         #expect(panel.attachedContext.currentNote == "Garden.md")
         #expect(panel.attachedContext.selection?.text == "Garden")
+    }
+
+    @Test func aLockedOrExcludedOpenNoteIsReportedAsOffLimits() async throws {
+        let setup = try await setup([], files: ["Garden.md": "# Garden\n"])
+        defer { finish(setup) }
+        var source = AgentComposerContext(note: "Garden.md")
+        let panel = AgentPanelModel(
+            vault: setup.session.vault, settings: setup.settings, indexProvider: { setup.session.index },
+            context: { source })
+        #expect(!panel.openNoteIsOffLimits)
+        source = AgentComposerContext(note: "Garden.md.n62lock")
+        #expect(panel.openNoteIsOffLimits)
+        source = AgentComposerContext()
+        #expect(!panel.openNoteIsOffLimits)
     }
 
     @Test func theSelectionIsSentAsAQuote() async throws {
