@@ -57,8 +57,11 @@ extension EditorCommands {
     ) -> TextEdit? {
         guard context.lineKind == .plain || context.lineKind == .table else { return nil }
         let width = (opening as NSString).length
-        // A link cannot span lines: the platform inserts the literal text instead.
-        if selection.length > 0, lineRanges(in: text, selection: selection).count > 1 { return nil }
+        // A link cannot span lines: the platform inserts the literal text instead. The selected text is looked at,
+        // not the lines it touches: a selection that ends with its line break touches only one line.
+        if selection.length > 0, text.substring(with: selection).rangeOfCharacter(from: .newlines) != nil {
+            return nil
+        }
         if selection.length == 0 {
             return TextEdit(
                 range: selection, replacement: opening + "]]",
@@ -115,9 +118,10 @@ extension EditorCommands {
             let start = first.content.location
             let range = NSRange(location: start, length: last.content.location + last.content.length - start)
             let body = text.substring(with: range)
-            // The fences take the indent and the quote markers of the first line; they are longer than any
-            // fence inside the lines.
-            let prefix = String(body.prefix { $0 == " " || $0 == "\t" || $0 == ">" })
+            // The fences take the indent and the quote markers that all the lines share (a fence in a quote
+            // closes where a line leaves it, so a prefix of the first line alone could leave a fence open); they
+            // are longer than any fence inside the lines.
+            let prefix = commonPrefix(of: lines.map { text.substring(with: $0.content) })
             let fence = String(repeating: "`", count: fenceLength(around: body))
             let opening = prefix + fence + newline
             return TextEdit(
@@ -138,6 +142,16 @@ extension EditorCommands {
         return TextEdit(
             range: NSRange(location: selection.location, length: 0), replacement: replacement,
             selection: NSRange(location: selection.location + ((head + inner) as NSString).length, length: 0))
+    }
+
+    /// The indent and quote markers (`[ \t>]*`) that every line starts with.
+    private static func commonPrefix(of lines: [String]) -> String {
+        let prefixes = lines.map { String($0.prefix { $0 == " " || $0 == "\t" || $0 == ">" }) }
+        guard var common = prefixes.first else { return "" }
+        for prefix in prefixes.dropFirst() {
+            common = String(zip(common, prefix).prefix { $0 == $1 }.map(\.0))
+        }
+        return common
     }
 
     /// One more than the longest run of backticks that starts a line of `body` (after its indent and quote

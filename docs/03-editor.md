@@ -69,9 +69,9 @@ Tlačítka lišty (viz [09](09-gui.md#iphone)) nemají vlastní úpravy textu: v
 | --- | --- | --- | --- |
 | `#` | `insertTag` | vloží `#`; za slovo se předřadí mezera (tag začíná slovem), ne za `(`, uvozovky a značky `*`, `_`, `~`, `=`, `` ` ``; na začátku řádku a za `#` nadpisu vznikne nadpis (další `#` dává další úroveň, nadpis je až s mezerou za `#`) | výběr se zruší, `#` se vloží před něj a kurzor je za ním; text zůstane |
 | `@` | `insertDate` | totéž pro `@` (datum) | totéž |
-| `[[` | `insertWikiLink` | vloží `[[]]`, kurzor uvnitř | obalí výběr na jednom řádku, kurzor za `]]`; výběr přes víc řádků neobalí (odkaz nesmí přes řádek), vloží se jen `[[` |
+| `[[` | `insertWikiLink` | vloží `[[]]`, kurzor uvnitř | obalí výběr na jednom řádku, kurzor za `]]`; výběr s koncem řádku (i s ukončovacím, i CRLF) neobalí (odkaz nesmí přes řádek), vloží se jen `[[` |
 | `- [ ]` (ikona seznamu úkolů) | `insertTask` | řádek se stane úkolem: odrážka dostane `[ ] `, jiný řádek `- [ ] ` za odsazením a značkami citace; úkol zůstane; na prázdném řádku vznikne prázdný úkol | totéž pro všechny řádky výběru, prázdné řádky (i jen s `>`) zůstanou prázdné |
-| ` ``` ` (ikona kódu) | `insertCodeBlock` | vloží ohradu na vlastní řádky, kurzor na prázdném řádku uvnitř; řádky bloku převezmou odsazení a značky citace řádku (`> `) | ohradí celé řádky výběru; ohrada má odsazení a citaci prvního řádku a je o backtick delší než nejdelší ohrada uvnitř (nejméně tři) |
+| ` ``` ` (ikona kódu) | `insertCodeBlock` | vloží ohradu na vlastní řádky, kurzor na prázdném řádku uvnitř; řádky bloku převezmou odsazení a značky citace řádku (`> `) | ohradí celé řádky výběru; ohrada má odsazení a citaci společné všem řádkům výběru (výběr, který z citace vychází, se ohradí mimo ni) a je o backtick delší než nejdelší ohrada uvnitř (nejméně tři) |
 | odsadit, zrušit odsazení | `indent`, `outdent` | jako Tab a ⇧Tab | totéž |
 | tučně, kurzíva | `wrap(.bold)`, `wrap(.italic)` | jako ⌘B a ⌘I | totéž |
 | odkaz | `link` | jako ⇧⌘K | totéž |

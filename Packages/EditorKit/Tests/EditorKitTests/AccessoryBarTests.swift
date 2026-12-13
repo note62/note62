@@ -1,4 +1,5 @@
 import Foundation
+import MarkdownKit
 import Testing
 
 @testable import EditorKit
@@ -162,6 +163,54 @@ import Testing
         #expect(
             run(.insertCodeBlock, "‹example\r\n```\r\npayload\r\n```›")
                 == "````\r\n‹example\r\n```\r\npayload\r\n```›\r\n````")
+    }
+
+    private struct FenceCount {
+        var text: String
+        var fences: Int
+        var codeLines: Int
+    }
+
+    /// The text after the command, with the tokens of `MarkdownKit` saying how many fences it holds.
+    private func fences(of command: EditorCommand, _ marked: String) -> FenceCount? {
+        guard let result = run(command, marked) else { return nil }
+        let text = result.replacingOccurrences(of: "‸", with: "").replacingOccurrences(of: "‹", with: "")
+            .replacingOccurrences(of: "›", with: "")
+        let tokens = MarkdownTokenizer(text).tokens
+        return FenceCount(
+            text: text, fences: tokens.filter { $0.kind == .codeFence }.count,
+            codeLines: tokens.filter { $0.kind == .codeBlock }.count)
+    }
+
+    @Test func aSelectionLeavingTheQuoteIsFencedOutsideIt() throws {
+        let result = try #require(fences(of: .insertCodeBlock, "‹> a\nb›"))
+        #expect(result.text == "```\n> a\nb\n```")
+        // One closed block that holds all four lines.
+        #expect(result.fences == 2)
+        #expect(result.codeLines == 4)
+    }
+
+    @Test func aSelectionInOneQuoteIsFencedInsideIt() throws {
+        let result = try #require(fences(of: .insertCodeBlock, "‹> a\n> b›"))
+        #expect(result.text == "> ```\n> a\n> b\n> ```")
+        #expect(result.fences == 2)
+        #expect(result.codeLines == 4)
+    }
+
+    @Test func aSelectionSharesOnlyTheCommonPrefix() throws {
+        let result = try #require(fences(of: .insertCodeBlock, "‹> a\n> > b›"))
+        #expect(result.text == "> ```\n> a\n> > b\n> ```")
+        #expect(result.fences == 2)
+        #expect(result.codeLines == 4)
+    }
+
+    @Test(arguments: ["note\n", "note\r\n", "a\nb", "a\r\nb"])
+    func aLinkNeverWrapsALineBreak(selected: String) {
+        let text = selected + "next"
+        let selection = NSRange(location: 0, length: (selected as NSString).length)
+        for command in [EditorCommand.insertWikiLink, .insertEmbed] {
+            #expect(EditorCommands.edit(command, in: text as NSString, selection: selection) == nil)
+        }
     }
 
     @Test func aCodeBlockUsesTheLineEndsOfTheText() {
