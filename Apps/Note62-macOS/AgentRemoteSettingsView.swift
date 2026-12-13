@@ -47,10 +47,10 @@ struct RemoteAgentsSection: View {
                 that cannot is not used.
                 """)
         }
-        .task {
-            if tester == nil { tester = RemoteAgentTester(settings: settings) }
-            await settings.refreshRemoteTokens(for: vaultID)
-        }
+        .task { if tester == nil { tester = RemoteAgentTester(settings: settings) } }
+        // The tokens are read again when the vault or Default / Custom changes: the window may stay open while the
+        // active vault changes, and the accounts differ by scope.
+        .task(id: settings.remoteScope(for: vaultID)) { await settings.refreshRemoteTokens(for: vaultID) }
     }
 
     private func add() {
