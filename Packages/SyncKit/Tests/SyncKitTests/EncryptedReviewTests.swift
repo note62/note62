@@ -69,4 +69,57 @@ import Testing
         _ = try await openVault(on: server, password: "second")
         await #expect(throws: VaultEncryptionError.wrongPassword) { try await openVault(on: server, password: "first") }
     }
+
+    /// Reports the header with a constant version and the racy flag, as a store with unreliable ETags does.
+    private struct RacyHeaderAdapter: SyncAdapter {
+        let base: InMemorySyncAdapter
+        var identifier: String { base.identifier }
+        var capabilities: SyncCapabilities { base.capabilities }
+
+        private func marked(_ info: RemoteFileInfo) -> RemoteFileInfo {
+            guard info.path == VaultHeader.fileName else { return info }
+            return RemoteFileInfo(path: info.path, version: "same", size: info.size, isRacy: true)
+        }
+
+        func list(since token: String?) async throws -> RemoteListing {
+            var listing = try await base.list(since: token)
+            listing.entries = listing.entries.map(marked)
+            return listing
+        }
+
+        func stat(_ path: String) async throws -> RemoteFileInfo? { try await base.stat(path).map(marked) }
+
+        func read(_ path: String) async throws -> RemoteFile {
+            var file = try await base.read(path)
+            file.info = marked(file.info)
+            return file
+        }
+
+        func write(_ path: String, data: Data, condition: WriteCondition) async throws -> RemoteFileInfo {
+            try await base.write(path, data: data, condition: condition)
+        }
+
+        func move(from source: String, to destination: String) async throws -> RemoteFileInfo {
+            try await base.move(from: source, to: destination)
+        }
+
+        func delete(_ path: String, ifVersion version: String?) async throws {
+            try await base.delete(path, ifVersion: version)
+        }
+    }
+
+    @Test func headerReplacedWithTheSameRacyVersionIsStillNoticed() async throws {
+        let server = InMemoryRemoteServer()
+        let created = try await createVault(on: server)
+        let adapter = try await VaultEncryption.unlock(
+            RacyHeaderAdapter(base: InMemorySyncAdapter(server: server)), key: created.key,
+            configuration: fastEncryption)
+        _ = try await adapter.list(since: nil)
+        _ = try await adapter.list(since: nil)  // the same version again: still fine
+        let stranger = InMemoryRemoteServer()
+        _ = try await createVault(on: stranger)
+        let foreign = try #require(await stranger.data(VaultHeader.fileName))
+        await server.put(VaultHeader.fileName, foreign)  // another vault, reported with the same version
+        await #expect(throws: VaultEncryptionError.vaultChanged) { try await adapter.list(since: nil) }
+    }
 }

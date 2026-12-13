@@ -227,11 +227,14 @@ public struct EncryptedSyncAdapter: SyncAdapter {
     /// The header of the store changed since it was seen (another device changed the password, or the store holds
     /// another vault now). Only the vault ID matters here: it must still be ours.
     private func verifyHeader(_ entry: RemoteFileInfo) async throws {
-        guard state.headerVersion(differsFrom: entry.version) else { return }
+        // A "racy" version (an ETag from size and time in seconds, a weak one) may stay the same when the header is
+        // replaced by one of the same size in the same tick, so it is neither trusted as a cache key nor remembered:
+        // the header is read and compared every time while the store reports it.
+        guard entry.isRacy || state.headerVersion(differsFrom: entry.version) else { return }
         let file = try await inner.read(VaultHeader.fileName)
         let header = try VaultHeader.parse(file.data)
         guard header.vaultID == vaultID, header.matches(key) else { throw VaultEncryptionError.vaultChanged }
-        state.setHeaderVersion(file.info.version)
+        state.setHeaderVersion(entry.isRacy || file.info.isRacy ? nil : file.info.version)
     }
 
     /// What the adapter learns while it works (a value type adapter shares it between copies).
@@ -258,7 +261,7 @@ public struct EncryptedSyncAdapter: SyncAdapter {
             return version != other
         }
 
-        func setHeaderVersion(_ value: String) {
+        func setHeaderVersion(_ value: String?) {
             lock.lock()
             defer { lock.unlock() }
             version = value
