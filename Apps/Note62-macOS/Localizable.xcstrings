@@ -1,6 +1,38 @@
 {
   "sourceLanguage": "en",
   "strings": {
+    "%@, daily note": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@, denní poznámka"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@, daily note"
+          }
+        }
+      }
+    },
+    "%@, no daily note yet": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@, denní poznámka zatím není"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@, no daily note yet"
+          }
+        }
+      }
+    },
     "A column has a type (for example price:number), which the editor cannot set.": {
       "localizations": {
         "cs": {
@@ -221,6 +253,22 @@
           "stringUnit": {
             "state": "translated",
             "value": "Columns"
+          }
+        }
+      }
+    },
+    "Create the daily note": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Vytvořit denní poznámku"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Create the daily note"
           }
         }
       }
@@ -477,6 +525,22 @@
           "stringUnit": {
             "state": "translated",
             "value": "Open Settings"
+          }
+        }
+      }
+    },
+    "Open today's daily note": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Otevřít dnešní denní poznámku"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Open today's daily note"
           }
         }
       }
