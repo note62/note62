@@ -195,6 +195,24 @@ import VaultKit
         }
     }
 
+    @Test func aFolderNameThatStartsWithACombiningMarkKeepsItsWholeOriginalPath() throws {
+        try withVault { vault, url in
+            // `/` and the mark after it are one `Character`: the path must be cut by components.
+            let name = "\u{301}note"
+            try vault.writeNote("a\n", to: "\(name)/a.md")
+            let trashPath = try vault.moveToTrash(name)
+            #expect(trashPath == ".trash/\(name)")
+            let trash = VaultTrash(vault: vault)
+            let item = try #require(try trash.items(now: at(0)).first)
+            #expect(item.originalPath == "\(name)/a.md")
+            // A second file at the same place comes back numbered, inside the same folder.
+            try vault.writeNote("b\n", to: "\(name)/a.md")
+            let restored = try trash.restore(item)
+            #expect(restored == "\(name)/a (obnoveno).md")
+            #expect(exists(url, restored))
+        }
+    }
+
     @Test func aLockedNoteIsListedByNameAndNeverRead() throws {
         try withVault { vault, url in
             let locked = Data([0xde, 0xad, 0xbe, 0xef])

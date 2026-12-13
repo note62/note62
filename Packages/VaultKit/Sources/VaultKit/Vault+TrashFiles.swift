@@ -132,10 +132,8 @@ extension Vault {
         _ entries: [TrashEntry], chunkSize: Int, requireRecord: Bool = true, shouldContinue: () -> Bool = { true }
     ) -> TrashDeletion {
         var result = TrashDeletion()
-        var start = 0
-        while start < entries.count, shouldContinue() {
-            let chunk = Array(entries[start..<min(start + max(chunkSize, 1), entries.count)])
-            start += chunk.count
+        for chunk in Self.chunks(of: entries, size: chunkSize) {
+            guard shouldContinue() else { break }
             do {
                 try AtomicFile.withLock(at: trashLedgerLockPath) {
                     var logSize = trashLogSize()
@@ -176,17 +174,39 @@ extension Vault {
                     }
                     result.directoryReads += names.reads
                     noteForgotten(gone)
-                    let root = try? openDirectory([Self.trashFolderName], create: false, path: Self.trashFolderName)
-                    if let root {
-                        pruneEmptyFolders(in: root)
-                        close(root)
-                    }
                 }
             } catch {
                 result.failure = result.failure ?? error
             }
         }
+        // Empty folders go once at the end, not between chunks: removing one would change the identity of a group
+        // of folders that fold to one path, which the records of the entries of a later chunk were made for.
+        if !entries.isEmpty { removeEmptyTrashFolders() }
         return result
+    }
+
+    /// Cuts the entries into chunks of about `size`, but never between entries whose paths fold to one key (on a
+    /// file system that tells letters' case `.trash/Dir/a.md` and `.trash/dir/a.md` share one record, which the
+    /// forgetting after the first of them would take away from the other).
+    static func chunks(of entries: [TrashEntry], size: Int) -> [[TrashEntry]] {
+        var order: [String] = []
+        var groups: [String: [TrashEntry]] = [:]
+        for entry in entries {
+            let key = VaultPath.folded(entry.path)
+            if groups[key] == nil { order.append(key) }
+            groups[key, default: []].append(entry)
+        }
+        var chunks: [[TrashEntry]] = []
+        var current: [TrashEntry] = []
+        for key in order {
+            current += groups[key] ?? []
+            if current.count >= max(size, 1) {
+                chunks.append(current)
+                current = []
+            }
+        }
+        if !current.isEmpty { chunks.append(current) }
+        return chunks
     }
 
     /// Whether the ledger lets the entry be deleted: the record of its moment (and of the folders above it) is

@@ -20,7 +20,8 @@ public struct TrashItem: Sendable, Equatable {
     init(entry: TrashEntry) {
         self.entry = entry
         trashPath = entry.path
-        originalPath = String(entry.path.dropFirst(Vault.trashFolderName.count + 1))
+        // By components, not by characters: a `/` followed by a combining mark is one `Character`.
+        originalPath = VaultPath.components(entry.path).dropFirst().joined(separator: "/")
         size = entry.size
         trashedAt = entry.trashedAt
     }
@@ -51,7 +52,7 @@ public struct VaultTrash: Sendable {
     @discardableResult
     public func restore(_ item: TrashItem) throws -> String {
         guard item.isFile else { throw VaultError.invalidPath(item.trashPath) }
-        let parts = item.originalPath.split(separator: "/").map(String.init)
+        let parts = VaultPath.components(item.originalPath)
         guard !parts.isEmpty, !parts.contains(".."), !parts.contains("."), parts[0] != Vault.metadataFolderName else {
             throw VaultError.invalidPath(item.originalPath)
         }
@@ -105,10 +106,15 @@ public struct VaultTrash: Sendable {
     }
 
     private static func numbered(_ path: String, _ counter: Int) -> String {
-        let directory = path.lastIndex(of: "/").map { String(path[...$0]) } ?? ""
-        let name = String(path.dropFirst(directory.count))
+        var parts = VaultPath.components(path)
+        let name = parts.popLast() ?? path
         let label = counter == 1 ? " (obnoveno)" : " (obnoveno \(counter))"
-        guard let dot = name.lastIndex(of: "."), dot != name.startIndex else { return directory + name + label }
-        return directory + String(name[..<dot]) + label + String(name[dot...])
+        let numberedName: String
+        if let dot = name.unicodeScalars.lastIndex(of: "."), dot != name.unicodeScalars.startIndex {
+            numberedName = String(name.unicodeScalars[..<dot]) + label + String(name.unicodeScalars[dot...])
+        } else {
+            numberedName = name + label
+        }
+        return (parts + [numberedName]).joined(separator: "/")
     }
 }

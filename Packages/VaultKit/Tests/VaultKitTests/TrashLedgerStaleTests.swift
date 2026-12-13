@@ -132,54 +132,93 @@ import Testing
 
     // MARK: Restoring while the trash is being emptied
 
-    /// Holds the lock of the trash on another thread until `release` is signalled.
+    /// Holds the lock of the trash on a thread of its own (never on one of the pool of Swift Concurrency or of
+    /// Dispatch, which a blocked test could starve) until `release` is signalled. Every wait is bounded, so a
+    /// failure is a failed test, not a hang.
     private final class LockHolder: @unchecked Sendable {
         let started = DispatchSemaphore(value: 0)
         let release = DispatchSemaphore(value: 0)
         let finished = DispatchSemaphore(value: 0)
 
         func hold(_ path: String) {
-            DispatchQueue.global().async {
+            Thread.detachNewThread {
                 try? AtomicFile.withLock(at: path) {
                     self.started.signal()
-                    self.release.wait()
+                    _ = self.release.wait(timeout: .now() + 60)
                 }
                 self.finished.signal()
             }
         }
     }
 
-    @Test func aRestoreWaitsForTheLockOfTheTrashAndTheItemStaysUntilThen() throws {
-        try withVault { vault, folder in
-            try folder.write("Dir/a.md", "a\n")
-            try vault.moveToTrash("Dir", at: at(0))
-            let lockPath = vault.trashLedgerLockPath
-            AtomicFile.flockHook.count(prefix: lockPath)
-            let holder = LockHolder()
-            holder.hold(lockPath)
-            holder.started.wait()
-            let restored = DispatchSemaphore(value: 0)
-            DispatchQueue.global().async {
-                try? vault.restoreFromTrash(".trash/Dir", to: "Dir")
-                restored.signal()
-            }
-            // The restore has tried the lock more than once (the holder took it with the first call): it is
-            // waiting, and nothing has been renamed.
-            var waited = 0
-            while AtomicFile.flockHook.calls(below: lockPath) < 3 && waited < 400 {
-                Thread.sleep(forTimeInterval: 0.025)
-                waited += 1
-            }
-            #expect(AtomicFile.flockHook.calls(below: lockPath) >= 3)
-            #expect(folder.exists(".trash/Dir/a.md"))
-            #expect(!folder.exists("Dir"))
-            holder.release.signal()
-            restored.wait()
-            holder.finished.wait()
-            #expect(folder.exists("Dir/a.md"))
-            #expect(!folder.exists(".trash/Dir"))
-            #expect(vault.loadTrashLedger().moved.isEmpty)
+    /// Runs `body` on a thread of its own and waits for it without blocking a thread of the pool.
+    private func onOwnThread<T: Sendable>(_ body: @escaping @Sendable () throws -> T) async throws -> T {
+        try await withCheckedThrowingContinuation { continuation in
+            Thread.detachNewThread { continuation.resume(with: Result { try body() }) }
         }
+    }
+
+    /// Waits (bounded) until `calls` calls of `flock` below the lock were made; true when they were.
+    private static func waitForLockCalls(_ calls: Int, below path: String) -> Bool {
+        var waited = 0
+        while AtomicFile.flockHook.calls(below: path) < calls && waited < 2400 {
+            Thread.sleep(forTimeInterval: 0.025)
+            waited += 1
+        }
+        return AtomicFile.flockHook.calls(below: path) >= calls
+    }
+
+    private struct Held: Sendable {
+        var holderStarted = false
+        var restoreWaiting = false
+        var inTrashWhileHeld = false
+        var liveWhileHeld = false
+        var restoreFinished = false
+        var outcome: VaultError?
+        var liveFileAfter = false
+        var backFileAfter = false
+        var trashFolderAfter = false
+        var recordsAfter = 0
+    }
+
+    @Test func aRestoreWaitsForTheLockOfTheTrashAndTheItemStaysUntilThen() async throws {
+        let seen = try await onOwnThread {
+            var held = Held()
+            try withVault { vault, folder in
+                try folder.write("Dir/a.md", "a\n")
+                try vault.moveToTrash("Dir", at: self.at(0))
+                let lockPath = vault.trashLedgerLockPath
+                AtomicFile.flockHook.count(prefix: lockPath)
+                let holder = LockHolder()
+                holder.hold(lockPath)
+                held.holderStarted = holder.started.wait(timeout: .now() + 60) == .success
+                let restored = DispatchSemaphore(value: 0)
+                Thread.detachNewThread {
+                    try? vault.restoreFromTrash(".trash/Dir", to: "Dir")
+                    restored.signal()
+                }
+                // The restore has tried the lock more than once (the holder took it with the first call): it is
+                // waiting, and nothing has been renamed.
+                held.restoreWaiting = Self.waitForLockCalls(3, below: lockPath)
+                held.inTrashWhileHeld = folder.exists(".trash/Dir/a.md")
+                held.liveWhileHeld = folder.exists("Dir")
+                holder.release.signal()
+                held.restoreFinished = restored.wait(timeout: .now() + 60) == .success
+                _ = holder.finished.wait(timeout: .now() + 60)
+                held.liveFileAfter = folder.exists("Dir/a.md")
+                held.trashFolderAfter = folder.exists(".trash/Dir")
+                held.recordsAfter = vault.loadTrashLedger().moved.count
+            }
+            return held
+        }
+        #expect(seen.holderStarted)
+        #expect(seen.restoreWaiting)
+        #expect(seen.inTrashWhileHeld)
+        #expect(!seen.liveWhileHeld)
+        #expect(seen.restoreFinished)
+        #expect(seen.liveFileAfter)
+        #expect(!seen.trashFolderAfter)
+        #expect(seen.recordsAfter == 0)
     }
 
     // MARK: Many entries in one folder
@@ -250,42 +289,48 @@ import Testing
 
     // MARK: Locks first
 
-    @Test func aRestoreThatWaitedForTheLockDoesNotUseWhatItFoundBeforeIt() throws {
-        try withVault { vault, folder in
-            try folder.write("Dir/a.md", "a\n")
-            try vault.moveToTrash("Dir", at: at(0))
-            let lockPath = vault.trashLedgerLockPath
-            AtomicFile.flockHook.count(prefix: lockPath)
-            let holder = LockHolder()
-            holder.hold(lockPath)
-            holder.started.wait()
-            // The restore of a file in the folder waits for the lock...
-            let finished = DispatchSemaphore(value: 0)
-            let outcome = Box<VaultError?>(nil)
-            DispatchQueue.global().async {
-                do { try vault.restoreFromTrash(".trash/Dir/a.md", to: "Back/a.md") } catch let error as VaultError {
-                    outcome.value = error
-                } catch {}
-                finished.signal()
+    @Test func aRestoreThatWaitedForTheLockDoesNotUseWhatItFoundBeforeIt() async throws {
+        let seen = try await onOwnThread {
+            var held = Held()
+            try withVault { vault, folder in
+                try folder.write("Dir/a.md", "a\n")
+                try vault.moveToTrash("Dir", at: self.at(0))
+                let lockPath = vault.trashLedgerLockPath
+                AtomicFile.flockHook.count(prefix: lockPath)
+                let holder = LockHolder()
+                holder.hold(lockPath)
+                held.holderStarted = holder.started.wait(timeout: .now() + 60) == .success
+                // The restore of a file in the folder waits for the lock...
+                let finished = DispatchSemaphore(value: 0)
+                let outcome = Box<VaultError?>(nil)
+                Thread.detachNewThread {
+                    do {
+                        try vault.restoreFromTrash(".trash/Dir/a.md", to: "Back/a.md")
+                    } catch let error as VaultError {
+                        outcome.value = error
+                    } catch {}
+                    finished.signal()
+                }
+                held.restoreWaiting = Self.waitForLockCalls(3, below: lockPath)
+                // ...while the folder goes back to the vault (what the other restore does).
+                try FileManager.default.moveItem(atPath: folder.path(".trash/Dir"), toPath: folder.path("Dir"))
+                holder.release.signal()
+                held.restoreFinished = finished.wait(timeout: .now() + 60) == .success
+                _ = holder.finished.wait(timeout: .now() + 60)
+                held.outcome = outcome.value
+                held.liveFileAfter = folder.exists("Dir/a.md")
+                held.backFileAfter = folder.exists("Back/a.md")
             }
-            var waited = 0
-            while AtomicFile.flockHook.calls(below: lockPath) < 3 && waited < 400 {
-                Thread.sleep(forTimeInterval: 0.025)
-                waited += 1
-            }
-            #expect(AtomicFile.flockHook.calls(below: lockPath) >= 3)
-            // ...while the folder goes back to the vault (what the other restore does).
-            try FileManager.default.moveItem(
-                atPath: folder.path(".trash/Dir"), toPath: folder.path("Dir"))
-            holder.release.signal()
-            finished.wait()
-            holder.finished.wait()
-            // The file was looked for in the trash after the lock, so it was not found, and the live folder is
-            // untouched.
-            #expect(outcome.value == .notFound(".trash/Dir/a.md"))
-            #expect(folder.exists("Dir/a.md"))
-            #expect(!folder.exists("Back/a.md"))
+            return held
         }
+        #expect(seen.holderStarted)
+        #expect(seen.restoreWaiting)
+        #expect(seen.restoreFinished)
+        // The file was looked for in the trash after the lock, so it was not found, and the live folder is
+        // untouched.
+        #expect(seen.outcome == .notFound(".trash/Dir/a.md"))
+        #expect(seen.liveFileAfter)
+        #expect(!seen.backFileAfter)
     }
 
     // MARK: Replaying forgettings
@@ -312,6 +357,55 @@ import Testing
         let whole = TrashLedger(snapshot: nil, log: folderLog)
         #expect(whole.moved.isEmpty)
         #expect(whole.forgetVisits <= count + 1)
+    }
+    // MARK: Groups across chunks
+
+    private func entry(_ path: String) -> TrashEntry {
+        TrashEntry(path: path, kind: .file, size: 1, device: 1, inode: 1, trashedAt: at(0))
+    }
+
+    @Test func entriesWhosePathsFoldToOneKeyAreNeverSplitBetweenChunks() {
+        let entries =
+            [entry(".trash/Dir/a.md")] + (0..<5).map { entry(".trash/x/f\($0).md") } + [entry(".trash/dir/a.md")]
+        let chunks = Vault.chunks(of: entries, size: 2)
+        #expect(chunks.flatMap { $0 }.count == entries.count)
+        let holding = chunks.filter { chunk in chunk.contains { VaultPath.folded($0.path) == ".trash/dir/a.md" } }
+        #expect(holding.count == 1)
+        #expect(holding.first?.count == 2 || (holding.first?.count ?? 0) > 2)
+        let held = Set(holding.first?.map(\.path) ?? [])
+        #expect(held.isSuperset(of: [".trash/Dir/a.md", ".trash/dir/a.md"]))
+    }
+
+    @Test func aGroupThatSpansTheChunkSizeIsStillDeletedAsAWhole() throws {
+        try withVault { vault, folder in
+            try folder.write(".trash/Dir/a.md", "upper\n")
+            try folder.write(".trash/dir/a.md", "lower\n")
+            for index in 0..<5 { try folder.write(".trash/x/f\(index).md", "n\(index)\n") }
+            let entries = try vault.listTrash(now: at(1))
+            let result = vault.deleteFromTrash(entries, chunkSize: 2, requireRecord: true)
+            #expect(result.failure == nil)
+            #expect(result.deleted == entries.count)
+            #expect(try vault.listTrash(now: at(2)).isEmpty)
+        }
+    }
+
+    // MARK: Paths by components, not by characters
+
+    @Test func aFolderNameThatStartsWithACombiningMarkIsFoundByItsComponents() {
+        // `/` and the mark that follows it are one `Character`; the keys must still split at the slash.
+        let key = ".trash/\u{301}dir/a.md"
+        #expect(TrashLedger.parentKey(of: key) == ".trash/\u{301}dir")
+        #expect(TrashLedger.parentKey(of: ".trash/\u{301}dir") == ".trash")
+        #expect(TrashLedger.key(key, isBelow: ".trash/\u{301}dir"))
+        var ledger = TrashLedger()
+        let identity = TrashLedger.Identity(device: 1, inode: 1, stamp: 0)
+        ledger.note(".trash/\u{301}dir", at: 7, identity: identity)
+        #expect(ledger.time(for: key) == 7)
+        ledger.note(key, at: 9, identity: identity)
+        ledger.forget(".trash/\u{301}dir")
+        #expect(ledger.moved.isEmpty)
+        #expect(ledger.seen.isEmpty)
+        #expect(TrashLedger.withAncestors(of: [key]).contains(".trash"))
     }
 }
 

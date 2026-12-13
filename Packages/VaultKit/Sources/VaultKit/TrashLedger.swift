@@ -131,13 +131,25 @@ struct TrashLedger: Equatable {
         }
     }
 
+    /// The folder of a folded key (nil for a top-level one). Works on Unicode scalars: a `/` followed by a combining
+    /// mark is one `Character` and would not be found as a slash.
+    static func parentKey(of key: String) -> String? {
+        guard let slash = key.unicodeScalars.lastIndex(of: "/") else { return nil }
+        return String(key.unicodeScalars[..<slash])
+    }
+
+    /// Whether `key` lies below `path` (by scalars, for the same reason).
+    static func key(_ key: String, isBelow path: String) -> Bool {
+        key.unicodeScalars.starts(with: (path + "/").unicodeScalars)
+    }
+
     /// How many keys the forgetting of a log visited (a measure, see the tests).
     private(set) var forgetVisits = 0
 
     private static func index(_ key: String, in below: inout [String: Set<String>]) {
         var current = key
-        while let slash = current.lastIndex(of: "/") {
-            current = String(current[..<slash])
+        while let parent = parentKey(of: current) {
+            current = parent
             below[current, default: []].insert(key)
         }
     }
@@ -195,8 +207,8 @@ struct TrashLedger: Equatable {
                 ancestor = record.time
                 break
             }
-            guard let slash = current.lastIndex(of: "/") else { break }
-            current = String(current[..<slash])
+            guard let parent = Self.parentKey(of: current) else { break }
+            current = parent
         }
         switch (ancestor, counts(path, seen[path]) ? seen[path]?.time : nil) {
         case (let a?, let s?): return max(a, s)
@@ -220,8 +232,8 @@ struct TrashLedger: Equatable {
 
     /// The item at `path` is gone: forgets it and everything below it.
     mutating func forget(_ path: String) {
-        for key in moved.keys where key == path || key.hasPrefix(path + "/") { moved[key] = nil }
-        for key in seen.keys where key == path || key.hasPrefix(path + "/") { seen[key] = nil }
+        for key in moved.keys where key == path || Self.key(key, isBelow: path) { moved[key] = nil }
+        for key in seen.keys where key == path || Self.key(key, isBelow: path) { seen[key] = nil }
     }
 
     /// Gives a listed path the moment it was first seen, unless it has a moment of its own already.
@@ -252,8 +264,8 @@ struct TrashLedger: Equatable {
         for path in paths {
             var current = path
             while alive.insert(current).inserted {
-                guard let slash = current.lastIndex(of: "/") else { break }
-                current = String(current[..<slash])
+                guard let parent = parentKey(of: current) else { break }
+                current = parent
             }
         }
         return alive
