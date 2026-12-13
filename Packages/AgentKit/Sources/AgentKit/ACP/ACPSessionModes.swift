@@ -104,6 +104,19 @@ extension ACPClient {
         return .enforced(modeID: target)
     }
 
+    /// Before every prompt: the mode of the session is the one that was asked for. A turn that ended with the agent
+    /// in another mode (the loop of modes was stopped, a restore failed) must not start the next one there.
+    func reapplyModeRestriction(_ sessionID: ACPSessionID) async {
+        guard let state = sessions[sessionID], let intent = state.modeIntent, let current = state.modes?.currentID,
+            !ACPModePolicy.accepts(current, intent: intent)
+        else { return }
+        sessions[sessionID]?.modeRestores = 0
+        // Told only when the agent refused: one that has no suitable mode was reported when it started.
+        if case .notEnforced(.refused) = await restrictMode(session: sessionID, intent: intent) {
+            eventSink.yield(.modeLeft(mode: current, restored: false))
+        }
+    }
+
     /// The agent changed its mode (`current_mode_update`). When it left the one that was asked for, the client asks for
     /// it again and tells the application either way.
     func modeChanged(_ sessionID: ACPSessionID, to modeID: String) async {

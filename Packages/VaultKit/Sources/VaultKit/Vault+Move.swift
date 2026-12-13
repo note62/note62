@@ -71,6 +71,11 @@ extension Vault {
         }
     }
 
+    /// The path with every component spelled as the directory has it: on a case-insensitive volume `notes/plan.md`
+    /// is the file `Notes/Plan.md`, on a case-sensitive one a name that exists as given is kept. For keys that are
+    /// compared with the paths a scan or the watcher reports.
+    public func actualPath(of path: String) -> String { actualSpelling(of: path) }
+
     /// Moves a file or folder into `.trash/` at the vault root, keeping its relative path
     /// (`Notes/a.md` becomes `.trash/Notes/a.md`); a name collision gets a numeric suffix
     /// (`a 2.md`). Returns the path inside the trash, relative to the vault root. Like ``move(from:to:)`` the

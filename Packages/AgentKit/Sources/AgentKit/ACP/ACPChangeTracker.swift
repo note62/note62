@@ -319,7 +319,18 @@ extension ACPClient {
     func trackUserEdits(_ changes: [VaultChange]) {
         // Also while the comparison runs: a save then must not become a change that can be undone.
         guard baseline != nil || capturing || settling != nil else { return }
-        for case .changed(let path) in changes {
+        // The watcher may report a rescan or a whole subtree instead of the files: the saves of the person are then
+        // found among the notes the app wrote a short while ago.
+        var paths: [String] = []
+        for change in changes {
+            switch change {
+            case .changed(let path): paths.append(path)
+            case .rescan: paths += access.vault.ownWrites.recentPaths
+            case .subtreeChanged(let folder):
+                paths += access.vault.ownWrites.recentPaths.filter { VaultPath.isDescendant($0, of: folder) }
+            }
+        }
+        for path in paths {
             guard access.canUse(path),
                 let current = try? access.vault.readNote(at: path, maxBytes: configuration.maxReadBytes)
             else {
@@ -329,7 +340,7 @@ extension ACPClient {
             let text = NoteText.normalized(current)
             // The text that an approved proposal left in the note is the agent's; any other own write is a save of the
             // person (the approved text may be stale: it is only forgotten when the watcher reports the change).
-            if access.vault.ownWrites.contains(text, at: path), appliedTexts[path] != text {
+            if access.vault.ownWrites.contains(text, at: path), appliedText(for: path) != text {
                 userEdited.insert(path)
             } else {
                 userEdited.remove(path)

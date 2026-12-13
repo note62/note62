@@ -312,6 +312,9 @@ extension ACPClient {
     func testEdited() -> Set<String> { userEdited }
     func testBeginSettling() { settling = Task {} }
     func testSetApplied(_ path: String, _ text: String) { appliedTexts[path] = text }
+    func testRemember(_ path: String, _ text: String) { rememberApplied(path, text: text) }
+    func testAppliedText(_ path: String) -> String? { appliedText(for: path) }
+    func testSetMode(_ id: String, _ mode: String) { sessions[id]?.modes?.currentID = mode }
     func testLoadedModes(_ id: String) -> ACPSessionModes? { sessions[id]?.modes }
     func testMarkCancelling(_ id: String) { sessions[id]?.cancelling = true }
     func testApplied() -> [String: String] { appliedTexts }
@@ -428,6 +431,54 @@ struct ACPSettlementSafetyTests {
         try await turn(rig, session) { try rig.env.write("Secret.md", "unlocked text\n") }
         let changes = await rig.log.settledChanges().flatMap { $0 }
         #expect(!changes.contains { $0.path == "Secret.md" })
+        await rig.client.shutdown()
+    }
+
+    @Test func aRescanFindsTheSavesOfThePersonAmongTheRecentWrites() async throws {
+        let rig = try await ACPHarness.make(files: ["Plan.md": "one\n", "Notes/A.md": "a\n"], excluded: [])
+        await rig.client.testBeginSettling()
+        try rig.env.vault.writeNote("typed\n", to: "Plan.md")
+        await rig.client.vaultDidChange([.rescan])
+        #expect(await rig.client.testEdited() == ["Plan.md"])
+        try rig.env.vault.writeNote("typed a\n", to: "Notes/A.md")
+        await rig.client.vaultDidChange([.subtreeChanged("Notes")])
+        #expect(await rig.client.testEdited() == ["Plan.md", "Notes/A.md"])
+        await rig.client.shutdown()
+    }
+
+    @Test func anApprovedWriteIsFoundUnderTheSpellingOfTheFileSystem() async throws {
+        let rig = try await ACPHarness.make(files: ["Notes/Plan.md": "one\n"], excluded: [])
+        await rig.client.testRemember("Notes/Plan.md", "approved\n")
+        #expect(await rig.client.testAppliedText("Notes/Plan.md") == "approved\n")
+        // Only where the volume ignores the letter case is this the same note.
+        let insensitive = FileManager.default.fileExists(
+            atPath: rig.env.root.appendingPathComponent("notes/plan.md").path)
+        if insensitive {
+            await rig.client.testRemember("notes/plan.md", "again\n")
+            #expect(await rig.client.testAppliedText("Notes/Plan.md") == "again\n")
+        } else {
+            #expect(await rig.client.testAppliedText("notes/plan.md") == nil)
+        }
+        await rig.client.shutdown()
+    }
+
+    @Test func aSessionLeftInAnotherModeIsRestrictedAgainBeforeThePrompt() async throws {
+        let modes: JSONValue = [
+            "currentModeId": "default",
+            "availableModes": [["id": "default", "name": "default"], ["id": "acceptEdits", "name": "edits"]],
+        ]
+        let answerSetMode: FakeAgent.Handler = { agent, method, rpc, _ in
+            if method == "session/set_mode" { await agent.reply(rpc, [:]) }
+        }
+        let rig = try await ACPHarness.make(
+            files: ["Plan.md": "one\n"], excluded: [], modes: modes, other: answerSetMode)
+        let session = try await rig.openSession()
+        _ = await rig.client.restrictMode(session: session, intent: .askBeforeChange)
+        // The loop of modes was stopped with the agent in a mode that writes without asking.
+        await rig.client.testSetMode(session, "acceptEdits")
+        try await turn(rig, session) {}
+        let sent = await rig.agent.requests("session/set_mode").compactMap { $0["params"]?["modeId"]?.stringValue }
+        #expect(sent == ["default"])
         await rig.client.shutdown()
     }
 }

@@ -205,6 +205,7 @@ public actor ACPClient {
         sessions[sessionID]?.promptActive = true
         sessions[sessionID]?.cancelling = false
         defer { sessions[sessionID]?.promptActive = false }
+        await reapplyModeRestriction(sessionID)
         // What the notes are before the agent starts: the changes it makes with its own tools are shown against it.
         await captureBaseline()
         await afterCaptureHook?()
@@ -288,7 +289,9 @@ public actor ACPClient {
             case .rescan: appliedTexts = appliedTexts.filter { isOwnWrite($0.key) }
             case .subtreeChanged(let path):
                 appliedTexts = appliedTexts.filter { !VaultPath.isDescendant($0.key, of: path) || isOwnWrite($0.key) }
-            case .changed(let path): if appliedTexts[path] != nil, !isOwnWrite(path) { appliedTexts[path] = nil }
+            case .changed(let path):
+                let key = access.vault.actualPath(of: path)
+                if appliedTexts[key] != nil, !isOwnWrite(key) { appliedTexts[key] = nil }
             }
         }
         guard sessions.values.contains(where: \.promptActive) else { return }
@@ -310,9 +313,20 @@ public actor ACPClient {
         }
     }
 
+    /// Remembers what an approved write left in the note, under the spelling of the file system: the comparison at
+    /// the end of the turn uses the scanned paths.
+    func rememberApplied(_ relative: String, text: String) {
+        appliedTexts[access.vault.actualPath(of: relative)] = NoteText.normalized(text)
+    }
+
+    /// What an approved write left in the note at `path` (any spelling the volume treats as that note).
+    func appliedText(for path: String) -> String? {
+        appliedTexts.isEmpty ? nil : appliedTexts[access.vault.actualPath(of: path)]
+    }
+
     /// The note is what an approved write of this client left in it.
     private func isOwnWrite(_ path: String) -> Bool {
-        guard let applied = appliedTexts[path],
+        guard let applied = appliedText(for: path),
             let current = try? access.vault.readNote(at: path, maxBytes: configuration.maxReadBytes)
         else { return false }
         return NoteText.normalized(current) == applied
@@ -468,7 +482,7 @@ public actor ACPClient {
         switch status {
         case .applied:
             if let written = access.writtenText(relative, maxBytes: configuration.maxReadBytes) {
-                appliedTexts[relative] = NoteText.normalized(written)
+                rememberApplied(relative, text: written)
             }
             return [:]
         case .rejected:

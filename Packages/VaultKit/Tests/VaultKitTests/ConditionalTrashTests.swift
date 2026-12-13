@@ -42,3 +42,16 @@ import Testing
         }
     }
 }
+
+@Suite struct ActualPathTests {
+    @Test func aPathIsSpelledAsTheDirectoryHasIt() throws {
+        try withVault { vault, folder in
+            try vault.writeNote("x\n", to: "Notes/Plan.md")
+            #expect(vault.actualPath(of: "Notes/Plan.md") == "Notes/Plan.md")
+            let insensitive = FileManager.default.fileExists(
+                atPath: folder.url.appendingPathComponent("notes/plan.md").path)
+            // Where the letter case counts, another spelling is another (here missing) file and stays as given.
+            #expect(vault.actualPath(of: "notes/plan.md") == (insensitive ? "Notes/Plan.md" : "notes/plan.md"))
+        }
+    }
+}
