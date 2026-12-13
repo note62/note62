@@ -32,6 +32,11 @@ public protocol EditorBuffer: AnyObject {
     func showBadgeMenu(at location: Int)
     /// The selection of the view, for the commands that work on it; `nil` when the buffer has none.
     func currentSelection() -> NSRange?
+    /// Marks the matches of the search of the note (an empty list removes the marks); `current` is the one the user
+    /// is at. The marks are only drawn: the text and the undo history are not touched. The default does nothing.
+    func showSearchMatches(_ ranges: [NSRange], current: NSRange?)
+    /// Gives the keyboard back to the text (the search bar was closed). The default does nothing.
+    func focusEditor()
 }
 
 extension EditorBuffer {
@@ -46,6 +51,10 @@ extension EditorBuffer {
     public func showBadgeMenu(at location: Int) {}
 
     public func currentSelection() -> NSRange? { nil }
+
+    public func showSearchMatches(_ ranges: [NSRange], current: NSRange?) {}
+
+    public func focusEditor() {}
 
     public func applyCommand(_ edit: TextEdit) {
         applyUserEdit(edit)

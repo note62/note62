@@ -26,7 +26,7 @@ public struct ACPAgentCommand: Sendable, Equatable, Hashable, Codable, Identifia
     public static let presets: [ACPAgentCommand] = [
         ACPAgentCommand(id: "claude-code", name: "Claude Code", executable: "claude-agent-acp"),
         ACPAgentCommand(id: "codex", name: "Codex", executable: "codex-acp"),
-        ACPAgentCommand(id: "gemini", name: "Gemini CLI", executable: "gemini", arguments: ["--experimental-acp"]),
+        ACPAgentCommand(id: "antigravity", name: "Antigravity", executable: "agy", arguments: ["acp"]),
         ACPAgentCommand(id: "copilot", name: "GitHub Copilot CLI", executable: "copilot", arguments: ["--acp"]),
     ]
 }
