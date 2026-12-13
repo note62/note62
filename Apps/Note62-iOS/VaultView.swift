@@ -107,10 +107,17 @@ enum TabletOverlay: String, Identifiable {
 }
 
 extension VaultView {
-    /// A note opened by the window itself shows in the note column (in a narrow window the columns are a stack).
+    /// A note opened by the window itself or by an intent shows in the note column (in a narrow window the columns are
+    /// a stack), on the Notes tab of the phone.
     private func showOpenedNote() {
-        guard SceneOpenedNotes.take(session), !isPhone || phoneTab == .notes else { return }
-        column = .detail
+        guard SceneOpenedNotes.take(session) else { return }
+        let target = OpenedNoteDestination.destination(isPhone: isPhone, notesTabSelected: phoneTab == .notes)
+        // The Tasks and Search tabs do not push an editor for a note opened from outside: go to Notes.
+        if target.selectsNotesTab {
+            phoneTab = .notes
+            if let path = session.openNotePath { folder = VaultPath.parent(of: path) }
+        }
+        if target.showsNote { column = .detail }
     }
 
     private var canSplit: Bool {
