@@ -145,6 +145,22 @@
         }
       }
     },
+    "A view with this name exists.": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Pohled s tímto názvem už existuje."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "A view with this name exists."
+          }
+        }
+      }
+    },
     "Cards": {
       "localizations": {
         "cs": {
@@ -161,22 +177,6 @@
         }
       }
     },
-    "Changes apply to this tab only and are not saved.": {
-      "localizations": {
-        "cs": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Změny platí jen pro tuto kartu a neukládají se."
-          }
-        },
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Changes apply to this tab only and are not saved."
-          }
-        }
-      }
-    },
     "Columns": {
       "localizations": {
         "cs": {
@@ -189,6 +189,22 @@
           "stringUnit": {
             "state": "translated",
             "value": "Columns"
+          }
+        }
+      }
+    },
+    "These settings apply to the vault “%@”.": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Tato nastavení platí pro vault „%@“."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "These settings apply to the vault “%@”."
           }
         }
       }
@@ -701,6 +717,54 @@
           "stringUnit": {
             "state": "translated",
             "value": "Remove Tag"
+          }
+        }
+      }
+    },
+    "Rename View": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Přejmenovat pohled"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Rename View"
+          }
+        }
+      }
+    },
+    "Saved as the view “%@”.": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Uloženo jako pohled „%@“."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Saved as the view “%@”."
+          }
+        }
+      }
+    },
+    "Save the changes of the view": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Uložit změny pohledu"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Save the changes of the view"
           }
         }
       }
@@ -1805,6 +1869,134 @@
           "stringUnit": {
             "state": "translated",
             "value": "A view with this name exists. Replace it?"
+          }
+        }
+      }
+    },
+    "The view was changed elsewhere since it was opened. Use Save As… to keep this version.": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Pohled se od otevření změnil jinde. Verzi z tohoto okna zachováš přes Uložit jako…"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The view was changed elsewhere since it was opened. Use Save As… to keep this version."
+          }
+        }
+      }
+    },
+    "The view was deleted or renamed elsewhere. Use Save As… to save it again.": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Pohled byl jinde smazán nebo přejmenován. Znovu ho uložíš přes Uložit jako…"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The view was deleted or renamed elsewhere. Use Save As… to save it again."
+          }
+        }
+      }
+    },
+    "A view with this name exists and is open in another tab, which closes. Replace it?": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Pohled s tímto názvem už existuje a je otevřený v jiné kartě, která se zavře. Nahradit ho?"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "A view with this name exists and is open in another tab, which closes. Replace it?"
+          }
+        }
+      }
+    },
+    "The view was changed elsewhere. Replace that version?": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Pohled se mezitím změnil jinde. Nahradit tu verzi?"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The view was changed elsewhere. Replace that version?"
+          }
+        }
+      }
+    },
+    "The view was deleted or renamed elsewhere. Save it again?": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Pohled byl jinde smazán nebo přejmenován. Uložit ho znovu?"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The view was deleted or renamed elsewhere. Save it again?"
+          }
+        }
+      }
+    },
+    "The view was not deleted": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Pohled nebyl smazán"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The view was not deleted"
+          }
+        }
+      }
+    },
+    "The file of the view cannot be read. Use Save As… to replace it.": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Soubor pohledu nejde přečíst. Nahradíš ho přes Uložit jako…"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The file of the view cannot be read. Use Save As… to replace it."
+          }
+        }
+      }
+    },
+    "The file of the view cannot be read. Replace it?": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Soubor pohledu nejde přečíst. Nahradit ho?"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The file of the view cannot be read. Replace it?"
           }
         }
       }
@@ -14177,18 +14369,18 @@
         }
       }
     },
-    "The name cannot be empty, start with a dot or contain / or \\.": {
+    "The name cannot be empty or longer than 200 bytes, start with a dot, start or end with a space, or contain / \\ or control characters.": {
       "localizations": {
         "cs": {
           "stringUnit": {
             "state": "translated",
-            "value": "Název nesmí být prázdný, začínat tečkou ani obsahovat / nebo \\."
+            "value": "Název nesmí být prázdný ani delší než 200 bajtů, začínat tečkou, začínat či končit mezerou ani obsahovat / \\ nebo řídicí znaky."
           }
         },
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "The name cannot be empty, start with a dot or contain / or \\."
+            "value": "The name cannot be empty or longer than 200 bytes, start with a dot, start or end with a space, or contain / \\ or control characters."
           }
         }
       }
@@ -15249,6 +15441,38 @@
         }
       }
     },
+    "The text of the view is not valid.": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Text pohledu není platný."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The text of the view is not valid."
+          }
+        }
+      }
+    },
+    "The text of the view is not valid (line %lld, column %lld): %@": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Text pohledu není platný (řádek %lld, sloupec %lld): %@"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The text of the view is not valid (line %lld, column %lld): %@"
+          }
+        }
+      }
+    },
     "The theme “%@” in the vault was not loaded.": {
       "localizations": {
         "cs": {
@@ -15537,18 +15761,18 @@
         }
       }
     },
-    "These settings apply to the vault “%@”.": {
+    "The view no longer exists.": {
       "localizations": {
         "cs": {
           "stringUnit": {
             "state": "translated",
-            "value": "Tato nastavení platí pro vault „%@“."
+            "value": "Pohled už neexistuje."
           }
         },
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "These settings apply to the vault “%@”."
+            "value": "The view no longer exists."
           }
         }
       }
@@ -15965,6 +16189,22 @@
           "stringUnit": {
             "state": "translated",
             "value": "This view can only be edited as text. %@"
+          }
+        }
+      }
+    },
+    "This view is not saved. Save it with Save View… in the header.": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Tento pohled není uložený. Ulož ho tlačítkem Uložit pohled… v záhlaví."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "This view is not saved. Save it with Save View… in the header."
           }
         }
       }
@@ -16461,6 +16701,38 @@
           "stringUnit": {
             "state": "translated",
             "value": "Unlocked for this session"
+          }
+        }
+      }
+    },
+    "Unsaved changes": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Neuložené změny"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Unsaved changes"
+          }
+        }
+      }
+    },
+    "Unsaved changes of the view “%@”. Save them with Save in the header.": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Neuložené změny pohledu „%@“. Ulož je tlačítkem Uložit v záhlaví."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Unsaved changes of the view “%@”. Save them with Save in the header."
           }
         }
       }

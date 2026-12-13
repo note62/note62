@@ -316,18 +316,6 @@ struct MainWindowView: View {
         return modes + themes
     }
 
-    /// The board and the calendar of tasks, like the icons of the ribbon.
-    private var viewCommands: [PaletteCommand] {
-        [
-            PaletteCommand(id: "taskBoard", title: String(localized: "Kanban Board of Tasks")) {
-                session.openFixedView(.taskBoard)
-            },
-            PaletteCommand(id: "taskCalendar", title: String(localized: "Calendar of Tasks")) {
-                session.openFixedView(.calendar)
-            },
-        ]
-    }
-
     /// The commands of the palette (docs/09): everything the menus offer, with the shortcuts.
     private var commands: [PaletteCommand] {
         let hasNote = session.openNote != nil

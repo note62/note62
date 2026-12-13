@@ -49,6 +49,54 @@
         }
       }
     },
+    "A folder cannot be moved into itself.": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Složku nejde přesunout do sebe."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "A folder cannot be moved into itself."
+          }
+        }
+      }
+    },
+    "A link in “%@” cannot be kept pointing to the same file.": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Odkaz v „%@“ nejde zapsat tak, aby mířil na stejný soubor."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "A link in “%@” cannot be kept pointing to the same file."
+          }
+        }
+      }
+    },
+    "A link in “%@” could not be rewritten.": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Odkaz v „%@“ se nepodařilo přepsat."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "A link in “%@” could not be rewritten."
+          }
+        }
+      }
+    },
     "A protected attachment can be at most 50 MB.": {
       "localizations": {
         "cs": {
@@ -97,6 +145,22 @@
         }
       }
     },
+    "Back": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Zpět"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Back"
+          }
+        }
+      }
+    },
     "By Area": {
       "localizations": {
         "cs": {
@@ -113,6 +177,22 @@
         }
       }
     },
+    "Cancel": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Zrušit"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Cancel"
+          }
+        }
+      }
+    },
     "Cannot open vault “%@”": {
       "localizations": {
         "cs": {
@@ -125,6 +205,38 @@
           "stringUnit": {
             "state": "translated",
             "value": "Cannot open vault “%@”"
+          }
+        }
+      }
+    },
+    "Changing links…": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Upravuji odkazy…"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Changing links…"
+          }
+        }
+      }
+    },
+    "Close": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Zavřít"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Close"
           }
         }
       }
@@ -177,6 +289,22 @@
         }
       }
     },
+    "Create": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Vytvořit"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Create"
+          }
+        }
+      }
+    },
     "Create New Vault…": {
       "localizations": {
         "cs": {
@@ -189,6 +317,54 @@
           "stringUnit": {
             "state": "translated",
             "value": "Create New Vault…"
+          }
+        }
+      }
+    },
+    "Delete": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Smazat"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Delete"
+          }
+        }
+      }
+    },
+    "Delete “%@”?": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Smazat „%@“?"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Delete “%@”?"
+          }
+        }
+      }
+    },
+    "Deleted “%@”": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Smazáno: „%@“"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Deleted “%@”"
           }
         }
       }
@@ -321,6 +497,22 @@
         }
       }
     },
+    "Here": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Tady"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Here"
+          }
+        }
+      }
+    },
     "In Progress": {
       "localizations": {
         "cs": {
@@ -349,6 +541,22 @@
           "stringUnit": {
             "state": "translated",
             "value": "Indexing…"
+          }
+        }
+      }
+    },
+    "Into folder": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Do složky"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Into folder"
           }
         }
       }
@@ -385,6 +593,54 @@
         }
       }
     },
+    "Links in locked notes are not changed (they are never decrypted for this) and may stop working.": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Odkazy v zamčených poznámkách se nemění (kvůli tomu se nikdy nedešifrují) a mohou přestat fungovat."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Links in locked notes are not changed (they are never decrypted for this) and may stop working."
+          }
+        }
+      }
+    },
+    "Links to rewrite: %lld, in notes: %lld.": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Odkazů k přepsání: %1$lld, v poznámkách: %2$lld."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Links to rewrite: %lld, in notes: %lld."
+          }
+        }
+      }
+    },
+    "Links: %lld": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Odkazů: %lld"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Links: %lld"
+          }
+        }
+      }
+    },
     "Load from Disk": {
       "localizations": {
         "cs": {
@@ -417,6 +673,54 @@
         }
       }
     },
+    "Locked notes cannot be deleted from here.": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Zamčené poznámky se odsud mazat nedají."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Locked notes cannot be deleted from here."
+          }
+        }
+      }
+    },
+    "Locked notes cannot be renamed or moved.": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Zamčené poznámky nejde přejmenovat ani přesunout."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Locked notes cannot be renamed or moved."
+          }
+        }
+      }
+    },
+    "Looking for links…": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Hledám odkazy…"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Looking for links…"
+          }
+        }
+      }
+    },
     "missing key `view`": {
       "localizations": {
         "cs": {
@@ -429,6 +733,118 @@
           "stringUnit": {
             "state": "translated",
             "value": "missing key `view`"
+          }
+        }
+      }
+    },
+    "Move": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Přesunout"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Move"
+          }
+        }
+      }
+    },
+    "Move “%@”": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Přesunout „%@“"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Move “%@”"
+          }
+        }
+      }
+    },
+    "Moved “%@”.": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Přesunuto: „%@“."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Moved “%@”."
+          }
+        }
+      }
+    },
+    "Move…": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Přesunout…"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Move…"
+          }
+        }
+      }
+    },
+    "Name": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Název"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Name"
+          }
+        }
+      }
+    },
+    "New Folder": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Nová složka"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "New Folder"
+          }
+        }
+      }
+    },
+    "New name": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Nový název"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "New name"
           }
         }
       }
@@ -541,6 +957,22 @@
           "stringUnit": {
             "state": "translated",
             "value": "No notes"
+          }
+        }
+      }
+    },
+    "No other note has to change.": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Žádná další poznámka se nemění."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "No other note has to change."
           }
         }
       }
@@ -801,6 +1233,38 @@
         }
       }
     },
+    "Pin": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Připnout"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Pin"
+          }
+        }
+      }
+    },
+    "Pinned": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Připnuto"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Pinned"
+          }
+        }
+      }
+    },
     "Preview": {
       "localizations": {
         "cs": {
@@ -813,6 +1277,22 @@
           "stringUnit": {
             "state": "translated",
             "value": "Preview"
+          }
+        }
+      }
+    },
+    "Protected attachments, and folders that hold them, cannot be renamed or moved yet: the links to them would break.": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Chráněné přílohy a složky, které je obsahují, zatím nejde přejmenovat ani přesunout: odkazy na ně by se rozbily."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Protected attachments, and folders that hold them, cannot be renamed or moved yet: the links to them would break."
           }
         }
       }
@@ -861,6 +1341,70 @@
           "stringUnit": {
             "state": "translated",
             "value": "Remove from List"
+          }
+        }
+      }
+    },
+    "Rename": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Přejmenovat"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Rename"
+          }
+        }
+      }
+    },
+    "Rename “%@”": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Přejmenovat „%@“"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Rename “%@”"
+          }
+        }
+      }
+    },
+    "Renamed to “%@”.": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Přejmenováno na „%@“."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Renamed to “%@”."
+          }
+        }
+      }
+    },
+    "Rename…": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Přejmenovat…"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Rename…"
           }
         }
       }
@@ -977,6 +1521,22 @@
         }
       }
     },
+    "Settle the conflict with the file on disk first.": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Nejdřív vyřešte konflikt se souborem na disku."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Settle the conflict with the file on disk first."
+          }
+        }
+      }
+    },
     "Side by Side": {
       "localizations": {
         "cs": {
@@ -1073,6 +1633,38 @@
         }
       }
     },
+    "The attachment “%@” stays where it is.": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Příloha „%@“ zůstane, kde je."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The attachment “%@” stays where it is."
+          }
+        }
+      }
+    },
+    "The change could not be made": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Změnu se nepodařilo provést"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The change could not be made"
+          }
+        }
+      }
+    },
     "The file could not be encrypted.": {
       "localizations": {
         "cs": {
@@ -1137,6 +1729,54 @@
         }
       }
     },
+    "The folder and its notes (%lld) go to the trash of the vault.": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Složka a její poznámky (%lld) se přesunou do koše vaultu."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The folder and its notes (%lld) go to the trash of the vault."
+          }
+        }
+      }
+    },
+    "The folder could not be created": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Složku se nepodařilo vytvořit"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The folder could not be created"
+          }
+        }
+      }
+    },
+    "The folder is made in “%@”.": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Složka se vytvoří v „%@“."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The folder is made in “%@”."
+          }
+        }
+      }
+    },
     "The folder no longer exists or was moved. Choose it again with Open Vault.": {
       "localizations": {
         "cs": {
@@ -1165,6 +1805,54 @@
           "stringUnit": {
             "state": "translated",
             "value": "The keys of the protected notes cannot be read."
+          }
+        }
+      }
+    },
+    "The links to this item are not known yet. Wait until the vault is indexed.": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Odkazy na tuto položku zatím nejsou známé. Počkejte, až se vault zaindexuje."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The links to this item are not known yet. Wait until the vault is indexed."
+          }
+        }
+      }
+    },
+    "The name cannot be used as a file name.": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Tento název nejde použít jako název souboru."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The name cannot be used as a file name."
+          }
+        }
+      }
+    },
+    "The new name or place cannot be used.": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Nový název nebo umístění nejde použít."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The new name or place cannot be used."
           }
         }
       }
@@ -1229,6 +1917,22 @@
           "stringUnit": {
             "state": "translated",
             "value": "The note changed on disk"
+          }
+        }
+      }
+    },
+    "The note could not be saved, so it was not deleted.": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Poznámku se nepodařilo uložit, a proto se nesmazala."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The note could not be saved, so it was not deleted."
           }
         }
       }
@@ -1521,6 +2225,22 @@
         }
       }
     },
+    "Undo": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Zpět"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Undo"
+          }
+        }
+      }
+    },
     "unknown key `%@`": {
       "localizations": {
         "cs": {
@@ -1533,6 +2253,22 @@
           "stringUnit": {
             "state": "translated",
             "value": "unknown key `%@`"
+          }
+        }
+      }
+    },
+    "Unpin": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Odepnout"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Unpin"
           }
         }
       }
@@ -1677,6 +2413,118 @@
           "stringUnit": {
             "state": "translated",
             "value": "Your notes are plain Markdown files in a folder you choose."
+          }
+        }
+      }
+    },
+    "“%@” cannot be read, so its links are not fixed.": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "„%@“ nejde přečíst, odkazy v ní se proto neopraví."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "“%@” cannot be read, so its links are not fixed."
+          }
+        }
+      }
+    },
+    "“%@” changed since the preview. Try again.": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "„%@“ se od náhledu změnila. Zkuste to znovu."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "“%@” changed since the preview. Try again."
+          }
+        }
+      }
+    },
+    "“%@” could not be changed, and putting everything back failed.": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "„%@“ se nepodařilo změnit a vrácení zpět také selhalo."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "“%@” could not be changed, and putting everything back failed."
+          }
+        }
+      }
+    },
+    "“%@” could not be changed. Everything was put back as it was.": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "„%@“ se nepodařilo změnit. Všechno je vráceno do původního stavu."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "“%@” could not be changed. Everything was put back as it was."
+          }
+        }
+      }
+    },
+    "“%@” exists again. The deleted item stays in the trash of the vault.": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "„%@“ už zase existuje. Smazaná položka zůstává v koši vaultu."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "“%@” exists again. The deleted item stays in the trash of the vault."
+          }
+        }
+      }
+    },
+    "“%@” exists already. Nothing was replaced.": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "„%@“ už existuje. Nic se nepřepsalo."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "“%@” exists already. Nothing was replaced."
+          }
+        }
+      }
+    },
+    "“%@” no longer exists.": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "„%@“ už neexistuje."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "“%@” no longer exists."
           }
         }
       }

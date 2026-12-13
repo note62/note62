@@ -74,6 +74,8 @@ struct PhoneTabs: View {
             if new == .notes, memory.path(for: .notes) != nil { column = .detail }
         }
         // A note opened from the note on screen (a link) is the one the tab shows now.
+        // A note that was renamed, moved or deleted: the tabs follow it, or forget it.
+        .onChange(of: session.pathChange.revision) { memory.apply(session.pathChange) }
         .onChange(of: session.openNotePath) {
             memory.noteChanged(to: session.openNotePath, in: tab)
         }
