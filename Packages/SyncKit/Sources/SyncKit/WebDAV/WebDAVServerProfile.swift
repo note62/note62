@@ -107,7 +107,7 @@ extension WebDAVAdapter {
         now: @escaping @Sendable () -> Date = { Date() }
     ) async throws -> WebDAVServerProfile {
         let session = WebDAVSession(
-            baseURL: baseURL, credentials: credentials, transport: transport, extraHeaders: extraHeaders)
+            baseURL: baseURL, credentials: credentials, transport: transport, extraHeaders: extraHeaders, sleep: sleep)
         var profile = WebDAVServerProfile()
 
         let options = try await session.send("OPTIONS", "", collection: true)
