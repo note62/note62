@@ -51,6 +51,7 @@ public actor ACPClient {
         var proposals: Set<UUID> = []
         var permissions: [UUID: PermissionWait] = [:]
         var modes: ACPSessionModes?
+        var modeIntent: ACPModeIntent?
     }
 
     /// Updates, proposals, outside changes and the end of the connection. Has one consumer.
@@ -72,6 +73,7 @@ public actor ACPClient {
     var baseline: ACPBaseline?
     var settled: [String: ACPFileChange] = [:]
     var changeLimits = ACPChangeLimits()
+    var userEdited: Set<String> = []
     private var ownProposals: [UUID: String] = [:]
     var closed = false
     /// The end of the connection in progress (`connectionEnded`), for a second caller to wait for.
@@ -159,7 +161,11 @@ public actor ACPClient {
     }
 
     /// `session/new` with the vault root as the working directory.
-    public func newSession(mcpServers: [ACPMCPServer] = []) async throws -> ACPSessionID {
+    /// - Parameter disallowedTools: tools the agent is asked not to offer itself (`_meta.claudeCode.options`, which
+    ///   Claude Code's adapter reads; other agents ignore it).
+    public func newSession(
+        mcpServers: [ACPMCPServer] = [], disallowedTools: [String] = []
+    ) async throws -> ACPSessionID {
         guard let initializeResult else { throw ACPError.notInitialized }
         for server in mcpServers {
             switch server {
@@ -170,8 +176,14 @@ public actor ACPClient {
             case .sse: throw ACPError.unsupported("MCP over SSE")
             }
         }
-        let result = try await connection.request(
-            "session/new", ["cwd": .string(rootPath), "mcpServers": .array(mcpServers.map(\.json))])
+        var params: JSONValue = ["cwd": .string(rootPath), "mcpServers": .array(mcpServers.map(\.json))]
+        if !disallowedTools.isEmpty, case .object(var fields) = params {
+            fields["_meta"] = [
+                "claudeCode": ["options": ["disallowedTools": .array(disallowedTools.map { .string($0) })]]
+            ]
+            params = .object(fields)
+        }
+        let result = try await connection.request("session/new", params)
         guard let id = result["sessionId"]?.stringValue, !id.isEmpty else {
             throw ACPError.malformed("The response to session/new has no session id.")
         }
@@ -213,8 +225,13 @@ public actor ACPClient {
             await settleChanges()
             eventSink.yield(.turnEnded(sessionID: sessionID, .cancelled))
             return .cancelled
+        } catch {
+            // The agent crashed or the connection broke: what it changed before that is told all the same.
+            await settleChanges()
+            throw error
         }
         guard let reason = result["stopReason"]?.stringValue else {
+            await settleChanges()
             throw ACPError.malformed("The response to session/prompt has no stop reason.")
         }
         let stop = ACPStopReason(wire: reason)
@@ -253,6 +270,7 @@ public actor ACPClient {
     /// version history. Between turns nothing is reported (the user's own edits are not the agent's).
     public func vaultDidChange(_ changes: [VaultChange]) {
         guard !closed else { return }
+        trackUserEdits(changes)
         // What an approved write left in a note says "own write" only until the note changes to something else
         // (also between turns): later the same text is a different write, made by someone else.
         for change in changes {
@@ -303,7 +321,7 @@ public actor ACPClient {
         }
     }
 
-    fileprivate func handle(notification method: String, params: JSONValue?) {
+    fileprivate func handle(notification method: String, params: JSONValue?) async {
         switch method {
         case "session/update":
             guard let sessionID = params?["sessionId"]?.stringValue, let update = params?["update"] else {
@@ -311,6 +329,12 @@ public actor ACPClient {
                 return
             }
             eventSink.yield(.update(sessionID: sessionID, ACPSessionUpdate(update)))
+            if update["sessionUpdate"]?.stringValue == "current_mode_update",
+                let mode = update["currentModeId"]?.stringValue
+            {
+                // Not awaited: the answer to `session/set_mode` arrives through the loop that delivers this notification.
+                Task { await self.modeChanged(sessionID, to: mode) }
+            }
         default:
             // `$/…` notifications and extensions are optional for the receiver.
             if !method.hasPrefix("$/") { eventSink.yield(.diagnostic("Ignored notification \(method).")) }
@@ -499,6 +523,8 @@ public actor ACPClient {
         let ids = rejected
         let task = Task { [proposals, eventSink] in
             for proposal in ids { try? await proposals.reject(id: proposal) }
+            // What the agent changed before the end is told before the end.
+            await self.settleChanges()
             eventSink.yield(.disconnected(reason))
             eventSink.finish()
         }
@@ -521,74 +547,6 @@ public actor ACPClient {
 
         func handleNotification(method: String, params: JSONValue?) async {
             await client?.handle(notification: method, params: params)
-        }
-    }
-}
-
-extension ACPClient {
-    /// The blocks of a prompt: the text of the user, the selection as a quote and the current and attached notes as
-    /// links to files (`resource_link`, the agent reads them through `fs/read_text_file`). Notes the agent must not
-    /// see (locked, ignored, excluded, outside the vault) are left out and returned in `skipped`.
-    public nonisolated func promptBlocks(
-        text: String, context: AgentContext = AgentContext()
-    ) -> (blocks: [ACPPromptBlock], skipped: [String]) {
-        var blocks: [ACPPromptBlock] = [.text(text)]
-        var skipped: [String] = []
-        func usable(_ path: String) -> String? {
-            // The plaintext file has to be there: a note locked after its selection was captured has only the locked
-            // file left, and the cached text must not reach the agent (the same check as `AgentSession` makes).
-            guard let normalized = try? access.normalizedPath(path), access.canUseNow(normalized) else {
-                skipped.append(path)
-                return nil
-            }
-            return normalized
-        }
-        if let selection = context.selection, let path = usable(selection.path) {
-            let quote = String(selection.text.prefix(configuration.maxSelectionCharacters))
-                .split(separator: "\n", omittingEmptySubsequences: false).map { "> \($0)" }.joined(separator: "\n")
-            blocks.append(.text("Selected text from \(path):\n\n\(quote)"))
-        }
-        var linked = Set<String>()
-        let root = access.vault.rootURL.standardizedFileURL
-        for path in ([context.currentNote].compactMap { $0 } + context.attachedNotes) {
-            guard let normalized = usable(path), linked.insert(normalized).inserted else { continue }
-            let url = root.appendingPathComponent(normalized)
-            blocks.append(
-                .resourceLink(uri: url.absoluteString, name: url.lastPathComponent, mimeType: "text/markdown"))
-        }
-        return (blocks, skipped)
-    }
-}
-
-/// A value that is set once, by whoever comes first, and awaited by one task.
-final class OneShot<Value: Sendable>: @unchecked Sendable {
-    private let lock = NSLock()
-    private var value: Value?
-    private var continuation: CheckedContinuation<Value, Never>?
-
-    func resolve(_ newValue: Value) {
-        lock.lock()
-        if value != nil {
-            lock.unlock()
-            return
-        }
-        value = newValue
-        let waiting = continuation
-        continuation = nil
-        lock.unlock()
-        waiting?.resume(returning: newValue)
-    }
-
-    func wait() async -> Value {
-        await withCheckedContinuation { (continuation: CheckedContinuation<Value, Never>) in
-            lock.lock()
-            if let value {
-                lock.unlock()
-                continuation.resume(returning: value)
-            } else {
-                self.continuation = continuation
-                lock.unlock()
-            }
         }
     }
 }

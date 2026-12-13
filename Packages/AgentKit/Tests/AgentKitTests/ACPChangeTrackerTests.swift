@@ -5,7 +5,7 @@ import VaultKit
 @testable import AgentKit
 
 /// Runs one turn of a fake agent: `act` changes the vault while the turn is open, then the agent ends the turn.
-private func turn(_ rig: ACPHarness, _ session: String, act: () async throws -> Void) async throws {
+func turn(_ rig: ACPHarness, _ session: String, act: () async throws -> Void) async throws {
     let running = Task { try await rig.client.prompt(session: session, [.text("work")]) }
     await eventually("prompt at the agent") { await rig.agent.requests("session/prompt").count >= 1 }
     let promptID = try #require(await rig.agent.requests("session/prompt").last?["id"])

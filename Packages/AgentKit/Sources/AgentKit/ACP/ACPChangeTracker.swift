@@ -4,12 +4,25 @@ import VaultKit
 // What the agent changed with its own tools, outside ACP (docs/08, "Zápis mimo Note62"). The files of the vault are
 // remembered when a turn starts and compared when it ends, so every change can be shown as a diff and undone. What
 // the agent writes is untrusted: nothing here follows a link, reads outside the vault or touches a path the agent
-// may not see (`AgentNoteAccess`).
+// may not see (`AgentNoteAccess`). A note that is locked (or was locked or unlocked meanwhile) is never reported: its
+// readable text must not reach the panel.
+
+/// Why a change comes without a diff.
+public enum ACPChangeReason: Sendable, Equatable {
+    /// The note is above the size that is kept.
+    case tooLarge
+    /// The note is not UTF-8 text.
+    case notText
+    /// The memory limit of the tracker was reached.
+    case limit
+    /// The vault could not be read completely before the turn, so it is not known whether the note is new.
+    case incompleteSnapshot
+}
 
 /// Why `ACPClient.revert(path:)` did nothing.
 public enum ACPRevertError: Error, Equatable, Sendable {
     /// The path is not one of the notes the last turn changed, or its earlier text was not kept, or the agent may not
-    /// see it.
+    /// see it, or a newer turn replaced the list.
     case notAvailable
     /// The note is not what the diff showed any more (the person edited it, the agent went on).
     case conflict
@@ -23,8 +36,7 @@ public struct ACPFileChange: Sendable, Equatable, Identifiable {
         case modified
         /// The note is gone.
         case deleted
-        /// The note differs, but its earlier text was not kept (too large, or the memory limit was reached): there is no
-        /// diff and nothing to undo.
+        /// The note differs, but its earlier text was not kept: there is no diff and nothing to undo (see `reason`).
         case changed
     }
 
@@ -36,6 +48,22 @@ public struct ACPFileChange: Sendable, Equatable, Identifiable {
     public let before: String?
     /// The text after the turn (normalized); `nil` for a deleted note and for `changed`.
     public let after: String?
+    /// For `changed`: why there is no diff.
+    public let reason: ACPChangeReason?
+    /// The bytes of the note before the turn (the BOM and the line endings as they were), for the undo.
+    let original: Data?
+
+    init(
+        path: String, kind: Kind, before: String? = nil, after: String? = nil, reason: ACPChangeReason? = nil,
+        original: Data? = nil
+    ) {
+        self.path = path
+        self.kind = kind
+        self.before = before
+        self.after = after
+        self.reason = reason
+        self.original = original
+    }
 
     /// What the turn did, line by line.
     public var diff: [DiffLine] { LineDiff.compute(old: before ?? "", new: after ?? "") }
@@ -44,7 +72,7 @@ public struct ACPFileChange: Sendable, Equatable, Identifiable {
     public var isRevertible: Bool { kind != .changed }
 }
 
-/// The limits of the memory of the tracker. The notes beyond them are still compared (by size and a digest), only
+/// The limits of the memory of the tracker. The notes beyond them are still compared (by size, time and a digest), only
 /// their text is not kept.
 struct ACPChangeLimits: Sendable {
     /// A note above this many bytes is not kept.
@@ -58,21 +86,34 @@ struct ACPChangeLimits: Sendable {
 /// The notes of the vault as they were when a turn started.
 struct ACPBaseline: Sendable {
     struct Entry: Sendable {
-        /// The normalized text, `nil` when it was not kept.
+        /// The text as it is in the file (the BOM is not in it), `nil` when it was not kept.
         var text: String?
+        var hasBOM = false
         var size: Int
-        /// The digest of the text (`Hasher` is seeded per process: nobody can make a different text with the same one).
+        /// The digest of the normalized text (`Hasher` is seeded per process: nobody can make a different text with
+        /// the same one).
         var digest: Int
+        var modified: Date?
+        var reason: ACPChangeReason?
+
+        var normalized: String? { text.map(NoteText.normalized) }
+
+        var bytes: Data? {
+            text.map { Data((hasBOM ? "\u{FEFF}" : "").utf8) + Data($0.utf8) }
+        }
     }
 
     var entries: [String: Entry] = [:]
+    /// The notes that were locked (a `.n62lock` twin) when the turn started: when the plain note appears, it was
+    /// unlocked, not created.
+    var lockedBefore: Set<String> = []
     /// Every note of the vault is in `entries`: a note that is not there was created. Not so when the scan failed or
     /// hit a limit.
     var isComplete = true
 
     static func digest(of text: String) -> Int {
         var hasher = Hasher()
-        hasher.combine(text)
+        hasher.combine(NoteText.normalized(text))
         return hasher.finalize()
     }
 
@@ -85,14 +126,16 @@ struct ACPBaseline: Sendable {
             return baseline
         }
         if tree.issues.contains(where: { $0.kind == .unreadable }) { baseline.isComplete = false }
+        for file in tree.files where file.path.lowercased().hasSuffix(".md" + Vault.lockedSuffix.lowercased()) {
+            baseline.lockedBefore.insert(String(file.path.dropLast(Vault.lockedSuffix.count)))
+        }
         var kept = 0
-        for node in tree.notes {
-            guard access.canUse(node.path) else { continue }
+        for node in tree.notes where access.canUseNow(node.path) {
             if baseline.entries.count >= limits.maxNotes {
                 baseline.isComplete = false
                 break
             }
-            guard let entry = entry(of: node.path, access: access, limits: limits, kept: &kept) else {
+            guard let entry = entry(of: node, access: access, limits: limits, kept: &kept) else {
                 baseline.isComplete = false
                 continue
             }
@@ -102,75 +145,81 @@ struct ACPBaseline: Sendable {
     }
 
     static func entry(
-        of path: String, access: AgentNoteAccess, limits: ACPChangeLimits, kept: inout Int
+        of node: VaultNode, access: AgentNoteAccess, limits: ACPChangeLimits, kept: inout Int
     ) -> Entry? {
         do {
-            let text = NoteText.normalized(try access.vault.readNote(at: path, maxBytes: limits.maxNoteBytes))
-            let size = text.utf8.count
-            if kept + size > limits.maxTotalBytes { return Entry(text: nil, size: size, digest: digest(of: text)) }
-            kept += size
-            return Entry(text: text, size: size, digest: digest(of: text))
-        } catch VaultError.fileTooLarge {
-            // Compared by size alone.
-            let size = (try? access.vault.url(for: path)).flatMap {
-                (try? FileManager.default.attributesOfItem(atPath: $0.path)[.size]) as? Int
+            let read = try access.vault.readNoteKeepingBOM(at: node.path, maxBytes: limits.maxNoteBytes)
+            let size = read.text.utf8.count
+            let digest = digest(of: read.text)
+            if kept + size > limits.maxTotalBytes {
+                return Entry(text: nil, size: size, digest: digest, modified: node.modified, reason: .limit)
             }
-            return Entry(text: nil, size: size ?? -1, digest: 0)
+            kept += size
+            return Entry(
+                text: read.text, hasBOM: read.hasBOM, size: size, digest: digest, modified: node.modified)
+        } catch VaultError.fileTooLarge {
+            // Compared by size and time alone.
+            return Entry(text: nil, size: Int(node.size), digest: 0, modified: node.modified, reason: .tooLarge)
         } catch VaultError.notUTF8 {
-            // Not text: it can only be told apart from a note that was never there.
-            return Entry(text: nil, size: -2, digest: 0)
+            return Entry(text: nil, size: Int(node.size), digest: 0, modified: node.modified, reason: .notText)
         } catch {
             return nil
         }
     }
 
-    /// The differences between this baseline and the vault now, without what `isOwn` says is a write the user approved.
+    /// The differences between this baseline and the vault now, or `nil` when the vault cannot be read. Not in it:
+    /// what the user approved as a proposal (`isOwn`), what the person saved from the editor (`userEdited`) and every
+    /// note that is locked now, was locked or was unlocked meanwhile.
     func changes(
-        access: AgentNoteAccess, limits: ACPChangeLimits, isOwn: (String, String) -> Bool
-    ) -> [ACPFileChange] {
-        guard let tree = try? access.vault.scan() else { return [] }
+        access: AgentNoteAccess, limits: ACPChangeLimits, userEdited: Set<String>, isOwn: (String, String) -> Bool
+    ) -> [ACPFileChange]? {
+        guard let tree = try? access.vault.scan() else { return nil }
         var result: [ACPFileChange] = []
         var seen = Set<String>()
         var kept = 0
         for node in tree.notes where access.canUse(node.path) {
             seen.insert(node.path)
+            // A note that is locked now (in place or as a twin) is not told about, whatever it was before.
+            guard access.isPlainNote(node.path) else { continue }
             let known = entries[node.path]
-            let current = Self.entry(of: node.path, access: access, limits: limits, kept: &kept)
-            guard let current else {
-                // Not readable now (not text, too large for the read, a link): reported without a diff.
-                if known != nil {
-                    result.append(ACPFileChange(path: node.path, kind: .changed, before: nil, after: nil))
-                }
+            // Unlocked meanwhile: not created.
+            if known == nil, lockedBefore.contains(node.path) { continue }
+            guard let current = Self.entry(of: node, access: access, limits: limits, kept: &kept) else {
+                if known != nil { result.append(ACPFileChange(path: node.path, kind: .changed, reason: .notText)) }
                 continue
             }
-            if let known {
-                if let before = known.text, let after = current.text {
-                    if before == after { continue }
-                } else if known.size == current.size, known.digest == current.digest {
-                    continue
-                }
-                if let before = known.text, let after = current.text {
-                    if isOwn(node.path, after) { continue }
-                    result.append(ACPFileChange(path: node.path, kind: .modified, before: before, after: after))
-                } else {
-                    result.append(ACPFileChange(path: node.path, kind: .changed, before: nil, after: nil))
-                }
-            } else if isComplete, let after = current.text {
-                if isOwn(node.path, after) { continue }
-                result.append(ACPFileChange(path: node.path, kind: .created, before: nil, after: after))
-            } else {
-                result.append(ACPFileChange(path: node.path, kind: .changed, before: nil, after: nil))
-            }
+            if userEdited.contains(node.path) { continue }
+            if let change = compare(node.path, known: known, current: current, isOwn: isOwn) { result.append(change) }
         }
         for (path, known) in entries where !seen.contains(path) && access.canUse(path) {
-            // Gone from the tree; a link or a folder in its place counts as gone as well.
-            if let before = known.text {
-                result.append(ACPFileChange(path: path, kind: .deleted, before: before, after: nil))
+            // Locked meanwhile: its readable text must not be shown.
+            if access.isPresent(path + Vault.lockedSuffix) { continue }
+            if let before = known.normalized {
+                result.append(ACPFileChange(path: path, kind: .deleted, before: before, original: known.bytes))
             } else {
-                result.append(ACPFileChange(path: path, kind: .changed, before: nil, after: nil))
+                result.append(ACPFileChange(path: path, kind: .changed, reason: known.reason))
             }
         }
         return result.sorted { $0.path < $1.path }
+    }
+
+    private func compare(
+        _ path: String, known: Entry?, current: Entry, isOwn: (String, String) -> Bool
+    ) -> ACPFileChange? {
+        guard let known else {
+            guard isComplete else { return ACPFileChange(path: path, kind: .changed, reason: .incompleteSnapshot) }
+            guard let after = current.normalized else {
+                return ACPFileChange(path: path, kind: .changed, reason: current.reason)
+            }
+            return isOwn(path, after) ? nil : ACPFileChange(path: path, kind: .created, after: after)
+        }
+        if let before = known.normalized, let after = current.normalized {
+            if before == after { return nil }
+            if isOwn(path, after) { return nil }
+            return ACPFileChange(path: path, kind: .modified, before: before, after: after, original: known.bytes)
+        }
+        if known.size == current.size, known.digest == current.digest, known.modified == current.modified { return nil }
+        return ACPFileChange(path: path, kind: .changed, reason: known.reason ?? current.reason)
     }
 }
 
@@ -181,28 +230,52 @@ extension ACPClient {
         let limits = changeLimits
         baseline = await Task.detached { ACPBaseline.capture(access: access, limits: limits) }.value
         settled = [:]
+        userEdited = []
     }
 
     /// Compares the vault with the baseline and tells what the agent changed with its own tools. A note the user
-    /// approved as a proposal of this client is not one of them.
+    /// approved as a proposal of this client, or saved from the editor, is not one of them.
     func settleChanges() async {
         guard let baseline else { return }
         self.baseline = nil
         let access = access
         let limits = changeLimits
         let applied = appliedTexts
+        let edited = userEdited
         let changes = await Task.detached {
-            baseline.changes(access: access, limits: limits) { path, text in applied[path] == text }
+            baseline.changes(access: access, limits: limits, userEdited: edited) { path, text in applied[path] == text }
         }.value
-        guard !changes.isEmpty, !closed else { return }
+        guard let changes else {
+            eventSink.yield(.changesUnknown)
+            return
+        }
+        guard !changes.isEmpty else { return }
         for change in changes { settled[change.path] = change }
         eventSink.yield(.changesSettled(changes))
     }
 
-    /// Puts a note the agent changed back as it was before the turn: the earlier text of a modified or deleted note,
-    /// and the trash for a created one. Only while the note still is what the diff showed (`conflict` otherwise), so a
-    /// later edit of the user is never overwritten. Nothing outside the vault, no hidden path (`.note62/`, locked
-    /// notes, excluded folders) and no link is touched.
+    /// Notes the person saved from the editor during the turn (the vault remembers its own writes for a short time):
+    /// the agent did not write them.
+    func trackUserEdits(_ changes: [VaultChange]) {
+        guard baseline != nil else { return }
+        for case .changed(let path) in changes {
+            guard let current = try? access.vault.readNote(at: path, maxBytes: configuration.maxReadBytes) else {
+                userEdited.remove(path)
+                continue
+            }
+            if access.vault.ownWrites.contains(NoteText.normalized(current), at: path), appliedTexts[path] == nil {
+                userEdited.insert(path)
+            } else {
+                userEdited.remove(path)
+            }
+        }
+    }
+
+    /// Puts a note the agent changed back as it was before the turn: the earlier bytes of a modified or deleted note,
+    /// and the trash for a created one. Only while the note still is what the diff showed (`conflict` otherwise). What
+    /// is in the note now goes to the trash of the vault first, so the undo can itself be undone and nothing the person
+    /// typed meanwhile is lost. Nothing outside the vault, no hidden path (`.note62/`, locked notes, excluded
+    /// folders) and no link is touched.
     public func revert(path: String) throws {
         guard let change = settled[path], change.isRevertible, access.canUse(path) else {
             throw ACPRevertError.notAvailable
@@ -210,17 +283,23 @@ extension ACPClient {
         let vault = access.vault
         do {
             switch change.kind {
-            case .modified:
-                try vault.replaceNote(change.before ?? "", at: path, ifUnchangedFrom: change.after ?? "")
             case .deleted:
-                guard !access.isPresent(path), !access.isPresent(path + Vault.lockedSuffix) else {
-                    throw VaultError.conflict(path)
-                }
-                try vault.createFile(Data((change.before ?? "").utf8), at: path)
-            case .created:
+                guard !access.isPresent(path), !access.isPresent(path + Vault.lockedSuffix),
+                    let original = change.original
+                else { throw VaultError.conflict(path) }
+                try vault.createFile(original, at: path)
+            case .modified, .created:
+                guard access.isPlainNote(path) else { throw VaultError.conflict(path) }
                 let current = try vault.readNote(at: path, maxBytes: configuration.maxReadBytes)
                 guard NoteText.normalized(current) == change.after else { throw VaultError.conflict(path) }
                 try vault.moveToTrash(path)
+                if change.kind == .modified, let original = change.original {
+                    do { try vault.createFile(original, at: path) } catch {
+                        // Put back what was there; the trash holds the original bytes of it.
+                        try? vault.createFile(Data(current.utf8), at: path)
+                        throw error
+                    }
+                }
             case .changed:
                 throw ACPRevertError.notAvailable
             }
@@ -238,9 +317,7 @@ extension ACPClient {
 
     /// What the last turn changed and has not been undone.
     public var settledChanges: [ACPFileChange] { settled.values.sorted { $0.path < $1.path } }
-}
 
-extension ACPClient {
     /// Test hook: smaller limits of the tracker.
     func setChangeLimits(maxNotes: Int) { changeLimits.maxNotes = maxNotes }
 }

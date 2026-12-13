@@ -363,6 +363,11 @@ public enum ACPEvent: Sendable {
     /// The turn is over: these are the notes the agent changed with its own tools, each with the text before and after
     /// (`ACPClient.revert(path:)` undoes one). Comes before `turnEnded`, and only when there is something to tell.
     case changesSettled([ACPFileChange])
+    /// The turn is over, but the vault could not be compared with the state before it: the agent may have changed notes.
+    case changesUnknown
+    /// The agent left the mode the client had put it in (`current_mode_update`); `restored` says whether the client put
+    /// it back.
+    case modeLeft(mode: String, restored: Bool)
     /// `prompt` is about to return: every update of the turn is in the stream before this event.
     case turnEnded(sessionID: ACPSessionID, ACPStopReason)
     /// Something the client ignored or could not parse. For logs, not for the user.

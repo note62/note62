@@ -1,0 +1,244 @@
+import Foundation
+import Testing
+import VaultKit
+
+@testable import AgentKit
+
+@Suite("ACP changes outside the protocol: locked notes, the person's own edits, bytes, failures")
+struct ACPChangeSafetyTests {
+    private func rig(_ extra: [String: String] = [:]) async throws -> ACPHarness {
+        let base = ["Plan.md": "one\ntwo\n", "Secret.md.n62lock": "N62LOCK 1\nciphertext\n"]
+        return try await ACPHarness.make(files: base.merging(extra) { $1 }, excluded: [])
+    }
+
+    private func allText(_ rig: ACPHarness) async -> String {
+        let events = await rig.log.settledChanges().flatMap { $0 }
+        let kept = await rig.client.settledChanges
+        return (events + kept).map { ($0.before ?? "") + ($0.after ?? "") }.joined()
+    }
+
+    // MARK: Locked notes
+
+    @Test func aNoteLockedDuringTheTurnIsNotReportedAndItsTextNeverKept() async throws {
+        let rig = try await rig(["Plan.md": "readable secret\n"])
+        let session = try await rig.openSession()
+        try await turn(rig, session) {
+            try FileManager.default.removeItem(at: rig.env.root.appendingPathComponent("Plan.md"))
+            try rig.env.write("Plan.md.n62lock", "N62LOCK 1\nciphertext\n")
+        }
+        #expect(await rig.log.settledChanges().isEmpty)
+        #expect(await rig.client.settledChanges.isEmpty)
+        #expect(!(await allText(rig)).contains("readable secret"))
+        await rig.client.shutdown()
+    }
+
+    @Test func aNoteLockedInPlaceIsNotReported() async throws {
+        let rig = try await rig(["Plan.md": "readable secret\n"])
+        let session = try await rig.openSession()
+        try await turn(rig, session) { try rig.env.write("Plan.md", "N62LOCK 1\nciphertext\n") }
+        #expect(await rig.log.settledChanges().isEmpty)
+        #expect(!(await allText(rig)).contains("readable secret"))
+        await rig.client.shutdown()
+    }
+
+    @Test func aNoteUnlockedDuringTheTurnIsNotCreated() async throws {
+        let rig = try await rig()
+        let session = try await rig.openSession()
+        try await turn(rig, session) {
+            try FileManager.default.removeItem(at: rig.env.root.appendingPathComponent("Secret.md.n62lock"))
+            try rig.env.write("Secret.md", "now readable\n")
+        }
+        #expect(await rig.log.settledChanges().isEmpty)
+        await #expect(throws: ACPRevertError.self) { try await rig.client.revert(path: "Secret.md") }
+        #expect(rig.env.exists("Secret.md"))
+        await rig.client.shutdown()
+    }
+
+    @Test func undoRefusesANoteThatWasLockedSinceTheTurn() async throws {
+        let rig = try await rig()
+        let session = try await rig.openSession()
+        try await turn(rig, session) { try rig.env.write("Plan.md", "agent\n") }
+        try FileManager.default.removeItem(at: rig.env.root.appendingPathComponent("Plan.md"))
+        try rig.env.write("Plan.md.n62lock", "N62LOCK 1\nciphertext\n")
+        await #expect(throws: ACPRevertError.self) { try await rig.client.revert(path: "Plan.md") }
+        #expect(!rig.env.exists("Plan.md"))
+        await rig.client.shutdown()
+    }
+
+    // MARK: The person's own work
+
+    @Test func aNoteThePersonSavedFromTheEditorIsNotAChangeOfTheAgent() async throws {
+        let rig = try await rig()
+        let session = try await rig.openSession()
+        try await turn(rig, session) {
+            try rig.env.vault.writeNote("typed by the person\n", to: "Plan.md")
+            await rig.client.vaultDidChange([.changed("Plan.md")])
+        }
+        #expect(await rig.log.settledChanges().isEmpty)
+        await rig.client.shutdown()
+    }
+
+    @Test func aNoteTheAgentChangedAfterTheEditorSavedItIsReported() async throws {
+        let rig = try await rig()
+        let session = try await rig.openSession()
+        try await turn(rig, session) {
+            try rig.env.vault.writeNote("typed by the person\n", to: "Plan.md")
+            await rig.client.vaultDidChange([.changed("Plan.md")])
+            try rig.env.write("Plan.md", "agent was here\n")
+            await rig.client.vaultDidChange([.changed("Plan.md")])
+        }
+        let change = try #require(await rig.log.settledChanges().first?.first)
+        #expect(change.path == "Plan.md")
+        await rig.client.shutdown()
+    }
+
+    @Test func undoKeepsWhatWasInTheNoteInTheTrash() async throws {
+        let rig = try await rig()
+        let session = try await rig.openSession()
+        try await turn(rig, session) { try rig.env.write("Plan.md", "agent\n") }
+        try await rig.client.revert(path: "Plan.md")
+        let restored = try rig.env.read("Plan.md")
+        let trashed = try rig.env.read(".trash/Plan.md")
+        #expect(restored == "one\ntwo\n")
+        #expect(trashed == "agent\n")
+        await rig.client.shutdown()
+    }
+
+    @Test func undoRestoresTheOriginalBytes() async throws {
+        let original = "\u{FEFF}first\r\nsecond\r\n"
+        let rig = try await rig(["Crlf.md": original])
+        let session = try await rig.openSession()
+        try await turn(rig, session) { try rig.env.write("Crlf.md", "changed\n") }
+        try await rig.client.revert(path: "Crlf.md")
+        let data = try Data(contentsOf: rig.env.root.appendingPathComponent("Crlf.md"))
+        #expect(data == Data(original.utf8))
+        await rig.client.shutdown()
+    }
+
+    // MARK: Failures and reasons
+
+    @Test func whatTheAgentChangedBeforeItCrashedIsToldAll() async throws {
+        let rig = try await rig()
+        let session = try await rig.openSession()
+        let running = Task { try await rig.client.prompt(session: session, [.text("work")]) }
+        await eventually("prompt at the agent") { await rig.agent.requests("session/prompt").count == 1 }
+        try rig.env.write("Plan.md", "agent\n")
+        await rig.agent.crash()
+        _ = try? await running.value
+        await eventually("changes told") { await rig.log.settledChanges().count == 1 }
+        let events = await rig.log.events
+        let told = events.firstIndex { if case .changesSettled = $0 { true } else { false } }
+        let end = events.firstIndex { if case .disconnected = $0 { true } else { false } }
+        #expect(told != nil && end != nil && told! < end!)
+        await rig.client.shutdown()
+    }
+
+    @Test func aVaultThatCannotBeReadIsReportedAsUnknown() async throws {
+        let rig = try await rig()
+        let session = try await rig.openSession()
+        try await turn(rig, session) {
+            try FileManager.default.removeItem(at: rig.env.root)
+        }
+        let unknown = await rig.log.events.contains { if case .changesUnknown = $0 { true } else { false } }
+        #expect(unknown)
+        await rig.client.shutdown()
+    }
+
+    @Test func aLargeNoteChangedWithTheSameSizeIsStillNoticed() async throws {
+        let big = String(repeating: "x\n", count: 600_000)
+        let rig = try await rig(["Big.md": big])
+        let session = try await rig.openSession()
+        try await turn(rig, session) {
+            try await Task.sleep(for: .milliseconds(20))
+            try rig.env.write("Big.md", String(repeating: "y\n", count: 600_000))
+        }
+        let change = try #require(await rig.log.settledChanges().first?.first)
+        #expect(change.kind == .changed)
+        #expect(change.reason == .tooLarge)
+        await rig.client.shutdown()
+    }
+
+    @Test func aNoteThatIsNotTextHasItsOwnReason() async throws {
+        let rig = try await rig()
+        try Data([0xFF, 0xFE, 0x00, 0x41]).write(to: rig.env.root.appendingPathComponent("Bin.md"))
+        let session = try await rig.openSession()
+        try await turn(rig, session) {
+            try Data([0xFF, 0xFE, 0x00, 0x42, 0x43]).write(to: rig.env.root.appendingPathComponent("Bin.md"))
+        }
+        let change = try #require(await rig.log.settledChanges().first?.first)
+        #expect(change.reason == .notText)
+        await rig.client.shutdown()
+    }
+
+    @Test func anIncompleteSnapshotHasItsOwnReason() async throws {
+        let rig = try await rig(["Other.md": "o\n"])
+        await rig.client.setChangeLimits(maxNotes: 1)
+        let session = try await rig.openSession()
+        try await turn(rig, session) { try rig.env.write("Zzz.md", "new\n") }
+        let change = try #require(await rig.log.settledChanges().first?.first { $0.path == "Zzz.md" })
+        #expect(change.reason == .incompleteSnapshot)
+        await rig.client.shutdown()
+    }
+}
+
+@Suite("ACP session: tools and mode changes")
+struct ACPSessionSafetyTests {
+    @Test func theAdapterIsAskedNotToOfferItsFileEditingTools() async throws {
+        let rig = try await ACPHarness.make()
+        _ = try await rig.client.initialize()
+        _ = try await rig.client.newSession(disallowedTools: ["Edit", "Write"])
+        let request = try #require(await rig.agent.requests("session/new").first)
+        let tools = request["params"]?["_meta"]?["claudeCode"]?["options"]?["disallowedTools"]?.arrayValue
+        #expect(tools?.compactMap(\.stringValue) == ["Edit", "Write"])
+        await rig.client.shutdown()
+    }
+
+    @Test func noMetaIsSentWithoutTools() async throws {
+        let rig = try await ACPHarness.make()
+        _ = try await rig.openSession()
+        let request = try #require(await rig.agent.requests("session/new").first)
+        #expect(request["params"]?["_meta"] == nil)
+        await rig.client.shutdown()
+    }
+
+    @Test func aModeTheAgentLeftIsAskedForAgain() async throws {
+        let modes: JSONValue = [
+            "currentModeId": "default",
+            "availableModes": [["id": "default", "name": "d"], ["id": "yolo", "name": "y"]],
+        ]
+        let rig = try await ACPHarness.make(
+            modes: modes,
+            other: { agent, method, id, _ in
+                if method == "session/set_mode" { await agent.reply(id) }
+            })
+        let session = try await rig.openSession()
+        #expect(
+            await rig.client.restrictMode(session: session, intent: .askBeforeChange) == .enforced(modeID: "default"))
+        await rig.agent.update(session, ["sessionUpdate": "current_mode_update", "currentModeId": "yolo"])
+        await eventually("mode restored") { await rig.agent.requests("session/set_mode").count == 1 }
+        await eventually("told") {
+            await rig.log.events.contains { if case .modeLeft("yolo", true) = $0 { true } else { false } }
+        }
+        #expect(await rig.agent.requests("session/set_mode").first?["params"]?["modeId"]?.stringValue == "default")
+        await rig.client.shutdown()
+    }
+
+    @Test func aModeThatCannotBeRestoredIsReported() async throws {
+        let modes: JSONValue = [
+            "currentModeId": "default",
+            "availableModes": [["id": "default", "name": "d"], ["id": "yolo", "name": "y"]],
+        ]
+        let rig = try await ACPHarness.make(
+            modes: modes,
+            other: { agent, method, id, _ in
+                if method == "session/set_mode" { await agent.replyError(id, code: -32602, "no") }
+            })
+        let session = try await rig.openSession()
+        _ = await rig.client.restrictMode(session: session, intent: .askBeforeChange)
+        await rig.agent.update(session, ["sessionUpdate": "current_mode_update", "currentModeId": "yolo"])
+        await eventually("reported") {
+            await rig.log.events.contains { if case .modeLeft("yolo", false) = $0 { true } else { false } }
+        }
+        await rig.client.shutdown()
+    }
+}

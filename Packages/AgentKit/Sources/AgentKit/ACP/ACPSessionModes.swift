@@ -61,6 +61,10 @@ enum ACPModePolicy {
     /// Modes in which every change needs an answer of the person (plus the read-only ones, which are stricter).
     static let askingModes = ["default", "ask", "manual"] + readOnlyModes
 
+    static func accepts(_ modeID: String, intent: ACPModeIntent) -> Bool {
+        (intent == .readOnly ? readOnlyModes : askingModes).contains(modeID.lowercased())
+    }
+
     /// The mode to switch to: `nil` when the current one fits already. Fails when none of the modes is known to fit.
     static func choose(
         intent: ACPModeIntent, modes: ACPSessionModes?
@@ -83,6 +87,7 @@ extension ACPClient {
     /// it is told in the result, and the permission requests are still answered by the application.
     public func restrictMode(session sessionID: ACPSessionID, intent: ACPModeIntent) async -> ACPModeRestriction {
         guard let state = sessions[sessionID] else { return .notEnforced(.noModes) }
+        sessions[sessionID]?.modeIntent = intent
         let choice = ACPModePolicy.choose(intent: intent, modes: state.modes)
         if let reason = choice.result { return .notEnforced(reason) }
         guard let target = choice.switchTo else { return .enforced(modeID: state.modes?.currentID ?? "") }
@@ -94,5 +99,17 @@ extension ACPClient {
         }
         sessions[sessionID]?.modes?.currentID = target
         return .enforced(modeID: target)
+    }
+
+    /// The agent changed its mode (`current_mode_update`). When it left the one that was asked for, the client asks for
+    /// it again and tells the application either way.
+    func modeChanged(_ sessionID: ACPSessionID, to modeID: String) async {
+        sessions[sessionID]?.modes?.currentID = modeID
+        guard let intent = sessions[sessionID]?.modeIntent, !ACPModePolicy.accepts(modeID, intent: intent) else {
+            return
+        }
+        var restored = false
+        if case .enforced = await restrictMode(session: sessionID, intent: intent) { restored = true }
+        eventSink.yield(.modeLeft(mode: modeID, restored: restored))
     }
 }
