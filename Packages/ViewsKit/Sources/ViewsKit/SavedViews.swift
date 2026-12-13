@@ -59,6 +59,9 @@ public struct SavedViewStore: Sendable {
 
     public let vault: Vault
 
+    /// Moves a file onto a path in one step (`rename(2)`); tests replace it to make a move fail.
+    var move: @Sendable (_ from: String, _ to: String) -> Int32 = posixRename
+
     public init(vault: Vault) {
         self.vault = vault
     }
@@ -179,7 +182,7 @@ public struct SavedViewStore: Sendable {
         do {
             try data.write(to: temporary, options: .atomic)
             try checkNotLink(target)
-            guard posixRename(temporary.path, target.path) == 0 else {
+            guard move(temporary.path, target.path) == 0 else {
                 throw CocoaError(.fileWriteUnknown, userInfo: [NSFilePathErrorKey: target.path])
             }
         } catch {
@@ -200,7 +203,7 @@ public struct SavedViewStore: Sendable {
                 throw error
             }
         } else if hasOld {
-            guard posixRename(oldURL.path, target.path) == 0 else {
+            guard move(oldURL.path, target.path) == 0 else {
                 // The one file has the new content under the old spelling: give it back what it had.
                 if let originalData { try? originalData.write(to: oldURL, options: .atomic) }
                 throw CocoaError(.fileWriteUnknown, userInfo: [NSFilePathErrorKey: target.path])

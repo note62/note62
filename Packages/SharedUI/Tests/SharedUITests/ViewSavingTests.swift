@@ -140,7 +140,8 @@ private func viewFile(_ folder: TempFolder, _ name: String) -> URL {
         #expect(throws: SavedViewError.self) { try session.renameSavedView("One", to: "  ") }
         #expect(throws: SavedViewError.self) { try session.renameSavedView("Missing", to: "X") }
         #expect(FileManager.default.fileExists(atPath: viewFile(folder, "One").path))
-        #expect(try String(contentsOf: viewFile(folder, "Two"), encoding: .utf8).contains("calendar"))
+        let two = try String(contentsOf: viewFile(folder, "Two"), encoding: .utf8)
+        #expect(two.contains("calendar"))
     }
 
     @Test func aViewCanBeRenamedToTheSameNameInAnotherCase() async throws {

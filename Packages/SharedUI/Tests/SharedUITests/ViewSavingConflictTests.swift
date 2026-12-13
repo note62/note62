@@ -90,10 +90,12 @@ private func file(_ folder: TempFolder, _ name: String) -> URL {
         await editor.edit { $0.limit = 5 }
         try store.save(SavedView(name: "A", definitionText: "type: table\nlimit: 1"))
         #expect(throws: ViewSaveError.changedOnDisk("A")) { try session.saveOpenView(as: "A") }
-        #expect(try store.load(name: "A").definition == "type: table\nlimit: 1")
+        let kept = try store.load(name: "A").definition
+        #expect(kept == "type: table\nlimit: 1")
         // After the answer Replace the edit is saved.
         try session.saveOpenView(as: "A", replacing: true)
-        #expect(try store.load(name: "A").definition.contains("limit: 5"))
+        let replaced = try store.load(name: "A").definition
+        #expect(replaced.contains("limit: 5"))
         #expect(!model.hasUnsavedChanges)
     }
 
