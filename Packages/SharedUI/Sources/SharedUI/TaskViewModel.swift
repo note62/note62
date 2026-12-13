@@ -114,6 +114,8 @@ public enum TaskEditFailure: Equatable, Sendable {
     case stale
     /// The task cannot be changed that way (for example a text with a date in it); the explanation is not localized.
     case refused(String)
+    /// The note is being encrypted and is not changed meanwhile.
+    case locking
     /// The note cannot be read or written.
     case unavailable
 }
@@ -396,10 +398,14 @@ public final class TaskViewModel {
                 inNote: row.notePath, line: row.line, source: row.task.source, change: change)
             // The edit of the open note is in its editor only; it is written now, so that the index (which reads
             // the files) and with it the view follow the change.
-            let open = session.openNote.flatMap {
-                VaultPath.normalized($0.path) == VaultPath.normalized(row.notePath) ? $0 : nil
-            }
-            if changed { open?.flushNow() }
+            let key = VaultPath.normalized(row.notePath)
+            let editors = ([session.openNote] + session.unsavedClosedNotes.map(Optional.some)).compactMap { $0 }
+                .filter { VaultPath.normalized($0.path) == key }
+            if changed { for editor in editors { editor.flushNow() } }
+            // The write can fail (a full disk, a file that is not writable): the edit is only in the editor then (the
+            // open one or one kept after a failed write), and the save indicator is not shown while a view is, so
+            // the panel has to say it.
+            if changed, editors.contains(where: { $0.editor.isDirty }) { failure = .unavailable }
             // The row held for a completed task is out of date now; the index (and the file) are the truth.
             if changed, !keepsLingering, let entry = lingering.removeValue(forKey: row.id) {
                 entry.cancel()
@@ -409,6 +415,9 @@ public final class TaskViewModel {
             return changed
         } catch let error as ViewEditError {
             switch error {
+            case .noteBeingLocked:
+                failure = .locking
+                needsReload = true
             case .stale, .taskNotFound:
                 failure = .stale
                 needsReload = true

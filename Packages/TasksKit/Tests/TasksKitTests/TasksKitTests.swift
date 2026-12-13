@@ -66,6 +66,7 @@ private func due(_ s: String, _ h: Int? = nil, _ m: Int = 0) -> TaskDue {
     #expect(task("* [ ] a").bullet == "*")
     #expect(task("+ [ ] a").bullet == "+")
     #expect(task("12. [ ] a").bullet == "12.")
+    #expect(task("1) [ ] a").bullet == "1)")
     #expect(task("    - [ ] a").indentWidth == 4)
     #expect(task("\t- [ ] a").indentWidth == 4)
     #expect(task("> - [ ] a").prefix == "> ")
@@ -73,7 +74,7 @@ private func due(_ s: String, _ h: Int? = nil, _ m: Int = 0) -> TaskDue {
 }
 
 @Test func notTasks() {
-    for line in ["- [] a", "- [y] a", "-[ ] a", "- [ ]a", "[ ] a", "text", "", "1) [ ] a", "- [ ", "- [ ]\nx", "-"] {
+    for line in ["- [] a", "- [y] a", "-[ ] a", "- [ ]a", "[ ] a", "text", "", "1)[ ] a", "- [ ", "- [ ]\nx", "-"] {
         #expect(TaskItem.parse(line: line) == nil, "\(line)")
     }
 }
@@ -465,7 +466,10 @@ private func due(_ s: String, _ h: Int? = nil, _ m: Int = 0) -> TaskDue {
     #expect(tasks[2].subtaskCount == 1)
     #expect(tasks[0].attachedText.map(\.text) == ["  - plain note under parent"])
     #expect(tasks[2].attachedText.map(\.text) == ["    - detail under child 2"])
-    #expect(tasks[4].attachedText.isEmpty)
+    // A line without indentation after a task is a lazy continuation of its text, a blank line ends it.
+    #expect(tasks[4].attachedText.map(\.text) == ["text outside"])
+    let ended = TaskItem.parseAll(in: "- [ ] second\n\ntext outside\n- [ ] third\n")
+    #expect(ended.map(\.attachedText.count) == [0, 0])
 }
 
 @Test func documentBlankLinesDoNotBreakAttachment() {
