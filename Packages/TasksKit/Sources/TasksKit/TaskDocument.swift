@@ -6,8 +6,8 @@ extension TaskItem {
     /// subtask counts) and `attachedText`.
     ///
     /// Blocks are recognized by a small CommonMark subset (see `DocumentScan`), the same as `MarkdownKit` uses for
-    /// the editor (`$$` display math blocks are skipped like code). Not supported: lazy continuation lines, HTML
-    /// blocks, multi-line `<!-- -->`, and a task that is not the first thing in its list item (`- - [ ] a`).
+    /// the editor (`$$` display math blocks are skipped like code). Not supported: HTML blocks,
+    /// multi-line `<!-- -->`, and a task that is not the first thing in its list item (`- - [ ] a`).
     public static func parseAll(in text: String) -> [TaskItem] { parseAllWithLabels(in: text).tasks }
 
     /// `parseAll` and the link labels the note defines (`ReferenceLabels`).
@@ -140,6 +140,28 @@ private func move(_ s: Scalars, _ cursor: Cursor, toColumn target: Int) -> Curso
     return result
 }
 
+/// An ATX heading (`#` to `######` and a space or the line end) at `i`.
+private func isHeading(_ s: Scalars, at i: Int) -> Bool {
+    guard s[i] == "#" else { return false }
+    var end = i
+    while end < s.count, s[end] == "#" { end += 1 }
+    return end - i <= 6 && (end == s.count || isSpace(s[end]))
+}
+
+/// `---`, `***` or `___` (three or more, spaces allowed between) and nothing else on the line.
+private func isThematicBreak(_ s: Scalars, from: Int) -> Bool {
+    guard from < s.count, s[from] == "-" || s[from] == "*" || s[from] == "_" else { return false }
+    var count = 0
+    for scalar in s[from...] {
+        if scalar == s[from] {
+            count += 1
+        } else if !isSpace(scalar) {
+            return false
+        }
+    }
+    return count >= 3
+}
+
 /// A `$$` at `i` (not followed by another `$`) that opens a display math block: whether the block is closed on the
 /// same line (`$$x$$`), nil when the line is not the start of a block (text after a closing `$$` makes it inline
 /// math). Mirrors `MarkdownKit`.
@@ -177,7 +199,8 @@ private func closesMath(_ s: Scalars, from: Int) -> Bool {
 private struct DocumentScan {
     struct Container {
         var isQuote: Bool
-        /// Column where the content of a list item starts.
+        /// Width of the marker and the spaces after it of a list item (relative to where the content of the
+        /// container around it starts, as in `MarkdownKit`).
         var content = 0
         /// Index in `tasks` when the list item is a task.
         var task: Int?
@@ -231,23 +254,14 @@ private struct DocumentScan {
     private mutating func process(_ number: Int) {
         let s = lines[number].content
         var cursor = Cursor()
+        let openCount = stack.count
         let matched = matchContainers(s, &cursor)
 
         // 2. Inside fenced code: the fence ends with its container or with a closing fence.
-        if let open = fence {
-            if matched < open.depth {
-                fence = nil
-            } else {
-                let next = skipSpaces(s, cursor)
-                if next.column - cursor.column < 4, closesFence(s, from: next.index, (open.char, open.length)) {
-                    fence = nil
-                }
-                attach(number)
-                previousParagraph = false
-                return
-            }
-        }
+        if continuesFence(number, cursor, matched: matched) { return }
         if continuesMath(number, matched: matched, from: cursor.index) { return }
+
+        if handlesLazyLine(number, cursor, matched: matched, of: openCount) { return }
         stack.removeLast(stack.count - matched)
 
         // 3. Comments: a line that starts inside one is not parsed as markdown.
@@ -270,10 +284,14 @@ private struct DocumentScan {
                 let bulletEnd = next.column + end - next.index
                 let gap = skipSpaces(s, Cursor(index: end, column: bulletEnd))
                 let blankRest = gap.index >= s.count
-                if blankRest && previousParagraph && itemBullet == nil { break }  // cannot interrupt a paragraph
+                let onLine = itemBullet != nil
+                let allMatched = matched == openCount
+                if cannotInterrupt(s, next.index..<end, blankRest: blankRest, bulletOnLine: onLine, all: allMatched) {
+                    break
+                }
                 let spaces = gap.column - bulletEnd
                 let content = blankRest || spaces == 0 || spaces > 4 ? bulletEnd + 1 : bulletEnd + spaces
-                stack.append(Container(isQuote: false, content: content))
+                stack.append(Container(isQuote: false, content: content - cursor.column))
                 itemBullet = next.index
                 cursor = move(s, Cursor(index: end, column: bulletEnd), toColumn: content)
                 previousParagraph = false
@@ -302,6 +320,62 @@ private struct DocumentScan {
         if indent < 4, opensMath(number, at: first.index) { return }
         toggleComments(number)
         finishTextLine(number, itemBullet: itemBullet, textAt: indent < 4 ? first.index : nil)
+    }
+
+    /// An empty item and an ordered one that does not start with 1 cannot interrupt a paragraph that the line
+    /// continues. `bullet` is the range of the marker.
+    private func cannotInterrupt(
+        _ s: Scalars, _ bullet: Range<Int>, blankRest: Bool, bulletOnLine: Bool, all matchedAll: Bool
+    ) -> Bool {
+        guard previousParagraph, !bulletOnLine, matchedAll else { return false }
+        return blankRest || orderedNumber(s, from: bullet.lowerBound, end: bullet.upperBound).map { $0 != 1 } ?? false
+    }
+
+    /// A lazy continuation line is text of the paragraph before it that does not continue all open containers and
+    /// starts no block: the containers stay open and the line belongs to the nearest task. Returns whether the line
+    /// is one (and has been processed).
+    private mutating func handlesLazyLine(_ number: Int, _ cursor: Cursor, matched: Int, of openCount: Int) -> Bool {
+        let s = lines[number].content
+        guard matched < openCount, previousParagraph, !inComment, continuesParagraphLazily(s, cursor, number) else {
+            return false
+        }
+        let first = skipSpaces(s, cursor)
+        toggleComments(number)
+        finishTextLine(number, itemBullet: nil, textAt: first.column - cursor.column < 4 ? first.index : nil)
+        return true
+    }
+
+    /// Whether a line that does not continue all open containers is a lazy continuation line (see `MarkdownKit`):
+    /// plain text, so it starts no block (a list item does start one here, however empty or numbered).
+    private func continuesParagraphLazily(_ s: Scalars, _ cursor: Cursor, _ number: Int) -> Bool {
+        let first = skipSpaces(s, cursor)
+        guard first.index < s.count else { return false }
+        if first.column - cursor.column >= 4 { return true }
+        let i = first.index
+        if s[i] == ">" || isThematicBreak(s, from: i) || isHeading(s, at: i) || opensFence(s, from: i) != nil {
+            return false
+        }
+        if let end = scanBulletEnd(s, from: i), end == s.count || isSpace(s[end]) { return false }
+        if !ignoredMath.contains(number), mathOpening(s, at: i) != nil { return false }
+        return !isFootnoteDefinition(s, i)
+    }
+
+    /// Inside fenced code: the fence ends with its container or with a closing fence. Returns whether the line
+    /// belongs to the fence.
+    private mutating func continuesFence(_ number: Int, _ cursor: Cursor, matched: Int) -> Bool {
+        guard let open = fence else { return false }
+        if matched < open.depth {
+            fence = nil
+            return false
+        }
+        let s = lines[number].content
+        let next = skipSpaces(s, cursor)
+        if next.column - cursor.column < 4, closesFence(s, from: next.index, (open.char, open.length)) {
+            fence = nil
+        }
+        attach(number)
+        previousParagraph = false
+        return true
     }
 
     /// Inside a display math block: it ends with a `$$` or with its container (then it was never closed). Returns
@@ -348,8 +422,8 @@ private struct DocumentScan {
                 if cursor.index < s.count, isSpace(s[cursor.index]) { cursor = step(s, cursor) }
             } else if next.index >= s.count {
                 // a blank line continues list items
-            } else if next.column >= container.content {
-                cursor = move(s, cursor, toColumn: container.content)
+            } else if next.column >= cursor.column + container.content {
+                cursor = move(s, cursor, toColumn: cursor.column + container.content)
             } else {
                 break
             }
@@ -399,13 +473,7 @@ private struct DocumentScan {
             previousParagraph = false
             return
         }
-        var heading = false
-        if let at = textAt, s[at] == "#" {
-            var end = at
-            while end < s.count, s[end] == "#" { end += 1 }
-            heading = end - at <= 6 && (end == s.count || isSpace(s[end]))
-        }
-        previousParagraph = !heading
+        previousParagraph = !(textAt.map { isHeading(s, at: $0) } ?? false)
     }
 
     /// Adds a non-blank line to the nearest enclosing task.

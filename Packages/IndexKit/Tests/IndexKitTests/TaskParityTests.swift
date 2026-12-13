@@ -123,6 +123,15 @@ private func specExamples() -> [(String, String)] {
         "[^1]: Note\n\n- [ ] a [^1]\n[^2]: - [ ] b\n",
         "[a]: /u\n- [ ] [a] and [a][a] and [^x]\n",
         "- [ ] a\n  [x]: /url\n  - [ ] b\n",
+        // Lazy continuation lines, `)` lists, ordered lists that start with another number, quotes of another width.
+        "> - [ ] a\nlazy\n>   - [ ] b\n- [ ] c\n",
+        "- [ ] a\nlazy\n  - [ ] b\n\nlazy\n  - [ ] c\n",
+        "> a\n- [ ] b\n> a\n7. [ ] c\n> a\n# H\n- [ ] d\n",
+        "> - [ ] a\n    lazy $$\n- [ ] b\n$$\n- [ ] c\n",
+        "1) [ ] a\n2) [x] b\n   1) [ ] c\n10) x\n    - [ ] d\n   - [ ] e\n",
+        "text\n2. [ ] a\n\n2. [ ] b\n- x\n3) [ ] c\n1) [ ] d\n",
+        "   > > 1.  one\n>>\n>>     - [ ] two\n>>         - [ ] code\n",
+        "- [ ] a\n[^1]: note\n- [ ] b\n> a\n[^2]: note\n- [ ] c\n",
     ]
     for (index, text) in edges.enumerated() {
         expectSameTasks(text, "edge \(index)")
