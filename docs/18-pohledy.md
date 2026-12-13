@@ -4,7 +4,7 @@ Pohledy zobrazují poznámky a úkoly jinak než jako seznam. Zdrojem pravdy jso
 
 ## Kde pohledy žijí
 
-- **V okně (Mac)** jako Kanban úkolů a Kalendář úkolů z ribbonu (karta s pohledem a editorem definice; uložené pohledy mají v okně sekci „Pohledy“ s ukládáním, přejmenováním a mazáním, viz [09](09-gui.md)).
+- **V okně (Mac)** jako Kanban úkolů a Kalendář úkolů z ribbonu (karta s pohledem a trvalou lištou Filtr / Řazení / Seskupení / Vlastnosti nad ním; text definice je jen pokročilá volba; uložené pohledy mají v okně sekci „Pohledy“ s ukládáním, přejmenováním a mazáním, viz [09](09-gui.md)).
 - **V poznámce** jako blok, který se v náhledu vykreslí jako pohled (stejně jako ` ```tasks ` v 07, viz „Blok `view` v náhledu“ níže):
 
 ````markdown
@@ -36,6 +36,8 @@ Blok se v náhledu poznámky (04) vyhodnotí nad indexem stejným kódem jako po
 ![Kalendář v bloku view](screenshots/f3-2b-blok-view-kalendar.jpg)
 
 ## Definice pohledu (blok ` ```view `)
+
+Na Macu se definice upravuje klikáním na liště pohledu (Filtr, Řazení, Seskupení, Vlastnosti; co kterému tlačítku patří, je v [09](09-gui.md)). Text níže je tentýž zápis, který lišta mění; je za tlačítkem „Pokročilé“ a hodí se na to, co lišta neumí vyjádřit (komentáře, sloupce s typem, `totals`).
 
 Řádky `klíč: hodnota`, prázdné řádky a řádky začínající `#` se přeskočí. Seznamy jdou v hranatých závorkách nebo bez nich, oddělené čárkami; hodnotu s čárkou nebo mezerami na kraji dej do uvozovek (`"…"`, v nich `\"` a `\\`). `type` je povinný, klíč, který pro daný typ nepatří, je chyba (nic se tiše neignoruje). Chyba má řádek a sloupec v těle bloku a v náhledu se ukáže místo pohledu.
 

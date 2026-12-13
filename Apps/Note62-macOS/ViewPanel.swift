@@ -24,12 +24,7 @@ struct ViewDragItem: Codable, Transferable {
 @MainActor
 enum ViewText {
     static func title(of model: ViewPanelModel) -> String {
-        if let name = model.name { return name }
-        return switch model.definition.layout {
-        case .table: String(localized: "Table")
-        case .kanban: String(localized: "Kanban")
-        case .calendar: String(localized: "Calendar")
-        }
+        model.title
     }
 
     static func symbol(of layout: ViewLayout) -> String {
@@ -48,6 +43,7 @@ enum ViewText {
         }
     }
 
+    /// The title of the command that makes a new view of a kind; the name of the kind is the one of the tab.
     static func title(of kind: NewViewKind) -> String {
         switch kind {
         case .table: String(localized: "New Table")
@@ -158,12 +154,6 @@ enum ViewText {
         }
     }
 
-    /// What the header says about the saving of a view: nothing for a view of the ribbon nobody touched.
-    static func saveState(of model: ViewPanelModel) -> String? {
-        if model.name == nil { return model.isNotSaved ? String(localized: "Not saved") : nil }
-        return model.hasUnsavedChanges ? String(localized: "Unsaved changes") : nil
-    }
-
     static func message(_ failure: ViewPanelModel.LoadFailure) -> String {
         switch failure {
         case .noIndex: String(localized: "The index of the vault is not available, so the view cannot be built.")
@@ -202,15 +192,23 @@ struct ViewPanel: View {
     @Environment(\.chrome) private var chrome
     let session: VaultSession
     let model: ViewPanelModel
-    /// The editor of the definition, while it is shown above the view.
-    @State private var query: ViewQueryEditorModel?
+    /// The editor of the definition: its controls are in the popovers of the bar, its text under the bar on request.
+    @State private var query: ViewQueryEditorModel
+    @State private var showsAdvanced = false
     @State private var saving = false
+
+    init(session: VaultSession, model: ViewPanelModel) {
+        self.session = session
+        self.model = model
+        _query = State(initialValue: ViewQueryEditorModel(panel: model))
+    }
 
     var body: some View {
         VStack(spacing: 0) {
             header
+            ViewBarView(session: session, model: model, query: query, showsAdvanced: $showsAdvanced, saving: $saving)
             Hairline()
-            if let query {
+            if showsAdvanced {
                 ScrollView { ViewQueryEditor(query: query) }
                     .frame(maxHeight: 380)
                     .fixedSize(horizontal: false, vertical: true)
@@ -234,47 +232,19 @@ struct ViewPanel: View {
         .chromeFont(13)
         .foregroundStyle(chrome.text)
         .background(chrome.background)
+        .onChange(of: model.sourceText) { query.followPanel() }
         .sheet(isPresented: $saving) { SaveViewSheet(session: session) }
     }
 
+    /// The kind and the name of the view; what is saved and what is not is on the bar below.
     private var header: some View {
         HStack(spacing: 10) {
             Image(systemName: ViewText.symbol(of: model.definition.layout))
                 .foregroundStyle(chrome.accent)
                 .accessibilityHidden(true)
             Text(ViewText.title(of: model)).chromeFont(14, .semibold).lineLimit(1)
-            if let state = ViewText.saveState(of: model) {
-                Text(state)
-                    .chromeFont(11)
-                    .foregroundStyle(chrome.muted)
-                    .padding(.horizontal, 8)
-                    .padding(.vertical, 2)
-                    .background(chrome.control, in: Capsule())
-            }
             if model.isLoading { ProgressView().controlSize(.small) }
             Spacer(minLength: 0)
-            if model.name != nil, model.hasUnsavedChanges {
-                Button("Save") {
-                    do {
-                        try session.saveOpenView(as: model.name ?? "")
-                    } catch {
-                        model.report(error)
-                    }
-                }
-                .buttonStyle(AppButtonStyle(.primary, palette: chrome))
-                .disabled(!model.canSave)
-                .help(model.canSave ? Text("Save the changes of the view") : Text("The text of the view is not valid."))
-            }
-            Button(model.name == nil ? "Save View…" : "Save As…") { saving = true }
-                .buttonStyle(AppButtonStyle(.secondary, palette: chrome))
-                .disabled(!model.canSave)
-            Button {
-                query = query == nil ? ViewQueryEditorModel(panel: model) : nil
-            } label: {
-                Label("Edit View", systemImage: "slider.horizontal.3")
-            }
-            .buttonStyle(AppButtonStyle(query == nil ? .secondary : .selected, palette: chrome))
-            .help("Filters, sort and grouping of the view, and its text")
         }
         .padding(.horizontal, 16)
         .padding(.top, ContentMetrics.topInset)

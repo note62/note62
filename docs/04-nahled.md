@@ -67,7 +67,7 @@ markdown-it s pluginy (přesné balíčky a verze se zafixují v `package.json`,
 
 | Formát | Jak |
 | --- | --- |
-| PDF | `WKWebView.createPDF` s tiskovým CSS (okraje, zalomení stránek před H1/H2 volitelně, záhlaví s názvem) |
+| PDF | tisková operace webového pohledu (`NSPrintOperation`) s tiskovým CSS, jen na macOS; podrobnosti níže |
 | Tisk | ⌘P, systémový dialog tisku z náhledu |
 | HTML | jeden soubor: HTML + inline CSS + obrázky jako `data:` URI + diagramy jako inline SVG |
 | Markdown pro sdílení | volitelně převede `[[wikilinky]]` na běžné odkazy a `![[obrázek]]` na `![](...)` a zkopíruje přílohy vedle |

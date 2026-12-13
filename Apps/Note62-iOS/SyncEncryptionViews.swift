@@ -1,0 +1,284 @@
+import LockKit
+import SharedUI
+import SwiftUI
+import SyncKit
+import UIKit
+import UniformTypeIdentifiers
+
+/// Synchronization › Encryption (`docs/06-sync.md`, ADR 0007): turning it on while the account is set up, the password
+/// of an encrypted server, a new password and a new recovery key. The behavior is the one of the Mac and lives in
+/// `SyncSettingsModel`; these views only show it. The dialogs it opens are in ``EncryptionDialogs``.
+struct SyncEncryptionSection: View {
+    @Bindable var model: SyncSettingsModel
+    let service: SyncService
+    @Binding var passwordMode: PasswordSheet.Mode?
+    @Binding var confirmsRenewal: Bool
+
+    var body: some View {
+        Section {
+            if service.isEncrypted {
+                encrypted
+            } else {
+                Toggle("Encrypt the data on the server", isOn: $model.encryptServer)
+                    .disabled(service.isEnabled)
+                if service.isEnabled {
+                    Text("To encrypt, turn the synchronization off first and use an empty server.")
+                        .font(.callout)
+                        .foregroundStyle(.secondary)
+                }
+                if model.encryptServer && !service.isEnabled { newPasswordFields }
+            }
+            if model.encryptionStep == .needsNewVault { newVaultPrompt }
+            if needsPassword { passwordPrompt }
+        } header: {
+            Text("Encryption")
+        } footer: {
+            footer
+        }
+    }
+
+    /// The server holds an encrypted vault and this device cannot open it yet.
+    private var needsPassword: Bool {
+        model.encryptionStep == .needsPassword || service.failure?.kind == .passwordRequired
+    }
+
+    @ViewBuilder private var encrypted: some View {
+        Label("The data on the server are encrypted.", systemImage: "lock.fill")
+        if service.account.recoveryKeyPending {
+            Label(
+                "The recovery key of this vault was not confirmed as saved.",
+                systemImage: "exclamationmark.triangle.fill"
+            )
+            .foregroundStyle(.orange)
+            ActionButton(title: "Decide About the Recovery Key…") { model.askAboutRecoveryKey() }
+        }
+        ActionButton(title: "Change Password…") { passwordMode = .change }
+        ActionButton(title: "New Recovery Key…") { confirmsRenewal = true }
+        ActionButton(title: "Forgot the password?") { passwordMode = .recover }
+    }
+
+    @ViewBuilder private var newPasswordFields: some View {
+        SecureField("Encryption password", text: $model.encryptionPassword)
+        SecureField("Repeat the password", text: $model.encryptionPasswordRepeat)
+        Label {
+            Text(
+                // swiftlint:disable:next line_length
+                "If you lose the password and the recovery key, nobody can read the data on the server, not even us. The notes on your devices stay as they are."
+            )
+        } icon: {
+            Image(systemName: "exclamationmark.triangle.fill").foregroundStyle(.orange)
+        }
+        Toggle("I understand that a lost password cannot be recovered", isOn: $model.understandsPasswordLoss)
+    }
+
+    /// The account is encrypted but the server holds no vault: a new one with a new password.
+    @ViewBuilder private var newVaultPrompt: some View {
+        Text("There is no encrypted vault on this server. Set up a new one with a new password.")
+            .foregroundStyle(.secondary)
+        newPasswordFields
+        ActionButton(title: "Create Encrypted Vault", kind: .primary) { Task { await model.createVault() } }
+            .disabled(model.encryptionPassword.isEmpty)
+    }
+
+    @ViewBuilder private var passwordPrompt: some View {
+        Text(
+            "Enter the password of the encrypted vault to synchronize. If the server is empty now, a new vault can be set up instead."
+        )
+        .foregroundStyle(.secondary)
+        SecureField("Password", text: $model.encryptionPassword)
+        ActionButton(title: "Unlock", kind: .primary) { Task { await model.submitPassword() } }
+            .disabled(model.encryptionPassword.isEmpty)
+        ActionButton(title: "Forgot the password?") { passwordMode = .recover }
+    }
+
+    @ViewBuilder private var footer: some View {
+        if service.isEncrypted {
+            VStack(alignment: .leading, spacing: 4) {
+                Text(
+                    // swiftlint:disable:next line_length
+                    "Changing the password does not revoke the old one: whoever knows it, or holds an old recovery key, can still open the data on the server. If the password leaks, set up a new vault on a new server."
+                )
+                Text(
+                    // swiftlint:disable:next line_length
+                    "Encryption cannot be turned off for this account. To stop, remove the credentials and set the synchronization up again."
+                )
+            }
+        } else {
+            Text(
+                // swiftlint:disable:next line_length
+                "Names and contents are encrypted on this device before they are sent, so the server cannot read them. It works only on an empty server and cannot be turned off later. Update Note62 on all your devices first, and set it up from one device only. Use at least 12 characters, for example a sentence of several words."
+            )
+        }
+    }
+}
+
+/// The dialogs of the encryption: the password sheets, the confirmation of a new recovery key, the recovery key
+/// itself and the question about a key nobody confirmed. They hang on the form, not on a row of it.
+struct EncryptionDialogs: ViewModifier {
+    let model: SyncSettingsModel
+    @Binding var passwordMode: PasswordSheet.Mode?
+    @Binding var confirmsRenewal: Bool
+
+    func body(content: Content) -> some View {
+        content
+            .sheet(item: $passwordMode) { mode in
+                PasswordSheet(model: model, mode: mode) {
+                    model.dismissSetupError()
+                    passwordMode = nil
+                }
+            }
+            .confirmationDialog(
+                "Create a new recovery key?", isPresented: $confirmsRenewal, titleVisibility: .visible
+            ) {
+                Button("Create New Key") { Task { await model.renewRecoveryKey() } }
+                Button("Cancel", role: .cancel) {}
+            } message: {
+                Text("The current recovery key stops working.")
+            }
+            .sheet(isPresented: showsRecoveryKey) { RecoveryKeySheet(model: model) }
+            .alert("Do you have the recovery key of this vault?", isPresented: asksAboutKey) {
+                Button("I Have a Saved Key") { Task { await model.keepRecoveryKey() } }
+                Button("Create a New Key") { Task { await model.replaceUnconfirmedRecoveryKey() } }
+            } message: {
+                Text(
+                    // swiftlint:disable:next line_length
+                    "It is not known whether the recovery key of this vault was saved. A new key replaces the old one, which then stops working."
+                )
+            }
+    }
+
+    private var asksAboutKey: Binding<Bool> {
+        Binding(
+            get: { model.encryptionStep == .recoveryKeyUnconfirmed },
+            set: { if !$0 { model.dismissRecoveryKeyQuestion() } })
+    }
+
+    private var showsRecoveryKey: Binding<Bool> {
+        Binding(
+            get: { if case .recoveryKey = model.encryptionStep { true } else { false } },
+            set: { _ in })
+    }
+}
+
+extension View {
+    func encryptionDialogs(
+        model: SyncSettingsModel, passwordMode: Binding<PasswordSheet.Mode?>, confirmsRenewal: Binding<Bool>
+    ) -> some View {
+        modifier(EncryptionDialogs(model: model, passwordMode: passwordMode, confirmsRenewal: confirmsRenewal))
+    }
+}
+
+/// Changing the password, or setting a new one with the recovery key.
+struct PasswordSheet: View {
+    enum Mode: String, Identifiable {
+        case change
+        case recover
+        var id: String { rawValue }
+    }
+
+    let model: SyncSettingsModel
+    let mode: Mode
+    let close: () -> Void
+    @State private var current = ""
+    @State private var phrase = ""
+    @State private var new = ""
+    @State private var repeated = ""
+    @State private var working = false
+    @Environment(\.themePalette) private var palette
+
+    var body: some View {
+        NavigationStack {
+            Form {
+                Section {
+                    switch mode {
+                    case .change:
+                        SecureField("Current password", text: $current)
+                    case .recover:
+                        TextField("Recovery key (24 words)", text: $phrase, axis: .vertical)
+                            .lineLimit(3...5)
+                            .plainInput()
+                    }
+                    SecureField("New password", text: $new)
+                    SecureField("Repeat the password", text: $repeated)
+                }
+                if let error = model.setupError { Section { SetupErrorText(error: error) } }
+            }
+            .scrollContentBackground(.hidden)
+            .background(palette.background)
+            .navigationTitle(mode == .change ? "Change the password" : "Reset the password with the recovery key")
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar {
+                ToolbarItem(placement: .cancellationAction) { Button("Cancel", role: .cancel) { close() } }
+                ToolbarItem(placement: .confirmationAction) {
+                    Button("Save") { Task { await save() } }
+                        .disabled(working || new.isEmpty || (mode == .change ? current.isEmpty : phrase.isEmpty))
+                }
+            }
+        }
+        .onAppear { model.dismissSetupError() }
+    }
+
+    private func save() async {
+        working = true
+        defer { working = false }
+        let done =
+            switch mode {
+            case .change: await model.changePassword(current: current, new: new, repeated: repeated)
+            case .recover: await model.recover(phrase: phrase, newPassword: new, repeated: repeated)
+            }
+        if done { close() }
+    }
+}
+
+/// The 24 words, shown once. The sheet does not close before the user confirms they saved them.
+struct RecoveryKeySheet: View {
+    let model: SyncSettingsModel
+    @State private var saved = false
+    @Environment(\.themePalette) private var palette
+
+    var body: some View {
+        NavigationStack {
+            ScrollView {
+                VStack(alignment: .leading, spacing: 12) {
+                    Text("Write these 24 words down in this order and keep them safe. They are not shown again.")
+                        .fixedSize(horizontal: false, vertical: true)
+                    if case .recoveryKey(let key) = model.encryptionStep {
+                        LazyVGrid(
+                            columns: Array(repeating: GridItem(.flexible(), alignment: .leading), count: 2),
+                            spacing: 6
+                        ) {
+                            ForEach(Array(key.words.enumerated()), id: \.offset) { index, word in
+                                Text(verbatim: "\(index + 1). \(word)").font(.body.monospaced())
+                            }
+                        }
+                        .padding(10)
+                        .background(palette.control, in: RoundedRectangle(cornerRadius: 8))
+                        ActionButton(title: "Copy") { Self.copy(key.phrase) }
+                    }
+                    Text("Without the password and this key, the encrypted data on the server are lost.")
+                        .font(.callout)
+                        .foregroundStyle(palette.muted)
+                        .fixedSize(horizontal: false, vertical: true)
+                    Toggle("I saved the recovery key in a safe place", isOn: $saved)
+                }
+                .padding(20)
+            }
+            .background(palette.background)
+            .navigationTitle("Your recovery key")
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar {
+                ToolbarItem(placement: .confirmationAction) {
+                    Button("Continue") { Task { await model.confirmRecoveryKeySaved() } }.disabled(!saved)
+                }
+            }
+        }
+        .interactiveDismissDisabled()
+    }
+
+    /// Only this device can paste it (no Universal Clipboard), and the pasteboard drops it after two minutes.
+    private static func copy(_ text: String) {
+        UIPasteboard.general.setItems(
+            [[UTType.utf8PlainText.identifier: text]],
+            options: [.localOnly: true, .expirationDate: Date().addingTimeInterval(120)])
+    }
+}
