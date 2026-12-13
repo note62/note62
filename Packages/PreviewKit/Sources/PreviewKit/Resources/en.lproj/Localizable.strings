@@ -15,6 +15,7 @@
 "diagram.error" = "Diagram error";
 "diagram.zoom" = "Show diagram at full size";
 "diagram.zoom.close" = "Close";
+"diagram.markmapEmpty" = "Empty mind map: write headings or a list";
 "frontmatter.properties" = "Properties";
 "transclusion.limit" = "Embedded note not rendered (cycle or too deep)";
 "tasks.placeholder" = "Task view";

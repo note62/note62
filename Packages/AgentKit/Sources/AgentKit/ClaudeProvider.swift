@@ -146,11 +146,14 @@ public struct ClaudeProvider: AgentProvider {
 
         var parser = SSEParser()
         var assembler = ClaudeStreamAssembler()
+        let quota = AgentQuotaUpdate(anthropicHeaders: head.headers)
         do {
             for try await chunk in body {
                 try Task.checkCancellation()
                 for event in parser.feed(chunk) {
-                    for output in try assembler.handle(event, redact: key) { deliver(output) }
+                    for output in try assembler.handle(event, redact: key) {
+                        deliver(Self.attaching(quota, to: output))
+                    }
                 }
             }
         } catch let error as AgentError {
@@ -165,6 +168,13 @@ public struct ClaudeProvider: AgentProvider {
         guard assembler.isComplete else {
             throw AgentError.malformedResponse("The stream ended before the message was complete.")
         }
+    }
+
+    /// The completed message carries the limits the headers of the answer reported.
+    private static func attaching(_ quota: AgentQuotaUpdate, to event: ProviderEvent) -> ProviderEvent {
+        guard case .completed(var response) = event else { return event }
+        response.quota = quota
+        return .completed(response)
     }
 
     // MARK: Request

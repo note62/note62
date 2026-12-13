@@ -265,3 +265,20 @@ describe("keyboard and redraw", () => {
     expect(isOpen()).toBe(false);
   });
 });
+
+describe("other diagram kinds", () => {
+  it("handles the SVG shapes of Graphviz (pt units, no root id) and Markmap (px size, viewBox with an offset)", () => {
+    const dot = diagram('width="600pt" height="300pt" viewBox="0.00 0.00 600.00 300.00"', 400, '<g class="graph"></g>');
+    const map = diagram('class="markmap" width="900" height="400" viewBox="-20 -10 900 400"', 450, "<g></g>");
+    refresh(document.body, LABELS);
+    expect(dot.classList.contains("zoomable")).toBe(true);
+    expect(map.classList.contains("zoomable")).toBe(true);
+    expect(open(dot, LABELS)).toBe(true);
+    const svg = document.querySelector(".diagram-zoom svg");
+    expect(svg.style.width).toBe("800px"); // 600pt
+    expect(svg.style.height).toBe("400px");
+    close();
+    expect(open(map, LABELS)).toBe(true);
+    expect(document.querySelector(".diagram-zoom svg").style.width).toBe("900px");
+  });
+});

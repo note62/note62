@@ -1986,7 +1986,7 @@
   "table": 6,
   "strong": 2,
   "link": 4,
-  "codeSpan": 245
+  "codeSpan": 249
  },
  "vault:Resources/Verze 1.2 návrhu.md": {
   "h1": 1,
@@ -2074,6 +2074,12 @@
   "h1": 1,
   "link": 1,
   "codeSpan": 12
+ },
+ "vault:format/Graphviz a Markmap.md": {
+  "h1": 1,
+  "h2": 2,
+  "codeBlock": 4,
+  "codeSpan": 1
  },
  "vault:format/Odkazy.md": {
   "h1": 1,

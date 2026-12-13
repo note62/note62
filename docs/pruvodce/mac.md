@@ -85,7 +85,7 @@ Klávesové zkratky editoru jsou v [přehledu zkratek](zkratky.md#editor). Čís
 
 Přepínač nahoře u poznámky nebo zkratky: ⌘E přepíná Editor / Náhled, ⇧⌘E Editor / Vedle sebe. Při zobrazení vedle sebe se náhled posouvá s editorem.
 
-Náhled vykreslí callouty (`> [!tip]`), zaškrtávací úkoly (kliknutím se přepnou i v souboru), tabulky, poznámky pod čarou, matematiku (KaTeX), diagramy Mermaid a PlantUML, vložené poznámky (`![[poznámka]]`), obsah (`${toc}`), bloky `tasks` a `view` („Otevřít jako pohled“) a vlastnosti z frontmatteru. Obrázky z internetu se nenačítají.
+Náhled vykreslí callouty (`> [!tip]`), zaškrtávací úkoly (kliknutím se přepnou i v souboru), tabulky, poznámky pod čarou, matematiku (KaTeX), diagramy Mermaid, PlantUML, Graphviz (blok `dot`) a myšlenkové mapy (blok `markmap`), vložené poznámky (`![[poznámka]]`), obsah (`${toc}`), bloky `tasks` a `view` („Otevřít jako pohled“) a vlastnosti z frontmatteru. Obrázky z internetu se nenačítají.
 
 **Export:** Soubor › „Exportovat do HTML…“, „Exportovat do PDF…“, „Tisk…“ (⌘P).
 
