@@ -45,6 +45,13 @@ public final class MemorySpotlightVaultRegistry: SpotlightVaultRegistry {
 public final class SpotlightSynchronizer {
     private struct Tracked {
         weak var session: VaultSession?
+        /// Kept apart from the session, which may be gone when the vault has to be settled.
+        let vault: UUID
+
+        init(session: VaultSession) {
+            self.session = session
+            vault = session.vault.id
+        }
     }
 
     private let indexer: any SpotlightIndexing
@@ -66,6 +73,8 @@ public final class SpotlightSynchronizer {
     /// Vaults whose entries could not be checked or removed after a change of protection: everything of them goes
     /// as soon as the index allows, before anything else is done for the vault.
     private var pendingPurges: Set<UUID> = []
+    /// Closed vaults whose entries were all checked after their last window went (a new window clears the mark).
+    private var settledClosed: Set<UUID> = []
     /// Every session that asked for a run (weakly), so a change of the settings reaches all open windows.
     private var tracked: [Tracked] = []
     /// The settings the system index matches.
@@ -75,6 +84,8 @@ public final class SpotlightSynchronizer {
         case sync(Tracked)
         /// Take out what the settings do not allow (a vault that is not open).
         case cleanup
+        /// Check everything the vault has in the index against the disk (its last window is gone).
+        case settleClosed
         /// Take out everything and forget the vault.
         case removeVault
     }
@@ -140,6 +151,7 @@ public final class SpotlightSynchronizer {
     private func track(_ session: VaultSession) {
         tracked.removeAll { $0.session == nil || $0.session === session }
         tracked.append(Tracked(session: session))
+        settledClosed.remove(session.vault.id)
     }
 
     /// Queues `operation`; the caller that finds the vault idle becomes its worker and runs the queue until it is
@@ -153,11 +165,13 @@ public final class SpotlightSynchronizer {
             var sessions: [VaultSession] = []
             var wantsCleanup = false
             var removesVault = false
+            var settlesClosed = false
             for operation in batch {
                 switch operation {
                 case .sync(let entry): if let session = entry.session, !session.isStopped { sessions.append(session) }
                 case .cleanup: wantsCleanup = true
                 case .removeVault: removesVault = true
+                case .settleClosed: settlesClosed = true
                 }
             }
             if removesVault {
@@ -170,7 +184,7 @@ public final class SpotlightSynchronizer {
             // What was captured before a change of protection (a note locked, a folder locked or excluded, a note
             // deleted or renamed) may have been published after it: check it against the disk now, also when the
             // window that started the run is gone.
-            await settle(vault, published: published)
+            await settle(vault, published: published, full: settlesClosed || !hasLiveSession(for: vault))
         }
     }
 
@@ -198,35 +212,59 @@ public final class SpotlightSynchronizer {
     /// Removes from the system index what must not be there: what the settings do not allow, what is in a locked
     /// folder and, for the entries just `published`, the notes that are not plain notes any more. When that cannot be
     /// done (the index refuses), the whole vault is purged as soon as possible.
-    private func settle(_ vault: UUID, published: [String]) async {
+    private func settle(_ vault: UUID, published: [String], full: Bool) async {
         if pendingPurges.contains(vault) {
             await removeEverything(of: vault)
             return
         }
         guard let state = states[vault] else { return }
-        let handle = handles[vault]
-        let locked = handle.map { Set(LockedFolderStorage(vaultRoot: $0.rootURL).paths()) } ?? []
-        var ids = SpotlightPlanner.idsToRemove(indexed: Array(state.keys), settings: settings(), lockedFolders: locked)
-        if let root = handle?.rootURL {
-            let mine = published.filter { state[$0] != nil }
-            ids += SpotlightPlanner.idsToRemove(
-                indexed: mine, settings: settings(), lockedFolders: locked,
-                isPresent: { Self.isPlainNote($0, in: root) })
+        // Without the folder of the vault nothing can be compared with the disk: the safe thing is to clear it.
+        guard let root = handles[vault]?.rootURL else {
+            if !state.isEmpty { await purge(vault) }
+            return
         }
-        ids = Array(Set(ids))
-        guard !ids.isEmpty else { return }
+        // With no window left this is the last chance to look at everything the index holds (entries of earlier
+        // runs too, a note may have been locked since); with a window, the entries just published are enough, the
+        // rest follows the changes of its index.
+        let toCheck = full ? Array(state.keys) : published.filter { state[$0] != nil }
+        let settings = settings()
+        let ids = await OffMain.job {
+            let locked = Set(LockedFolderStorage(vaultRoot: root).paths())
+            return SpotlightPlanner.idsToRemove(
+                indexed: toCheck, settings: settings, lockedFolders: locked,
+                isPresent: { Self.isPlainNote($0, in: root) })
+        }.value
+        guard !ids.isEmpty else {
+            if full { settledClosed.insert(vault) }
+            return
+        }
         do {
             try await indexer.remove(ids: ids)
             for id in ids { states[vault]?[id] = nil }
+            if full { settledClosed.insert(vault) }
         } catch {
-            pendingPurges.insert(vault)
-            await removeEverything(of: vault)
+            await purge(vault)
+        }
+    }
+
+    private func purge(_ vault: UUID) async {
+        pendingPurges.insert(vault)
+        await removeEverything(of: vault)
+    }
+
+    /// Looks at the vaults whose last window is gone (closed, or switched to another vault) and takes out of the index
+    /// every entry whose note is protected, gone or excluded by now. Called whenever the window of a vault changes.
+    public func settleClosedVaults() async {
+        tracked.removeAll { $0.session == nil && !states.keys.contains($0.vault) }
+        for vault in Set(tracked.map(\.vault)) where !hasLiveSession(for: vault) && !settledClosed.contains(vault) {
+            guard states[vault] != nil else { continue }
+            await submit(.settleClosed, vault: vault)
         }
     }
 
     /// Takes out of the system index what the settings do not allow; `states` follows what the index confirmed.
     private func removeDisallowed(from vault: UUID) async -> Bool {
-        await settle(vault, published: [])
+        await settle(vault, published: [], full: !hasLiveSession(for: vault))
         return !pendingPurges.contains(vault)
     }
 

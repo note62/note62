@@ -47,6 +47,7 @@ actor ScriptedSpotlight: SpotlightIndexing {
         gate?.resume()
         gate = nil
     }
+    func holdNextIndex() { holdsIndex = true }
     func paths() async -> [String] { await inner.paths() }
 }
 
@@ -156,5 +157,77 @@ actor ScriptedSpotlight: SpotlightIndexing {
         #expect(await system.paths().isEmpty)
         await sync.sync(session)
         #expect(await system.paths().contains("Public.md"))
+    }
+
+    /// A vault indexed in an earlier run, then a second run that waits in the system index.
+    private func indexedThenPublishing(
+        _ folder: TempFolder, system: ScriptedSpotlight, sync: SpotlightSynchronizer, session: VaultSession
+    ) async throws -> Task<Void, Never> {
+        let first = Task { await sync.sync(session) }
+        #expect(await eventuallyQuery { await system.isWaiting })
+        await system.release()
+        await first.value
+        #expect(await system.paths().contains("Secret.md"))
+        try folder.write("New.md", "# New\n")
+        let revision = session.indexRevision
+        #expect(await eventually { session.indexRevision > revision })
+        await system.holdNextIndex()
+        let second = Task { await sync.sync(session) }
+        #expect(await eventuallyQuery { await system.isWaiting })
+        return second
+    }
+
+    @Test(arguments: [true, false])
+    func aNoteIndexedEarlierAndLockedDuringALaterRunDoesNotStay(closeWindow: Bool) async throws {
+        let folder = try vault()
+        let session = try await makeIndexedSession(folder)
+        defer { session.stop() }
+        let system = ScriptedSpotlight()
+        let sync = SpotlightSynchronizer(indexer: system, settings: { SpotlightSettings() })
+        let second = try await indexedThenPublishing(folder, system: system, sync: sync, session: session)
+        try move(folder, "Secret.md", "Secret.md." + LockedFile.pathExtension)
+        try LockedFolderStorage(vaultRoot: folder.url).mark("Private")
+        if closeWindow { session.stop() }
+        await system.release()
+        await second.value
+        let paths = await system.paths()
+        if closeWindow {
+            // Nothing is left of what was locked, whatever run published it.
+            #expect(!paths.contains("Secret.md") && !paths.contains("Private/One.md"))
+        } else {
+            // The window is open: its next sync (the lock changes the index) takes the rest out.
+            #expect(
+                await eventuallyQuery {
+                    await sync.sync(session); return await !system.paths().contains("Secret.md")
+                })
+        }
+    }
+
+    @Test func aWindowThatClosesWhileNothingRunsStillLeavesNoLockedNote() async throws {
+        let folder = try vault()
+        let session = try await makeIndexedSession(folder)
+        let system = ScriptedSpotlight(holdsIndex: false)
+        let sync = SpotlightSynchronizer(indexer: system, settings: { SpotlightSettings() })
+        await sync.sync(session)
+        #expect(await system.paths().contains("Secret.md"))
+        try move(folder, "Secret.md", "Secret.md." + LockedFile.pathExtension)
+        session.stop()
+        // No sync is asked for the stopped session: the host settles the closed vaults.
+        await sync.settleClosedVaults()
+        #expect(await !system.paths().contains("Secret.md"))
+        #expect(await system.paths().contains("Public.md"))
+    }
+
+    @Test func theLastWindowGoingAwayChecksEveryEntryNotOnlyTheLastRun() async throws {
+        let folder = try vault()
+        let session = try await makeIndexedSession(folder)
+        let system = ScriptedSpotlight(holdsIndex: false)
+        let sync = SpotlightSynchronizer(indexer: system, settings: { SpotlightSettings() })
+        await sync.sync(session)
+        try FileManager.default.removeItem(at: folder.url.appendingPathComponent("Public.md"))
+        try LockedFolderStorage(vaultRoot: folder.url).mark("Private")
+        session.stop()
+        await sync.settleClosedVaults()
+        #expect(await system.paths() == ["Secret.md"])
     }
 }

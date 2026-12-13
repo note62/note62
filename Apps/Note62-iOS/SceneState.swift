@@ -54,7 +54,10 @@ struct SceneState: ViewModifier {
             .onChange(of: progress, initial: true) { advance() }
             .onChange(of: model.session?.openNotePath) { record() }
             .onChange(of: model.session.map(ObjectIdentifier.init)) { record() }
-            .onDisappear { model.shutdown() }
+            .onDisappear {
+                model.shutdown()
+                SpotlightService.windowClosed()
+            }
     }
 
     private func advance() {

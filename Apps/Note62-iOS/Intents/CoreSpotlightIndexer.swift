@@ -65,9 +65,17 @@ enum SpotlightService {
         Task { for vault in vaults { await synchronizer.removeVault(vault) } }
     }
 
+    /// A window changed its vault (or closed): the vault it showed is settled, the new one is synced.
     static func sync(_ session: VaultSession?) {
-        guard let session else { return }
-        Task { await synchronizer.sync(session) }
+        Task {
+            await synchronizer.settleClosedVaults()
+            if let session { await synchronizer.sync(session) }
+        }
+    }
+
+    /// A window went away: its vault is checked against the disk once more.
+    static func windowClosed() {
+        Task { await synchronizer.settleClosedVaults() }
     }
 }
 
