@@ -89,7 +89,7 @@ MultiMarkdown rozšíření nad GFM tabulkou:
 | Prvek | Zápis |
 | --- | --- |
 | Obsah | `${toc}` na samostatném řádku |
-| Diagramy | bloky ` ```mermaid ` a ` ```plantuml ` |
+| Diagramy | bloky ` ```mermaid ` a ` ```plantuml `; v PlantUML funguje `!include` souboru z vaultu a přibalené knihovny C4 (`!include <C4/C4_Container>`), viz [04](04-nahled.md) |
 | Matematika | `$x^2$` inline, `$$ … $$` blok (KaTeX) |
 | Poznámky pod čarou | `text[^1]` + `[^1]: poznámka` |
 | Zvýraznění | `==text==` |

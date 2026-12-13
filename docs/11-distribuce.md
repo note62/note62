@@ -45,7 +45,7 @@ Navazuje otázka 1 v [12](12-otevrene-otazky.md).
 - GitHub `note62/note62`, workflow: větev → PR → review Codexu → squash-merge.
 - Struktura: `Apps/`, `Packages/` (viz [01](01-architektura.md)), `Web/` (JS bundle náhledu, npm + esbuild), `Tools/` (CLI `n62`, headless server `note62d`, `note62-bridge`), `docs/`.
 - Swift 6, SwiftLint + swift-format v CI.
-- Závislosti (návrh, malý počet): GRDB, Yams (YAML frontmatter v MarkdownKit, MIT), swift-crypto (LockKit na Linuxu a `_CryptoExtras`, Apache 2.0; na Apple platformách CryptoKit), Sparkle (jen přímá verze), ZIPFoundation (zip pro `.note62theme` v ThemeKit, viz níže), Hummingbird 2 (HTTP server `note62d`, Apache 2.0, s tranzitivními závislostmi swift-nio, swift-log a dalšími od Apple a swift-server) a hummingbird-websocket (WebSocket `notify` v `note62d`, Apache 2.0; přidává swift-websocket), vlastní SQLite pro `note62d` (public domain, jen jako zdroj stažený při sestavení image, viz níže). TOML konfiguraci `note62d` čte vlastní malý parser, bez závislosti. Markdown parsuje vlastní MarkdownKit, swift-markdown ani tree-sitter se nepoužívají. Seznam slov BIP-39 pro klíč obnovení (MIT) je součástí LockKit. JS: markdown-it + pluginy, mermaid, KaTeX, DOMPurify, morphdom, Readability, Turndown, @plantuml/core.
+- Závislosti (návrh, malý počet): GRDB, Yams (YAML frontmatter v MarkdownKit, MIT), swift-crypto (LockKit na Linuxu a `_CryptoExtras`, Apache 2.0; na Apple platformách CryptoKit), Sparkle (jen přímá verze), ZIPFoundation (zip pro `.note62theme` v ThemeKit, viz níže), Hummingbird 2 (HTTP server `note62d`, Apache 2.0, s tranzitivními závislostmi swift-nio, swift-log a dalšími od Apple a swift-server) a hummingbird-websocket (WebSocket `notify` v `note62d`, Apache 2.0; přidává swift-websocket), vlastní SQLite pro `note62d` (public domain, jen jako zdroj stažený při sestavení image, viz níže). TOML konfiguraci `note62d` čte vlastní malý parser, bez závislosti. Markdown parsuje vlastní MarkdownKit, swift-markdown ani tree-sitter se nepoužívají. Seznam slov BIP-39 pro klíč obnovení (MIT) je součástí LockKit. JS: markdown-it + pluginy, mermaid, KaTeX, DOMPurify, morphdom, Readability, Turndown, @plantuml/core (MIT od verze 1.2026.6). Přibalená data, ne závislost: C4-PlantUML (MIT, viz níže).
 
 ### Zip knihovna: ZIPFoundation
 
@@ -54,6 +54,15 @@ Import a export `.note62theme` ([14](14-temata.md)) je zip složky tématu. Rozh
 - Funguje na macOS, iOS i Linuxu (na Apple platformách přes `Compression`, na Linuxu přes systémový zlib), takže ji může použít i `note62d`. Má manifest pro Swift 6.4.
 - Čte i zapisuje archivy a vystačí si bez dalších závislostí; psát vlastní čtečku zipu by bylo víc kódu a rizik (cesty mimo složku, zip bomby), které stejně musíme ošetřit.
 - Použití v ThemeKitu: `ThemePackage` ([14](14-temata.md)). Verze v `Package.swift` je `.upToNextMinor(from: "0.9.21")`: záplaty ano, nová minor verze až vědomě.
+
+### C4-PlantUML (přibalená knihovna)
+
+Diagramy PlantUML mohou `!include`ovat knihovnu C4 offline ([04](04-nahled.md)). Soubory jsou v balíčku PreviewKit (`Packages/PreviewKit/Sources/PreviewKit/Resources/plantuml-c4/`) a jsou **bez úprav** ze souborů oficiálního repozitáře:
+
+- **Zdroj:** <https://github.com/plantuml-stdlib/C4-PlantUML>, **tag `v2.14.0`** (commit `a84b4cce09bdf1d98c342bd90e1d732c2dbcb26c`). Soubory `C4.puml`, `C4_Context.puml`, `C4_Container.puml`, `C4_Component.puml`, `C4_Deployment.puml`, `C4_Dynamic.puml`, `C4_Sequence.puml`. Verzi pinuje `PlantUMLIncludeLibrary.c4Version`; aktualizace = nový tag, výměna souborů a tohoto odstavce.
+- **Licence:** **MIT**, ověřeno ze souboru `LICENSE` ve stejném tagu (`(c) 2018-2020 Ricardo Niepel, 2021-2026 Ricardo Niepel, kirchsth and contributors`). Text licence je v repu vedle souborů (`plantuml-c4/LICENSE`) a přibalí se do aplikace s nimi, čímž je splněná podmínka MIT o zachování oznámení o autorských právech. Do přehledu licencí třetích stran (řádek se závislostmi výše a tabulka v [prirucka/01-architektura.md](prirucka/01-architektura.md)) patří stejně jako `@plantuml/core`.
+- **Za běhu se nic nestahuje:** adresy `raw.githubusercontent.com/plantuml-stdlib/C4-PlantUML/…` se obslouží z přibalené kopie, CSP náhledu se nemění.
+- Velikost: 130 kB textu; čte se líně, při prvním diagramu, který C4 vkládá.
 
 ### Písma
 
