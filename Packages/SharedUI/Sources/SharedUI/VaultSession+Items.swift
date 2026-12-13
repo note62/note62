@@ -237,9 +237,9 @@ extension VaultSession {
         let parent = VaultPath.parent(of: trashed.path)
         if !parent.isEmpty { try vault.createDirectory(at: parent) }
         try FileManager.default.moveItem(at: source, to: target)
-        // The trash took the roles of the folders away; they get them back unless somebody gave the role away.
+        // The trash took the roles of the folders away; they get them back unless a newer choice took their place.
         for (name, path) in trashed.roles {
-            if let role = FolderRole(rawValue: name) { try? vault.setFolderRole(role, to: path) }
+            if let role = FolderRole(rawValue: name) { _ = try? vault.restoreFolderRole(role, to: path) }
         }
     }
 
