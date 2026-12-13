@@ -31,7 +31,7 @@ public struct FindBar: View {
                     .font(.system(size: 11.5))
                     .foregroundStyle(find.isInvalid ? palette.danger : palette.muted)
                     .lineLimit(1)
-                if find.target == .editor { options }
+                options
                 icon("find.previous", "chevron.up") { find.previous() }
                 icon("find.next", "chevron.down") { find.next() }
                 icon("find.close", "xmark") { find.close() }
@@ -74,8 +74,11 @@ public struct FindBar: View {
     private var options: some View {
         HStack(spacing: 4) {
             toggle("Aa", "find.caseSensitive", isOn: $find.options.caseSensitive)
-            toggle("ab", "find.wholeWord", isOn: $find.options.wholeWord)
-            toggle(".*", "find.regex", isOn: $find.options.regex)
+            // The web view of the preview searches by case only.
+            if find.target == .editor {
+                toggle("ab", "find.wholeWord", isOn: $find.options.wholeWord)
+                toggle(".*", "find.regex", isOn: $find.options.regex)
+            }
         }
     }
 

@@ -73,6 +73,7 @@ public final class EditorFind {
     public func close() {
         guard isVisible else { return }
         isVisible = false
+        previewTask?.cancel()
         buffer?.showSearchMatches([], current: nil)
         // With only the preview on screen the editor is hidden: the keyboard must not go to it.
         if target == .preview { focusPreview?() } else { buffer?.focusEditor() }
@@ -168,6 +169,7 @@ public final class EditorFind {
 
     private func targetDidChange() {
         previewFound = nil
+        if target == .editor { previewTask?.cancel() }
         if target == .editor { showsReplace = showsReplace && canReplace }
         if isVisible { refresh(selecting: false) }
     }
@@ -206,13 +208,28 @@ public final class EditorFind {
         buffer?.showSearchMatches(matches, current: current.map { matches[$0] })
     }
 
+    /// The search of the preview that is running; a new one, closing the bar and leaving the note cancel it, so
+    /// that a search that waited for a render never lands in the note that is shown by then.
+    @ObservationIgnored var previewTask: Task<Void, Never>?
+
     private func searchPreview(backwards: Bool) {
+        previewTask?.cancel()
         guard let previewSearch, !query.isEmpty else { return }
         let query = query
         let caseSensitive = options.caseSensitive
-        Task { @MainActor in
+        previewTask = Task { @MainActor in
             let found = await previewSearch(query, caseSensitive, backwards)
-            if query == self.query { previewFound = found }
+            guard !Task.isCancelled, query == self.query else { return }
+            previewFound = found
         }
+    }
+
+    /// The note is left (the preview is shared with the next one): no search of this note goes on, and the preview
+    /// is not touched any more.
+    public func detachPreview() {
+        previewTask?.cancel()
+        previewTask = nil
+        previewSearch = nil
+        focusPreview = nil
     }
 }

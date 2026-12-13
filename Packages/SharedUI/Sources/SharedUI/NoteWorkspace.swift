@@ -52,14 +52,11 @@ public struct NoteWorkspace: View {
                 }
                 #endif
                 ZStack(alignment: .leading) {
-                    EditorView(
-                        session: note.editor,
-                        configuration: Self.visibleConfiguration(configuration(theme), shown: shown)
-                    )
-                    .frame(width: split ? half : geometry.size.width)
-                    .opacity(shown == .preview ? 0 : 1)
-                    .allowsHitTesting(shown != .preview)
-                    .accessibilityHidden(shown == .preview)
+                    editorView(shown: shown)
+                        .frame(width: split ? half : geometry.size.width)
+                        .opacity(shown == .preview ? 0 : 1)
+                        .allowsHitTesting(shown != .preview)
+                        .accessibilityHidden(shown == .preview)
                     if shown != .editor {
                         HStack(spacing: 0) {
                             if split { Divider() }
@@ -77,8 +74,14 @@ public struct NoteWorkspace: View {
                 .onChange(of: shown, initial: true) { connectFind(preview: shown == .preview) }
             }
         }
-        .onDisappear { stopScrollSync() }
-        .onAppear { refreshPreview() }
+        .onDisappear {
+            stopScrollSync()
+            note.editor.find.detachPreview()
+        }
+        .onAppear {
+            connectFind(preview: mode == .preview)
+            refreshPreview()
+        }
         .onChange(of: mode) {
             #if canImport(UIKit)
             // The keyboard belongs to the editor.
@@ -110,8 +113,10 @@ public struct NoteWorkspace: View {
     /// is touched only when the search asks for it.
     private func connectFind(preview: Bool) {
         let find = note.editor.find
+        let path = note.path
         find.previewSearch = { [weak host] query, caseSensitive, backwards in
-            await host?.controller.find(query, caseSensitive: caseSensitive, backwards: backwards) ?? false
+            await host?.controller.find(query, caseSensitive: caseSensitive, backwards: backwards, inNote: path)
+                ?? false
         }
         find.focusPreview = { [weak host] in host?.controller.focus() }
         find.target = preview ? .preview : .editor
@@ -129,6 +134,17 @@ public struct NoteWorkspace: View {
         var result = configuration
         if shown == .preview { result.isEditable = false }
         return result
+    }
+
+    /// The editor. Alone under the preview it is hidden for AppKit too: a view that is only transparent keeps its
+    /// cursor rects, and its I-beam would flash over the hand of a task circle in the preview above it.
+    private func editorView(shown: ViewMode) -> EditorView {
+        let configuration = Self.visibleConfiguration(configuration(theme), shown: shown)
+        var view = EditorView(session: note.editor, configuration: configuration)
+        #if os(macOS)
+        view.isObscured = shown == .preview
+        #endif
+        return view
     }
 
     /// What is on screen: "side by side" needs `minimumSplitWidth`, otherwise only the editor is shown.

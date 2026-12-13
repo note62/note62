@@ -54,4 +54,16 @@ import Testing
         let missing = await harness.controller.find("neexistuje", caseSensitive: false, backwards: false)
         #expect(!missing)
     }
+
+    @Test func findOfAnotherNoteDoesNotTouchTheShownOne() async throws {
+        let harness = try await PageHarness.make()
+        defer { harness.cleanup() }
+        _ = try await harness.render("# Stará\n\nslovo\n", note: "B.md")
+        let other = await harness.controller.find("slovo", caseSensitive: false, backwards: false, inNote: "A.md")
+        #expect(!other, "a search for the note that is not shown is dropped")
+        let selection = await harness.js("return String(window.getSelection())") as? String
+        #expect(selection == "")
+        let same = await harness.controller.find("slovo", caseSensitive: false, backwards: false, inNote: "B.md")
+        #expect(same)
+    }
 }

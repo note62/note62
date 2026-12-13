@@ -295,4 +295,83 @@ private struct PreviewCall {
         #expect(buffer.applied.isEmpty)
         #expect(buffer.text == "xx cat")
     }
+
+    /// A preview search that waits until the test lets it go, like one that waits for a render.
+    @MainActor private final class Gate {
+        var continuations: [CheckedContinuation<Void, Never>] = []
+        var wasCancelledOnResume: Bool?
+
+        func wait() async {
+            await withCheckedContinuation { continuations.append($0) }
+            wasCancelledOnResume = Task.isCancelled
+        }
+
+        func releaseAll() {
+            let waiting = continuations
+            continuations = []
+            waiting.forEach { $0.resume() }
+        }
+    }
+
+    private func suspendedPreview(_ find: EditorFind, _ gate: Gate) async {
+        find.previewSearch = { _, _, _ in
+            await gate.wait()
+            return true
+        }
+        find.target = .preview
+        find.open()
+        find.query = "x"
+        while gate.continuations.isEmpty { await Task.yield() }
+    }
+
+    @Test func aPreviewSearchThatOutlivesTheNoteDoesNotReportAnything() async {
+        let (find, _) = makeFind("a")
+        let gate = Gate()
+        await suspendedPreview(find, gate)
+        let task = find.previewTask
+        find.detachPreview()
+        gate.releaseAll()
+        await task?.value
+        #expect(gate.wasCancelledOnResume == true)
+        #expect(find.previewFound == nil)
+        #expect(find.previewSearch == nil)
+    }
+
+    @Test func closingTheBarCancelsTheSearchOfThePreview() async {
+        let (find, _) = makeFind("a")
+        let gate = Gate()
+        await suspendedPreview(find, gate)
+        let task = find.previewTask
+        find.close()
+        gate.releaseAll()
+        await task?.value
+        #expect(gate.wasCancelledOnResume == true)
+        #expect(find.previewFound == nil)
+    }
+
+    @Test func nextCancelsTheSearchBeforeIt() async {
+        let (find, _) = makeFind("a")
+        let gate = Gate()
+        await suspendedPreview(find, gate)
+        let first = find.previewTask
+        find.next()
+        #expect(first?.isCancelled == true)
+        #expect(find.previewTask != nil)
+        while gate.continuations.count < 2 { await Task.yield() }
+        gate.releaseAll()
+        await find.previewTask?.value
+        await first?.value
+    }
+
+    @Test func switchingBackToTheEditorCancelsTheSearchOfThePreview() async {
+        let (find, _) = makeFind("a")
+        let gate = Gate()
+        await suspendedPreview(find, gate)
+        let task = find.previewTask
+        find.target = .editor
+        #expect(task?.isCancelled == true)
+        gate.releaseAll()
+        await task?.value
+        #expect(find.previewFound == nil)
+    }
 }
