@@ -61,6 +61,24 @@ Podrobnosti, které tabulka neříká (implementace v `EditorKit`, `Logic/`):
 - **Párování**: bez výběru se doplní `)`, `]` a `` ` ``, ne před slovem (`(slovo`) a ne jako třetí `` ` `` ohrady; napsání zavíracího znaku přeskočí doplněný (zavírací `)` a `]` jen když je v řádku otevřená závorka). Backspace v prázdném páru smaže oba znaky. S výběrem `(`, `[`, `` ` ``, `"`, `*`, `_`, `=` výběr obalí.
 - **⌘B, ⌘I, ⌘⇧X, ⌘⇧H** obalení také odebere (znaky kolem výběru nebo uvnitř něj); bez výběru vloží dvojici se kurzorem uprostřed. **⌘/** přepíná `%% %%` nad výběrem, jinak nad celým řádkem.
 
+## Lišta nad klávesnicí (iOS)
+
+Tlačítka lišty (viz [09](09-gui.md#iphone)) nemají vlastní úpravy textu: volají příkazy editoru (`EditorCommand`), stejné jako zkratky na Macu, takže chování je na obou platformách jedno a jde ho testovat bez UI (`AccessoryAction.command`, `EditorCommands`). Zpět, znovu a skrytí klávesnice dělá textové zobrazení samo.
+
+| Tlačítko | Příkaz | Bez výběru | S výběrem |
+| --- | --- | --- | --- |
+| `#` | `insertTag` | vloží `#`; za slovo se předřadí mezera (tag začíná slovem), na začátku řádku vznikne nadpis | výběr zůstane, `#` se vloží před něj |
+| `@` | `insertDate` | totéž pro `@` (datum) | totéž |
+| `[[` | `insertWikiLink` | vloží `[[]]`, kurzor uvnitř | obalí výběr, kurzor za `]]` |
+| `- [ ]` | `insertTask` | řádek se stane úkolem: odrážka dostane `[ ] `, jiný řádek `- [ ] ` za odsazením a značkami citace; úkol zůstane | totéž pro všechny řádky výběru |
+| ` ``` ` | `insertCodeBlock` | vloží ohradu na vlastní řádky, kurzor na prázdném řádku uvnitř | ohradí celé řádky výběru |
+| odsadit, zrušit odsazení | `indent`, `outdent` | jako Tab a ⇧Tab | totéž |
+| tučně, kurzíva | `wrap(.bold)`, `wrap(.italic)` | jako ⌘B a ⌘I | totéž |
+| odkaz | `link` | jako ⇧⌘K | totéž |
+| obrázek | `insertEmbed` | vloží `![[]]`, kurzor uvnitř | obalí výběr |
+
+V kódu a ve frontmatteru se vkládání znaků `#`, `@`, `[[`, úkolu ani bloku kódu nedělá (příkaz vrátí `nil`). Lišta se nezobrazí, když je připojená hardwarová klávesnice.
+
 Vim režim není v plánu pro první verzi (otevřená otázka).
 
 ## Lomítkové menu

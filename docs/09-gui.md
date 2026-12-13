@@ -181,7 +181,7 @@ Panel agenta (záložka Agent): hlavička s výběrem agenta, tlačítkem modelu
 
 - Zásobník: Vaulty → Složka → Poznámka. Dolní lišta (tab bar): **Poznámky**, **Úkoly**, **Hledat**, **Dnes** (denní poznámka).
 - Poznámka se otevře v náhledu nebo v editoru podle nastavení (návrh: v náhledu, klepnutí do textu přepne do editoru na daný řádek).
-- Lišta nad klávesnicí: `#`, `[[`, `@`, `- [ ]`, ` ``` `, tabulátor/odsazení, zpět, skrytí klávesnice. Přejetím se zobrazí další (tučně, kurzíva, odkaz, obrázek, fotoaparát).
+- Lišta nad klávesnicí (F5-5, `AccessoryBar` v `EditorKit`, `inputAccessoryView`): první stránka `#`, `[[`, `@`, `- [ ]`, ` ``` `, odsadit, zrušit odsazení, zpět, znovu; po přejetí druhá stránka s tučně, kurzíva, odkaz a obrázek; vpravo mimo stránky tlačítko skrytí klávesnice. Fotoaparát a sken přijdou s přílohami na iOS. Barvy bere z motivu editoru (`chrome`, `border`, `text`), písmo a výška následují Dynamic Type, každé tlačítko má lokalizovaný popisek pro VoiceOver (cs, en), žádný Liquid Glass. Bez softwarové klávesnice (iPad s hardwarovou klávesnicí) se lišta nezobrazí, aby nepřekrývala text jako plovoucí pruh. Co tlačítka dělají s textem, je sdílená logika `EditorCommands` (viz [03](03-editor.md#lišta-nad-klávesnicí-ios)).
 - Agent jako sheet zespodu.
 - Swipe akce v seznamech: připnout, přesunout, smazat. U úkolů: hotovo, zítra.
 - Rychlé zachycení: tlačítko „+“ v Poznámkách nabídne Nová poznámka / Do Inboxu / Úkol / Foto / Sken.
@@ -191,7 +191,7 @@ Panel agenta (záložka Agent): hlavička s výběrem agenta, tlačítkem modelu
 - Jeden `NavigationSplitView` se třemi sloupci (složky, poznámky složky, poznámka): na iPadu tři sloupce, na iPhonu se sám složí do zásobníku Složky → Poznámky → Poznámka.
 - Vault se vybírá systémovým výběrem složky (security-scoped bookmark, `AppModel` ze `SharedUI`), menu vaultů je v nabídce u názvu v prvním sloupci.
 - Poznámka: přepínač Editor / Náhled (na iPadu i Vedle sebe), ukládání přes `OpenNote`, hledání přes index v prvním sloupci.
-- Zatím chybí tab bar, lišta nad klávesnicí, rychlé zachycení, swipe akce, přílohy, zamčené poznámky a motivy z vaultu (viz issue F5).
+- Zatím chybí tab bar, rychlé zachycení, swipe akce, přílohy, zamčené poznámky a motivy z vaultu (viz issue F5).
 
 ## Prázdné stavy a onboarding
 
