@@ -325,13 +325,19 @@ func scanPrefix(_ s: Scalars) -> (restStart: Int, indentWidth: Int) {
     return (i, width)
 }
 
-/// End of a list bullet (`-`, `*`, `+`, `12.`) starting at `from`, or nil.
+/// End of a list bullet (`-`, `*`, `+`, `12.`, `12)`) starting at `from`, or nil.
 func scanBulletEnd(_ s: Scalars, from: Int) -> Int? {
     var i = from
     if i < s.count, s[i] == "-" || s[i] == "*" || s[i] == "+" { return i + 1 }
     while i < s.count, i - from < 9, s[i].value >= 48, s[i].value <= 57 { i += 1 }
-    guard i > from, i < s.count, s[i] == "." else { return nil }
+    guard i > from, i < s.count, s[i] == "." || s[i] == ")" else { return nil }
     return i + 1
+}
+
+/// The number of an ordered list marker `s[from..<end]` (`12.`), nil for a bullet.
+func orderedNumber(_ s: Scalars, from: Int, end: Int) -> Int? {
+    guard end - from >= 2, s[from].value >= 48, s[from].value <= 57 else { return nil }
+    return s[from..<(end - 1)].reduce(0) { $0 * 10 + Int($1.value - 48) }
 }
 
 /// Text between `from` and `to` without the token ranges; the whitespace around a removed token is collapsed.

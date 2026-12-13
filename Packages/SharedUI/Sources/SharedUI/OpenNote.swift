@@ -74,6 +74,10 @@ public final class OpenNote {
     /// a read of the file can arrive late, so a report is not used up by being seen. Cleared when somebody else
     /// changes the file.
     @ObservationIgnored private let saves: OwnWrites
+    /// The saves of this editor as long as `vault.ownWrites` keeps them (longer than `saves`): `vault.ownWrites` holds
+    /// them too, and this tells them apart from a write of another part of the app. Never emptied by a newer state of
+    /// the file or a merge: it also rejects a late read of an earlier save. States that were taken in are added.
+    @ObservationIgnored private let editorSaves: OwnWrites
     /// The text (normalized, as bytes) the newest write stored.
     @ObservationIgnored private var newestSave: [UInt8]?
     /// Writes that were started and have not finished; a read made meanwhile can have seen the file before them.
@@ -105,6 +109,7 @@ public final class OpenNote {
     ) {
         self.lockedCopy = lockedCopy
         saves = OwnWrites(lifetime: echoLifetime)
+        editorSaves = OwnWrites(lifetime: vault.ownWrites.lifetime)
         if let access {
             self.writer = access.writer
             diskReader = access.reader
@@ -120,6 +125,8 @@ public final class OpenNote {
         self.vault = vault
         isPlain = writer == nil && access == nil
         self.path = path
+        // The editor works with `\n` only (a file with CRLF is read as the same text); the write restores the form.
+        let text = NoteText.withLineFeeds(text)
         self.text = text
         editor = EditorSession(text: text, autosaveDelay: autosaveDelay, maxDelay: maxDelay)
         editor.onEvent = { [weak self] event in self?.handle(event) }
@@ -355,6 +362,7 @@ public final class OpenNote {
 
     private func expectEcho(of written: String) {
         saves.record(written, at: path)
+        editorSaves.record(written, at: path)
         newestSave = Array(NoteText.normalized(written).utf8)
     }
 
@@ -368,7 +376,10 @@ public final class OpenNote {
         activeWrites = max(0, activeWrites - 1)
         if let index = pendingSaves.firstIndex(of: Array(predicted.utf8)) { pendingSaves.remove(at: index) }
         // The echo can come any time from now on: the write is remembered from its end, not from its start.
-        if stored { saves.record(predicted, at: path) }
+        if stored {
+            saves.record(predicted, at: path)
+            editorSaves.record(predicted, at: path)
+        }
         lastWriteFinished = Date()
     }
 
@@ -462,10 +473,14 @@ public final class OpenNote {
     @discardableResult
     public func diskDidChange(_ disk: String, readStartedAt: Date = Date()) -> Bool {
         guard !closed else { return false }
+        let disk = NoteText.withLineFeeds(disk)
         let bytes = Array(NoteText.normalized(disk).utf8)
         let mayBeOlder = activeWrites > 0 || readStartedAt < lastWriteFinished
         let isOwnSave = pendingSaves.contains(bytes) || saves.contains(disk, at: path)
-        if isOwnSave, bytes == newestSave || mayBeOlder {
+        // A read that began before the newest write finished can show any earlier save of this editor, also one that a
+        // merge already took out of the echo filter (`editorSaves` outlives it); a fresh read of it is a restore.
+        let isEarlierSave = mayBeOlder && editorSaves.contains(disk, at: path)
+        if isOwnSave && (bytes == newestSave || mayBeOlder) || isEarlierSave {
             // The echo of a write of this editor (the newest one, or an older one that was read late): nothing
             // changed. The disk has the text of the editor only normalized (the final newline): that is the
             // baseline, and loading it would only add the newline to the text the user is typing in.
@@ -479,18 +494,38 @@ public final class OpenNote {
         return !mayBeOlder
     }
 
+    /// The writes that are finished no longer explain a state of the file (`pendingSaves` is kept: those writes are
+    /// still on their way).
+    ///
+    /// `editorSaves` stays: it lets a read that began before the newer state reject an earlier save (see
+    /// `diskDidChange`), and it keeps a restored earlier save from being merged as an edit of another part of the app.
+    private func forgetFinishedWrites() {
+        saves.forget(path)
+        vault.ownWrites.forget(path)
+        newestSave = nil
+    }
+
     /// The file has content that is not a write of this editor: the editor takes it, merges it or asks the user.
     private func settleChangedDisk(_ disk: String) {
         stateChanged()
         if editor.conflict == nil, disk != editor.text, disk == NoteText.normalized(editor.text) {
+            // A newer state of the file is taken in: the finished writes before it are over, their text restored later
+            // is a change of somebody else (writes that are still running keep their prediction).
+            forgetFinishedWrites()
+            editorSaves.record(disk, at: path)
             editor.acknowledgeDisk(disk)
             return
         }
-        if absorbOwnChange(disk) { return }
+        if absorbOwnChange(disk) {
+            saves.forget(path)
+            newestSave = nil
+            // The state that the editor took in is not a write of another part of the app any more: a report of it
+            // again (or a later restore of it by somebody else) must not be merged back behind the user's back.
+            editorSaves.record(disk, at: path)
+            return
+        }
         // Content the app wrote before this change must not count as its own write again (a restored version).
-        saves.forget(path)
-        vault.ownWrites.forget(path)
-        newestSave = nil
+        forgetFinishedWrites()
         // A disk that is what the editor started from needs no question; the next save is checked against it.
         if editor.externalChange(disk) == .unchanged { editor.acknowledgeDisk(disk) }
         conflict = editor.conflict
@@ -511,11 +546,15 @@ public final class OpenNote {
         guard isPlain, editor.conflict == nil, editor.isDirty, vault.ownWrites.contains(disk, at: path) else {
             return false
         }
+        // `vault.ownWrites` holds the saves of this editor too. An older one that somebody restored is a change of
+        // somebody else, not an edit of another part of the app.
+        guard !editorSaves.contains(disk, at: path), !pendingSaves.contains(Array(NoteText.normalized(disk).utf8))
+        else { return false }
         let local = editor.text
-        guard !local.contains("\r"), !editor.baseline.contains("\r") else { return false }
         let base = NoteText.normalized(editor.baseline)
         let ours = NoteText.normalized(local)
-        let merge = Diff3.merge(base: Data(base.utf8), local: Data(ours.utf8), remote: Data(disk.utf8))
+        let merge = Diff3.merge(
+            base: Data(base.utf8), local: Data(ours.utf8), remote: Data(NoteText.normalized(disk).utf8))
         guard case .merged(let data) = merge, var merged = String(data: data, encoding: .utf8) else { return false }
         // The trailing newlines are the editor's own (none, or blank lines the user is typing on), not the file's.
         while merged.hasSuffix("\n") { merged.removeLast() }

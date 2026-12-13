@@ -57,7 +57,8 @@ import VaultKit
         #expect(await eventually { note.conflict != nil })
 
         note.resolveConflict(.useDisk)
-        #expect(buffer.text == "# A\r\ntheirs\r\n")
+        // The editor holds `\n` only; the file keeps its CRLF.
+        #expect(buffer.text == "# A\ntheirs\n")
         #expect(!note.isDirty)
         #expect(try folder.read("A.md") == Data("# A\r\ntheirs\r\n".utf8))
     }

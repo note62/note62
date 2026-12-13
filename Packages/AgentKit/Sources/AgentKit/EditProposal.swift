@@ -30,6 +30,21 @@ public struct EditProposal: Sendable, Hashable, Identifiable {
     public let proposedText: String
     public internal(set) var status: ProposalStatus
 
+    /// Makes a proposal from what was saved (the panel restores a stored conversation). It is not in any
+    /// `ProposalStore`, so it cannot be approved.
+    public init(
+        id: UUID, kind: ProposalKind, path: String, summary: String, baseText: String, proposedText: String,
+        status: ProposalStatus
+    ) {
+        self.id = id
+        self.kind = kind
+        self.path = path
+        self.summary = summary
+        self.baseText = baseText
+        self.proposedText = proposedText
+        self.status = status
+    }
+
     /// The line diff for the approval card.
     public var diff: [DiffLine] { LineDiff.compute(old: baseText, new: proposedText) }
 }
@@ -186,9 +201,10 @@ public actor ProposalStore {
             switch proposal.kind {
             case .edit:
                 // Replaced only while the note is still what the proposal saw, checked at the moment of the
-                // replacement, not before it (`Vault.replaceNote(_:at:ifUnchangedFrom:)`).
-                let text = NoteText.normalized(editedText ?? proposal.proposedText)
-                try access.vault.replaceNote(text, at: proposal.path, ifUnchangedFrom: proposal.baseText)
+                // replacement, not before it (`Vault.replaceNoteKeepingForm(_:at:ifUnchangedFrom:)`, which keeps the
+                // BOM and the line endings of the note and decides about the end of the file itself).
+                let text = editedText ?? proposal.proposedText
+                try access.vault.replaceNoteKeepingForm(text, at: proposal.path, ifUnchangedFrom: proposal.baseText)
             case .create:
                 // Published only while the path is free (no replacing rename), so a note that appeared in the
                 // meantime (an editor, sync) is never overwritten. A locked note of that name counts as taken.

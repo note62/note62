@@ -18,6 +18,28 @@ import Testing
         #expect(merge("a\nb\n", "a\nX\n", "a\nX\n") == "a\nX\n")
     }
 
+    /// A merged note keeps the BOM and the line endings of the sides (issue 252): lines are compared with their
+    /// endings and nothing is rewritten.
+    @Test func aMergeKeepsTheBOMAndCRLF() {
+        let base = "\u{FEFF}1\r\n2\r\n3\r\n4\r\n5\r\n6\r\n"
+        let local = "\u{FEFF}ONE\r\n2\r\n3\r\n4\r\n5\r\n6\r\n"
+        let remote = "\u{FEFF}1\r\n2\r\n3\r\n4\r\n5\r\nSIX\r\n"
+        // By bytes: decoding a `String` from data would drop the BOM.
+        guard
+            case .merged(let data) = Diff3.merge(
+                base: Data(base.utf8), local: Data(local.utf8), remote: Data(remote.utf8))
+        else {
+            Issue.record("the sides change different lines and merge")
+            return
+        }
+        #expect(Array(data) == Array("\u{FEFF}ONE\r\n2\r\n3\r\n4\r\n5\r\nSIX\r\n".utf8))
+    }
+
+    @Test func aMergeKeepsMixedEndingsLineByLine() {
+        let merged = merge("a\r\nb\nc\r\nd\n", "a\r\nB\nc\r\nd\n", "a\r\nb\nc\r\nD\n")
+        #expect(merged.map { Array($0.utf8) } == Array("a\r\nB\nc\r\nD\n".utf8))
+    }
+
     @Test func distantChangesMerge() {
         let base = "1\n2\n3\n4\n5\n6\n"
         #expect(merge(base, "ONE\n2\n3\n4\n5\n6\n", "1\n2\n3\n4\n5\nSIX\n") == "ONE\n2\n3\n4\n5\nSIX\n")

@@ -15,7 +15,9 @@ let toLineEnd = Int.max
 /// An open container block: a blockquote or a list item.
 struct Container: Equatable, Sendable {
     var isQuote: Bool
-    /// Column where the content of a list item starts.
+    /// Width of the marker and the spaces after it of a list item: the content starts this many columns after the
+    /// place where the item's own container (the quote or item around it) starts its content. It is relative, so
+    /// the next line finds it behind quote markers of another width (`> > 1. a` and `>> b`).
     var content = 0
     var isCallout = false
 }
@@ -46,6 +48,17 @@ struct BlockState: Equatable, Sendable {
     var table = false
     /// The previous line is a table header with this many cells, waiting for its delimiter row.
     var headerCells = 0
+    /// The previous line is a link reference definition that the next line may continue.
+    var definition = DefinitionStage.none
+}
+
+/// What the line after a link reference definition may add to it (`[foo]:` / `/url` / `"title"`).
+enum DefinitionStage: Equatable, Sendable {
+    case none
+    /// `[label]:` ended its line: the destination is on this line.
+    case destination
+    /// The definition is complete without a title: a line that is only a title adds it.
+    case title
 }
 
 /// Decisions that depend on the end of the document and so cannot be local: a `%%` that is never closed is
@@ -72,6 +85,8 @@ enum LineKind {
     case setextUnderline
     /// A link reference definition or the first line of a footnote.
     case definition
+    /// The destination or the title of a definition on a line after `[label]:` (`DefinitionStage`).
+    case definitionPart
     case thematic
     case tableHeader
     case tableDelimiter
@@ -146,13 +161,19 @@ func closesFence(_ s: Scalars, from: Int, _ open: (char: Unicode.Scalar, length:
     return s[(from + run.length)...].allSatisfy(isSpace)
 }
 
-/// End of a list marker (`-`, `*`, `+`, or up to nine digits and a dot) starting at `from`.
+/// End of a list marker (`-`, `*`, `+`, or up to nine digits and a `.` or `)`) starting at `from`.
 func scanBulletEnd(_ s: Scalars, from: Int) -> Int? {
     var i = from
     if i < s.count, s[i] == "-" || s[i] == "*" || s[i] == "+" { return i + 1 }
     while i < s.count, i - from < 9, isASCIIDigit(s[i]) { i += 1 }
-    guard i > from, i < s.count, s[i] == "." else { return nil }
+    guard i > from, i < s.count, s[i] == "." || s[i] == ")" else { return nil }
     return i + 1
+}
+
+/// The number of an ordered list marker `s[from..<end]` (`12.`), nil for a bullet.
+func orderedNumber(_ s: Scalars, from: Int, end: Int) -> Int? {
+    guard end - from >= 2, isASCIIDigit(s[from]) else { return nil }
+    return s[from..<(end - 1)].reduce(0) { $0 * 10 + Int($1.value - 48) }
 }
 
 /// `---`, `***` or `___` (three or more, spaces allowed between) and nothing else on the line.

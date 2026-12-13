@@ -16,8 +16,12 @@ public final class ViewPanelModel: Identifiable {
     /// The name of the saved view; `nil` for a view that was not saved.
     public internal(set) var name: String?
     public private(set) var definition: ViewDefinition
-    /// The definition as it is stored in the saved view (`nil` for a view that was not saved).
+    /// The text of the definition as it is stored in the saved view (`nil` for a view that was not saved).
     public private(set) var savedText: String?
+    /// Whether the view is, or was, a saved view: a deleted one is "not saved" in the header, not just untouched.
+    public private(set) var hasBeenSaved: Bool
+    /// The text the view was opened with, or saved with last; what it differs from is an edit.
+    @ObservationIgnored private var openedText: String
     /// The text of the definition as the user has it in the editor of the view: it keeps comments and an unfinished
     /// text that is not valid yet, so it survives closing the editor (the view shows the last valid ``definition``).
     public var sourceText: String
@@ -37,6 +41,9 @@ public final class ViewPanelModel: Identifiable {
 
     let vault: Vault
     @ObservationIgnored var index: VaultIndex?
+    /// Whether a note is being encrypted now (set by the session): an edit of it is refused, it would be lost with the
+    /// plain file.
+    @ObservationIgnored var isBeingLocked: @MainActor (String) -> Bool = { _ in false }
     @ObservationIgnored private let now: @MainActor () -> Date
     @ObservationIgnored private var generation = 0
     @ObservationIgnored private var scheduledReload: Task<Void, Never>?
@@ -51,8 +58,11 @@ public final class ViewPanelModel: Identifiable {
         self.index = index
         self.definition = definition
         self.name = name
-        self.savedText = name == nil ? nil : definition.blockText
-        self.sourceText = sourceText ?? definition.blockText
+        let text = sourceText ?? definition.blockText
+        self.sourceText = text
+        self.savedText = name == nil ? nil : text
+        self.openedText = text
+        self.hasBeenSaved = name != nil
         self.now = now
         let today = ViewContext(now: now())?.today
         self.month =
@@ -60,8 +70,22 @@ public final class ViewPanelModel: Identifiable {
                 year: 2000, month: 1, day: 1)!
     }
 
-    /// Whether the definition differs from the saved one (a view that was not saved always does).
-    public var hasUnsavedChanges: Bool { savedText != definition.blockText }
+    /// Whether the text differs from the saved one (a view that was not saved always does).
+    public var hasUnsavedChanges: Bool { !(savedText?.utf8.elementsEqual(sourceText.utf8) ?? false) }
+
+    /// Whether the text was edited since the view was opened or saved. A view of the ribbon that was not saved is
+    /// not "changed" until it is edited, so the header does not say "not saved" about a view nobody touched.
+    public var hasEdits: Bool { !openedText.utf8.elementsEqual(sourceText.utf8) }
+
+    /// Whether the header says "not saved": a view without a name that was edited, or that was a saved view and was
+    /// deleted. A view of the ribbon nobody touched says nothing.
+    public var isNotSaved: Bool { name == nil && (hasEdits || hasBeenSaved) }
+
+    /// Whether the text is a definition that can be saved.
+    public var canSave: Bool {
+        if case .success = ViewDefinition.parse(block: sourceText) { return true }
+        return false
+    }
 
     private var context: ViewContext {
         ViewContext(now: now()) ?? ViewContext(today: month)
@@ -213,7 +237,10 @@ public final class ViewPanelModel: Identifiable {
             acceptsDrop(of: board.layout)
         else { return }
         do {
-            await perform(try board.edit(movingCard: cardID, toLane: lane))
+            // The destination can show other lanes than the source board: validate against its own.
+            var destinationLanes: [String?]?
+            if case .kanban(let mine)? = result { destinationLanes = mine.lanes.map(\.id) }
+            await perform(try board.edit(movingCard: cardID, toLane: lane, destinationLaneIDs: destinationLanes))
         } catch {
             actionFailure = error
         }
@@ -243,6 +270,11 @@ public final class ViewPanelModel: Identifiable {
     @discardableResult
     private func perform(_ edit: ViewEdit) async -> Bool {
         let vault = vault
+        guard !isBeingLocked(VaultPath.normalized(edit.notePath)) else {
+            actionFailure = ViewEditError.noteBeingLocked(path: edit.notePath)
+            await reload()
+            return false
+        }
         var done = true
         do {
             _ = try await Task.detached(priority: .userInitiated) {
@@ -259,9 +291,26 @@ public final class ViewPanelModel: Identifiable {
 
     // MARK: Saving
 
-    func didSave(as name: String) {
+    func didSave(as name: String, text: String) {
         self.name = name
-        savedText = definition.blockText
+        hasBeenSaved = true
+        savedText = text
+        openedText = text
+    }
+
+    /// The file of the saved view has another text than the one the view was opened with, and the view has no edits:
+    /// the view shows the new text.
+    func adoptFileText(_ text: String) async {
+        guard !hasEdits, case .success = ViewDefinition.parse(block: text) else { return }
+        sourceText = text
+        savedText = text
+        openedText = text
+        await setDefinition(text: text)
+    }
+
+    /// The saved view got another name.
+    func didRename(to name: String) {
+        self.name = name
     }
 
     /// The saved view was deleted: what is open is a view that was not saved.

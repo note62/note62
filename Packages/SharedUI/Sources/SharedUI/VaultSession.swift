@@ -77,15 +77,6 @@ public enum IndexLocation: Sendable, Equatable {
     case directory(URL)
 }
 
-/// What the index of the open vault is doing.
-public enum IndexState: Equatable, Sendable {
-    case disabled
-    /// Opening the database and comparing it with the files (the first run on a big vault takes a while).
-    case building
-    case ready
-    case failed(String)
-}
-
 /// State of one open vault window: the folder tree, expansion, selection and the open note. Disk access
 /// (scanning, reading) runs off the main thread, the watcher keeps the tree current.
 @MainActor
@@ -187,7 +178,7 @@ public final class VaultSession {
     @ObservationIgnored var workspaceReady = false
 
     private let backend: VaultWatchBackend
-    private let autosaveDelay: Duration
+    let autosaveDelay: Duration
     let indexLocation: IndexLocation
     let recentsStore: (any NoteRecentsStore)?
     @ObservationIgnored private var watcher: (any VaultWatcher)?
@@ -204,8 +195,7 @@ public final class VaultSession {
     @ObservationIgnored var dayObservers: [any NSObjectProtocol] = []
     /// Wakes the session at the next moment a task due today with a time becomes overdue.
     @ObservationIgnored var overdueTimer: Task<Void, Never>?
-    /// Where the day-change notifications arrive (the system's center; a test gives each session its own, so a
-    /// notification posted by one test does not reach the sessions of the others that run in parallel).
+    /// Where the day-change notifications arrive (the system's center; a test gives each session its own).
     @ObservationIgnored let dayNotifications: NotificationCenter
     @ObservationIgnored var indexTask: Task<Void, Never>?
     @ObservationIgnored var indexFollowTask: Task<Void, Never>?
@@ -213,6 +203,7 @@ public final class VaultSession {
     @ObservationIgnored var indexEvents: AsyncStream<[VaultChange]>.Continuation?
     /// Subscribers to the watcher events (`changes()`).
     @ObservationIgnored var changeObservers: [UUID: AsyncStream<[VaultChange]>.Continuation] = [:]
+    @ObservationIgnored let observers = ProtectionObservers()
     let enrichmentJob = EnrichmentJob()
     /// The indexer of the open index (renames tell it about their moves).
     @ObservationIgnored var indexer: VaultIndexer?
@@ -235,6 +226,8 @@ public final class VaultSession {
     @ObservationIgnored public var attachmentOpener: (@MainActor (String) -> Void)?
     /// The last rename or move, which ⌘Z takes back as long as nothing was edited after it.
     public internal(set) var lastRefactor: RefactorOutcome?
+    /// Pinned notes, the last note put into the trash and the last paths that changed (``VaultSession/pinnedNotes``).
+    let items = ItemTracking()
     /// A line to show once the note at `path` is in the editor.
     @ObservationIgnored var pendingReveal: (path: String, line: Int)?
     /// The views that were opened from a definition and are not saved yet, by the id of their tab entry.
@@ -267,6 +260,7 @@ public final class VaultSession {
         self.root = .emptyRoot(name: vault.name)
         locks.willLock = { [weak self] in self?.prepareToLock() ?? true }
         locks.didUnlock = { [weak self] in self?.notesDidUnlock() }
+        registerAsLive()
     }
 
     // MARK: - Life cycle
@@ -295,8 +289,7 @@ public final class VaultSession {
             return
         }
         await reload()
-        // Closed during the scan: nothing may be attached now, nobody would ever undo it.
-        guard !stopped else { return }
+        guard !stopped else { return }  // closed during the scan: nothing may be attached now
         if scanFailure == nil { restoreWorkspace() }
         isLoading = false
         startIndexing()
@@ -510,56 +503,6 @@ public final class VaultSession {
         unsavedClosedNotes.removeAll { !$0.isDirty }
         if let closing = openNote, !closing.close() { unsavedClosedNotes.append(closing) }
         openNote = nil
-    }
-
-    /// A note that is not readable any more keeps its editor while it has unsaved changes (they must not be
-    /// lost), otherwise the editor goes away.
-    func noteBecameUnreadable(_ path: String) {
-        if let current = openNote, current.path == path, current.isDirty { return }
-        closeOpenNote()
-    }
-
-    /// Reads the note off the main thread. A read that finishes after another note was opened is dropped.
-    func loadNote(_ path: String) {
-        noteTask?.cancel()
-        if isLockedPath(path) {
-            loadLockedNote(path)
-            return
-        }
-        let vault = vault
-        noteTask = Task { [weak self] in
-            // When the read began: a read that began before an own write finished can show the older file.
-            let started = Date()
-            let result = await OffMain.job { () -> Result<String, NoteFailure> in
-                do { return .success(try vault.readNote(at: path)) } catch { return .failure(NoteFailure(error)) }
-            }.value
-            guard let self, !Task.isCancelled, self.note.path == path else { return }
-            switch result {
-            case .success(let text): self.present(text, at: path, access: nil, readStartedAt: started)
-            case .failure(let failure):
-                self.note = .failed(path: path, failure)
-                self.pendingReveal = nil
-                self.noteBecameUnreadable(path)
-            }
-        }
-    }
-
-    /// Shows the text of a note that was read (or decrypted) in the editor.
-    func present(_ text: String, at path: String, access: OpenNote.Access?, readStartedAt: Date = Date()) {
-        note = .loaded(path: path, text: text)
-        if let current = openNote, current.path == path {
-            if current.diskDidChange(text, readStartedAt: readStartedAt), let access { current.use(access) }
-        } else {
-            closeOpenNote()
-            let opened = OpenNote(
-                vault: vault, path: path, text: text, autosaveDelay: autosaveDelay, access: access,
-                lockedCopy: { [weak self] in self?.lockedCopyWriter() })
-            openNote = opened
-            // Attachments of a locked note would have to be encrypted too (docs/16): not yet.
-            if !isLockedPath(path) { connectAttachments(of: opened) }
-            connectLinks(of: opened)
-        }
-        applyPendingReveal(path)
     }
 
     // MARK: - Watcher events

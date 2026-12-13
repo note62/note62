@@ -4,7 +4,7 @@ Pohledy zobrazují poznámky a úkoly jinak než jako seznam. Zdrojem pravdy jso
 
 ## Kde pohledy žijí
 
-- **V okně (Mac)** jako Kanban úkolů a Kalendář úkolů z ribbonu (karta s pohledem a editorem definice; uložené pohledy v okně nejsou, viz [09](09-gui.md)).
+- **V okně (Mac)** jako Kanban úkolů a Kalendář úkolů z ribbonu (karta s pohledem a editorem definice; uložené pohledy mají v okně sekci „Pohledy“ s ukládáním, přejmenováním a mazáním, viz [09](09-gui.md)).
 - **V poznámce** jako blok, který se v náhledu vykreslí jako pohled (stejně jako ` ```tasks ` v 07, viz „Blok `view` v náhledu“ níže):
 
 ````markdown
@@ -17,7 +17,7 @@ sort: modified desc
 ```
 ````
 
-- Uložené pohledy jsou soubory `.note62/views/<název>.json` (synchronizují se), takže je vidí všechna zařízení. Soubor má `formatVersion`, `name` (shodné s názvem souboru) a `definition`: text definice stejný jako tělo bloku ` ```view `, takže blok a uložený pohled se parsují jedním kódem a ruční úprava souboru je čitelná. Název nesmí být prázdný, začínat tečkou ani obsahovat `/` a `\`. Novější `formatVersion`, než zná aplikace, se ukáže jako nečitelný pohled, nikdy se nepřepíše.
+- Uložené pohledy jsou soubory `.note62/views/<název>.json` (synchronizují se), takže je vidí všechna zařízení. Soubor má `formatVersion`, `name` (shodné s názvem souboru) a `definition`: text definice stejný jako tělo bloku ` ```view `, takže blok a uložený pohled se parsují jedním kódem a ruční úprava souboru je čitelná. Název nesmí být prázdný, začínat tečkou ani obsahovat `/` a `\`. Novější `formatVersion`, než zná aplikace, se ukáže jako nečitelný pohled, nikdy se nepřepíše. `definition` se ukládá tak, jak ho uživatel napsal (včetně komentářů `#` a pořadí klíčů), jen když je platný; starší soubory, kde je text zapsaný kanonicky, se čtou beze změny. Přejmenování pohledu přepíše soubor a `name` v něm; bloky `view: <název>` v poznámkách se nepřepisují, takže po přejmenování ukážou chybu „pohled neexistuje“, dokud se název v poznámce neopraví.
 
 ## Blok `view` v náhledu
 
@@ -86,7 +86,7 @@ Složka nebo tag jako tabulka podle vlastností z frontmatteru.
   - Mění se jen řádky dotčeného klíče: ostatní klíče, komentáře, prázdné řádky a tělo poznámky zůstanou znak po znaku stejné. Mezery za dvojtečkou a komentář na řádku se zachovají (`status: active   # pozn` → `status: done   # pozn`), blokový seznam zůstane blokový se stejným odsazením, jinak se píše `[a, b]`. Chybí-li klíč, přidá se na konec frontmatteru; poznámka bez frontmatteru ho dostane. Prázdná hodnota (`key:`) i odebrání klíče jsou povolené.
   - Zápis se po sestavení přečte znovu: klíč musí mít novou hodnotu a všechny ostatní klíče tu, kterou měly. Text, který by YAML přečetl jako jiný typ (`"007"`, `"true"`, `"2026-12-10"` jako text), se zapíše v uvozovkách. Co se nedá zapsat tak, aby se četlo stejně, se odmítne a soubor se nezmění.
   - Odmítne se také neplatný YAML (chyba má řádek a sloupec) a vnořená hodnota (mapa, seznam map). Úprava nese hodnotu, kterou buňka měla, když ji uživatel začal měnit; když se mezitím soubor změnil, úprava se odmítne místo přepsání cizí změny.
-  - Soubor se zapisuje přes `Vault.replaceNote(_:at:ifUnchangedFrom:)` s normalizovaným textem (atomicky a jen když se poznámka mezi čtením a zápisem nezměnila, jinak `VaultError.conflict`, 01): poznámka uložená jinak než normalizovaně (CRLF, BOM, bez posledního `\n`) se první úpravou normalizuje, jinak se mění jen dotčené řádky.
+  - Soubor se zapisuje přes `Vault.replaceNoteKeepingForm(_:at:ifUnchangedFrom:)` (atomicky a jen když se poznámka mezi čtením a zápisem nezměnila, jinak `VaultError.conflict`, 01): BOM a konce řádků poznámky zůstanou (CRLF zůstane CRLF, smíšené konce po řádcích; nově vložený řádek, třeba nový klíč ve frontmatteru, dostane převažující konec poznámky), mění se jen dotčené řádky. Konec souboru: poznámka končí právě jedním koncem řádku, kromě poznámky, která konec posledního řádku neměla (01).
 - Hromadná úprava: výběr více řádků → nastavit hodnotu.
 - Výkon: hodnoty se čtou z indexu (frontmatter je v tabulce `notes` jako JSON), ne ze souborů.
 

@@ -33,6 +33,8 @@ public enum RefactorError: Error, Equatable, Sendable {
     case unsavedConflict
     /// Locked notes are not renamed or moved from here.
     case lockedNote
+    /// A note that the change touches is being encrypted: nothing is written until it is done.
+    case noteBeingLocked
     /// What `LinkRefactor` said.
     case refactor(LinkRefactorError)
     case other(String)
@@ -74,6 +76,7 @@ extension VaultSession {
     /// Saves what is open, makes the index current and plans the operation. Nothing is written.
     public func planRefactor(_ request: RefactorRequest) async throws -> RefactorPreview {
         guard !isLockedPath(request.path) else { throw RefactorError.lockedNote }
+        try refuseWhileLocking([request.path])
         try flushForRefactor()
         let (refactor, _) = try await refactorTools()
         let source = request.path
@@ -126,6 +129,18 @@ extension VaultSession {
         return name
     }
 
+    /// A note that is being encrypted is replaced by its locked file, and what is written to the plain one meanwhile
+    /// is lost with it: a rename, a move or a rewrite of links that touches such a note (or a folder with one) waits.
+    private func refuseWhileLocking(_ paths: [String]) throws {
+        for path in paths where !pathsBeingLocked.isEmpty {
+            let key = VaultPath.normalized(path)
+            let touches = pathsBeingLocked.contains {
+                VaultPath.isDescendant($0, of: key) || VaultPath.isDescendant(key, of: $0)
+            }
+            if touches { throw RefactorError.noteBeingLocked }
+        }
+    }
+
     private func flushForRefactor() throws {
         if let open = openNote {
             if open.conflict != nil { throw RefactorError.unsavedConflict }
@@ -151,6 +166,7 @@ extension VaultSession {
         try flushForRefactor()
         let (refactor, indexer) = try await refactorTools()
         let plan = preview.plan
+        try refuseWhileLocking(plan.moves.flatMap { [$0.from, $0.to] } + plan.edits.map(\.path))
         let shown = (selection: selection, attachment: openAttachmentPath)
         let receipt: LinkChangeReceipt
         do {
@@ -183,6 +199,7 @@ extension VaultSession {
         try flushForRefactor()
         let (refactor, indexer) = try await refactorTools()
         let receipt = outcome.receipt
+        try refuseWhileLocking(receipt.moves.flatMap { [$0.from, $0.to] } + receipt.editedPaths)
         let shown = (selection: selection, attachment: openAttachmentPath)
         let undone: LinkChangeReceipt
         do {
@@ -248,6 +265,7 @@ extension VaultSession {
     /// from its new place (its text was saved before the move, so nothing is lost).
     func remapPaths(_ moves: [(from: String, to: String)]) {
         let map = { (path: String) in Self.moved(path, by: moves) }
+        for observer in observers.moves.values { observer(moves) }
         for index in tabs.indices { tabs[index].history.remapPaths(map) }
         mergeDuplicateTabs()
         recentPaths = recentPaths.map(map)
@@ -255,6 +273,8 @@ extension VaultSession {
         expanded = Set(expanded.map(map))
         selection = selection.map(map)
         openAttachmentPath = openAttachmentPath.map(map)
+        items.pinned = items.pinned.map(map)
+        recordPathChange(moves: moves)
         if let path = note.path, map(path) != path {
             let newPath = map(path)
             noteTask?.cancel()

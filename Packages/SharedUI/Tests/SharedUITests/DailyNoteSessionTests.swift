@@ -320,3 +320,25 @@ private func content(_ folder: TempFolder, _ path: String) throws -> String {
         session.stop()
     }
 }
+
+@Suite @MainActor struct InsertableTemplateTests {
+    @Test func titleIsTheNameWithoutTheExtension() async throws {
+        let folder = try TempFolder()
+        try folder.write("Templates/Head.md", "# {{title}}\n")
+        let session = try await makeSession(folder)
+        #expect(session.insertableTemplateText(at: "Templates/Head.md", noteTitle: "Sync") == "# Sync")
+        session.stop()
+    }
+
+    @Test func frontmatterIsLeftOutWhateverClosesItAndWhateverTheLineEndings() async throws {
+        let folder = try TempFolder()
+        try folder.write("Templates/Dots.md", "---\ntags: [a]\n...\nBody\n")
+        try folder.write("Templates/Crlf.md", "---\r\ntags: [a]\r\n---\r\nBody\r\n")
+        try folder.write("Templates/Plain.md", "Body\n")
+        let session = try await makeSession(folder)
+        #expect(session.insertableTemplateText(at: "Templates/Dots.md", noteTitle: "N") == "Body")
+        #expect(session.insertableTemplateText(at: "Templates/Crlf.md", noteTitle: "N") == "Body")
+        #expect(session.insertableTemplateText(at: "Templates/Plain.md", noteTitle: "N") == "Body")
+        session.stop()
+    }
+}

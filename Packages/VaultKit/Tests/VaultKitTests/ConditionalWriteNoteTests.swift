@@ -5,13 +5,14 @@ import Testing
 
 /// `Vault.writeNote(_:to:ifUnchangedFrom:)`: the save of an editor, which must not overwrite a change it has not seen.
 @Suite struct ConditionalWriteNoteTests {
-    @Test func writesTheNormalizedTextOverAnUnchangedNote() throws {
+    @Test func writesTheTextOverAnUnchangedNoteInItsForm() throws {
         try withVault { vault, folder in
             // The file is stored the way another editor wrote it; the editor knows it without the BOM.
             try folder.write("a.md", "\u{FEFF}one\r\ntwo\r\n")
             let written = try vault.writeNote("one\r\ntwo\r\nthree", to: "a.md", ifUnchangedFrom: "one\r\ntwo\r\n")
+            // The returned text is the normalized one, the file keeps its BOM and CRLF (issue 252).
             #expect(written == "one\ntwo\nthree\n")
-            #expect(try folder.read("a.md") == Data("one\ntwo\nthree\n".utf8))
+            #expect(try folder.read("a.md") == Data("\u{FEFF}one\r\ntwo\r\nthree\r\n".utf8))
         }
     }
 
@@ -110,6 +111,24 @@ import Testing
                 try vault.writeNote("mine\n", to: "a.md", ifUnchangedFrom: "one\n")
             }
             #expect(try folder.read("a.md") == Data("theirs\n".utf8))
+        }
+    }
+
+    /// A writer that changes only the form of the file (BOM, CRLF) after the first read: its form is not taken back.
+    @Test func aChangeOfOnlyTheFormAfterTheFirstCheckIsKept() throws {
+        try withVault { vault, folder in
+            try folder.write("a.md", "one\ntwo\n")
+            let prefix = vault.rootURL.path
+            let path = folder.path("a.md")
+            AtomicFile.replaceHook.set(
+                prefix: prefix,
+                afterCheck: {
+                    try? Data("\u{FEFF}one\r\ntwo\r\n".utf8).write(to: URL(fileURLWithPath: path))
+                })
+            defer { AtomicFile.replaceHook.clear(prefix: prefix) }
+            try vault.writeNote("one\nTWO\n", to: "a.md", ifUnchangedFrom: "one\ntwo\n")
+            let after = try folder.read("a.md")
+            #expect(after == Data("\u{FEFF}one\r\nTWO\r\n".utf8))
         }
     }
 

@@ -6,8 +6,8 @@ extension TaskItem {
     /// subtask counts) and `attachedText`.
     ///
     /// Blocks are recognized by a small CommonMark subset (see `DocumentScan`), the same as `MarkdownKit` uses for
-    /// the editor (`$$` display math blocks are skipped like code). Not supported: lazy continuation lines, HTML
-    /// blocks, multi-line `<!-- -->`, and a task that is not the first thing in its list item (`- - [ ] a`).
+    /// the editor (`$$` display math blocks are skipped like code). Not supported: HTML blocks,
+    /// multi-line `<!-- -->`, and a task that is not the first thing in its list item (`- - [ ] a`).
     public static func parseAll(in text: String) -> [TaskItem] { parseAllWithLabels(in: text).tasks }
 
     /// `parseAll` and the link labels the note defines (`ReferenceLabels`).
@@ -107,7 +107,7 @@ private func fenceRun(_ s: Scalars, from: Int) -> (char: Unicode.Scalar, length:
     return n >= 3 ? (s[from], n) : nil
 }
 
-private func opensFence(_ s: Scalars, from: Int) -> (char: Unicode.Scalar, length: Int)? {
+func opensFence(_ s: Scalars, from: Int) -> (char: Unicode.Scalar, length: Int)? {
     guard let run = fenceRun(s, from: from) else { return nil }
     // The info string of a backtick fence cannot contain backticks (otherwise it is inline code).
     if run.char == "`", s[(from + run.length)...].contains("`") { return nil }
@@ -119,22 +119,22 @@ private func closesFence(_ s: Scalars, from: Int, _ open: (char: Unicode.Scalar,
     return s[(from + run.length)...].allSatisfy(isSpace)
 }
 
-private struct Cursor {
+struct Cursor {
     var index = 0
     var column = 0
 }
 
-private func step(_ s: Scalars, _ cursor: Cursor) -> Cursor {
+func step(_ s: Scalars, _ cursor: Cursor) -> Cursor {
     Cursor(index: cursor.index + 1, column: cursor.column + (s[cursor.index] == "\t" ? 4 - cursor.column % 4 : 1))
 }
 
-private func skipSpaces(_ s: Scalars, _ cursor: Cursor) -> Cursor {
+func skipSpaces(_ s: Scalars, _ cursor: Cursor) -> Cursor {
     var result = cursor
     while result.index < s.count, isSpace(s[result.index]) { result = step(s, result) }
     return result
 }
 
-private func move(_ s: Scalars, _ cursor: Cursor, toColumn target: Int) -> Cursor {
+func move(_ s: Scalars, _ cursor: Cursor, toColumn target: Int) -> Cursor {
     var result = cursor
     while result.index < s.count, isSpace(s[result.index]), result.column < target { result = step(s, result) }
     return result
@@ -143,7 +143,7 @@ private func move(_ s: Scalars, _ cursor: Cursor, toColumn target: Int) -> Curso
 /// A `$$` at `i` (not followed by another `$`) that opens a display math block: whether the block is closed on the
 /// same line (`$$x$$`), nil when the line is not the start of a block (text after a closing `$$` makes it inline
 /// math). Mirrors `MarkdownKit`.
-private func mathOpening(_ s: Scalars, at i: Int) -> Bool? {
+func mathOpening(_ s: Scalars, at i: Int) -> Bool? {
     guard i + 1 < s.count, s[i] == "$", s[i + 1] == "$" else { return nil }
     if i + 2 < s.count, s[i + 2] == "$" { return nil }
     var count = 0
@@ -174,10 +174,11 @@ private func closesMath(_ s: Scalars, from: Int) -> Bool {
 /// Container blocks (blockquote, list item) are kept on a stack, as in CommonMark: every line first has to match
 /// the open containers from the outside in; the unmatched ones end, then new ones may start. Leaf blocks are
 /// fenced code (which ends together with its container), indented code, comments and paragraphs.
-private struct DocumentScan {
+struct DocumentScan {
     struct Container {
         var isQuote: Bool
-        /// Column where the content of a list item starts.
+        /// Width of the marker and the spaces after it of a list item (relative to where the content of the
+        /// container around it starts, as in `MarkdownKit`).
         var content = 0
         /// Index in `tasks` when the list item is a task.
         var task: Int?
@@ -195,7 +196,7 @@ private struct DocumentScan {
     /// Lines of a `$$` that opens a display math block that does not get closed.
     var unclosedMath = Set<Int>()
 
-    private var stack: [Container] = []
+    var stack: [Container] = []
     private struct Fence {
         var char: Unicode.Scalar
         var length: Int
@@ -209,7 +210,15 @@ private struct DocumentScan {
     private var mathOpener: Int?
     private var inComment = false
     private var opener: [Int]?
-    private var previousParagraph = false
+    var previousParagraph = false
+    /// What the next line may add to the definition that this line is (`PendingDefinition`).
+    var pendingDefinition = PendingDefinition.closed
+    /// The previous line is plain paragraph text (not a task, a table line, a heading, `${toc}`...): an underline
+    /// of `=` or `-` below it makes a setext heading.
+    private var plainText = false
+    /// Inside the body of a table, and the number of cells of a header that waits for its delimiter row.
+    private var inTable = false
+    private var headerCells = 0
 
     init(
         lines: [SourceLine], markers: [[Int]], ignored: Set<[Int]>, ignoredMath: Set<Int>,
@@ -223,7 +232,7 @@ private struct DocumentScan {
     }
 
     mutating func run() {
-        for number in lines.indices { process(number) }
+        for number in lines.indices.dropFirst(frontmatterLength(of: lines)) { process(number) }
         if mathDepth != nil, let opener = mathOpener { unclosedMath.insert(opener) }
         unclosedOpener = inComment ? opener : nil
     }
@@ -231,37 +240,42 @@ private struct DocumentScan {
     private mutating func process(_ number: Int) {
         let s = lines[number].content
         var cursor = Cursor()
+        let pendingText = plainText
+        let pendingHeader = headerCells
+        let pendingPart = pendingDefinition
+        pendingDefinition = .closed
+        plainText = false
+        headerCells = 0
+        let openCount = stack.count
         let matched = matchContainers(s, &cursor)
+        if pendingPart != .closed, matched == openCount, continuesDefinition(number, cursor, pendingPart) { return }
 
         // 2. Inside fenced code: the fence ends with its container or with a closing fence.
-        if let open = fence {
-            if matched < open.depth {
-                fence = nil
-            } else {
-                let next = skipSpaces(s, cursor)
-                if next.column - cursor.column < 4, closesFence(s, from: next.index, (open.char, open.length)) {
-                    fence = nil
-                }
-                attach(number)
-                previousParagraph = false
-                return
-            }
-        }
+        if continuesFence(number, cursor, matched: matched) { return }
         if continuesMath(number, matched: matched, from: cursor.index) { return }
+
+        if handlesLazyLine(number, cursor, matched: matched, of: openCount) { return }
+        if matched < openCount { inTable = false }
         stack.removeLast(stack.count - matched)
 
         // 3. Comments: a line that starts inside one is not parsed as markdown.
         if inComment {
+            inTable = false
             toggleComments(number)
             return
         }
 
         // 4. New containers.
         var itemBullet: Int?
+        var lists = 0
+        var opened = false
         while true {
             let next = skipSpaces(s, cursor)
-            guard next.index < s.count, next.column - cursor.column < 4 else { break }
+            guard next.index < s.count, next.column - cursor.column < 4, !isThematicBreak(s, from: next.index) else {
+                break
+            }
             if s[next.index] == ">" {
+                opened = true
                 stack.append(Container(isQuote: true))
                 previousParagraph = false
                 cursor = step(s, next)
@@ -270,11 +284,17 @@ private struct DocumentScan {
                 let bulletEnd = next.column + end - next.index
                 let gap = skipSpaces(s, Cursor(index: end, column: bulletEnd))
                 let blankRest = gap.index >= s.count
-                if blankRest && previousParagraph && itemBullet == nil { break }  // cannot interrupt a paragraph
+                let onLine = itemBullet != nil
+                let allMatched = matched == openCount
+                if cannotInterrupt(s, next.index..<end, blankRest: blankRest, bulletOnLine: onLine, all: allMatched) {
+                    break
+                }
                 let spaces = gap.column - bulletEnd
                 let content = blankRest || spaces == 0 || spaces > 4 ? bulletEnd + 1 : bulletEnd + spaces
-                stack.append(Container(isQuote: false, content: content))
+                stack.append(Container(isQuote: false, content: content - cursor.column))
                 itemBullet = next.index
+                lists += 1
+                opened = true
                 cursor = move(s, Cursor(index: end, column: bulletEnd), toColumn: content)
                 previousParagraph = false
             } else {
@@ -284,24 +304,128 @@ private struct DocumentScan {
 
         // 5. Leaf blocks.
         let first = skipSpaces(s, cursor)
-        guard first.index < s.count else {
-            previousParagraph = false
-            return
-        }
         let indent = first.column - cursor.column
-        if indent >= 4, !previousParagraph {  // indented code
+        if isBlankOrCode(number, first, indent: indent, depth: stack.count) { return }
+        let line = LeafContext(matchedAll: matched == openCount && !opened, indent: indent, first: first)
+        if endsParagraph(number, line, pendingText: pendingText, pendingHeader: pendingHeader) { return }
+        toggleComments(number)
+        let text = TextContext(
+            from: cursor.index, textAt: first.index, indented: indent >= 4, lists: lists,
+            inTableBody: inTable && line.matchedAll)
+        finishTextLine(number, itemBullet: itemBullet, text)
+    }
+
+    /// A blank line, indented code, an opening fence or an opening `$$`: the lines that are no paragraph text.
+    /// Returns whether the line is one of them (and has been processed).
+    private mutating func isBlankOrCode(_ number: Int, _ first: Cursor, indent: Int, depth: Int) -> Bool {
+        let s = lines[number].content
+        if first.index >= s.count {
+            previousParagraph = false
+            inTable = false
+        } else if indent >= 4, !previousParagraph {
+            inTable = false
             attach(number)
-            return
-        }
-        if indent < 4, let opened = opensFence(s, from: first.index) {
-            fence = Fence(char: opened.char, length: opened.length, depth: stack.count)
+        } else if indent < 4, let opened = opensFence(s, from: first.index) {
+            fence = Fence(char: opened.char, length: opened.length, depth: depth)
+            inTable = false
             attach(number)
             previousParagraph = false
-            return
+        } else {
+            return indent < 4 && opensMath(number, at: first.index)
         }
-        if indent < 4, opensMath(number, at: first.index) { return }
+        return true
+    }
+
+    /// What the leaf stage knows about the line: it continues all the containers and opens none, how far it is
+    /// indented and where its text starts.
+    private struct LeafContext {
+        var matchedAll: Bool
+        var indent: Int
+        var first: Cursor
+    }
+
+    /// The lines that are not paragraph text: the delimiter row of a table, a setext underline and a thematic
+    /// break (they are skipped like the lines of `MarkdownKit`, which do not read `%%` in them). Returns whether
+    /// the line is one of them.
+    private mutating func endsParagraph(
+        _ number: Int, _ line: LeafContext, pendingText: Bool, pendingHeader: Int
+    ) -> Bool {
+        let s = lines[number].content
+        let i = line.first.index
+        if line.matchedAll, pendingHeader > 0, delimiterCellCount(s, from: i) == pendingHeader {
+            inTable = true
+            previousParagraph = true
+        } else if line.indent < 4, line.matchedAll, pendingText, isSetextUnderline(s, at: i) {
+            inTable = false
+            previousParagraph = false
+        } else if line.indent < 4, isThematicBreak(s, from: i) {
+            inTable = false
+            previousParagraph = false
+        } else {
+            return false
+        }
+        attach(number)
+        return true
+    }
+
+    /// An empty item and an ordered one that does not start with 1 cannot interrupt a paragraph that the line
+    /// continues. `bullet` is the range of the marker.
+    private func cannotInterrupt(
+        _ s: Scalars, _ bullet: Range<Int>, blankRest: Bool, bulletOnLine: Bool, all matchedAll: Bool
+    ) -> Bool {
+        guard previousParagraph, !bulletOnLine, matchedAll else { return false }
+        return blankRest || orderedNumber(s, from: bullet.lowerBound, end: bullet.upperBound).map { $0 != 1 } ?? false
+    }
+
+    /// A lazy continuation line is text of the paragraph before it that does not continue all open containers and
+    /// starts no block: the containers stay open and the line belongs to the nearest task. Returns whether the line
+    /// is one (and has been processed).
+    private mutating func handlesLazyLine(_ number: Int, _ cursor: Cursor, matched: Int, of openCount: Int) -> Bool {
+        let s = lines[number].content
+        guard matched < openCount, previousParagraph, !inTable, !inComment, continuesParagraphLazily(s, cursor, number)
+        else {
+            return false
+        }
+        let first = skipSpaces(s, cursor)
         toggleComments(number)
-        finishTextLine(number, itemBullet: itemBullet, textAt: indent < 4 ? first.index : nil)
+        let text = TextContext(
+            from: cursor.index, textAt: first.index, indented: first.column - cursor.column >= 4, lists: 0,
+            inTableBody: false, lazy: true)
+        finishTextLine(number, itemBullet: nil, text)
+        return true
+    }
+
+    /// Whether a line that does not continue all open containers is a lazy continuation line (see `MarkdownKit`):
+    /// plain text, so it starts no block (a list item does start one here, however empty or numbered).
+    private func continuesParagraphLazily(_ s: Scalars, _ cursor: Cursor, _ number: Int) -> Bool {
+        let first = skipSpaces(s, cursor)
+        guard first.index < s.count else { return false }
+        if first.column - cursor.column >= 4 { return true }
+        let i = first.index
+        if s[i] == ">" || isThematicBreak(s, from: i) || isHeading(s, at: i) || opensFence(s, from: i) != nil {
+            return false
+        }
+        if let end = scanBulletEnd(s, from: i), end == s.count || isSpace(s[end]) { return false }
+        if !ignoredMath.contains(number), mathOpening(s, at: i) != nil { return false }
+        return !isFootnoteDefinition(s, i)
+    }
+
+    /// Inside fenced code: the fence ends with its container or with a closing fence. Returns whether the line
+    /// belongs to the fence.
+    private mutating func continuesFence(_ number: Int, _ cursor: Cursor, matched: Int) -> Bool {
+        guard let open = fence else { return false }
+        if matched < open.depth {
+            fence = nil
+            return false
+        }
+        let s = lines[number].content
+        let next = skipSpaces(s, cursor)
+        if next.column - cursor.column < 4, closesFence(s, from: next.index, (open.char, open.length)) {
+            fence = nil
+        }
+        attach(number)
+        previousParagraph = false
+        return true
     }
 
     /// Inside a display math block: it ends with a `$$` or with its container (then it was never closed). Returns
@@ -332,30 +456,10 @@ private struct DocumentScan {
             mathDepth = stack.count
             mathOpener = number
         }
+        inTable = false
         attach(number)
         previousParagraph = false
         return true
-    }
-
-    /// How many of the open containers this line continues; moves `cursor` past their markers and indentation.
-    private func matchContainers(_ s: Scalars, _ cursor: inout Cursor) -> Int {
-        var matched = 0
-        for container in stack {
-            let next = skipSpaces(s, cursor)
-            if container.isQuote {
-                guard next.index < s.count, s[next.index] == ">", next.column - cursor.column <= 3 else { break }
-                cursor = step(s, next)
-                if cursor.index < s.count, isSpace(s[cursor.index]) { cursor = step(s, cursor) }
-            } else if next.index >= s.count {
-                // a blank line continues list items
-            } else if next.column >= container.content {
-                cursor = move(s, cursor, toColumn: container.content)
-            } else {
-                break
-            }
-            matched += 1
-        }
-        return matched
     }
 
     /// Processes the `%%` markers of the line; `openCommentColumn` is the offset of a comment still open at its end.
@@ -371,7 +475,21 @@ private struct DocumentScan {
 
     private var openCommentColumn: Int?
 
-    private mutating func finishTextLine(_ number: Int, itemBullet: Int?, textAt: Int?) {
+    /// Where the text of a line starts and what is known about it for a table.
+    private struct TextContext {
+        var from: Int
+        /// Where the text starts, behind the markers and the indentation.
+        var textAt: Int
+        /// The text is indented by 4 or more columns: a continuation of the paragraph, it starts no heading.
+        var indented: Bool
+        /// The list items that the line opens (`- - a` is two); a definition is read on the first one only.
+        var lists: Int
+        /// The line continues a table body (all containers matched, none opened).
+        var inTableBody: Bool
+        var lazy = false
+    }
+
+    private mutating func finishTextLine(_ number: Int, itemBullet: Int?, _ text: TextContext) {
         let line = lines[number]
         let s = line.content
         let parsed = itemBullet.flatMap { bullet -> TaskItem? in
@@ -391,25 +509,39 @@ private struct DocumentScan {
         } else {
             attach(number)
         }
-        let key = textAt.flatMap { at in
-            previousParagraph ? nil : referenceDefinitionKey(s, from: at, startsItem: itemBullet != nil)
-        }
-        if let key {
-            definedLabels.insert(key)
+        let startsItem = itemBullet != nil
+        if !previousParagraph, text.lists <= 1, startsDefinition(number, from: text.textAt, startsItem: startsItem) {
+            inTable = false
             previousParagraph = false
             return
         }
-        var heading = false
-        if let at = textAt, s[at] == "#" {
-            var end = at
-            while end < s.count, s[end] == "#" { end += 1 }
-            heading = end - at <= 6 && (end == s.count || isSpace(s[end]))
+        if !text.indented, isHeading(s, at: text.textAt) {
+            inTable = false
+            previousParagraph = false
+            return
         }
-        previousParagraph = !heading
+        previousParagraph = true
+        guard parsed == nil else {
+            inTable = false
+            return
+        }
+        // A `${toc}` line and a footnote are not paragraph text for a heading underline or a table.
+        if itemBullet == nil, isTocLine(s, from: text.textAt) { return }
+        if text.lists <= 1, isFootnoteDefinition(s, text.textAt) {
+            inTable = false
+            return
+        }
+        if text.inTableBody { return }
+        inTable = false
+        if !text.lazy, !inComment, let cells = tableCellCount(s, from: text.from), delimiterFollows(number, cells) {
+            headerCells = cells
+            return
+        }
+        plainText = true
     }
 
     /// Adds a non-blank line to the nearest enclosing task.
-    private mutating func attach(_ number: Int) {
+    mutating func attach(_ number: Int) {
         let s = lines[number].content
         guard s.contains(where: { !isSpace($0) }), let owner = stack.last(where: { $0.task != nil })?.task else {
             return

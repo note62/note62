@@ -283,6 +283,11 @@ extension VaultSession {
     /// note that a tab shows already is never opened twice, that tab is activated.
     public func open(_ path: String, line: Int? = nil, inNewTab: Bool = false) {
         guard root.item(at: path)?.kind == .note else { return }
+        // A job of a tab of the phone that is not on screen any more: the tab keeps the note for its return.
+        if let owner = OpenOwner.current, !owner.isActive() {
+            owner.park(path, line)
+            return
+        }
         // A note that a tab shows already is not opened twice: that tab is activated and shows `line`.
         if let existing = tabShowing(path) {
             pendingReveal = line.map { (path, $0) }
@@ -340,21 +345,7 @@ extension VaultSession {
     /// above it and selects it. Returns its path, or `nil` when it could not be created.
     @discardableResult
     public func createFolder(named name: String, in folder: String = "") async -> String? {
-        let vault = vault
-        let path = await OffMain.job { () -> String? in
-            let base = Self.fileName(forTitle: name)
-            guard !base.isEmpty else { return nil }
-            for number in 1..<1000 {
-                let path = VaultPath.join(folder, number == 1 ? base : "\(base) \(number)")
-                if FileManager.default.fileExists(atPath: vault.rootURL.path + "/" + path) { continue }
-                return (try? vault.createDirectory(at: path)) == nil ? nil : path
-            }
-            return nil
-        }.value
-        guard let path else { return nil }
-        await reload()
-        reveal(path)
-        return path
+        try? await makeFolder(named: name, in: folder)
     }
 
     /// The file name of a note called `name`: characters that do not work in links or on other systems are dropped.
@@ -468,4 +459,10 @@ final class EnrichmentJob {
     @ObservationIgnored var linkAliasesAgain = false
     @ObservationIgnored var taskCountsGeneration = 0
     @ObservationIgnored var taskCountsApplied = 0
+    /// How many panels with the tags of tasks are on screen (`VaultSession.taskTagsDidAppear()`); the tags are read
+    /// while there is at least one. The generations are for the reads, like the ones of the counts.
+    @ObservationIgnored var taskTagsViewers = 0
+    @ObservationIgnored var taskTagsGeneration = 0
+    @ObservationIgnored var taskTagsApplied = 0
+    var taskTagsShown: Bool { taskTagsViewers > 0 }
 }

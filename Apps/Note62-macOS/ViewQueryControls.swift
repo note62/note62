@@ -2,6 +2,22 @@ import SharedUI
 import SwiftUI
 import ThemeKit
 
+/// A text field in the one style of the app: a small rounded field on the control color.
+struct QueryFieldStyle: ViewModifier {
+    var width: CGFloat?
+    @Environment(\.chrome) private var chrome
+
+    func body(content: Content) -> some View {
+        content
+            .textFieldStyle(.plain)
+            .font(chrome.font(12))
+            .padding(.horizontal, 7)
+            .frame(width: width, height: AppButtonStyle.height)
+            .background(RoundedRectangle(cornerRadius: AppButtonStyle.radius).fill(chrome.control))
+            .overlay(RoundedRectangle(cornerRadius: AppButtonStyle.radius).strokeBorder(chrome.border))
+    }
+}
+
 /// A text field of the view editor: the text is applied when Return is pressed or the field loses focus, not on every
 /// key. When the change is refused the field shows the value the view has (`CommittedFieldModel`).
 struct QueryTextField: View {
@@ -18,13 +34,8 @@ struct QueryTextField: View {
 
     var body: some View {
         TextField(placeholder, text: Binding(get: { field.draft }, set: { field.draft = $0 }))
-            .textFieldStyle(.plain)
-            .font(chrome.font(12))
+            .modifier(QueryFieldStyle(width: width))
             .focused($focused)
-            .padding(.horizontal, 7)
-            .frame(width: width, height: AppButtonStyle.height)
-            .background(RoundedRectangle(cornerRadius: AppButtonStyle.radius).fill(chrome.control))
-            .overlay(RoundedRectangle(cornerRadius: AppButtonStyle.radius).strokeBorder(chrome.border))
             .onSubmit { send() }
             .onChange(of: focused) { if !focused { send() } }
             .onChange(of: value, initial: true) { field.valueChanged(value) }

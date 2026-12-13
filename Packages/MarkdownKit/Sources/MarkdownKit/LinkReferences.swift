@@ -98,15 +98,62 @@ enum LinkReferences {
     }
 
     static func definition(_ s: Scalars, from: Int) -> Definition? {
+        guard let head = definitionHead(s, from: from) else { return nil }
+        let j = skipWhite(s, head.afterColon)
+        guard let line = destinationLine(s, from: j) else { return nil }
+        return Definition(
+            label: head.label, destination: line.destination, key: head.key, title: line.title,
+            end: line.end)
+    }
+
+    /// `[label]:` at `from`: the label (without brackets), its key and the index after the colon.
+    private struct Head {
+        var label: Range<Int>
+        var key: String
+        var afterColon: Int
+    }
+
+    private static func definitionHead(_ s: Scalars, from: Int) -> Head? {
         guard from < s.count, s[from] == "[", let close = labelEnd(s, from, s.count), close + 1 < s.count,
             s[close + 1] == ":"
         else { return nil }
-        var j = close + 2
+        return Head(label: (from + 1)..<close, key: key(s[(from + 1)..<close]), afterColon: close + 2)
+    }
+
+    private static func skipWhite(_ s: Scalars, _ from: Int) -> Int {
+        var j = from
         while j < s.count, isSpace(s[j]) { tick(); j += 1 }
-        guard let target = definitionDestination(s, from: j), let title = titleAfter(s, target.end) else { return nil }
-        return Definition(
-            label: (from + 1)..<close, destination: target.range, key: key(s[(from + 1)..<close]),
-            title: title.range, end: title.end ?? target.end)
+        return j
+    }
+
+    /// A definition `[label]:` that has nothing else on its line: the destination is on the next line.
+    static func definitionOpening(_ s: Scalars, from: Int) -> (label: Range<Int>, key: String)? {
+        guard let head = definitionHead(s, from: from), skipWhite(s, head.afterColon) == s.count else { return nil }
+        return (head.label, head.key)
+    }
+
+    /// The destination, and the title after it when it is on the same line, of a definition: `/url`,
+    /// `<my url> 'title'`. `end` is where the destination or the title ends. Nil when something else follows.
+    struct DestinationLine {
+        var destination: Range<Int>
+        var title: Range<Int>?
+        var end: Int
+    }
+
+    static func destinationLine(_ s: Scalars, from: Int) -> DestinationLine? {
+        guard let target = definitionDestination(s, from: from), let title = titleAfter(s, target.end) else {
+            return nil
+        }
+        return DestinationLine(destination: target.range, title: title.range, end: title.end ?? target.end)
+    }
+
+    /// A line that is a title and nothing else (`"title"`, `'title'`, `(title)`), after a destination that ended its
+    /// line: the title without its quotes and the end of the title.
+    static func titleLine(_ s: Scalars, from: Int) -> (title: Range<Int>, end: Int)? {
+        guard from < s.count, s[from] == "\"" || s[from] == "'" || s[from] == "(",
+            let end = titleEnd(s, from, s.count), s[end...].allSatisfy(isSpace)
+        else { return nil }
+        return ((from + 1)..<(end - 1), end)
     }
 
     /// The destination of a definition at `start`: `<...>` (possibly empty) or a non-empty one without brackets.

@@ -7,9 +7,19 @@ struct NoteListColumn: View {
     let session: VaultSession
     let folder: String
     @Binding var column: NavigationSplitViewColumn
+    @State private var askingFolderName = false
+    @State private var folderName = ""
+    @State private var folderFailure: String?
+    @Environment(\.itemActions) private var actions
     @Environment(\.themePalette) private var palette
+    @Environment(\.openOwner) private var owner
 
-    private var notes: [TreeItem] { session.root.item(at: folder)?.childNotes ?? [] }
+    /// The notes of the folder, the pinned ones first.
+    private var notes: [TreeItem] {
+        let all = session.root.item(at: folder)?.childNotes ?? []
+        let pins = Set(session.pinnedNotes)
+        return all.filter { pins.contains($0.id) } + all.filter { !pins.contains($0.id) }
+    }
 
     var body: some View {
         List {
@@ -32,18 +42,49 @@ struct NoteListColumn: View {
         .navigationBarTitleDisplayMode(.inline)
         .toolbar {
             ToolbarItem(placement: .topBarTrailing) {
+                Button("New Folder", systemImage: "folder.badge.plus") {
+                    folderName = ""
+                    askingFolderName = true
+                }
+            }
+            ToolbarItem(placement: .topBarTrailing) {
                 Button("New Note", systemImage: "square.and.pencil") {
                     Task {
                         let name = String(localized: "Untitled")
-                        if await session.createNote(named: name, in: folder) != nil { column = .detail }
+                        let created = await OpenOwner.run(owner) { await session.createNote(named: name, in: folder) }
+                        if created != nil { column = .detail }
                     }
                 }
+            }
+        }
+        .alert("New Folder", isPresented: $askingFolderName) {
+            TextField("Name", text: $folderName)
+            Button("Create") { createFolder() }
+            Button("Cancel", role: .cancel) {}
+        } message: {
+            Text("The folder is made in “\(folder.isEmpty ? session.vault.name : VaultPath.name(of: folder))”.")
+        }
+        .alert(
+            "The folder could not be created",
+            isPresented: Binding(get: { folderFailure != nil }, set: { if !$0 { folderFailure = nil } })
+        ) {
+            Button("OK", role: .cancel) {}
+        } message: {
+            Text(folderFailure ?? "")
+        }
+    }
+
+    private func createFolder() {
+        Task {
+            do { try await session.makeFolder(named: folderName, in: folder) } catch {
+                folderFailure = ItemText.message((error as? ItemError) ?? .other(error.localizedDescription))
             }
         }
     }
 
     private func row(_ note: TreeItem) -> some View {
         let selected = session.openNotePath == note.id
+        let pinned = session.isPinned(note.id)
         return Button {
             session.select(note.id)
             column = .detail
@@ -56,8 +97,14 @@ struct NoteListColumn: View {
                     .fontWeight(selected ? .semibold : .regular)
                     .lineLimit(1)
                 Spacer(minLength: 0)
+                if pinned {
+                    Image(systemName: "pin.fill")
+                        .font(.caption)
+                        .foregroundStyle(palette.muted)
+                        .accessibilityLabel(Text("Pinned"))
+                }
             }
-            .frame(maxWidth: .infinity, minHeight: 40, alignment: .leading)
+            .frame(maxWidth: .infinity, minHeight: 44, alignment: .leading)
             .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
@@ -66,5 +113,50 @@ struct NoteListColumn: View {
         .listRowInsets(EdgeInsets(top: 0, leading: 14, bottom: 0, trailing: 14))
         .listRowSeparator(.hidden)
         .listRowBackground(RowBackground(selected: selected))
+        .swipeActions(edge: .trailing, allowsFullSwipe: false) {
+            Button(role: .destructive) {
+                actions.trash(note.id)
+            } label: {
+                Label("Delete", systemImage: "trash")
+            }
+            .tint(palette.danger)
+            Button {
+                actions.move(note.id)
+            } label: {
+                Label("Move…", systemImage: "folder")
+            }
+            .tint(palette.accent)
+        }
+        .swipeActions(edge: .leading) {
+            Button {
+                actions.togglePin(note.id)
+            } label: {
+                Label(pinned ? "Unpin" : "Pin", systemImage: pinned ? "pin.slash" : "pin")
+            }
+            .tint(palette.accent)
+        }
+        .contextMenu {
+            Button {
+                actions.togglePin(note.id)
+            } label: {
+                Label(pinned ? "Unpin" : "Pin", systemImage: pinned ? "pin.slash" : "pin")
+            }
+            Button {
+                actions.rename(note.id)
+            } label: {
+                Label("Rename…", systemImage: "pencil")
+            }
+            Button {
+                actions.move(note.id)
+            } label: {
+                Label("Move…", systemImage: "folder")
+            }
+            Divider()
+            Button(role: .destructive) {
+                actions.trash(note.id)
+            } label: {
+                Label("Delete", systemImage: "trash")
+            }
+        }
     }
 }

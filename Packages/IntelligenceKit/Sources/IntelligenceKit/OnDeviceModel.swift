@@ -37,11 +37,16 @@ public protocol OnDeviceModel: Sendable {
 
     /// Streams the answer. Every element is the whole answer so far (as Foundation Models delivers it), not a piece.
     func respond(instructions: String, prompt: String) -> AsyncThrowingStream<String, any Error>
+
+    /// Guided generation (docs/17): the model fills typed tasks instead of writing text. Returns `nil` when this model
+    /// cannot do it, and the caller asks for text and parses it. The tasks are untrusted: the caller checks them.
+    func generateTasks(instructions: String, prompt: String) async throws -> [GeneratedTask]?
 }
 
 extension OnDeviceModel {
     public var maxInputCharacters: Int { 4000 }
     public func supports(locale: Locale) -> Bool { true }
+    public func generateTasks(instructions: String, prompt: String) async throws -> [GeneratedTask]? { nil }
 }
 
 /// What a model that cannot run says: the reason and nothing else.
@@ -65,6 +70,9 @@ public enum OnDeviceError: Error, Equatable, Sendable, CustomStringConvertible {
     case refused
     /// The text and the answer do not fit in the context window of the model.
     case contextTooLarge
+    /// Guided generation returned something that does not fit the typed answer (a decoding error). The caller may ask
+    /// for text instead.
+    case malformedAnswer
     case failed(String)
 
     public var description: String {
@@ -72,6 +80,7 @@ public enum OnDeviceError: Error, Equatable, Sendable, CustomStringConvertible {
         case .unavailable(let reason): "The on-device model is not available (\(reason.rawValue))."
         case .refused: "The on-device model did not answer this request."
         case .contextTooLarge: "The text is too long for the on-device model."
+        case .malformedAnswer: "The on-device model answered in a form that could not be read."
         case .failed(let message): "The on-device model failed: \(message)"
         }
     }

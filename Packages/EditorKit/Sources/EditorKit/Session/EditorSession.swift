@@ -333,6 +333,14 @@ public final class EditorSession {
         self.buffer = nil
     }
 
+    /// The text view `buffer` goes away: like ``detach()``, but only when it is the one attached. A view that
+    /// is torn down after its successor was attached (another view of the same session) must not take the
+    /// successor's buffer away.
+    public func detach(_ buffer: any EditorBuffer) {
+        guard self.buffer === buffer else { return }
+        detach()
+    }
+
     /// Opens other content in the same editor (the file was replaced, or another note is shown).
     public func open(text: String) {
         cancelTimers()

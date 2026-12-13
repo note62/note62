@@ -1,3 +1,4 @@
+import EditorKit
 import Foundation
 import PreviewKit
 import TasksKit
@@ -36,7 +37,9 @@ import VaultKit
         #expect(todayView.items.map(\.group) == ["Overdue", "Today", "Today"])
         let first = try #require(todayView.items.first)
         #expect(first.path == "Projects/Kolo.md" && first.line == 0 && first.note == "Kolo")
-        #expect(first.isOverdue && first.priority == 2 && first.repeatText == "every week")
+        #expect(
+            first.isOverdue && first.priority == 2
+                && first.repeatText == RecurrenceLabel.text(for: .interval(count: 1, unit: .week)))
         #expect(first.due == "\(yesterday)" && first.source.hasPrefix("- [ ] Promazat"))
 
         let tagView = try #require(views[PreviewTaskView.key(forBlock: "view: tag\ntag: kolo")])

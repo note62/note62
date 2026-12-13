@@ -19,8 +19,7 @@ import Foundation
 /// element is tokenized in full after each edit.
 ///
 /// Elements of the text itself (emphasis, code spans, links) never cross a line. Block recognition is the
-/// subset of CommonMark that `TasksKit` uses; unsupported: lazy continuation lines, HTML
-/// blocks and multi-line `<!-- -->`.
+/// subset of CommonMark that `TasksKit` uses; unsupported: HTML blocks and multi-line `<!-- -->`.
 public struct MarkdownTokenizer: Sendable {
     /// What a call to `replace` or `continueRecompute` scanned again.
     public struct Update: Sendable {
