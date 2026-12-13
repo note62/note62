@@ -13,11 +13,8 @@ extension ACPClient {
             }
             if sessions[sessionID]?.replaying == true {
                 // Not shown, but the mode the agent is in after the replay is still the mode it announced last.
-                if update["sessionUpdate"]?.stringValue == "current_mode_update",
-                    let mode = update["currentModeId"]?.stringValue
-                {
-                    sessions[sessionID]?.replayedMode = mode
-                }
+                let isModeUpdate = update["sessionUpdate"]?.stringValue == "current_mode_update"
+                if isModeUpdate { sessions[sessionID]?.replayedMode = update["currentModeId"]?.stringValue }
                 return
             }
             eventSink.yield(.update(sessionID: sessionID, ACPSessionUpdate(update)))
