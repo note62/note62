@@ -50,23 +50,8 @@ extension SyncEngine {
             }?.path
         if let existing = preserved, (try? await local.stat(existing)) == nil { preserved = nil }
         if preserved == nil {
-            for counter in 1...1000 {
-                let copy = conflictCopyName(for: from, counter: counter) + "." + LockedFile.pathExtension
-                guard remoteView.entries[copy] == nil, state.entries[copy] == nil else { continue }
-                guard try await local.write(encrypted, to: copy, expectedHash: nil) else { continue }
-                localInfos[copy] = (try? await local.stat(copy)) ?? nil
-                order.append(copy)
-                do {
-                    try await registerConflict(
-                        edit: (copy, encrypted), locked: (to, locked), editIsRemote: true,
-                        sourceVersion: remote.info.version)
-                } catch {
-                    report.lockJournalFailures.append(.init(path: copy, message: "\(error)"))
-                }
-                report.conflicts.append(.init(path: to, copyPath: copy))
-                preserved = copy
-                break
-            }
+            preserved = try await preserveEdit(
+                encrypted, of: from, locked: (to, locked), sourceVersion: remote.info.version)
         }
         guard preserved != nil else {
             holdLocalFile(from)
@@ -88,6 +73,29 @@ extension SyncEngine {
         finishLocalFile(from)
         report.deletedRemote.append(from)
         return
+    }
+
+    /// Writes the other device's edit as an encrypted conflict copy of `from` and registers the conflict. `nil` when
+    /// no free name was found.
+    private func preserveEdit(
+        _ encrypted: Data, of from: String, locked: (path: String, data: Data), sourceVersion: String
+    ) async throws -> String? {
+        for counter in 1...1000 {
+            let copy = conflictCopyName(for: from, counter: counter) + "." + LockedFile.pathExtension
+            guard remoteView.entries[copy] == nil, state.entries[copy] == nil else { continue }
+            guard try await local.write(encrypted, to: copy, expectedHash: nil) else { continue }
+            localInfos[copy] = (try? await local.stat(copy)) ?? nil
+            order.append(copy)
+            do {
+                try await registerConflict(
+                    edit: (copy, encrypted), locked: locked, editIsRemote: true, sourceVersion: sourceVersion)
+            } catch {
+                report.lockJournalFailures.append(.init(path: copy, message: "\(error)"))
+            }
+            report.conflicts.append(.init(path: locked.path, copyPath: copy))
+            return copy
+        }
+        return nil
     }
 
     private func isPresentRemotely(_ path: String) -> Bool {
