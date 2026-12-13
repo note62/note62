@@ -61,7 +61,12 @@ struct AgentSheet: View {
         }
         .presentationDetents([.medium, .large])
         .presentationDragIndicator(.visible)
-        .sheet(isPresented: $showsSettings) { AgentSettingsSheet(settings: settings) }
+        .sheet(
+            isPresented: $showsSettings, onDismiss: { model.conform(to: .iOS) },
+            content: {
+                AgentSettingsSheet(settings: settings, offersDeviceModel: model.isConfigured(.appleOnDevice))
+            }
+        )
         .task {
             await settings.refreshAllKeys()
             model.conform(to: .iOS)
@@ -75,11 +80,11 @@ struct AgentSheet: View {
         }
     }
 
-    /// The provider of the direct API; the menu is only there when there is a choice.
-    @ViewBuilder private var providerMenu: some View {
-        let providers = model.offeredProviders(.iOS)
-        if providers.count > 1 {
-            Menu {
+    /// The agent of the conversation; the settings are always in the menu, so keys can be replaced or removed.
+    private var providerMenu: some View {
+        Menu {
+            let providers = model.offeredProviders(.iOS)
+            if providers.count > 1 {
                 ForEach(providers, id: \.self) { choice in
                     Button {
                         model.selectProvider(choice)
@@ -91,12 +96,17 @@ struct AgentSheet: View {
                         }
                     }
                 }
-            } label: {
-                Text(model.provider.displayName)
+                Divider()
             }
-        } else {
             Button("Settings", systemImage: "gearshape") { showsSettings = true }
+        } label: {
+            if model.offeredProviders(.iOS).count > 1 {
+                Text(model.provider.displayName)
+            } else {
+                Image(systemName: "gearshape")
+            }
         }
+        .accessibilityLabel(Text("Agent Settings"))
     }
 }
 
@@ -111,7 +121,12 @@ private struct AgentEmptyView: View {
         ScrollView {
             VStack(spacing: 10) {
                 Image(systemName: "sparkles").font(.largeTitle).foregroundStyle(.tint).accessibilityHidden(true)
-                if needsSetup {
+                if case .onDeviceUnavailable(let reason) = model.availability {
+                    Text("AI on this device is not available").font(.headline)
+                    Text(AgentTexts.reason(reason))
+                        .font(.subheadline).foregroundStyle(.secondary).multilineTextAlignment(.center)
+                    Button("Open Agent Settings", action: openSettings).buttonStyle(.borderedProminent)
+                } else if needsSetup {
                     Text("Set up an agent").font(.headline)
                     Text(
                         """
@@ -161,7 +176,8 @@ private struct AgentEmptyView: View {
                     "The agent never changes a note on its own: you approve each change, as the permission level in Settings says."
             )
         case .readOnly: String(localized: "The agent reads and searches your notes and changes nothing.")
-        case .ownTools, .answersOnly: ""
+        case .answersOnly: String(localized: "This model only answers: it does not change your notes.")
+        case .ownTools: ""
         }
     }
 

@@ -1,4 +1,5 @@
 import AgentKit
+import IntelligenceKit
 import SharedUI
 import SwiftUI
 
@@ -189,6 +190,21 @@ enum AgentTexts {
             String(localized: "This agent is not available on this device.")
         case .noteNotAvailable: String(localized: "This note is locked or excluded from the agent.")
         case .other(let detail): detail
+        }
+    }
+
+    /// Why the model of the device cannot be used.
+    static func reason(_ reason: OnDeviceUnavailableReason) -> String {
+        switch reason {
+        case .systemTooOld: String(localized: "AI on this device needs iOS 26 or later.")
+        case .frameworkMissing:
+            String(localized: "This build of Note62 was made without support for AI on this device.")
+        case .deviceNotEligible: String(localized: "This device does not support Apple Intelligence.")
+        case .appleIntelligenceNotEnabled:
+            String(localized: "Apple Intelligence is turned off. Turn it on in Settings.")
+        case .modelNotReady:
+            String(localized: "The Apple Intelligence model is still downloading. Try again in a while.")
+        case .unknown: String(localized: "AI on this device is not available.")
         }
     }
 
