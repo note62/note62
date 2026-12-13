@@ -43,6 +43,11 @@ public final class VoiceNoteModel {
     private var file: URL?
     private var transcript: String?
     private var speechAllowed = false
+    /// The recognition in progress, so leaving the app can cancel it.
+    private var recognition: Task<String, any Error>?
+    /// Counts the recordings and interruptions: a flow that was overtaken (the recording was stored by an
+    /// interruption meanwhile) sees another number when it resumes and stores nothing.
+    private var generation = 0
 
     public init(
         session: VaultSession, recorder: any VoiceRecording, transcriber: any VoiceTranscribing,
@@ -122,6 +127,7 @@ public final class VoiceNoteModel {
             return
         }
         file = url
+        generation += 1
         notice = nil
         state = .recording
     }
@@ -143,9 +149,23 @@ public final class VoiceNoteModel {
     /// The recording was interrupted (a call, the app left the screen, the notes were locked): the file is finished
     /// as it is and stored as a recording without a transcript. The simplest safe way: the work of the recognizer is
     /// not continued in the background, and nothing recorded is lost.
+    ///
+    /// Also while the speech is being turned into text: the recognition is cancelled and the recording is stored
+    /// at once without a transcript; the flow that waited for the recognizer sees it was overtaken and stores
+    /// nothing, so the recording is stored once.
     public func interrupt() async {
-        guard state == .recording else { return }
-        await finish(transcribe: false, notice: .interrupted)
+        switch state {
+        case .recording:
+            await finish(transcribe: false, notice: .interrupted)
+        case .saving(transcribing: true):
+            generation += 1
+            recognition?.cancel()
+            recognition = nil
+            transcript = nil
+            await store(notice: .interrupted)
+        default:
+            return
+        }
     }
 
     /// Stores the kept recording again after a failure.
@@ -213,18 +233,26 @@ public final class VoiceNoteModel {
         state = .saving(transcribing: false)
         var notice = notice
         if transcribe {
-            notice = await makeTranscript(of: url)
+            let mine = generation
+            notice = await makeTranscript(of: url, generation: mine)
+            // An interruption stored the recording while the recognizer was still working.
+            guard mine == generation else { return }
         }
         await store(notice: notice)
     }
 
     /// Fills ``transcript``; the notice says why there is none.
-    private func makeTranscript(of url: URL) async -> VoiceNoteNotice? {
+    private func makeTranscript(of url: URL, generation mine: Int) async -> VoiceNoteNotice? {
         guard canTranscribe else { return .languageUnavailable(language: locale.identifier) }
         guard speechAllowed else { return .speechDenied }
         state = .saving(transcribing: true)
         do {
-            let text = try await transcriber.transcribe(url, locale: locale)
+            let job = Task { [transcriber, locale] in try await transcriber.transcribe(url, locale: locale) }
+            recognition = job
+            let text = try await job.value
+            // Overtaken by an interruption: nothing of this recognition is kept.
+            guard mine == generation else { return nil }
+            recognition = nil
             let clean = text.trimmingCharacters(in: .whitespacesAndNewlines)
             guard !clean.isEmpty else { return .nothingRecognized }
             transcript = clean

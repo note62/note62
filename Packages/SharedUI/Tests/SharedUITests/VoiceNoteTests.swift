@@ -88,6 +88,32 @@ private final class FakeTranscriber: VoiceTranscribing, @unchecked Sendable {
     }
 }
 
+/// A recognizer that answers only when the test lets it.
+private final class HangingTranscriber: VoiceTranscribing, @unchecked Sendable {
+    private let lock = NSLock()
+    private var waiting: CheckedContinuation<String, any Error>?
+    private var started = false
+
+    var isWaiting: Bool { lock.withLock { started } }
+
+    func requestAuthorization() async -> Bool { true }
+    func availability(for locale: Locale) -> TranscriptionAvailability { .available }
+
+    func transcribe(_ file: URL, locale: Locale) async throws -> String {
+        try await withCheckedThrowingContinuation { continuation in
+            lock.withLock {
+                waiting = continuation
+                started = true
+            }
+        }
+    }
+
+    func answer(_ text: String) {
+        let continuation = lock.withLock { waiting.take() }
+        continuation?.resume(returning: text)
+    }
+}
+
 private struct Boom: Error {}
 
 @MainActor @Suite struct VoiceNoteModelTests {
@@ -394,6 +420,32 @@ private struct Boom: Error {}
         #expect(!second.vault.exists("Inbox"))
         #expect(pendingNames(first).count == 1)
         first.model.discard()
+    }
+
+    @Test func anInterruptionDuringTranscriptionStoresTheRecordingOnceWithoutATranscript() async throws {
+        let rig = try await make()
+        defer { rig.session.stop() }
+        let hanging = HangingTranscriber()
+        let model = VoiceNoteModel(
+            session: rig.session, recorder: rig.recorder, transcriber: hanging,
+            pendingDirectory: rig.pending.url.appendingPathComponent("pending"), title: "Voice note",
+            locale: Locale(identifier: "cs_CZ"), now: { moment })
+        model.open()
+        await model.start()
+        let stopping = Task { await model.stop() }
+        #expect(await eventually { model.state == .saving(transcribing: true) && hanging.isWaiting })
+        await model.interrupt()
+        #expect(model.state == .done(folder: "Inbox"))
+        #expect(model.notice == .interrupted)
+        #expect(try note(rig, "Inbox/Voice note.md") == "![[Voice note-2026-12-13-0905.m4a]]\n")
+        #expect(pendingNames(rig).isEmpty)
+        // The recognizer answers late: nothing is stored again and nothing changes.
+        hanging.answer("Too late")
+        await stopping.value
+        #expect(model.state == .done(folder: "Inbox"))
+        #expect(model.notice == .interrupted)
+        #expect(!rig.vault.exists("Inbox/Too late.md"))
+        #expect(!rig.vault.exists("Inbox/Voice note 2.md"))
     }
 
     @Test func aSecondStartWhileRecordingAndStopWhileReadyDoNothing() async throws {
