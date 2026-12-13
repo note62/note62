@@ -213,6 +213,38 @@ final class FakeBookmarks: @unchecked Sendable {
         #expect(store.recents.count == 1)
     }
 
+    @Test func closingAVaultKeepsTheLastVaultOfAnotherWindow() async throws {
+        let one = try TempFolder()
+        let two = try TempFolder()
+        let store = InMemoryVaultStore()
+        let bookmarks = FakeBookmarks()
+        let first = makeModel(store: store, bookmarks: bookmarks)
+        await first.open(folder: one.url)
+        let second = makeModel(store: store, bookmarks: bookmarks)
+        await second.open(folder: two.url)
+        let remembered = try #require(second.session).vault.id
+        first.closeVault()
+        #expect(store.lastVaultID == remembered)
+        second.shutdown()
+    }
+
+    @Test func restoringTheLastVaultDoesNotReplaceAnOpeningVault() async throws {
+        let folder = try TempFolder()
+        let other = try TempFolder()
+        let store = InMemoryVaultStore()
+        let bookmarks = FakeBookmarks()
+        let seed = makeModel(store: store, bookmarks: bookmarks)
+        await seed.open(folder: folder.url)
+        seed.shutdown()
+        let model = makeModel(store: store, bookmarks: bookmarks)
+        let opening = Task { await model.open(folder: other.url) }
+        await Task.yield()
+        await model.restoreLastVault()
+        await opening.value
+        #expect(model.session?.vault.name == other.url.lastPathComponent)
+        model.shutdown()
+    }
+
     /// Waits (without a clock) until the request to open has started and the model is waiting for the vault.
     private func openingStarted(_ model: AppModel) async {
         while true {
