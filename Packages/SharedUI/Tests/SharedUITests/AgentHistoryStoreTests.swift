@@ -77,7 +77,7 @@ extension AgentHistoryStore {
     @Test func theFolderIsAppSupportOutsideTheVault() {
         let vault = UUID()
         let url = AgentHistoryStore.directory(vault: vault, applicationSupport: URL(fileURLWithPath: "/tmp/support"))
-        #expect(url.path == "/tmp/support/Note62/\(vault.uuidString)/agent-history.noindex")
+        #expect(url.path == "/tmp/support/Note62/\(vault.uuidString.lowercased())/agent-history.noindex")
     }
 
     @Test func aWriteLeavesNoTemporaryFile() throws {

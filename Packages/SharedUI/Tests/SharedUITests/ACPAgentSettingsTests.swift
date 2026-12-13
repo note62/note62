@@ -76,7 +76,7 @@ import Testing
         var agent = try #require(model.acpAgent(id))
         agent.environment = ["FAKE_API_KEY": "plain-global", "MODE": "fast"]
         model.updateACPAgent(agent)
-        model.setUsesOwnSettings(true, for: vault)
+        model.ensureOwnSettings(for: vault)
         var own = try #require(model.acpAgent(id, for: vault))
         own.environment = ["FAKE_API_KEY": "plain-own", "MODE": "slow"]
         model.updateACPAgent(own, for: vault)
@@ -94,7 +94,7 @@ import Testing
         let model = model()
         let vault = UUID()
         let id = model.addACPAgent(named: "Mine")
-        model.setUsesOwnSettings(true, for: vault)
+        model.ensureOwnSettings(for: vault)
         var own = try #require(model.acpAgent(id, for: vault))
         own.environment = ["FAKE_API_KEY": "plain-own"]
         model.updateACPAgent(own, for: vault)
