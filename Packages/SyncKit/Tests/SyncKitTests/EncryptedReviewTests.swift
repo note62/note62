@@ -47,4 +47,26 @@ import Testing
         let after = await device.engine.remoteToken
         #expect(after == before)
     }
+
+    @Test func headerUpdateWithoutConditionalWritesDoesNotOverwriteANewerHeader() async throws {
+        let server = InMemoryRemoteServer()
+        _ = try await createVault(on: server)
+        let hooks = AdapterHooks()
+        let adapter = InMemorySyncAdapter(server: server, capabilities: [], hooks: hooks)
+        let other = InMemorySyncAdapter(server: server)
+        // Another device changes the password after this one read the header and before it writes.
+        let flag = OnceFlag()
+        hooks.setInterleave { operation, _ in
+            guard operation == "stat", flag.take() else { return }
+            try? await VaultEncryption.changePassword(
+                on: other, from: testPassword, to: "second", configuration: fastEncryption)
+        }
+        await #expect(throws: VaultEncryptionError.headerChanged) {
+            try await VaultEncryption.changePassword(
+                on: adapter, from: testPassword, to: "first", configuration: fastEncryption)
+        }
+        // The newer header stayed.
+        _ = try await openVault(on: server, password: "second")
+        await #expect(throws: VaultEncryptionError.wrongPassword) { try await openVault(on: server, password: "first") }
+    }
 }

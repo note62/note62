@@ -140,6 +140,14 @@ public enum VaultEncryption {
     }
 
     private static func write(_ header: VaultHeader, version: String, on adapter: any SyncAdapter) async throws {
+        if !adapter.capabilities.contains(.conditionalWrite) {
+            // The store ignores the condition: look at the header right before the write (best effort, a short
+            // window remains) and do not overwrite a newer one with a stale copy.
+            let current = try await adapter.stat(VaultHeader.fileName)
+            guard let current, RemoteVersion.same(current.version, version) else {
+                throw VaultEncryptionError.headerChanged
+            }
+        }
         do {
             _ = try await adapter.write(
                 VaultHeader.fileName, data: try header.encoded(), condition: .matches(version: version))
