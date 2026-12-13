@@ -26,6 +26,7 @@ struct AgentSettingsView: View {
         Form {
             if let vault { scopeSection(vault) }
             AgentListSection(vaultID: vaultID, searchPath: searchPath, detecting: detecting)
+            RemoteAgentsSection(vaultID: vaultID)
             InstructionsSection(vaultID: vaultID)
             PermissionSection(vaultID: vaultID)
             McpSettingsSection()

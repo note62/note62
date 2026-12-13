@@ -44,14 +44,32 @@ import Testing
 }
 
 @Suite struct ActualPathTests {
-    @Test func aPathIsSpelledAsTheDirectoryHasIt() throws {
+    private func fileNumber(_ url: URL) -> Int? {
+        (try? FileManager.default.attributesOfItem(atPath: url.path))?[.systemFileNumber] as? Int
+    }
+
+    @Test func aPathIsSpelledAsTheDirectoryHasItOnlyForTheSameFile() throws {
         try withVault { vault, folder in
             try vault.writeNote("x\n", to: "Notes/Plan.md")
             #expect(vault.actualPath(of: "Notes/Plan.md") == "Notes/Plan.md")
-            let insensitive = FileManager.default.fileExists(
-                atPath: folder.url.appendingPathComponent("notes/plan.md").path)
-            // Where the letter case counts, another spelling is another (here missing) file and stays as given.
-            #expect(vault.actualPath(of: "notes/plan.md") == (insensitive ? "Notes/Plan.md" : "notes/plan.md"))
+            let other = vault.actualPath(of: "notes/plan.md")
+            #expect(other == "notes/plan.md" || other == "Notes/Plan.md")
+            // Whatever the volume is: the result is never another file than the given path leads to.
+            let given = fileNumber(folder.url.appendingPathComponent("notes/plan.md"))
+            if let given {
+                #expect(given == fileNumber(folder.url.appendingPathComponent(other)))
+            } else {
+                #expect(other == "notes/plan.md")
+            }
+        }
+    }
+
+    @Test func aMissingNoteInAFolderOfAnotherSpellingFollowsTheFolderOnlyWhenItIsTheSame() throws {
+        try withVault { vault, folder in
+            try vault.createDirectory(at: "Notes")
+            let other = vault.actualPath(of: "notes/new.md")
+            let sameFolder = fileNumber(folder.url.appendingPathComponent("notes")) != nil
+            #expect(other == (sameFolder ? "Notes/new.md" : "notes/new.md"))
         }
     }
 }

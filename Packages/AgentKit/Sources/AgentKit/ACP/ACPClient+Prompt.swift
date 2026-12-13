@@ -30,7 +30,9 @@ extension ACPClient {
             guard let normalized = usable(path), linked.insert(normalized).inserted else { continue }
             let url = root.appendingPathComponent(normalized)
             blocks.append(
-                .resourceLink(uri: url.absoluteString, name: url.lastPathComponent, mimeType: "text/markdown"))
+                configuration.isRemote
+                    ? .vaultNote(normalized)
+                    : .resourceLink(uri: url.absoluteString, name: url.lastPathComponent, mimeType: "text/markdown"))
         }
         return (blocks, skipped)
     }

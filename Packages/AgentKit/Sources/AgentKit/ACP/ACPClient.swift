@@ -19,6 +19,10 @@ public struct ACPClientConfiguration: Sendable {
     /// Whether `fs/write_text_file` makes proposals. Off, the client does not advertise the capability and refuses
     /// the request (the permission level "Read" of the settings).
     public var allowsWrites = true
+    /// The agent runs on a server over the vault copy there (docs/08, "Vzdálení agenti"): the client serves none of
+    /// its file requests, advertises no `fs` capability, sends no local path (`cwd` is `/`, notes are named by their
+    /// vault-relative path) and keeps the permission requests as for a local agent.
+    public var isRemote = false
 
     public init() {}
 }
@@ -146,7 +150,10 @@ public actor ACPClient {
         let params: JSONValue = [
             "protocolVersion": .int(acpProtocolVersion),
             "clientCapabilities": [
-                "fs": ["readTextFile": true, "writeTextFile": .bool(configuration.allowsWrites)],
+                "fs": [
+                    "readTextFile": .bool(!configuration.isRemote),
+                    "writeTextFile": .bool(configuration.allowsWrites && !configuration.isRemote),
+                ],
                 "terminal": false,
             ],
             "clientInfo": [
@@ -183,8 +190,8 @@ public actor ACPClient {
         mcpServers: [ACPMCPServer] = [], disallowedTools: [String] = []
     ) async throws -> ACPSessionID {
         guard let initializeResult else { throw ACPError.notInitialized }
-        try ACPMCPServer.validate(mcpServers, against: initializeResult.capabilities)
-        let params = sessionParams(mcpServers: mcpServers, disallowedTools: disallowedTools)
+        let params = try sessionParams(
+            mcpServers: mcpServers, disallowedTools: disallowedTools, capabilities: initializeResult.capabilities)
         let result = try await connection.request("session/new", params)
         guard let id = result["sessionId"]?.stringValue, !id.isEmpty else {
             throw ACPError.malformed("The response to session/new has no session id.")
@@ -337,8 +344,8 @@ public actor ACPClient {
     fileprivate func handle(method: String, params: JSONValue?) async throws -> JSONValue {
         switch method {
         case "session/request_permission": return try await requestPermission(params)
-        case "fs/read_text_file": return try readTextFile(params)
-        case "fs/write_text_file": return try await writeTextFile(params)
+        case "fs/read_text_file" where !configuration.isRemote: return try readTextFile(params)
+        case "fs/write_text_file" where !configuration.isRemote: return try await writeTextFile(params)
         default:
             // `terminal/*` too: the client has not advertised it.
             throw ACPError.rpc(code: ACPErrorCode.methodNotFound, message: "Method not found: \(method)")

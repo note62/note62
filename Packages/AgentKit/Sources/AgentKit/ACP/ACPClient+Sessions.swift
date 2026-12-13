@@ -3,10 +3,12 @@ import Foundation
 // `session/new` and `session/load` share what they send and what they take from the answer.
 
 extension ACPClient {
-    /// The parameters of `session/new` and `session/load`: the working directory, the MCP servers and, for Claude
-    /// Code, the tools the agent must not have (`_meta.claudeCode.options.disallowedTools`).
-    func sessionParams(mcpServers: [ACPMCPServer], disallowedTools: [String]) -> JSONValue {
-        var fields: [String: JSONValue] = ["cwd": .string(rootPath), "mcpServers": .array(mcpServers.map(\.json))]
+    /// The parameters of `session/new` and `session/load`: what `sessionParameters` decides may leave the device and,
+    /// for Claude Code, the tools the agent must not have (`_meta.claudeCode.options.disallowedTools`).
+    func sessionParams(
+        mcpServers: [ACPMCPServer], disallowedTools: [String], capabilities: ACPAgentCapabilities
+    ) throws -> JSONValue {
+        var fields = try sessionParameters(mcpServers: mcpServers, capabilities: capabilities)
         if !disallowedTools.isEmpty {
             fields["_meta"] = [
                 "claudeCode": ["options": ["disallowedTools": .array(disallowedTools.map { .string($0) })]]
@@ -33,7 +35,6 @@ extension ACPClient {
         guard let initializeResult else { throw ACPError.notInitialized }
         guard initializeResult.capabilities.loadSession else { throw ACPError.unsupported("session/load") }
         guard sessions[id] == nil else { throw ACPError.malformed("The session is already open.") }
-        try ACPMCPServer.validate(mcpServers, against: initializeResult.capabilities)
         var state = SessionState()
         state.replaying = true
         sessions[id] = state
@@ -41,7 +42,8 @@ extension ACPClient {
         do {
             // The notifications of the replay are handled before this response (the connection dispatches the
             // messages in the order they came), so the flag is still set for all of them.
-            var params = sessionParams(mcpServers: mcpServers, disallowedTools: disallowedTools)
+            var params = try sessionParams(
+                mcpServers: mcpServers, disallowedTools: disallowedTools, capabilities: initializeResult.capabilities)
             if case .object(var fields) = params {
                 fields["sessionId"] = .string(id)
                 params = .object(fields)

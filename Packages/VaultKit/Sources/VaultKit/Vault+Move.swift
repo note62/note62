@@ -72,9 +72,27 @@ extension Vault {
     }
 
     /// The path with every component spelled as the directory has it: on a case-insensitive volume `notes/plan.md`
-    /// is the file `Notes/Plan.md`, on a case-sensitive one a name that exists as given is kept. For keys that are
+    /// is the file `Notes/Plan.md`. The other spelling is only used when the file system says that both lead to the
+    /// same item (same device and inode, checked for the longest part of the path that exists); on a case-sensitive
+    /// volume `notes/plan.md` is another file than `Notes/Plan.md` and stays as it was given. For keys that are
     /// compared with the paths a scan or the watcher reports.
-    public func actualPath(of path: String) -> String { actualSpelling(of: path) }
+    public func actualPath(of path: String) -> String {
+        let candidate = actualSpelling(of: path)
+        guard candidate != path else { return path }
+        let given = VaultPath.components(path)
+        let actual = VaultPath.components(candidate)
+        guard given.count == actual.count else { return path }
+        for length in stride(from: given.count, to: 0, by: -1) {
+            var first = stat()
+            guard stat(rootURL.path + "/" + given[..<length].joined(separator: "/"), &first) == 0 else { continue }
+            var second = stat()
+            guard stat(rootURL.path + "/" + actual[..<length].joined(separator: "/"), &second) == 0,
+                first.st_dev == second.st_dev, first.st_ino == second.st_ino
+            else { return path }
+            return candidate
+        }
+        return path
+    }
 
     /// Moves a file or folder into `.trash/` at the vault root, keeping its relative path
     /// (`Notes/a.md` becomes `.trash/Notes/a.md`); a name collision gets a numeric suffix

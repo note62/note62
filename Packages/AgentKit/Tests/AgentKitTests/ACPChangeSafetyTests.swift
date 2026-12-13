@@ -450,15 +450,15 @@ struct ACPSettlementSafetyTests {
         let rig = try await ACPHarness.make(files: ["Notes/Plan.md": "one\n"], excluded: [])
         await rig.client.testRemember("Notes/Plan.md", "approved\n")
         #expect(await rig.client.testAppliedText("Notes/Plan.md") == "approved\n")
-        // Only where the volume ignores the letter case is this the same note.
-        let insensitive = FileManager.default.fileExists(
-            atPath: rig.env.root.appendingPathComponent("notes/plan.md").path)
-        if insensitive {
-            await rig.client.testRemember("notes/plan.md", "again\n")
-            #expect(await rig.client.testAppliedText("Notes/Plan.md") == "again\n")
-        } else {
-            #expect(await rig.client.testAppliedText("notes/plan.md") == nil)
+        // Whether `notes/plan.md` is the same note depends on the volume; the file system decides, not the test.
+        func number(_ path: String) -> Int? {
+            let url = rig.env.root.appendingPathComponent(path)
+            return (try? FileManager.default.attributesOfItem(atPath: url.path))?[.systemFileNumber] as? Int
         }
+        await rig.client.testRemember("notes/plan.md", "again\n")
+        let sameNote = number("notes/plan.md") != nil && number("notes/plan.md") == number("Notes/Plan.md")
+        #expect(await rig.client.testAppliedText("Notes/Plan.md") == (sameNote ? "again\n" : "approved\n"))
+        #expect(await rig.client.testAppliedText("notes/plan.md") == "again\n")
         await rig.client.shutdown()
     }
 
