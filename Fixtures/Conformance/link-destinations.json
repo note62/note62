@@ -1,0 +1,130 @@
+[
+  {
+    "markdown": "![](attachments/a&amp;b.png)",
+    "path": "attachments/a&b.png"
+  },
+  {
+    "markdown": "![](attachments/a&#38;b.png)",
+    "path": "attachments/a&b.png"
+  },
+  {
+    "markdown": "![](attachments/a&#x26;b.png)",
+    "path": "attachments/a&b.png"
+  },
+  {
+    "markdown": "![](attachments/a&#X26;b.png)",
+    "path": "attachments/a&b.png"
+  },
+  {
+    "markdown": "![](attachments/a&AMP;b.png)",
+    "path": "attachments/a&b.png"
+  },
+  {
+    "markdown": "![](attachments/a&auml;b.png)",
+    "path": "attachments/aäb.png"
+  },
+  {
+    "markdown": "![](attachments/a&copy;b.png)",
+    "path": "attachments/a©b.png"
+  },
+  {
+    "markdown": "![](attachments/a&NotEqualTilde;b.png)",
+    "path": "attachments/a≂̸b.png"
+  },
+  {
+    "markdown": "![](attachments/a&#65;b.png)",
+    "path": "attachments/aAb.png"
+  },
+  {
+    "markdown": "![](attachments/a&nbsp;b.png)",
+    "path": "attachments/a b.png"
+  },
+  {
+    "markdown": "![](attachments/a\\&b.png)",
+    "path": "attachments/a&b.png"
+  },
+  {
+    "markdown": "![](attachments/a\\(b\\).png)",
+    "path": "attachments/a(b).png"
+  },
+  {
+    "markdown": "![](attachments/a(b).png)",
+    "path": "attachments/a(b).png"
+  },
+  {
+    "markdown": "![](attachments/a\\b.png)",
+    "path": "attachments/a\\b.png"
+  },
+  {
+    "markdown": "![](attachments/a\\\\b.png)",
+    "path": "attachments/a\\b.png"
+  },
+  {
+    "markdown": "![](attachments/a%26b.png)",
+    "path": "attachments/a&b.png"
+  },
+  {
+    "markdown": "![](attachments/a%2526b.png)",
+    "path": "attachments/a%26b.png"
+  },
+  {
+    "markdown": "![](attachments/a%20b.png)",
+    "path": "attachments/a b.png"
+  },
+  {
+    "markdown": "![](attachments/a%zzb.png)",
+    "path": "attachments/a%zzb.png"
+  },
+  {
+    "markdown": "![](attachments/%C3%A4.png)",
+    "path": "attachments/ä.png"
+  },
+  {
+    "markdown": "![](<attachments/a b.png>)",
+    "path": "attachments/a b.png"
+  },
+  {
+    "markdown": "![](<attachments/a b.png> \"title\")",
+    "path": "attachments/a b.png"
+  },
+  {
+    "markdown": "![](attachments/a.png 'title')",
+    "path": "attachments/a.png"
+  },
+  {
+    "markdown": "![](attachments/a.png (title))",
+    "path": "attachments/a.png"
+  },
+  {
+    "markdown": "![](<attachments/a&amp;b c.png>)",
+    "path": "attachments/a&b c.png"
+  },
+  {
+    "markdown": "![alt][p]\n\n[p]: attachments/a&amp;b.png",
+    "path": "attachments/a&b.png"
+  },
+  {
+    "markdown": "![alt][p]\n\n[p]: <attachments/a b.png> \"title\"",
+    "path": "attachments/a b.png"
+  },
+  {
+    "markdown": "![p][]\n\n[p]: attachments/a%20b.png 'T'",
+    "path": "attachments/a b.png"
+  },
+  {
+    "markdown": "![alt][p]\n\n[p]: attachments/a\\(b\\).png",
+    "path": "attachments/a(b).png"
+  },
+  {
+    "markdown": "[t](attachments/a&amp;b.pdf)",
+    "path": "attachments/a&b.pdf"
+  },
+  {
+    "markdown": "[t](<attachments/a b.pdf#page=2>)",
+    "path": "attachments/a b.pdf"
+  },
+  {
+    "markdown": "[t](attachments/a%20b.pdf \"x\")",
+    "path": "attachments/a b.pdf"
+  }
+]

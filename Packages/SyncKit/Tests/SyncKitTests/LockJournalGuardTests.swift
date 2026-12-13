@@ -129,6 +129,26 @@ extension LockJournalSyncTests {
         #expect(await mac.local.trashed.isEmpty)
     }
 
+    @Test func anUnlockThatDidNotFinishDoesNotLetALateReadableUploadIn() async throws {
+        let mac = device("Mac")
+        let phone = device("Phone")
+        await mac.local.put("Secret.md", "one\n")
+        try await mac.sync()
+        try await phone.sync()
+        try await lock(phone, "Secret.md", as: "phone")
+        try await phone.sync()
+        try await mac.sync()
+        // The unlock was published, but it failed: the encrypted twin is still on the server, no readable file.
+        let unlocking = try LockJournalRecord.transition(
+            .unlock, items: [.init(from: "Secret.md.n62lock", to: "Secret.md", mode: .inPlace)], device: "phone",
+            time: Date(timeIntervalSince1970: clock.now + 100))
+        await server.put(unlocking.relativePath, try encoded(unlocking))
+        #expect(await server.data("Secret.md.n62lock") != nil)
+        await server.put("Secret.md", "late edit\n")  // an offline device uploads the old path
+        try await mac.sync()
+        #expect(await mac.local.text("Secret.md") == nil, "the note is still protected: never downloaded readable")
+    }
+
     @Test func aReadableNoteRecreatedAfterAnUnlockIsNotTouchedByTheLockOfBefore() async throws {
         let mac = device("Mac")
         let phone = device("Phone")

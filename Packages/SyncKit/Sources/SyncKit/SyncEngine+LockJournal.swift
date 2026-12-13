@@ -104,8 +104,10 @@ extension SyncEngine {
         for record in records where record.kind == .transition && record.direction == .lock {
             for item in record.items where item.mode == .inPlace {
                 guard !cancelled.contains(Self.cancelKey(record.id, item.from)) else { continue }
-                let unlock = unlocks[VaultPath.normalized(item.to)]
-                guard unlock == nil || (unlock!.time, unlock!.id) <= (record.time, record.id) else { continue }
+                // A newer unlock ends the lock only when it has finished (the readable file is on the server and
+                // the encrypted one is gone): a failed or interrupted one leaves the note protected, and the record
+                // alone proves nothing.
+                if isSuperseded(item, by: unlocks[VaultPath.normalized(item.to)], after: record) { continue }
                 try await applyOwnLock(item, support: support)
             }
         }

@@ -9,6 +9,7 @@ Soubory, ze kterých testy `SpecConformanceTests` a `MarkdownItDifferentialTests
 | `note62-extras.json` | vlastní příklady Note62 (alerty, poznámky pod čarou, matematika, Obsidian syntax, úkoly) s očekávaným počtem prvků | psáno ručně |
 | `markdown-it-signatures.json` | počty prvků, které náhled (markdown-it s konfigurací náhledu) najde v příkladech a v `Fixtures/SampleVault` | generuje `Web/scripts/conformance-signatures.mjs`, `npm test` v `Web/` hlídá, že je aktuální |
 | `known-differences.json` | známé rozdíly MarkdownKitu proti referenci, s kategorií | psáno testy (`CONFORMANCE_WRITE=1`) a ručně |
+| `link-destinations.json` | cíle Markdown odkazů (znakové reference, zpětná lomítka, procentové kódování, `<…>`, titulek, definice) a cesta, kterou je náhled opravdu zobrazí (`path`) | vzniklo z výstupu náhledu; `Web/test/link-destinations.test.js` hlídá shodu s rendererem, MarkdownKit (`LinkDestinationTests`) a ochrana příloh (`AttachmentLinkDestinationTests`) čtou stejnou tabulku |
 | `LICENSE-CC-BY-SA-4.0.txt` | text licence Creative Commons Attribution-ShareAlike 4.0 International | https://creativecommons.org/licenses/by-sa/4.0/legalcode.txt |
 
 ## Licence a autorství
