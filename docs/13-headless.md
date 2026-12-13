@@ -37,7 +37,13 @@ Další možnosti, jak vault na server dostat:
 
 Kdo synchronizuje přes iCloud a chce MCP pro mobily, potřebuje `note62d` na Macu. Jinak stačí Linux.
 
-Šifrování na straně klienta (06) a headless se vylučují: server, který šifrovaný obsah nepřečte, nemůže dělat index, MCP ani iCal. Vault se šifrováním headless nepodporuje.
+Šifrování na straně klienta (06) a serverové funkce se vylučují, když je vault **šifrovaný celý**: server, který obsah nepřečte, nemůže dělat index, MCP ani iCal. Pro případ, kdy uživatel serveru věří a cestě k němu ne (TLS inspekce v síti, cizí reverzní proxy), je **šifrovaný přenos**: server drží klíč vaultu a ukládá čitelně, synchronizace jde po síti šifrovaná a MCP, index, iCal i agenti fungují (viz „Šifrovaný přenos“). Tři režimy:
+
+| Režim | Po síti | Server vidí obsah | MCP, iCal, agenti |
+| --- | --- | --- | --- |
+| Bez šifrování (výchozí) | jen TLS | ano | ano |
+| Šifrovaný přenos | šifrovaná synchronizace (klíč vaultu) | ano (drží klíč) | ano, ale jen přes TLS |
+| Plné šifrování ([06](06-sync.md)) | šifrovaná synchronizace | ne | ne |
 
 ## MCP server
 
@@ -63,7 +69,7 @@ Kdo synchronizuje přes iCloud a chce MCP pro mobily, potřebuje `note62d` na Ma
 
 - MCP resources: `note62://note/<cesta>` pro poznámky, aby je klient mohl připojit jako kontext.
 - Bez GUI není schvalování zápisů jako v aplikaci. Ochrana: oprávnění tokenu, vyloučené složky, **každý zápis se uloží do historie verzí** a do auditního logu (kdo – token, kdy, co), takže jde vrátit. Volitelně režim „jen návrhy“ (viz níže).
-- Headless může zároveň sloužit jako **vzdálený ACP agent pro iOS** (08): `note62-bridge` běží vedle a vault má lokálně.
+- Headless může zároveň sloužit jako **vzdálený ACP agent pro iOS** (08): `note62-bridge` běží vedle a vault má lokálně. Klient je hotový (F7-2b); protokol, který od serveru očekává (WebSocket `…/.note62d/acp`, hlavička `Authorization: Bearer`, první zpráva `hello`, rámcování, kódy zavření 4401 a 4403, heartbeat), je v [08](08-agent.md#vzdálení-agenti-f7-2b-klient-hotový-server-zbývá). Serverová část zatím chybí, `X-Note62-Features` proto `acp` zatím nenese.
 
 ### Zápisové nástroje (F6-4)
 
@@ -130,6 +136,8 @@ Hotovo v F6-6: vlastní SQLite v image a kontrola jejích schopností při start
 
 Hotovo v F6-7: provozní doplňky (viz „Provoz a monitoring“): `/metrics`, omezení počtu požadavků a neúspěšných přihlášení, tokeny jako otisky, příkaz `note62d tokens` a první token při prvním spuštění, kanály iCal s Basic autentizací a `webcal://`, ochrana před vyčerpáním limitu sledování souborů při startu.
 
+Hotovo v #308: šifrovaný přenos (viz „Šifrovaný přenos“, [ADR 0008](adr/0008-sifrovany-prenos-note62d.md)): příkaz `note62d encryption`, klíč vaultu na serveru a synchronizační rozhraní, které se klientům jeví jako šifrované úložiště.
+
 Nebude se dělat: stdio `note62d mcp` (na lokální agenty je `note62-mcp`). Zůstává: když se limit sledování souborů vyčerpá až za běhu (nová složka), `VaultWatcher` přejde sám na polling, ale server o tom zatím neví (nezapíše to do logu ani do metrik).
 
 ### Konfigurace
@@ -155,6 +163,9 @@ Soubor `--config <cesta>` (jinak `$NOTE62D_CONFIG`, jinak `./note62d.toml`, poku
 | `[server] public_path` | `NOTE62D_PUBLIC_PATH` | – | předpona, kterou proxy v cestě ponechává (server ji z cesty odebere a dává ji do adres v odpovědích) |
 | `[dav] enabled` | `NOTE62D_DAV` | `false` | zapnout WebDAV (viz „WebDAV sync server“: potřebuje token s rozsahem `dav`) |
 | `[dav] max_request_bytes` | `NOTE62D_DAV_MAX_REQUEST_BYTES` | 104857600 | největší soubor v jednom `PUT`; větší dostane `413` s textem |
+| `[encryption] key_file` | `NOTE62D_ENCRYPTION_KEY_FILE` | `encryption/vault.key` ve stavové složce | kde server čte klíč vaultu pro šifrovaný přenos (u `[[vaults]]` `encryption_key_file`); **absolutní cesta** mimo každý vault; zadaný `key_file` nebo značka ve vaultu znamená `required`, viz „Šifrovaný přenos“ |
+| `[encryption] required` | `NOTE62D_ENCRYPTION_REQUIRED` | `false` | vault se smí obsluhovat jen šifrovaně: chybějící hlavička, klíč nebo stavová složka server **zamkne** (`503`), nikdy ho nepřepnou na nešifrovaný (u `[[vaults]]` `encryption_required`) |
+| `[encryption] header_writes` | `NOTE62D_ENCRYPTION_HEADER_WRITES` | `true` | klient smí přes síť vyměnit hlavičku (změna hesla z aplikace); `false`: `PUT` hlavičky dostane `403` a heslo se mění jen `note62d encryption password` (u `[[vaults]]` `encryption_header_writes`) |
 | `[[tokens]] name, token, permission, vaults, scopes` | `NOTE62D_TOKENS` | – | tokeny, `permission` je `read`, `write` nebo `propose`, `vaults` vaulty, které token otevírá, `scopes` k čemu slouží (`mcp`, `dav`; bez nich jen `mcp`); v proměnné `jméno[@vault+vault][#mcp+dav]:read\|write\|propose:tajemství,…` |
 | `[[ical.feeds]] name, token, vault, folder, tag, event_minutes, alarm_minutes, completed_days, basic_auth` | `NOTE62D_ICAL_FEEDS` | – | kanály iCal; v proměnné `jméno:tajemství,…` (všechny úkoly); `basic_auth = true` čte kanál přes Basic bez tajemství v adrese |
 | `[server] token_store` | `NOTE62D_TOKEN_STORE` | – | soubor s tokeny, které spravuje `note62d tokens` (jen otisky); bez něj se příkaz ani první token nepoužijí; musí ležet mimo každý obsluhovaný vault (jinak start skončí chybou) |
@@ -220,6 +231,37 @@ vault = "main"
 - **Rozšíření Note62:** `OPTIONS` vrací `X-Note62-Server: note62d/<verze>` a `X-Note62-Features: changes, notify`. `GET <dav>/.note62d/changes?since=<kurzor>` vrátí `{"cursor":…,"paths":[…],"reset":false}` s cestami, které se od kurzoru změnily (zápisy přes WebDAV, změny na disku, které vidí sledování vaultu, a změny v cestách s pravidly `ignore`, které sledování nehlásí a server je proto při každém dotazu porovná sám (nejvýš jednou za sekundu); vlastní zápis se neopakuje, vyloučené a dočasné cesty se nezapisují). `reset: true` (kurzor chybí, je z jiného běhu serveru, starší než ohraničený log, sledování mohlo přijít o události, nebo selhala indexace a sledování se zastavilo: pak dostává `reset` každý kurzor až do restartu serveru) znamená „vypiš všechno“.
 - **Oznámení o změně (`notify`):** WebSocket `<dav>/.note62d/notify` (pro vault `/v/<jméno>/…` na jeho adrese). Vyžaduje stejný token a rozsah `dav` jako WebDAV, ověřuje se při navázání spojení hlavičkou `Authorization`. Prohlížeč ji ze stránky poslat neumí, ale má-li uložené přihlášení Basic k tomuto serveru (zadal ho pro WebDAV), přiloží je k navázání spojení z libovolné stránky, proto se kontroluje i `Origin`: navázání s hlavičkou `Origin`, která neodpovídá hostu požadavku ani není v `allowed_origins`, se odmítne (stejně jako u MCP). Navázání bez `Origin` (aplikace, příkazová řádka) projde. Server pošle `{"event":"hello","cursor":"…"}` a pak při každé změně `{"event":"changed","cursor":"…"}`; zprávy se slučují (nejvýš jedna za 100 ms) a **nenesou cesty**, jen „něco se změnilo“ a kurzor, takže nic neprozradí o chráněných ani vyloučených položkách. Klient si změny vyzvedne přes `changes`. Oznámení přijde jen pro změny, které server zná hned (zápisy přes WebDAV a změny na disku, které vidí sledování vaultu): změny v cestách s pravidly `ignore` zjistí server až při dotazu `changes`, takže se k nim klient dostane nejpozději při dalším pravidelném běhu. Na jeden token a vault je nejvýš 8 souběžných spojení (`[limits] notify_connections_per_token`), další dostane `429`. Obyčejné `GET` na stejnou adresu bez upgradu dostane `401` (bez tokenu), `426` (upgrade chybí) nebo `429`. Odmítnuté navázání spojení knihovna WebSocketu vyřizuje přesměrováním, ne `401`, klient to bere jako selhání spojení. Bez WebSocketu (starý server, proxy, která upgrade nepustí) klient pravidelně volá `changes`.
 - **Velikost:** `max_request_bytes` omezuje jeden `PUT`; větší soubor dostane `413` a text s limitem, aplikace to hlásí jako příliš velký soubor. Nastav ho nejvýš na limit proxy před serverem.
+
+### Šifrovaný přenos
+
+Volitelný režim vaultu ([ADR 0008](adr/0008-sifrovany-prenos-note62d.md)), pro případ, kdy mezi aplikací a serverem stojí prostředník, který TLS ukončuje a obsah vidí (TLS inspekce v síti, reverzní proxy cizího provozovatele). Server se klientům jeví jako **šifrované úložiště podle ADR 0007**: v kořeni vrací hlavičku `n62-vault.json`, názvy jako zašifrované tokeny a obsah zašifrovaný klíčem vaultu; při zápisu názvy a obsah dešifruje a **ukládá čitelně**. Aplikace se připojí stávající cestou „server je šifrovaný → zadej heslo“, v klientu se nic nemění. Index, MCP, iCal i agenti pracují nad čitelnými soubory.
+
+Nastavení je **jednorázové u serveru, mimo síť** (heslo ani klíč nikdy nejdou přes HTTP):
+
+```sh
+note62d encryption init [--password-file <soubor>] [--vault <jméno>]   # heslo ze stdin (na terminálu dvakrát) nebo ze souboru
+note62d encryption password [--password-file <soubor>] [--vault <jméno>]   # nové heslo a nový klíč pro obnovení, i za běhu serveru
+note62d encryption status [--vault <jméno>]
+note62d encryption disable [--vault <jméno>]
+```
+
+- `init` vytvoří hlavičku a klíč vaultu a **klíč pro obnovení (24 slov) vypíše jen na konzoli**. Heslo musí mít aspoň 12 znaků (hlavička je pro prostředníka veřejná, slabé heslo by se uhodlo offline). Jde i na serveru, kde už data jsou: na disku zůstávají čitelná, mění se jen to, co vidí klienti. Po `init` restartuj server (klíč se čte při startu); `init` také **označí vault** (`.note62/encryption-required`, jen ID vaultu): server tu značku bere jako povinné šifrování, takže po ztrátě stavové složky (nepřipojený svazek) naběhne zamčený, ne nešifrovaný, i když v konfiguraci nic nenastavíš. Původní hlavičku uloží stranou (`n62-vault.json.original`). `disable` značku smaže a je idempotentní: odstraní všechno, co z nastavení zbylo (i z částečného stavu po výpadku), a po něm `init` vždy projde; běží pod stejným zámkem jako výměna hlavičky, takže běžící výměna hlavičku po něm nevytvoří znovu. Příkazy `init`, `password` a `disable` pouštěj pod uživatelem serveru (jinému se odmítnou; když stavová složka ještě není, rozhoduje vlastník vaultu), `status` nic nevytváří. **Značka se šíří s kopií vaultu** (git s commitnutou `.note62/`, záloha, jiná synchronizace souborů): server nad takovou kopií bez stavové složky je zamčený a `note62d encryption disable` značku umí smazat.
+- **Povinnost šifrování** drží značka ve vaultu; stejně ji říká `[encryption] required = true` a zadaný `key_file`. Bez ní by se režim poznal jen podle existence hlavičky a nepřipojený svazek se stavovou složkou by server tiše přepnul na nešifrovaný provoz. **Nové zařízení**, které se k serveru v tomto režimu připojuje, má **čekat výzvu k heslu**; nevyzve-li, server šifrovaný není a nic na něj neposílej (zařízení, které už šifrovaný účet mělo, takový server odmítne samo).
+- Server si neukládá heslo, ale **klíč vaultu**: soubor `vault.key` ve složce `encryption/` stavové složky vaultu (mimo vault, práva `0600`), nebo cesta z `[encryption] key_file`. Soubor s klíčem a hlavička leží mimo vault, takže je nevidí MCP, agenti ani synchronizovaný strom (hlavičku klient dostane jako `n62-vault.json`). Konfigurace odmítne `key_file` uvnitř vaultu.
+- Při startu server klíč ověří proti hlavičce. Bez platného klíče nebo hlavičky (soubor chybí, cizí klíč, poškozená hlavička, složka stavu není a šifrování je povinné) je synchronizační rozhraní **zamčené**: WebDAV, `changes` i `notify` odpovídají `503` s obecným textem (cesty jsou jen v logu), nikdy se nevrátí k nešifrovanému provozu. Chyba při čtení stavové složky jiná než „neexistuje“ zamyká vždy. MCP a iCal běží dál.
+- **Změna hesla a nový klíč pro obnovení** z aplikace mění jen hlavičku (klíč vaultu zůstává). Server hlavičku přijme jen podmíněně (`If-Match` s verzí, ne `*`), se stejným `vaultID` a platným `keyCheck` a s KDF v mezích. Původní hlavičku z `init` drží stranou a nikdy ji nepřepíše, každou nahrazenou ukládá do historie (posledních 20) a už uloženou hlavičku znovu nepřijme (`409`), takže prostředník, který zná token, ji nezničí dvěma zápisy ani nevrátí starou. Porovnává se podle soli KDF a nonce obou zabalení (ne podle bajtů), každá část zvlášť (nová, nebo shodná se současnou), a otisky uložených hlaviček se přidávají do souboru bez omezení, takže staré hlavičce nepomůže jiné formátování, vytlačení z historie ani přepsání nonce zabalení pro obnovení; klíč pro obnovení nejde odebrat. Výměn hlavičky přes síť je nejvýš `[limits] writes_per_minute` za minutu (`429`). Smazat ji nejde. Kdo prostředníkovi nevěří ani v tom, nastaví `header_writes = false` (heslo se pak mění jen na serveru) a když hlavičku někdo vyměnil, vrátí se k ní příkazem `note62d encryption password`, který zabalí klíč z `key_file` novým heslem a vypíše nový klíč pro obnovení; funguje i za běhu a zápis z klienta hlavičku nikdy nevytvoří znovu (ani po `disable`).
+- Sonda klienta (`.note62-probe-*`) se obslouží mimo vault, jen v přesném tvaru a s malým tělem. Souběžně se šifruje nebo dešifruje nejvýš 4 soubory a nejvýš 4 soubory se nahrávají (další na místo až 5 s čeká a pak dostane `503` s `Retry-After`; místo se vrací i při zavření spojení; paměť je v nejhorším zhruba 12 × `max_request_bytes`); klient `503` s `Retry-After` zopakuje nejvýš dvakrát. Složek sondy je najednou nejvýš 16. Název delší než 175 B nebo ne v NFC (Linux) se klientům nevypíše: server to zapíše do logu (jednou) a do `/metrics` (`note62d_encryption_unlistable_names`) a `status` je vypíše.
+- Verze (`ETag`) a podmíněné zápisy jsou verze čitelného souboru na serveru a na náhodné soli nezávisejí; token téhož souboru je vždy stejný. `MOVE` se v tomto režimu nepoužívá (`405`), `.git`, `.trash` a soubor `n62-vault.json` v kořeni vaultu se klientům nevypisují.
+
+**Co režim chrání:** obsah a názvy synchronizovaných souborů před prostředníkem na cestě (nemůže je přečíst ani podvrhnout).
+**Co nechrání:**
+
+- data na serveru (ukradený disk, záloha, kompromitovaný server: server drží klíč i čitelná data),
+- **MCP, iCal a spojení vzdálených agentů** šifrované nejsou, jdou jen přes TLS; z nedůvěryhodné sítě je nepoužívej (aplikace by na to měla u vzdáleného agenta upozornit),
+- přístupový token k serveru: prostředník ho vidí. Obsah číst ani podvrhnout nemůže, ale může soubory mazat nebo vracet jejich starší verze; zmírňuje to koš a historie verzí na serveru,
+- zařízení v nedůvěryhodné síti má čitelnou kopii vaultu a klíč.
+
+Klient, který se synchronizoval bez šifrování, po zapnutí režimu odmítne server jako šifrovaný (`remoteIsEncrypted`) a je nutné ho nastavit znovu s heslem.
 
 ### Za reverzní proxy
 
@@ -395,6 +437,7 @@ Image má pevné značky `<verze>` (a `latest` jen pro vydané verze). Aktualiza
 
 - **TLS:** nikdy nevystavuj `note62d` do internetu bez TLS, tokeny jdou v hlavičce a v URL kanálů iCal. Port publikuj jen na `127.0.0.1` (nebo na vnitřní síť) a ven pouštěj jen proxy.
 - **Tokeny:** dlouhé náhodné (`openssl rand -hex 24`), každý klient svůj, nejmenší oprávnění (`read` pro čtení agentů, `propose` pro zápis ke schválení). Do image ani do repa je nevkládej. Preferuj soubor `note62d.toml` připojený jen ke čtení (práva `600`) před proměnnou `NOTE62D_TOKENS`: proměnné prostředí kontejneru jsou vidět v `docker inspect`. Ještě lépe tokeny uložené jako otisk (`note62d tokens`, viz „Provoz a monitoring“): uniklý soubor pak nedá použitelný token a odvolání platí hned, bez restartu.
+- **Nedůvěryhodná cesta k serveru** (TLS inspekce, cizí reverzní proxy): zapni šifrovaný přenos (viz výše). Chrání jen synchronizaci; MCP, iCal a vzdálení agenti jdou dál jen přes TLS, nepoužívej je z takové sítě.
 - **WebDAV je ve výchozím stavu vypnutý** (`[dav] enabled = false`). Zapni ho jen, když ho aplikace Note62 potřebuje, a dej mu vlastní token s `scopes = ["dav"]` (čte a zapisuje celý vault).
 - **Kontejner:** běží bez root práv, bez tajemství v image; vault ať je jediná zapisovatelná data (index a stav zvlášť). Chceš-li, přidej `cap_drop: [ALL]` a `security_opt: ["no-new-privileges:true"]` (CI to netestuje).
 - **Logy:** server nezapisuje tokeny ani URL kanálů ani adresy klientů; proxy ale URL do svých logů zapisuje, proto kanály iCal mají vlastní token odlišný od MCP, nebo se čtou přes Basic (`basic_auth`), a v adrese tajemství není.

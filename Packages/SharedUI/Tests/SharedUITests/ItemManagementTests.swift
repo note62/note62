@@ -285,6 +285,33 @@ import VaultKit
         #expect(session.vault.folderRoles[.journal] == "Work")
     }
 
+    @Test func aRoleGivenToAnotherFolderMeanwhileStaysThere() async throws {
+        let folder = try vaultFolder()
+        let session = try await session(folder)
+        defer { session.stop() }
+        try session.vault.setFolderRole(.journal, to: "Work")
+        _ = try await session.moveToTrash("Work")
+        try folder.write("Diary/D.md", "# D\n")
+        await session.reload()
+        try session.vault.setFolderRole(.journal, to: "Diary")
+        try await session.restoreLastTrashed()
+        #expect(folder.exists("Work/C.md"))
+        #expect(session.vault.folderRoles[.journal] == "Diary")
+        #expect(session.vault.folderRoles.role(of: "Work") == nil)
+    }
+
+    @Test func aRoleSwitchedOffMeanwhileStaysOff() async throws {
+        let folder = try vaultFolder()
+        let session = try await session(folder)
+        defer { session.stop() }
+        try session.vault.setFolderRole(.journal, to: "Work")
+        _ = try await session.moveToTrash("Work")
+        try session.vault.setFolderRole(.journal, unused: true)
+        try await session.restoreLastTrashed()
+        #expect(session.vault.folderRoles[.journal] == nil)
+        #expect(session.vault.folderRoles.isUnused(.journal))
+    }
+
     // MARK: Undo
 
     @Test func theUndoGoesByItselfAfterAWhile() async throws {

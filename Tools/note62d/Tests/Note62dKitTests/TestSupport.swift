@@ -37,6 +37,7 @@ final class Env: @unchecked Sendable {
 
     init(
         ready: Bool = true, adjust: (inout ServerConfiguration) -> Void = { _ in },
+        prepare: (ServerConfiguration) throws -> Void = { _ in },
         log: @escaping @Sendable (String) -> Void = { _ in }, hooks: NoteServer.Hooks = NoteServer.Hooks()
     ) async throws {
         base = URL(fileURLWithPath: NSTemporaryDirectory()).resolvingSymlinksInPath()
@@ -52,6 +53,8 @@ final class Env: @unchecked Sendable {
         _ = try Vault.open(at: root)
         var configuration = Self.configuration(root: root, index: base.appendingPathComponent("index"))
         adjust(&configuration)
+        // What has to be there before the server starts (the files of `note62d encryption init`).
+        try prepare(configuration)
         server = try NoteServer(configuration: configuration, extraTools: [], log: log, hooks: hooks)
         if ready { try await server.synchronize() }
     }

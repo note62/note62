@@ -1,0 +1,73 @@
+import Foundation
+import MarkdownKit
+
+/// The commands behind the buttons of the bar above the iOS keyboard (docs/03, docs/09). They only insert
+/// text; what follows (completion after `[[`, `#`, `@`) is the job of the completion UI.
+extension EditorCommands {
+    /// The edit of the commands of the bar above the iOS keyboard.
+    static func insertion(
+        _ command: EditorCommand, in text: NSString, selection: NSRange, context: EditorContext
+    ) -> TextEdit? {
+        switch command {
+        case .insertTag: insertTrigger("#", in: text, selection: selection, context: context)
+        case .insertDate: insertTrigger("@", in: text, selection: selection, context: context)
+        case .insertWikiLink: insertBrackets("[[", in: text, selection: selection, context: context)
+        case .insertEmbed: insertBrackets("![[", in: text, selection: selection, context: context)
+        case .insertTask: insertTask(in: text, selection: selection, context: context)
+        case .insertCodeBlock: insertCodeBlock(in: text, selection: selection, context: context)
+        default: nil
+        }
+    }
+
+    /// Inserts `trigger` at the start of the selection; the selected text stays. A space is put in front of it
+    /// when the parser would not read it as a tag or a date there (`TriggerBoundary`). Only in plain text.
+    static func insertTrigger(
+        _ trigger: String, in text: NSString, selection: NSRange, context: EditorContext
+    ) -> TextEdit? {
+        guard context.lineKind == .plain || context.lineKind == .table else { return nil }
+        var insert = trigger
+        if selection.location > 0 {
+            let previous = text.character(at: selection.location - 1)
+            // The parser takes a tag or a date after a space or a tab, or at the start of the line, and nowhere
+            // else (not after a bracket, a quote or a mark of formatting): then a space is put in front.
+            let startsLine = previous == 0x0A || previous == 0x0D
+            let attached = !startsLine && !TriggerBoundary.allows(after: previous)
+            if attached && !continuesHeading(trigger, in: text, at: selection.location) { insert = " " + trigger }
+        }
+        return TextEdit(
+            range: NSRange(location: selection.location, length: 0), replacement: insert,
+            selection: NSRange(location: selection.location + (insert as NSString).length, length: 0))
+    }
+
+    /// `#` right after the `#` of a heading marker (only indent, quote markers and `#` in front of it on the
+    /// line) makes the next level: no space in between.
+    private static func continuesHeading(_ trigger: String, in text: NSString, at location: Int) -> Bool {
+        guard trigger == "#" else { return false }
+        let lineStart = text.lineParts(at: location).content.location
+        let before = Array(text.substring(with: NSRange(location: lineStart, length: location - lineStart)).utf16)
+        return before.last == 0x23 && before.allSatisfy { [0x20, 0x09, 0x3E, 0x23].contains($0) }
+    }
+
+    /// `opening` is `[[` or `![[`. Without a selection the pair is inserted with the caret inside; a selection is
+    /// wrapped and the caret goes after it.
+    static func insertBrackets(
+        _ opening: String, in text: NSString, selection: NSRange, context: EditorContext
+    ) -> TextEdit? {
+        guard context.lineKind == .plain || context.lineKind == .table else { return nil }
+        let width = (opening as NSString).length
+        // A link cannot span lines: the platform inserts the literal text instead. The selected text is looked at,
+        // not the lines it touches: a selection that ends with its line break touches only one line.
+        if selection.length > 0, text.substring(with: selection).rangeOfCharacter(from: .newlines) != nil {
+            return nil
+        }
+        if selection.length == 0 {
+            return TextEdit(
+                range: selection, replacement: opening + "]]",
+                selection: NSRange(location: selection.location + width, length: 0))
+        }
+        let replacement = opening + text.substring(with: selection) + "]]"
+        return TextEdit(
+            range: selection, replacement: replacement,
+            selection: NSRange(location: selection.location + (replacement as NSString).length, length: 0))
+    }
+}

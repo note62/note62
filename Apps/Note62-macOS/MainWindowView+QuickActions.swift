@@ -4,18 +4,6 @@ import SharedUI
 import SwiftUI
 
 extension MainWindowView {
-    /// The board and the calendar of tasks, like the icons of the ribbon.
-    var viewCommands: [PaletteCommand] {
-        [
-            PaletteCommand(id: "taskBoard", title: String(localized: "Kanban Board of Tasks")) {
-                session.openFixedView(.taskBoard)
-            },
-            PaletteCommand(id: "taskCalendar", title: String(localized: "Calendar of Tasks")) {
-                session.openFixedView(.calendar)
-            },
-        ]
-    }
-
     /// Move to Trash (the open note) and its undo (docs/09).
     var trashCommands: [PaletteCommand] {
         [
@@ -60,7 +48,7 @@ extension MainWindowView {
         guard let agent else { return [] }
         agent.refreshContext()
         return QuickAction.allCases.flatMap { action in
-            QuickActionTarget.allCases.map { target in
+            QuickActionTarget.allCases.filter { action.worksOnSelection || $0 == .note }.map { target in
                 PaletteCommand(
                     id: "quick.\(action.rawValue).\(target == .selection ? "selection" : "note")",
                     title: QuickActionText.title(action, target), isEnabled: agent.canRunQuickAction(on: target)
@@ -76,7 +64,7 @@ extension MainWindowView {
         guard let agent else { return nil }
         agent.refreshContext()
         let items = QuickActionTarget.allCases.flatMap { target in
-            QuickAction.allCases.map { action in
+            QuickAction.allCases.filter { $0.worksOnSelection || target == .note }.map { action in
                 EditorMenuItem(
                     title: QuickActionText.title(action, target), isEnabled: agent.canRunQuickAction(on: target)
                 ) {
@@ -92,6 +80,12 @@ extension MainWindowView {
         guard let agent else { return }
         agentPanelVisible = true
         inspectorTab = .agent
-        agent.runQuickAction(action, on: target)
+        agent.runQuickAction(action, on: target) { path, name in
+            // The suggested title is a rename: the dialog asks, and shows what else changes (links), before it renames.
+            guard let model = session.renameModel(for: path) else { return false }
+            model.name = name
+            refactor = model
+            return true
+        }
     }
 }

@@ -75,6 +75,40 @@ public struct NavigationHistory: Codable, Equatable, Sendable {
         entries[index].view = view
     }
 
+    /// Every entry that shows `old` shows `new` instead (a saved view that became a draft).
+    public mutating func replaceView(_ old: ViewTarget, with new: ViewTarget) {
+        entries = entries.map { entry in
+            var entry = entry
+            if entry.view == old { entry.view = new }
+            return entry
+        }
+    }
+
+    /// A saved view was renamed: the entries that show it show it by its new name.
+    public mutating func renameView(_ old: String, to new: String) {
+        entries = entries.map { entry in
+            var entry = entry
+            if case .saved(let name)? = entry.view, name == old { entry.view = .saved(new) }
+            return entry
+        }
+    }
+
+    /// The entries that show `view` are gone from the history (a deleted view that nothing shows any more), except
+    /// the current one, which is what the tab shows.
+    public mutating func removeView(_ view: ViewTarget) {
+        var kept: [NoteLocation] = []
+        var newIndex = index
+        for (position, entry) in entries.enumerated() {
+            if entry.view == view, position != index {
+                if position < index { newIndex -= 1 }
+            } else {
+                kept.append(entry)
+            }
+        }
+        entries = kept
+        index = kept.isEmpty ? -1 : max(0, min(newIndex, kept.count - 1))
+    }
+
     /// A note was renamed (locked or unlocked): its entries point to the new path.
     public mutating func replacePath(_ old: String, with new: String) {
         let key = VaultPath.normalized(old)

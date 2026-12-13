@@ -34,8 +34,9 @@ struct TrashSheet: View {
         .task { await model.load() }
         .confirmationDialog(
             question, isPresented: asking, titleVisibility: .visible, presenting: model.confirmation
-        ) { _ in
-            Button("Delete Permanently", role: .destructive) { Task { await model.confirm() } }
+        ) { asked in
+            // `asked` is what the dialog was opened for: the dialog closes (and cancels) before this runs.
+            Button("Delete Permanently", role: .destructive) { Task { await model.confirm(asked) } }
             Button("Cancel", role: .cancel) { model.cancel() }
         } message: { _ in
             Text("This cannot be undone.")
@@ -57,7 +58,7 @@ struct TrashSheet: View {
     private var question: LocalizedStringKey {
         switch model.confirmation {
         case .delete(let row)?: "Delete “\(row.name)” permanently?"
-        case .emptyAll(let count)?: "Delete all \(count) items permanently?"
+        case .emptyAll(let rows)?: "Delete all \(rows.count) items permanently?"
         case nil: ""
         }
     }
@@ -105,12 +106,14 @@ struct TrashSheet: View {
         .frame(minHeight: 44)
         .listRowBackground(Color.clear)
         .swipeActions(edge: .leading, allowsFullSwipe: false) {
-            Button {
-                Task { await model.restore(row) }
-            } label: {
-                Label("Restore", systemImage: "arrow.uturn.backward")
+            if row.canRestore {
+                Button {
+                    Task { await model.restore(row) }
+                } label: {
+                    Label("Restore", systemImage: "arrow.uturn.backward")
+                }
+                .tint(palette.accent)
             }
-            .tint(palette.accent)
         }
         .swipeActions(edge: .trailing, allowsFullSwipe: false) {
             Button(role: .destructive) {
@@ -120,10 +123,12 @@ struct TrashSheet: View {
             }
         }
         .contextMenu {
-            Button {
-                Task { await model.restore(row) }
-            } label: {
-                Label("Restore", systemImage: "arrow.uturn.backward")
+            if row.canRestore {
+                Button {
+                    Task { await model.restore(row) }
+                } label: {
+                    Label("Restore", systemImage: "arrow.uturn.backward")
+                }
             }
             Button(role: .destructive) {
                 model.requestDelete(row)
@@ -132,8 +137,12 @@ struct TrashSheet: View {
             }
         }
         .accessibilityElement(children: .combine)
-        .accessibilityAction(named: Text("Restore")) { Task { await model.restore(row) } }
-        .accessibilityAction(named: Text("Delete Permanently")) { model.requestDelete(row) }
+        .accessibilityActions {
+            if row.canRestore {
+                Button("Restore") { Task { await model.restore(row) } }
+            }
+            Button("Delete Permanently") { model.requestDelete(row) }
+        }
         .disabled(model.isBusy)
     }
 

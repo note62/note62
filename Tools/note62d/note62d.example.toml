@@ -53,6 +53,17 @@ timezone = "Europe/Prague"    # NOTE62D_TIMEZONE; for the calendars and for "tod
 # enabled = false                  # NOTE62D_DAV; needs a token with scopes = ["dav"]
 # max_request_bytes = 104857600    # NOTE62D_DAV_MAX_REQUEST_BYTES; the largest file in one PUT, keep it under the proxy's limit
 
+# Encrypted transport (docs/13, ADR 0008): the clients see an encrypted store (the vault encryption of the app), the
+# server holds the vault key and keeps the notes readable, so MCP, the index and iCal go on working. It is set up at the
+# server, never over the network: `note62d encryption init` (password from stdin or --password-file; prints the
+# recovery key once), then restart. The key file is in the state folder (rights 0600); the setting below moves it, for
+# example to a file of a container secret (copy the file `init` made there). It must be an absolute path and must not
+# lie inside a vault.
+# [encryption]
+# key_file = "/run/secrets/note62d-vault-key"   # NOTE62D_ENCRYPTION_KEY_FILE; in [[vaults]]: encryption_key_file
+# required = true       # NOTE62D_ENCRYPTION_REQUIRED; set it after `init`: no header or key locks the server, never plain
+# header_writes = true  # NOTE62D_ENCRYPTION_HEADER_WRITES; false: a client cannot change the password over the network
+
 # Metrics (GET /metrics, Prometheus text) are off. They need a token of their own that opens nothing else.
 # [monitoring]
 # metrics = true                   # NOTE62D_METRICS

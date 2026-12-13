@@ -192,13 +192,14 @@ extension VaultSession {
         // The editors go first: a late autosave must not write the note back to where it was.
         let detached = windows.map { (window: $0, shown: $0.detachEditor(under: path)) }
         let vault = vault
+        let moment = now()
         let rolesBelow = Dictionary(
             vault.folderRoles.assigned.filter { VaultPath.isDescendant($0.path, of: path) }.map {
                 ($0.role.rawValue, $0.path)
             }, uniquingKeysWith: { first, _ in first })
         let trashPath: String
         do {
-            trashPath = try await OffMain.job { try vault.moveToTrash(path) }.value
+            trashPath = try await OffMain.job { try vault.moveToTrash(path, at: moment) }.value
         } catch {
             for window in windows { window.items.beingTrashed.remove(key) }
             for (window, shown) in detached { if let shown { window.startOpening(shown) } }
@@ -208,6 +209,10 @@ extension VaultSession {
         let trashed = TrashedItem(
             path: path, trashPath: trashPath, isFolder: item.isFolder, name: item.displayName,
             pinned: items.pinned.filter { VaultPath.isDescendant($0, of: path) }, roles: rolesBelow)
+        if item.isFolder {
+            // The notes inside count from now: they are listed once so that each is first seen at this moment.
+            Task { _ = try? await OffMain.job { try vault.listTrash(now: moment) }.value }
+        }
         for window in windows.dropFirst() { await window.itemWasTrashed(path) }
         forget(path)
         await reload()
@@ -270,6 +275,9 @@ extension VaultSession {
                 trashed.isFolder ? .subtreeChanged(trashed.path) : .changed(trashed.path),
                 .subtreeChanged(VaultPath.parent(of: trashed.path)),
             ])
+        // What lay in a folder that was protected meanwhile is plain text again: it is locked like any moved note.
+        let autoLock = await lockMovedNotes([(from: trashed.trashPath, to: trashed.path)])
+        if !autoLock.failed.isEmpty { unprotectedMovedNotes = autoLock.failed }
         persistWorkspace()
     }
 

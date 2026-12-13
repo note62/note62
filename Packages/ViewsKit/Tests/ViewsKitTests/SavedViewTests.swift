@@ -135,4 +135,77 @@ import Testing
         #expect(try store.list().map(\.name) == ["Projekty"])
         try store.save(SavedView(name: "Projekty", definition: definition))  // the same name is replaced
     }
+
+    @Test func renamingKeepsTheTextOfTheDefinition() throws {
+        let env = try TestVault(copyingFixture: false)
+        let store = SavedViewStore(vault: env.vault)
+        let text = "# comment\ntype: table\nlimit: 3"
+        try store.save(SavedView(name: "A", definitionText: text))
+        try store.save(SavedView(name: "B", definitionText: "type: calendar"))
+        #expect(throws: SavedViewError.exists("B")) { try store.rename(from: "A", to: "B") }
+        try store.rename(from: "A", to: "C")
+        let loadedC = try store.load(name: "C").definition
+        #expect(loadedC == text)
+        let listed = try store.list().map(\.name)
+        #expect(listed == ["B", "C"])
+        #expect(throws: SavedViewError.notFound("A")) { try store.rename(from: "A", to: "D") }
+    }
+
+    @Test func renamingToAnotherCaseKeepsOneFileAndItsContent() throws {
+        let env = try TestVault(copyingFixture: false)
+        let store = SavedViewStore(vault: env.vault)
+        try store.save(SavedView(name: "projects", definitionText: "# c\ntype: table"))
+        try store.rename(from: "projects", to: "Projects")
+        let files = try FileManager.default.contentsOfDirectory(atPath: env.vault.rootURL.path + "/.note62/views")
+        #expect(files == ["Projects.json"])
+        let content = try store.load(name: "Projects").definition
+        #expect(content == "# c\ntype: table")
+    }
+
+    @Test func aFailedMoveWhileRenamingChangesNothing() throws {
+        let env = try TestVault(copyingFixture: false)
+        var store = SavedViewStore(vault: env.vault)
+        try store.save(SavedView(name: "projects", definitionText: "type: table"))
+        let folder = env.vault.rootURL.appendingPathComponent(".note62/views").path
+        let metadata = env.vault.rootURL.appendingPathComponent(".note62").path
+        // The move onto the new name fails (not by file permissions, which a superuser ignores).
+        store.move = { _, _ in -1 }
+        #expect(throws: (any Error).self) { try store.rename(from: "projects", to: "other") }
+        let files = try FileManager.default.contentsOfDirectory(atPath: folder)
+        #expect(files == ["projects.json"])
+        // No temporary file is left behind.
+        let leftovers = try FileManager.default.contentsOfDirectory(atPath: metadata).filter { $0.hasSuffix(".tmp") }
+        #expect(leftovers.isEmpty)
+        let loaded = try store.load(name: "projects")
+        #expect(loaded.definition == "type: table")
+    }
+
+    @Test func aFailedSecondMoveOfACaseOnlyRenameGivesTheOriginalContentBack() throws {
+        let env = try TestVault(copyingFixture: false)
+        var store = SavedViewStore(vault: env.vault)
+        try store.save(SavedView(name: "projects", definitionText: "type: table"))
+        // The first move (the new content) works; the one that changes the case fails.
+        let calls = Counter()
+        store.move = { from, to in
+            calls.increment() == 1 ? rename(from, to) : -1
+        }
+        // Only a file system that ignores the case needs the second move; elsewhere there is nothing to fail.
+        _ = try? store.rename(from: "projects", to: "Projects")
+        let names = try store.list().map(\.name)
+        #expect(names.count == 1)
+        let loaded = try store.load(name: names[0])
+        #expect(loaded.definition == "type: table")
+    }
+}
+
+private final class Counter: @unchecked Sendable {
+    private let lock = NSLock()
+    private var value = 0
+
+    func increment() -> Int {
+        lock.lock()
+        defer { lock.unlock() }
+        value += 1
+        return value
+    }
 }

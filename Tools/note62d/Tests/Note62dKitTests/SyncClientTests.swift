@@ -9,7 +9,7 @@ import Testing
 
 /// The WebDAV adapter of the app talking to the server, in this process: the requests go through the router of the
 /// server without a socket.
-private struct InProcessTransport: WebDAVTransport {
+struct InProcessTransport: WebDAVTransport {
     let client: any TestClientProtocol
 
     func send(_ request: WebDAVRequest) async throws -> WebDAVResponse {

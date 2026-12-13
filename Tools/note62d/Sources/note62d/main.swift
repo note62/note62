@@ -18,6 +18,8 @@ let usage = """
            note62d tokens list [--config <file>]
            note62d tokens add <name> [--permission read|write|propose] [--vault <name>]... [--scope mcp|dav]...
            note62d tokens revoke <name>
+           note62d encryption init|password [--password-file <file>] [--vault <name>] [--config <file>]
+           note62d encryption status|disable [--vault <name>] [--config <file>]
 
       --config <file>   the configuration file (default: $NOTE62D_CONFIG, else ./note62d.toml when it exists)
       --version         print the version
@@ -27,12 +29,21 @@ let usage = """
     tokens manages the token store ([server] token_store): list shows the tokens without their secrets, add makes one
     and prints its secret once (only a digest is kept), revoke stops one at once, even in a running server.
 
+    encryption sets up the encrypted transport of a vault (docs/13): the clients see an encrypted store (ADR 0007), the
+    server holds the vault key and keeps the notes readable, so the index, MCP and iCal go on working. init takes the
+    password from the file (--password-file) or the standard input, writes the header and the key file (rights
+    0600; [encryption] key_file moves it) and prints the recovery key, once. Restart the server afterwards. password
+    wraps the vault key again with a new password (and a new recovery key) from the key file: the way back when a
+    client replaced the header; it works while the server runs. Set [encryption] required = true so that a missing
+    header or key locks the server instead of serving a plain store.
+
     history lists the saved versions of a note (what the writes of agents replaced), newest first; restore puts
     one back (the newest when --version is not given) and keeps the text it replaces as a version too.
 
     Settings come from the file and from NOTE62D_* environment variables (the environment wins):
     NOTE62D_VAULT, NOTE62D_INDEX_DIR, NOTE62D_STATE_DIR, NOTE62D_AUDIT_MAX_BYTES, NOTE62D_EXCLUDE,
-    NOTE62D_ALLOW_INIT, NOTE62D_HOST, NOTE62D_PORT,
+    NOTE62D_ALLOW_INIT, NOTE62D_ENCRYPTION_KEY_FILE,
+    NOTE62D_ENCRYPTION_REQUIRED, NOTE62D_ENCRYPTION_HEADER_WRITES, NOTE62D_HOST, NOTE62D_PORT,
     NOTE62D_TIMEZONE, NOTE62D_ALLOWED_ORIGINS, NOTE62D_TOKENS (name:read|write|propose:secret, comma separated),
     NOTE62D_ICAL_FEEDS (name:secret, comma separated), NOTE62D_DAV, NOTE62D_DAV_MAX_REQUEST_BYTES,
     NOTE62D_TRUST_FORWARDED, NOTE62D_PUBLIC_PATH, NOTE62D_TOKEN_STORE, NOTE62D_METRICS, NOTE62D_METRICS_TOKEN,
@@ -43,6 +54,37 @@ let usage = """
 func fail(_ message: String) -> Never {
     FileHandle.standardError.write(Data((message + "\n").utf8))
     exit(2)
+}
+
+/// The password of `encryption init`: from the file, or from the standard input (asked twice, without echo, when
+/// it is a terminal).
+func readNewPassword(file: String?) throws -> String {
+    if let file {
+        guard let data = FileManager.default.contents(atPath: file) else {
+            fail("Cannot read the password file \(file)")
+        }
+        return EncryptionCommands.password(from: data)
+    }
+    guard isatty(STDIN_FILENO) != 0 else {
+        return EncryptionCommands.password(from: FileHandle.standardInput.readDataToEndOfFile())
+    }
+    let first = promptHidden("Password: ")
+    guard promptHidden("Password again: ") == first else { fail("The passwords differ.") }
+    return first
+}
+
+func promptHidden(_ prompt: String) -> String {
+    FileHandle.standardError.write(Data(prompt.utf8))
+    var original = termios()
+    tcgetattr(STDIN_FILENO, &original)
+    var silent = original
+    silent.c_lflag &= ~tcflag_t(ECHO)
+    tcsetattr(STDIN_FILENO, TCSANOW, &silent)
+    defer {
+        tcsetattr(STDIN_FILENO, TCSANOW, &original)
+        FileHandle.standardError.write(Data("\n".utf8))
+    }
+    return readLine(strippingNewline: true) ?? ""
 }
 
 let environment = ProcessInfo.processInfo.environment
@@ -57,6 +99,8 @@ var tokenName: String?
 var tokenPermission = "read"
 var tokenVaults: [String] = []
 var tokenScopes: [String] = []
+var encryptionAction: String?
+var passwordFile: String?
 var checkSQLite = false
 while let argument = arguments.popFirst() {
     switch argument {
@@ -78,6 +122,16 @@ while let argument = arguments.popFirst() {
             guard let name = arguments.popFirst(), !name.hasPrefix("--") else { fail("tokens \(action) needs a name") }
             tokenName = name
         }
+    case "encryption":
+        guard command == nil else { fail("Unknown argument: \(argument)\n\n\(usage)") }
+        command = argument
+        guard let action = arguments.popFirst(), ["init", "status", "password", "disable"].contains(action) else {
+            fail("encryption needs init, status, password or disable")
+        }
+        encryptionAction = action
+    case "--password-file" where command == "encryption":
+        guard let value = arguments.popFirst() else { fail("--password-file needs a file") }
+        passwordFile = value
     case "--permission" where command == "tokens":
         guard let value = arguments.popFirst() else { fail("--permission needs a value") }
         tokenPermission = value
@@ -131,6 +185,35 @@ do {
         text = try String(contentsOfFile: "note62d.toml", encoding: .utf8)
     }
     let configuration = try ServerConfiguration.parse(fileText: text, environment: environment)
+    if command == "encryption", let encryptionAction {
+        switch encryptionAction {
+        case "init":
+            let password = try readNewPassword(file: passwordFile)
+            let created = try EncryptionCommands.initialize(
+                configuration: configuration, vault: vaultName, password: password)
+            print("The encrypted transport is set up. Restart the server for it to take effect.")
+            print("Header: \(created.headerFile) (the first one is kept as \(created.originalFile))")
+            print("Key file: \(created.keyFile) (the vault key; keep it as secret as the vault itself)")
+            print("")
+            print("Recovery key (shown now and kept nowhere; it opens the vault if the password is forgotten):")
+            print(created.recoveryPhrase)
+            print("")
+            print(EncryptionCommands.requiredHint)
+        case "password":
+            let password = try readNewPassword(file: passwordFile)
+            let phrase = try EncryptionCommands.changePassword(
+                configuration: configuration, vault: vaultName, newPassword: password)
+            print("The password was changed; the running server hands out the new header at once.")
+            print("")
+            print("New recovery key (shown now and kept nowhere; the old one no longer works):")
+            print(phrase)
+        case "status":
+            for line in try EncryptionCommands.status(configuration: configuration, vault: vaultName) { print(line) }
+        default:
+            for line in try EncryptionCommands.disable(configuration: configuration, vault: vaultName) { print(line) }
+        }
+        exit(0)
+    }
     if command == "tokens", let tokenAction {
         let store = configuration.tokenStore.map { TokenStore(path: $0) }
         if tokenAction == "list" {
