@@ -26,6 +26,8 @@ enum TaskLineEditor {
             return try edited(text, line, path) { $0.setDue(due) }
         case .setPriority(let priority):
             return try edited(text, line, path) { $0.setPriority(priority) }
+        case .setRecurrence(let recurrence):
+            return try edited(text, line, path) { $0.setRecurrence(recurrence) }
         case .setText(let replacement):
             return try setText(replacement, task: task, line: line, path: path, document: text)
         case .setLaneTag(let lanes, let tag):

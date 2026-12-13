@@ -247,12 +247,16 @@ public actor ACPClient {
             eventSink.yield(.turnEnded(sessionID: sessionID, .cancelled))
             return .cancelled
         } catch {
-            // The agent crashed or the connection broke: what it changed before that is told all the same.
+            // The agent crashed or the connection broke: what it changed before that is told all the same. A failed
+            // prompt ends the turn too: this marks the end of its updates in the stream, so whoever reads `events`
+            // knows it has them all before it reports the failure.
             await settleChanges()
+            eventSink.yield(.turnEnded(sessionID: sessionID, .other("error")))
             throw error
         }
         guard let reason = result["stopReason"]?.stringValue else {
             await settleChanges()
+            eventSink.yield(.turnEnded(sessionID: sessionID, .other("error")))
             throw ACPError.malformed("The response to session/prompt has no stop reason.")
         }
         let stop = ACPStopReason(wire: reason)

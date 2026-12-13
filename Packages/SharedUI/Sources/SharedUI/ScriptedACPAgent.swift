@@ -34,6 +34,8 @@ public final class ScriptedACPAgent: @unchecked Sendable {
         case plan([PlanEntry])
         case toolCall(id: String, title: String, kind: String, status: String, rawInput: JSONValue? = nil)
         case toolUpdate(id: String, status: String, text: String?)
+        /// Any `session/update` as the agent would send it (a `usage_update`, one with a `_meta`).
+        case update(JSONValue)
         /// `session/request_permission`; the choice is recorded as `permission:<option id>` (or `permission:cancelled`).
         case permission(title: String, options: [Choice], kind: String = "edit", rawInput: JSONValue? = nil)
         /// The agent writes a file with its own tools, outside ACP (a path relative to the vault).
@@ -278,6 +280,8 @@ public final class ScriptedACPAgent: @unchecked Sendable {
                     update["content"] = [["type": "content", "content": ["type": "text", "text": .string(text)]]]
                 }
                 await self.update(.object(update))
+            case .update(let value):
+                await update(value)
             case .permission(let title, let options, let kind, let rawInput):
                 var toolCall: JSONValue = [
                     "toolCallId": "permission-1", "title": .string(title), "kind": .string(kind),

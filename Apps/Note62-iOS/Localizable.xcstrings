@@ -557,6 +557,22 @@
         }
       }
     },
+    "and %lld more": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "a dalších %lld"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "and %lld more"
+          }
+        }
+      }
+    },
     "Another device changed the vault at the same time. Try again.": {
       "localizations": {
         "cs": {
@@ -1261,6 +1277,22 @@
         }
       }
     },
+    "Delete Conversations and Protect": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Smazat konverzace a chránit"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Delete Conversations and Protect"
+          }
+        }
+      }
+    },
     "Delete Permanently": {
       "localizations": {
         "cs": {
@@ -1353,6 +1385,22 @@
           "stringUnit": {
             "state": "translated",
             "value": "Dismiss"
+          }
+        }
+      }
+    },
+    "Do Not Protect": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Nechránit"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Do Not Protect"
           }
         }
       }
@@ -1753,6 +1801,22 @@
           "stringUnit": {
             "state": "translated",
             "value": "Face ID, Touch ID or the password unlocks all password protected notes of this vault until they lock again."
+          }
+        }
+      }
+    },
+    "Files on the server that do not open": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Soubory na serveru, které se neotevřou"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Files on the server that do not open"
           }
         }
       }
@@ -2637,6 +2701,38 @@
         }
       }
     },
+    "Names in another Unicode form on the server": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Názvy na serveru v jiné podobě Unicode"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Names in another Unicode form on the server"
+          }
+        }
+      }
+    },
+    "Names that collide on the server": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Názvy na serveru, které se srážejí"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Names that collide on the server"
+          }
+        }
+      }
+    },
     "Neither version is there any more.": {
       "localizations": {
         "cs": {
@@ -3405,6 +3501,22 @@
         }
       }
     },
+    "Other files on the server": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ostatní soubory na serveru"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Other files on the server"
+          }
+        }
+      }
+    },
     "Outside Folders": {
       "localizations": {
         "cs": {
@@ -3721,6 +3833,22 @@
           "stringUnit": {
             "state": "translated",
             "value": "Protection against concurrent writes: yes"
+          }
+        }
+      }
+    },
+    "Protection was cancelled. Nothing was changed.": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ochrana byla zrušena. Nic se nezměnilo."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Protection was cancelled. Nothing was changed."
           }
         }
       }
@@ -4297,6 +4425,22 @@
           "stringUnit": {
             "state": "translated",
             "value": "Saved"
+          }
+        }
+      }
+    },
+    "Saved conversations with the agent hold the text of these notes and cannot be encrypted (%lld). If you protect the notes, those conversations are deleted. If you do not, nothing is changed.": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Uložené konverzace s agentem obsahují text těchto poznámek a nejdou zašifrovat (%lld). Když poznámky ochráníte, konverzace se smažou. Když ne, nic se nezmění."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Saved conversations with the agent hold the text of these notes and cannot be encrypted (%lld). If you protect the notes, those conversations are deleted. If you do not, nothing is changed."
           }
         }
       }
@@ -6125,6 +6269,22 @@
         }
       }
     },
+    "The server stores these names in another Unicode form, so they are skipped and never overwritten. Rename or remove them on the server.": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Server ukládá tyto názvy v jiné podobě Unicode, proto se přeskakují a nikdy se nepřepíšou. Přejmenujte je nebo je odstraňte na serveru."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The server stores these names in another Unicode form, so they are skipped and never overwritten. Rename or remove them on the server."
+          }
+        }
+      }
+    },
     "The synchronization failed. The next attempt follows by itself.": {
       "localizations": {
         "cs": {
@@ -6349,6 +6509,22 @@
         }
       }
     },
+    "Their names look like those of this encrypted vault but do not open (a proxy may have changed their letter case). Nothing is deleted from this vault until this is fixed.": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Jejich názvy vypadají jako názvy tohoto šifrovaného vaultu, ale neotevřou se (reverzní proxy mohla změnit velikost písmen). Dokud se to neopraví, nic se z tohoto vaultu nesmaže."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Their names look like those of this encrypted vault but do not open (a proxy may have changed their letter case). Nothing is deleted from this vault until this is fixed."
+          }
+        }
+      }
+    },
     "There are no notes in this folder yet.": {
       "localizations": {
         "cs": {
@@ -6397,6 +6573,22 @@
         }
       }
     },
+    "These names become the same one after normalization; only the first is synchronized. Rename or remove the others on the server.": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Tyto názvy se po normalizaci stanou stejným názvem; synchronizuje se jen první. Ostatní na serveru přejmenujte nebo odstraňte."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "These names become the same one after normalization; only the first is synchronized. Rename or remove the others on the server."
+          }
+        }
+      }
+    },
     "These notes are skipped: some systems treat names that differ only in letter case as one file. Rename all but one in each group.": {
       "localizations": {
         "cs": {
@@ -6409,6 +6601,22 @@
           "stringUnit": {
             "state": "translated",
             "value": "These notes are skipped: some systems treat names that differ only in letter case as one file. Rename all but one in each group."
+          }
+        }
+      }
+    },
+    "They do not belong to this encrypted vault (for example a file put there by another program). They are not synchronized and not changed.": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Nepatří do tohoto šifrovaného vaultu (například soubor, který tam vložil jiný program). Nesynchronizují se a nemění se."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "They do not belong to this encrypted vault (for example a file put there by another program). They are not synchronized and not changed."
           }
         }
       }

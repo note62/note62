@@ -253,7 +253,10 @@ public enum ACPSessionUpdate: Sendable, Equatable {
     case toolCall(ACPToolCall)
     case toolCallUpdate(ACPToolCall)
     case plan([ACPPlanEntry])
-    /// Slash commands, modes, config options, usage and other updates the client does not use yet.
+    /// `usage_update`: the fill of the context window, the cost, and the window of a subscription when the agent
+    /// sends it in `_meta`.
+    case usage(AgentQuotaUpdate)
+    /// Slash commands, modes, config options and other updates the client does not use yet.
     case other(kind: String)
 
     init(_ value: JSONValue?) {
@@ -273,6 +276,7 @@ public enum ACPSessionUpdate: Sendable, Equatable {
                     status: $0["status"]?.stringValue ?? "pending")
             }
             self = .plan(entries)
+        case "usage_update": self = .usage(AgentQuotaUpdate(usageUpdate: value))
         default: self = .other(kind: kind)
         }
     }
@@ -354,6 +358,9 @@ public struct ACPExternalChange: Sendable, Equatable {
 /// What the application watches (`ACPClient.events`).
 public enum ACPEvent: Sendable {
     case update(sessionID: ACPSessionID, ACPSessionUpdate)
+    /// Limits an agent reported outside of `usage_update` (a window of a subscription in the `_meta` of another
+    /// update or of the notification).
+    case quota(sessionID: ACPSessionID, AgentQuotaUpdate)
     /// The agent wants to write a file. `proposal` is pending; approving or rejecting it in the `ProposalStore`
     /// answers the agent's request.
     case proposalCreated(sessionID: ACPSessionID, EditProposal)

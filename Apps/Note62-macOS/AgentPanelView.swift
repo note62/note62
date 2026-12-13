@@ -351,7 +351,9 @@ private struct EntryView: View {
             Text("“\(AgentNames.title(of: path))” was left out: it is locked, excluded or missing.")
                 .chromeFont(11).foregroundStyle(chrome.muted)
         case .failure(let failure):
-            FailureView(failure: failure, openSettings: openSettings)
+            FailureView(
+                failure: failure, openSettings: openSettings,
+                retry: model.canRetry(failure: entry.id) ? { model.retryLastMessage() } : nil)
         case .notice(let notice):
             Text(Self.text(of: notice)).chromeFont(11).foregroundStyle(chrome.muted)
         case .plan(let items):
@@ -399,58 +401,7 @@ private struct EntryView: View {
             String(localized: "The conversation was deleted in another window, so a new one started.")
         case .onDeviceFallback(let fallback): QuickActionText.fallback(fallback)
         case .agentWriteRefused, .agentChangesUnknown, .agentModeLeft, .agentModeLoop, .agentNotRestricted:
-            agentText(of: notice)
-        }
-    }
-
-    private static func agentText(of notice: AgentNotice) -> String {
-        switch notice {
-        case .agentWriteRefused(let reason):
-            switch reason {
-            case .write:
-                String(
-                    localized:
-                        "A write by the agent’s own tool was refused. At this permission level the agent has to propose changes in Note62."
-                )
-            case .readOnly:
-                String(localized: "A write by the agent’s own tool was refused: the permission level is Read.")
-            case .unverifiable:
-                String(
-                    localized:
-                        // swiftlint:disable:next line_length
-                        "A request of the agent was refused because Note62 cannot check what it would change. Do it yourself or ask the agent for something simpler."
-                )
-            case .protected:
-                String(
-                    localized:
-                        // swiftlint:disable:next line_length
-                        "A request of the agent that touches a locked note, an excluded folder or the internal folder of the vault, or whose target cannot be checked, was refused."
-                )
-            }
-        case .agentChangesUnknown:
-            String(
-                localized:
-                    // swiftlint:disable:next line_length
-                    "The notes could not be compared after the turn, so it is not known whether the agent changed any with its own tools. Check your notes."
-            )
-        case .agentModeLoop:
-            String(localized: "The agent kept leaving its restricted mode, so the turn was cancelled.")
-        case .agentModeLeft(let restored):
-            if restored {
-                String(localized: "The agent left its restricted mode. Note62 put it back.")
-            } else {
-                String(
-                    localized:
-                        "The agent left its restricted mode and Note62 could not put it back. Its own tools may change notes."
-                )
-            }
-        case .agentNotRestricted(let name):
-            String(
-                localized:
-                    // swiftlint:disable:next line_length
-                    "\(name) could not be put into a mode that does not write. Its own tools may change notes: Note62 shows such changes, and you can undo them."
-            )
-        default: ""
+            AgentSafetyNoticeText.text(of: notice)
         }
     }
 }
@@ -458,6 +409,8 @@ private struct EntryView: View {
 private struct FailureView: View {
     let failure: AgentFailure
     let openSettings: () -> Void
+    /// Sends the last message again; `nil` when the failure does not offer it.
+    let retry: (() -> Void)?
     @Environment(\.chrome) private var chrome
 
     var body: some View {
@@ -470,6 +423,10 @@ private struct FailureView: View {
             }
             if failure == .missingAPIKey {
                 Button("Open Settings…", action: openSettings).controlSize(.small)
+            }
+            if let retry {
+                Button("Try Again", action: retry)
+                    .buttonStyle(AppButtonStyle(.secondary, palette: chrome))
             }
         }
         .padding(10)
@@ -523,6 +480,10 @@ private struct AgentComposer: View {
                         ) { model.dismissSelectionChip() }
                     }
                 }
+            }
+            if attached.currentNote == nil, model.openNoteIsOffLimits {
+                Text("This note is locked or excluded from the agent.")
+                    .chromeFont(10.5).foregroundStyle(chrome.muted)
             }
             HStack(alignment: .bottom, spacing: 8) {
                 TextField("Ask the agent…", text: $model.draft, axis: .vertical)
