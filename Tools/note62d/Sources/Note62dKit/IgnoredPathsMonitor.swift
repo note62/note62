@@ -23,9 +23,10 @@ actor IgnoredPathsMonitor {
     }
 
     /// Writes what changed in the ignored part since the last look into the log. The first look only takes the
-    /// picture: no cursor older than it can exist.
-    func refresh(now: Date = Date()) async {
-        guard now.timeIntervalSince(lastLook) >= interval || snapshot == nil else { return }
+    /// picture: no cursor older than it can exist. `force` looks whatever the last look was (a listing of the root,
+    /// which no folder version may be given out before).
+    func refresh(now: Date = Date(), force: Bool = false) async {
+        guard force || now.timeIntervalSince(lastLook) >= interval || snapshot == nil else { return }
         lastLook = now
         let vault = vault
         let store = store

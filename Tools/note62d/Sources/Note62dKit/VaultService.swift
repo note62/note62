@@ -177,6 +177,7 @@ final class VaultService: Sendable {
             store: store, changes: changes, maxRequestBytes: server.maxRequestBytes, version: NoteServer.version,
             features: offersAgents ? ["changes", "notify", "acp"] : ["changes", "notify"])
         endpoint.beforeChanges = { await monitor.refresh() }
+        endpoint.beforeRootListing = { await monitor.refresh(force: true) }
         endpoint.transport = transport
         // A locked server refuses the whole synchronization interface, the notifications included.
         if case .locked = transport { return (endpoint, nil) }

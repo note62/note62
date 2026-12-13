@@ -296,6 +296,81 @@ struct FolderSkippingServerTests {
         }
     }
 
+    // MARK: Paths the watcher does not report
+
+    @Test func aClientThatNeverAsksForChangesSeesAChangeInAnIgnoredPath() async throws {
+        // `*.cache` is ignored by the vault: the watcher does not report it, the server serves it all the same.
+        let env = try await Env(
+            prepare: { configuration in
+                let root = URL(fileURLWithPath: configuration.vaults[0].path)
+                try Env.write(root, ".note62/settings.json", "{\"ignore\":[\"*.cache\"]}")
+                try Env.write(root, "One/Two/state.cache", "one")
+            })
+        try await env.run { client in
+            let setup = try await start(env, client)
+            let first = try await setup.adapter.list(since: nil)
+            let before = try #require(first.entries.first { $0.path == "One/Two/state.cache" })
+            _ = setup.listed.take()
+            // Rewritten by another program, deep inside a path nobody reported.
+            try Env.write(env.root, "One/Two/state.cache", "a much longer content")
+            let listing = try await setup.adapter.list(since: nil)
+            let after = try #require(listing.entries.first { $0.path == "One/Two/state.cache" })
+            #expect(after.size > before.size && after.version != before.version)
+            #expect(setup.listed.take() == ["", "One", "One/Two"])
+            // A file made in the ignored part, and one removed.
+            try Env.write(env.root, "Other/Sub/new.cache", "n")
+            try FileManager.default.removeItem(at: env.root.appendingPathComponent("One/Two/state.cache"))
+            let later = paths(try await setup.adapter.list(since: nil))
+            #expect(later.contains("Other/Sub/new.cache") && !later.contains("One/Two/state.cache"))
+        }
+    }
+
+    // MARK: Encrypted transport
+
+    @Test func anEncryptedTransportProvesDeepVersionsAndSkipsWhatDidNotChange() async throws {
+        let setup = try await EncryptedEnv()
+        let env = setup.env
+        try await env.run { client in
+            let service = try #require(env.server.services.first)
+            service.store.folderVersions.setFollowing(true)
+            let listed = ListedFolders()
+            let transport = RestartableTransport(InProcessTransport(client: client), listed: listed)
+            let credentials = StaticCredentialProvider(.bearer(token: writeSecret))
+            let profile = try await WebDAVAdapter.probe(
+                baseURL: Self.base, credentials: credentials, transport: transport, sleep: { _ in },
+                now: { Date(timeIntervalSince1970: 1_000_000) })
+            #expect(profile.folderETags && profile.folderETagsDeep)
+            let remote = WebDAVAdapter(
+                baseURL: Self.base, credentials: credentials, profile: profile, transport: transport, sleep: { _ in })
+            let unlocked = try await VaultEncryption.unlock(
+                remote, password: transportPassword, configuration: cheapEncryption)
+            let adapter = unlocked.adapter
+            for path in Self.tree {
+                _ = try await adapter.write(path, data: Data(path.utf8), condition: .createOnly)
+            }
+            let first = try await adapter.list(since: nil)
+            _ = listed.take()
+            let second = try await adapter.list(since: nil)
+            #expect(paths(second) == paths(first))
+            #expect(listed.take().count == 1)
+            // A change deep inside: the folders on the way are listed, no others, and it is not overlooked.
+            let file = try #require(try await adapter.stat("One/Two/Three/d.md"))
+            _ = try await adapter.write(
+                "One/Two/Three/d.md", data: Data("changed".utf8), condition: .matches(version: file.version))
+            _ = listed.take()
+            let changed = try await adapter.list(since: nil)
+            #expect(listed.take().count == 4)
+            #expect(paths(changed) == paths(first))
+            let read = try await adapter.read("One/Two/Three/d.md")
+            #expect(read.data == Data("changed".utf8))
+            // Another program's change is seen once reported.
+            try Env.write(env.root, "Other/Sub/outside.md", "o")
+            service.store.recordExternalChange("Other/Sub/outside.md")
+            let outside = paths(try await adapter.list(since: nil))
+            #expect(outside.contains("Other/Sub/outside.md"))
+        }
+    }
+
     // MARK: Restart
 
     @Test func aServerStartedAgainIsListedInFullOnceAndThenSkippedAgain() async throws {
