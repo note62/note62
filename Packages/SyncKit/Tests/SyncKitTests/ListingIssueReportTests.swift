@@ -57,4 +57,17 @@ import VaultKit
         #expect(ListingIssue(kind: .duplicateName, name: "a.md").description == "duplicate name: a.md")
         #expect(ListingIssue(kind: .foreignName, name: "README.txt").description == "README.txt")
     }
+
+    @Test func aRepairedNameStopsBeingReportedByTheNextListing() async throws {
+        let server = InMemoryRemoteServer()
+        let created = try await createVault(on: server)
+        await server.put("README.txt", "readable, not ours")
+        _ = try await created.adapter.list(since: nil)
+        #expect(await created.adapter.listingProblems() == [ListingIssue(kind: .foreignName, name: "README.txt")])
+
+        await server.remove("README.txt")
+        _ = try await created.adapter.list(since: nil)
+        #expect(await created.adapter.listingProblems().isEmpty)
+        #expect(created.adapter.listingIssues().isEmpty)
+    }
 }

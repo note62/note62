@@ -40,6 +40,8 @@ import Testing
         #expect(ListingIssueGroup.updated(old, with: new, complete: true) == new)
         #expect(ListingIssueGroup.updated(old, with: new, complete: false) == old + new)
         #expect(ListingIssueGroup.updated(old, with: old, complete: false) == old)
+        // An incremental listing that saw nothing does not clear what a complete one found.
+        #expect(ListingIssueGroup.updated(old, with: [], complete: false) == old)
         #expect(ListingIssueGroup.updated(old, with: [], complete: true).isEmpty)
     }
 }

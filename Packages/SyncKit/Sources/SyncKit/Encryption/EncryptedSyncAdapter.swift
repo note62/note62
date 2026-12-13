@@ -41,7 +41,7 @@ public struct EncryptedSyncAdapter: SyncAdapter {
         inner.capabilities.subtracting([.contentHash, .serverSideMove])
     }
 
-    /// Names on the server that were left out of listings since the adapter was created: not an encrypted name of
+    /// Names on the server that the latest listing left out: not an encrypted name of
     /// this vault (a file of another client, a folder moved by the server).
     public func listingIssues() -> [String] { state.issues().map(\.description) }
 
@@ -56,6 +56,8 @@ public struct EncryptedSyncAdapter: SyncAdapter {
         // without it: the vault was reset, the other devices could no longer open what this one would upload. The
         // cursor must not move past it, so nothing is returned to the engine.
         if listing.deleted.contains(VaultHeader.fileName) { throw VaultEncryptionError.headerMissing }
+        // What is wrong is what this listing shows: a name that was repaired or removed must not stay reported.
+        state.beginListing()
         var sawHeader = false
         var lostNames = false
         var entries: [RemoteFileInfo] = []
@@ -249,6 +251,12 @@ public struct EncryptedSyncAdapter: SyncAdapter {
         private let lock = NSLock()
         private var version: String?
         private var skipped: [ListingIssue] = []
+
+        func beginListing() {
+            lock.lock()
+            defer { lock.unlock() }
+            skipped = []
+        }
 
         func noteIssue(_ issue: ListingIssue) {
             lock.lock()
