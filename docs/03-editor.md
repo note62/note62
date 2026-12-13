@@ -67,17 +67,19 @@ Tlačítka lišty (viz [09](09-gui.md#iphone)) nemají vlastní úpravy textu: v
 
 | Tlačítko | Příkaz | Bez výběru | S výběrem |
 | --- | --- | --- | --- |
-| `#` | `insertTag` | vloží `#`; za slovo se předřadí mezera (tag začíná slovem), na začátku řádku vznikne nadpis | výběr zůstane, `#` se vloží před něj |
+| `#` | `insertTag` | vloží `#`; za slovo se předřadí mezera (tag začíná slovem), ne za `(`, uvozovky a značky `*`, `_`, `~`, `=`, `` ` ``; na začátku řádku a za `#` nadpisu vznikne nadpis (další `#` dává další úroveň, nadpis je až s mezerou za `#`) | výběr se zruší, `#` se vloží před něj a kurzor je za ním; text zůstane |
 | `@` | `insertDate` | totéž pro `@` (datum) | totéž |
-| `[[` | `insertWikiLink` | vloží `[[]]`, kurzor uvnitř | obalí výběr, kurzor za `]]` |
-| `- [ ]` | `insertTask` | řádek se stane úkolem: odrážka dostane `[ ] `, jiný řádek `- [ ] ` za odsazením a značkami citace; úkol zůstane | totéž pro všechny řádky výběru |
-| ` ``` ` | `insertCodeBlock` | vloží ohradu na vlastní řádky, kurzor na prázdném řádku uvnitř | ohradí celé řádky výběru |
+| `[[` | `insertWikiLink` | vloží `[[]]`, kurzor uvnitř | obalí výběr na jednom řádku, kurzor za `]]`; výběr přes víc řádků neobalí (odkaz nesmí přes řádek), vloží se jen `[[` |
+| `- [ ]` (ikona seznamu úkolů) | `insertTask` | řádek se stane úkolem: odrážka dostane `[ ] `, jiný řádek `- [ ] ` za odsazením a značkami citace; úkol zůstane; na prázdném řádku vznikne prázdný úkol | totéž pro všechny řádky výběru, prázdné řádky (i jen s `>`) zůstanou prázdné |
+| ` ``` ` (ikona kódu) | `insertCodeBlock` | vloží ohradu na vlastní řádky, kurzor na prázdném řádku uvnitř; řádky bloku převezmou odsazení a značky citace řádku (`> `) | ohradí celé řádky výběru; ohrada má odsazení a citaci prvního řádku a je o backtick delší než nejdelší ohrada uvnitř (nejméně tři) |
 | odsadit, zrušit odsazení | `indent`, `outdent` | jako Tab a ⇧Tab | totéž |
 | tučně, kurzíva | `wrap(.bold)`, `wrap(.italic)` | jako ⌘B a ⌘I | totéž |
 | odkaz | `link` | jako ⇧⌘K | totéž |
-| obrázek | `insertEmbed` | vloží `![[]]`, kurzor uvnitř | obalí výběr |
+| obrázek | `insertEmbed` | vloží `![[]]`, kurzor uvnitř | obalí výběr na jednom řádku, jinak vloží `![[` |
 
-V kódu a ve frontmatteru se vkládání znaků `#`, `@`, `[[`, úkolu ani bloku kódu nedělá (příkaz vrátí `nil`). Lišta se nezobrazí, když je připojená hardwarová klávesnice.
+Když příkaz na místě kurzoru nic nezmění (`#`, `@`, `[[`, `![[` v kódu nebo frontmatteru, odsadit mimo seznam, vícerádkový výběr u `[[`), lišta vloží doslovný text tlačítka (`#`, `@`, `[[`, `![[`, u odsazení tabulátor) a nehlídá přitom párování. Tlačítka, která by neudělala nic a nemají doslovný text (úkol v kódu nebo v tabulce, blok kódu v kódu, zrušit odsazení mimo seznam), jsou podle kontextu zašedlá. Kontext (kód, frontmatter, tabulka) i stav se určují z řádku, kde začíná výběr, jako u Tab a ⌘Enter.
+
+Tlačítko je široké nejméně 44 pt: stránka drží tolik tlačítek, kolik se vejde, a delší skupina pokračuje na další stránce (na běžném iPhonu na výšku první skupina dvě stránky, druhá jednu; na iPadu dvě). Tečky stránek ukazují, že lze přejet. Při největších velikostech písma ukáže název tlačítka náhled velkého obsahu. Lišta se nezobrazí, když je připojená hardwarová klávesnice.
 
 Vim režim není v plánu pro první verzi (otevřená otázka).
 

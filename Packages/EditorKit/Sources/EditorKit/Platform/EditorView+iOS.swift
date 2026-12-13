@@ -122,16 +122,16 @@ final class EditorController: NSObject, UITextViewDelegate, EditorBuffer {
         accessoryBar.perform = { [weak self] action in self?.perform(action) }
         keyboardObservers.append(
             HardwareKeyboard.observe { [weak self] in self?.updateAccessoryBar() })
-        for name in [
-            Notification.Name.NSUndoManagerDidUndoChange, .NSUndoManagerDidRedoChange,
-            .NSUndoManagerDidCloseUndoGroup,
-        ] {
-            keyboardObservers.append(
-                ObserverBag([
-                    NotificationCenter.default.addObserver(forName: name, object: nil, queue: .main) { [weak self] _ in
-                        MainActor.assumeIsolated { self?.refreshUndoButtons() }
-                    }
-                ]))
+        let undoNotifications: [Notification.Name] = [
+            .NSUndoManagerDidUndoChange, .NSUndoManagerDidRedoChange, .NSUndoManagerDidCloseUndoGroup,
+        ]
+        for name in undoNotifications {
+            let center = NotificationCenter.default
+            let token = center.addObserver(forName: name, object: nil, queue: .main) { [weak self] note in
+                let sender = note.object.map { ObjectIdentifier($0 as AnyObject) }
+                MainActor.assumeIsolated { self?.undoStateChanged(in: sender) }
+            }
+            keyboardObservers.append(ObserverBag([token]))
         }
         applyStyle()
         updateAccessoryBar()
@@ -169,12 +169,28 @@ final class EditorController: NSObject, UITextViewDelegate, EditorBuffer {
         guard textView.inputAccessoryView !== wanted else { return }
         textView.inputAccessoryView = wanted
         if textView.isFirstResponder { textView.reloadInputViews() }
-        refreshUndoButtons()
+        refreshBar()
     }
 
-    private func refreshUndoButtons() {
+    /// Greys out the buttons that would do nothing at the selection: those whose command makes no edit and that
+    /// have no text of their own to type instead.
+    private func undoStateChanged(in sender: ObjectIdentifier?) {
+        // Only the undo manager of this editor.
+        guard let manager = textView.undoManager, sender == ObjectIdentifier(manager) else { return }
+        refreshBar()
+    }
+
+    private func refreshBar() {
         let manager = textView.undoManager
-        accessoryBar.update(canUndo: manager?.canUndo ?? false, canRedo: manager?.canRedo ?? false)
+        var unavailable: Set<AccessoryAction> = []
+        for action in AccessoryAction.allCases where action.fallbackText == nil {
+            guard let command = action.command else { continue }
+            if !textView.isEditable || core.edit(for: command, selection: textView.selectedRange) == nil {
+                unavailable.insert(action)
+            }
+        }
+        accessoryBar.update(
+            canUndo: manager?.canUndo ?? false, canRedo: manager?.canRedo ?? false, unavailable: unavailable)
     }
 
     /// A button of the bar. The edits are the commands of the shortcuts; undo, redo and the keyboard are the
@@ -185,9 +201,15 @@ final class EditorController: NSObject, UITextViewDelegate, EditorBuffer {
         case .redo: textView.undoManager?.redo()
         case .dismissKeyboard: textView.resignFirstResponder()
         default:
-            if let command = action.command { _ = run(command) }
+            guard let command = action.command else { break }
+            // A command with no edit here (`#` in code) types its text, as the key would.
+            if !run(command), let text = action.fallbackText, textView.isEditable, textView.markedTextRange == nil {
+                isApplying = true
+                textView.insertText(text)
+                isApplying = false
+            }
         }
-        refreshUndoButtons()
+        refreshBar()
     }
 
     // MARK: Editing
@@ -266,6 +288,7 @@ final class EditorController: NSObject, UITextViewDelegate, EditorBuffer {
     // MARK: UITextViewDelegate
 
     func textViewDidChangeSelection(_ textView: UITextView) {
+        refreshBar()
         core.selectionDidChange(to: textView.selectedRange) { [weak self] line in
             guard let self, let manager = self.textView.textLayoutManager,
                 let content = manager.textContentManager,
@@ -279,7 +302,7 @@ final class EditorController: NSObject, UITextViewDelegate, EditorBuffer {
 
     func textViewDidChange(_ textView: UITextView) {
         changeCount += 1
-        refreshUndoButtons()
+        refreshBar()
         if !isProgrammatic { core.session.userDidEdit() }
     }
 
