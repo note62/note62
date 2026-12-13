@@ -77,15 +77,6 @@ public enum IndexLocation: Sendable, Equatable {
     case directory(URL)
 }
 
-/// What the index of the open vault is doing.
-public enum IndexState: Equatable, Sendable {
-    case disabled
-    /// Opening the database and comparing it with the files (the first run on a big vault takes a while).
-    case building
-    case ready
-    case failed(String)
-}
-
 /// State of one open vault window: the folder tree, expansion, selection and the open note. Disk access
 /// (scanning, reading) runs off the main thread, the watcher keeps the tree current.
 @MainActor
@@ -235,6 +226,8 @@ public final class VaultSession {
     @ObservationIgnored public var attachmentOpener: (@MainActor (String) -> Void)?
     /// The last rename or move, which ⌘Z takes back as long as nothing was edited after it.
     public internal(set) var lastRefactor: RefactorOutcome?
+    /// Pinned notes, the last note put into the trash and the last paths that changed (``VaultSession/pinnedNotes``).
+    let items = ItemTracking()
     /// A line to show once the note at `path` is in the editor.
     @ObservationIgnored var pendingReveal: (path: String, line: Int)?
     /// The views that were opened from a definition and are not saved yet, by the id of their tab entry.

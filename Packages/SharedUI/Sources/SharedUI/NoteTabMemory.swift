@@ -23,9 +23,19 @@ public struct NoteTabMemory<Tab: Hashable & Sendable>: Sendable {
         return path
     }
 
-    /// A note was deleted or moved away: no tab shows it any more.
+    /// A note (or the folder it lies in) went to the trash: no tab shows it any more.
     public mutating func forget(_ path: String) {
-        let key = VaultPath.normalized(path)
-        paths = paths.filter { VaultPath.normalized($0.value) != key }
+        paths = paths.filter { !VaultPath.isDescendant($0.value, of: path) }
+    }
+
+    /// Notes were renamed or moved (a folder takes its notes along), or went to the trash: the tabs follow.
+    public mutating func apply(_ change: PathChange) {
+        for move in change.moves {
+            for (tab, path) in paths where VaultPath.isDescendant(path, of: move.from) {
+                let rest = VaultPath.components(path).dropFirst(VaultPath.components(move.from).count)
+                paths[tab] = ([move.to] + rest).joined(separator: "/")
+            }
+        }
+        for path in change.removed { forget(path) }
     }
 }

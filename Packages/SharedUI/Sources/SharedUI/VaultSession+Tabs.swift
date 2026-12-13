@@ -321,7 +321,8 @@ extension VaultSession {
     func persistWorkspace() {
         guard workspaceReady, let store = workspaceStore else { return }
         store.save(
-            SavedWorkspace(tabs: tabs, activeTab: activeTabID, expanded: expanded.sorted()), vault: vault.id)
+            SavedWorkspace(tabs: tabs, activeTab: activeTabID, expanded: expanded.sorted(), pinned: items.pinned),
+            vault: vault.id)
     }
 
     /// Restores the tabs and the expanded folders of the last session; what no longer exists is dropped.
@@ -329,6 +330,7 @@ extension VaultSession {
         defer { workspaceReady = true }
         guard let saved = workspaceStore?.load(vault: vault.id) else { return }
         let exists = noteExists(in: root)
+        items.pinned = saved.pinned.filter(exists)
         for path in saved.expanded where !path.isEmpty && root.item(at: path)?.isFolder == true {
             expanded.insert(path)
         }
