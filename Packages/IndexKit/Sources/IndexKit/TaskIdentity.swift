@@ -222,7 +222,9 @@ enum TaskIdentityMatcher {
                     let open = oldFree.first(where: { isOccurrence(old[$0], above: old[doneIndex]) }),
                     // the occurrence has no new line of its own: it was removed, not left alone
                     !newFree.contains(where: { new[$0].fullKey == old[open].columns.fullKey }),
-                    let line = newFree.first(where: { isReopening(of: done, new[$0]) })
+                    let line = newFree.first(where: {
+                        isReopening(of: done, new[$0], not: unchanged(except: [doneIndex, open]))
+                    })
                 else { continue }
                 pair(doneIndex, line)
                 oldFree.removeAll { $0 == open }
@@ -236,9 +238,15 @@ enum TaskIdentityMatcher {
                 && columns.recurrence == done.columns.recurrence && columns.due != done.columns.due
         }
 
-        private func isReopening(of done: TaskColumns, _ candidate: TaskColumns) -> Bool {
+        /// The full keys of the other old tasks: a new line that is still one of them is an unchanged task.
+        private func unchanged(except skipped: [Int]) -> Set<String> {
+            Set(oldFree.filter { !skipped.contains($0) }.map { old[$0].columns.fullKey })
+        }
+
+        private func isReopening(of done: TaskColumns, _ candidate: TaskColumns, not unchanged: Set<String>) -> Bool {
             candidate.isOpenLike && candidate.text == done.text && candidate.recurrence == done.recurrence
-                && candidate.due == done.due && candidate.doneDate == nil
+                && candidate.due == done.due && candidate.doneDate == nil && candidate.priority == done.priority
+                && candidate.tags == done.tags && !unchanged.contains(candidate.fullKey)
         }
 
         private func isCompletion(of columns: TaskColumns, _ candidate: TaskColumns) -> Bool {

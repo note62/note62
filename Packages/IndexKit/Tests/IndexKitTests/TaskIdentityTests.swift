@@ -213,6 +213,17 @@ struct TaskIdentityTests {
         #expect(after.first { $0.task.text == "Jiný" }?.id == other)
     }
 
+    @Test func reopeningDoesNotTakeTheIdOfAnUnchangedLookalike() async throws {
+        let before =
+            "- [ ] a @2026-12-11 every week !!\n- [ ] a @2026-12-18 every week\n- [x] a @2026-12-11 every week done:2026-12-11\n"
+        try await write("a.md", before)
+        let ids = try await tasks("a.md").map(\.id)
+        try await write("a.md", "- [ ] a @2026-12-11 every week !!\n- [ ] a @2026-12-11 every week\n")
+        let after = try await tasks("a.md").map(\.id)
+        #expect(after.first == ids[0])
+        #expect(after.last == ids[2])
+    }
+
     @Test func aRecurringTaskThatJustChangedItsDateIsNotTakenForACompletion() async throws {
         try await write("a.md", "- [ ] Vynést bioodpad @2026-12-17 every week\n")
         let original = try await id("a.md", containing: "bioodpad")

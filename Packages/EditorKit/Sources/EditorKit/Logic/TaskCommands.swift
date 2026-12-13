@@ -184,9 +184,28 @@ extension EditorCommands {
             let result = TaskItem.reopenRecurring(in: text as String, line: number, to: state, today: day),
             TaskItem.parseAll(in: text as String).first(where: { $0.lineNumber == number })?.source == line
         else { return nil }
-        // The caret stays on the task: its line moved up by the removed line.
-        let removed = max(0, (text as String).utf16.count - result.utf16.count)
-        let caret = min(max(0, selection.location - removed), (result as NSString).length)
+        // The caret stays on the task: the line moved up by the removed one, and only the part of the line that
+        // changed (the `done:` token) moves what is after it.
+        let above = text.lineParts(at: lineStart - 1).full.length
+        var oldUnits = Array(line.utf16)
+        let newUnits = Array(
+            (result as NSString).substring(with: (result as NSString).lineParts(at: lineStart - above).content).utf16)
+        // the marker is one unit that is replaced by another: it does not move anything after it
+        if let box = ListLine.parse(line)?.checkbox, box.lowerBound + 1 < min(oldUnits.count, newUnits.count) {
+            oldUnits[box.lowerBound + 1] = newUnits[box.lowerBound + 1]
+        }
+        var prefix = 0
+        while prefix < min(oldUnits.count, newUnits.count), oldUnits[prefix] == newUnits[prefix] { prefix += 1 }
+        var suffix = 0
+        let room = min(oldUnits.count, newUnits.count) - prefix
+        while suffix < room, oldUnits[oldUnits.count - 1 - suffix] == newUnits[newUnits.count - 1 - suffix] {
+            suffix += 1
+        }
+        let offset = min(max(0, selection.location - lineStart), oldUnits.count)
+        let inLine =
+            offset <= prefix
+            ? offset : offset >= oldUnits.count - suffix ? offset - (oldUnits.count - newUnits.count) : prefix
+        let caret = min(lineStart - above + inLine, (result as NSString).length)
         return TextEdit.replacing(text as String, with: result, selection: NSRange(location: caret, length: 0))
     }
 

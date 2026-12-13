@@ -46,6 +46,20 @@ import Testing
                 == "- [ ] a b @2026-12-18 every week\n- [ ] a @2026-12-11 every week|\n")
     }
 
+    @Test func reopeningKeepsTheCaretOnTheTaskWhateverItsPlace() {
+        let tail = "- [x] a @2026-12-11 every week done:2026-12-11\n"
+        let head = "x\n- [ ] a @2026-12-18 every week\n"
+        #expect(
+            run(.toggleTask, head + "- [x] |a @2026-12-11 every week done:2026-12-11\n")
+                == "x\n- [ ] |a @2026-12-11 every week\n")
+        #expect(
+            run(.toggleTask, head + "- [x] a @2026-12-11 every week|" + " done:2026-12-11\n")
+                == "x\n- [ ] a @2026-12-11 every week|\n")
+        #expect(
+            run(.toggleTask, head + tail.replacingOccurrences(of: "\n", with: "|\n"))
+                == "x\n- [ ] a @2026-12-11 every week|\n")
+    }
+
     @Test func aPlainTaskIsNotRecurring() {
         #expect(run(.toggleTask, "- [ ] a @2026-12-11|") == "- [x] a @2026-12-11 done:2026-12-11|")
     }
