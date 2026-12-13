@@ -501,4 +501,23 @@ struct ACPSettlementSafetyTests {
         #expect(await rig.client.testEdited().isEmpty)
         await rig.client.shutdown()
     }
+
+    @Test func aSecondSessionCannotPromptWhileATurnRuns() async throws {
+        let answerLoad: FakeAgent.Handler = { agent, method, rpc, _ in
+            if method == "session/load" { await agent.reply(rpc, .null) }
+        }
+        let rig = try await ACPHarness.make(
+            files: ["Plan.md": "one\n"], excluded: [], loadSession: true, other: answerLoad)
+        let first = try await rig.openSession()
+        try await rig.client.loadSession("other-session")
+        let running = Task { try await rig.client.prompt(session: first, [.text("work")]) }
+        await eventually("prompt at the agent") { await rig.agent.requests("session/prompt").count == 1 }
+        await #expect(throws: ACPError.promptInProgress) {
+            try await rig.client.prompt(session: "other-session", [.text("more")])
+        }
+        let promptID = try #require(await rig.agent.requests("session/prompt").last?["id"])
+        await rig.agent.reply(promptID, ["stopReason": "end_turn"])
+        _ = try await running.value
+        await rig.client.shutdown()
+    }
 }
