@@ -23,28 +23,30 @@ Návrh si na třech místech odporuje s tím, co jde postavit jen ze systémové
 
 - Klíč souboru je `HKDF-SHA256(klíč vaultu, sůl, "N62 file key v1")` s novou náhodnou solí při každém zápisu. Klíč se tedy nepoužije dvakrát a nonce GCM je konstantní (samé nuly) bez rizika jeho opakování.
 - AAD je `"N62E 1\n" + cesta` (NFC). Soubor přesunutý serverem na jinou cestu se neotevře (**odolnost proti záměně**).
-- Zkrácení nebo změna kteréhokoli bajtu (hlavička, sůl, obsah, tag) zruší tag. Soubor se nezpracuje, cesta skončí v `SyncReport.failed` s chybou `corrupted(path:)`, běh pokračuje a lokální soubor zůstane. Soubor kratší než režie (53 B) se v listingu hlásí s velikostí 0 a odmítne se při čtení; skrýt ho by vypadalo jako smazání jiným zařízením a engine by lokální soubor smazal.
+- Zkrácení nebo změna kteréhokoli bajtu (hlavička, sůl, obsah, tag) zruší tag. Soubor se nezpracuje, cesta skončí v `SyncReport.failed` s chybou (`rejected`, text `corrupted`), běh pokračuje a lokální soubor zůstane. Soubor kratší než režie (53 B) se v listingu hlásí s velikostí 0 a odmítne se při čtení; skrýt ho by vypadalo jako smazání jiným zařízením a engine by lokální soubor smazal.
 - Soubor se šifruje celý jedním voláním. Adaptéry čtou a zapisují celé soubory do paměti (limit 100 MB), takže dělení na části nic nepřináší; formát jako první bajt za magií nese verzi a dělení po částech (STREAM) lze přidat s verzí 2. Zkrácení proti tomu chrání tag celého souboru.
 - Režie je pevných 53 B, takže velikost obsahu je velikost souboru minus 53.
 
 ### 3. Názvy cest (deterministické šifrování)
 
-Každá složka cesty se šifruje zvlášť (složky, výpis, `MOVE` a kurzory změn serveru zůstávají funkční, server vidí strukturu stromu). Název složky je Base64URL (bez výplně) z `nonce (12 B) | AES-256-GCM šifrový text | tag (16 B)`:
+Každá složka cesty se šifruje zvlášť (složky, výpis, `MOVE` a kurzory změn serveru zůstávají funkční, server vidí strukturu stromu). Název složky je Base64URL (bez výplně) z `šifrový text | tag (16 B)`:
 
-- **Nonce je syntetický**: prvních 12 B `HMAC-SHA256(klíč pro autentizaci názvů, AAD || 0x00 || název)`. Stejný název ve stejné složce dá vždy stejný token, jiný název nebo jiná složka jiný nonce.
+- **AES-256-GCM-SIV** (RFC 8452, `AES.GCM._SIV` z `_CryptoExtras` swift-crypto, BoringSSL na Apple i Linuxu) s konstantním nonce (samé nuly) a klíčem odvozeným z klíče vaultu přes HKDF s vlastním popiskem. GCM-SIV odolává opakování nonce: stejný vstup dá stejný výstup a prozradí jen, že je stejný, takže determinismus je vlastností schématu, ne křehkým předpokladem o unikátnosti nonce. Žádné vlastní primitivum ani složení.
 - **AAD je `"N62N 1\n" + cesta rodiče`** (čistá cesta). Token zkopírovaný do jiné složky se neotevře, a stejný název ve dvou složkách má dva různé tokeny.
-- Při dešifrování se ověří i to, že nonce odpovídá HMAC názvu (jediný platný zápis).
-- Klíče pro názvy a ověření jsou odvozené z klíče vaultu přes HKDF s vlastním popiskem.
-- Token je nejvýš 255 znaků, nejdelší název tedy má **163 bajtů UTF-8** (`SyncEncryptionLimits.maximumNameBytes`). Delší název skončí u své cesty jako `nameTooLong`, ostatní soubory se synchronizují.
+- **K POTVRZENÍ:** token je nejvýš 255 znaků, nejdelší název tedy má **173 bajtů UTF-8** (`SyncEncryptionLimits.maximumNameBytes`; kolem 85 českých znaků s diakritikou, protože písmeno s diakritikou má 2 bajty). Delší název skončí u své cesty jako chyba jedné cesty (`SyncAdapterError.rejected`), ostatní soubory se synchronizují. S3 klíč je navíc omezen na 1024 B celkem, což se u dlouhých názvů ve čtyřech a více úrovních složek může překročit; i to je chyba jedné cesty.
+- Cesta, která není v NFC, se odmítne (engine používá NFC; název z jiného zápisu by se ve vlastním výpisu nikdy neobjevil).
 - Hlavička vaultu je na serveru jako `n62-vault.json` v kořeni. Token nikdy neobsahuje tečku, takže se s žádným šifrovaným názvem nemůže srazit.
+- **Velikost písmen:** tokeny rozlišují velikost písmen. Server nebo proxy, která ji mění, nejde použít (výpis se pak pozná jako názvy, které se neotevřou, viz bod 5). `Poznámka.md` a `poznámka.md` jsou na serveru dva různé soubory s různými tokeny; kolize na souborových systémech bez rozlišení velikosti písmen řeší engine lokálně (viz [06](../06-sync.md), velikost písmen).
 
-**K POTVRZENÍ (odchylka od návrhu):** návrh píše AES-SIV. CryptoKit ani swift-crypto AES-SIV nemají a vlastní implementace primitiva i závislost na jiné knihovně jsou mimo zadání. Zvolil jsem **kompozici standardních primitiv podle schématu SIV** (HMAC-SHA256 jako PRF nad vstupem pro nonce, AES-256-GCM jako šifra a autentizace), bez vlastního primitiva. Bezpečnost stojí na stejných předpokladech jako SIV (PRF a AEAD s unikátním nonce na unikátní vstup); kolize 96bitového nonce pro různé vstupy je zanedbatelná pod ~2^48 názvů a prozradila by jen součet dvou názvů. Alternativa: AES-SIV přes novou závislost, nebo náhodné názvy s šifrovaným rejstříkem na serveru (neprozrazují rovnost názvů, ale vyžadují sdílený stav a konflikty rejstříku).
+**Konstrukci jsem změnil proti první verzi** (HMAC-SHA256 jako syntetický nonce pro AES-GCM, tedy vlastní složení SIV): ta stála na unikátnosti 96bitového nonce pro různé vstupy, kolize má pravděpodobnost ~n²/2^97 (2^20 názvů ≈ 2^-57, 2^32 ≈ 2^-33), ne „zanedbatelnou pod 2^48“. S GCM-SIV tento předpoklad odpadá.
+
+**K POTVRZENÍ (odchylka od návrhu):** návrh píše AES-SIV (RFC 5297); swift-crypto má jen AES-GCM-SIV (RFC 8452) se stejnými vlastnostmi (deterministické autentizované šifrování odolné vůči opakování nonce). Jiná cesta by byla nová závislost, nebo náhodné názvy s šifrovaným rejstříkem na serveru.
 
 **Co deterministické šifrování názvů prozrazuje serveru** (známé úniky, přijaté):
 
 - Že dva zápisy téže cesty jsou ten samý název (cesta se v čase nemění). Server tedy ví, které změny patří k témuž souboru.
 - Struktura stromu: hloubku, počet souborů a složek v každé složce.
-- Délku každého názvu (s přesností na 28 B režie a Base64): odhad „Poznámka.md" proti „Seznam nákupu.md".
+- **Délku každého názvu přesně na bajt** (token = délka názvu + 16 B, Base64): odhad „Poznámka.md“ proti „Seznam nákupu.md“.
 - Že se soubor přejmenoval nebo přesunul, jako dvojici (smazání starého tokenu, vytvoření nového) v krátkém čase s podobnou velikostí.
 - Nepřímo: že název vrácený do dřívější podoby (přejmenovat zpět) je znovu ten dřívější token.
 - Neprozrazuje: že dvě složky obsahují stejný název (AAD s cestou rodiče), ani žádný znak názvu.
@@ -52,23 +54,26 @@ Každá složka cesty se šifruje zvlášť (složky, výpis, `MOVE` a kurzory z
 ### 4. Klíče a hlavička
 
 - **Klíč vaultu**: 256 náhodných bitů. Všechno ostatní (klíč souboru, názvů, ověření) je z něj odvozené přes HKDF-SHA256. Změna hesla proto **nepřešifrovává data**, jen znovu zabalí klíč.
-- **Hlavička** `n62-vault.json` (JSON, čitelná, nic tajného): `format`, `version` (1), `vaultID` (16 náhodných B), `cipher`, `keyCheck` (HMAC ID vaultu pod odvozeným klíčem; umožní ověřit klíč z Keychainu bez hesla), `kdf` (`PBKDF2-HMAC-SHA256`, počet iterací, sůl), `passwordWrap` (nonce a klíč vaultu zabalený AES-256-GCM) a volitelně `recoveryWrap`.
+- **Hlavička** `n62-vault.json` (**K POTVRZENÍ:** název místo `vault.json` z návrhu; JSON, čitelná, nic tajného): `format`, `version` (1), `vaultID` (16 náhodných B), `cipher`, `keyCheck` (HMAC ID vaultu pod odvozeným klíčem; umožní ověřit klíč z Keychainu bez hesla), `kdf` (`PBKDF2-HMAC-SHA256`, počet iterací, sůl), `passwordWrap` (nonce a klíč vaultu zabalený AES-256-GCM) a volitelně `recoveryWrap`.
 - **KDF**: PBKDF2-HMAC-SHA256, 600 000 iterací, sůl 16 B, heslo v NFC, stejně jako zamčené poznámky ([16](../16-zamcene-poznamky.md)). Přijímá se 210 000 až 10 000 000 iterací: server, který hlavičku ovládá, tak nemůže ochranu hesla zeslabit ani aplikaci zdržet. Parametry jsou součást AAD zabalení, jejich úprava na serveru rozbije zabalení místo aby ho zeslabila. **K POTVRZENÍ (odchylka od návrhu):** návrh uvádí Argon2id nebo scrypt; žádný z nich není v CryptoKitu ani swift-crypto a [16](../16-zamcene-poznamky.md) z téhož důvodu rozhodlo pro PBKDF2. Pole `kdf.alg` umožní Argon2id přidat bez změny formátu.
 - **AAD obou zabalení** obsahuje účel, `vaultID`, šifru a (u hesla) parametry KDF: zabalení nejde přenést do jiného vaultu ani změnit parametry.
 - **Klíč pro obnovení**: 24 slov BIP-39 (`RecoveryKey` z `LockKit`, 256 bitů entropie), který zabalí klíč vaultu přes `HKDF(entropie, sůl = vaultID)` bez pomalé KDF. Nastavuje se při založení (výchozí) nebo později z odemčeného vaultu; po zapomenutém heslu nastaví heslo nové (`resetPassword`).
 - **Špatné heslo** a poškozené zabalení se nedají rozlišit (`wrongPassword`). Špatné heslo nic nezapíše: ani soubor, ani hlavičku.
 - **Změna hesla** zapíše hlavičku podmíněně (`If-Match`). Souběžná změna z druhého zařízení skončí `headerChanged`, nic se neztratí. Zařízení, která drží klíč (Keychain), změnou hesla nejsou dotčena.
+- **Změna hesla neodvolá klíč vaultu.** Klíč zůstává stejný, jen se zabalí novým heslem. Server (zálohy, historie verzí souborů, útočník) má starou hlavičku a může ji vrátit; kdo zná staré heslo nebo starý klíč pro obnovení, otevře vault dál. Po úniku hesla je jediná náprava **nový vault** (nové úložiště, nahrání znovu). Totéž platí pro vrácení hlavičky serverem (rollback se týká i hlavičky). UI musí tohle říct.
+- **Založení hlavičky na serveru bez podmíněných zápisů:** `create` zapisuje `createOnly`; server, který podmínky nedodržuje (viz capability `conditionalWrite`), nezabrání tomu, aby dvě zařízení založila vault současně. Druhá hlavička přepíše první, zařízení s první hlavičkou pak dostane `vaultChanged` a data jím zapsaná se neotevřou. Zakládat vault jen z jednoho zařízení.
 - Uložení klíče: `VaultKeyStore` (protokol, `InMemoryVaultKeyStore` pro testy). Keychain implementace a vazba na účet je část 2.
-- `LockKit` je závislost jen pro `RecoveryKey` a `LockRandom` (zdroj náhody, který se ve zkouškách nahrazuje); KDF a zabalení jsou v `SyncKit`, protože `LockKit` je nevystavuje. Závislost vede stranou mezi dvěma nízkoúrovňovými balíčky, cyklus nevzniká.
+- **K POTVRZENÍ:** `LockKit` je závislost jen pro `RecoveryKey` a `LockRandom` (zdroj náhody, který se ve zkouškách nahrazuje); KDF a zabalení jsou v `SyncKit`, protože `LockKit` je nevystavuje. Závislost vede stranou mezi dvěma nízkoúrovňovými balíčky, cyklus nevzniká.
 
 **K POTVRZENÍ (odchylka od návrhu):** [06](../06-sync.md) a [16](../16-zamcene-poznamky.md) říkají, že šifrování vaultu používá „stejný formát a stejné klíče jako zamčené poznámky". Formát `.n62lock` (HPKE, `kid`, bez vazby na cestu a s příponou) se pro celý vault nehodí: nechrání před záměnou souborů mezi cestami, název by zůstal čitelný a klíče zamčených poznámek leží ve vaultu, který by se tak šifroval klíčem uloženým v sobě. Sdílí se proto jen kryptografické prvky (PBKDF2 se stejnými parametry a mezemi, klíč pro obnovení, styl AEAD s AAD), ne soubory. Zamčené poznámky (`*.n62lock`) cestují vaultem jako obyčejné soubory a jsou při šifrování vaultu zašifrované dvakrát.
 
 ### 5. Režimy se nesmějí míchat
 
 - Klient bez šifrování proti šifrovanému úložišti: `PlaintextGuardAdapter` odmítne výpis, který obsahuje hlavičku, chybou `remoteIsEncrypted` dřív, než se cokoli stáhne nebo nahraje.
-- Klient se šifrováním proti úložišti bez hlavičky: `remoteNotEncrypted` (úložiště obsahuje soubory) nebo prázdné úložiště, které se nastaví (`create`). Zapnout šifrování na úložišti, kde už něco je, nejde (`remoteNotEmpty`): „pozdější zapnutí = znovu nahrát vše" znamená založit prázdné úložiště.
-- Soubory, které nejsou šifrovaným názvem tohoto vaultu (soubor jiného klienta, složka přesunutá serverem), se ve výpisu vynechají (`listingIssues()`), nikdy se nepřepíšou a nikdy se nestáhnou.
+- Klient se šifrováním proti úložišti bez hlavičky: `remoteNotEncrypted` (úložiště obsahuje soubory) nebo prázdné úložiště, které se nastaví (`create`). **K POTVRZENÍ:** zapnout šifrování na úložišti, kde už něco je, nejde (`remoteNotEmpty`): „pozdější zapnutí = znovu nahrát vše" znamená založit prázdné úložiště.
+- Soubory, které nejsou šifrovaným názvem tohoto vaultu (soubor jiného klienta s tečkou nebo krátkým názvem), se ve výpisu vynechají (`listingIssues()`), nikdy se nepřepíšou a nikdy se nestáhnou. Název, který **má tvar našeho tokenu, ale neotevře se** (proxy změnila velikost písmen, složka přesunutá serverem, budoucí formát), se také vynechá, ale úplný výpis se pak vrací jako **neúplný** (`isComplete = false`): engine maže jen to, co server výslovně hlásí jako smazané, takže poznámky nezmizí z disku jako „smazané na serveru“. Problém je vidět v `listingIssues()`.
 - Úplný výpis bez hlavičky je `headerMissing`, hlavička s jiným `vaultID` je `vaultChanged`: engine nedostane nic, z čeho by udělal mazání.
+- **Chyby jedné cesty zůstávají chybami jedné cesty:** vrstva převádí své chyby (název moc dlouhý, nepoužitelná cesta, poškozená vzdálená verze) ve všech operacích včetně `move` na `SyncAdapterError.rejected`. Engine je pak hlásí u cesty (`failed`) a běh pokračuje; jiná chyba z adaptéru by zastavila každý další běh.
 
 ### 6. Přesun
 
@@ -78,7 +83,7 @@ Obsah je svázaný s cestou, takže `MOVE` na serveru by vytvořil soubor, kter�
 
 **Chráněno proti** serveru, který čte data (provozovatel, záloha, útočník s přístupem k úložišti) i proti serveru, který data mění: obsah souborů a jejich názvy jsou důvěrné a každá změna, zkrácení, záměna souborů nebo hlavičky se pozná a odmítne, lokální data zůstanou.
 
-**Server vidí:** počet souborů, velikosti (obsah plus 53 B), časy zápisů a ETagy, strukturu složek a délky názvů, vzor změn (co se mění společně a kdy), které zápisy patří k téže cestě, a že jde o vault Note62 (hlavička). Zná parametry KDF a zabalený klíč, takže může útočit na heslo offline; proti tomu pomáhá jen silné heslo a počet iterací.
+**Server vidí:** počet souborů, velikosti (obsah plus 53 B), časy zápisů a ETagy, strukturu složek a délky názvů (přesně na bajt), vzor změn (co se mění společně a kdy), které zápisy patří k téže cestě, a že jde o vault Note62 (hlavička). Zná parametry KDF a zabalený klíč, takže může útočit na heslo offline; proti tomu pomáhá jen silné heslo a počet iterací.
 
 **Server nevidí:** obsah souborů, text názvů, rovnost obsahu dvou souborů (nová sůl při každém zápisu), rovnost názvů v různých složkách, heslo, klíč vaultu ani klíč pro obnovení.
 
@@ -89,12 +94,28 @@ Obsah je svázaný s cestou, takže `MOVE` na serveru by vytvořil soubor, kter�
 - Metadata mimo obsah (viz výše), časování a objem provozu.
 - Kopie čitelných dat mimo vault (zálohy disku, Spotlight, historie verzí lokálního souboru).
 - Zapomenuté heslo bez klíče pro obnovení: data na serveru jsou ztracená, lokální kopie zůstávají.
+- **Hrubá síla offline proti heslu:** hlavička je pro server veřejná (sůl, iterace, zabalený klíč), 600 000 iterací PBKDF2 slabé heslo neochrání. Aplikace (část 2) musí vynutit sílu hesla, nebo nabídnout generovanou frázi.
+- **Starší verze aplikace** nemají `PlaintextGuardAdapter`: proti šifrovanému úložišti by nahrály čitelné poznámky vedle zašifrovaných. Před zapnutím šifrování aktualizovat všechna zařízení; v části 2 musí být guard povinný v továrně adaptérů (účet bez šifrování nikdy nedostane adaptér bez něj).
+
+## Rozhodnutí k potvrzení vlastníkem (shrnutí)
+
+Vše označeno **K POTVRZENÍ**; do potvrzení platí zvolená konzervativní varianta.
+
+1. **AES-GCM-SIV místo AES-SIV** pro názvy cest (bod 3).
+2. **PBKDF2-HMAC-SHA256 místo Argon2id/scrypt** (bod 4; [16](../16-zamcene-poznamky.md) rozhodlo stejně).
+3. **Vlastní formát souboru místo `.n62lock`** a nepřebírání „stejných klíčů“ (bod 4).
+4. **Vrácení starší verze a smazání serverem se nepozná** (rollback neřešen, model hrozeb; ochrana = podepsaný čítač verzí ve verzi 2 formátu).
+5. **Název hlavičky `n62-vault.json`** místo `vault.json` (bod 3 a 4): neshodne se s žádným tokenem ani s čitelným souborem uživatele.
+6. **Závislost `SyncKit` → `LockKit`** (`RecoveryKey`, `LockRandom`; bod 4).
+7. **Limit názvu 173 B UTF-8** a S3 klíč do 1024 B (bod 3).
+8. **Zapnutí jen na prázdném úložišti** (bod 5), pozdější zapnutí = nové úložiště.
+9. **Změna hesla neodvolá klíč** (nový vault po úniku; bod 4).
 
 ## Důsledky
 
 - Šifrovaný vault a `note62d` se vylučují ([13](../13-headless.md)): server obsah nepřečte, takže nemůže dělat index ani MCP. Změnový kurzor adaptéru (`note62d`, CloudKit) se předává beze změny a funguje.
 - Každý zápis i přesun jsou o 53 B větší, přesun přenáší obsah. Při přejmenování velké složky se přenese všechno, co je v ní.
-- Názvy souborů delší než 163 B (UTF-8) se na šifrovaném úložišti nesynchronizují (`failed` u cesty).
+- Názvy souborů delší než 173 B (UTF-8) se na šifrovaném úložišti nesynchronizují (`failed` u cesty).
 - Hesla ani klíče se nikdy nevypisují: `VaultKey` má pevný popis, chyby nenesou tajemství, v hlavičce je jen zabalený klíč.
 
 ## Ověření
@@ -102,4 +123,14 @@ Obsah je svázaný s cestou, takže `MOVE` na serveru by vytvořil soubor, kter�
 - Testovací vektory formátu (soubor, názvy, hlavička s heslem a klíčem pro obnovení) mají očekávané hodnoty spočítané nezávislou implementací (Python `cryptography`), takže změna formátu omylem selže (`EncryptionFormatTests`).
 - Dvě zařízení přes server v paměti, server nevidí čitelný text ani názvy, přejmenování a mazání, poškozený/zkrácený/zaměněný soubor, hlavička vyměněná nebo chybějící, režimy šifrovaný/nešifrovaný, špatné heslo, změna hesla, klíč pro obnovení (`EncryptedSyncTests`, `VaultKeysTests`).
 - Fuzz test enginu běží i přes šifrovací vrstvu (`EncryptedFuzzTests`).
+- Skript, kterým jsou spočítané očekávané hodnoty (`Packages/SyncKit/Tests/SyncKitTests/Vectors/vectors.py`), se spouští `python3 -I` a je popsaný v záhlaví.
 - Neověřeno: reálné servery (WebDAV, S3, `note62d`) přes vrstvu, Linux (CI), velké soubory (100 MB) a výkon KDF na iOS.
+
+## Co zbývá na část 2 (UI, Keychain)
+
+- Keychain implementace `VaultKeyStore`, vazba klíče na účet; logy (`os.Logger`) s `privacy: .private` pro cokoli kolem klíčů, cest a chyb.
+- Povinný `PlaintextGuardAdapter` v továrně adaptérů pro účty bez šifrování a pokyn aktualizovat všechna zařízení před zapnutím.
+- Vynucení síly hesla, nebo generovaná fráze.
+- Text o neodvolatelnosti klíče (změna hesla neodvolá starý klíč ani starý klíč pro obnovení; po úniku nový vault) a o ztrátě hesla.
+- Zobrazení `listingIssues()` a chyb jedné cesty; akce „přepsat poškozenou vzdálenou verzi lokální“ (poškozený soubor na serveru se dnes jen odmítne).
+- Varování, že zakládat vault je třeba z jednoho zařízení.
