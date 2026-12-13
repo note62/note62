@@ -112,7 +112,9 @@ public actor SyncEngine {
             if loaded != nil { report.stateWasReset = true }
             state = SyncState()
         }
-        state.remoteIdentifier = adapter.identifier
+        // A carried-over state keeps its old identifier until the listing confirms it: a run that fails before
+        // that saves it as it was, and the next engine carries it over (and checks it) again.
+        if !stateCarriedOver { state.remoteIdentifier = adapter.identifier }
     }
 
     private func run() async throws {

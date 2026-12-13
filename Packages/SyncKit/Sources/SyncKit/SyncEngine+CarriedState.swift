@@ -20,6 +20,7 @@ extension SyncEngine {
     func discardCarriedStateUnlessRemoteMatches(_ listing: RemoteListing) {
         guard stateCarriedOver else { return }
         stateCarriedOver = false
+        defer { state.remoteIdentifier = adapter.identifier }
         let known = state.entries.keys.filter { options.filter.isSyncable($0) && !skippedPaths.contains($0) }
         if listing.isComplete && known.allSatisfy({ remoteView.entries[$0] != nil }) { return }
         state = SyncState()
