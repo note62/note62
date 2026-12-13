@@ -156,7 +156,9 @@ final class ACPWorkingCopy: @unchecked Sendable {
             case S_IFREG:
                 if Self.isLocked(name) || policy.isHidden(child, isDirectory: false) { continue }
                 // A note next to its locked twin is a leftover of the plain text, not something to show.
-                if name.lowercased().hasSuffix(".md"), keys.contains(NoteAccess.key(name + Vault.lockedSuffix)) { continue }
+                if name.lowercased().hasSuffix(".md"), keys.contains(NoteAccess.key(name + Vault.lockedSuffix)) {
+                    continue
+                }
                 guard Int(info.st_size) <= limits.maxFileBytes else {
                     skipped += 1
                     continue
@@ -175,7 +177,8 @@ final class ACPWorkingCopy: @unchecked Sendable {
     private func copyFile(_ source: URL, to path: String) throws {
         guard let data = Self.contents(of: source, limit: Int.max), !Self.looksLocked(data) else { return }
         let target = workspace.appendingPathComponent(path)
-        guard FileManager.default.createFile(atPath: target.path, contents: data, attributes: [.posixPermissions: 0o600])
+        guard
+            FileManager.default.createFile(atPath: target.path, contents: data, attributes: [.posixPermissions: 0o600])
         else { throw ACPSnapshotError.unreadable }
         guard let file = Self.fileInfo(target) else { throw ACPSnapshotError.unreadable }
         lock.withLock {

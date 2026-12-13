@@ -239,7 +239,8 @@ public struct ServerConfiguration: Sendable, Equatable {
         try reject(
             unknown: file,
             allowed: [
-                "vault", "vaults", "server", "dav", "audit", "limits", "tokens", "ical", "monitoring", "rate_limit", "acp",
+                "vault", "vaults", "server", "dav", "audit", "limits", "tokens", "ical", "monitoring", "rate_limit",
+                "acp",
             ],
             in: "the file")
 

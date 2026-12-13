@@ -124,8 +124,7 @@ struct ACPWriteBack: Sendable {
         do {
             let existing = try await service.store.lookup(path)
             guard
-                let (condition, version, replaced) = try await precondition(
-                    path, existing: existing, base: base, copy: copy)
+                let precondition = try await precondition(path, existing: existing, base: base)
             else {
                 copy.markConflict(path)
                 report.conflicts += 1
@@ -133,12 +132,13 @@ struct ACPWriteBack: Sendable {
                 return
             }
             if existing == nil { try await ensureFolders(of: path) }
-            try await upload(path, data, condition: condition)
+            try await upload(path, data, condition: precondition.condition)
             copy.setBase(path, hash: hash, of: file)
             copy.clearConflict(path)
             report.written += 1
-            await record(path, .applied, replaced ? "replaced a note, \(data.count) bytes" : "created a note, \(data.count) bytes", version)
-            await forgetIfLocked(path, version)
+            let what = precondition.replaced ? "replaced a note" : "created a note"
+            await record(path, .applied, "\(what), \(data.count) bytes", precondition.version)
+            await forgetIfLocked(path, precondition.version)
         } catch {
             await failed(path, error, in: &report)
         }
@@ -146,15 +146,21 @@ struct ACPWriteBack: Sendable {
 
     /// The condition of the commit, the version kept for the text that is replaced and whether there was one; nil when
     /// the vault is not what the agent started from.
+    private struct Precondition {
+        var condition: DAVStore.Condition
+        var version: String?
+        var replaced = false
+    }
+
     private func precondition(
-        _ path: String, existing: DAVStore.Entry?, base: ACPBaseEntry?, copy: ACPWorkingCopy
-    ) async throws -> (DAVStore.Condition, String?, Bool)? {
-        guard let base else { return existing == nil ? (.createOnly, nil, false) : nil }
+        _ path: String, existing: DAVStore.Entry?, base: ACPBaseEntry?
+    ) async throws -> Precondition? {
+        guard let base else { return existing == nil ? Precondition(condition: .createOnly) : nil }
         guard let existing, !existing.isDirectory, let current = await currentContent(path) else { return nil }
         guard ContentHash.sha256Hex(current) == base.hash else { return nil }
         // The text that is replaced is kept first; when that fails nothing is written.
         let version = try await service.agentHistory.preserve(path: path, data: current, tool: Self.tool)
-        return (.matches([existing.etag]), version, true)
+        return Precondition(condition: .matches([existing.etag]), version: version, replaced: true)
     }
 
     private func delete(_ path: String, in copy: ACPWorkingCopy, report: inout ACPSyncReport) async {

@@ -113,7 +113,9 @@ final class AgentProcess: @unchecked Sendable {
         pid = child
         input = toAgent.write
         startReading(fromAgent.read, onLine: { [self] line in yield(line) }, finish: { continuation.finish() })
-        startReading(errors.read, onLine: { onError(String(decoding: $0.prefix(2000), as: UTF8.self)) }, finish: {})
+        startReading(
+            errors.read, onLine: { onError(String(data: $0.prefix(2000), encoding: .utf8) ?? "(not text)") }, finish: {}
+        )
         Thread.detachNewThread { [self] in reap() }
     }
 
@@ -130,8 +132,8 @@ final class AgentProcess: @unchecked Sendable {
         arguments: [String], environment: [String: String], input: Int32, output: Int32, errors: Int32
     ) -> Result<pid_t, Failure> {
         #if canImport(Darwin)
-        var actions: posix_spawn_file_actions_t? = nil
-        var attributes: posix_spawnattr_t? = nil
+        var actions: posix_spawn_file_actions_t?
+        var attributes: posix_spawnattr_t?
         #else
         var actions = posix_spawn_file_actions_t()
         var attributes = posix_spawnattr_t()

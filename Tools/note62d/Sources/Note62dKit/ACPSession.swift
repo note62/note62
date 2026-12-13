@@ -275,8 +275,10 @@ struct ACPSession: Sendable {
                 let report = await writeBack.apply(copy, final: false)
                 if report.changedAnything { host.log(Self.summary(report, final: false)) }
             }
+            // A line that is not valid UTF-8 is not a message of the protocol either.
+            guard let text = String(data: line, encoding: .utf8) else { continue }
             do {
-                try await outbound.write(.text(String(decoding: line, as: UTF8.self)))
+                try await outbound.write(.text(text))
             } catch {
                 return .clientGone
             }

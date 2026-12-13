@@ -52,8 +52,9 @@ extension NoteServer {
         }
         guard let (service, token) = authenticatedAgent(request, route) else {
             if request.headers[.authorization] != nil { recordFailure(client, .acp) }
-            let known = TokenAuthenticator(tokens: registry.all()).authenticate(
-                authorization: request.headers[.authorization]) != nil
+            let known =
+                TokenAuthenticator(tokens: registry.all()).authenticate(
+                    authorization: request.headers[.authorization]) != nil
             metrics.request(.acp, status: known ? 403 : 401)
             return refuse(context, known ? 4403 : 4401, known ? "no access to this vault" : "unauthorized")
         }
