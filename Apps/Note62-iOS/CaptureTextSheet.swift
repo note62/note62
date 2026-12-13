@@ -1,20 +1,10 @@
 import SharedUI
 import SwiftUI
 
-/// What the text of the quick capture becomes.
-enum CaptureTextKind: Identifiable {
-    case inbox
-    case task
-
-    var id: Self { self }
-}
-
 /// The sheet that asks for the text of a capture: a few lines for the Inbox, one line for a task.
 struct CaptureTextSheet: View {
-    let kind: CaptureTextKind
-    let save: (String) -> Void
-    let cancel: () -> Void
-    @State private var text = ""
+    @Bindable var model: QuickCaptureModel
+    let kind: QuickCaptureModel.TextKind
     @FocusState private var focused: Bool
     @Environment(\.themePalette) private var palette
 
@@ -29,31 +19,42 @@ struct CaptureTextSheet: View {
                 .padding(10)
                 .background(palette.chrome, in: RoundedRectangle(cornerRadius: 8))
                 .overlay(RoundedRectangle(cornerRadius: 8).stroke(palette.border))
+            if let failure = model.failure {
+                Text(QuickCaptureText.message(for: failure))
+                    .font(.callout)
+                    .foregroundStyle(palette.dangerText)
+            }
             HStack(spacing: 8) {
-                ActionButton(title: "Cancel", action: cancel)
+                ActionButton(title: "Cancel") { model.cancelText() }
                 Spacer()
-                ActionButton(title: "Save", kind: .primary) { save(text) }
-                    .disabled(text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
+                ActionButton(title: "Save", kind: .primary, action: save)
+                    .disabled(model.draft.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty || model.isSaving)
             }
         }
         .padding(20)
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
         .background(palette.background)
         .presentationDetents([.medium])
+        // A swipe must not throw away what was typed; Cancel does that on purpose.
+        .interactiveDismissDisabled(!model.draft.isEmpty)
         .onAppear { focused = true }
     }
 
     @ViewBuilder private var field: some View {
         if kind == .inbox {
-            TextEditor(text: $text)
+            TextEditor(text: $model.draft)
                 .scrollContentBackground(.hidden)
                 .frame(minHeight: 120)
                 .accessibilityLabel(Text("Text of the note"))
         } else {
-            TextField("Task", text: $text)
+            TextField("Task", text: $model.draft)
                 .submitLabel(.done)
-                .onSubmit { save(text) }
+                .onSubmit(save)
                 .accessibilityLabel(Text("Task"))
         }
+    }
+
+    private func save() {
+        Task { await model.submitText() }
     }
 }

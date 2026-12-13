@@ -49,11 +49,10 @@ struct NoteListColumn: View {
             }
         }
         .quickCapture(session: session) {
-            Task {
-                let name = String(localized: "Untitled")
-                let created = await OpenOwner.run(owner) { await session.createNote(named: name, in: folder) }
-                if created != nil { column = .detail }
-            }
+            let name = String(localized: "Untitled")
+            let created = await OpenOwner.run(owner) { await session.createNote(named: name, in: folder) }
+            if created != nil { column = .detail }
+            return created != nil
         }
         .alert("New Folder", isPresented: $askingFolderName) {
             TextField("Name", text: $folderName)

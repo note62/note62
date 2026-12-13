@@ -6,6 +6,7 @@ import VisionKit
 /// `onClose` is called when the picker is dismissed with or without a photo.
 struct CameraPicker: UIViewControllerRepresentable {
     let onImage: (Data) -> Void
+    let onFailure: (String) -> Void
     let onClose: () -> Void
 
     static var isAvailable: Bool { UIImagePickerController.isSourceTypeAvailable(.camera) }
@@ -32,6 +33,8 @@ struct CameraPicker: UIViewControllerRepresentable {
         ) {
             if let image = info[.originalImage] as? UIImage, let data = image.jpegData(compressionQuality: 0.9) {
                 parent.onImage(data)
+            } else {
+                parent.onFailure(String(localized: "The photo could not be read."))
             }
             parent.onClose()
         }
@@ -44,6 +47,7 @@ struct CameraPicker: UIViewControllerRepresentable {
 /// scanned pages in order; `onClose` is called when the scanner is dismissed, with or without pages.
 struct DocumentScanner: UIViewControllerRepresentable {
     let onPages: ([Data]) -> Void
+    let onFailure: (String) -> Void
     let onClose: () -> Void
 
     static var isAvailable: Bool { VNDocumentCameraViewController.isSupported }
@@ -67,7 +71,11 @@ struct DocumentScanner: UIViewControllerRepresentable {
             _ controller: VNDocumentCameraViewController, didFinishWith scan: VNDocumentCameraScan
         ) {
             let pages = (0..<scan.pageCount).compactMap { scan.imageOfPage(at: $0).jpegData(compressionQuality: 0.85) }
-            parent.onPages(pages)
+            if pages.count == scan.pageCount, !pages.isEmpty {
+                parent.onPages(pages)
+            } else if scan.pageCount > 0 {
+                parent.onFailure(String(localized: "The scanned pages could not be read."))
+            }
             parent.onClose()
         }
 
@@ -76,6 +84,7 @@ struct DocumentScanner: UIViewControllerRepresentable {
         func documentCameraViewController(
             _ controller: VNDocumentCameraViewController, didFailWithError error: Error
         ) {
+            parent.onFailure(error.localizedDescription)
             parent.onClose()
         }
     }

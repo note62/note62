@@ -9,25 +9,32 @@ import VaultKit
 /// the input and shows the result.
 private struct QuickCaptureModifier: ViewModifier {
     let session: VaultSession
-    /// Makes a new note in the folder of the tab and shows it (the tab knows how).
-    let newNote: () -> Void
+    /// Makes a new note in the folder of the tab and shows it (the tab knows how); says whether it did.
+    let newNote: () async -> Bool
 
-    @State private var text: CaptureTextKind?
+    @State private var model: QuickCaptureModel
     @State private var choosingPhoto = false
     @State private var photo: PhotosPickerItem?
     @State private var takingPhoto = false
     @State private var scanning = false
-    @State private var confirmation: String?
-    @State private var failure: QuickCaptureError?
     @Environment(\.themePalette) private var palette
+
+    init(session: VaultSession, newNote: @escaping () async -> Bool) {
+        self.session = session
+        self.newNote = newNote
+        let titles = QuickCaptureModel.Titles(
+            quickNote: String(localized: "Quick note"), photo: String(localized: "Photo"),
+            scan: String(localized: "Scan"))
+        _model = State(initialValue: QuickCaptureModel(session: session, titles: titles))
+    }
 
     func body(content: Content) -> some View {
         content
             .toolbar {
                 ToolbarItem(placement: .topBarTrailing) { menu }
             }
-            .sheet(item: $text) { kind in
-                CaptureTextSheet(kind: kind, save: { save($0, as: kind) }, cancel: { text = nil })
+            .sheet(item: $model.textKind) { kind in
+                CaptureTextSheet(model: model, kind: kind)
             }
             .photosPicker(isPresented: $choosingPhoto, selection: $photo, matching: .images)
             .onChange(of: photo) { _, item in
@@ -37,47 +44,45 @@ private struct QuickCaptureModifier: ViewModifier {
             }
             .fullScreenCover(isPresented: $takingPhoto) {
                 CameraPicker(
-                    onImage: { data in
-                        capture { try await session.capturePhoto(data, fileExtension: "jpg", title: photoTitle) }
-                    },
+                    onImage: { data in Task { await model.savePhoto(data, fileExtension: "jpg") } },
+                    onFailure: { model.report($0) },
                     onClose: { takingPhoto = false }
                 )
                 .ignoresSafeArea()
             }
             .fullScreenCover(isPresented: $scanning) {
                 DocumentScanner(
-                    onPages: { pages in
-                        capture { try await session.captureScan(pages: pages, title: scanTitle) }
-                    },
+                    onPages: { pages in Task { await model.saveScan(pages) } },
+                    onFailure: { model.report($0) },
                     onClose: { scanning = false }
                 )
                 .ignoresSafeArea()
             }
             .overlay(alignment: .bottom) { toast }
-            .task(id: confirmation) {
-                guard confirmation != nil else { return }
+            .task(id: model.saved) {
+                guard model.saved != nil else { return }
                 try? await Task.sleep(for: .seconds(2.5))
-                if !Task.isCancelled { confirmation = nil }
+                if !Task.isCancelled { model.dismissSaved() }
             }
+            // The failure of a text is shown in its sheet, which stays open with the text.
             .alert(
                 "Could not save the capture",
-                isPresented: Binding(get: { failure != nil }, set: { if !$0 { failure = nil } }),
-                presenting: failure
+                isPresented: Binding(
+                    get: { model.failure != nil && model.textKind == nil },
+                    set: { if !$0 { model.dismissFailure() } }),
+                presenting: model.failure
             ) { _ in
                 Button("OK", role: .cancel) {}
             } message: { failure in
-                Text(message(for: failure))
+                Text(QuickCaptureText.message(for: failure))
             }
     }
 
-    private var photoTitle: String { String(localized: "Photo") }
-    private var scanTitle: String { String(localized: "Scan") }
-
     private var menu: some View {
         Menu {
-            Button("New Note", systemImage: "square.and.pencil", action: newNote)
-            Button("To Inbox", systemImage: "tray.and.arrow.down") { text = .inbox }
-            Button("Task", systemImage: "checkmark.circle") { text = .task }
+            Button("New Note", systemImage: "square.and.pencil") { Task { await model.newNote(newNote) } }
+            Button("To Inbox", systemImage: "tray.and.arrow.down") { model.beginText(.inbox) }
+            Button("Task", systemImage: "checkmark.circle") { model.beginText(.task) }
             Menu("Photo", systemImage: "camera") {
                 Button("Choose from Library", systemImage: "photo.on.rectangle") { choosingPhoto = true }
                 if CameraPicker.isAvailable {
@@ -93,8 +98,8 @@ private struct QuickCaptureModifier: ViewModifier {
     }
 
     @ViewBuilder private var toast: some View {
-        if let confirmation {
-            Text(confirmation)
+        if let saved = model.saved {
+            Text("Saved to \(saved)")
                 .font(.callout)
                 .foregroundStyle(palette.text)
                 .padding(.horizontal, 14)
@@ -108,40 +113,19 @@ private struct QuickCaptureModifier: ViewModifier {
 
     // MARK: Actions
 
-    private func save(_ input: String, as kind: CaptureTextKind) {
-        text = nil
-        switch kind {
-        case .inbox:
-            capture { try await session.captureToInbox(input, fallbackTitle: String(localized: "Quick note")) }
-        case .task:
-            capture { try await session.captureTask(input) }
-        }
-    }
-
     private func store(_ item: PhotosPickerItem) async {
         guard let data = try? await item.loadTransferable(type: Data.self) else {
-            failure = .failed(message: "")
+            model.report(String(localized: "The photo could not be read."))
             return
         }
         let ext = item.supportedContentTypes.compactMap(\.preferredFilenameExtension).first ?? "jpg"
-        capture { try await session.capturePhoto(data, fileExtension: ext, title: photoTitle) }
+        await model.savePhoto(data, fileExtension: ext)
     }
+}
 
-    /// Runs a capture and tells the user what came of it.
-    private func capture<Result>(_ work: @escaping @MainActor () async throws -> Result) {
-        Task {
-            do {
-                _ = try await work()
-                confirmation = String(localized: "Saved to \(VaultPath.name(of: session.captureFolder))")
-            } catch let error as QuickCaptureError {
-                if error != .empty { failure = error }
-            } catch {
-                failure = .failed(message: error.localizedDescription)
-            }
-        }
-    }
-
-    private func message(for failure: QuickCaptureError) -> String {
+/// The text of a failed capture.
+enum QuickCaptureText {
+    static func message(for failure: QuickCaptureError) -> String {
         switch failure {
         case .locked: String(localized: "The Inbox folder is protected, so nothing is written to it from here.")
         case .failed(let message) where !message.isEmpty: message
@@ -152,7 +136,7 @@ private struct QuickCaptureModifier: ViewModifier {
 
 extension View {
     /// Adds the "+" of the quick capture to the bar of the view. `newNote` makes a new note in the folder of the tab.
-    func quickCapture(session: VaultSession, newNote: @escaping () -> Void) -> some View {
+    func quickCapture(session: VaultSession, newNote: @escaping () async -> Bool) -> some View {
         modifier(QuickCaptureModifier(session: session, newNote: newNote))
     }
 }

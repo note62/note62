@@ -5917,6 +5917,22 @@
         }
       }
     },
+    "The photo could not be read.": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Fotku se nepodařilo přečíst."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The photo could not be read."
+          }
+        }
+      }
+    },
     "The protected notes are locked.": {
       "localizations": {
         "cs": {
@@ -6009,6 +6025,22 @@
           "stringUnit": {
             "state": "translated",
             "value": "The scan could not be turned into a PDF."
+          }
+        }
+      }
+    },
+    "The scanned pages could not be read.": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Naskenované stránky se nepodařilo přečíst."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The scanned pages could not be read."
           }
         }
       }
