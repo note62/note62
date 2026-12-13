@@ -110,6 +110,8 @@ struct NotesSplitView: View {
                 PhoneNotePlaceholder()
             }
         }
+        // Rename, move, delete and pin of the notes and folders of the lists.
+        .itemManagement(session)
     }
 }
 

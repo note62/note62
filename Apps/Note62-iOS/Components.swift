@@ -1,5 +1,6 @@
 import SharedUI
 import SwiftUI
+import ThemeKit
 
 /// A row of the lists of the design (docs/09): 8 pt corners, the accent color on the selected one.
 struct SelectableRow: View {
@@ -31,7 +32,7 @@ struct SelectableRow: View {
                         .foregroundStyle(palette.muted)
                 }
             }
-            .frame(maxWidth: .infinity, minHeight: 40, alignment: .leading)
+            .frame(maxWidth: .infinity, minHeight: 44, alignment: .leading)
             .contentShape(Rectangle())
             .onTapGesture(perform: select)
             .accessibilityAddTraits(.isButton)
@@ -50,7 +51,7 @@ struct SelectableRow: View {
                     .font(.caption.weight(.semibold))
                     .rotationEffect(.degrees(disclosure.isExpanded ? 90 : 0))
                     .foregroundStyle(palette.faint)
-                    .frame(width: 28, height: 40)
+                    .frame(width: 28, height: 44)
                     .contentShape(Rectangle())
             }
             .buttonStyle(.plain)
@@ -89,5 +90,23 @@ struct SectionTitle: View {
             .textCase(.uppercase)
             .tracking(0.6)
             .foregroundStyle(palette.muted)
+    }
+}
+
+/// A button of the dialogs in the one style of the app (`AppButtonStyle`, docs/09). The style is 24 pt high, so the
+/// touch target around it is made as large as a finger.
+struct ActionButton: View {
+    let title: LocalizedStringKey
+    var kind: AppButtonStyle.Kind = .secondary
+    let action: () -> Void
+    @Environment(\.themePalette) private var palette
+    @Environment(\.isEnabled) private var isEnabled
+
+    var body: some View {
+        Button(action: action) { Text(title) }
+            .buttonStyle(AppButtonStyle(kind, palette: palette))
+            .frame(minWidth: 44, minHeight: 44)
+            .contentShape(Rectangle())
+            .onTapGesture { if isEnabled { action() } }
     }
 }

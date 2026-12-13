@@ -62,6 +62,8 @@ struct PhoneTabs: View {
         .onChange(of: column) {
             if tab == .notes { memory.record(column == .detail ? session.openNotePath : nil, for: .notes) }
         }
+        // A note that was renamed, moved or deleted: the tabs follow it, or forget it.
+        .onChange(of: session.pathChange.revision) { memory.apply(session.pathChange) }
         // A solid bar in the colors of the theme.
         .toolbarBackground(palette.chrome, for: .tabBar)
         .toolbarBackgroundVisibility(.visible, for: .tabBar)
