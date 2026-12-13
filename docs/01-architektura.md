@@ -77,7 +77,7 @@ Strukturu vaultu Note62 nevynucuje. Uživatel může složkám přiřadit **role
 - **Sync:** `vault.json` se synchronizuje jako ostatní soubory ve vaultu; souběžná změna rolí na dvou zařízeních jde běžným řešením konfliktů ([06](06-sync.md)).
 - **Šablona PARA** (volitelná při zakládání vaultu): vytvoří složky a rovnou jim přiřadí role. Názvy složek jsou v jazyce aplikace: en `Inbox`, `Projects`, `Areas`, `Resources`, `Archive`, `Journal`; cs `Inbox`, `Projekty`, `Oblasti`, `Zdroje`, `Archiv`, `Deník`. Jazyk volí aplikace, VaultKit dostane názvy parametrem. Existující složka se stejným názvem se použije (nic se nepřepisuje), jméno obsazené souborem je chyba. Lokalizují se jen názvy rolí v rozhraní a názvy složek šablony.
 
-Index, stav synchronizace, historie verzí a cache náhledu **nejsou ve vaultu**. Leží v `Application Support/Note62/<vaultID>/` (index ve vlastní podsložce `index/`, aby ho šlo přestavět, aniž by se dotklo ostatních dat), aby je nepřenášela synchronizace. Liší se tím, co se smí smazat:
+Index, stav synchronizace, historie verzí a cache náhledu **nejsou ve vaultu**. Leží v `Application Support/Note62/<vaultID>/` (`<vaultID>` je UUID vaultu malými písmeny, jedno místo ho skládá: `VaultSupportFolder` ve `VaultKit`; složka s velkými písmeny z dřívějších verzí se při prvním použití přejmenuje; index ve vlastní podsložce `index/`, aby ho šlo přestavět, aniž by se dotklo ostatních dat), aby je nepřenášela synchronizace. Liší se tím, co se smí smazat:
 
 | Data | Smazání |
 | --- | --- |
