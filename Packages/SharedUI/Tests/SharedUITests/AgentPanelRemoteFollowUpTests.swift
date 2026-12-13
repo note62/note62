@@ -176,6 +176,75 @@ import VaultKit
         #expect(setup.answers == ["First.", "Second."])
     }
 
+    @Test func aTargetThatChangesWhileTheConnectionIsMadeIsNeverUsed() async throws {
+        let setup = try await RemoteSetup.make()
+        defer { setup.finish() }
+        let settings = setup.settings
+        let id = setup.agentID
+        let old = setup.connector.serve(ScriptedACPAgent([[.text("Old.")]]))
+        setup.connector.serve(ScriptedACPAgent([[.text("New.")]]))
+        // The agent of the server is changed in the settings while the connection is being opened.
+        setup.connector.onFirstConnect {
+            try? await settings.updateRemoteAgent(
+                id, name: "Server Agent", address: panelRemoteAddress, agentID: "other")
+        }
+        setup.panel.selectBackend(.remote(id))
+        #expect(await setup.ask("Hi"))
+        #expect(setup.connector.requests.count == 2)
+        #expect(setup.connector.requests.last?.headers["X-Note62-Agent"] == "other")
+        #expect(await eventually { old.closedWith.contains(ACPRemoteCloseCode.normal) })
+        #expect(setup.answers == ["New."])
+    }
+
+    @Test func aTargetThatChangesDuringTheSynchronizationBeforeTheConnectionIsNeverUsed() async throws {
+        let setup = try await RemoteSetup.make()
+        defer { setup.finish() }
+        let settings = setup.settings
+        let id = setup.agentID
+        setup.panel.attachSyncRuns(
+            SyncReportFeed().stream(),
+            syncPending: {
+                try? await settings.updateRemoteAgent(
+                    id, name: "Server Agent", address: panelRemoteAddress, agentID: "other")
+                return .ready
+            })
+        setup.connector.serve(ScriptedACPAgent([[.text("Old.")]]))
+        setup.connector.serve(ScriptedACPAgent([[.text("New.")]]))
+        setup.panel.selectBackend(.remote(id))
+        #expect(await setup.ask("Hi"))
+        #expect(setup.connector.requests.last?.headers["X-Note62-Agent"] == "other")
+        #expect(setup.answers == ["New."])
+    }
+
+    @Test func anUnsavedEditorChangeThatSendWritesMakesTheConnectionAgainWithoutWaitingForTheWatcher() async throws {
+        let setup = try await RemoteSetup.make()
+        defer { setup.finish() }
+        let feed = SyncReportFeed()
+        let syncs = CallCounter()
+        setup.panel.attachSyncRuns(
+            feed.stream(),
+            syncPending: {
+                syncs.add()
+                feed.publish(SyncPull(paths: [], uploaded: ["Garden.md"]))
+                return .ready
+            })
+        setup.connector.serve(ScriptedACPAgent([[.text("First.")]]))
+        setup.session.open("Garden.md")
+        #expect(await eventually { setup.session.openNote != nil })
+        setup.panel.selectBackend(.remote(setup.agentID))
+        #expect(await setup.ask("One"))
+        let note = try #require(setup.session.openNote)
+        let buffer = FakeBuffer()
+        note.editor.attach(buffer)
+        buffer.type("\nTyped just now\n", in: note)
+        #expect(note.isDirty)
+        // Sent at once: the write is made by the send itself, and nothing has told the panel about it.
+        setup.connector.serve(ScriptedACPAgent([[.text("Second.")]]))
+        #expect(await setup.ask("Two"))
+        #expect(setup.connector.requests.count == 2)
+        #expect(setup.answers == ["First.", "Second."])
+    }
+
     @Test func withoutALocalEditTheConnectionIsKeptAndNothingIsSynchronized() async throws {
         let setup = try await RemoteSetup.make()
         defer { setup.finish() }

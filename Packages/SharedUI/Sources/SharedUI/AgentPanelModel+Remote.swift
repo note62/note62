@@ -259,7 +259,15 @@ extension AgentPanelModel {
     /// connection is made again, because the server keeps the policy of the connection.
     func remotePolicyChanged(_ launched: ACPLaunchedAgent) -> Bool {
         guard launched.isRemote, let told = acp.remote.policy else { return false }
-        return told != settings.remotePolicy(for: vault.id)
+        return told != settings.remotePolicy(for: vault.id) || remoteTargetIsOutdated
+    }
+
+    /// The address or the agent of the settings differ from what the connection that is being made went to
+    /// (`applySettings()` cannot see a run that is not published yet).
+    var remoteTargetIsOutdated: Bool {
+        guard let told = acp.remote.target, case .remote(let id) = backend else { return false }
+        guard let agent = remoteAgent(id) else { return true }
+        return told != RemoteTarget(id: id, address: agent.address, agentID: agent.agentID)
     }
 
     /// The conversation ended or another agent was chosen: the link is closed and nothing of it is shown any more.
@@ -279,9 +287,7 @@ extension AgentPanelModel {
     /// The address or the agent of the settings differ from what the connection was made to: messages would go to the
     /// old server. The connection ends and the conversation goes on with the next message, to the new one.
     func remoteTargetChanged(_ run: ACPRun) -> Bool {
-        guard run.launched.isRemote, let told = acp.remote.target, case .remote(let id) = backend else { return false }
-        guard let agent = remoteAgent(id) else { return true }
-        return told != RemoteTarget(id: id, address: agent.address, agentID: agent.agentID)
+        run.launched.isRemote && remoteTargetIsOutdated
     }
 
     /// Ends the running connection whose target changed (in the settings) and prepares the hand-over of the talk.

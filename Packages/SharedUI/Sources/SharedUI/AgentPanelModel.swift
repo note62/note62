@@ -47,6 +47,9 @@ public final class AgentPanelModel {
     @ObservationIgnored let vault: Vault
     @ObservationIgnored let indexProvider: @MainActor () -> VaultIndex?
     @ObservationIgnored private let contextSource: @MainActor () -> AgentComposerContext
+    /// Whether the open note holds text that is not written yet. `willSend` writes it at once, before the watcher of the
+    /// vault could tell about the file, so a remote agent's copy of the vault is out of date even if nothing else says so.
+    @ObservationIgnored var hasUnsavedEdits: @MainActor () -> Bool = { false }
     @ObservationIgnored let willSend: @MainActor (_ path: String?) -> Bool
     /// The notes and folders protected by a password now (the session's `protectedPaths`).
     @ObservationIgnored let protectedPaths: @MainActor () -> Set<String>
@@ -272,12 +275,14 @@ public final class AgentPanelModel {
         applySettings()
         leaveConversationThatCannotGoOn()
         refreshContext()
+        let unsaved = hasUnsavedEdits()
         guard willSend(nil) else {
             append(.notice(.noteNotSaved))
             return
         }
         let attached = attachedContext
         if backend.usesACP {
+            if unsaved { acp.remote.localChanges = true }
             sendACP(text, attached: attached)
             return
         }
