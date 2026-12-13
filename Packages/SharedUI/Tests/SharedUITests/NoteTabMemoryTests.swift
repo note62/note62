@@ -3,7 +3,7 @@ import Testing
 @testable import SharedUI
 
 @Suite struct NoteTabMemoryTests {
-    private enum Tab: Hashable, Sendable { case notes, tasks, search }
+    private enum Tab: Hashable, Sendable { case notes, tasks, search, today }
 
     @Test func aTabGetsBackItsOwnNote() {
         var memory = NoteTabMemory<Tab>()
@@ -69,8 +69,48 @@ import Testing
     @Test func aNoteThatIsThereIsOpenedAgain() {
         var memory = NoteTabMemory<Tab>()
         memory.record("B.md", for: .search)
-        #expect(memory.restoration(whenChoosing: .search, current: "A.md", exists: { _ in true }) == .open("B.md"))
+        #expect(
+            memory.restoration(whenChoosing: .search, current: "A.md", exists: { _ in true })
+                == .open("B.md", line: nil))
         #expect(memory.restoration(whenChoosing: .search, current: "B.md", exists: { _ in true }) == .nothing)
+        #expect(memory.restoration(whenChoosing: .notes, current: "A.md", exists: { _ in true }) == .nothing)
+    }
+
+    @Test func aParkedLineIsShownWhenTheTabIsChosen() {
+        var memory = NoteTabMemory<Tab>()
+        memory.park("B.md", line: 12, for: .search)
+        #expect(
+            memory.restoration(whenChoosing: .search, current: "A.md", exists: { _ in true })
+                == .open("B.md", line: 12))
+        // It is shown once.
+        #expect(
+            memory.restoration(whenChoosing: .search, current: "A.md", exists: { _ in true })
+                == .open("B.md", line: nil))
+    }
+
+    @Test func aParkedLineIsShownEvenWhenTheNoteIsOpenAlready() {
+        var memory = NoteTabMemory<Tab>()
+        memory.park("Daily.md", line: 3, for: .today)
+        #expect(
+            memory.restoration(whenChoosing: .today, current: "Daily.md", exists: { _ in true })
+                == .open("Daily.md", line: 3))
+        #expect(memory.restoration(whenChoosing: .today, current: "Daily.md", exists: { _ in true }) == .nothing)
+    }
+
+    @Test func aParkedLineIsDroppedWithItsNoteOrWhenAnotherNoteIsShown() {
+        var memory = NoteTabMemory<Tab>()
+        memory.park("B.md", line: 5, for: .tasks)
+        memory.noteChanged(to: "C.md", in: .tasks)
+        #expect(
+            memory.restoration(whenChoosing: .tasks, current: "A.md", exists: { _ in true }) == .open("C.md", line: nil)
+        )
+        memory.park("B.md", line: 5, for: .search)
+        memory.record("D.md", for: .search)
+        #expect(
+            memory.restoration(whenChoosing: .search, current: "A.md", exists: { _ in true })
+                == .open("D.md", line: nil))
+        memory.park("E.md", line: 5, for: .notes)
+        #expect(memory.restoration(whenChoosing: .notes, current: "A.md", exists: { _ in false }) == .unavailable)
         #expect(memory.restoration(whenChoosing: .notes, current: "A.md", exists: { _ in true }) == .nothing)
     }
 }

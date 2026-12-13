@@ -93,8 +93,8 @@ extension PhoneTabs {
     func owner(for target: PhoneTab) -> OpenOwner {
         OpenOwner(
             isActive: { tab == target },
-            park: { path, _ in
-                memory.record(path, for: target)
+            park: { path, line in
+                memory.park(path, line: line, for: target)
             })
     }
 
@@ -104,7 +104,7 @@ extension PhoneTabs {
             whenChoosing: tab, current: session.openNotePath,
             exists: { session.root.item(at: $0)?.kind == .note })
         switch result {
-        case .open(let path): session.open(path)
+        case .open(let path, let line): session.open(path, line: line)
         case .unavailable where tab == .notes: column = .content
         // The Tasks and Search tabs see their memory empty and pop their stack.
         case .unavailable, .nothing: break
