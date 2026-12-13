@@ -12,6 +12,8 @@ public enum QuickActionText {
         case .fixSpelling: String(localized: "Fix Spelling")
         case .convertToTasks: String(localized: "Convert to Tasks")
         case .explain: String(localized: "Explain")
+        case .suggestTags: String(localized: "Suggest Tags")
+        case .suggestTitle: String(localized: "Suggest Title")
         }
     }
 
@@ -28,7 +30,20 @@ public enum QuickActionText {
         case (.convertToTasks, .note): String(localized: "Convert Note to Tasks")
         case (.explain, .selection): String(localized: "Explain Selection")
         case (.explain, .note): String(localized: "Explain Note")
+        // Tags and a title are those of the whole note; the selection has no such action, the words are the same.
+        case (.suggestTags, _): String(localized: "Suggest Tags for Note")
+        case (.suggestTitle, _): String(localized: "Suggest Title for Note")
         }
+    }
+
+    /// What the panel says after a title was suggested (the rename dialog asks before anything is renamed).
+    public static func titleSuggested(_ name: String) -> String {
+        String(localized: "Suggested title: “\(name)”. Confirm the rename in the dialog.")
+    }
+
+    /// What the panel says when a title was suggested and the note cannot be renamed now (locked, not in the tree).
+    public static func titleNotRenamable(_ name: String) -> String {
+        String(localized: "Suggested title: “\(name)”. The note cannot be renamed from here now.")
     }
 
     /// Why the model of the device cannot be used.
@@ -82,6 +97,16 @@ public enum QuickActionText {
                     The model on this device does not support the language of the app. \
                     Set up another provider.
                     """)
+        case .unsupportedScope: String(localized: "This action works on a whole note, not on a selection.")
+        case .noNewTags: String(localized: "The model did not suggest any new tag that this note can have.")
+        case .frontmatterNotEditable:
+            String(
+                localized:
+                    """
+                    The properties at the top of the note cannot be extended with tags safely. \
+                    Add the tags by hand.
+                    """)
+        case .titleTaken: String(localized: "Every variation of the suggested title is taken by another note.")
         }
     }
 
@@ -90,6 +115,8 @@ public enum QuickActionText {
         case .unavailable(let why): reason(why)
         case .refused: String(localized: "The model on this device did not answer this request.")
         case .contextTooLarge: String(localized: "The text is too long for the model on this device.")
+        case .malformedAnswer:
+            String(localized: "The model on this device answered in a form that could not be read.")
         case .failed(let detail): String(localized: "The model on this device failed: \(detail)")
         }
     }

@@ -75,7 +75,7 @@ public struct AgentNoteAccess: Sendable {
     }
 
     /// A note the agent may see whose plaintext file exists now (a note locked after its text was captured does not).
-    func canUseNow(_ path: String) -> Bool { canUse(path) && isPlainNote(path) }
+    public func canUseNow(_ path: String) -> Bool { canUse(path) && isPlainNote(path) }
 
     /// The text of a note that was written by this client, `nil` when it is gone, too large or not text.
     func writtenText(_ path: String, maxBytes: Int) -> String? { try? vault.readNote(at: path, maxBytes: maxBytes) }

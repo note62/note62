@@ -61,6 +61,7 @@ private struct FolderList: View {
     @Binding var section: ContentSection
     @Binding var column: NavigationSplitViewColumn
     @State private var dailyFailed = false
+    @Environment(\.itemActions) private var actions
     @Environment(\.themePalette) private var palette
 
     var body: some View {
@@ -117,11 +118,33 @@ private struct FolderList: View {
                         selected: section == .notes && folder == row.id, select: choose(row.id),
                         title: Text(verbatim: row.item.name),
                         systemImage: "folder", count: row.item.childNotes.count, depth: row.depth,
-                        disclosure: row.isExpandable ? (row.isExpanded, { session.toggle(row.id) }) : nil)
+                        disclosure: row.isExpandable ? (row.isExpanded, { session.toggle(row.id) }) : nil
+                    )
+                    .contextMenu { folderMenu(row.id) }
                 }
             } header: {
                 SectionTitle("Folders")
             }
+        }
+    }
+
+    /// The actions of a folder (long press).
+    @ViewBuilder private func folderMenu(_ path: String) -> some View {
+        Button {
+            actions.rename(path)
+        } label: {
+            Label("Rename…", systemImage: "pencil")
+        }
+        Button {
+            actions.move(path)
+        } label: {
+            Label("Move…", systemImage: "folder")
+        }
+        Divider()
+        Button(role: .destructive) {
+            actions.trash(path)
+        } label: {
+            Label("Delete", systemImage: "trash")
         }
     }
 
