@@ -115,14 +115,43 @@ struct TrashLedger: Equatable {
         }
         guard let log else { return }
         logBytes = log.count
+        // A forgetting must not cost a pass over every record (a thousand deletions would read the ledger a
+        // million times): while the log is replayed the keys are indexed by every folder above them.
+        var below: [String: Set<String>] = [:]
+        for key in Set(moved.keys).union(seen.keys) { Self.index(key, in: &below) }
         let decoder = JSONDecoder()
         for line in log.split(separator: UInt8(ascii: "\n")) {
             guard let entry = try? decoder.decode(LogLine.self, from: Data(line)) else { continue }
             if entry.forget == true {
-                forget(entry.path)
+                forget(entry.path, below: &below)
             } else if let time = entry.time, let identity = entry.identity {
                 note(entry.path, at: time, identity: identity)
+                Self.index(entry.path, in: &below)
             }
+        }
+    }
+
+    /// How many keys the forgetting of a log visited (a measure, see the tests).
+    private(set) var forgetVisits = 0
+
+    private static func index(_ key: String, in below: inout [String: Set<String>]) {
+        var current = key
+        while let slash = current.lastIndex(of: "/") {
+            current = String(current[..<slash])
+            below[current, default: []].insert(key)
+        }
+    }
+
+    /// Forgets `path` and everything below it by the index; each key is visited once per forgetting that removes it
+    /// (an entry that is no longer a record is just dropped from the index).
+    private mutating func forget(_ path: String, below: inout [String: Set<String>]) {
+        forgetVisits += 1
+        moved[path] = nil
+        seen[path] = nil
+        for key in below.removeValue(forKey: path) ?? [] {
+            forgetVisits += 1
+            moved[key] = nil
+            seen[key] = nil
         }
     }
 

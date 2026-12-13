@@ -234,4 +234,93 @@ import Testing
             #expect(!folder.exists(".trash/dir/a.md"))
         }
     }
+
+    /// Where `a.md` and `A.md` are two files (Linux); on a system that folds them there is only one.
+    @Test func twoFilesOfOneFolderThatFoldToOneKeyAreBothDeletedOnTheirListedRecord() throws {
+        try withVault { vault, folder in
+            try folder.write(".trash/a.md", "lower\n")
+            try folder.write(".trash/A.md", "upper\n")
+            let entries = try vault.listTrash(now: at(1))
+            let result = vault.deleteFromTrash(entries, requireRecord: true)
+            #expect(result.failure == nil)
+            #expect(result.deleted == entries.count)
+            #expect(try vault.listTrash(now: at(2)).isEmpty)
+        }
+    }
+
+    // MARK: Locks first
+
+    @Test func aRestoreThatWaitedForTheLockDoesNotUseWhatItFoundBeforeIt() throws {
+        try withVault { vault, folder in
+            try folder.write("Dir/a.md", "a\n")
+            try vault.moveToTrash("Dir", at: at(0))
+            let lockPath = vault.trashLedgerLockPath
+            AtomicFile.flockHook.count(prefix: lockPath)
+            let holder = LockHolder()
+            holder.hold(lockPath)
+            holder.started.wait()
+            // The restore of a file in the folder waits for the lock...
+            let finished = DispatchSemaphore(value: 0)
+            let outcome = Box<VaultError?>(nil)
+            DispatchQueue.global().async {
+                do { try vault.restoreFromTrash(".trash/Dir/a.md", to: "Back/a.md") } catch let error as VaultError {
+                    outcome.value = error
+                } catch {}
+                finished.signal()
+            }
+            var waited = 0
+            while AtomicFile.flockHook.calls(below: lockPath) < 3 && waited < 400 {
+                Thread.sleep(forTimeInterval: 0.025)
+                waited += 1
+            }
+            #expect(AtomicFile.flockHook.calls(below: lockPath) >= 3)
+            // ...while the folder goes back to the vault (what the other restore does).
+            try FileManager.default.moveItem(
+                atPath: folder.path(".trash/Dir"), toPath: folder.path("Dir"))
+            holder.release.signal()
+            finished.wait()
+            holder.finished.wait()
+            // The file was looked for in the trash after the lock, so it was not found, and the live folder is
+            // untouched.
+            #expect(outcome.value == .notFound(".trash/Dir/a.md"))
+            #expect(folder.exists("Dir/a.md"))
+            #expect(!folder.exists("Back/a.md"))
+        }
+    }
+
+    // MARK: Replaying forgettings
+
+    @Test func replayingManyForgettingsVisitsEachKeyOnce() {
+        let count = 2000
+        var log = Data()
+        let identity = TrashLedger.Identity(device: 1, inode: 1, stamp: 1)
+        for index in 0..<count {
+            log.append(TrashLedger.logLine(for: ".trash/d/f\(index).md", at: 5, identity: identity))
+        }
+        for index in 0..<count { log.append(TrashLedger.forgetLine(for: ".trash/d/f\(index).md")) }
+        let single = TrashLedger(snapshot: nil, log: log)
+        #expect(single.moved.isEmpty)
+        #expect(single.seen.isEmpty)
+        // One visit per forgetting, not one pass over all the records for each.
+        #expect(single.forgetVisits <= 2 * count)
+
+        var folderLog = Data()
+        for index in 0..<count {
+            folderLog.append(TrashLedger.logLine(for: ".trash/d/f\(index).md", at: 5, identity: identity))
+        }
+        folderLog.append(TrashLedger.forgetLine(for: ".trash/d"))
+        let whole = TrashLedger(snapshot: nil, log: folderLog)
+        #expect(whole.moved.isEmpty)
+        #expect(whole.forgetVisits <= count + 1)
+    }
+}
+
+private final class Box<Value>: @unchecked Sendable {
+    private let lock = NSLock()
+    private var stored: Value
+    init(_ value: Value) { stored = value }
+    var value: Value {
+        get { lock.withLock { stored } }
+        set { lock.withLock { stored = newValue } }
+    }
 }

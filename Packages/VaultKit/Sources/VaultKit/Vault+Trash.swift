@@ -31,28 +31,31 @@ extension Vault {
         else {
             throw VaultError.invalidPath(trashPath)
         }
-        // The destination is checked like the one of a move: not `.trash` or `.note62`, no link on the way; a link
-        // in the last place is an occupied name.
-        _ = try resolve(destination, allowTrash: false, finalMayBeLink: true)
         let destinationParts = try VaultPath.validatedComponents(destination)
-        let fromDirectory = try openDirectory(Array(sourceParts.dropLast()), create: false, path: trashPath)
-        defer { close(fromDirectory) }
-        let from = AtomicMove.Location(directory: fromDirectory, name: sourceParts[sourceParts.count - 1])
-        var sourceInfo = stat()
-        guard fstatat(from.directory, from.name, &sourceInfo, AT_SYMLINK_NOFOLLOW) == 0 else {
-            throw VaultError.notFound(trashPath)
-        }
-        let toDirectory = try openDirectory(Array(destinationParts.dropLast()), create: true, path: destination)
-        defer { close(toDirectory) }
-        let to = AtomicMove.Location(directory: toDirectory, name: destinationParts[destinationParts.count - 1])
-        // The rename and the roles are one step under the lock of the roles, like in ``move(from:to:)``: a concurrent
-        // move of the restored folder cannot leave a role on a path that is already gone.
+        // The locks come first and nothing of the file system is looked at before them: the folder of the item
+        // may leave the trash while this waits (another restore, an emptying), and a descriptor opened before
+        // would then point into the live vault. The rename and the roles are one step under the lock of the roles,
+        // like in ``move(from:to:)``: a concurrent move of the restored folder cannot leave a role on a path that
+        // is already gone. The lock of the trash is held over the rename and the forgetting of the record, so an
+        // emptying (which holds descriptors of what it is about to delete) never sees the item leave in between; if
+        // the lock cannot be taken the restore is refused, not risked.
         try serializingFolderRoles(requireLock: false) { locked in
-            // The lock of the trash is held over the rename and the forgetting of the record, so an emptying
-            // that runs at the same time (which holds descriptors of what it is about to delete) never sees the
-            // item leave the trash in between; if the lock cannot be taken the restore is refused, not risked.
             try withTrashLock { held in
                 guard held else { throw VaultError.io(path: trashPath, message: "The trash is in use.") }
+                // The destination is checked like the one of a move: not `.trash` or `.note62`, no link on the
+                // way; a link in the last place is an occupied name.
+                _ = try resolve(destination, allowTrash: false, finalMayBeLink: true)
+                let fromDirectory = try openDirectory(Array(sourceParts.dropLast()), create: false, path: trashPath)
+                defer { close(fromDirectory) }
+                let from = AtomicMove.Location(directory: fromDirectory, name: sourceParts[sourceParts.count - 1])
+                var sourceInfo = stat()
+                guard fstatat(from.directory, from.name, &sourceInfo, AT_SYMLINK_NOFOLLOW) == 0 else {
+                    throw VaultError.notFound(trashPath)
+                }
+                let toDirectory = try openDirectory(
+                    Array(destinationParts.dropLast()), create: true, path: destination)
+                defer { close(toDirectory) }
+                let to = AtomicMove.Location(directory: toDirectory, name: destinationParts[destinationParts.count - 1])
                 do {
                     try AtomicMove.renameWithoutReplacing(
                         from: from, to: to, isDirectory: sourceInfo.st_mode & mode_t(S_IFMT) == mode_t(S_IFDIR),

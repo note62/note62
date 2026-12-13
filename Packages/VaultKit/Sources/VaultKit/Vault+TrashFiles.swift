@@ -143,7 +143,14 @@ extension Vault {
                     result.ledgerReads += 1
                     var gone: [String] = []
                     var names = NameIndex()
-                    for entry in chunk {
+                    // Whether the ledger allows each entry is decided for the whole chunk before anything is
+                    // deleted: deleting one member of a group of paths that fold to one key changes the group, which
+                    // must not make the record of the others invalid half way. A ledger read again later (the log
+                    // changed) is decided again, on what is there then.
+                    var allowed: [Bool?] = chunk.map {
+                        try? recordAllows($0, ledger: ledger, requireRecord: requireRecord, names: &names)
+                    }
+                    for (index, entry) in chunk.enumerated() {
                         guard shouldContinue() else { break }
                         // A note or a forgetting appended meanwhile (a move that did not wait for the lock) may
                         // be about this very item: never decide on a ledger older than the log.
@@ -153,11 +160,13 @@ extension Vault {
                             ledger = loadTrashLedger()
                             result.ledgerReads += 1
                             names = NameIndex()
+                            allowed = Array(repeating: nil, count: chunk.count)
                         }
                         do {
-                            let removed = try deleteIfUnchanged(
-                                entry, ledger: ledger, requireRecord: requireRecord, names: &names)
-                            if removed {
+                            let permitted =
+                                try allowed[index]
+                                ?? recordAllows(entry, ledger: ledger, requireRecord: requireRecord, names: &names)
+                            if permitted, try deleteIfUnchanged(entry) {
                                 result.deleted += 1
                                 gone.append(entry.path)
                             }
@@ -180,12 +189,14 @@ extension Vault {
         return result
     }
 
-    private func deleteIfUnchanged(
+    /// Whether the ledger lets the entry be deleted: the record of its moment (and of the folders above it) is
+    /// valid for what lies on the way now, and says the moment that was listed.
+    private func recordAllows(
         _ entry: TrashEntry, ledger: TrashLedger, requireRecord: Bool, names: inout NameIndex
     ) throws -> Bool {
-        guard let parts = try? VaultPath.validatedComponents(entry.path), parts.count >= 2,
-            VaultPath.folded(parts[0]) == Self.trashFolderName, !(parts.count == 2 && TrashLedger.isReserved(parts[1]))
-        else { throw VaultError.invalidPath(entry.path) }
+        let parts = try Self.trashParts(of: entry)
+        // A foreign ledger says nothing about the moment; the identity of the entry is all there is to check.
+        guard !ledger.isForeign else { return true }
         // What lies on the way to the item now, with the identities by folded path (as when listed).
         let directory: Int32
         let live: [String: TrashLedger.Identity]
@@ -194,15 +205,29 @@ extension Vault {
         } catch VaultError.notFound, VaultError.symbolicLink, VaultError.invalidPath {
             return false
         }
-        defer { close(directory) }
-        // A foreign ledger says nothing about the moment; the identity below is all there is to check.
-        if !ledger.isForeign {
-            if let recorded = ledger.time(for: VaultPath.folded(entry.path), live: live) {
-                guard abs(recorded - entry.trashedAt.timeIntervalSince1970) < 0.001 else { return false }
-            } else if requireRecord {
-                return false
-            }
+        close(directory)
+        if let recorded = ledger.time(for: VaultPath.folded(entry.path), live: live) {
+            return abs(recorded - entry.trashedAt.timeIntervalSince1970) < 0.001
         }
+        return !requireRecord
+    }
+
+    private static func trashParts(of entry: TrashEntry) throws -> [String] {
+        guard let parts = try? VaultPath.validatedComponents(entry.path), parts.count >= 2,
+            VaultPath.folded(parts[0]) == Self.trashFolderName, !(parts.count == 2 && TrashLedger.isReserved(parts[1]))
+        else { throw VaultError.invalidPath(entry.path) }
+        return parts
+    }
+
+    private func deleteIfUnchanged(_ entry: TrashEntry) throws -> Bool {
+        let parts = try Self.trashParts(of: entry)
+        let directory: Int32
+        do {
+            directory = try openDirectory(Array(parts.dropLast()), create: false, path: entry.path)
+        } catch VaultError.notFound, VaultError.symbolicLink, VaultError.invalidPath {
+            return false
+        }
+        defer { close(directory) }
         var info = stat()
         guard fstatat(directory, parts[parts.count - 1], &info, AT_SYMLINK_NOFOLLOW) == 0,
             Self.identity(of: info)
