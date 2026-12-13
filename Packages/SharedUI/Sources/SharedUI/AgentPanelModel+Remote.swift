@@ -21,6 +21,10 @@ final class RemotePanelState {
     var feedTask: Task<Void, Never>?
     /// Asks for a synchronization run (when the agent's turn ended, so its changes come without waiting).
     var requestSync: (@MainActor () -> Void)?
+    /// Runs synchronization and returns when it ended (before a connection: the server's copy has to hold the notes).
+    var syncPending: (@MainActor () async -> Void)?
+    /// Maps the paths of the server's working copy to the vault.
+    var paths = RemotePathMapper()
 }
 
 /// The remote agent cannot be reached for a reason that is not an error of the link.
@@ -115,6 +119,16 @@ extension AgentPanelModel {
             remoteConnection.show(issue)
             throw RemoteAgentLaunchError(issue: issue)
         }
+        // The server builds its copy of the vault when the connection starts and never refreshes it: what was edited a
+        // moment ago has to be on the server by then. Runs that end here are not the agent's work (the window of the
+        // turn opens after), and the consumer of the runs has handled them by the time this returns (it was resumed
+        // before this task was).
+        if let syncPending = acp.remote.syncPending {
+            await syncPending()
+            await Task.yield()
+        }
+        acp.remote.paths.reset()
+        beginRemoteTurn()
         let recorder = RemotePolicyRecorder()
         let link = settings.panelRemoteLink(agent: id, vault: vault.id, endpoint: endpoint, recorder: recorder)
         if let old = acp.remote.link { Task { await old.close() } }
@@ -140,6 +154,15 @@ extension AgentPanelModel {
             return .failure(.connectionLost)
         }
         return nil
+    }
+
+    /// The tool call of a remote agent with the server's paths replaced by those of the vault (for the local step cards).
+    func mappedToolCall(_ call: ACPToolCall) -> ACPToolCall {
+        guard case .remote = backend else { return call }
+        let root = vault.rootURL
+        return acp.remote.paths.map(call, vaultRoot: root) {
+            FileManager.default.fileExists(atPath: root.appendingPathComponent($0).path)
+        }
     }
 
     // MARK: Lost connection
@@ -174,6 +197,7 @@ extension AgentPanelModel {
     /// The conversation ended or another agent was chosen: the link is closed and nothing of it is shown any more.
     func endRemoteConversation() {
         acp.remote.tracker.reset()
+        acp.remote.paths.reset()
         acp.remote.policy = nil
         remoteConnection.reset()
         guard let link = acp.remote.link else { return }
@@ -207,9 +231,13 @@ extension AgentPanelModel {
 
     /// Listens to the synchronization runs of the vault: what they bring from the server while a remote agent works (or
     /// right after) is shown as changed without approval. `requestSync` starts a run when the agent's turn ended.
-    public func attachSyncRuns(_ runs: AsyncStream<SyncPull>, requestSync: (@MainActor () -> Void)? = nil) {
+    public func attachSyncRuns(
+        _ runs: AsyncStream<SyncPull>, requestSync: (@MainActor () -> Void)? = nil,
+        syncPending: (@MainActor () async -> Void)? = nil
+    ) {
         acp.remote.feedTask?.cancel()
         acp.remote.requestSync = requestSync
+        acp.remote.syncPending = syncPending
         acp.remote.feedTask = Task { [weak self] in
             for await run in runs {
                 guard let self, !isShutDown else { return }

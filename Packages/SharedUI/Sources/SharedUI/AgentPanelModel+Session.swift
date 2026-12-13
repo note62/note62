@@ -60,7 +60,10 @@ extension AgentPanelModel {
         changesTask = Task { [weak self] in
             for await batch in stream {
                 guard let self, !isShutDown else { return }
-                await acp.run?.client.vaultDidChange(batch)
+                // A remote agent works on the server: what changes here is not its work (the runs of the synchronization
+                // tell what came from the server).
+                guard let run = acp.run, !run.launched.isRemote else { continue }
+                await run.client.vaultDidChange(batch)
             }
         }
     }

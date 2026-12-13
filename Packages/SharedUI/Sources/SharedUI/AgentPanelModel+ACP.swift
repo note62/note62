@@ -99,7 +99,8 @@ extension AgentPanelModel {
                 text: text, note: attached.currentNote, selectionCharacters: attached.selection?.text.count))
         recordContext(attached)
         isRunning = true
-        beginRemoteTurn()
+        // Without a running agent the window opens when the connection is made (after the notes were synchronized).
+        if acp.run != nil { beginRemoteTurn() }
         let turn = generation
         runTask = Task { [weak self] in
             await self?.runACP(text, context: attached, generation: turn)
@@ -151,6 +152,8 @@ extension AgentPanelModel {
             if started == nil { acp.remote.tracker.reset() }  // no prompt went out: nothing to track
             if handoff.isEmpty { handoff = sentHandoff }  // the prompt failed: a retry sends the earlier talk again
             flushText()
+            // The prompt ended without `turnEnded`: the changes the server made before it failed still come (settling).
+            if let started, started.launched.isRemote { endRemoteTurn() }
             failACP(error, run: started)
         }
         guard turn == generation else { return }
@@ -366,7 +369,8 @@ extension AgentPanelModel {
             Task { await run.launched.terminate() }
             let reason = (error as ACPError).description
             // A running turn reports it itself (its call to the agent fails); without one, it is shown here.
-            if !isRunning { reportDisconnect(run: run, reason: reason) }
+            // A remote one also when the prompt was answered already and the turn is being finished: nothing throws then.
+            if !isRunning || run.launched.isRemote { reportDisconnect(run: run, reason: reason) }
             Task { await syncProposals() }
         }
     }
@@ -377,7 +381,7 @@ extension AgentPanelModel {
             if case .text(let text) = content { enqueueText(text) }
         case .toolCall(let call), .toolCallUpdate(let call):
             flushText()
-            upsertToolCard(call)
+            upsertToolCard(mappedToolCall(call))
         case .plan(let entries):
             flushText()
             setPlan(entries)

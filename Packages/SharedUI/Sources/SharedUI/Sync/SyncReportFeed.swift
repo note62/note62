@@ -14,8 +14,10 @@ public struct SyncPull: Sendable, Equatable {
     }
 
     public init(_ report: SyncReport) {
-        var paths = report.downloaded + report.merged + report.deletedLocal + report.moved.map(\.to)
-        paths += report.moved.map(\.from) + report.conflicts.map(\.copyPath)
+        // A rename made here and passed on to the server is the person's own work, not something that came from it.
+        let moves = report.moved.filter { !$0.wasUploaded }
+        var paths = report.downloaded + report.merged + report.deletedLocal + moves.map(\.to)
+        paths += moves.map(\.from) + report.conflicts.map(\.copyPath)
         var seen = Set<String>()
         self.init(paths: paths.filter { seen.insert($0).inserted }, wasReset: report.stateWasReset)
     }

@@ -325,7 +325,7 @@ import Testing
         await first.local.remove("Notes/a.md")
         await first.edit("Moved/a.md", "ONE\n2\n3\n4\nFIVE\n")
         let moved = try await first.sync()
-        #expect(moved.moved == [.init(from: "Notes/a.md", to: "Moved/a.md")])
+        #expect(moved.moved == [.init(from: "Notes/a.md", to: "Moved/a.md", wasUploaded: true)])
         try await second.sync()
         #expect(await second.local.paths() == ["Moved/a.md"])
         #expect(server.filePaths() == ["Moved/a.md"])

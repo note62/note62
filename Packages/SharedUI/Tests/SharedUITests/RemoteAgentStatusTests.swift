@@ -113,7 +113,9 @@ import Testing
         report.downloaded = ["A.md", "B.md"]
         report.merged = ["B.md", "C.md"]
         report.deletedLocal = ["D.md"]
-        report.moved = [SyncReport.Move(from: "E.md", to: "F.md")]
+        report.moved = [
+            SyncReport.Move(from: "E.md", to: "F.md"), SyncReport.Move(from: "L.md", to: "M.md", wasUploaded: true),
+        ]
         report.conflicts = [SyncReport.Conflict(path: "G.md", copyPath: "G (conflict).md")]
         report.uploaded = ["Mine.md"]
         let pull = SyncPull(report)

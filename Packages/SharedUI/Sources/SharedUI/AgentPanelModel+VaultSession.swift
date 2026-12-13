@@ -35,7 +35,13 @@ extension AgentPanelModel {
             history: historyDirectory.map { AgentHistoryConfiguration(session: session, directory: $0) })
         // What a remote agent changes on the server comes into the vault with the synchronization.
         if let sync = session.sync {
-            attachSyncRuns(sync.reports.stream(), requestSync: { [weak sync] in Task { await sync?.syncNow() } })
+            attachSyncRuns(
+                sync.reports.stream(), requestSync: { [weak sync] in Task { await sync?.syncNow() } },
+                // Twice: a run that was going when it is called may have looked at the vault before the last edit.
+                syncPending: { [weak sync] in
+                    await sync?.syncNow()
+                    await sync?.syncNow()
+                })
         }
     }
 }

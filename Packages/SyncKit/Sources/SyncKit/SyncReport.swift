@@ -5,6 +5,8 @@ public struct SyncReport: Sendable, Equatable {
     public struct Move: Sendable, Equatable {
         public var from: String
         public var to: String
+        /// The move was made on the server by this device (a local rename that was passed on), not here.
+        public var wasUploaded = false
     }
 
     public struct Conflict: Sendable, Equatable {
