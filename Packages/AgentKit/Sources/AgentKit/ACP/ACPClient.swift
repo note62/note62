@@ -52,6 +52,8 @@ public actor ACPClient {
         var permissions: [UUID: PermissionWait] = [:]
         var modes: ACPSessionModes?
         var modeIntent: ACPModeIntent?
+        /// How many times the agent was put back into its mode during this turn.
+        var modeRestores = 0
     }
 
     /// Updates, proposals, outside changes and the end of the connection. Has one consumer.
@@ -73,6 +75,10 @@ public actor ACPClient {
     var baseline: ACPBaseline?
     var settled: [String: ACPFileChange] = [:]
     var changeLimits = ACPChangeLimits()
+    /// The comparison that is running; whoever needs the changes (the end of the turn, the end of the connection) waits for it.
+    var settling: Task<Void, Never>?
+    /// The baseline is being captured: edits of the person are noted already.
+    var capturing = false
     var userEdited: Set<String> = []
     private var ownProposals: [UUID: String] = [:]
     var closed = false

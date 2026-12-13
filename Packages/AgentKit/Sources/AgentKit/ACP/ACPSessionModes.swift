@@ -80,6 +80,9 @@ enum ACPModePolicy {
 }
 
 extension ACPClient {
+    /// How many times a turn the agent is put back into its mode.
+    static var maxModeRestores: Int { 3 }
+
     /// The modes the agent reported for the session.
     public func modes(of session: ACPSessionID) -> ACPSessionModes? { sessions[session]?.modes }
 
@@ -108,8 +111,13 @@ extension ACPClient {
         guard let intent = sessions[sessionID]?.modeIntent, !ACPModePolicy.accepts(modeID, intent: intent) else {
             return
         }
+        // An agent that answers every request with another mode would be asked forever: a few tries, then it is told.
+        let tries = sessions[sessionID]?.modeRestores ?? 0
+        sessions[sessionID]?.modeRestores = tries + 1
         var restored = false
-        if case .enforced = await restrictMode(session: sessionID, intent: intent) { restored = true }
-        eventSink.yield(.modeLeft(mode: modeID, restored: restored))
+        if tries < Self.maxModeRestores, case .enforced = await restrictMode(session: sessionID, intent: intent) {
+            restored = true
+        }
+        if tries <= Self.maxModeRestores { eventSink.yield(.modeLeft(mode: modeID, restored: restored)) }
     }
 }

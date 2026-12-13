@@ -17,6 +17,8 @@ public enum ACPChangeReason: Sendable, Equatable {
     case limit
     /// The vault could not be read completely before the turn, so it is not known whether the note is new.
     case incompleteSnapshot
+    /// The person saved the note from the editor during the turn as well: the agent's part cannot be told apart.
+    case editedByYou
 }
 
 /// Why `ACPClient.revert(path:)` did nothing.
@@ -188,8 +190,12 @@ struct ACPBaseline: Sendable {
                 if known != nil { result.append(ACPFileChange(path: node.path, kind: .changed, reason: .notText)) }
                 continue
             }
-            if userEdited.contains(node.path) { continue }
-            if let change = compare(node.path, known: known, current: current, isOwn: isOwn) { result.append(change) }
+            if let change = compare(node.path, known: known, current: current, isOwn: isOwn) {
+                // Saved from the editor as well: told, but not offered for undo (the agent's part is not known).
+                result.append(
+                    userEdited.contains(node.path)
+                        ? ACPFileChange(path: node.path, kind: .changed, reason: .editedByYou) : change)
+            }
         }
         for (path, known) in entries where !seen.contains(path) && access.canUse(path) {
             // Locked meanwhile: its readable text must not be shown.
@@ -228,23 +234,43 @@ extension ACPClient {
     func captureBaseline() async {
         let access = access
         let limits = changeLimits
-        baseline = await Task.detached { ACPBaseline.capture(access: access, limits: limits) }.value
         settled = [:]
         userEdited = []
+        capturing = true
+        for id in sessions.keys { sessions[id]?.modeRestores = 0 }
+        let captured = await Task.detached { ACPBaseline.capture(access: access, limits: limits) }.value
+        capturing = false
+        baseline = captured
     }
 
     /// Compares the vault with the baseline and tells what the agent changed with its own tools. A note the user
     /// approved as a proposal of this client, or saved from the editor, is not one of them.
     func settleChanges() async {
+        // A second caller (the end of the connection while the turn is settling) waits for the running comparison.
+        if let running = settling {
+            await running.value
+            return
+        }
         guard let baseline else { return }
         self.baseline = nil
         let access = access
         let limits = changeLimits
         let applied = appliedTexts
         let edited = userEdited
-        let changes = await Task.detached {
-            baseline.changes(access: access, limits: limits, userEdited: edited) { path, text in applied[path] == text }
-        }.value
+        let task = Task {
+            let changes = await Task.detached {
+                baseline.changes(access: access, limits: limits, userEdited: edited) { path, text in
+                    applied[path] == text
+                }
+            }.value
+            self.announce(changes)
+        }
+        settling = task
+        await task.value
+        settling = nil
+    }
+
+    private func announce(_ changes: [ACPFileChange]?) {
         guard let changes else {
             eventSink.yield(.changesUnknown)
             return
@@ -257,9 +283,11 @@ extension ACPClient {
     /// Notes the person saved from the editor during the turn (the vault remembers its own writes for a short time):
     /// the agent did not write them.
     func trackUserEdits(_ changes: [VaultChange]) {
-        guard baseline != nil else { return }
+        guard baseline != nil || capturing else { return }
         for case .changed(let path) in changes {
-            guard let current = try? access.vault.readNote(at: path, maxBytes: configuration.maxReadBytes) else {
+            guard access.canUse(path),
+                let current = try? access.vault.readNote(at: path, maxBytes: configuration.maxReadBytes)
+            else {
                 userEdited.remove(path)
                 continue
             }

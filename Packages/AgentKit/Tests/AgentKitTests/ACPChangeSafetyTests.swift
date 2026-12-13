@@ -67,14 +67,15 @@ struct ACPChangeSafetyTests {
 
     // MARK: The person's own work
 
-    @Test func aNoteThePersonSavedFromTheEditorIsNotAChangeOfTheAgent() async throws {
+    @Test func aNoteThePersonSavedFromTheEditorIsToldWithoutAWayBack() async throws {
         let rig = try await rig()
         let session = try await rig.openSession()
         try await turn(rig, session) {
             try rig.env.vault.writeNote("typed by the person\n", to: "Plan.md")
             await rig.client.vaultDidChange([.changed("Plan.md")])
         }
-        #expect(await rig.log.settledChanges().isEmpty)
+        let change = try #require(await rig.log.settledChanges().first?.first)
+        #expect(change.kind == .changed && change.reason == .editedByYou && !change.isRevertible)
         await rig.client.shutdown()
     }
 
@@ -88,7 +89,21 @@ struct ACPChangeSafetyTests {
             await rig.client.vaultDidChange([.changed("Plan.md")])
         }
         let change = try #require(await rig.log.settledChanges().first?.first)
-        #expect(change.path == "Plan.md")
+        #expect(change.path == "Plan.md" && change.kind == .modified && change.isRevertible)
+        await rig.client.shutdown()
+    }
+
+    @Test func aNoteTheEditorSavedAfterTheAgentChangedItIsNotHidden() async throws {
+        let rig = try await rig()
+        let session = try await rig.openSession()
+        try await turn(rig, session) {
+            try rig.env.write("Plan.md", "agent was here\n")
+            await rig.client.vaultDidChange([.changed("Plan.md")])
+            try rig.env.vault.writeNote("typed by the person\n", to: "Plan.md")
+            await rig.client.vaultDidChange([.changed("Plan.md")])
+        }
+        let change = try #require(await rig.log.settledChanges().first?.first)
+        #expect(change.reason == .editedByYou && !change.isRevertible)
         await rig.client.shutdown()
     }
 
@@ -126,6 +141,7 @@ struct ACPChangeSafetyTests {
         await rig.agent.crash()
         _ = try? await running.value
         await eventually("changes told") { await rig.log.settledChanges().count == 1 }
+        await eventually("disconnected") { await rig.log.disconnection() != nil }
         let events = await rig.log.events
         let told = events.firstIndex { if case .changesSettled = $0 { true } else { false } }
         let end = events.firstIndex { if case .disconnected = $0 { true } else { false } }
@@ -239,6 +255,48 @@ struct ACPSessionSafetyTests {
         await eventually("reported") {
             await rig.log.events.contains { if case .modeLeft("yolo", false) = $0 { true } else { false } }
         }
+        await rig.client.shutdown()
+    }
+}
+
+@Suite("ACP changes: settling and the modes of the agent")
+struct ACPSettlingTests {
+    @Test func everyoneWhoWaitsForTheSettlementGetsItsEvent() async throws {
+        let rig = try await ACPHarness.make(files: ["Plan.md": "one\n"], excluded: [])
+        let session = try await rig.openSession()
+        await rig.client.captureBaseline()
+        try rig.env.write("Plan.md", "agent\n")
+        async let first: Void = rig.client.settleChanges()
+        async let second: Void = rig.client.settleChanges()
+        _ = await (first, second)
+        // Whichever call came second returned only after the event was in the stream.
+        #expect(await rig.log.settledChanges().count == 1)
+        _ = session
+        await rig.client.shutdown()
+    }
+
+    @Test func anAgentThatKeepsLeavingItsModeIsAskedAFewTimesOnly() async throws {
+        let modes: JSONValue = [
+            "currentModeId": "default",
+            "availableModes": [["id": "default", "name": "d"], ["id": "yolo", "name": "y"]],
+        ]
+        let rig = try await ACPHarness.make(
+            modes: modes,
+            other: { agent, method, id, _ in
+                if method == "session/set_mode" { await agent.reply(id) }
+            })
+        let session = try await rig.openSession()
+        _ = await rig.client.restrictMode(session: session, intent: .askBeforeChange)
+        for _ in 0..<8 {
+            await rig.agent.update(session, ["sessionUpdate": "current_mode_update", "currentModeId": "yolo"])
+        }
+        await eventually("every try is told") {
+            await rig.log.events.filter { if case .modeLeft = $0 { true } else { false } }.count
+                == ACPClient.maxModeRestores + 1
+        }
+        #expect(await rig.agent.requests("session/set_mode").count == ACPClient.maxModeRestores)
+        let told = await rig.log.events.filter { if case .modeLeft = $0 { true } else { false } }.count
+        #expect(told == ACPClient.maxModeRestores + 1)
         await rig.client.shutdown()
     }
 }
