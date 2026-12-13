@@ -137,7 +137,7 @@ actor FakeAgent {
 
 /// The standard answers of an agent to `initialize` and `session/new`; everything else goes to `other`.
 func scriptedAgent(
-    protocolVersion: Int = 1, mcpHTTP: Bool = true, session: String = "sess-1",
+    protocolVersion: Int = 1, mcpHTTP: Bool = true, session: String = "sess-1", modes: JSONValue? = nil,
     other: @escaping FakeAgent.Handler = { _, _, _, _ in }
 ) -> FakeAgent.Handler {
     { agent, method, id, params in
@@ -155,7 +155,12 @@ func scriptedAgent(
                     "authMethods": [],
                 ])
         case "session/new":
-            await agent.reply(id, ["sessionId": .string(session)])
+            var result: JSONValue = ["sessionId": .string(session)]
+            if let modes, case .object(var fields) = result {
+                fields["modes"] = modes
+                result = .object(fields)
+            }
+            await agent.reply(id, result)
         default:
             await other(agent, method, id, params)
         }
@@ -192,6 +197,10 @@ actor EventLog {
 
     func externalChanges() -> [ACPExternalChange] {
         events.compactMap { if case .externalChange(let change) = $0 { change } else { nil } }
+    }
+
+    func settledChanges() -> [[ACPFileChange]] {
+        events.compactMap { if case .changesSettled(let changes) = $0 { changes } else { nil } }
     }
 
     func turnEnds() -> [ACPStopReason] {
@@ -246,11 +255,12 @@ struct ACPHarness {
         files: [String: String] = [:], excluded: [String] = [],
         permissions: RecordingPermissions = RecordingPermissions { _ in .cancelled },
         cancelGrace: Duration = .seconds(5), mcpHTTP: Bool = true, maxReadBytes: Int? = nil, allowsWrites: Bool = true,
-        other: @escaping FakeAgent.Handler = { _, _, _, _ in }
+        modes: JSONValue? = nil, other: @escaping FakeAgent.Handler = { _, _, _, _ in }
     ) async throws -> ACPHarness {
         let env = try await Env(files: files, excluded: excluded)
         let (clientTransport, agentTransport) = makePipePair()
-        let agent = FakeAgent(transport: agentTransport, handler: scriptedAgent(mcpHTTP: mcpHTTP, other: other))
+        let agent = FakeAgent(
+            transport: agentTransport, handler: scriptedAgent(mcpHTTP: mcpHTTP, modes: modes, other: other))
         await agent.start()
         var configuration = ACPClientConfiguration()
         configuration.cancelGrace = cancelGrace

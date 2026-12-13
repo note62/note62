@@ -220,6 +220,9 @@ public struct ACPToolCall: Sendable, Equatable {
     /// The arguments the agent called the tool with (`rawInput`); not part of every message.
     public var rawInput: JSONValue?
 
+    /// A call as the agent wrote it (the object `toolCall` of a request or the body of `tool_call`).
+    public init?(json value: JSONValue) { self.init(Optional(value)) }
+
     init?(_ value: JSONValue?) {
         guard let id = value?["toolCallId"]?.stringValue else { return nil }
         self.id = id
@@ -296,6 +299,12 @@ public struct ACPPermissionOption: Sendable, Equatable {
     public var id: String
     public var name: String
     public var kind: ACPPermissionOptionKind
+
+    public init(id: String, name: String, kind: ACPPermissionOptionKind) {
+        self.id = id
+        self.name = name
+        self.kind = kind
+    }
 }
 
 /// `session/request_permission`: the agent asks before it does something. `toolCall` is Agent-authored text, show
@@ -304,6 +313,12 @@ public struct ACPPermissionRequest: Sendable, Equatable {
     public var sessionID: ACPSessionID
     public var toolCall: ACPToolCall
     public var options: [ACPPermissionOption]
+
+    public init(sessionID: ACPSessionID, toolCall: ACPToolCall, options: [ACPPermissionOption]) {
+        self.sessionID = sessionID
+        self.toolCall = toolCall
+        self.options = options
+    }
 }
 
 public enum ACPPermissionDecision: Sendable, Equatable {
@@ -345,6 +360,9 @@ public enum ACPEvent: Sendable {
     /// The vault changed while a turn was running, and not because of an approved proposal: the agent probably wrote
     /// with its own tools (docs/08, "Riziko").
     case externalChange(ACPExternalChange)
+    /// The turn is over: these are the notes the agent changed with its own tools, each with the text before and after
+    /// (`ACPClient.revert(path:)` undoes one). Comes before `turnEnded`, and only when there is something to tell.
+    case changesSettled([ACPFileChange])
     /// `prompt` is about to return: every update of the turn is in the stream before this event.
     case turnEnded(sessionID: ACPSessionID, ACPStopReason)
     /// Something the client ignored or could not parse. For logs, not for the user.

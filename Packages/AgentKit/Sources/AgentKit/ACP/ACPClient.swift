@@ -39,36 +39,41 @@ public struct ACPClientConfiguration: Sendable {
 ///   answers the agent only when the user approves it (success) or rejects it (an error).
 /// - A permission request without a valid choice of the user is answered as cancelled, never as approval.
 public actor ACPClient {
-    private struct PermissionWait {
+    struct PermissionWait {
         let resolver: OneShot<ACPPermissionDecision>
         let task: Task<Void, Never>
     }
 
-    private struct SessionState {
+    struct SessionState {
         var promptActive = false
         /// Set by `cancel` during a turn: writes asked for after it are refused.
         var cancelling = false
         var proposals: Set<UUID> = []
         var permissions: [UUID: PermissionWait] = [:]
+        var modes: ACPSessionModes?
     }
 
     /// Updates, proposals, outside changes and the end of the connection. Has one consumer.
     public nonisolated let events: AsyncStream<ACPEvent>
 
-    private let connection: ACPConnection
-    private let eventSink: AsyncStream<ACPEvent>.Continuation
-    private let access: AgentNoteAccess
+    let connection: ACPConnection
+    let eventSink: AsyncStream<ACPEvent>.Continuation
+    let access: AgentNoteAccess
     private let proposals: ProposalStore
     private let permissionHandler: any ACPPermissionHandler
-    private let configuration: ACPClientConfiguration
+    let configuration: ACPClientConfiguration
     private let rootPath: String
     private let rootPaths: [[String]]
     private var initializeResult: ACPInitializeResult?
     private var initializing = false
-    private var sessions: [ACPSessionID: SessionState] = [:]
-    private var appliedTexts: [String: String] = [:]
+    var sessions: [ACPSessionID: SessionState] = [:]
+    var appliedTexts: [String: String] = [:]
+    /// The notes before the running turn, and what the last turn changed outside ACP (`ACPChangeTracker.swift`).
+    var baseline: ACPBaseline?
+    var settled: [String: ACPFileChange] = [:]
+    var changeLimits = ACPChangeLimits()
     private var ownProposals: [UUID: String] = [:]
-    private var closed = false
+    var closed = false
     /// The end of the connection in progress (`connectionEnded`), for a second caller to wait for.
     private var endTask: Task<Void, Never>?
     /// Test hook: runs right after a proposal of `fs/write_text_file` is made.
@@ -171,6 +176,7 @@ public actor ACPClient {
             throw ACPError.malformed("The response to session/new has no session id.")
         }
         sessions[id] = SessionState()
+        sessions[id]?.modes = ACPSessionModes(result["modes"])
         return id
     }
 
@@ -185,6 +191,8 @@ public actor ACPClient {
         sessions[sessionID]?.promptActive = true
         sessions[sessionID]?.cancelling = false
         defer { sessions[sessionID]?.promptActive = false }
+        // What the notes are before the agent starts: the changes it makes with its own tools are shown against it.
+        await captureBaseline()
 
         let connection = connection
         let params: JSONValue = ["sessionId": .string(sessionID), "prompt": .array(blocks.map(\.json))]
@@ -202,6 +210,7 @@ public actor ACPClient {
                 }
             }
         } catch is CancellationError {
+            await settleChanges()
             eventSink.yield(.turnEnded(sessionID: sessionID, .cancelled))
             return .cancelled
         }
@@ -209,6 +218,7 @@ public actor ACPClient {
             throw ACPError.malformed("The response to session/prompt has no stop reason.")
         }
         let stop = ACPStopReason(wire: reason)
+        await settleChanges()
         // After the last update of the turn in the stream, so whoever reads `events` knows it has them all.
         eventSink.yield(.turnEnded(sessionID: sessionID, stop))
         return stop
