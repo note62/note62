@@ -66,6 +66,12 @@ private func expectSameTasks(_ text: String, _ name: String) {
     }
 }
 
+/// Tasks and labels both: every variant of a text is checked for the two.
+private func expectSame(_ text: String, _ name: String) {
+    expectSameTasks(text, name)
+    expectSameLabels(text, name)
+}
+
 /// The link labels a text defines: the editor and the task parser must agree, or a reference link is a link in one
 /// and text in the other (a date in its text is a due date in the list and not in the editor).
 private func expectSameLabels(_ text: String, _ name: String) {
@@ -110,30 +116,89 @@ private func specExamples() -> [(String, String)] {
     let examples = specExamples()
     #expect(examples.count == 705)
     for (name, text) in examples {
-        expectSameTasks(text, name)
-        expectSameLabels(text, name)
+        expectSame(text, name)
         // The same after a frontmatter (closed with `---` or `...`), and as the content of one that is never closed.
         for closing in ["---", "..."] {
             let note = "---\ntemplate: |\n  - [ ] a\n\(closing)\n" + text
-            expectSameTasks(note, name + " (frontmatter \(closing))")
-            expectSameLabels(note, name + " (frontmatter \(closing))")
+            expectSame(note, name + " (frontmatter \(closing))")
         }
-        expectSameTasks("---\n" + text, name + " (unclosed frontmatter)")
-        expectSameLabels("> " + text.replacingOccurrences(of: "\n", with: "\n> ") + "\n", name + " (quoted)")
-        expectSameLabels("- [ ] a\n" + text, name + " (after a task)")
+        expectSame("---\n" + text, name + " (unclosed frontmatter)")
+        expectSame("> " + text.replacingOccurrences(of: "\n", with: "\n> ") + "\n", name + " (quoted)")
+        expectSame("- [ ] a\n" + text, name + " (after a task)")
         // A task in front of, after and inside what the example opens (a list, a quote, a block that is still open).
-        expectSameTasks("- [ ] before\n\n" + text, name + " (after a task)")
-        expectSameTasks(text + "\n- [ ] after #t\n", name + " (task after)")
-        expectSameTasks(text + "\n\n- [x] after\n- [ ] more\n", name + " (tasks after a blank line)")
-        expectSameTasks("> " + text.replacingOccurrences(of: "\n", with: "\n> ") + "\n- [ ] out\n", name + " (quoted)")
+        expectSame("- [ ] before\n\n" + text, name + " (after a task)")
+        expectSame(text + "\n- [ ] after #t\n", name + " (task after)")
+        expectSame(text + "\n\n- [x] after\n- [ ] more\n", name + " (tasks after a blank line)")
+        expectSame("> " + text.replacingOccurrences(of: "\n", with: "\n> ") + "\n- [ ] out\n", name + " (quoted)")
         // Only the first line has a marker: the lines after it are lazy continuation lines or end the container.
-        expectSameTasks("> " + text + "\n- [ ] out\n  - [ ] sub\n", name + " (lazy quote)")
-        expectSameTasks("- [ ] a\n" + text + "\n  - [ ] sub\n", name + " (lazy item)")
-        expectSameTasks("- a\n" + text + "\n- [ ] out\n    - [ ] deep\n", name + " (lazy item without a task)")
+        expectSame("> " + text + "\n- [ ] out\n  - [ ] sub\n", name + " (lazy quote)")
+        expectSame("- [ ] a\n" + text + "\n  - [ ] sub\n", name + " (lazy item)")
+        expectSame("- a\n" + text + "\n- [ ] out\n    - [ ] deep\n", name + " (lazy item without a task)")
         // Numbers other than 1, `)` and a task right after the text.
-        expectSameTasks(text + "\n2. [ ] two\n1) [ ] one\n   - [ ] sub\n", name + " (numbered)")
-        expectSameTasks("> " + text + "\n2) [ ] two\n> 3. [ ] three\n", name + " (numbered after a quote)")
+        expectSame(text + "\n2. [ ] two\n1) [ ] one\n   - [ ] sub\n", name + " (numbered)")
+        expectSame("> " + text + "\n2) [ ] two\n> 3. [ ] three\n", name + " (numbered after a quote)")
     }
+}
+
+/// A definition may take up to three lines: `[label]:`, the destination, the title. What the lines after it are
+/// (a paragraph, a list item, a task) must not depend on which scanner reads them.
+private let definitionLineTexts = [
+    "[a]:\n/u\n- [ ] x [a]\n",
+    "[a]:\n  /u\n  'title'\n2. [ ] t [a]\n",
+    "[a]: /u\n'title'\n2. [ ] t\n",
+    "[a]: /u\n\"t\" x\n2. [ ] t\n",
+    "[a]: /u \"t\"\n\"more\"\n2. [ ] t\n",
+    "[a]:\n/u \"t\"\n\"more\"\n2. [ ] t\n",
+    "[a]:\n/u\n'one'\n'two'\n2. [ ] t\n",
+    "- [ ] a\n  [b]:\n  /u\n  - [ ] c [b]\n",
+    "- [ ] a\n  [b]:\n  /u\n  (t)\n  - [ ] c [b]\n",
+    "- [b]:\n  /u\n  - [ ] c [b]\n",
+    "> [a]:\n> /u\n> (t)\n> - [ ] q [a]\n",
+    "> [a]:\n/u\n2. [ ] b\n",
+    "> [a]: /u\n'title'\n2. [ ] b\n",
+    "[a]:\n---\n2. [ ] x\n",
+    "[a]:\n===\n2. [ ] x\n",
+    "[a]:\n- /u\n- [ ] x\n",
+    "[a]:\n2. \"t\"\n- [ ] x\n",
+    "[a]:\n1. \"t\"\n- [ ] x\n",
+    "[a]:\n-\n- [ ] x\n",
+    "[a]:\n$$\n- [ ] x\n$$\n- [ ] y\n",
+    "[a]:\n```\n- [ ] x\n```\n- [ ] y\n",
+    "[a]:\n/u %% c\n- [ ] x\n%%\n- [ ] y\n",
+    "[a]:\n[[Note]]\n- [ ] x [a]\n",
+    "[a]:\n![[img.png]]\n- [ ] x\n",
+    "[a]:\n\n/u\n- [ ] x\n",
+    "[a]:\n/u\n    \"code?\"\n    - [ ] x\n",
+    "[a]:\n        /u\n        \"t\"\n2. [ ] x\n",
+    "[a]:\n# h\n- [ ] x\n",
+    "[a]:\n[^1]: note\n2. [ ] x\n",
+    "[a]:\n    [^1]: note\n2. [ ] x\n",
+    "[a]:\n${toc}\n2. [ ] x\n",
+    "text\n[a]:\n/u\n2. [ ] x\n",
+    "- [ ] a\n[b]:\n/u\n2. [ ] x [b]\n",
+    "- [ ] a\n  [b]:\nlazy\n  - [ ] x\n",
+    "[a]:\n| h | i |\n| - | - |\n- [ ] x\n",
+    "| h | i |\n[a]:\n/u\n| - | - |\n- [ ] x\n",
+    "- [x]:\n  /u\n- [ ]:\n  /u\n  - [ ] x\n",
+    "[^1]:\n/u\n2. [ ] x\n",
+    "[a]: /u\n\n\"t\"\n2. [ ] x\n",
+    "[a]:\n/u\n\n'title'\n2. [ ] x [a]\n",
+]
+
+@Test func definitionsOverLinesHaveTheSameTasksAndLabelsInEditorAndList() {
+    for (index, text) in definitionLineTexts.enumerated() {
+        expectSame(text, "definition lines \(index)")
+        expectSame("> " + text.replacingOccurrences(of: "\n", with: "\n> "), "definition lines \(index) (quoted)")
+        expectSame("- " + text.replacingOccurrences(of: "\n", with: "\n  "), "definition lines \(index) (in an item)")
+        expectSame("---\na: |\n  - [ ] f\n---\n" + text, "definition lines \(index) (after a frontmatter)")
+        expectSame("---\n" + text, "definition lines \(index) (unclosed frontmatter)")
+    }
+    let labels = definitionLineTexts.map { MarkdownTokenizer($0).definedLinkLabels }
+    // The first ones are definitions of `a`, the one with a `[[Note]]` is not.
+    #expect(labels[0] == ["a"])
+    #expect(labels[1] == ["a"])
+    #expect(labels[22].isEmpty)
+    #expect(TaskItem.parseAllWithLabels(in: definitionLineTexts[1]).labels == ["a"])
 }
 
 @Test func edgesHaveTheSameTasksInEditorAndList() {
@@ -264,6 +329,8 @@ private func specExamples() -> [(String, String)] {
         "- [x]: done\n- [ ]: no\n- [@]: x\n- [-]: y\n- [ab]: /u\n  [q]: /u\n> [x]: /u\n",
         "Text\n[a]: /u\n\n```\n[b]: /u\n```\n    [c]: /u\n[d]: /u %% c\n",
         "- [ ] t [a][b]\n\n[b]: /u\n- item\n  [c]: /u\n",
+        "[a]:\n/u\n[b]:\n  <c d>\n  'x'\n[c]: /u\n\"t\"\n[d]:\n/u \"t\" x\n[e]:\n\n/u\n",
+        "> [a]:\n> /u\n> [b]:\n/u\n- [x]:\n  /u\n[^f]:\n/u\n",
     ]
     #expect(texts.filter { !MarkdownTokenizer($0).definedLinkLabels.isEmpty }.count >= 5)
     for (index, text) in texts.enumerated() { expectSameLabels(text, "labels \(index)") }
