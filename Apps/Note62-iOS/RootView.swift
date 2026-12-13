@@ -74,6 +74,8 @@ struct RootView: View {
         .onChange(of: model.session?.indexRevision, initial: true) { SpotlightService.sync(model.session) }
         .task {
             NoteIntentHost.register(model)
+            model.vaultsDidBecomeUnavailable = { SpotlightService.remove($0) }
+            SpotlightService.reconcile(model)
             await start()
         }
         .sceneState(model: model)

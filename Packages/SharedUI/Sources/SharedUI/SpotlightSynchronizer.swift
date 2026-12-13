@@ -105,6 +105,17 @@ public final class SpotlightSynchronizer {
         await submit(.removeVault, vault: vault)
     }
 
+    /// Takes out of the system index every vault the app does not know any more (not in `known`, the vaults of the
+    /// list the user keeps): the ones removed while the app was not running, or whose list entry was lost. Open vaults
+    /// are never touched. Called at every start; a vault that is known is indexed again when it is opened.
+    public func reconcile(knownVaults known: Set<UUID>) async {
+        tracked.removeAll { $0.session == nil }
+        let open = Set(tracked.compactMap(\.session).filter { !$0.isStopped }.map(\.vault.id))
+        for vault in Set(states.keys).union(registry.vaults()).subtracting(known).subtracting(open) {
+            await removeVault(vault)
+        }
+    }
+
     /// Applies a change of the settings to every vault: the entries of vaults that are not open go away, the open
     /// ones are synced. Does nothing when the settings are those the index matches (and no cleanup is left over from
     /// a failure), and the change is not used up by the first caller: it is handled once for all vaults.
@@ -227,6 +238,7 @@ public final class SpotlightSynchronizer {
             registry.remove(vault)
             pendingCleanups.remove(vault)
             pendingPurges.remove(vault)
+            handles[vault] = nil
             return true
         } catch {
             return false

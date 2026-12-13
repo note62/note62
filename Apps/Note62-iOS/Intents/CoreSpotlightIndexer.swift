@@ -55,6 +55,16 @@ enum SpotlightService {
         Task { await synchronizer.settingsDidChange() }
     }
 
+    /// Takes the entries of vaults that left the list out of Spotlight (at start, and when one is removed).
+    static func reconcile(_ model: AppModel) {
+        let known = Set(model.recents.map(\.id))
+        Task { await synchronizer.reconcile(knownVaults: known) }
+    }
+
+    static func remove(_ vaults: [UUID]) {
+        Task { for vault in vaults { await synchronizer.removeVault(vault) } }
+    }
+
     static func sync(_ session: VaultSession?) {
         guard let session else { return }
         Task { await synchronizer.sync(session) }

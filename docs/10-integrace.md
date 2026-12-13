@@ -64,6 +64,11 @@ Z libovolné aplikace přes Sdílet → Note62.
 - Všechny operace nad indexem jednoho vaultu (synchronizace, úklid po změně nastavení, odebrání vaultu) jdou jednou frontou, takže se nepřekrývají a otisky v paměti odpovídají tomu, co v indexu je.
 - Ochrana má přednost před rychlostí: úryvek se čte před voláním systému, takže po každém běhu (i když se okno mezitím zavřelo nebo přepnul vault) se publikované položky porovnají s diskem. Poznámka, která je mezitím zamčená (`.n62lock`), v zamčené nebo vyloučené složce, smazaná nebo přejmenovaná, se z indexu odebere. Když to nejde (systém odebrání odmítne, nebo selže zápis a nezná se jeho účinek), smažou se všechny položky vaultu a další běh je založí znovu.
 - Ukončení aplikace uprostřed zápisu do systému nejde zachytit: položka může zůstat do prvního běhu vaultu po dalším spuštění, ten nejdřív smaže všechny položky vaultu. Evidence vaultů (`spotlight.vaults`) připravuje půdu pro úklid i bez otevření vaultu (#368).
+- Kdy se položky vaultu uklidí (vždy přes tutéž frontu vaultu):
+  - „Odebrat ze seznamu“ (`AppModel.forget`) a otevření vaultu, jehož složka už neexistuje nebo k níž aplikace ztratila přístup (záložka se nedá rozluštit): hned. Takový vault zůstává v seznamu, takže se při dalším otevření zaindexuje znovu.
+  - Vypnutí Spotlightu nebo vyloučení složky v nastavení: hned, i pro zavřené vaulty (podle evidence `spotlight.vaults`).
+  - Smazání nebo přesunutí složky vaultu mimo aplikaci: při prvním pokusu o otevření (viz výše), jinak nejpozději při dalším startu, kdy se smažou položky vaultů, které už nejsou v seznamu (`reconcile`).
+  - Vault, který se při startu nenajde v evidenci ani v seznamu (smazané předvolby aplikace), nejde vyjmenovat, protože Core Spotlight neumí vypsat domény; jeho položky odstraní až systém při odinstalaci aplikace. Odhlášení ani reset aplikace zatím neexistují.
 - Identifikátor položky je `<id vaultu>:<cesta>`, doména `com.note62.vault.<id vaultu>`. Klepnutí otevře poznámku stejnou cestou jako obnova okna (přepne vault, když je jiný).
 - Nastavení (`SpotlightSettings`: zapnuto, vyloučené složky) se čte z `UserDefaults` (klíč `spotlight.settings`); obrazovka pro jeho úpravu zatím není.
 
