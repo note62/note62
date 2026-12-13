@@ -11,7 +11,10 @@ import VaultKit
 struct AgentSettingsView: View {
     @Environment(AgentSettingsModel.self) private var settings
     @Environment(ActiveSync.self) private var activeSync
-    @Environment(\.chrome) private var chrome
+    /// The PATH of the login shell, where the agent programs are looked for. It is read for the whole pane here, as a
+    /// task on a row of the form would wait until the row is scrolled to.
+    @State private var searchPath: String?
+    @State private var detecting = true
 
     /// The vault whose settings the pane edits: the one of the window the user was in last (the Settings window is a scene of its own, `ActiveVaultPolicy`).
     private var vault: Vault? { activeSync.service?.vault }
@@ -20,82 +23,61 @@ struct AgentSettingsView: View {
     var current: AgentSettings { settings.settings(for: vaultID) }
 
     var body: some View {
-        ScrollView {
-            VStack(alignment: .leading, spacing: 18) {
-                if let vault { scopeSection(vault) }
-                AgentListSection(vaultID: vaultID)
-                InstructionsSection(vaultID: vaultID)
-                PermissionSection(vaultID: vaultID)
-                Form { McpSettingsSection() }
-                    .formStyle(.grouped)
-                    .scrollDisabled(true)
-                    .frame(minHeight: 260)
-                PrivacySection(vaultID: vaultID)
-            }
-            .padding(16)
+        Form {
+            if let vault { scopeSection(vault) }
+            AgentListSection(vaultID: vaultID, searchPath: searchPath, detecting: detecting)
+            InstructionsSection(vaultID: vaultID)
+            PermissionSection(vaultID: vaultID)
+            McpSettingsSection()
+            PrivacySection(vaultID: vaultID)
         }
+        .formStyle(.grouped)
+        .padding(.vertical, 4)
         .frame(height: 640)
-        .background(chrome.background)
         .task { await settings.refreshAllKeys() }
+        .task {
+            if !BuildFlavor.isSandboxed { searchPath = await LoginShellPath.read() }
+            detecting = false
+        }
+        .task(id: vaultID) { await settings.refreshACPSecrets(for: vaultID) }
     }
 
     // MARK: Scope
 
     private func scopeSection(_ vault: Vault) -> some View {
-        SettingsCard(
-            title: "Settings for This Vault",
-            footer:
-                "The settings are kept on this Mac and are not synchronized. “Custom” gives the vault “\(vault.name)” a copy of its own."
-        ) {
-            HStack {
-                Text(verbatim: vault.name).chromeFont(13, .medium)
-                Spacer()
+        Section {
+            LabeledContent {
                 AppSegmentedControl(
                     options: [(false, Text("Default")), (true, Text("Custom"))],
                     selection: Binding(
                         get: { settings.usesOwnSettings(vault.id) },
                         set: { settings.setUsesOwnSettings($0, for: vault.id) })
                 )
+            } label: {
+                Text(verbatim: vault.name)
             }
-        }
-    }
-}
-
-// MARK: - Card
-
-/// A section of the pane: a title, the content on a solid card and a note under it.
-struct SettingsCard<Content: View>: View {
-    let title: LocalizedStringKey
-    var footer: LocalizedStringKey?
-    @ViewBuilder let content: () -> Content
-    @Environment(\.chrome) private var chrome
-
-    var body: some View {
-        VStack(alignment: .leading, spacing: 6) {
-            Text(title).chromeFont(12, .semibold).foregroundStyle(chrome.muted).textCase(.uppercase)
-            VStack(alignment: .leading, spacing: 10) { content() }
-                .padding(12)
-                .frame(maxWidth: .infinity, alignment: .leading)
-                .background(RoundedRectangle(cornerRadius: 8).fill(chrome.chrome))
-                .overlay(RoundedRectangle(cornerRadius: 8).strokeBorder(chrome.border))
-            if let footer {
-                Text(footer).chromeFont(11.5).foregroundStyle(chrome.muted).fixedSize(horizontal: false, vertical: true)
-            }
+        } header: {
+            Text("Settings for This Vault")
+        } footer: {
+            Text(
+                "The settings are kept on this Mac and are not synchronized. “Custom” gives the vault “\(vault.name)” a copy of its own."
+            )
         }
     }
 }
 
 // MARK: - Agent of the panel
 
-/// The agents of the panel as cards: the programs that speak ACP (found or not found on this Mac), the direct API
+/// The agents of the panel as rows: the programs that speak ACP (found or not found on this Mac), the direct API
 /// of the providers and the model of the device. A radio chooses the one a new conversation starts with, a switch
 /// the ones the panel offers.
 private struct AgentListSection: View {
     let vaultID: UUID?
+    /// The PATH of the login shell and whether it is still being read (`AgentSettingsView`).
+    let searchPath: String?
+    let detecting: Bool
     @Environment(AgentSettingsModel.self) private var settings
     @Environment(\.chrome) private var chrome
-    @State private var searchPath: String?
-    @State private var detecting = true
     @State private var customCommand = ""
 
     private var current: AgentSettings { settings.settings(for: vaultID) }
@@ -106,7 +88,7 @@ private struct AgentListSection: View {
     }
 
     var body: some View {
-        SettingsCard(title: "Agent in the Panel", footer: footer) {
+        Section {
             if BuildFlavor.isSandboxed {
                 Label {
                     Text(
@@ -122,14 +104,15 @@ private struct AgentListSection: View {
             ForEach(ACPAgentCommand.presets) { preset in presetRow(preset) }
             ForEach(customAgents) { agent in agentRow(agent, note: nil) }
             customCommandRow
-            chrome.hairline.frame(height: 1)
-            ForEach(ProviderChoice.allCases, id: \.self) { choice in apiRow(choice) }
+        } header: {
+            Text("Agent in the Panel")
+        } footer: {
+            Text(footer)
         }
-        .task {
-            detecting = true
-            if !BuildFlavor.isSandboxed { searchPath = await LoginShellPath.read() }
-            detecting = false
-            await settings.refreshACPSecrets(for: vaultID)
+        Section {
+            ForEach(ProviderChoice.allCases, id: \.self) { choice in apiRow(choice) }
+        } header: {
+            Text("Direct API")
         }
     }
 
@@ -152,32 +135,35 @@ private struct AgentListSection: View {
         if let agent = current.acpAgents.first(where: { $0.id == preset.id }) {
             agentRow(agent, note: Self.note(for: preset.id))
         } else {
-            HStack(spacing: 10) {
-                Image(systemName: "terminal").frame(width: 18).foregroundStyle(chrome.muted)
-                VStack(alignment: .leading, spacing: 2) {
-                    Text(verbatim: preset.name).chromeFont(13, .medium)
-                    detectionLine(for: preset.executable)
-                }
-                Spacer(minLength: 0)
+            LabeledContent {
                 Button("Add") { settings.addACPAgent(preset: preset, for: vaultID) }
                     .buttonStyle(AppButtonStyle(.secondary, palette: chrome))
+            } label: {
+                VStack(alignment: .leading, spacing: 2) {
+                    Text(verbatim: preset.name)
+                    detectionLine(for: preset.executable)
+                }
             }
         }
     }
 
     private func agentRow(_ agent: ACPAgentSetting, note: LocalizedStringKey?) -> some View {
-        VStack(alignment: .leading, spacing: 6) {
+        Group {
             agentCard(agent, note: note)
-            AgentEditor(agentID: agent.id, vaultID: vaultID).padding(.leading, 28).id(scopeID)
+            AgentEditor(agentID: agent.id, vaultID: vaultID).id(scopeID)
         }
     }
 
     private func agentCard(_ agent: ACPAgentSetting, note: LocalizedStringKey?) -> some View {
         let key = AgentChoiceKey.acp(agent.id)
-        return HStack(alignment: .top, spacing: 10) {
-            RadioDot(isOn: current.defaultAgentID == agent.id) { choose(acp: agent.id) }
+        return LabeledContent {
+            HStack(spacing: 12) {
+                RadioDot(isOn: current.defaultAgentID == agent.id, agent: agent.name) { choose(acp: agent.id) }
+                panelSwitch(key, agent: agent.name)
+            }
+        } label: {
             VStack(alignment: .leading, spacing: 3) {
-                Text(verbatim: agent.name).chromeFont(13, .medium)
+                Text(verbatim: agent.name)
                 detectionLine(for: agent.executable)
                 if let note { Text(note).chromeFont(11.5).foregroundStyle(chrome.muted) }
                 if agent.id == "codex" {
@@ -185,29 +171,34 @@ private struct AgentListSection: View {
                         .chromeFont(11.5).foregroundStyle(chrome.danger)
                 }
             }
-            Spacer(minLength: 0)
-            Toggle(
-                "Show in the panel",
-                isOn: Binding(
-                    get: { current.isAgentEnabled(key) }, set: { settings.setAgent(key, enabled: $0, for: vaultID) })
-            )
-            .labelsHidden()
-            .toggleStyle(.switch)
-            .controlSize(.mini)
         }
     }
 
+    /// The switch that shows the agent in the panel or hides it.
+    private func panelSwitch(_ key: String, agent: String) -> some View {
+        Toggle(
+            "Show \(agent) in the panel",
+            isOn: Binding(
+                get: { current.isAgentEnabled(key) }, set: { settings.setAgent(key, enabled: $0, for: vaultID) })
+        )
+        .labelsHidden()
+        .toggleStyle(.switch)
+        .controlSize(.mini)
+    }
+
     private var customCommandRow: some View {
-        HStack(spacing: 8) {
-            Image(systemName: "plus").frame(width: 18).foregroundStyle(chrome.muted)
-            TextField("Program and arguments", text: $customCommand, prompt: Text(verbatim: "my-agent --acp"))
-                .textFieldStyle(.roundedBorder)
-                .autocorrectionDisabled()
-                .onSubmit(addCustom)
-            Button("Add Command", action: addCustom)
-                .buttonStyle(AppButtonStyle(.secondary, palette: chrome))
-                .disabled(ACPArguments.parse(customCommand).isEmpty)
-                .help("The program is started without a shell")
+        LabeledContent("Program and arguments") {
+            HStack(spacing: 8) {
+                TextField("Program and arguments", text: $customCommand, prompt: Text(verbatim: "my-agent --acp"))
+                    .labelsHidden()
+                    .multilineTextAlignment(.trailing)
+                    .autocorrectionDisabled()
+                    .onSubmit(addCustom)
+                Button("Add Command", action: addCustom)
+                    .buttonStyle(AppButtonStyle(.secondary, palette: chrome))
+                    .disabled(ACPArguments.parse(customCommand).isEmpty)
+                    .help("The program is started without a shell")
+            }
         }
     }
 
@@ -225,26 +216,23 @@ private struct AgentListSection: View {
 
     private func apiRow(_ choice: ProviderChoice) -> some View {
         let key = choice == .appleOnDevice ? AgentChoiceKey.device : AgentChoiceKey.api(choice)
-        return VStack(alignment: .leading, spacing: 6) {
-            HStack(alignment: .center, spacing: 10) {
-                RadioDot(isOn: current.defaultAgentID == nil && current.provider == choice) { choose(api: choice) }
+        return Group {
+            LabeledContent {
+                HStack(spacing: 12) {
+                    RadioDot(
+                        isOn: current.defaultAgentID == nil && current.provider == choice,
+                        agent: ProviderTitle.text(choice)
+                    ) { choose(api: choice) }
+                    panelSwitch(key, agent: ProviderTitle.text(choice))
+                }
+            } label: {
                 VStack(alignment: .leading, spacing: 2) {
-                    Text(verbatim: ProviderTitle.text(choice)).chromeFont(13, .medium)
+                    Text(verbatim: ProviderTitle.text(choice))
                     apiStatus(choice)
                 }
-                Spacer(minLength: 0)
-                Toggle(
-                    "Show in the panel",
-                    isOn: Binding(
-                        get: { current.isAgentEnabled(key) },
-                        set: { settings.setAgent(key, enabled: $0, for: vaultID) })
-                )
-                .labelsHidden()
-                .toggleStyle(.switch)
-                .controlSize(.mini)
             }
             if let kind = choice.kind, current.defaultAgentID == nil, current.provider == choice {
-                ProviderDetails(kind: kind, vaultID: vaultID).padding(.leading, 28).id(scopeID)
+                ProviderDetails(kind: kind, vaultID: vaultID).id(scopeID)
             }
         }
     }
@@ -321,6 +309,8 @@ private struct AgentListSection: View {
 /// A round radio button in the colors of the theme.
 struct RadioDot: View {
     let isOn: Bool
+    /// The name of the agent, for the label of the button.
+    let agent: String
     let action: () -> Void
     @Environment(\.chrome) private var chrome
 
@@ -331,115 +321,13 @@ struct RadioDot: View {
                 if isOn { Circle().fill(chrome.accent).padding(4) }
             }
             .frame(width: 16, height: 16)
-            .padding(.top, 1)
             .contentShape(Circle())
         }
         .buttonStyle(.plain)
         .accessibilityAddTraits(isOn ? .isSelected : [])
-        .accessibilityLabel(Text("Start a new conversation with this agent"))
+        .accessibilityLabel(Text("Start a new conversation with \(agent)"))
+        .help("Start a new conversation with \(agent)")
         .frame(width: 18)
-    }
-}
-
-/// The key, the model and the address of the provider that is chosen.
-private struct ProviderDetails: View {
-    let kind: ProviderKind
-    let vaultID: UUID?
-    @Environment(AgentSettingsModel.self) private var settings
-    @Environment(\.chrome) private var chrome
-    @State private var keyField = ""
-    @State private var modelField = ""
-    @State private var addressField = ""
-    @State private var addressInvalid = false
-    @State private var saving = false
-
-    var body: some View {
-        VStack(alignment: .leading, spacing: 6) {
-            HStack(spacing: 6) {
-                SecureField("API Key", text: $keyField, prompt: Text(verbatim: Self.prompt(kind)))
-                    .textFieldStyle(.roundedBorder)
-                    .onSubmit(saveKey)
-                Button("Save Key", action: saveKey)
-                    .buttonStyle(AppButtonStyle(.secondary, palette: chrome))
-                    .disabled(keyField.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty || saving)
-                if settings.keyState(for: kind) == .stored {
-                    Button("Remove Key") { Task { await settings.removeKey(for: kind) } }
-                        .buttonStyle(AppButtonStyle(.text, palette: chrome))
-                }
-            }
-            if case .unavailable(let detail) = settings.keyState(for: kind) {
-                Text("The key cannot be stored: \(detail)").chromeFont(11.5).foregroundStyle(chrome.danger)
-            }
-            HStack(spacing: 6) {
-                Text("Model").chromeFont(12).foregroundStyle(chrome.muted)
-                TextField("Model", text: $modelField, prompt: Text(verbatim: kind.defaultModel))
-                    .textFieldStyle(.roundedBorder)
-                    .onSubmit(saveModel)
-                    .onChange(of: modelField) { saveModel() }
-            }
-            if kind == .ollama { addressRow }
-        }
-        .onAppear(perform: load)
-        .onChange(of: vaultID) { load() }
-    }
-
-    /// Writes what was typed. It is written as it is typed (and not when the view goes away), so a text loaded from
-    /// one scope is never written to another.
-    private func saveModel() {
-        let typed = modelField.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard typed != settings.model(for: kind, vault: vaultID) else { return }
-        settings.setModel(typed, for: kind, vault: vaultID)
-    }
-
-    /// The address of Ollama: only a loopback address is accepted (Ollama runs on this Mac).
-    private var addressRow: some View {
-        VStack(alignment: .leading, spacing: 3) {
-            HStack(spacing: 6) {
-                Text("Address").chromeFont(12).foregroundStyle(chrome.muted)
-                TextField(
-                    "Address", text: $addressField,
-                    prompt: Text(verbatim: ProviderKind.ollama.defaultBaseURL.absoluteString)
-                )
-                .textFieldStyle(.roundedBorder)
-                .autocorrectionDisabled()
-                .onSubmit(saveAddress)
-                .onChange(of: addressField) { addressInvalid = false }
-            }
-            if addressInvalid {
-                Text("Only an address on this Mac is accepted (localhost or 127.0.0.1).")
-                    .chromeFont(11.5).foregroundStyle(chrome.danger)
-            }
-        }
-    }
-
-    private func load() {
-        modelField = settings.model(for: kind, vault: vaultID)
-        let url = settings.ollamaURL(vault: vaultID)
-        addressField = url == ProviderKind.ollama.defaultBaseURL ? "" : url.absoluteString
-        addressInvalid = false
-    }
-
-    private func saveAddress() {
-        addressInvalid = !settings.setOllamaURL(addressField, vault: vaultID)
-    }
-
-    private func saveKey() {
-        let key = keyField
-        guard !key.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else { return }
-        saving = true
-        Task {
-            if await settings.saveKey(key, for: kind) { keyField = "" }
-            saving = false
-        }
-    }
-
-    private static func prompt(_ kind: ProviderKind) -> String {
-        switch kind {
-        case .anthropic: "sk-ant-…"
-        case .openAI: "sk-…"
-        case .gemini: "AIza…"
-        case .ollama: ""
-        }
     }
 }
 
@@ -453,22 +341,25 @@ private struct InstructionsSection: View {
     @Environment(\.chrome) private var chrome
     @State private var text = ""
     @State private var loaded = false
+    /// The saved text that was last loaded or taken over. A text that still equals it is not a draft.
+    @State private var baseline = ""
 
     private var saved: String { AgentInstructions.effective(settings.settings(for: vaultID)) }
     private var isDirty: Bool { text.trimmingCharacters(in: .whitespacesAndNewlines) != saved }
 
     var body: some View {
-        SettingsCard(
-            title: "Basic Instructions",
-            footer: "What the agent is told about Note62 and how to answer. They apply from a new conversation on."
-        ) {
+        Section {
             TextEditor(text: $text)
                 .font(chrome.font(12.5))
                 .scrollContentBackground(.hidden)
-                .padding(6)
                 .frame(height: 150)
-                .background(RoundedRectangle(cornerRadius: 6).fill(chrome.background))
-                .overlay(RoundedRectangle(cornerRadius: 6).strokeBorder(chrome.border))
+                .accessibilityLabel(Text("Basic Instructions"))
+                // Loaded once, on this one row (on the section it would run per row and replace what is typed).
+                .onAppear { if loaded { followSaved() } else { load() } }
+                .onChange(of: vaultID) { load() }
+                // What was saved changes (Save, Restore Default, another scope): an untouched text follows it, a
+                // draft the person is typing stays.
+                .onChange(of: saved) { followSaved() }
             HStack(spacing: 8) {
                 Text("\(text.count) / \(AgentInstructions.characterLimit)")
                     .chromeFont(11.5)
@@ -485,19 +376,25 @@ private struct InstructionsSection: View {
                     .buttonStyle(AppButtonStyle(.primary, palette: chrome))
                     .disabled(!isDirty || text.count > AgentInstructions.characterLimit)
             }
-        }
-        .onAppear { load() }
-        .onChange(of: vaultID) { load() }
-        // What was saved changes (Save, Restore Default, another scope): an untouched text follows it, a draft the
-        // person is typing stays.
-        .onChange(of: saved) { old, new in
-            if text.trimmingCharacters(in: .whitespacesAndNewlines) == old { text = new }
+        } header: {
+            Text("Basic Instructions")
+        } footer: {
+            Text("What the agent is told about Note62 and how to answer. They apply from a new conversation on.")
         }
     }
 
     private func load() {
         text = saved
+        baseline = saved
         loaded = true
+    }
+
+    /// Takes over a changed saved text unless the person has a draft; also when the editor was not on screen when it
+    /// changed (the scope was switched).
+    private func followSaved() {
+        guard baseline != saved else { return }
+        if text.trimmingCharacters(in: .whitespacesAndNewlines) == baseline { text = saved }
+        baseline = saved
     }
 }
 
@@ -512,14 +409,19 @@ private struct PermissionSection: View {
     private var level: AgentPermissionLevel { settings.settings(for: vaultID).permission }
 
     var body: some View {
-        SettingsCard(title: "Permission Level", footer: "A change applies at once.") {
+        Section {
             AppSegmentedControl(
                 options: [
                     (AgentPermissionLevel.read, Text("Read")), (.drafts, Text("Drafts")), (.write, Text("Write")),
                 ],
                 selection: Binding(get: { level }, set: { settings.setPermission($0, for: vaultID) })
             )
+            .accessibilityLabel(Text("Permission Level"))
             Text(description(level)).chromeFont(12).foregroundStyle(chrome.muted)
+        } header: {
+            Text("Permission Level")
+        } footer: {
+            Text("A change applies at once.")
         }
     }
 
@@ -544,15 +446,7 @@ private struct PrivacySection: View {
     private var folders: [String] { settings.settings(for: vaultID).excludedFolders }
 
     var body: some View {
-        SettingsCard(
-            title: "Privacy",
-            footer:
-                """
-                The agent sees the notes it reads with its tools, and the note and the selection you attach in the \
-                panel. With the direct API they go to the provider you chose; an agent program and its provider \
-                get what the agent reads. Locked notes and the folders below are never sent.
-                """
-        ) {
+        Section {
             if folders.isEmpty {
                 Text("No folders are excluded.").chromeFont(12).foregroundStyle(chrome.muted)
             }
@@ -570,14 +464,26 @@ private struct PrivacySection: View {
                     .accessibilityLabel(Text("Remove the folder “\(folder)”"))
                 }
             }
-            HStack(spacing: 6) {
-                TextField("Folder", text: $folderField, prompt: Text("Personal"))
-                    .textFieldStyle(.roundedBorder)
-                    .onSubmit(addFolder)
-                Button("Add Folder", action: addFolder)
-                    .buttonStyle(AppButtonStyle(.secondary, palette: chrome))
-                    .disabled(folderField.trimmingCharacters(in: .whitespaces).isEmpty)
+            LabeledContent("Folder") {
+                HStack(spacing: 8) {
+                    TextField("Folder", text: $folderField, prompt: Text("Personal"))
+                        .labelsHidden()
+                        .multilineTextAlignment(.trailing)
+                        .onSubmit(addFolder)
+                    Button("Add Folder", action: addFolder)
+                        .buttonStyle(AppButtonStyle(.secondary, palette: chrome))
+                        .disabled(folderField.trimmingCharacters(in: .whitespaces).isEmpty)
+                }
             }
+        } header: {
+            Text("Privacy")
+        } footer: {
+            Text(
+                """
+                The agent sees the notes it reads with its tools, and the note and the selection you attach in the \
+                panel. With the direct API they go to the provider you chose; an agent program and its provider \
+                get what the agent reads. Locked notes and the folders below are never sent.
+                """)
         }
     }
 
@@ -585,15 +491,5 @@ private struct PrivacySection: View {
         guard let folder = AgentSettingsModel.normalizedFolder(folderField), !folders.contains(folder) else { return }
         settings.updateSettings(for: vaultID) { $0.excludedFolders.append(folder) }
         folderField = ""
-    }
-}
-
-/// The names of the providers as the settings and the panel show them: the brand, and the localized "local" label
-/// for what runs on this machine (`ProviderKind.isLocal`).
-enum ProviderTitle {
-    static func text(_ choice: ProviderChoice) -> String {
-        if choice == .appleOnDevice { return String(localized: "Apple (on this device)") }
-        if choice.isLocal { return String(localized: "\(choice.displayName) · local") }
-        return choice.displayName
     }
 }

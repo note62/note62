@@ -81,6 +81,9 @@ public struct AgentStepVisibility: Sendable {
     public var root: URL
     /// The root with the symbolic links resolved, computed once.
     let resolvedRoot: URL
+    /// Whether the volume of the vault tells `Vault` and `vault` apart (then they are two folders, and a path with
+    /// the other spelling of the root does not lead into the vault).
+    let isCaseSensitive: Bool
     public var isHidden: @Sendable (String) -> Bool
     /// The same for a folder (a rule of the ignore file may name a folder only: `build/`).
     public var isHiddenFolder: @Sendable (String) -> Bool
@@ -90,13 +93,43 @@ public struct AgentStepVisibility: Sendable {
 
     public init(
         root: URL, isHidden: @escaping @Sendable (String) -> Bool = { _ in false },
-        isHiddenFolder: (@Sendable (String) -> Bool)? = nil, protectedNames: [String] = []
+        isHiddenFolder: (@Sendable (String) -> Bool)? = nil, protectedNames: [String] = [],
+        isCaseSensitive: Bool? = nil
     ) {
         self.root = root
-        resolvedRoot = root.standardizedFileURL.resolvingSymlinksInPath()
+        let resolved = root.standardizedFileURL.resolvingSymlinksInPath()
+        resolvedRoot = resolved
+        // A volume that cannot be asked is treated as case sensitive: the stricter reading hides, never reveals.
+        self.isCaseSensitive =
+            isCaseSensitive
+            ?? ((try? resolved.resourceValues(forKeys: [.volumeSupportsCaseSensitiveNamesKey]))?
+                .volumeSupportsCaseSensitiveNames ?? true)
         self.isHidden = isHidden
         self.isHiddenFolder = isHiddenFolder ?? isHidden
         self.protectedNames = (protectedNames + [".note62"]).map(VaultPath.folded).filter { !$0.isEmpty }
+    }
+}
+
+extension AgentStepVisibility {
+    /// Whether the components of a path start with the components of the root. The root itself is compared exactly
+    /// (after Unicode normalization). On a volume that ignores case another spelling counts only when it is the same
+    /// folder on disk, not by the text alone; only what is below the root is compared without regard to case (by the
+    /// callers).
+    func isInside(_ components: [String], base: [String]) -> Bool {
+        guard components.count >= base.count else { return false }
+        let normalized: (String) -> String = { $0.precomposedStringWithCanonicalMapping }
+        let given = Array(components.prefix(base.count))
+        if given.map(normalized) == base.map(normalized) { return true }
+        guard !isCaseSensitive, given.map(VaultPath.folded) == base.map(VaultPath.folded) else { return false }
+        return Self.isSameFolder("/" + given.joined(separator: "/"), "/" + base.joined(separator: "/"))
+    }
+
+    private static func isSameFolder(_ first: String, _ second: String) -> Bool {
+        let keys: Set<URLResourceKey> = [.fileResourceIdentifierKey]
+        guard let one = try? URL(fileURLWithPath: first).resourceValues(forKeys: keys).fileResourceIdentifier,
+            let two = try? URL(fileURLWithPath: second).resourceValues(forKeys: keys).fileResourceIdentifier
+        else { return false }
+        return one.isEqual(two)
     }
 }
 
@@ -220,7 +253,10 @@ enum AgentStepDescriber {
         var checked = 0
         var folder = ""
         for command in parsed.commands {
-            if command.isChangeDirectory, command.words.count == 2 { folder = join(folder, command.words[1]) }
+            if command.isChangeDirectory, command.words.count == 2 {
+                guard isReliableChangeDirectory(command.words[1]) else { return false }
+                folder = join(folder, command.words[1])
+            }
             for word in command.words {
                 checked += 1
                 if checked > 300 || word.contains(where: { "$*?[]{}~`".contains($0) }) { return false }
@@ -281,7 +317,10 @@ enum AgentStepDescriber {
                 }
                 if text.count > 400 { return true }
                 return isSafeText(text, visibility: visibility)
-            case .array(let items): return items.allSatisfy { safe($0, key: key, depth: depth + 1) }
+            case .array(let items):
+                // An array the step could not keep whole is not classified from a part of it.
+                if items.count > keptItems { return false }
+                return items.allSatisfy { safe($0, key: key, depth: depth + 1) }
             case .object(let nested): return nested.allSatisfy { safe($0.value, key: $0.key, depth: depth + 1) }
             default: return true
             }
@@ -293,6 +332,8 @@ enum AgentStepDescriber {
     /// is not kept.
     /// The longest string of the arguments that is kept; a longer one is dropped, never cut.
     static let keptLimit = 2000
+    /// The most items of an array of the arguments that are kept; a longer array is not classified (never cut).
+    static let keptItems = 40
 
     static func trimmed(_ input: JSONValue?) -> JSONValue? {
         let keys: Set<String> = [
@@ -302,7 +343,7 @@ enum AgentStepDescriber {
         func cut(_ value: JSONValue) -> JSONValue? {
             switch value {
             case .string(let text): text.count > keptLimit ? nil : .string(text)
-            case .array(let items): .array(items.prefix(40).compactMap(cut))
+            case .array(let items): .array(items.prefix(keptItems).compactMap(cut))
             default: nil
             }
         }
@@ -417,9 +458,8 @@ enum AgentStepDescriber {
         var parts: [String]
         if path.hasPrefix("/") {
             let given = VaultPath.components(path)
-            let foldedGiven = given.map(VaultPath.folded)
             let match = [root, rootResolved].map { VaultPath.components($0.path) }.first { base in
-                foldedGiven.count >= base.count && zip(foldedGiven, base.map(VaultPath.folded)).allSatisfy { $0 == $1 }
+                visibility.isInside(given, base: base)
             }
             guard let match else { return .outsideVault }
             parts = Array(given.dropFirst(match.count))
@@ -443,9 +483,7 @@ enum AgentStepDescriber {
         let realURL = root.appendingPathComponent(relative).resolvingSymlinksInPath()
         let real = VaultPath.components(realURL.path)
         let base = VaultPath.components(rootResolved.path)
-        let foldedReal = real.map(VaultPath.folded)
-        guard foldedReal.count >= base.count, zip(foldedReal, base.map(VaultPath.folded)).allSatisfy({ $0 == $1 })
-        else { return .outsideVault }
+        guard visibility.isInside(real, base: base) else { return .outsideVault }
         let realRelative = real.dropFirst(base.count).joined(separator: "/")
         var isDirectory: ObjCBool = false
         let isFolder =

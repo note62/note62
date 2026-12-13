@@ -148,6 +148,8 @@ extension AgentPanelModel {
         if new == .onDevice {
             provider = .appleOnDevice
         } else if new == .api, provider == .appleOnDevice {
+            // An explicit choice (the "Use the API" button): the default of the settings must not undo it.
+            providerChosenHere = true
             provider = effective.provider == .appleOnDevice ? .anthropic : effective.provider
             selectionBox.value = settings.selection(for: provider, vault: vault.id)
         }

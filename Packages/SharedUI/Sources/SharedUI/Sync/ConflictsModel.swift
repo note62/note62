@@ -107,6 +107,8 @@ public enum ConflictProblem: Sendable, Equatable {
     case alreadyResolved
     /// The file changed while it was being settled; nothing was changed.
     case changedMeanwhile(String)
+    /// The settling failed and taking it back failed too; the file at the path stays as the settling made it.
+    case rollbackFailed(String)
     /// The note is open with unsaved changes that could not be saved, so the file stays as it is.
     case unsavedNote(String)
     /// The content of a version is no longer stored.
@@ -549,6 +551,7 @@ public final class ConflictsModel {
             case .busy: return .busy
             case .notOpen, .notFound, .notResolved: return .alreadyResolved
             case .changedMeanwhile(let path): return .changedMeanwhile(path)
+            case .rollbackFailed(let path): return .rollbackFailed(path)
             case .contentMissing: return .contentMissing
             case .notForLockedNote: return .other("This choice is not available for a protected note.")
             }

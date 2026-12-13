@@ -294,8 +294,9 @@ public final class AgentPanelModel {
         }
         selectionBox.value = settings.selection(for: provider, vault: vault.id)
         if case .acp(let id) = backend, acpAgent(id) == nil {
-            // The agent was removed: its conversation is gone with it, the panel is back at the API.
-            backend = .api
+            // The agent was removed: its conversation is gone with it, the panel is back at the direct provider
+            // (the model of the device is its own backend).
+            backend = provider == .appleOnDevice ? .onDevice : .api
             resetConversation(notice: nil)
             return
         }

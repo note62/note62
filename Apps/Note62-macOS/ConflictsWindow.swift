@@ -350,6 +350,9 @@ extension ConflictProblem {
         case .changedMeanwhile:
             // swiftlint:disable:next line_length
             "The note changed while the conflict was being settled. The conflict is still open and shows what the note is now; the version that was replaced is in the history."
+        case .rollbackFailed:
+            // swiftlint:disable:next line_length
+            "The conflict could not be settled and the note could not be put back as it was. The conflict is still open; the note stays as the failed step left it, and its previous version is in the history."
         case .unsavedNote:
             // swiftlint:disable:next line_length
             "A note with unsaved changes (open, or closed a moment ago) could not be saved, or its editor has a conflict of its own. Nothing was changed; deal with that first."

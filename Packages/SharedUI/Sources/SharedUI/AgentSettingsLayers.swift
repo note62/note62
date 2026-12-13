@@ -166,4 +166,17 @@ extension AgentSettingsModel {
         updateSettings(for: vault) { $0.ollamaURL = url == ProviderKind.ollama.defaultBaseURL ? nil : url }
         return true
     }
+
+    /// Writes the address that a field shows, but only when it was edited and the scope is still the one the field
+    /// was loaded for. A field that goes away after Default / Custom was switched would otherwise write its text
+    /// (or an empty one) into the settings of the other scope. Returns nil when nothing was written, else the result
+    /// of `setOllamaURL(_:vault:)`.
+    @discardableResult
+    public func commitOllamaURL(
+        _ text: String, loadedText: String, loadedOwnSettings: Bool, vault: UUID?
+    ) -> Bool? {
+        let ownNow = vault.map { usesOwnSettings($0) } ?? false
+        guard text != loadedText, ownNow == loadedOwnSettings else { return nil }
+        return setOllamaURL(text, vault: vault)
+    }
 }
