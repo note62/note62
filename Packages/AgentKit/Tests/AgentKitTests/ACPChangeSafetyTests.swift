@@ -297,7 +297,9 @@ struct ACPSettlingTests {
         await eventually("the turn is stopped") {
             await rig.log.events.contains { if case .modeLoopStopped = $0 { true } else { false } }
         }
-        #expect(await rig.agent.requests("session/set_mode").count == ACPClient.maxModeRestores)
+        await eventually("every request reached the agent") {
+            await rig.agent.requests("session/set_mode").count == ACPClient.maxModeRestores
+        }
         await eventually("every return is told") {
             await rig.log.events.filter { if case .modeLeft = $0 { true } else { false } }.count
                 == ACPClient.maxModeRestores
@@ -479,6 +481,24 @@ struct ACPSettlementSafetyTests {
         try await turn(rig, session) {}
         let sent = await rig.agent.requests("session/set_mode").compactMap { $0["params"]?["modeId"]?.stringValue }
         #expect(sent == ["default"])
+        await rig.client.shutdown()
+    }
+
+    @Test func aSaveStaysTheEditorsAfterTheCacheOfOwnWritesForgot() async throws {
+        let rig = try await ACPHarness.make(files: ["Plan.md": "one\n"], excluded: [])
+        await rig.client.testBeginSettling()
+        try rig.env.vault.writeNote("typed\n", to: "Plan.md")
+        await rig.client.vaultDidChange([.changed("Plan.md")])
+        #expect(await rig.client.testEdited() == ["Plan.md"])
+        // Later the cache has forgotten the write (the turn is long) and the watcher reports the note again, with the
+        // same content (a time stamp).
+        rig.env.vault.ownWrites.forget("Plan.md")
+        await rig.client.vaultDidChange([.changed("Plan.md")])
+        #expect(await rig.client.testEdited() == ["Plan.md"])
+        // Other content is not the save any more.
+        try rig.env.write("Plan.md", "agent\n")
+        await rig.client.vaultDidChange([.changed("Plan.md")])
+        #expect(await rig.client.testEdited().isEmpty)
         await rig.client.shutdown()
     }
 }

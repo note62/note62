@@ -6,6 +6,10 @@ import Foundation
 // The protocol and the comparison of files are in `ACPClient`; this file only turns them into entries of the panel.
 
 extension AgentPanelModel {
+    /// Changes whenever the transcript on screen is another one (a conversation was opened, closed or reset): what
+    /// waited for the main actor must not write into the transcript that is there after it.
+    var transcriptEpoch: Int { shownIDs.epoch }
+
     /// The handler of the permission requests of a run: the level of the settings first, the person second.
     func levelHandler(wrapping bridge: ACPPermissionBridge, level: AgentPermissionLevel) -> ACPLevelPermissionHandler {
         ACPLevelPermissionHandler(
@@ -59,6 +63,8 @@ extension AgentPanelModel {
                 if case .fileChange(let known) = entries[index].kind { known.path == change.path } else { false }
             }), case .fileChange(let known) = entries[index].kind, known.state == .pending {
                 entries[index].kind = .fileChange(AgentFileChange(change))
+                // Replaced in place, so `append` did not see it: the new diff holds text of the note as well.
+                recordChange(change.kind, path: change.path)
             } else {
                 append(.fileChange(AgentFileChange(change)))
             }
@@ -74,6 +80,9 @@ extension AgentPanelModel {
             }),
             case .fileChange(var change) = entries[index].kind, change.state == .pending, change.isRevertible
         else { return }
+        // The person may open another conversation while the undo runs: the result belongs to this card only.
+        let epoch = transcriptEpoch
+        let entryID = entries[index].id
         do {
             try await client.revert(path: path)
             change.state = .undone
@@ -84,11 +93,10 @@ extension AgentPanelModel {
         } catch {
             change.state = .failed
         }
-        // The entries may have been replaced while the undo ran.
-        guard
-            let current = entries.indices.last(where: { index in
-                if case .fileChange(let known) = entries[index].kind { known.path == path } else { false }
-            })
+        // The entries may have been replaced while the undo ran: the same conversation and the same card, or nothing.
+        guard transcriptEpoch == epoch,
+            let current = entries.indices.first(where: { entries[$0].id == entryID }),
+            case .fileChange(let known) = entries[current].kind, known.path == path
         else { return }
         entries[current].kind = .fileChange(change)
     }

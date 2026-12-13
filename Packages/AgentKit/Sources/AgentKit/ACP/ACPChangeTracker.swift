@@ -261,6 +261,7 @@ extension ACPClient {
         let limits = changeLimits
         settled = [:]
         userEdited = []
+        editorTexts = [:]
         capturing = true
         for id in sessions.keys { sessions[id]?.modeRestores = 0 }
         let unreadable = unreadableNotes
@@ -334,7 +335,7 @@ extension ACPClient {
             guard access.canUse(path),
                 let current = try? access.vault.readNote(at: path, maxBytes: configuration.maxReadBytes)
             else {
-                userEdited.remove(path)
+                // Not readable now: nothing says the save was not the person's, so a recorded one stays.
                 continue
             }
             let text = NoteText.normalized(current)
@@ -342,8 +343,14 @@ extension ACPClient {
             // person (the approved text may be stale: it is only forgotten when the watcher reports the change).
             if access.vault.ownWrites.contains(text, at: path), appliedText(for: path) != text {
                 userEdited.insert(path)
+                editorTexts[path] = text
+            } else if userEdited.contains(path), editorTexts[path] == text {
+                // The cache of own writes forgets after a while; the text of the save is kept for the turn, so an event
+                // that changes nothing (a time stamp) does not turn the save into a write of the agent.
+                continue
             } else {
                 userEdited.remove(path)
+                editorTexts[path] = nil
             }
         }
     }

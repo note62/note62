@@ -104,7 +104,14 @@ final class ShownConversationIDs: @unchecked Sendable {
     private var viewed: UUID?
     private var retention = 0
 
-    func update(open id: UUID?) { lock.withLock { open = id } }
+    /// Counts the conversations that were on screen: another number means another transcript (see `AgentPanelModel`).
+    private(set) var epoch = 0
+    func update(open id: UUID?) {
+        lock.withLock {
+            open = id
+            epoch += 1
+        }
+    }
     func update(viewed id: UUID?) { lock.withLock { viewed = id } }
     /// The days the history is kept, as the settings say at the moment (read when the purge runs, not when it was queued).
     var retentionDays: Int {

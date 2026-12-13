@@ -160,6 +160,26 @@ import VaultKit
         #expect(text == "# Garden\n\n- [ ] Water the plants\n- [ ] Buy seeds\n")
     }
 
+    @Test func theResultOfAnUndoDoesNotLandInAnotherConversation() async throws {
+        let setup = try await base.setup(
+            [[.ownWrite(path: "Garden.md", content: "# Garden\n\nreplaced\n")]], permission: .drafts)
+        defer { base.finish(setup) }
+        #expect(await base.ask(setup, "Go"))
+        #expect(await eventually { !changes(setup.panel).isEmpty })
+        let panel = setup.panel
+        let undo = Task { await panel.undoChange(path: "Garden.md") }
+        await Task.yield()
+        // Another conversation is on screen with a card of the same note before the undo is done.
+        panel.resetConversation(notice: nil)
+        panel.entries = [
+            AgentChatEntry(
+                id: 1, kind: .fileChange(AgentFileChange(path: "Garden.md", kind: .modified, diff: [], state: .pending))
+            )
+        ]
+        await undo.value
+        #expect(changes(panel).first?.state == .pending)
+    }
+
     @Test func aNoteTheUserEditedMeanwhileIsNotUndone() async throws {
         let setup = try await base.setup(
             [[.ownWrite(path: "Garden.md", content: "agent\n")]], permission: .drafts)

@@ -94,6 +94,8 @@ public actor ACPClient {
     /// The baseline is being captured: edits of the person are noted already.
     var capturing = false
     var userEdited: Set<String> = []
+    /// The text of each of those saves (normalized), kept for the turn: the cache of own writes forgets after a while.
+    var editorTexts: [String: String] = [:]
     private var ownProposals: [UUID: String] = [:]
     var closed = false
     /// The end of the connection in progress (`connectionEnded`), for a second caller to wait for.
