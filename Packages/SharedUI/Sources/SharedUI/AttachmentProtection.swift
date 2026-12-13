@@ -103,13 +103,15 @@ enum AttachmentProtection {
         var percentEncoded: Bool
     }
 
-    /// The links of `text` that point to a file that is not a note: wikilinks, embeds, inline links and images, and
+    /// The links of `text` that may point to a file that is not a note: wikilinks, embeds, inline links and images, and
     /// the definitions of reference links (`[pic]: attachments/scan.png`, used by `![scan][pic]`, `![pic][]` and
     /// `[pic]`). A definition counts whether or not something uses it: reading it as a link errs on the side of
     /// protecting too much, never too little.
     static func fileLinks(in text: String) -> [FileLink] {
         let document = MarkdownDocument(text)
-        var result = document.links.filter { !$0.isExternal && !$0.target.isEmpty && $0.targetKind != .note }.map {
+        // Not filtered by the kind of the target: the Markdown model takes a name with a long extension (`.geojson`)
+        // or none for a note. The callers resolve a link against the attachments of the vault, which decides.
+        var result = document.links.filter { !$0.isExternal && !$0.target.isEmpty }.map {
             FileLink(
                 target: $0.target, targetRange: $0.targetRange,
                 percentEncoded: $0.kind == .markdown || $0.kind == .image)

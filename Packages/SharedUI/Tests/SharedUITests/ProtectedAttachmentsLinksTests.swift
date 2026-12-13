@@ -258,4 +258,21 @@ extension ProtectedAttachmentsTests {
         #expect(session.locks.lock())
         #expect(await loader("attachments/pic.png.n62lock") == .locked)
     }
+
+    // MARK: - Attachments the Markdown model takes for notes
+
+    @Test func anAttachmentWithALongOrNoExtensionIsProtectedWithItsNote() async throws {
+        let folder = try TempFolder()
+        try folder.write("Map.md", "# Map\n\n[map](attachments/data.geojson) and [license](attachments/LICENSE)\n")
+        try folder.writeBytes("attachments/data.geojson", imageBytes("g"))
+        try folder.writeBytes("attachments/LICENSE", imageBytes("l"))
+        let session = try await start(folder)
+        defer { session.stop() }
+        let plan = await session.attachmentPlan(forLocking: ["Map.md"])
+        #expect(Set(plan.exclusive) == ["attachments/data.geojson", "attachments/LICENSE"])
+        let report = try await session.lockNote("Map.md")
+        #expect(Set(report.protected) == ["attachments/data.geojson.n62lock", "attachments/LICENSE.n62lock"])
+        #expect(filesContaining(marker + "g", below: folder.url).isEmpty)
+        #expect(filesContaining(marker + "l", below: folder.url).isEmpty)
+    }
 }

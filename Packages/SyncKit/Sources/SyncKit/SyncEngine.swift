@@ -1,4 +1,5 @@
 import Foundation
+import LockKit
 import VaultKit
 
 /// The synchronization engine (`docs/06-sync.md`): one run compares the local files, the remote files and the
@@ -241,8 +242,11 @@ public actor SyncEngine {
         }
         let known = tracked.count
         // An incremental listing says what is deleted; for a complete one everything it does not show is missing.
+        // A file whose encrypted twin (`X.n62lock`) is on the server was locked, not deleted: the lock journal checks
+        // it before anything is erased here, so protecting a note with many attachments is not a mass deletion.
         let missing = tracked.filter {
             remoteView.entries[$0] == nil && (remoteView.isComplete || remoteView.deleted.contains($0))
+                && remoteView.entries[$0 + "." + LockedFile.pathExtension] == nil
         }.count
         if missing >= 10 && missing * 2 >= known {
             throw SyncError.suspiciousRemoteDeletion(missing: missing, known: known)

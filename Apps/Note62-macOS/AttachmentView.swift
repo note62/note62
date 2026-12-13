@@ -138,7 +138,10 @@ private struct ProtectedAttachmentPreview: View {
         // a locked session drops the bytes at once.
         .task(id: LoadKey(state: session.locks.state, path: path)) {
             content = nil
-            content = await session.protectedAttachmentContent(at: path)
+            let loaded = await session.protectedAttachmentContent(at: path)
+            // A load of an attachment that was deselected meanwhile must not replace the current one.
+            guard !Task.isCancelled else { return }
+            content = loaded
         }
         .onDisappear { content = nil }
     }
