@@ -132,7 +132,8 @@ struct ConformanceSignature: Equatable, CustomStringConvertible {
         // A fenced block is one `CodeBlock`; an indented one is the run of its lines (blank lines do not end it).
         // The preview shows a `tasks` or `view` block as a list or a view of its own, not as a code block.
         let fenced = document.codeBlocks.filter { $0.kind != .tasks && $0.kind != .view }.count
-        counts["codeBlock"] = fenced + Self.runs(of: indentedLines, in: document)
+        counts["codeBlock"] =
+            fenced + Self.runs(of: indentedLines, in: document, infos: MarkdownTokenizer(text).lineInfos)
         counts["callout"] = document.callouts.count
         counts["math"] = (counts["math"] ?? 0) + document.mathBlocks.count
         counts["image"] =
@@ -140,15 +141,23 @@ struct ConformanceSignature: Equatable, CustomStringConvertible {
         self.init(counts)
     }
 
-    private static func runs(of lines: [Int], in document: MarkdownDocument) -> Int {
+    /// The indented code lines are blocks of their own when the blank lines or the containers between them differ:
+    /// a line that does not continue the quote or the list item of the line before it is outside of it.
+    private static func runs(
+        of lines: [Int], in document: MarkdownDocument, infos: [MarkdownTokenizer.LineInfo]
+    ) -> Int {
         var count = 0
         var previous: Int?
         for line in Set(lines).sorted() {
-            if let previous, (previous + 1..<line).allSatisfy({ document.lineText($0).allSatisfy(\.isWhitespace) }) {
-                // same block
-            } else {
-                count += 1
+            var joined = false
+            if let previous {
+                let sameContainer =
+                    infos[previous].stackDepth == infos[line].stackDepth
+                    && infos[line].matched >= infos[previous].stackDepth
+                let onlyBlank = (previous + 1..<line).allSatisfy { document.lineText($0).allSatisfy(\.isWhitespace) }
+                joined = sameContainer && onlyBlank
             }
+            if !joined { count += 1 }
             previous = line
         }
         return count

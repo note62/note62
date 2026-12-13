@@ -39,6 +39,7 @@ extension AgentPanelModel {
         refreshContext()
         guard action.worksOnSelection || target == .note else { return }
         guard canRunQuickAction(on: target), let path = context.note else { return }
+        leaveConversationThatCannotGoOn()
         let scope = quickScope(for: target)
         guard willSend(nil) else {
             append(.notice(.noteNotSaved))

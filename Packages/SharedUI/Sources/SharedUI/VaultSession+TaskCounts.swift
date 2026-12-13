@@ -23,30 +23,20 @@ extension VaultSession {
     /// the clock changes or the app comes back: the views are relative to today). `now` is for tests.
     public func refreshTaskCounts(now: Date = Date()) {
         guard let index, let context = TaskViewContext(now: now, timeZone: .current) else { return }
-        refreshTaskTags(now: now)
+        if enrichmentJob.taskTagsShown { refreshTaskTags() }
         // Reads that overlap may end in any order: an answer is dropped only when a newer question was answered
         // already (a newer one that failed does not take the older valid answer with it).
         enrichmentJob.taskCountsGeneration += 1
         let generation = enrichmentJob.taskCountsGeneration
         Task { [weak self] in
-            async let today = index.tasks(TaskQuery(view: .today), context: context)
-            async let overdue = index.tasks(TaskQuery(view: .overdue), context: context)
-            async let progress = index.tasks(TaskQuery(view: .inProgress), context: context)
-            async let upcoming = index.tasks(TaskQuery(view: .upcoming), context: context)
-            guard let today = try? await today, let overdue = try? await overdue, let progress = try? await progress,
-                let upcoming = try? await upcoming
-            else { return }
-            func size(_ groups: [IndexedTaskGroup], kind: TaskGroupKind? = nil) -> Int {
-                groups.filter { kind == nil || $0.kind == kind }.reduce(0) { $0 + $1.tasks.count }
-            }
+            // One query counts all four numbers in SQL; no task is read or parsed.
+            guard let found = try? await index.taskCounts(context: context) else { return }
             // `today` counts the tasks due today only; the overdue ones have their own number.
             let counts = TaskViewCounts(
-                today: size(today, kind: .today), overdue: size(overdue), inProgress: size(progress),
-                upcoming: size(upcoming))
+                today: found.today, overdue: found.overdue, inProgress: found.inProgress, upcoming: found.upcoming)
             guard let self, generation > enrichmentJob.taskCountsApplied else { return }
             enrichmentJob.taskCountsApplied = generation
-            let dueTimes = today.filter { $0.kind == .today }.flatMap(\.tasks).compactMap { $0.task.due?.time }
-            scheduleOverdueBoundary(context: context, now: now, dueTimes: dueTimes)
+            scheduleOverdueBoundary(context: context, now: now, dueTimes: found.dueTimesToday)
             guard counts != taskCounts else { return }
             taskCounts = counts
         }

@@ -18,6 +18,19 @@ import Testing
         #expect(result.map(\.line) == [2, 6, 10, 14])
     }
 
+    @Test func chunksOfALongParagraphStartOnTheirOwnSourceLines() {
+        // One paragraph of 40 lines; every line is a sentence of about 60 characters, so it is cut in pieces.
+        let lines = (0..<40).map { "Veta cislo \($0) o servisu kola a jeho oprave dnes." }
+        let result = chunks(lines.joined(separator: "\n") + "\n")
+        #expect(result.count > 2)
+        #expect(result.map(\.line) == result.map(\.line).sorted())
+        #expect(Set(result.map(\.line)).count == result.count)
+        for chunk in result {
+            // The first words of a chunk are those of the line it says it starts on.
+            #expect(chunk.text.hasPrefix(lines[chunk.line]), "line \(chunk.line): \(chunk.text.prefix(30))")
+        }
+    }
+
     @Test func frontmatterAndCodeFencesAreNotHeadings() {
         let text = "---\ntitle: X\ntags: [a]\n---\n\nText před.\n\n```\n# not a heading\n```\n\n## Real\n\nText.\n"
         let result = chunks(text)

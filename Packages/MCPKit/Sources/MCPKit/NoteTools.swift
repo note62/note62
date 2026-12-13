@@ -103,11 +103,12 @@ private func rankedNotes(
     _ query: String, semantic: Bool, folder: String, paging: Paging, configuration: NoteToolsConfiguration
 ) async throws -> [FoundNote] {
     let access = NoteAccess(configuration: configuration)
-    // Hidden notes are removed after the query, so read the ranked hits in growing batches until the page (and
-    // one more hit, which tells whether a next page exists) is full or the hits are used up. There is no
-    // ceiling: the cursor stays valid however deep the page lies. The semantic ranking has a fixed depth
-    // instead: its order depends on how many hits are asked for, so a page deeper than that would not
-    // continue the previous one.
+    // The full text search removes hidden notes after the query, so read its ranked hits in growing batches until
+    // the page (and one more hit, which tells whether a next page exists) is full or the hits are used up. There
+    // is no ceiling: the cursor stays valid however deep the page lies. The semantic ranking has a fixed depth
+    // instead: its order depends on how many hits are asked for, so a page deeper than that would not continue
+    // the previous one. Its lists skip hidden notes while they are read (`allowNote`), so hidden notes do not use
+    // up that depth.
     var found: [FoundNote] = []
     var depth = semantic ? semanticSearchDepth : 200
     // Text of an attachment in a folder hidden from agents is hidden too, and must not lift the note either.
