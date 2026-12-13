@@ -416,6 +416,43 @@ struct SuggestionTests {
         #expect(outcome.proposal.proposedText == "Text\n\n- [ ] From text\n")
     }
 
+    @Test func aLongTitleKeepsItsMetadataThroughTheWholeWay() async throws {
+        let env = try QuickEnv(files: ["Note.md": "Text\n"])
+        let title = String(repeating: "w", count: 300)
+        let model = FakeOnDeviceModel()
+        model.tasks = [
+            GeneratedTask(title: title + " more", due: "2026-12-18", priority: "high", tags: ["alpha", "beta"]),
+            GeneratedTask(title: "Short", due: "2026-12-19", priority: "low", tags: ["gamma"]),
+        ]
+
+        let outcome = try await runner(model).run(request(.convertToTasks), proposals: env.proposals)
+
+        let expected = "Text\n\n- [ ] \(title) !!! @2026-12-18 #alpha #beta\n- [ ] Short ! @2026-12-19 #gamma\n"
+        #expect(outcome.proposal.proposedText == expected)
+    }
+
+    @Test func aTextAnswerCutsOnlyTheTextOfALongTask() {
+        let long = String(repeating: "w", count: 350)
+        let lines = GeneratedTasks.lines(fromItems: ["\(long) !! @2026-12-18 #alpha"])
+        #expect(lines == ["- [ ] \(String(repeating: "w", count: 300)) !! @2026-12-18 #alpha"])
+    }
+
+    @Test func anAddressOrAMentionInTheTitleDoesNotTakeTheDueDateAway() {
+        let tasks = [
+            GeneratedTask(title: "Email a@b.com", due: "2026-12-18"),
+            GeneratedTask(title: "Ask @anna", due: "2026-12-19", priority: "medium"),
+        ]
+        let lines = GeneratedTasks.lines(from: tasks)
+        #expect(lines == ["- [ ] Email a@b.com @2026-12-18", "- [ ] Ask @anna !! @2026-12-19"])
+    }
+
+    @Test func aDueDateThatTheTitleHasIsNotAddedTwice() {
+        let task = GeneratedTask(
+            title: "Pay rent @2026-12-20 !! #home", due: "2026-12-18", priority: "high", tags: ["Home", "bills"])
+        let lines = GeneratedTasks.lines(from: [task])
+        #expect(lines == ["- [ ] Pay rent @2026-12-20 !! #home #bills"])
+    }
+
     @Test func aTaskWithManyTagsKeepsTheFirstFive() {
         let tags = (1...12).map { "tag-" + String(repeating: "x", count: 30) + "\($0)" }
         let lines = GeneratedTasks.lines(from: [GeneratedTask(title: "Do it", tags: tags)])

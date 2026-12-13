@@ -27,18 +27,26 @@ enum GeneratedTasks {
     static let maxTextLength = 300
     /// Tags kept on one task; more are cut off, the task stays.
     static let maxTags = 5
+    /// The longest line that is read at all; the text of a task is cut to `maxTextLength` after the parser has told
+    /// it from the due date, the priority and the tags, which stay.
+    static let maxLineLength = 2_000
 
     /// The task lines (`- [ ] text !! @2026-12-31 #tag`) of the typed tasks, without those that are not usable.
     static func lines(from tasks: [GeneratedTask]) -> [String] {
         var result: [String] = []
         for task in tasks {
-            let text = singleLine(task.title)
+            // The limit is for the text of the task: the metadata come after it and are never cut.
+            let text = String(singleLine(task.title).prefix(maxTextLength)).trimmingCharacters(in: .whitespaces)
             guard !text.isEmpty else { continue }
             var line = "- [ ] " + text
-            if let priority = priority(from: task.priority), !hasPriorityToken(text) { line += " " + priority.token }
+            // What the title says already is found by the parser of the tasks, not by looking for a character: an
+            // address (`a@b.com`) or a mention (`@anna`) is no due date.
+            let written = TaskItem.parse(line: line)
+            if let priority = priority(from: task.priority), written?.priority == nil { line += " " + priority.token }
             let due = task.due.flatMap { TaskDate($0.trimmingCharacters(in: .whitespaces)) }
-            if let due, !text.contains("@") { line += " @" + due.description }
-            for tag in uniqueTags(task.tags).prefix(maxTags) where !text.lowercased().contains("#" + tag.lowercased()) {
+            if let due, written?.due == nil { line += " @" + due.description }
+            let present = Set((written?.tags ?? []).map { $0.lowercased() })
+            for tag in uniqueTags(task.tags).prefix(maxTags) where !present.contains(tag.lowercased()) {
                 line += " #" + tag
             }
             if let safe = safeLine(line), !result.contains(safe) { result.append(safe) }
@@ -51,7 +59,7 @@ enum GeneratedTasks {
     /// else `nil`. A done or cancelled task, a `done:` date, a block ID and a second due date are not accepted; a
     /// task is always written open, whatever the answer says.
     static func safeLine(_ line: String) -> String? {
-        guard line.count <= maxTextLength + 400, let item = TaskItem.parse(line: line), item.state == .open,
+        guard line.count <= maxLineLength, let item = TaskItem.parse(line: line), item.state == .open,
             item.completedOn == nil, item.blockID == nil, !item.hasExtraDueDates, item.prefix.isEmpty,
             !item.text.trimmingCharacters(in: .whitespaces).isEmpty
         else { return nil }
@@ -64,11 +72,26 @@ enum GeneratedTasks {
         var result: [String] = []
         for item in items {
             let text = singleLine(item)
-            guard !text.isEmpty, let safe = safeLine("- [ ] " + text), !result.contains(safe) else { continue }
-            result.append(safe)
+            guard !text.isEmpty, let safe = safeLine("- [ ] " + text), let line = limited(safe),
+                !result.contains(line)
+            else { continue }
+            result.append(line)
             if result.count == maxTasks { break }
         }
         return result
+    }
+
+    /// The line with its text cut to `maxTextLength` when it is longer; the due date, the priority, the recurrence
+    /// and the tags are written again after the cut text, so no token is cut in half or lost.
+    private static func limited(_ line: String) -> String? {
+        guard let item = TaskItem.parse(line: line) else { return nil }
+        guard item.text.count > maxTextLength else { return line }
+        var cut = "- [ ] " + String(item.text.prefix(maxTextLength)).trimmingCharacters(in: .whitespaces)
+        if let priority = item.priority { cut += " " + priority.token }
+        if let due = item.due { cut += " " + due.description }
+        if let recurrence = item.recurrence { cut += " " + recurrence.token }
+        for tag in item.tags { cut += " #" + tag }
+        return safeLine(cut)
     }
 
     // MARK: Fields
@@ -81,7 +104,7 @@ enum GeneratedTasks {
             line.removeFirst(marker.count)
             break
         }
-        return String(line.prefix(maxTextLength)).trimmingCharacters(in: .whitespaces)
+        return String(line.prefix(maxLineLength)).trimmingCharacters(in: .whitespaces)
     }
 
     private static func priority(from text: String?) -> TaskPriority? {
@@ -91,10 +114,6 @@ enum GeneratedTasks {
         case "low", "!": .low
         default: nil
         }
-    }
-
-    private static func hasPriorityToken(_ text: String) -> Bool {
-        text.split(separator: " ").contains { !$0.isEmpty && $0.allSatisfy { $0 == "!" } }
     }
 
     private static func uniqueTags(_ tags: [String]) -> [String] {
