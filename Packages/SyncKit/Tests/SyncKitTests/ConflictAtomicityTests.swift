@@ -316,9 +316,7 @@ private struct Case: Sendable, CustomTestStringConvertible {
 /// A conflict of a locked note (`isLockConflict`): `path` is the encrypted copy of the edit, `copyPath` the locked
 /// note of the other device. The same guarantee as for the others: a failure in the step changes nothing.
 extension ConflictAtomicityTests {
-    private func lockFixture() async throws -> (
-        phone: TestDevice, conflict: SyncConflict, fault: Fault, engine: SyncEngine
-    ) {
+    private func lockFixture() async throws -> Fixture {
         let phone = TestDevice("Phone", server: server, clock: clock)
         await phone.local.put("a.md", "x\n")
         try await phone.sync()
@@ -343,7 +341,7 @@ extension ConflictAtomicityTests {
             storage: FaultyStorage(base: phone.storage, fault: fault, local: phone.local),
             history: FaultyHistory(base: CompositeSyncHistory([phone.history, phone.versions]), fault: fault),
             options: SyncOptions(deviceName: "Phone"), clock: { [clock] in clock.now })
-        return (phone, conflict, fault, engine)
+        return Fixture(phone: phone, conflict: conflict, fault: fault, engine: engine)
     }
 
     @Test func aFailureAfterTheEditCopyWentToTheTrashBringsItBack() async throws {
