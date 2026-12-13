@@ -167,6 +167,8 @@ public final class AgentSettingsModel {
     public internal(set) var remoteTokenError: String?
     /// Grows when the settings of a vault were set or removed, so that views that show them are redrawn.
     public internal(set) var overrideRevision = 0
+    /// The cleaning of tokens of a scope that was given up; token operations wait for it.
+    @ObservationIgnored var pendingTokenWork: Task<Void, Never>?
     @ObservationIgnored public let secrets: any SecretStore
     @ObservationIgnored let store: any AgentSettingsStore
     /// The settings of the vaults read so far (`nil`: the vault has none).

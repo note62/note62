@@ -18585,6 +18585,22 @@
         }
       }
     },
+    "The token could not be changed in the Keychain.": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Token se v Klíčence nepodařilo změnit."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The token could not be changed in the Keychain."
+          }
+        }
+      }
+    },
     "The token contains characters that cannot be sent.": {
       "localizations": {
         "cs": {

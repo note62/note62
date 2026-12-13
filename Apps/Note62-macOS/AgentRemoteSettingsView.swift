@@ -108,8 +108,14 @@ private struct RemoteAgentEditor: View {
         field("Agent on the server", text: $serverAgent, prompt: Text("Default"), focus: .serverAgent)
         tokenRow(agent)
         HStack {
-            Button("Test Connection") { Task { await tester?.test(agent: agent.id, vault: vaultID) } }
-                .disabled(tester?.state(of: agent.id) == .testing || problem != nil)
+            Button("Test Connection") {
+                Task {
+                    // What is typed is written first, so that the test uses it and nothing else.
+                    await commitAddress()
+                    if problem == nil { await tester?.test(agent: agent.id, vault: vaultID) }
+                }
+            }
+            .disabled(tester?.state(of: agent.id) == .testing || problem != nil)
             testResult(agent)
             Spacer()
             Button("Remove Agent", role: .destructive) {
@@ -158,8 +164,8 @@ private struct RemoteAgentEditor: View {
             }
             .buttonStyle(AppButtonStyle(.secondary, palette: chrome))
         }
-        if let error = settings.remoteTokenError {
-            Text(verbatim: error).chromeFont(11.5).foregroundStyle(chrome.danger)
+        if settings.remoteTokenError != nil {
+            Text("The token could not be changed in the Keychain.").chromeFont(11.5).foregroundStyle(chrome.danger)
         }
         if tokenRefused {
             Text("The token contains characters that cannot be sent.").chromeFont(11.5).foregroundStyle(chrome.danger)
@@ -194,16 +200,18 @@ private struct RemoteAgentEditor: View {
         case .name:
             settings.renameRemoteAgent(agentID, to: name, for: vaultID)
         case .address, .serverAgent:
-            let (current, address, serverAgent) = (name, address, serverAgent)
-            Task {
-                do {
-                    try await settings.updateRemoteAgent(
-                        agentID, name: current, address: address, agentID: serverAgent, for: vaultID)
-                    problem = nil
-                } catch {
-                    problem = error as? ACPRemoteAddressError ?? .malformed
-                }
-            }
+            Task { await commitAddress() }
+        }
+    }
+
+    private func commitAddress() async {
+        guard loaded, agent != nil else { return }
+        do {
+            try await settings.updateRemoteAgent(
+                agentID, name: name, address: address, agentID: serverAgent, for: vaultID)
+            problem = nil
+        } catch {
+            problem = error as? ACPRemoteAddressError ?? .malformed
         }
     }
 }
