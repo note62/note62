@@ -1,0 +1,91 @@
+import Foundation
+@_spi(Testing) import LockKit
+import Testing
+import VaultKit
+
+@testable import SyncKit
+
+/// The mass-deletion guards in both directions of a lock, and a server that cannot refuse a changed deletion.
+extension LockJournalSyncTests {
+    @Test func unlockingANoteWithManyAttachmentsIsNotAMassDeletionOnTheOtherDevice() async throws {
+        let mac = device("Mac")
+        let names = ["Secret.md"] + (1...10).map { "attachments/a\($0).png" }
+        for name in names { await mac.local.put(name + ".n62lock", cipher) }
+        try await mac.sync()
+        // The other device decrypted everything for good: eleven encrypted paths became eleven readable ones.
+        let items = names.map { LockJournalRecord.Item(from: $0 + ".n62lock", to: $0, mode: .inPlace) }
+        let unlocking = try LockJournalRecord.transition(
+            .unlock, items: items, device: "phone", time: Date(timeIntervalSince1970: 1_800_000_000))
+        await server.put(unlocking.relativePath, try encoded(unlocking))
+        for name in names {
+            await server.put(name, "plain \(name)\n")
+            await server.remove(name + ".n62lock")
+        }
+
+        let report = try await mac.sync()
+        #expect(report.failed.isEmpty)
+        for name in names {
+            #expect(await mac.local.text(name) == "plain \(name)\n")
+            #expect(await mac.local.data(name + ".n62lock") == nil)
+        }
+    }
+
+    @Test func realDeletionsOfManyLockedFilesAreStillAMassDeletion() async throws {
+        let mac = device("Mac")
+        let names = (1...12).map { "n\($0).md.n62lock" }
+        for name in names { await mac.local.put(name, cipher) }
+        try await mac.sync()
+        for name in names { await server.remove(name) }
+        await #expect(throws: SyncError.suspiciousRemoteDeletion(missing: 12, known: 12)) {
+            try await mac.sync()
+        }
+    }
+
+    @Test func aLockStartedHereWaitsWhenTheServerCannotRefuseADeletionOfAChangedSource() async throws {
+        let hooks = AdapterHooks()
+        let adapter = InMemorySyncAdapter(server: server, capabilities: [.changeToken], hooks: hooks)
+        let mac = TestDevice("Mac", clock: clock, adapter: adapter, hooks: hooks, lock: support("mac"))
+        await mac.local.put("Secret.md", "one\n")
+        try await mac.sync()
+        try await lock(mac, "Secret.md", as: "mac")
+        await server.put("Secret.md", "edited elsewhere\n")
+        // Another device writes again after the Mac read the source and before it deletes it.
+        let phase = Phase()
+        hooks.setInterleave { operation, path in
+            guard path == "Secret.md" else { return }
+            if operation == "read" { phase.markRead() }
+            if operation == "stat", phase.takeWrite() { await self.server.put("Secret.md", "edited again\n") }
+        }
+        try await mac.sync()
+        #expect(await server.data("Secret.md") == Data("edited again\n".utf8), "the newer edit must not be deleted")
+
+        hooks.setInterleave(nil)
+        try await mac.sync()
+        #expect(await server.data("Secret.md") == nil)
+        let kept = await mac.local.paths().filter { $0.contains("konflikt") }
+        var contents: [Data] = []
+        for path in kept { if let data = await mac.local.data(path) { contents.append(data) } }
+        #expect(contents.contains(encrypted("edited again\n")))
+    }
+}
+
+/// Lets the interleaving hook act once, after the source was read.
+private final class Phase: @unchecked Sendable {
+    private let lock = NSLock()
+    private var read = false
+    private var written = false
+
+    func markRead() {
+        lock.lock()
+        read = true
+        lock.unlock()
+    }
+
+    func takeWrite() -> Bool {
+        lock.lock()
+        defer { lock.unlock() }
+        guard read, !written else { return false }
+        written = true
+        return true
+    }
+}

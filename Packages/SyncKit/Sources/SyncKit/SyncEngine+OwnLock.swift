@@ -56,6 +56,16 @@ extension SyncEngine {
             holdLocalFile(from)
             return
         }
+        // Without conditional requests the server cannot refuse the deletion of a changed file: the version is looked
+        // at right before it (as `deleteRemote` does), and a changed source is held for the next run.
+        if !adapter.capabilities.contains(.conditionalWrite) {
+            let unchanged =
+                (try? await remoteMatches(from, expected: .present(version: remote.info.version, hash: nil)))
+            guard unchanged == true else {
+                holdLocalFile(from)
+                return
+            }
+        }
         do {
             try await adapter.delete(from, ifVersion: remote.info.version)
         } catch {

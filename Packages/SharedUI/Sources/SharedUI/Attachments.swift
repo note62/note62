@@ -119,7 +119,8 @@ public enum AttachmentLink {
 
     private static let segmentAllowed: CharacterSet = {
         var set = CharacterSet.urlPathAllowed
-        set.remove(charactersIn: "/")
+        // `/` separates segments; the parentheses end a Markdown link destination (`scan)-2.png` would end it early).
+        set.remove(charactersIn: "/()")
         return set
     }()
 

@@ -144,7 +144,7 @@ public struct LockJournalRecord: Codable, Sendable, Equatable {
     }
 
     /// The file name and the stored time have a resolution of one second.
-    private static func wholeSeconds(_ date: Date) -> Date {
+    static func wholeSeconds(_ date: Date) -> Date {
         Date(timeIntervalSince1970: date.timeIntervalSince1970.rounded(.down))
     }
 
@@ -316,6 +316,15 @@ public struct LockJournalStorage: Sendable {
             result.append(record)
         }
         return result.sorted { ($0.time, $0.id) < ($1.time, $1.id) }
+    }
+
+    /// The time for a record written now: never earlier than one second after the newest record this device sees, so
+    /// a lock and the unlock that follows it in the same second (or a clock that went back) keep their causal order
+    /// instead of leaving it to the random id.
+    public func causalTime(now: Date = Date()) -> Date {
+        let newest = records().last?.time
+        guard let newest, newest >= LockJournalRecord.wholeSeconds(now) else { return now }
+        return newest.addingTimeInterval(1)
     }
 
     /// Removes a record this device wrote and that did not take effect (a transition that could not begin whole).

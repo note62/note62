@@ -44,15 +44,16 @@ extension VaultSession {
     /// then the record that is synchronized. Throws when that is not possible, so nothing is changed.
     nonisolated static func beginTransitions(
         _ journal: LockJournalStorage, _ direction: LockJournalRecord.Direction, _ items: [LockJournalRecord.Item],
-        vault: Vault, device: String
+        vault: Vault, device: String, now: Date = Date()
     ) throws -> [LockJournalRecord] {
         var records: [LockJournalRecord] = []
+        let time = journal.causalTime(now: now)
         let operation = UUID().uuidString.lowercased()
         let size = journal.chunkSize
         do {
             for start in stride(from: 0, to: items.count, by: size) {
                 let chunk = Array(items[start..<min(start + size, items.count)])
-                let record = try LockJournalRecord.transition(direction, items: chunk, device: device, time: Date())
+                let record = try LockJournalRecord.transition(direction, items: chunk, device: device, time: time)
                 // What exists already is not made by this transition: the crash recovery must never remove it.
                 let existing = chunk.filter { AttachmentProtection.regularFile(vault, $0.to) != nil }.map(\.to)
                 try journal.beginPending(
@@ -80,7 +81,9 @@ extension VaultSession {
         guard !failed.isEmpty else { return }
         for record in records where record.direction == .lock {
             let items = record.items.filter { $0.mode == .inPlace && failed.contains($0.from) }
-            guard !items.isEmpty, let cancel = try? LockJournalRecord.cancel(items, of: record.id, device: device)
+            guard !items.isEmpty,
+                let cancel = try? LockJournalRecord.cancel(
+                    items, of: record.id, device: device, time: journal.causalTime())
             else { continue }
             _ = try? journal.append(cancel)
         }
@@ -205,6 +208,11 @@ extension VaultSession {
     /// first file is changed.
     nonisolated static func runLock(_ job: LockJobInput) -> LockJobResult {
         let journal = LockJournalStorage(vaultRoot: job.vault.rootURL)
+        // A note that changed since the plan (a new attachment link) is not locked on the old plan: nothing is
+        // touched, the user starts again with a fresh plan.
+        if job.paths.contains(where: { !isCovered($0, by: job) }) {
+            return .done(job.paths.map { ($0, .failure(.sourceChanged($0))) }, AttachmentProtectionReport())
+        }
         let records: [LockJournalRecord]
         do {
             records = try beginTransitions(
@@ -226,11 +234,19 @@ extension VaultSession {
                 failed.insert(path)
             }
         }
-        let outcomes = job.paths.map { ($0, encryptInPlace(vault: job.vault, path: $0, key: job.key)) }
+        // The same check right before the note goes: a link that appeared during the attachment work.
+        let outcomes: [(String, NoteLockOutcome)] = job.paths.map { path in
+            guard isCovered(path, by: job) else { return (path, .failure(.sourceChanged(path))) }
+            return (path, encryptInPlace(vault: job.vault, path: path, key: job.key))
+        }
         for (path, outcome) in outcomes where (try? outcome.get()) == nil { failed.insert(path) }
         cancelUnfinished(journal, records, failed: failed, device: job.device)
         finishTransitions(journal, records)
         return .done(outcomes, report)
+    }
+
+    private nonisolated static func isCovered(_ path: String, by job: LockJobInput) -> Bool {
+        AttachmentProtection.note(path, isCoveredBy: job.plan, vault: job.vault, tree: job.tree)
     }
 
     /// Decrypts the notes of `paths`, then the attachments only they use. The notes go first: an attachment never

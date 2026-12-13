@@ -226,6 +226,17 @@ enum AttachmentProtection {
         return plan
     }
 
+    /// Whether `note` still links to nothing that `plan` did not cover: a link added after the plan was made would
+    /// leave its attachment readable next to an encrypted note. Links that were redirected to an encrypted copy do
+    /// not count (the tree of the plan does not know the copy). An unreadable note is left to the encryption itself.
+    static func note(_ note: String, isCoveredBy plan: AttachmentProtectionPlan, vault: Vault, tree: TreeItem) -> Bool {
+        guard let text = plainText(vault, note) else { return true }
+        let planned = Set(plan.links[note] ?? [])
+        let current = attachments(in: text, of: note, index: NoteLinkIndex(root: tree), tree: tree)
+            .filter { !LockedAttachment.isProtected(VaultPath.name(of: $0)) }
+        return Set(current).isSubset(of: planned)
+    }
+
     /// The protected attachments that become plain again when `notes` (protected, `session` is unlocked) are
     /// unprotected: the ones they link to that no other protected note links to. When another protected note cannot
     /// be read nothing is released (it may link to them), and it is reported.

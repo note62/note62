@@ -57,6 +57,9 @@ extension LockJournalSyncTests {
         // "Mine" is the locked note of this device, "remote" the edit of the other one.
         #expect(detail.local == cipher)
         #expect(detail.remote == encrypted("edited elsewhere\n"))
+        // What the files hold now follows the same ownership: "mine" is the locked note, not the copy of the edit.
+        #expect(detail.currentLocal == cipher)
+        #expect(detail.currentCopy == encrypted("edited elsewhere\n"))
         try await mac.engine.resolve(conflict.id, with: choice)
         let editKept = await mac.local.data(conflict.path) != nil
         // "Keep mine" drops the other device's edit, "keep remote" keeps it; the locked note is never touched.

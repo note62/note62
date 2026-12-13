@@ -72,8 +72,9 @@ extension SyncEngine {
                 base: try await storage.baseContent(hash: conflict.baseHash ?? ""),
                 local: try await content(conflict.localHash),
                 remote: try await content(conflict.remoteHash),
-                currentLocal: try await current(conflict.path),
-                currentCopy: try await current(conflict.copyPath))
+                // The sides keep their origin: in a lock this device started, "mine" is the locked note at `copyPath`.
+                currentLocal: try await current(conflict.editIsRemote == true ? conflict.copyPath : conflict.path),
+                currentCopy: try await current(conflict.editIsRemote == true ? conflict.path : conflict.copyPath))
         }
     }
 

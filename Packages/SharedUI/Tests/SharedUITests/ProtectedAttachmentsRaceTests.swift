@@ -1,0 +1,107 @@
+import Foundation
+@_spi(Testing) import LockKit
+import Testing
+import VaultKit
+
+@testable import SharedUI
+
+/// What changes between the plan of a lock and the lock itself, and the order of records written in one second.
+@MainActor
+@Suite struct ProtectedAttachmentsRaceTests {
+    private func start(_ folder: TempFolder) async throws -> VaultSession {
+        let session = try await makeLockSession(folder, services: lockServices())
+        session.lockDeviceID = "mac-test"
+        _ = try await session.locks.setUp(password: "pw", withRecovery: false)
+        return session
+    }
+
+    private func job(
+        _ session: VaultSession, plan: AttachmentProtectionPlan, paths: [String]
+    ) throws -> VaultSession.LockJobInput {
+        VaultSession.LockJobInput(
+            vault: session.vault, tree: session.root, paths: paths, plan: plan, choice: .copy, copyNames: [:],
+            key: try session.locks.publicKey(), session: nil, device: "mac-test")
+    }
+
+    @Test func aLinkAddedAfterThePlanRefusesTheLockAndChangesNothing() async throws {
+        let folder = try TempFolder()
+        try folder.write("Secret.md", "# Secret\n\n![](attachments/pic.png)\n")
+        try folder.writeBytes("attachments/pic.png", imageBytes("a"))
+        try folder.writeBytes("attachments/late.png", imageBytes("late"))
+        let session = try await start(folder)
+        defer { session.stop() }
+        let plan = await session.attachmentPlan(forLocking: ["Secret.md"])
+        #expect(plan.exclusive == ["attachments/pic.png"])
+        // The note is edited after the plan: it links to one more attachment.
+        try folder.write("Secret.md", "# Secret\n\n![](attachments/pic.png)\n\n![](attachments/late.png)\n")
+        let input = try job(session, plan: plan, paths: ["Secret.md"])
+        guard case .done(let outcomes, _) = VaultSession.runLock(input) else {
+            Issue.record("the job must finish")
+            return
+        }
+        #expect(outcomes.allSatisfy { (try? $0.1.get()) == nil })
+        #expect(folder.exists("Secret.md") && !folder.exists("Secret.md.n62lock"))
+        #expect(folder.exists("attachments/pic.png") && folder.exists("attachments/late.png"))
+        #expect(session.lockJournal.records().isEmpty)
+    }
+
+    @Test func aNoteThatStillMatchesThePlanIsLocked() async throws {
+        let folder = try TempFolder()
+        try folder.write("Secret.md", "# Secret\n\n![](attachments/pic.png)\n")
+        try folder.writeBytes("attachments/pic.png", imageBytes("a"))
+        let session = try await start(folder)
+        defer { session.stop() }
+        let plan = await session.attachmentPlan(forLocking: ["Secret.md"])
+        // A link that was removed (or text that changed) after the plan needs nothing more.
+        try folder.write("Secret.md", "# Secret changed\n\n![](attachments/pic.png)\n")
+        guard case .done(let outcomes, _) = VaultSession.runLock(try job(session, plan: plan, paths: ["Secret.md"]))
+        else {
+            Issue.record("the job must finish")
+            return
+        }
+        #expect(outcomes.allSatisfy { (try? $0.1.get()) != nil })
+        #expect(folder.exists("Secret.md.n62lock") && folder.exists("attachments/pic.png.n62lock"))
+    }
+
+    @Test func aLockAndAnUnlockInTheSameSecondKeepTheirOrder() async throws {
+        let folder = try TempFolder()
+        let session = try await start(folder)
+        defer { session.stop() }
+        let journal = session.lockJournal
+        let moment = Date(timeIntervalSince1970: 1_800_000_000)
+        let item = LockJournalRecord.Item(from: "A.md", to: "A.md.n62lock")
+        let back = LockJournalRecord.Item(from: "A.md.n62lock", to: "A.md")
+        let lock = try #require(
+            try VaultSession.beginTransitions(
+                journal, .lock, [item], vault: session.vault, device: "mac-test", now: moment
+            ).first)
+        // The same second, and then a clock that went back: the order is still the order of the writes.
+        let unlock = try #require(
+            try VaultSession.beginTransitions(
+                journal, .unlock, [back], vault: session.vault, device: "mac-test", now: moment
+            ).first)
+        let again = try #require(
+            try VaultSession.beginTransitions(
+                journal, .lock, [item], vault: session.vault, device: "mac-test", now: moment.addingTimeInterval(-60)
+            ).first)
+        #expect(lock.time < unlock.time && unlock.time < again.time)
+        #expect(journal.records().map(\.id) == [lock.id, unlock.id, again.id])
+    }
+
+    @Test func aRecordMuchLaterThanTheNewestOneKeepsItsOwnClock() async throws {
+        let folder = try TempFolder()
+        let session = try await start(folder)
+        defer { session.stop() }
+        let moment = Date(timeIntervalSince1970: 1_800_000_000)
+        let item = LockJournalRecord.Item(from: "A.md", to: "A.md.n62lock")
+        _ = try VaultSession.beginTransitions(
+            session.lockJournal, .lock, [item], vault: session.vault, device: "mac-test", now: moment)
+        let later = moment.addingTimeInterval(3600)
+        let back = LockJournalRecord.Item(from: "A.md.n62lock", to: "A.md")
+        let record = try #require(
+            try VaultSession.beginTransitions(
+                session.lockJournal, .unlock, [back], vault: session.vault, device: "mac-test", now: later
+            ).first)
+        #expect(record.time == later)
+    }
+}

@@ -40,6 +40,8 @@ public struct ConflictRow: Identifiable, Sendable, Equatable {
     /// `nil` while the conflict is open.
     public var resolution: ConflictResolutionKind?
     public var resolvedAt: Date?
+    /// A lock this device started: "mine" is the locked note at `copyPath`, the other device's edit is at `path`.
+    public var mineIsCopy = false
 
     public var isOpen: Bool { resolution == nil }
 }
@@ -303,7 +305,7 @@ public final class ConflictsModel {
         didChange(open.count)
     }
 
-    private func row(_ conflict: SyncConflict) -> ConflictRow {
+    func row(_ conflict: SyncConflict) -> ConflictRow {
         // The row of a conflict of a locked note names the note, not the copy of the edit.
         let shown = conflict.isLockConflict == true ? conflict.copyPath : conflict.path
         return ConflictRow(
@@ -311,7 +313,8 @@ public final class ConflictsModel {
             name: VaultPath.name(of: shown), folder: VaultPath.parent(of: shown),
             device: conflict.device, createdAt: Date(timeIntervalSince1970: conflict.createdAt),
             isLocked: environment.isLocked(conflict.path) || environment.isLocked(conflict.copyPath),
-            resolution: conflict.resolution, resolvedAt: conflict.resolvedAt.map { Date(timeIntervalSince1970: $0) })
+            resolution: conflict.resolution, resolvedAt: conflict.resolvedAt.map { Date(timeIntervalSince1970: $0) },
+            mineIsCopy: conflict.editIsRemote == true)
     }
 
     /// What the engine gave for the preview: the sizes when a version is too large to load, else the versions.
@@ -327,8 +330,8 @@ public final class ConflictsModel {
             preview = nil
             return
         }
-        let mineInfo = environment.fileInfo(row.path)
-        let copyInfo = environment.fileInfo(row.copyPath)
+        let mineInfo = environment.fileInfo(row.mineIsCopy ? row.copyPath : row.path)
+        let copyInfo = environment.fileInfo(row.mineIsCopy ? row.path : row.copyPath)
         // A locked note while the vault is locked shows nothing and reads nothing.
         if row.isLocked, environment.decrypt() == nil {
             preview = Self.lockedPreview(row, mine: mineInfo)

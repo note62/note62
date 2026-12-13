@@ -242,15 +242,24 @@ public actor SyncEngine {
         }
         let known = tracked.count
         // An incremental listing says what is deleted; for a complete one everything it does not show is missing.
-        // A file whose encrypted twin (`X.n62lock`) is on the server was locked, not deleted: the lock journal checks
-        // it before anything is erased here, so protecting a note with many attachments is not a mass deletion.
+        // A file whose twin is on the server was locked (`X` with `X.n62lock`) or unlocked for good (`X.n62lock` with
+        // `X`), not deleted: the lock journal checks it before anything is erased here, so a transition of a note
+        // with many attachments is not a mass deletion in either direction.
         let missing = tracked.filter {
             remoteView.entries[$0] == nil && (remoteView.isComplete || remoteView.deleted.contains($0))
-                && remoteView.entries[$0 + "." + LockedFile.pathExtension] == nil
+                && !Self.isReplacedByLockTransition($0, remote: remoteView)
         }.count
         if missing >= 10 && missing * 2 >= known {
             throw SyncError.suspiciousRemoteDeletion(missing: missing, known: known)
         }
+    }
+
+    /// A path the other device locked or unlocked: `X` whose twin `X.n62lock` is on the server, or `X.n62lock` whose
+    /// readable `X` is. The lock journal checks that before anything is erased here; it is not a deletion.
+    static func isReplacedByLockTransition(_ path: String, remote: RemoteView) -> Bool {
+        let suffix = "." + LockedFile.pathExtension
+        if path.hasSuffix(suffix) { return remote.entries[String(path.dropLast(suffix.count))] != nil }
+        return remote.entries[path + suffix] != nil
     }
 
     /// Paths the local store ignores on purpose are not decided about, whatever the base and the server say.

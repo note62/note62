@@ -309,4 +309,19 @@ extension ProtectedAttachmentsTests {
         #expect(folder.exists("attachments/pic.png.n62lock"))
         #expect(!folder.exists("attachments/pic.png"))
     }
+
+    @Test func aRedirectedLinkKeepsTheParenthesesOfTheNewNameEncoded() {
+        #expect(
+            AttachmentProtection.replacingFileName(
+                in: "attachments/scan%29.png", with: "scan)-2.png", percentEncoded: true)
+                == "attachments/scan%29-2.png")
+        #expect(
+            AttachmentProtection.replacingFileName(
+                in: "attachments/a%20b.png#page=2", with: "a (b)-2.png", percentEncoded: true)
+                == "attachments/a%20%28b%29-2.png#page=2")
+        // A wikilink is written as it is.
+        #expect(
+            AttachmentProtection.replacingFileName(in: "scan).png", with: "scan)-2.png", percentEncoded: false)
+                == "scan)-2.png")
+    }
 }
