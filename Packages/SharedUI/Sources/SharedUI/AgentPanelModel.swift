@@ -28,6 +28,8 @@ public final class AgentPanelModel {
     @ObservationIgnored var isRestoringHistory = false
     /// Where the cards of the tools of the running ACP session begin (earlier ones were restored from the history).
     @ObservationIgnored var cardScopeStart = 0
+    /// The model and the effort the ACP agent of the conversation announced (`AgentPanelModel+ACPModel`).
+    public internal(set) var acpOptions: [ACPConfigOption] = []
     /// What is typed in the composer.
     public var draft = ""
     public internal(set) var isRunning = false

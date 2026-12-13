@@ -43,7 +43,6 @@ private struct AgentHeader: View {
     var body: some View {
         HStack(spacing: 8) {
             AgentPicker(model: model, openSettings: openSettings)
-            if model.offersModelChoice { AgentModelButton(model: model) }
             Spacer(minLength: 0)
             if model.hasHistory { AgentHistoryButton(model: model) }
             Button {
@@ -457,14 +456,16 @@ private struct AgentComposer: View {
                     }
                 }
             }
-            HStack(alignment: .bottom, spacing: 8) {
-                TextField("Ask the agent…", text: $model.draft, axis: .vertical)
-                    .textFieldStyle(.plain)
-                    .chromeFont(12.5)
-                    .lineLimit(2...6)
-                    .focused($focused)
-                    .onSubmit { model.send() }
-                    .accessibilityLabel(Text("Message to the agent"))
+            TextField("Ask the agent…", text: $model.draft, axis: .vertical)
+                .textFieldStyle(.plain)
+                .chromeFont(12.5)
+                .lineLimit(2...6)
+                .focused($focused)
+                .onSubmit { model.send() }
+                .accessibilityLabel(Text("Message to the agent"))
+            HStack(alignment: .center, spacing: 8) {
+                AgentModelBar(model: model)
+                Spacer(minLength: 0)
                 Button {
                     if model.isRunning { model.cancel() } else { model.send() }
                 } label: {

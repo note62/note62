@@ -2,32 +2,22 @@ import AgentKit
 import SharedUI
 import SwiftUI
 
-/// The button of the header with the model and the effort, e.g. "Sonnet 5.5 · Med". It opens a popover with the
+/// The button under the composer with the model and the effort, e.g. "Sonnet 5.5 · Med". It opens a popover with the
 /// models of the provider and a slider for the effort (docs/08, "Model a úsilí").
 struct AgentModelButton: View {
     let model: AgentPanelModel
-    @Environment(\.chrome) private var chrome
     @State private var open = Self.opensAtStart
 
     var body: some View {
         Button {
             open.toggle()
         } label: {
-            HStack(spacing: 6) {
-                Text(title).chromeFont(11).foregroundStyle(chrome.muted).lineLimit(1).fixedSize()
-                Image(systemName: "chevron.down").font(.system(size: 8, weight: .semibold))
-                    .foregroundStyle(chrome.faint).accessibilityHidden(true)
-            }
-            .padding(.horizontal, 8)
-            .frame(height: 24)
-            .background(chrome.background, in: RoundedRectangle(cornerRadius: 7))
-            .overlay(RoundedRectangle(cornerRadius: 7).strokeBorder(chrome.border))
-            .contentShape(RoundedRectangle(cornerRadius: 7))
+            AgentModelChipLabel(title: title)
         }
         .buttonStyle(.plain)
         .help("Choose the model and the effort")
         .accessibilityLabel(Text("Model and effort \(title)"))
-        .popover(isPresented: $open, arrowEdge: .bottom) {
+        .popover(isPresented: $open, arrowEdge: .top) {
             AgentModelPopover(model: model).solidPopover()
         }
     }

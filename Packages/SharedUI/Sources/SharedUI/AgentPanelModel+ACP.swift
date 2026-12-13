@@ -259,6 +259,10 @@ extension AgentPanelModel {
                 }
             }
             acp.run = run
+            if case .acp(let agent) = backend {
+                acpOptions = await prepareACPOptions(
+                    client: client, session: session, agent: agent, isRestored: isRestored)
+            }
             return run
         } catch {
             await client.shutdown()
@@ -284,6 +288,7 @@ extension AgentPanelModel {
         acp.earlyCancelled = []
         acp.agentWrites = []
         acp.lastProposals = nil
+        acpOptions = []
         guard let run = acp.run else { return }
         acp.run = nil
         run.eventTask?.cancel()
@@ -352,6 +357,7 @@ extension AgentPanelModel {
             break
         case .disconnected(let error):
             acp.run = nil
+            acpOptions = []
             acp.lastProposals = run.proposals
             Task { await run.launched.terminate() }
             let reason = (error as ACPError).description
@@ -371,6 +377,8 @@ extension AgentPanelModel {
         case .plan(let entries):
             flushText()
             setPlan(entries)
+        case .configOptions(let options):
+            acpOptions = options
         case .userMessageChunk, .agentThoughtChunk, .other:
             break
         }

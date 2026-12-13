@@ -27,7 +27,8 @@ import VaultKit
 
     func setup(
         _ prompts: [[ScriptedACPAgent.Step]], sandboxed: Bool = false, mcp: [ACPMCPServer] = [],
-        launchError: ACPError? = nil, secrets: [String: String] = [:]
+        launchError: ACPError? = nil, secrets: [String: String] = [:],
+        configOptions: [ScriptedACPAgent.ConfigOption] = []
     ) async throws -> Setup {
         let folder = try TempFolder()
         try folder.write("Garden.md", "# Garden\n\n- [ ] Water the plants\n- [ ] Buy seeds\n")
@@ -35,7 +36,7 @@ import VaultKit
         let settings = AgentSettingsModel(store: MemoryAgentSettingsStore(), secrets: InMemorySecretStore(secrets))
         settings.addACPAgent(preset: ACPAgentCommand(id: "fake", name: "Fake Agent", executable: "fake-acp"))
         settings.setDefaultAgent("fake")
-        let agent = ScriptedACPAgent(prompts)
+        let agent = ScriptedACPAgent(prompts, configOptions: configOptions)
         let launches = Launches()
         let launcher: ACPAgentLauncher = { command, directory in
             launches.record(command)
