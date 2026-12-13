@@ -282,7 +282,7 @@ public final class AgentPanelModel {
         }
         let attached = attachedContext
         if backend.usesACP {
-            if unsaved { acp.remote.localChanges = true }
+            if unsaved { noteVaultChange() }
             sendACP(text, attached: attached)
             return
         }

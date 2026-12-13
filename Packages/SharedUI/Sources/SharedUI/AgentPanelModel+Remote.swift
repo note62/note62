@@ -14,10 +14,10 @@ final class RemotePanelState {
     let connection = RemoteAgentConnection()
     /// The link of the conversation (a new one for every connection that is made on a message).
     var link: ACPRemoteLink?
-    /// The rules the server was given when the link last connected.
-    var policy: ACPRemotePolicy?
-    /// Where the link last connected: a change of the address or the agent makes the connection stale.
+    /// What the link last connected to (the agent and the rules the server was given).
     var target: RemoteTarget?
+    /// Whether the server's copy of the vault is the vault (docs/08, "Čerstvost kopie").
+    var freshness = RemoteVaultFreshness()
     var tracker = RemoteChangeTracker()
     /// Listens to the synchronization runs of the vault.
     var feedTask: Task<Void, Never>?
@@ -27,17 +27,6 @@ final class RemotePanelState {
     var syncPending: (@MainActor () async -> SyncReadiness)?
     /// Maps the paths of the server's working copy to the vault.
     var paths = RemotePathMapper()
-    /// The vault changed here since the last synchronization that was waited for before a message.
-    var localChanges = false
-    /// Local edits were uploaded after the server made its copy of the vault (which it does not refresh).
-    var snapshotStale = false
-}
-
-/// What a connection was made to.
-struct RemoteTarget: Equatable {
-    var id: String
-    var address: String
-    var agentID: String?
 }
 
 /// The remote agent cannot be reached for a reason that is not an error of the link.
@@ -136,10 +125,8 @@ extension AgentPanelModel {
         // moment ago has to be on the server by then. Runs that end here are not the agent's work (the window of the
         // turn opens after), and the consumer of the runs has handled them by the time this returns (it was resumed
         // before this task was).
-        try await synchronizeBeforeRemoteUse(context: context, turn: turn)
+        try await synchronizeForConnection(context: context, turn: turn)
         acp.remote.paths.reset()
-        acp.remote.snapshotStale = false
-        acp.remote.localChanges = false
         beginRemoteTurn()
         let recorder = RemotePolicyRecorder()
         let link = settings.panelRemoteLink(agent: id, vault: vault.id, endpoint: endpoint, recorder: recorder)
@@ -153,8 +140,9 @@ extension AgentPanelModel {
                 await link.close()
                 throw CancellationError()
             }
-            acp.remote.policy = recorder.policy
-            acp.remote.target = RemoteTarget(id: id, address: agent.address, agentID: agent.agentID)
+            acp.remote.target = RemoteTarget(
+                id: id, address: agent.address, agentID: agent.agentID, policy: recorder.policy)
+            acp.remote.freshness.copyMade()
             return ACPLaunchedAgent(transport: transport, isRemote: true, terminate: { await transport.close() })
         } catch {
             if acp.remote.link === link { acp.remote.link = nil }
@@ -177,39 +165,8 @@ extension AgentPanelModel {
         if !readiness.allows(note: context.currentNote) { throw RemoteAgentLaunchError(issue: .notSynchronized) }
     }
 
-    /// A message to a connection that is already open: the copy of the vault the server made when it connected does
-    /// not hold what was edited here since. The edits are synchronized, and when some of them were uploaded the
-    /// connection is made again (a fresh copy), the conversation going on with `session/load` or as context.
-    func refreshRemoteSnapshot(_ run: ACPRun, context: AgentContext, turn: Int) async throws {
-        guard run.launched.isRemote, acp.remote.localChanges, acp.remote.syncPending != nil else { return }
-        // The flag is cleared only once the synchronization went through: after a failure the next message tries again
-        // (otherwise it would go to the connection with the old copy).
-        do {
-            try await synchronizeBeforeRemoteUse(context: context, turn: turn)
-        } catch {
-            acp.remote.localChanges = true
-            throw error
-        }
-        acp.remote.localChanges = false
-        guard acp.remote.snapshotStale, acp.run === run else { return }
-        // The message that is being sent is not part of what is handed over (it goes with the prompt).
-        let last = entries.lastIndex { if case .user = $0.kind { true } else { false } } ?? entries.endIndex
-        let earlier = entries[min(freshContextStart, last)..<last]
-        conversation?.acpResume = conversation?.acpSessionID
-        endACPConversation()
-        handoff = Self.handoffTurns(
-            of: Array(earlier), limit: Self.handoffLimit(backend: backend, provider: provider))
-    }
-
-    /// Notes what a run of the synchronization uploaded, while a connection is open that has its copy of the vault.
-    private func noteUploads(_ run: SyncPull) {
-        guard acp.run?.launched.isRemote == true else { return }
-        let access = AgentNoteAccess(vault: vault, excludedFolders: effective.excludedFolders)
-        if run.uploaded.contains(where: access.canUse) { acp.remote.snapshotStale = true }
-    }
-
     /// A start that was overtaken (the conversation was reset or the window closed meanwhile) ends here.
-    private func checkStartIsCurrent(_ turn: Int) throws {
+    func checkStartIsCurrent(_ turn: Int) throws {
         if turn != generation || isShutDown { throw CancellationError() }
     }
 
@@ -255,64 +212,16 @@ extension AgentPanelModel {
         append(.failure(.remoteLink(issue)))
     }
 
-    /// The server was told another policy than the settings have now (changed while the agent was starting): the
-    /// connection is made again, because the server keeps the policy of the connection.
-    func remotePolicyChanged(_ launched: ACPLaunchedAgent) -> Bool {
-        guard launched.isRemote, let told = acp.remote.policy else { return false }
-        return told != settings.remotePolicy(for: vault.id) || remoteTargetIsOutdated
-    }
-
-    /// The address or the agent of the settings differ from what the connection that is being made went to
-    /// (`applySettings()` cannot see a run that is not published yet).
-    var remoteTargetIsOutdated: Bool {
-        guard let told = acp.remote.target, case .remote(let id) = backend else { return false }
-        guard let agent = remoteAgent(id) else { return true }
-        return told != RemoteTarget(id: id, address: agent.address, agentID: agent.agentID)
-    }
-
     /// The conversation ended or another agent was chosen: the link is closed and nothing of it is shown any more.
     func endRemoteConversation() {
         acp.remote.tracker.reset()
         acp.remote.paths.reset()
-        acp.remote.localChanges = false
-        acp.remote.snapshotStale = false
-        acp.remote.policy = nil
+        acp.remote.freshness.reset()
         acp.remote.target = nil
         remoteConnection.reset()
         guard let link = acp.remote.link else { return }
         acp.remote.link = nil
         Task { await link.close() }
-    }
-
-    /// The address or the agent of the settings differ from what the connection was made to: messages would go to the
-    /// old server. The connection ends and the conversation goes on with the next message, to the new one.
-    func remoteTargetChanged(_ run: ACPRun) -> Bool {
-        run.launched.isRemote && remoteTargetIsOutdated
-    }
-
-    /// Ends the running connection whose target changed (in the settings) and prepares the hand-over of the talk.
-    @discardableResult
-    func endRemoteRunIfTargetChanged() -> Bool {
-        guard let run = acp.run, remoteTargetChanged(run) else { return false }
-        if isRunning {
-            resetConversation(notice: nil)
-            return true
-        }
-        remoteConnectionLost(run: run, issue: .settingsChanged)
-        // The session belongs to the old server: the new one gets the conversation as text.
-        conversation?.acpResume = nil
-        endACPConversation()
-        return true
-    }
-
-    /// The permission level or the excluded folders differ from what the server was told: the connection does not learn
-    /// about a change, so the conversation starts again and the next one connects with the new rules (docs/08).
-    func endRemoteConversationIfRulesChanged() -> Bool {
-        guard let run = acp.run, run.launched.isRemote, let told = acp.remote.policy,
-            told != settings.remotePolicy(for: vault.id)
-        else { return false }
-        resetConversation(notice: entries.isEmpty ? nil : .permissionChanged)
-        return true
     }
 
     // MARK: What the agent changed on the server
@@ -347,7 +256,7 @@ extension AgentPanelModel {
     }
 
     func handleSyncRun(_ run: SyncPull) {
-        noteUploads(run)
+        noteVaultChange(of: run)
         guard let pull = acp.remote.tracker.runEnded(run) else { return }
         // The server did not give the agent what it may not see, so a change there is not the agent's.
         let access = AgentNoteAccess(vault: vault, excludedFolders: effective.excludedFolders)

@@ -195,7 +195,7 @@ extension AgentPanelModel {
     /// is ended, and so is one whose copy of the vault on the server is out of date).
     private func reusableACPRun(turn: Int, context: AgentContext) async throws -> ACPRun? {
         guard let run = acp.run else { return nil }
-        if !remoteTargetChanged(run) {
+        if !(run.launched.isRemote && remoteEndpointDiffers) {
             try await refreshRemoteSnapshot(run, context: context, turn: turn)
             if acp.run === run { return run }
             guard turn == generation, !isShutDown else { throw CancellationError() }
@@ -210,7 +210,7 @@ extension AgentPanelModel {
 
     /// The running agent of the conversation, started on the first message: the process, `initialize` and
     /// `session/new` with the working directory of the vault and the MCP server of Note62.
-    private func ensureACPRun(turn: Int, context: AgentContext) async throws -> ACPRun {
+    private func ensureACPRun(turn: Int, context: AgentContext, attempt: Int = 0) async throws -> ACPRun {
         if let run = try await reusableACPRun(turn: turn, context: context) { return run }
         let launched = try await launchACPAgent(context: context, turn: turn)
         guard turn == generation, !isShutDown else {
@@ -260,7 +260,7 @@ extension AgentPanelModel {
             }
             guard turn == generation, !isShutDown else { throw CancellationError() }
             guard excluded == effective.excludedFolders, allowsWrites == effective.permission.allowsProposals,
-                !remotePolicyChanged(launched)
+                !(launched.isRemote && remoteTargetDiffers), !(launched.isRemote && remoteCopyOutdated && attempt < 2)
             else {
                 // The excluded folders or the permission changed while the agent was starting. `applySettings()` cannot see a run that
                 // is not published yet, so this one (with the old restrictions) is dropped and started again.
@@ -288,7 +288,9 @@ extension AgentPanelModel {
         } catch {
             await client.shutdown()
             await launched.terminate()
-            if restart, turn == generation, !isShutDown { return try await ensureACPRun(turn: turn, context: context) }
+            if restart, turn == generation, !isShutDown {
+                return try await ensureACPRun(turn: turn, context: context, attempt: attempt + 1)
+            }
             throw error
         }
     }

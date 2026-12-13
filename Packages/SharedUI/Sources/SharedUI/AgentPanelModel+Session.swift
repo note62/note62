@@ -62,11 +62,11 @@ extension AgentPanelModel {
                 guard let self, !isShutDown else { return }
                 // A remote agent works on the server: what changes here is not its work (the runs of the synchronization
                 // tell what came from the server).
+                // Whatever the vault holds is what a remote agent's copy has to be compared with, from the moment a
+                // connection begins to be made (there may be no run yet).
+                if !batch.isEmpty { noteVaultChange() }
                 guard let run = acp.run else { continue }
-                if run.launched.isRemote {
-                    acp.remote.localChanges = true
-                    continue
-                }
+                if run.launched.isRemote { continue }
                 await run.client.vaultDidChange(batch)
             }
         }

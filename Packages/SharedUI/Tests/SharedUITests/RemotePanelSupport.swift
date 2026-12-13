@@ -204,7 +204,10 @@ struct RemoteSetup {
     let agentID: String
     let history: URL
 
-    static func make(token: String? = panelRemoteToken, sandboxed: Bool = false) async throws -> RemoteSetup {
+    static func make(
+        token: String? = panelRemoteToken, sandboxed: Bool = false,
+        mcpServers: @escaping @MainActor (ACPAgentCapabilities) -> [ACPMCPServer] = { _ in [] }
+    ) async throws -> RemoteSetup {
         let folder = try TempFolder()
         try folder.write("Garden.md", "# Garden\n\n- [ ] Water the plants\n")
         try folder.write("Secret/Plan.md", "# Plan\n")
@@ -226,7 +229,8 @@ struct RemoteSetup {
         // With a history, the conversation is a record that keeps the ID of the session (`session/load` needs it).
         let history = folder.url.deletingLastPathComponent().appendingPathComponent("history-" + UUID().uuidString)
         let panel = AgentPanelModel(
-            session: session, settings: settings, isSandboxed: sandboxed, historyDirectory: history)
+            session: session, settings: settings, isSandboxed: sandboxed, mcpServers: mcpServers,
+            historyDirectory: history)
         return RemoteSetup(
             folder: folder, session: session, settings: settings, panel: panel, connector: connector,
             sleeper: sleeper, agentID: id, history: history)

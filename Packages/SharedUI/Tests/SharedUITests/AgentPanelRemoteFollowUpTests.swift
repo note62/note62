@@ -117,60 +117,19 @@ import VaultKit
         #expect(setup.answers.last == "Again.")
     }
 
-    @Test func anEditBetweenMessagesMakesTheConnectionAgainWithAFreshCopyAndTheConversation() async throws {
-        let setup = try await RemoteSetup.make()
-        defer { setup.finish() }
-        let feed = SyncReportFeed()
-        let syncs = CallCounter()
-        setup.panel.attachSyncRuns(
-            feed.stream(),
-            syncPending: {
-                syncs.add()
-                // The synchronization uploads the edit the person made after the first answer.
-                feed.publish(SyncPull(paths: [], uploaded: ["Garden.md"]))
-                return .ready
-            })
-        let first = setup.connector.serve(ScriptedACPAgent([[.text("First.")]]))
-        setup.panel.selectBackend(.remote(setup.agentID))
-        #expect(await setup.ask("One"))
-        #expect(syncs.count == 1)
-        try setup.folder.write("Garden.md", "# Garden\n\nA new line\n")
-        let second = ScriptedACPAgent([[.text("Second.")]])
-        setup.connector.serve(second)
-        #expect(await eventually { setup.panel.acp.remote.localChanges })
-        #expect(await setup.ask("Two"))
-        #expect(setup.connector.requests.count == 2)
-        #expect(await eventually { first.closedWith.contains(ACPRemoteCloseCode.normal) })
-        // The new connection gets the earlier talk as context, and the message only once.
-        let texts = promptTexts(second)
-        #expect(texts.contains { $0.contains("One") && $0.contains("First.") })
-        #expect(texts.filter { $0 == "Two" }.count == 1)
-        #expect(setup.answers == ["First.", "Second."])
-    }
-
     @Test func aFailedSynchronizationBetweenMessagesIsTriedAgainWithTheNextOne() async throws {
         let setup = try await RemoteSetup.make()
         defer { setup.finish() }
-        let feed = SyncReportFeed()
         let outcomes = Outcomes([.ready, .failed, .ready])
-        setup.panel.attachSyncRuns(
-            feed.stream(),
-            syncPending: {
-                let outcome = outcomes.next()
-                if outcome == .ready { feed.publish(SyncPull(paths: [], uploaded: ["Garden.md"])) }
-                return outcome
-            })
+        setup.panel.attachSyncRuns(SyncReportFeed().stream(), syncPending: { outcomes.next() })
         setup.connector.serve(ScriptedACPAgent([[.text("First.")]]))
         setup.panel.selectBackend(.remote(setup.agentID))
         #expect(await setup.ask("One"))
-        try setup.folder.write("Garden.md", "# Garden\n\nEdit\n")
-        #expect(await eventually { setup.panel.acp.remote.localChanges })
+        setup.panel.noteVaultChange()
         #expect(await setup.ask("Two"))
         #expect(setup.failures == [.remoteLink(.notSynchronized)])
-        #expect(setup.panel.acp.remote.localChanges)
-        // The edit is still not on the server: the next message synchronizes again and connects with a fresh copy.
-        let second = ScriptedACPAgent([[.text("Second.")]])
-        setup.connector.serve(second)
+        // The copy is still not known to be the vault: the next message synchronizes and connects with a fresh one.
+        setup.connector.serve(ScriptedACPAgent([[.text("Second.")]]))
         #expect(await setup.ask("Three"))
         #expect(setup.connector.requests.count == 2)
         #expect(setup.answers == ["First.", "Second."])
@@ -239,9 +198,12 @@ import VaultKit
         buffer.type("\nTyped just now\n", in: note)
         #expect(note.isDirty)
         // Sent at once: the write is made by the send itself, and nothing has told the panel about it.
+        // The watcher reports the write the send made as a change too, so one more connection may follow it.
+        let second = ScriptedACPAgent([[.text("Second.")]])
+        setup.connector.serve(second)
         setup.connector.serve(ScriptedACPAgent([[.text("Second.")]]))
         #expect(await setup.ask("Two"))
-        #expect(setup.connector.requests.count == 2)
+        #expect(setup.connector.requests.count >= 2)
         #expect(setup.answers == ["First.", "Second."])
     }
 
@@ -414,4 +376,108 @@ private final class Outcomes: @unchecked Sendable {
     private var items: [SyncReadiness]
     init(_ items: [SyncReadiness]) { self.items = items }
     func next() -> SyncReadiness { lock.withLock { items.isEmpty ? .ready : items.removeFirst() } }
+}
+
+// MARK: Where a message may go: the table of the sources of a change and the phases of a connection
+
+enum ChangeSource: CaseIterable {
+    case watcher, download, upload
+}
+
+enum ConnectionPhase: CaseIterable {
+    case beforeConnect, duringConnect, duringInitialize, betweenMessages, duringTurn
+}
+
+private final class Once: @unchecked Sendable {
+    private let lock = NSLock()
+    private var fired = false
+    func take() -> Bool {
+        lock.withLock {
+            defer { fired = true }; return !fired
+        }
+    }
+}
+
+@MainActor
+@Suite struct RemoteFreshnessMatrixTests {
+    private func settle() async { for _ in 0..<30 { await Task.yield() } }
+
+    private func change(_ source: ChangeSource, _ panel: AgentPanelModel, _ feed: SyncReportFeed) async {
+        switch source {
+        case .watcher: panel.noteVaultChange()
+        case .download: feed.publish(SyncPull(paths: ["Garden.md"]))
+        case .upload: feed.publish(SyncPull(paths: [], uploaded: ["Garden.md"]))
+        }
+        await settle()
+    }
+
+    @Test(arguments: ChangeSource.allCases, ConnectionPhase.allCases)
+    func aMessageNeverGoesToACopyThatLacksAChange(source: ChangeSource, phase: ConnectionPhase) async throws {
+        let feed = SyncReportFeed()
+        let box = PanelBox()
+        let setup = try await RemoteSetup.make(mcpServers: { _ in
+            if phase == .duringInitialize, box.once.take(), let panel = box.panel {
+                switch source {
+                case .watcher: panel.noteVaultChange()
+                case .download: feed.publish(SyncPull(paths: ["Garden.md"]))
+                case .upload: feed.publish(SyncPull(paths: [], uploaded: ["Garden.md"]))
+                }
+            }
+            return []
+        })
+        defer { setup.finish() }
+        box.panel = setup.panel
+        let panel = setup.panel
+        let turnHangs = phase == .duringTurn
+        let agents = [
+            ScriptedACPAgent([turnHangs ? [.text("A1"), .hang] : [.text("A1")]]),
+            ScriptedACPAgent([[.text("A2")]]), ScriptedACPAgent([[.text("A3")]]),
+        ]
+        for agent in agents { setup.connector.serve(agent) }
+        let once = Once()
+        panel.attachSyncRuns(
+            feed.stream(),
+            syncPending: {
+                if phase == .beforeConnect, once.take() { await self.change(source, panel, feed) }
+                return .ready
+            })
+        if phase == .duringConnect {
+            setup.connector.onFirstConnect { await self.change(source, panel, feed) }
+        }
+        panel.selectBackend(.remote(setup.agentID))
+        // What a report of the connection's own synchronization says is in the copy the server makes next.
+        let inCopy = phase == .beforeConnect && source != .watcher
+        switch phase {
+        case .beforeConnect, .duringConnect, .duringInitialize:
+            #expect(await setup.ask("One"))
+            #expect(setup.connector.requests.count == (inCopy ? 1 : 2))
+            #expect(promptTexts(agents[0]).isEmpty == !inCopy)
+        case .betweenMessages:
+            #expect(await setup.ask("One"))
+            await change(source, panel, feed)
+            #expect(await setup.ask("Two"))
+            #expect(setup.connector.requests.count == 2)
+            #expect(promptTexts(agents[0]).filter { $0 == "Two" }.isEmpty)
+        case .duringTurn:
+            panel.draft = "One"
+            panel.send()
+            #expect(await eventually { panel.isRunning && panel.acp.run != nil })
+            await change(source, panel, feed)
+            panel.cancel()
+            #expect(await eventually { !panel.isRunning })
+            #expect(await setup.ask("Two"))
+            #expect(setup.connector.requests.count == 2)
+            #expect(promptTexts(agents[0]).filter { $0 == "Two" }.isEmpty)
+        }
+        // Nothing changed since: the connection that was made last is kept.
+        let before = setup.connector.requests.count
+        #expect(await setup.ask("Again"))
+        #expect(setup.connector.requests.count == before)
+    }
+}
+
+@MainActor
+private final class PanelBox {
+    var panel: AgentPanelModel?
+    let once = Once()
 }
