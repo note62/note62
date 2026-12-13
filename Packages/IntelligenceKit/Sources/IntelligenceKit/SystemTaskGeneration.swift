@@ -21,7 +21,9 @@ struct GeneratedTaskDraft {
     @Guide(description: "The due date as YYYY-MM-DD when the text gives one, otherwise an empty string.")
     var due: String
 
-    @Guide(description: "The priority, only when the text says it is important or unimportant.", .anyOf(["", "high", "medium", "low"]))
+    @Guide(
+        description: "The priority, only when the text says it is important or unimportant.",
+        .anyOf(["", "high", "medium", "low"]))
     var priority: String
 
     @Guide(description: "Tags that the text names with a hash (without the hash), otherwise none.", .maximumCount(5))

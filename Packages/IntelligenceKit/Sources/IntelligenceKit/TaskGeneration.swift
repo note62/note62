@@ -34,11 +34,8 @@ enum GeneratedTasks {
             guard !text.isEmpty else { continue }
             var line = "- [ ] " + text
             if let priority = priority(from: task.priority), !hasPriorityToken(text) { line += " " + priority.token }
-            if let due = task.due.flatMap({ TaskDate($0.trimmingCharacters(in: .whitespaces)) }),
-                !text.contains("@")
-            {
-                line += " @" + due.description
-            }
+            let due = task.due.flatMap { TaskDate($0.trimmingCharacters(in: .whitespaces)) }
+            if let due, !text.contains("@") { line += " @" + due.description }
             for tag in uniqueTags(task.tags) where !text.lowercased().contains("#" + tag.lowercased()) {
                 line += " #" + tag
             }

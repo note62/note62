@@ -21,7 +21,8 @@ enum TagSuggestions {
     ///   - present: the tags the note has already (any case); they are not suggested again.
     static func parse(_ answer: String, known: [String], present: Set<String>) -> [String] {
         let spellings = Dictionary(
-            known.compactMap { name in normalized(name).map { ($0.lowercased(), $0) } }, uniquingKeysWith: { first, _ in first })
+            known.compactMap { name in normalized(name).map { ($0.lowercased(), $0) } },
+            uniquingKeysWith: { first, _ in first })
         var seen = Set(present.map { $0.precomposedStringWithCanonicalMapping.lowercased() })
         var result: [String] = []
         for word in candidates(in: answer) {
@@ -56,7 +57,9 @@ enum TagSuggestions {
             for part in line.split(whereSeparator: { $0 == "," || $0 == ";" || $0.isWhitespace }) {
                 var word = String(part).trimmingCharacters(in: CharacterSet(charactersIn: "\"'`*.•–—()[]"))
                 if word.hasPrefix("#") { word.removeFirst() }
-                if word.isEmpty || word == "-" || word.allSatisfy({ $0.isNumber || $0 == "." || $0 == ")" }) { continue }
+                if word.isEmpty || word == "-" || word.allSatisfy({ $0.isNumber || $0 == "." || $0 == ")" }) {
+                    continue
+                }
                 words.append(word)
             }
         }

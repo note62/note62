@@ -226,7 +226,7 @@ struct SuggestionTests {
             try await sut.run(request(.suggestTags, path: "Locked.md.n62lock"), proposals: store)
         }
         #expect(model.requests.isEmpty)
-        #expect(fallback.calls.count == 0)
+        #expect(fallback.calls.count < 1)
     }
 
     @Test func withoutAModelOfTheDeviceTheProviderOfTheSettingsDoesIt() async throws {
@@ -319,7 +319,8 @@ struct SuggestionTests {
 
     @Test func aModelWithoutGuidedGenerationAnswersInTextThatIsParsedAndChecked() async throws {
         let env = try QuickEnv(files: ["Note.md": "Text\n"])
-        let model = FakeOnDeviceModel(answer: "1. Call Anna @2026-12-18\n- [x] Buy milk done:2026-12-01\n* Pay rent ^id")
+        let model = FakeOnDeviceModel(
+            answer: "1. Call Anna @2026-12-18\n- [x] Buy milk done:2026-12-01\n* Pay rent ^id")
 
         let outcome = try await runner(model).run(request(.convertToTasks), proposals: env.proposals)
 

@@ -154,11 +154,11 @@ public struct QuickActionRunner: Sendable {
     /// Converting to tasks uses guided generation when the model has it: the tasks come as typed fields and are made
     /// into lines here, after they are checked. Every other case, and a model without it, asks for text.
     private func generateOnDevice(request: QuickActionRequest, input: String) async throws -> String {
-        if request.action == .convertToTasks,
-            let tasks = try await onDevice.generateTasks(
-                instructions: QuickAction.guidedTaskInstructions(), prompt: input)
-        {
-            return GeneratedTasks.lines(from: tasks).joined(separator: "\n")
+        if request.action == .convertToTasks {
+            let instructions = QuickAction.guidedTaskInstructions()
+            if let tasks = try await onDevice.generateTasks(instructions: instructions, prompt: input) {
+                return GeneratedTasks.lines(from: tasks).joined(separator: "\n")
+            }
         }
         return try await generate(with: OnDeviceProvider(model: onDevice), request: request, input: input)
     }

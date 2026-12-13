@@ -21,7 +21,11 @@ enum NoteTagEditor {
             let ending = lines.first.map(lineEnding) ?? "\n"
             let bom = lines.first?.hasPrefix("\u{FEFF}") == true
             if bom { lines[0].removeFirst() }
-            result = [(bom ? "\u{FEFF}" : "") + "---" + ending, "tags: [" + tags.joined(separator: ", ") + "]" + ending, "---" + ending]
+            result =
+                [
+                    (bom ? "\u{FEFF}" : "") + "---" + ending, "tags: [" + tags.joined(separator: ", ") + "]" + ending,
+                    "---" + ending,
+                ]
                 + lines
         }
         let joined = result.joined()
