@@ -104,6 +104,10 @@ final class PanelConnector: ACPRemoteSocketConnector, @unchecked Sendable {
 
     var requests: [ACPRemoteRequest] { lock.withLock { seen } }
 
+    /// Runs on the first connection, after the rules were read for it (a change of the settings while the agent starts).
+    func onFirstConnect(_ action: @escaping @Sendable () async -> Void) { lock.withLock { firstConnect = action } }
+    private var firstConnect: (@Sendable () async -> Void)?
+
     /// The next connection reaches a server that runs this agent.
     @discardableResult
     func serve(_ agent: ScriptedACPAgent, permissions: Bool = true, excludedFolders: Bool = true) -> PanelServerSocket {
@@ -129,6 +133,12 @@ final class PanelConnector: ACPRemoteSocketConnector, @unchecked Sendable {
             return scripts.isEmpty ? nil : scripts.removeFirst()
         }
         guard let script else { throw ACPRemoteSocketError.failed }
+        if let action = lock.withLock({ () -> (@Sendable () async -> Void)? in
+            defer { firstConnect = nil }
+            return firstConnect
+        }) {
+            await action()
+        }
         return try await script()
     }
 }

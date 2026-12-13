@@ -147,7 +147,38 @@ import VaultKit
         #expect(next.configuration?["permission"]?.stringValue == "write")
     }
 
+    @Test func aChangeOfThePermissionWhileTheAgentStartsMakesTheConnectionAgain() async throws {
+        let setup = try await RemoteSetup.make()
+        defer { setup.finish() }
+        setup.settings.setPermission(.drafts)
+        let stale = ScriptedACPAgent([[.text("Old rules.")]])
+        let fresh = ScriptedACPAgent([[.text("New rules.")]])
+        let settings = setup.settings
+        setup.connector.serve(stale)
+        let next = setup.connector.serve(fresh)
+        setup.connector.onFirstConnect { await MainActor.run { settings.setPermission(.write) } }
+        setup.panel.selectBackend(.remote(setup.agentID))
+        #expect(await setup.ask("Hi"))
+        #expect(setup.connector.requests.count == 2)
+        #expect(setup.answers == ["New rules."])
+        #expect(next.configuration?["permission"]?.stringValue == "write")
+        #expect(!promptTexts(stale).contains("Hi"))
+    }
+
     // MARK: What the agent changed on the server
+
+    @Test func aFailedStartDoesNotBlameTheAgentForWhatTheSynchronizationBringsLater() async throws {
+        let setup = try await RemoteSetup.make()
+        defer { setup.finish() }
+        let feed = SyncReportFeed()
+        setup.panel.attachSyncRuns(feed.stream())
+        setup.connector.answer { $0.reject(status: 401) }
+        setup.panel.selectBackend(.remote(setup.agentID))
+        #expect(await setup.ask("Hi"))
+        feed.publish(SyncPull(paths: ["Garden.md"]))
+        try await Task.sleep(for: .milliseconds(100))
+        #expect(setup.changedPaths.isEmpty)
+    }
 
     @Test func whatTheServerChangedComesAsACardWhenTheSynchronizationBringsItIntoTheVault() async throws {
         let setup = try await RemoteSetup.make()

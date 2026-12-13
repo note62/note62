@@ -122,6 +122,7 @@ extension AgentPanelModel {
             guard turn == generation else { return }
             if Task.isCancelled {
                 // Stopped while the agent was starting: nothing was sent.
+                acp.remote.tracker.reset()
                 append(.notice(.cancelled))
                 await syncProposals()
                 interruptUnfinishedSteps()
@@ -147,6 +148,7 @@ extension AgentPanelModel {
             noteStop(reason)
         } catch {
             guard turn == generation else { return }
+            if started == nil { acp.remote.tracker.reset() }  // no prompt went out: nothing to track
             if handoff.isEmpty { handoff = sentHandoff }  // the prompt failed: a retry sends the earlier talk again
             flushText()
             failACP(error, run: started)
@@ -232,7 +234,9 @@ extension AgentPanelModel {
                 adoptSealingByAnotherWindow(endingTurn: false)
             }
             guard turn == generation, !isShutDown else { throw CancellationError() }
-            guard excluded == effective.excludedFolders, allowsWrites == effective.permission.allowsProposals else {
+            guard excluded == effective.excludedFolders, allowsWrites == effective.permission.allowsProposals,
+                !remotePolicyChanged(launched)
+            else {
                 // The excluded folders or the permission changed while the agent was starting. `applySettings()` cannot see a run that
                 // is not published yet, so this one (with the old restrictions) is dropped and started again.
                 restart = true

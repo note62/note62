@@ -164,6 +164,13 @@ extension AgentPanelModel {
         append(.failure(.remoteLink(.sessionEnded)))
     }
 
+    /// The server was told another policy than the settings have now (changed while the agent was starting): the
+    /// connection is made again, because the server keeps the policy of the connection.
+    func remotePolicyChanged(_ launched: ACPLaunchedAgent) -> Bool {
+        guard launched.isRemote, let told = acp.remote.policy else { return false }
+        return told != settings.remotePolicy(for: vault.id)
+    }
+
     /// The conversation ended or another agent was chosen: the link is closed and nothing of it is shown any more.
     func endRemoteConversation() {
         acp.remote.tracker.reset()
