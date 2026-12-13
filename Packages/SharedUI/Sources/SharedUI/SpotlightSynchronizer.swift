@@ -91,14 +91,22 @@ public final class SpotlightSynchronizer {
         var current: VaultSession? = session
         while let active = current {
             if !active.isStopped { await run(active, vault: vault) }
-            let queued = (waiting.removeValue(forKey: vault) ?? []).compactMap(\.session).filter { !$0.isStopped }
-            guard !queued.isEmpty else { break }
-            current = active.isStopped ? queued.last : active
+            let queued = takeWaiting(vault)
+            if !queued.isEmpty {
+                current = active.isStopped ? queued.last : active
+                continue
+            }
+            // The settings changed while the run went on and no window shows the vault now: clean up what the run
+            // made. Requests that come while the cleanup is suspended are served before the vault is released.
+            if cleanupAfterRun.remove(vault) != nil, !hasLiveSession(for: vault) {
+                _ = await clear(vault: vault, settings: settings())
+            }
+            current = takeWaiting(vault).last
         }
-        // The settings changed while the run went on and no window shows the vault now: clean up what the run made.
-        if cleanupAfterRun.remove(vault) != nil, !hasLiveSession(for: vault) {
-            _ = await clear(vault: vault, settings: settings())
-        }
+    }
+
+    private func takeWaiting(_ vault: UUID) -> [VaultSession] {
+        (waiting.removeValue(forKey: vault) ?? []).compactMap(\.session).filter { !$0.isStopped }
     }
 
     /// Applies a change of the settings to every vault: the entries of vaults that are not open go away, the open

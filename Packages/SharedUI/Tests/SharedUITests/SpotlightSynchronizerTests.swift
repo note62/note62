@@ -143,6 +143,46 @@ actor GatedSpotlight: SpotlightIndexing {
     func paths() async -> [String] { await inner.paths() }
 }
 
+/// A system index whose first `index` call and first `remove` call each wait until the test lets them go.
+actor TwoGateSpotlight: SpotlightIndexing {
+    private let inner = MemorySpotlight()
+    private var indexGate: CheckedContinuation<Void, Never>?
+    private var removeGate: CheckedContinuation<Void, Never>?
+    private var indexHeld = true
+    private var removeHeld = true
+    private(set) var isIndexWaiting = false
+    private(set) var isRemoveWaiting = false
+
+    func index(_ items: [SpotlightItem]) async throws {
+        if indexHeld {
+            indexHeld = false
+            isIndexWaiting = true
+            await withCheckedContinuation { indexGate = $0 }
+            isIndexWaiting = false
+        }
+        try await inner.index(items)
+    }
+    func remove(ids: [String]) async throws {
+        if removeHeld {
+            removeHeld = false
+            isRemoveWaiting = true
+            await withCheckedContinuation { removeGate = $0 }
+            isRemoveWaiting = false
+        }
+        try await inner.remove(ids: ids)
+    }
+    func removeAll(vault: UUID) async throws { try await inner.removeAll(vault: vault) }
+    func releaseIndex() {
+        indexGate?.resume()
+        indexGate = nil
+    }
+    func releaseRemove() {
+        removeGate?.resume()
+        removeGate = nil
+    }
+    func paths() async -> [String] { await inner.paths() }
+}
+
 @MainActor
 @Suite struct SpotlightSettingsAcrossVaultsTests {
     private func vaultFolder(_ name: String) throws -> TempFolder {
@@ -271,5 +311,29 @@ actor GatedSpotlight: SpotlightIndexing {
         await system.release()
         await run.value
         #expect(await system.paths().isEmpty)
+    }
+
+    @Test func aWindowThatReopensTheVaultDuringTheDeferredCleanupIsServed() async throws {
+        let folder = try vaultFolder("Alpha")
+        defer { withExtendedLifetime(folder) {} }
+        let closing = try await makeIndexedSession(folder)
+        try folder.write("Late.md", "# Late\n")
+        let reopened = try await makeIndexedSession(folder)
+        defer { reopened.stop() }
+        let system = TwoGateSpotlight()
+        var settings = SpotlightSettings()
+        let sync = SpotlightSynchronizer(indexer: system, settings: { settings })
+        let run = Task { await sync.sync(closing) }
+        #expect(await eventuallyQuery { await system.isIndexWaiting })
+        closing.stop()
+        settings.excludedFolders = ["Work"]
+        await sync.settingsDidChange()
+        await system.releaseIndex()
+        // The run is over; the cleanup of the closed vault is suspended in the system index.
+        #expect(await eventuallyQuery { await system.isRemoveWaiting })
+        await sync.sync(reopened)
+        await system.releaseRemove()
+        await run.value
+        #expect(await system.paths() == ["Alpha.md", "Late.md"])
     }
 }
