@@ -188,8 +188,10 @@ struct ACPChangeTrackerTests {
     // MARK: Limits
 
     @Test func aNoteTooLargeToKeepIsReportedWithoutADiff() async throws {
-        let big = String(repeating: "x\n", count: 600_000)
+        // A small limit instead of a big file: indexing a megabyte of text would take seconds.
+        let big = String(repeating: "x\n", count: 200)
         let rig = try await rig(["Big.md": big])
+        await rig.client.setChangeLimits(maxNoteBytes: 100)
         let session = try await rig.openSession()
         try await turn(rig, session) { try rig.env.write("Big.md", big + "more\n") }
         let change = try #require(await rig.log.settledChanges().first?.first)

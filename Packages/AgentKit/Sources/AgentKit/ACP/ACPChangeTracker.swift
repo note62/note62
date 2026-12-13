@@ -347,5 +347,8 @@ extension ACPClient {
     public var settledChanges: [ACPFileChange] { settled.values.sorted { $0.path < $1.path } }
 
     /// Test hook: smaller limits of the tracker.
-    func setChangeLimits(maxNotes: Int) { changeLimits.maxNotes = maxNotes }
+    func setChangeLimits(maxNotes: Int? = nil, maxNoteBytes: Int? = nil) {
+        if let maxNotes { changeLimits.maxNotes = maxNotes }
+        if let maxNoteBytes { changeLimits.maxNoteBytes = maxNoteBytes }
+    }
 }

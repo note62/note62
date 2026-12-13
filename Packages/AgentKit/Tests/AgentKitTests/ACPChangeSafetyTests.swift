@@ -161,12 +161,13 @@ struct ACPChangeSafetyTests {
     }
 
     @Test func aLargeNoteChangedWithTheSameSizeIsStillNoticed() async throws {
-        let big = String(repeating: "x\n", count: 600_000)
-        let rig = try await rig(["Big.md": big])
+        // A small limit instead of a big file: indexing a megabyte of text would take seconds.
+        let rig = try await rig(["Big.md": String(repeating: "x\n", count: 200)])
+        await rig.client.setChangeLimits(maxNoteBytes: 100)
         let session = try await rig.openSession()
         try await turn(rig, session) {
             try await Task.sleep(for: .milliseconds(20))
-            try rig.env.write("Big.md", String(repeating: "y\n", count: 600_000))
+            try rig.env.write("Big.md", String(repeating: "y\n", count: 200))
         }
         let change = try #require(await rig.log.settledChanges().first?.first)
         #expect(change.kind == .changed)
