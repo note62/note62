@@ -42,22 +42,26 @@ private enum VaultPathMatch {
 
 extension SyncReadiness {
     /// The paths that the runs of one synchronization left off the server, in the order the runs ended. A path that a
-    /// later run did put there (uploaded, downloaded or merged) is not among them.
+    /// run did put there (uploaded, downloaded or merged) is not among them from that run on.
     ///
     /// What is left off: files that failed, files in a group that differs only in letter case (they are left alone),
     /// files over the size limit, files that were still changing on the server (the next run decides), and files in
-    /// conflict (the server holds the other version until the person decides). Files that the synchronization ignores
+    /// conflict that were not put there. A conflict that the same report shows as uploaded is not left off: the engine
+    /// kept the local version, uploaded it, and saved the server's version as a copy, so the server holds the note
+    /// as it is here. Every other reason holds even if the same report lists the path as transferred (the report
+    /// would contradict itself); a later report that transfers it clears it. Files that the synchronization ignores
     /// by the person's own rules are not on the server by choice, and files in locked or excluded folders are never
     /// attached to a message, so neither of them blocks a start.
     static func unsynchronized(in reports: [SyncReport]) -> Set<String> {
         var left = Set<String>()
         for report in reports {
-            left.subtract(report.uploaded + report.downloaded + report.merged)
+            let transferred = Set(report.uploaded + report.downloaded + report.merged)
+            left.subtract(transferred)
             left.formUnion(report.failed.map(\.path))
             left.formUnion(report.collisions.flatMap { $0 })
             left.formUnion(report.skipped)
             left.formUnion(report.deferred)
-            left.formUnion(report.conflicts.map(\.path))
+            left.formUnion(report.conflicts.map(\.path).filter { !transferred.contains($0) })
         }
         return left
     }

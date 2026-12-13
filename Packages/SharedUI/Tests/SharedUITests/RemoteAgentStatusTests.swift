@@ -237,3 +237,65 @@ import Testing
         #expect(SyncReadiness.unsynchronized(in: [SyncReport()]).isEmpty)
     }
 }
+
+enum TransferTiming: CaseIterable {
+    case neverTransferred, transferredInTheSameReport, transferredInALaterReport
+}
+
+@Suite struct SyncReadinessTimingTests {
+    @Test(arguments: NotSyncedReason.allCases, TransferTiming.allCases)
+    func aTransferClearsAReasonOnlyWhereItReallyPutTheFileOnTheServer(
+        reason: NotSyncedReason, timing: TransferTiming
+    ) {
+        var first = reason.report("A.md")
+        var reports: [SyncReport]
+        switch timing {
+        case .neverTransferred:
+            reports = [first]
+        case .transferredInTheSameReport:
+            first.uploaded = ["A.md"]
+            reports = [first]
+        case .transferredInALaterReport:
+            var later = SyncReport()
+            later.uploaded = ["A.md", "a.md"]  // a case group is cleared when its files are
+            reports = [first, later]
+        }
+        let blocked = !SyncReadiness.unsynchronized(in: reports).isEmpty
+        switch (reason, timing) {
+        case (_, .transferredInALaterReport): #expect(!blocked)
+        // The engine keeps the local version of a conflict, uploads it and saves the server's version as a copy.
+        case (.conflict, .transferredInTheSameReport): #expect(!blocked)
+        default: #expect(blocked)
+        }
+    }
+
+    @Test func aConflictThatARealEngineResolvedByUploadingTheLocalVersionDoesNotBlock() async throws {
+        let server = InMemoryRemoteServer()
+        let clock = SyncKit.TestClock()
+        let now: @Sendable () -> Double = { clock.now }
+        let phoneLocal = InMemoryLocalStore(clock: clock)
+        let macLocal = InMemoryLocalStore(clock: clock)
+        let phone = SyncEngine(
+            local: phoneLocal, adapter: InMemorySyncAdapter(server: server), storage: InMemoryStateStorage(),
+            options: SyncOptions(deviceName: "Phone"), clock: now)
+        let mac = SyncEngine(
+            local: macLocal, adapter: InMemorySyncAdapter(server: server), storage: InMemoryStateStorage(),
+            options: SyncOptions(deviceName: "Mac"), clock: now)
+        let path = "Notes/a.md"
+        await macLocal.put(path, Data("a\nb\nc\n".utf8))
+        clock.advance(by: 10)
+        _ = try await mac.sync()
+        _ = try await phone.sync()
+        await macLocal.put(path, Data("a\nMAC\nc\n".utf8))
+        await phoneLocal.put(path, Data("a\nPHONE\nc\n".utf8))
+        clock.advance(by: 10)
+        _ = try await mac.sync()
+        clock.advance(by: 10)
+        let report = try await phone.sync()
+        // Overlapping edits: the report names the conflict and the upload of the local version of the same note.
+        #expect(report.conflicts.map(\.path) == [path])
+        #expect(report.uploaded.contains(path))
+        #expect(SyncReadiness.unsynchronized(in: [report]).isEmpty)
+        #expect(SyncReadiness.failedFiles(SyncReadiness.unsynchronized(in: [report])).allows(note: path))
+    }
+}
