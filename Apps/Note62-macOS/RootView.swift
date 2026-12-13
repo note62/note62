@@ -195,9 +195,8 @@ struct RootView: View {
             }
             if let mode = UserDefaults.standard.string(forKey: "N62ViewMode").flatMap(ViewMode.init) { viewMode = mode }
             // The flags only open the panel: without them it stays as the user left it.
-            if UserDefaults.standard.bool(forKey: "N62Agent")
-                || UserDefaults.standard.string(forKey: "N62Panel") != nil
-            {
+            let asksForPanel = UserDefaults.standard.string(forKey: "N62Panel") != nil
+            if UserDefaults.standard.bool(forKey: "N62Agent") || asksForPanel {
                 agentPanelVisible = true
             }
             // `-N62Overlay quickOpen|search|commands` (with `-N62Query <text>`) opens a panel once the index is
