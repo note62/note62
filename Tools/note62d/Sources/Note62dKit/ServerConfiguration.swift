@@ -319,7 +319,8 @@ public struct ServerConfiguration: Sendable, Equatable {
         }
         for item in try tables(file["vaults"], "[[vaults]]") {
             try reject(
-                unknown: item, allowed: [
+                unknown: item,
+                allowed: [
                     "name", "path", "index_dir", "state_dir", "exclude", "encryption_key_file", "encryption_required",
                     "encryption_header_writes",
                 ],

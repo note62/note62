@@ -90,24 +90,29 @@ public enum EncryptionCommands {
         switch mode {
         case .off:
             lines.append("Encrypted transport: off (no header at \(files.header.path))")
-            if !settings.required { lines.append("Required: no (a missing header means a plain server)") }
         case .encrypted:
             lines.append("Encrypted transport: on")
         case .locked(let reason):
             lines.append("Encrypted transport: LOCKED, \(reason)")
             lines.append("The synchronization interface refuses every request until this is fixed.")
         }
-        if settings.required { lines.append("Required: yes (never plain: a missing header or key locks the server)") }
+        lines.append(
+            settings.required
+                ? "Required: yes (never plain: a missing header or key locks the server)"
+                : "Required: no (a missing header means a plain server; see [encryption] required)")
         let data = FileManager.default.contents(atPath: files.header.path)
         if let data, let header = try? VaultHeader.parse(data) {
             lines.append("Vault ID: \(header.vaultID)")
             lines.append("Key derivation: \(header.kdf.alg), \(header.kdf.iterations) iterations")
             lines.append("Recovery key: \(header.recoveryWrap == nil ? "not set" : "set")")
             lines.append("Header: \(files.header.path)")
-            lines.append("Original header: \(FileManager.default.fileExists(atPath: files.original.path) ? "kept" : "missing")")
+            lines.append(
+                "Original header: \(FileManager.default.fileExists(atPath: files.original.path) ? "kept" : "missing")")
             let replaced = ((try? FileManager.default.contentsOfDirectory(atPath: files.history.path)) ?? []).count
             lines.append("Replaced headers kept: \(replaced)")
-            lines.append("Header replacement by clients: \(settings.headerWrites ? "allowed" : "refused (header_writes = false)")")
+            lines.append(
+                "Header replacement by clients: \(settings.headerWrites ? "allowed" : "refused (header_writes = false)")"
+            )
             let exists = FileManager.default.fileExists(atPath: files.keyFile.path)
             var key = "Key file: \(files.keyFile.path) (\(exists ? "present" : "missing")"
             if exists, TransportKeyFile.isOpenToOthers(files.keyFile) { key += ", readable by other users" }
@@ -115,7 +120,8 @@ public enum EncryptionCommands {
         }
         if case .encrypted(let transport) = mode {
             let hidden = unlistedNames(in: opened.vault.rootURL, transport: transport, scan: unlisted)
-            lines.append("Names the clients cannot see: \(hidden.count)\(hidden.count >= UnlistedScan.limit ? "+" : "")")
+            lines.append(
+                "Names the clients cannot see: \(hidden.count)\(hidden.count >= UnlistedScan.limit ? "+" : "")")
             for path in hidden.prefix(20) { lines.append("  \(path)") }
         }
         if !configuration.davEnabled { lines.append("WebDAV is off ([dav] enabled), so nothing is synchronized.") }

@@ -107,7 +107,8 @@ import Testing
         #expect(byRecovery.exportedBytes() == made.key.exportedBytes())
         let stranger = try VaultEncryption.makeVault(password: testPassword, configuration: fastEncryption)
         #expect(throws: VaultEncryptionError.keyDoesNotMatch) {
-            _ = try VaultEncryption.rewrapped(made.header, key: stranger.key, newPassword: "x", configuration: fastEncryption)
+            _ = try VaultEncryption.rewrapped(
+                made.header, key: stranger.key, newPassword: "x", configuration: fastEncryption)
         }
     }
 }

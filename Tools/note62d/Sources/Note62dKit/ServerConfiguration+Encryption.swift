@@ -10,9 +10,11 @@ extension ServerConfiguration {
         let section = try section("encryption", in: file)
         try reject(unknown: section, allowed: ["key_file", "required", "header_writes"], in: "[encryption]")
         let path = try env("ENCRYPTION_KEY_FILE") ?? string("key_file", in: section, "[encryption]")
-        let required = try env("ENCRYPTION_REQUIRED").map { try boolean($0, "NOTE62D_ENCRYPTION_REQUIRED") }
+        let required =
+            try env("ENCRYPTION_REQUIRED").map { try boolean($0, "NOTE62D_ENCRYPTION_REQUIRED") }
             ?? bool("required", in: section, "[encryption]")
-        let writes = try env("ENCRYPTION_HEADER_WRITES").map { try boolean($0, "NOTE62D_ENCRYPTION_HEADER_WRITES") }
+        let writes =
+            try env("ENCRYPTION_HEADER_WRITES").map { try boolean($0, "NOTE62D_ENCRYPTION_HEADER_WRITES") }
             ?? bool("header_writes", in: section, "[encryption]")
         if path != nil || required != nil || writes != nil {
             guard let name = result.defaultVault, let index = result.vaults.firstIndex(where: { $0.name == name })

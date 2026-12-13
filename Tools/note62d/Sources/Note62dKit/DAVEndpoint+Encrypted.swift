@@ -124,7 +124,9 @@ extension DAVEndpoint {
             return text(.forbidden, "This server does not take a new header over the network.")
         }
         // A version the client saw: no version at all and `*` (any) are not one.
-        let tags = (request.headers[.ifMatch] ?? "").split(separator: ",").map { $0.trimmingCharacters(in: .whitespaces) }
+        let tags = (request.headers[.ifMatch] ?? "").split(separator: ",").map {
+            $0.trimmingCharacters(in: .whitespaces)
+        }
         guard !tags.isEmpty, !tags.contains("*") else {
             return text(.preconditionRequired, "The header is replaced only over a version (If-Match).")
         }

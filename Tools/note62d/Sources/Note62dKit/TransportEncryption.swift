@@ -185,7 +185,8 @@ struct TransportHeader: Sendable {
                     throw ReplaceFailure.versionMismatch
                 }
                 guard !known(hash: ContentHash.sha256Hex(new), current: current) else { throw ReplaceFailure.replay }
-                let name = "\(Int(Date().timeIntervalSince1970 * 1000))-\(ContentHash.sha256Hex(current).prefix(16)).json"
+                let name =
+                    "\(Int(Date().timeIntervalSince1970 * 1000))-\(ContentHash.sha256Hex(current).prefix(16)).json"
                 try SecretFile.write(current, to: files.history.appendingPathComponent(name), replacing: true)
                 prune()
                 try SecretFile.write(new, to: files.header, replacing: true)
@@ -201,11 +202,8 @@ struct TransportHeader: Sendable {
     /// Hashes of every header that was stored before: the file names of the history carry the first 16 hex digits.
     private func known(hash: String, current: Data) -> Bool {
         if ContentHash.sha256Hex(current) == hash { return true }
-        if let original = FileManager.default.contents(atPath: files.original.path),
-            ContentHash.sha256Hex(original) == hash
-        {
-            return true
-        }
+        let original = FileManager.default.contents(atPath: files.original.path).map { ContentHash.sha256Hex($0) }
+        if original == hash { return true }
         let names = (try? FileManager.default.contentsOfDirectory(atPath: files.history.path)) ?? []
         return names.contains { $0.hasSuffix("-" + hash.prefix(16) + ".json") }
     }
