@@ -191,4 +191,32 @@ import VaultKit
         ).sync()
         #expect(report.listingIssues == [real, opaque])
     }
+
+    @Test func issueInAFolderTheVaultIgnoresIsNotReported() async throws {
+        let clock = TestClock()
+        let local = InMemoryLocalStore(clock: clock, ignoring: ["private"])
+        await local.put("a.md", "a\n")
+        let ignored = ListingIssue(kind: .duplicateName, name: "private/cafe\u{301}.md")
+        let real = ListingIssue(kind: .nameNotNFC, name: "open/cafe\u{301}.md")
+        clock.advance(by: 10)
+        let report = try await engine(
+            local, server: InMemoryRemoteServer(), storage: InMemoryStateStorage(), issues: [ignored, real],
+            clock: clock
+        ).sync()
+        #expect(report.listingIssues == [real])
+    }
+
+    @Test func namesInAnIgnoredFolderThatDifferOnlyInCaseAreNotReportedAsCollisions() async throws {
+        let clock = TestClock()
+        let local = InMemoryLocalStore(clock: clock, ignoring: ["private"])
+        await local.put("a.md", "a\n")
+        let server = InMemoryRemoteServer()
+        await server.put("private/A.md", "x")
+        await server.put("private/a.md", "y")
+        clock.advance(by: 10)
+        let report = try await engine(
+            local, server: server, storage: InMemoryStateStorage(), issues: [], clock: clock
+        ).sync()
+        #expect(report.collisions.isEmpty)
+    }
 }

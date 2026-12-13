@@ -188,11 +188,14 @@ public actor SyncEngine {
         return "2|\(options.maximumFileSize)|" + patterns.joined(separator: "\n")
     }
 
-    /// Names of plain paths (not in NFC, colliding) concern the user only when the filter synchronizes the path; the
+    /// Names of plain paths (not in NFC, colliding) concern the user only when the filter synchronizes the path and
+    /// the vault's ignore rules do not leave it out (``SyncLocalStore/isIgnored(_:)``); the
     /// other kinds name opaque objects of an encrypted store, which are no paths of the vault.
     private func concernsSynchronizedPath(_ issue: ListingIssue) -> Bool {
         switch issue.kind {
-        case .nameNotNFC, .duplicateName: options.filter.isSyncable(VaultPath.normalized(issue.name))
+        case .nameNotNFC, .duplicateName:
+            options.filter.isSyncable(VaultPath.normalized(issue.name))
+                && !local.isIgnored(VaultPath.normalized(issue.name))
         case .foreignName, .unopenableName: true
         }
     }
