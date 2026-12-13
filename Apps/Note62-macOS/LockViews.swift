@@ -215,7 +215,9 @@ struct LockFlowSheet: View {
                 localized: """
                     The text is encrypted and the plain file is removed from the vault. Copies outside Note62 stay: \
                     backups, file versions of a server, the history of a synchronization. \
-                    Delete those if they held sensitive text.
+                    Delete those if they held sensitive text. A saved conversation with the agent that held the text \
+                    of this note is encrypted too and opens only while the notes are unlocked. The records an agent \
+                    program keeps on its own and what an API provider received are out of the reach of Note62.
                     """)
         case .unlockForGood:
             String(localized: "The notes are decrypted and stored as plain Markdown files again.")

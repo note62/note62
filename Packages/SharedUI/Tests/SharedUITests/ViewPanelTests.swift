@@ -65,6 +65,29 @@ private func openView(_ session: VaultSession, _ text: String) async throws -> V
         #expect(model.actionFailure == nil)
     }
 
+    /// A note that is being encrypted is not written by a view: the change would be lost with the plain file.
+    @Test func aCellOfANoteThatIsBeingLockedIsNotWritten() async throws {
+        let (session, folder) = try await viewsSession()
+        let model = try await openView(session, "type: table\nsource: folder:P\ncolumns: [title, status]")
+        guard case .table(let table)? = model.result, let row = table.rows.first(where: { $0.title == "Zahrada" })
+        else { Issue.record("no table"); return }
+        model.isBeingLocked = { $0 == "P/Zahrada.md" }
+        #expect(await model.setCell(row: row, column: "status", text: "done") == false)
+        #expect(model.actionFailure as? ViewEditError == .noteBeingLocked(path: "P/Zahrada.md"))
+        let text = try String(contentsOf: folder.url.appendingPathComponent("P/Zahrada.md"), encoding: .utf8)
+        #expect(text == "---\nstatus: active\nprice: 10\n---\n# Zahrada\n")
+    }
+
+    /// The session tells the views of its tab which notes are being locked.
+    @Test func aViewOfTheSessionKnowsWhichNotesAreBeingLocked() async throws {
+        let (session, _) = try await viewsSession()
+        #expect(session.openNewView(definition: "type: table\nsource: folder:P\ncolumns: [title, status]") == nil)
+        let model = try #require(session.openView)
+        #expect(!model.isBeingLocked("P/Zahrada.md"))
+        session.pathsBeingLocked.insert("P/Zahrada.md")
+        #expect(model.isBeingLocked("P/Zahrada.md"))
+    }
+
     @Test func aCellThatIsNotOfTheColumnTypeIsNotAccepted() async throws {
         let (session, _) = try await viewsSession()
         let model = try await openView(session, "type: table\nsource: folder:P\ncolumns: [title, price:number]")
@@ -333,6 +356,23 @@ private func openView(_ session: VaultSession, _ text: String) async throws -> V
         try session.deleteSavedView("Projekty")
         #expect(model.name == nil)
         #expect(model.hasUnsavedChanges)
+    }
+
+    @Test func aDeletedViewThatIsOpenStaysInItsTabAsADraft() async throws {
+        let (session, folder) = try await viewsSession()
+        defer { withExtendedLifetime(folder) {} }
+        session.openNewView(.table)
+        let model = try #require(session.openView)
+        try session.saveOpenView(as: "Projekty")
+        try session.deleteSavedView("Projekty")
+        guard case .draft(let id)? = session.activeTab?.view else {
+            Issue.record("the tab does not show a draft: \(String(describing: session.activeTab?.view))")
+            return
+        }
+        #expect(session.draftModel(id) === model)
+        // Showing the tab again finds the model, not the file that is gone.
+        session.showView(.draft(id))
+        #expect(session.openView === model)
     }
 
     @Test func manyIndexChangesEvaluateTheViewOnlyOnce() async throws {

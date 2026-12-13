@@ -55,6 +55,8 @@ let pieces: [String] = [
     "[a [b] c][r]", "[b]: /u", "[r]: /u", "[R]: /u", "[b", "$$$", "$$ x", "- [x]: no", "[S]: [[K]]", "[x]: #p",
     "[^a b]",
     "[a ![b][c] d][e]", "[c]: /i", "[e]: /e",
+    // Lazy continuation lines, `)` lists, ordered lists that start with another number, quotes of another width.
+    "1) ", "2. ", "10) ", "> > ", ">>", "lazy ", "   ",
 ]
 
 func randomText(_ rng: inout SplitMix64, count: Int) -> String {

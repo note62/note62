@@ -88,7 +88,7 @@ func referenceDefinitionKey(_ s: Scalars, from: Int, startsItem: Bool) -> String
 }
 
 /// `[^name]:` as the preview reads it: the name is anything up to the first `]` that has no space in it.
-private func isFootnoteDefinition(_ s: Scalars, _ open: Int) -> Bool {
+func isFootnoteDefinition(_ s: Scalars, _ open: Int) -> Bool {
     guard open + 2 < s.count, s[open + 1] == "^", let close = footnoteEnd(s, open, s.count) else { return false }
     return close + 1 < s.count && s[close + 1] == ":"
 }

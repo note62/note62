@@ -57,7 +57,7 @@ import Testing
                 #expect(known.categories[entry.category] != nil, "\(suite) \(input): unknown category")
             }
         }
-        #expect(known.categories.values.allSatisfy { ["bug", "intentional"].contains($0.kind) })
+        #expect(known.categories.values.allSatisfy { ["bug", "intentional", "limitation"].contains($0.kind) })
     }
 
     // MARK: The signatures themselves

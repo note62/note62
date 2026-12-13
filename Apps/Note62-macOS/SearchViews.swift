@@ -126,6 +126,8 @@ struct VaultSearchView: View {
         )
         .onChange(of: session.indexRevision) { model.refresh() }
         .onChange(of: session.searchRevision) { model.refresh() }
+        // The model was switched off in Settings while the search is open: "By meaning" has nothing to run on.
+        .onChange(of: session.embedder == nil) { model.resetRankingIfUnavailable() }
     }
 
     @ViewBuilder private var results: some View {

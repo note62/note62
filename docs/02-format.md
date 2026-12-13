@@ -29,6 +29,8 @@ aliases: [Note 62]
 
 **Rozlišení cíle:** nejdřív přesná cesta, pak unikátní název souboru, pak `aliases` z frontmatteru. Při více shodách se vybere nejbližší poznámka ve stromu (stejná složka, potom nadřazené složky). Editor takový odkaz podtrhne jako nejednoznačný a nabídne doplnit cestu.
 
+**Soubory z jiných editorů (BOM, CRLF):** poznámka, která má BOM nebo konce řádků CRLF, si je při ukládání ponechá; aplikace mění jen to, co uživatel upravil. Nové soubory vznikají v UTF-8 bez BOM s `\n`. Smíšené konce řádků v jednom souboru se zachovají po řádcích a nově vložené řádky mají konec, který převažuje (při shodě ten první v souboru). Konec souboru: neprázdná poznámka končí právě jedním koncem řádku, jen poznámka, která konec posledního řádku neměla, ho nedostane (dokud ho uživatel nepřidá). Podrobnosti a seznam zápisových cest jsou v [01](01-architektura.md#ukládání).
+
 **Přejmenování a přesun:** aplikace upraví odkazy ve všech poznámkách, které na soubor odkazují (najde je přes index). Při přesunu do jiné složky přepočítá i **odchozí relativní odkazy přesouvané poznámky** (`[B](B.md)`, `![](attachments/x.png)`, `[[složka/Poznámka]]` s relativní cestou) vůči nové složce tak, aby mířily na stejné soubory jako před přesunem. Cíle se vezmou z indexu před přesunem, takže odkaz nikdy tiše nezačne mířit na jiný soubor se stejným názvem v cílové složce. Totéž platí pro přesun celé složky (odkazy uvnitř přesouvané složky mezi sebou se nemění). Před hromadnou změnou ukáže, kolik souborů se změní. Akci jde vrátit (⌘Z vrátí celé přejmenování).
 
 **Jak se odkaz přepíše** (implementace `LinkRefactor`, IndexKit):
@@ -131,28 +133,25 @@ Editor, index a hledání parsují vlastním **MarkdownKitem**, náhled **markdo
 
 - **Specifikace:** příklady CommonMark 0.31.2 (`spec.json`, 652) a rozšíření GFM 0.29-gfm (28, z oficiální stránky) jsou ve `Fixtures/Conformance` i s licencí (CC BY-SA 4.0, viz `Fixtures/Conformance/README.md`), takže testy nepotřebují síť. Reference je HTML každého příkladu, počítané stejnými pravidly jako tokeny MarkdownKitu. Vlastní příklady Note62 (alerty GitHubu, poznámky pod čarou, matematika, Obsidian syntaxe, úkoly) jsou v `note62-extras.json` s očekávanými počty.
 - **Rozdílový test proti markdown-it:** stejné vstupy a poznámky z `Fixtures/SampleVault` projdou náhledem (`Web/scripts/conformance-signatures.mjs`, konfigurace náhledu) a výsledek (`markdown-it-signatures.json`) se porovná s MarkdownKitem. Obsah, který náhled vymýšlí a Markdown pro něj nemá prvek (obsah `${toc}`, seznam poznámek pod čarou, vložené poznámky, bloky `tasks` a `view`), se nepočítá. `npm test` ve `Web/` hlídá, že soubor odpovídá náhledu.
-- **Známé rozdíly** jsou v `Fixtures/Conformance/known-differences.json` podle vstupu a kategorie. Test selže u rozdílu, který v seznamu není, u položky, která už neplatí, i u položky s jinou neshodou, takže seznam je vždy pravdivý. Nic z toho se v rámci #172 neopravuje: kategorie „chyba MarkdownKitu“ čeká na opravu, „záměrná odchylka“ je níže.
+- **Známé rozdíly** jsou v `Fixtures/Conformance/known-differences.json` podle vstupu a kategorie. Test selže u rozdílu, který v seznamu není, u položky, která už neplatí, i u položky s jinou neshodou, takže seznam je vždy pravdivý. Dnes známé rozdíly jsou záměrné odchylky a jedno známé omezení (`referenceLinks`, níže); neshoda, která v seznamu není, je chyba MarkdownKitu k opravě (nebo nová záměrná odchylka s odůvodněním).
 - Testy jedou i na Linuxu (jádro), bez sítě.
 
-Úspěšnost (shodných příkladů) po opravách z #181 (při zavedení testů v #172 to bylo 490 / 652, 20 / 28, 13 / 16, 509 / 680 a 36 / 42):
+Úspěšnost (shodných příkladů) po opravách z #181, #263 a po opravě kontejnerů v #172 (při zavedení testů v #172 to bylo 490 / 652, 20 / 28, 13 / 16, 509 / 680 a 36 / 42, před opravou kontejnerů 574 / 652 a 607 / 680):
 
 | Sada | Shodně |
 | --- | --- |
-| CommonMark 0.31.2 | 574 / 652 |
-| GFM 0.29 (rozšíření) | 26 / 28 |
-| Vlastní příklady Note62 | 16 / 16 |
-| markdown-it: příklady specifikací | 604 / 680 |
+| CommonMark 0.31.2 | 582 / 652 |
+| GFM 0.29 (rozšíření) | 23 / 28 |
+| Vlastní příklady Note62 | 25 / 25 |
+| markdown-it: příklady specifikací | 615 / 680 |
 | markdown-it: `Fixtures/SampleVault` | 39 / 42 |
 
-CommonMark podle sekcí: ATX headings 18/18, Autolinks 15/19, Backslash escapes 12/13, Blank lines 1/1, Block quotes 24/25, Code spans 18/22, Emphasis and strong emphasis 125/132, Entity and numeric character references 16/17, Fenced code blocks 28/29, HTML blocks 17/44, Hard line breaks 9/15, Images 21/22, Indented code blocks 12/12, Inlines 1/1, Link reference definitions 22/27, Links 86/90, List items 44/48, Lists 24/26, Paragraphs 8/8, Precedence 1/1, Raw HTML 15/20, Setext headings 22/27, Soft line breaks 2/2, Tabs 11/11, Textual content 3/3, Thematic breaks 19/19. GFM: Autolinks 14/14, Disallowed Raw HTML 0/1, Strikethrough 2/3, Tables 8/8, Task list items 2/2. Vlastní: Alerts 5/5, Footnotes 2/2, Math 2/2, Obsidian syntax 3/3, Tasks 4/4.
+CommonMark podle sekcí: ATX headings 18/18, Autolinks 15/19, Backslash escapes 12/13, Blank lines 1/1, Block quotes 25/25, Code spans 18/22, Emphasis and strong emphasis 125/132, Entity and numeric character references 16/17, Fenced code blocks 28/29, HTML blocks 17/44, Hard line breaks 9/15, Images 21/22, Indented code blocks 12/12, Inlines 1/1, Link reference definitions 22/27, Links 86/90, List items 48/48, Lists 26/26, Paragraphs 8/8, Precedence 1/1, Raw HTML 15/20, Setext headings 23/27, Soft line breaks 2/2, Tabs 11/11, Textual content 3/3, Thematic breaks 19/19. GFM: Autolinks 11/14, Disallowed Raw HTML 0/1, Strikethrough 2/3, Tables 8/8, Task list items 2/2. Vlastní: Alerts 5/5, Definitions 3/3, Footnotes 3/3, Math 7/7, Obsidian syntax 3/3, Tasks 4/4.
 
 Kategorie známých rozdílů (počet vstupů v CommonMark / GFM / vlastních / markdown-it; vstup se může objevit ve více sadách):
 
 | Kategorie | Druh | Počet |
 | --- | --- | --- |
-| `containers` | chyba MarkdownKitu | 8 / 0 / 0 / 8 |
-| `referenceLinks` | chyba MarkdownKitu | 6 / 0 / 0 / 6 |
-| `other` | chyba MarkdownKitu | 0 / 0 / 0 / 1 |
 | `autolinks` | záměrná odchylka | 0 / 0 / 0 / 4 |
 | `bareURL` | záměrná odchylka | 4 / 0 / 0 / 0 |
 | `embeds` | záměrná odchylka | 0 / 0 / 0 / 2 |
@@ -162,9 +161,15 @@ Kategorie známých rozdílů (počet vstupů v CommonMark / GFM / vlastních / 
 | `rawHTML` | záměrná odchylka | 40 / 1 / 0 / 41 |
 | `strikethrough` | záměrná odchylka | 0 / 1 / 0 / 0 |
 | `tildeRuns` | záměrná odchylka | 0 / 0 / 0 / 1 |
+| `referenceLinks` | známé omezení | 6 / 0 / 0 / 6 |
+| `tableCells` | záměrná odchylka | 0 / 0 / 0 / 1 |
 | `wikilinks` | záměrná odchylka | 3 / 0 / 0 / 0 |
 
-Popis každé kategorie je v `known-differences.json`. **Záměrné odchylky:** `rawHTML` (MarkdownKit netokenizuje HTML, jen Markdown, reference počítá i značky psané přímo), `multilineInline` (inline prvek přes konec řádku se nepozná, tokenizér jede po řádcích), `embeds` (náhled vykreslí embed podle obsahu vaultu, MarkdownKit podle přípony), `frontmatter`, `wikilinks`, `strikethrough` (jen `~~`), `tildeRuns` (`~~~x~~~` je podle specifikace text, markdown-it z něj dělá přeškrtnutí, editor drží specifikaci), `bareURL` (holá adresa je odkaz v editoru i v náhledu jako v GFM, čistý CommonMark ji odkazem nedělá), `autolinks` (`xmpp:` a e-maily za `:` nebo `/` či s `+`: linkify-it je bere jinak než specifikace GFM, editor se řídí náhledem, takže tyto příklady ze specifikace jsou na seznamu) a `footnotesAndMath` (seznam poznámek pod čarou se v náhledu nepočítá a vzorec, který KaTeX odmítne, také ne). **Chyby k opravě:** `containers` (líné pokračování, oddělovač `)`, začátek číslovaného seznamu jinou číslicí než 1, odsazení položek v citaci; stejnou změnu potřebuje `TasksKit`, mimo #181) a `referenceLinks` (definice odkazu přes několik řádků).
+Popis každé kategorie je v `known-differences.json`. **Záměrné odchylky:** `rawHTML` (MarkdownKit netokenizuje HTML, jen Markdown, reference počítá i značky psané přímo), `multilineInline` (inline prvek přes konec řádku se nepozná, tokenizér jede po řádcích), `embeds` (náhled vykreslí embed podle obsahu vaultu, MarkdownKit podle přípony), `frontmatter`, `wikilinks`, `strikethrough` (jen `~~`), `tildeRuns` (`~~~x~~~` je podle specifikace text, markdown-it z něj dělá přeškrtnutí, editor drží specifikaci), `bareURL` (holá adresa je odkaz v editoru i v náhledu jako v GFM, čistý CommonMark ji odkazem nedělá), `autolinks` (`xmpp:` a e-maily za `:` nebo `/` či s `+`: linkify-it je bere jinak než specifikace GFM, editor se řídí náhledem, takže tyto příklady ze specifikace jsou na seznamu), `footnotesAndMath` (seznam poznámek pod čarou se v náhledu nepočítá a vzorec, který KaTeX odmítne, také ne) a `tableCells` (tabulka, jejíž oddělovací řádek má jiný počet buněk než záhlaví: podle specifikace GFM, tedy i na GitHubu, to tabulka není, MarkdownKit se drží specifikace, plugin náhledu `markdown-it-multimd-table` z toho tabulku udělá).
+
+**Známé omezení (ne záměrná odchylka):** `referenceLinks`, definice odkazu přes několik řádků. Jednořádková `[foo]: /url "titulek"` funguje, víceřádková se nepozná: `[foo]` zůstane v editoru textem a náhled z něj udělá odkaz. Příklady 193, 195 a 198 mají cíl na řádku za `[foo]:` (193 a 195 ještě titulek na třetím) a 217 má titulek na řádku za úplnou definicí: stačil by jeden řádek dopředu, který tokenizér má, a stav předchozího řádku, ale odkaz v modelu (`Link.location`, `targetRange`) se čte z jednoho řádku a `TasksKit` by to musel sledovat. Příklady 196 (titulek přes řádky) a 541 (štítek přes řádky) potřebují tolik řádků dopředu, kolik titulek či štítek zabere, a to řádkový tokenizér (docs/03) nedělá. Oprava patří do samostatného issue.
+
+Co #172 opravil v kontejnerech (`containers`, stejně v `MarkdownKit` i v `TasksKit`, aby index viděl úkoly jako editor): **líné pokračování** (řádek, který je text odstavce nad ním a nezačíná blok, kontejnery nezavírá, ani v těle tabulky a ani jako záhlaví či oddělovač tabulky: `> a` a pod tím `b` je jeden odstavec v citaci, `===` pod tím není podtržení nadpisu; řádek začínající značkou položky, `>`, fence, nadpisem, předělem, `$$` nebo poznámkou pod čarou líný není), **oddělovač `)`** (`1) a` je položka jako `1. a`), **začátek jinou číslicí než 1** (číslovaná položka, která nezačíná číslem 1, ani prázdná položka nepřeruší odstavec, který řádek pokračuje; po blokové hranici, kterou řádek nepokračuje, seznam začíná normálně) a **odsazení položek v citaci** (obsah položky se měří od obsahu kontejneru kolem ní, takže sedí i za citacemi různé šířky, `> > 1.  a` a pod tím `>>     b`). Test přestal slučovat odsazený kód z různých kontejnerů do jednoho bloku (`>     a` a pod tím `    b` jsou dva bloky, jako ve specifikaci).
 
 Co #181 opravil: setext nadpisy (`===`, `---`) jsou nadpisy (v editoru `headingMarker` na podtržení), odkazy a obrázky přes referenci (`[a][b]`, `[b][]`, `[b]`) jsou odkazy, jen když je štítek někde v poznámce definovaný (`[b]: /url "titul"`, tokeny `linkReference`, `imageReference`, `linkDefinition`; po změně množiny štítků se přeskenují jen řádky, které štítek hledají), poznámky pod čarou (`[^1]`, `[^1]: text`) a blokový `$$ … $$` (`mathBlock`, i přes řádky; neuzavřený blok je obyčejný text) jsou tokeny, holé adresy (`https://…`, `www.…`, e-mail) jsou odkazy v editoru i v náhledu (linkify v náhledu), rozšířené autolinky GFM a hranaté a lomené závorky v odkazech, HTML značky a `<…>` autolinky se nečtou jako Markdown.
 

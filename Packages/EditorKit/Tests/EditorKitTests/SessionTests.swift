@@ -275,19 +275,21 @@ func type(_ session: EditorSession, _ buffer: StringBuffer, _ added: String) {
     @Test func autosaveRunsOutWithoutAViewAndAttachingWaitsAgain() async {
         let (session, buffer, recorder, clock) = makeSession("start")
         type(session, buffer, "1")
-        await waitForSleepers(clock, count: 2)
+        // The pause and the longest wait are both asleep on the clock before time moves.
+        await yieldUntil("the timers never slept") { clock.sleeperCount == 2 }
         session.detach()
         clock.advance(by: .seconds(1))
-        await settle()
+        await yieldUntil("the autosave never asked for a save") { recorder.saves.count == 1 }
         #expect(recorder.saves.map(\.text) == ["start1"])
         guard let first = recorder.saves.first else { return }
         session.saveFailed(first)
         let replacement = StringBuffer()
         session.attach(replacement)
         #expect(replacement.text == "start1")
-        await waitForSleepers(clock, count: 1)
+        // The save that failed is tried again after a new pause: the new timers are asleep before time moves.
+        await yieldUntil("the timers never slept again") { clock.sleeperCount == 2 }
         clock.advance(by: .seconds(1))
-        await settle()
+        await yieldUntil("the retry never asked for a save") { recorder.saves.count == 2 }
         #expect(recorder.saves.count == 2)
     }
 

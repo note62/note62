@@ -217,6 +217,14 @@ final class HighlightController: NSObject, NSTextStorageDelegate {
         syntax.needsRecompute ? nil : lineKind(at: location)
     }
 
+    /// Whether the character before `location` is in a `%% comment %%` or in inline code: no command of the
+    /// slash menu applies there (the menu's lines of code and frontmatter are told by ``lineKind(at:)``).
+    func isInCommentOrInlineCode(before location: Int) -> Bool {
+        finishRecompute()
+        guard location > 0, location <= storage.length else { return false }
+        return syntax.tokens(in: (location - 1)..<location).contains { $0.kind == .comment || $0.kind == .inlineCode }
+    }
+
     /// What the line at `location` is, for the keys.
     func lineKind(at location: Int) -> LineKind {
         finishRecompute()

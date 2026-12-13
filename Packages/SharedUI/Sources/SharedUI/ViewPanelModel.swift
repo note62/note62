@@ -37,6 +37,9 @@ public final class ViewPanelModel: Identifiable {
 
     let vault: Vault
     @ObservationIgnored var index: VaultIndex?
+    /// Whether a note is being encrypted now (set by the session): an edit of it is refused, it would be lost with the
+    /// plain file.
+    @ObservationIgnored var isBeingLocked: @MainActor (String) -> Bool = { _ in false }
     @ObservationIgnored private let now: @MainActor () -> Date
     @ObservationIgnored private var generation = 0
     @ObservationIgnored private var scheduledReload: Task<Void, Never>?
@@ -213,7 +216,10 @@ public final class ViewPanelModel: Identifiable {
             acceptsDrop(of: board.layout)
         else { return }
         do {
-            await perform(try board.edit(movingCard: cardID, toLane: lane))
+            // The destination can show other lanes than the source board: validate against its own.
+            var destinationLanes: [String?]?
+            if case .kanban(let mine)? = result { destinationLanes = mine.lanes.map(\.id) }
+            await perform(try board.edit(movingCard: cardID, toLane: lane, destinationLaneIDs: destinationLanes))
         } catch {
             actionFailure = error
         }
@@ -243,6 +249,11 @@ public final class ViewPanelModel: Identifiable {
     @discardableResult
     private func perform(_ edit: ViewEdit) async -> Bool {
         let vault = vault
+        guard !isBeingLocked(VaultPath.normalized(edit.notePath)) else {
+            actionFailure = ViewEditError.noteBeingLocked(path: edit.notePath)
+            await reload()
+            return false
+        }
         var done = true
         do {
             _ = try await Task.detached(priority: .userInitiated) {

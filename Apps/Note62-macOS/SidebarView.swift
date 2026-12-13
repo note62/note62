@@ -24,7 +24,8 @@ struct SidebarView: View {
                 switch section {
                 case .files: FilesSidebar(session: session, lockFlow: $lockFlow, refactor: $refactor)
                 case .tasks: TaskViewsSection(session: session)
-                case .tags: TagsSection(session: session)
+                // Another session is another view, so that it counts as a panel that appeared.
+                case .tags: TagsSection(session: session).id(ObjectIdentifier(session))
                 }
             }
             .frame(maxHeight: .infinity)

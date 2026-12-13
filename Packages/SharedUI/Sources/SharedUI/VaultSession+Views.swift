@@ -214,7 +214,19 @@ extension VaultSession {
 
     public func deleteSavedView(_ name: String) throws {
         try SavedViewStore(vault: vault).delete(name: name)
-        if Self.sameName(openView?.name, name) { openView?.didDelete() }
+        if let model = openView, Self.sameName(model.name, name) {
+            model.didDelete()
+            // The tab keeps showing the view as a draft (it is not a file any more), so switching to another tab
+            // and back finds the model instead of a file that is gone.
+            if let tab = activeTabIndex, case .saved(let saved)? = tabs[tab].view, Self.sameName(saved, name) {
+                let id = UUID()
+                draftViews[id] = model
+                tabs[tab].history.setCurrentView(.draft(id))
+                mergeDuplicateTabs()
+                pruneDrafts()
+                persistWorkspace()
+            }
+        }
         refreshSavedViews()
     }
 

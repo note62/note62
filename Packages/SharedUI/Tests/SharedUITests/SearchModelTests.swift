@@ -252,6 +252,26 @@ import VaultKit
         #expect(model.results.map(\.path) == ["Bike.md"])
     }
 
+    @Test func aRankingThatNeedsTheModelFallsBackWhenTheModelIsGone() async throws {
+        let folder = try TempFolder()
+        try folder.write("Bike.md", "# Bike\n\nReplace the chain.\n")
+        let session = try await makeIndexedSession(folder)
+        defer { session.stop() }
+        let model = VaultSearchModel(session: session, debounce: .zero)
+        await search(model, "chain")
+        model.ranking = .semantic
+        await model.settle()
+        // No model: the search by meaning is not offered, so the open search goes back to the combined ranking.
+        model.resetRankingIfUnavailable()
+        await model.settle()
+        #expect(model.ranking == .hybrid)
+        #expect(model.results.map(\.path) == ["Bike.md"])
+        // The other rankings stay as they are.
+        model.ranking = .exact
+        model.resetRankingIfUnavailable()
+        #expect(model.ranking == .exact)
+    }
+
     @Test func filtersApplyToMatchesBeyondTheFirstBatch() async throws {
         let folder = try TempFolder()
         for number in 1...9 { try folder.write("Other/N\(number).md", "---\ntags: [other]\n---\ncommon word\n") }

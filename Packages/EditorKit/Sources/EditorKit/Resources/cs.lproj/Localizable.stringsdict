@@ -1,0 +1,86 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+	<key>recurrence.interval.day</key>
+	<dict>
+		<key>NSStringLocalizedFormatKey</key>
+		<string>%#@n@</string>
+		<key>n</key>
+		<dict>
+			<key>NSStringFormatSpecTypeKey</key>
+			<string>NSStringPluralRuleType</string>
+			<key>NSStringFormatValueTypeKey</key>
+			<string>lld</string>
+			<key>few</key>
+			<string>Každé %lld dny</string>
+			<key>many</key>
+			<string>Každé %lld dny</string>
+			<key>one</key>
+			<string>Každý %lld den</string>
+			<key>other</key>
+			<string>Každých %lld dní</string>
+		</dict>
+	</dict>
+	<key>recurrence.interval.month</key>
+	<dict>
+		<key>NSStringLocalizedFormatKey</key>
+		<string>%#@n@</string>
+		<key>n</key>
+		<dict>
+			<key>NSStringFormatSpecTypeKey</key>
+			<string>NSStringPluralRuleType</string>
+			<key>NSStringFormatValueTypeKey</key>
+			<string>lld</string>
+			<key>few</key>
+			<string>Každé %lld měsíce</string>
+			<key>many</key>
+			<string>Každé %lld měsíce</string>
+			<key>one</key>
+			<string>Každý %lld měsíc</string>
+			<key>other</key>
+			<string>Každých %lld měsíců</string>
+		</dict>
+	</dict>
+	<key>recurrence.interval.week</key>
+	<dict>
+		<key>NSStringLocalizedFormatKey</key>
+		<string>%#@n@</string>
+		<key>n</key>
+		<dict>
+			<key>NSStringFormatSpecTypeKey</key>
+			<string>NSStringPluralRuleType</string>
+			<key>NSStringFormatValueTypeKey</key>
+			<string>lld</string>
+			<key>few</key>
+			<string>Každé %lld týdny</string>
+			<key>many</key>
+			<string>Každé %lld týdny</string>
+			<key>one</key>
+			<string>Každý %lld týden</string>
+			<key>other</key>
+			<string>Každých %lld týdnů</string>
+		</dict>
+	</dict>
+	<key>recurrence.interval.year</key>
+	<dict>
+		<key>NSStringLocalizedFormatKey</key>
+		<string>%#@n@</string>
+		<key>n</key>
+		<dict>
+			<key>NSStringFormatSpecTypeKey</key>
+			<string>NSStringPluralRuleType</string>
+			<key>NSStringFormatValueTypeKey</key>
+			<string>lld</string>
+			<key>few</key>
+			<string>Každé %lld roky</string>
+			<key>many</key>
+			<string>Každé %lld roky</string>
+			<key>one</key>
+			<string>Každý %lld rok</string>
+			<key>other</key>
+			<string>Každých %lld let</string>
+		</dict>
+	</dict>
+</dict>
+</plist>
