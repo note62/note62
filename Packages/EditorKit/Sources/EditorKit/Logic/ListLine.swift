@@ -1,7 +1,7 @@
 import Foundation
 import MarkdownKit
 
-/// A line that is a list item (`- `, `* `, `+ `, `1. `), optionally a task (`[ ]`), optionally in a quote
+/// A line that is a list item (`- `, `* `, `+ `, `1. `, `1) `), optionally a task (`[ ]`), optionally in a quote
 /// (`> `). All offsets are UTF-16 offsets from the start of the line.
 struct ListLine: Equatable {
     /// Where the whitespace in front of the marker starts (after the quote markers).
@@ -65,11 +65,13 @@ struct ListLine: Equatable {
             var digitsEnd = i
             while digitsEnd < count, units[digitsEnd] >= 0x30, units[digitsEnd] <= 0x39 { digitsEnd += 1 }
             // CommonMark: at most nine digits.
-            guard digitsEnd > i, digitsEnd - i <= 9, digitsEnd + 1 < count, units[digitsEnd] == 0x2E,
+            guard digitsEnd > i, digitsEnd - i <= 9, digitsEnd + 1 < count,
+                units[digitsEnd] == 0x2E || units[digitsEnd] == 0x29,
                 units[digitsEnd + 1] == 0x20 || units[digitsEnd + 1] == 0x09,
                 let number = Int(String(decoding: units[i..<digitsEnd], as: UTF16.self))
             else { return nil }
-            nextMarker = "\(number + 1). "
+            let delimiter = units[digitsEnd] == 0x29 ? ")" : "."
+            nextMarker = "\(number + 1)\(delimiter) "
             markerEnd = digitsEnd + 2
         }
         var contentStart = markerEnd

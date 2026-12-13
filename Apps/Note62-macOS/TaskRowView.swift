@@ -1,3 +1,4 @@
+import EditorKit
 import SharedUI
 import SwiftUI
 import TasksKit
@@ -187,14 +188,7 @@ struct TaskRowView: View {
 
     // MARK: Text
 
-    private var repeatText: String? {
-        switch task.recurrence {
-        case .interval(let count, let unit)?:
-            "every " + (count == 1 ? "" : "\(count) ") + unit.rawValue + (count == 1 ? "" : "s")
-        case .weekdays(let days)?: "every " + days.map(\.rawValue).joined(separator: ",")
-        case nil: nil
-        }
-    }
+    private var repeatText: String? { task.recurrence.map { RecurrenceLabel.text(for: $0) } }
 
     private var stateLabel: LocalizedStringKey {
         switch task.state {

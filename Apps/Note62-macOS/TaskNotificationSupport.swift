@@ -54,6 +54,22 @@ private struct TaskNotificationsModifier: ViewModifier {
                 if let session = model.session { service.attach(session) }
             }
             .onDisappear { if let session = attached { service.detach(session) } }
+            // The window of the vault tells the user that the button of a notification did not change the task.
+            .alert(
+                "The task was not changed",
+                isPresented: Binding(
+                    get: { model.session.flatMap(service.failureToShow) != nil },
+                    set: {
+                        if !$0, let failure = model.session.flatMap(service.failureToShow) {
+                            service.dismissActionFailure(failure.id)
+                        }
+                    }),
+                presenting: model.session.flatMap(service.failureToShow)
+            ) { _ in
+                Button("OK", role: .cancel) {}
+            } message: { failure in
+                Text(failure.message)
+            }
             .onReceive(NotificationCenter.default.publisher(for: NSApplication.didBecomeActiveNotification)) { _ in
                 service.refresh()
             }

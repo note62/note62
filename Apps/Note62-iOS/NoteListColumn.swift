@@ -12,6 +12,7 @@ struct NoteListColumn: View {
     @State private var folderFailure: String?
     @Environment(\.itemActions) private var actions
     @Environment(\.themePalette) private var palette
+    @Environment(\.openOwner) private var owner
 
     /// The notes of the folder, the pinned ones first.
     private var notes: [TreeItem] {
@@ -50,7 +51,8 @@ struct NoteListColumn: View {
                 Button("New Note", systemImage: "square.and.pencil") {
                     Task {
                         let name = String(localized: "Untitled")
-                        if await session.createNote(named: name, in: folder) != nil { column = .detail }
+                        let created = await OpenOwner.run(owner) { await session.createNote(named: name, in: folder) }
+                        if created != nil { column = .detail }
                     }
                 }
             }

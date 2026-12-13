@@ -8,13 +8,13 @@ import Foundation
 /// first has to continue the open containers from the outside in, the unmatched ones end, then new ones may
 /// start. Leaf blocks are fenced code (which ends with its container), indented code, comments and paragraphs.
 ///
-/// Not supported (as in `TasksKit`, docs/07): lazy continuation lines, HTML blocks,
-/// multi-line `<!-- -->`, a task that does not come right after the first list marker.
+/// Not supported (as in `TasksKit`, docs/07): HTML blocks, multi-line `<!-- -->`, a task that does not come right
+/// after the first list marker.
 struct LineScanner {
     let s: Scalars
     let number: Int
     let overrides: Overrides
-    /// Text of the next line, for tables and block IDs.
+    /// Text of the next line, for tables, block IDs, setext underlines and the destination of a definition.
     let nextLine: () -> Scalars?
     /// The last character of the next line that is not a space (UTF-16), nil when it has none: a line can only be
     /// a setext underline when it ends in `=` or `-`.
@@ -47,6 +47,8 @@ struct LineScanner {
         state.headerCells = 0
         let pendingText = state.openText
         state.openText = false
+        let pendingDefinition = state.definition
+        state.definition = .none
         let bom = number == 0 && s.first == "\u{FEFF}" ? 1 : 0
         var cursor = Cursor(index: bom, column: 0)
 
@@ -56,6 +58,9 @@ struct LineScanner {
         let matched = matchContainers(&cursor)
         out.matchedAll = matched == openCount
         out.matched = matched
+        if pendingDefinition != .none, matched == openCount, continueDefinition(pendingDefinition, cursor) {
+            return finish()
+        }
 
         // Inside fenced code: the fence ends with its container or with a closing fence.
         if let open = state.fence {
@@ -76,6 +81,14 @@ struct LineScanner {
                 return finish()
             }
         }
+        // A line that is text of the paragraph before and starts no block belongs to it although it does not
+        // continue the containers around it (a lazy continuation line): they stay open.
+        if matched < openCount, state.paragraph, !state.table, !state.comment, continuesParagraphLazily(cursor) {
+            out.matchedAll = true
+            out.matched = openCount
+            textLine(cursor, skipSpaces(s, cursor), NewItems(), pendingHeader: pendingHeader, lazy: true)
+            return finish()
+        }
         if matched < openCount { state.table = false }
         state.stack.removeLast(openCount - matched)
 
@@ -92,49 +105,6 @@ struct LineScanner {
         return finish()
     }
 
-    // MARK: Frontmatter
-
-    private mutating func frontmatterLine(from bom: Int) -> Bool {
-        if state.frontmatter {
-            out.kind = .frontmatter
-            if isFrontmatterBoundary(closing: true) {
-                state.frontmatter = false
-                state.paragraph = false
-                out.tokens.append(RawToken(kind: .frontmatterDelimiter, lo: 0, hi: s.count))
-            } else if let colon = frontmatterKeyEnd() {
-                out.tokens.append(RawToken(kind: .frontmatterKey, lo: 0, hi: colon))
-            }
-            out.tokens.insert(RawToken(kind: .frontmatter, lo: 0, hi: toLineEnd), at: 0)
-            return true
-        }
-        if number == 0, !overrides.noFrontmatter, isFrontmatterBoundary(closing: false, from: bom) {
-            state.frontmatter = true
-            out.kind = .frontmatter
-            out.tokens = [
-                RawToken(kind: .frontmatter, lo: 0, hi: toLineEnd),
-                RawToken(kind: .frontmatterDelimiter, lo: bom, hi: s.count),
-            ]
-            return true
-        }
-        return false
-    }
-
-    /// `---` (opening), or `---` / `...` (closing), with only spaces after it.
-    private func isFrontmatterBoundary(closing: Bool, from: Int = 0) -> Bool {
-        guard s.count >= from + 3 else { return false }
-        let head = s[from]
-        let ok = head == "-" || (closing && head == ".")
-        return ok && s[from + 1] == head && s[from + 2] == head && s[(from + 3)...].allSatisfy(isSpace)
-    }
-
-    /// End of a `key:` at the start of a frontmatter line (the key is a plain word).
-    private func frontmatterKeyEnd() -> Int? {
-        var i = 0
-        while i < s.count, s[i].properties.isAlphabetic || isASCIIDigit(s[i]) || s[i] == "_" || s[i] == "-" { i += 1 }
-        guard i > 0, i < s.count, s[i] == ":", i + 1 == s.count || isSpace(s[i + 1]) else { return nil }
-        return i + 1
-    }
-
     // MARK: Containers
 
     /// How many of the open containers this line continues; moves `cursor` past their markers and indentation.
@@ -149,8 +119,8 @@ struct LineScanner {
                 if cursor.index < s.count, isSpace(s[cursor.index]) { cursor = step(s, cursor) }
             } else if next.index >= s.count {
                 // a blank line continues list items
-            } else if next.column >= container.content {
-                cursor = move(s, cursor, toColumn: container.content)
+            } else if next.column >= cursor.column + container.content {
+                cursor = move(s, cursor, toColumn: cursor.column + container.content)
             } else {
                 break
             }
@@ -187,12 +157,13 @@ struct LineScanner {
                 let bulletEnd = next.column + end - next.index
                 let gap = skipSpaces(s, Cursor(index: end, column: bulletEnd))
                 let blankRest = gap.index >= s.count
-                // An empty item cannot interrupt a paragraph (one that this line continues: after an item that
-                // ended, the paragraph is not open any more).
-                if blankRest && state.paragraph && items.lists == 0 && out.matchedAll { break }
+                // An empty item and an ordered one that does not start with 1 cannot interrupt a paragraph (one that
+                // this line continues: after an item that ended, the paragraph is not open any more).
+                let cannotInterrupt = blankRest || orderedNumber(s, from: next.index, end: end).map { $0 != 1 } ?? false
+                if cannotInterrupt && state.paragraph && items.lists == 0 && out.matchedAll { break }
                 let spaces = gap.column - bulletEnd
                 let content = blankRest || spaces == 0 || spaces > 4 ? bulletEnd + 1 : bulletEnd + spaces
-                state.stack.append(Container(isQuote: false, content: content))
+                state.stack.append(Container(isQuote: false, content: content - cursor.column))
                 out.openedContainer = true
                 out.tokens.append(RawToken(kind: .listMarker, lo: next.index, hi: end))
                 items.bullet = next.index..<end
@@ -288,7 +259,9 @@ struct LineScanner {
     }
 
     /// A paragraph line, a list item line, or a table row.
-    private mutating func textLine(_ cursor: Cursor, _ first: Cursor, _ items: NewItems, pendingHeader: Int) {
+    private mutating func textLine(
+        _ cursor: Cursor, _ first: Cursor, _ items: NewItems, pendingHeader: Int, lazy: Bool = false
+    ) {
         var textStart = cursor.index
         var task: TaskMarkerState?
         if items.lists == 1, let bullet = items.bullet {
@@ -321,7 +294,7 @@ struct LineScanner {
         }
         // Table delimiter row, body row.
         if task == nil {
-            let isDelimiter = pendingHeader > 0 && delimiterCellCount(s, from: first.index) == pendingHeader
+            let isDelimiter = !lazy && pendingHeader > 0 && delimiterCellCount(s, from: first.index) == pendingHeader
             if isDelimiter, out.matchedAll, !out.openedContainer {
                 state.table = true
                 state.paragraph = true
@@ -340,7 +313,8 @@ struct LineScanner {
         }
         state.table = false
         out.kind = .text
-        let candidate = task == nil && isPrimary ? tableCellCount(s, from: textStart) : nil
+        // A lazy line is paragraph text: no table starts in it.
+        let candidate = task == nil && isPrimary && !lazy ? tableCellCount(s, from: textStart) : nil
         // The probe of the next line (block ID, table header) has to see this line as a paragraph.
         state.paragraph = true
         emitText(from: textStart, isTask: task != nil, allowBlockID: true)

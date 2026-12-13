@@ -48,6 +48,7 @@ extension EditorController {
     }
 
     private func position(_ view: DatePopupView, at caret: Int) {
+        view.fit(maxHeight: max(160, textView.visibleRect.height - 16))
         let size = view.frame.size
         var caretRect = NSRect(x: textView.textContainerInset.width, y: 0, width: 1, height: 16)
         if let window = textView.window {

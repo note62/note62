@@ -1857,6 +1857,22 @@
         }
       }
     },
+    "The note has unsaved changes that could not be written.": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Poznámka má neuložené změny, které se nepodařilo zapsat."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The note has unsaved changes that could not be written."
+          }
+        }
+      }
+    },
     "The note is a symbolic link, which Note62 does not follow.": {
       "localizations": {
         "cs": {
@@ -1869,6 +1885,22 @@
           "stringUnit": {
             "state": "translated",
             "value": "The note is a symbolic link, which Note62 does not follow."
+          }
+        }
+      }
+    },
+    "The note is being locked, so nothing was written.": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Poznámka se právě zamyká, proto se nic nezapsalo."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The note is being locked, so nothing was written."
           }
         }
       }
@@ -1917,6 +1949,54 @@
           "stringUnit": {
             "state": "translated",
             "value": "The note was replaced by something else, so it is not saved over. Your text is kept and saved beside it on closing."
+          }
+        }
+      }
+    },
+    "The task is in a locked note, so the notification cannot change it.": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Úkol je v zamčené poznámce, proto ho upozornění nemůže změnit."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The task is in a locked note, so the notification cannot change it."
+          }
+        }
+      }
+    },
+    "The task is no longer where the notification says.": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Úkol už není tam, kde říká upozornění."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The task is no longer where the notification says."
+          }
+        }
+      }
+    },
+    "The task was not changed": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Úkol se nezměnil"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The task was not changed"
           }
         }
       }

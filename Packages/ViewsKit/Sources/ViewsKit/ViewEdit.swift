@@ -56,6 +56,8 @@ public enum ViewEditError: Error, Sendable, Hashable {
     /// The file changed since the view was made.
     case stale(String)
     case taskNotFound(path: String, line: Int)
+    /// The note is being encrypted: a write now would be lost with the plain file, so nothing is written.
+    case noteBeingLocked(path: String)
     /// A task line that cannot be changed that way (for example a tag next to an unclosed comment).
     case taskEditFailed(String)
     /// A preview of a later occurrence of a recurring task is not a line of the file.

@@ -36,6 +36,7 @@ extension VaultSession {
     /// What the conflict model needs from the vault: the lock, the keys, the editors, the files.
     func conflictEnvironment() -> ConflictEnvironment {
         let root = vault.rootURL
+        let id = vault.id
         return ConflictEnvironment(
             // By the name alone, so that it stays true (safe) whatever happens to the session.
             isLocked: { path in LockedNoteName.isLocked(VaultPath.name(of: path)) },
@@ -47,13 +48,14 @@ extension VaultSession {
                     return try session.decrypt(data)
                 }
             },
-            noteState: { [weak self] path in
-                guard let editors = self?.editors(at: path), !editors.isEmpty else { return .closed }
+            noteState: { [id] path in
+                let editors = VaultSession.editors(ofVault: id, at: path)
+                guard !editors.isEmpty else { return .closed }
                 if editors.contains(where: { $0.conflict != nil }) { return .blocked }
                 return editors.contains(where: \.isDirty) ? .dirty : .clean
             },
-            saveNote: { [weak self] path in
-                guard let editors = self?.editors(at: path) else { return true }
+            saveNote: { [id] path in
+                let editors = VaultSession.editors(ofVault: id, at: path)
                 for editor in editors { editor.flushNow() }
                 return editors.allSatisfy { !$0.isDirty }
             },
@@ -66,12 +68,28 @@ extension VaultSession {
             })
     }
 
-    /// The editors of the note at `path`: the open one and those that were closed with a failed write and still
-    /// try to save (`unsavedClosedNotes`); each of them can overwrite the file when it finally succeeds.
-    private func editors(at path: String) -> [OpenNote] {
+    /// The editors of the note at `path` in every window of the vault: the open ones and those that were closed with
+    /// a failed write and still try to save (`unsavedClosedNotes`). Each of them can overwrite the file when it
+    /// finally succeeds, whichever window it belongs to.
+    static func editors(ofVault id: UUID, at path: String) -> [OpenNote] {
         let key = VaultPath.normalized(path)
-        return ([openNote] + unsavedClosedNotes.map(Optional.some)).compactMap { $0 }
-            .filter { VaultPath.normalized($0.path) == key }
+        liveSessions[id] = liveSessions[id]?.filter { $0.session != nil }
+        return (liveSessions[id] ?? []).compactMap(\.session).filter { !$0.isStopped }.flatMap { session in
+            ([session.openNote] + session.unsavedClosedNotes.map(Optional.some)).compactMap { $0 }
+        }.filter { VaultPath.normalized($0.path) == key }
+    }
+
+    /// The sessions that are open on a vault (by the id of the vault); a session is added when it is made and
+    /// dropped when it is gone.
+    private static var liveSessions: [UUID: [WeakSession]] = [:]
+
+    func registerAsLive() {
+        Self.liveSessions[vault.id, default: []].append(WeakSession(self))
+    }
+
+    private struct WeakSession {
+        weak var session: VaultSession?
+        init(_ session: VaultSession) { self.session = session }
     }
 
     /// Calls `react` whenever the vault is locked or unlocked, for as long as `isAlive` says so. The observation is

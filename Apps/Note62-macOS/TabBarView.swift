@@ -55,12 +55,14 @@ struct TabBarView: View {
                 }
                 ScrollViewReader { proxy in
                     // The tabs sit at the bottom of the bar like the fitting ones (a scroll view puts its content at
-                    // the top); not clipped, so the active tab reaches 1 pt under the bar and covers its line.
+                    // the top); not clipped below, so the active tab reaches 1 pt under the bar and covers its line,
+                    // but clipped at the sides, so tabs scrolled out do not draw over the buttons next to them.
                     ScrollView(.horizontal, showsIndicators: false) {
                         tabs.frame(height: WindowChrome.barHeight, alignment: .bottom)
                     }
                     .frame(height: WindowChrome.barHeight)
                     .scrollClipDisabled()
+                    .mask { Rectangle().padding(.bottom, -1) }
                     .onAppear { reveal(in: proxy) }
                     .onChange(of: session.activeTabID) { reveal(in: proxy) }
                     .onChange(of: session.tabs.count) { reveal(in: proxy) }

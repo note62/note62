@@ -123,7 +123,8 @@ struct ProposalTests {
                 .proposal)
         try env.write("Plan.md", "one\r\ntwo")
         try await env.proposals.approve(id: proposal.id)
-        #expect(try env.read("Plan.md") == "one\n2\n")
+        // The note is saved as it is stored now: with CRLF (issue 252) and one final line ending.
+        #expect(try env.read("Plan.md") == "one\r\n2\r\n")
     }
 
     @Test func createNoteIsWrittenOnlyAfterApproval() async throws {

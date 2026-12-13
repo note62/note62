@@ -15,6 +15,7 @@ import Testing
         ("    - [ ] nested|", "    - [x] nested done:2026-12-11|"),
         ("> - [ ] quoted|", "> - [x] quoted done:2026-12-11|"),
         ("1. [ ] numbered|", "1. [x] numbered done:2026-12-11|"),
+        ("1) [ ] numbered|", "1) [x] numbered done:2026-12-11|"),
         ("- [ ] a  |", "- [x] a done:2026-12-11|"),
     ])
     func toggles(input: String, expected: String) {
