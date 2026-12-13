@@ -91,6 +91,7 @@ func eventually(timeout: Double = 20, _ condition: @MainActor () -> Bool) async 
     var waited = 0.0
     while waited < timeout {
         if condition() { return true }
+        if Task.isCancelled { return false }
         let before = Date()
         try? await Task.sleep(for: .milliseconds(30))
         // A stall counts for at most a step, so only responsive time uses up the timeout.

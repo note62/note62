@@ -171,7 +171,7 @@ struct LockFlowSheet: View {
                 VStack(alignment: .leading, spacing: 14) {
                     if model.isUnlockAll {
                         unlockAll
-                    } else if let recovery = model.recovery {
+                    } else if let recovery = model.recovery, model.historyLoss == nil {
                         RecoveryKeyView(key: recovery, summary: model.summary, onDone: onClose)
                     } else {
                         form
@@ -185,7 +185,7 @@ struct LockFlowSheet: View {
             .navigationTitle(model.isUnlockAll ? "Unlock Notes" : "Password Protection")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
-                if model.recovery == nil {
+                if model.recovery == nil, model.historyLoss == nil {
                     ToolbarItem(placement: .cancellationAction) {
                         Button(model.isDone ? "Done" : "Cancel", role: .cancel) { onClose() }
                     }
@@ -193,7 +193,8 @@ struct LockFlowSheet: View {
             }
         }
         // The recovery key is shown once: a swipe does not dismiss it by mistake.
-        .interactiveDismissDisabled(model.recovery != nil)
+        .interactiveDismissDisabled(model.recovery != nil || model.historyLoss != nil)
+        .onDisappear { model.answerHistoryLoss(.cancel) }
     }
 
     @ViewBuilder private var unlockAll: some View {
@@ -228,7 +229,8 @@ struct LockFlowSheet: View {
         if let error = model.error {
             Text(error).font(.callout).foregroundStyle(.red).fixedSize(horizontal: false, vertical: true)
         }
-        if !model.isDone {
+        HistoryLossPrompt(model: model)
+        if !model.isDone, model.historyLoss == nil {
             Button {
                 Task { if await model.perform() { onClose() } }
             } label: {

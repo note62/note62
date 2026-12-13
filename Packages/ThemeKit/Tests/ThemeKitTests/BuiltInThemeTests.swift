@@ -3,11 +3,17 @@ import Testing
 
 @testable import ThemeKit
 
-@Test func builtInThemesAreTheThreeExpected() {
-    #expect(Theme.builtIn.map(\.id) == ["note62", "paper", "high-contrast"])
+@Test func builtInThemesAreTheFourExpected() {
+    #expect(Theme.builtIn.map(\.id) == ["note62", "paper", "high-contrast", "studio"])
     for theme in Theme.builtIn {
         #expect(theme.appearances == [.light, .dark])
         #expect(theme.version == "1.0.0")
+    }
+}
+
+@Test func everyBuiltInThemeOffersDimmedFolders() {
+    for theme in Theme.builtIn {
+        #expect(theme.options.contains { $0.id == "dimFolders" }, "\(theme.id)")
     }
 }
 
