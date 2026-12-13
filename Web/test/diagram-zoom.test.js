@@ -1,4 +1,5 @@
 // @vitest-environment jsdom
+import fs from "node:fs";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { canonical } from "../src/canon.js";
 import { close, uniqueIds, initDiagramZoom, isOpen, isShrunk, lengthPx, naturalSize, open, refresh } from "../src/diagram-zoom.js";
@@ -280,5 +281,54 @@ describe("other diagram kinds", () => {
     close();
     expect(open(map, LABELS)).toBe(true);
     expect(document.querySelector(".diagram-zoom svg").style.width).toBe("900px");
+  });
+});
+
+describe("interactions inside the view", () => {
+  const withLinks = () =>
+    diagram('width="1000" height="500"', 500, '<a href="#details"><text>anchor</text></a><a class="wikilink" href="x"><text>wiki</text></a><a data-external="1" href="https://example.com"><text>ext</text></a>');
+  const click = (el) => el.dispatchEvent(new MouseEvent("click", { bubbles: true, cancelable: true }));
+
+  it("closes when a link of the note is followed, and stays for an external link", () => {
+    const el = withLinks();
+    for (const selector of ['a[href="#details"]', "a.wikilink"]) {
+      open(el, LABELS);
+      click(document.querySelector(`.diagram-zoom ${selector}`));
+      expect(isOpen()).toBe(false);
+    }
+    open(el, LABELS);
+    click(document.querySelector(".diagram-zoom a[data-external]"));
+    expect(isOpen()).toBe(true);
+  });
+
+  it("lets the page handle the click after the view closed (the link stays in the event path)", () => {
+    const el = withLinks();
+    open(el, LABELS);
+    const seen = [];
+    const handler = (event) => seen.push(event.target.closest("a")?.getAttribute("href"));
+    document.addEventListener("click", handler);
+    click(document.querySelector('.diagram-zoom a[href="#details"]'));
+    document.removeEventListener("click", handler);
+    expect(seen).toEqual(["#details"]);
+  });
+
+  it("closes on Escape even when the focus is outside the dialog", () => {
+    open(withLinks(), LABELS);
+    document.body.focus();
+    document.body.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true, cancelable: true }));
+    expect(isOpen()).toBe(false);
+  });
+});
+
+describe("styles of the full-size view", () => {
+  it("rules that style a diagram SVG by its .diagram ancestor (Markmap theme variables) also match inside the view", () => {
+    const css = fs.readFileSync("src/preview.css", "utf8");
+    const themed = css.split("}").filter((rule) => rule.includes("--markmap-") && rule.includes("{"));
+    expect(themed.length).toBeGreaterThan(0);
+    for (const rule of themed) {
+      const selector = rule.split("{")[0];
+      expect(selector, rule).toContain(".diagram svg.markmap");
+      expect(selector, rule).toContain(".diagram-zoom svg.markmap");
+    }
   });
 });

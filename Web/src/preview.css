@@ -193,7 +193,7 @@ details.callout[open] > summary::before { transform: rotate(90deg); }
 .diagram-error pre { background: none; padding: 0; margin: 0.3em 0 0; white-space: pre-wrap; font-size: 0.8em; }
 .diagram svg { max-width: 100%; height: auto; }
 /* Markmap: static SVG, text colour and code background follow the theme */
-.diagram svg.markmap { --markmap-text-color: var(--n62-text); --markmap-code-bg: var(--n62-code-bg); --markmap-code-color: var(--n62-text); --markmap-a-color: var(--n62-accent); --markmap-a-hover-color: var(--n62-accent); --markmap-highlight-bg: var(--n62-highlight-bg); }
+.diagram svg.markmap, .diagram-zoom svg.markmap { --markmap-text-color: var(--n62-text); --markmap-code-bg: var(--n62-code-bg); --markmap-code-color: var(--n62-text); --markmap-a-color: var(--n62-accent); --markmap-a-hover-color: var(--n62-accent); --markmap-highlight-bg: var(--n62-highlight-bg); }
 .katex-error { color: var(--n62-danger); }
 .katex-block { overflow-x: auto; }
 

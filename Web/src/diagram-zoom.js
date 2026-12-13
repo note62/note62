@@ -88,6 +88,14 @@ function focusables(root) {
   return [root.querySelector(".diagram-zoom-panel"), ...links, root.querySelector(".diagram-zoom-close")];
 }
 
+/** Escape closes the view wherever the focus is (a click on a non-focusable part of the page moves it out). */
+function escapeCloses(event) {
+  if (event.key === "Escape" && overlay) {
+    event.preventDefault();
+    close();
+  }
+}
+
 let overlay = null;
 let source = null; // the SVG of the page the clone was made from
 let opener = null;
@@ -99,6 +107,7 @@ export function isOpen() {
 export function close() {
   if (!overlay) return;
   overlay.remove();
+  document.removeEventListener("keydown", escapeCloses, true);
   overlay = null;
   source = null;
   const back = opener;
@@ -171,6 +180,14 @@ export function open(diagram, labels = {}) {
       }
     }
   });
+  // following a link of the diagram (anchor in the note, wikilink, note link) leaves the view: the page
+  // handles the click after this listener, so the target is revealed instead of hidden behind the dialog;
+  // an external link opens in the browser and the view stays
+  root.addEventListener("click", (event) => {
+    const link = event.target instanceof Element ? event.target.closest("a") : null;
+    if (link && root.contains(link) && !link.dataset.external) close();
+  });
+  document.addEventListener("keydown", escapeCloses, true);
   document.body.appendChild(root);
   overlay = root;
   opener = diagram;
