@@ -288,6 +288,9 @@ func imageBytes(_ extra: String = "") -> [UInt8] {
         _ = try await session.lockFolder("Private")
         let stored = session.importFiles([outside.url.appendingPathComponent("drop.png")], intoFolder: "Private")
         #expect(stored == ["Private/drop.png"])
+        // The sidebar selects the file that is in the tree, not the plain name.
+        #expect(session.selection == "Private/drop.png.n62lock")
+        #expect(session.root.item(at: session.selection ?? "") != nil)
         #expect(folder.exists("Private/drop.png.n62lock") && !folder.exists("Private/drop.png"))
         #expect(filesContaining(marker + "drop", below: folder.url).isEmpty)
         // The same name again gets a number: the plain name counts as taken.

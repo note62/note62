@@ -64,7 +64,7 @@ extension VaultSession {
             let path = create(data, inFolder: folder, failureName: base, taken: &taken, encryptWith: key) { isTaken in
                 AttachmentNaming.uniqueName(base: base, fileExtension: fileExtension, date: date, isTaken: isTaken)
             }
-            if let path { stored.append(path) }
+            if let path { stored.append(path.plain) }
         }
         return stored
     }
@@ -99,7 +99,7 @@ extension VaultSession {
     // MARK: - Into the tree
 
     /// Copies files dropped on the folder `folder` (`""` is the vault root) into it under their own names; a name
-    /// that exists gets `-2`, `-3`, ... before the extension. Returns the vault paths of the copies.
+    /// that exists gets `-2`, `-3`, ... before the extension. Returns the vault paths of the copies (plain names for protected ones); the selection is the stored file.
     @discardableResult
     public func importFiles(_ urls: [URL], intoFolder folder: String) -> [String] {
         guard folder.isEmpty || root.item(at: folder)?.isFolder == true else { return [] }
@@ -111,6 +111,7 @@ extension VaultSession {
             if let plain = LockedAttachment.plainName(of: child.name) { taken.insert(VaultPath.folded(plain)) }
         }
         var stored: [String] = []
+        var onDisk: [String] = []  // what is in the tree (a protected attachment as `name.ext.n62lock`)
         for url in urls where url.isFileURL {
             guard var data = read(url) else { continue }
             let name = url.lastPathComponent
@@ -143,9 +144,13 @@ extension VaultSession {
             let path = create(data, inFolder: folder, failureName: name, taken: &taken, encryptWith: key) { isTaken in
                 AttachmentNaming.firstFree(stem: stem, fileExtension: fileExtension, isTaken: isTaken)
             }
-            if let path { stored.append(path) }
+            if let path {
+                stored.append(path.plain)
+                onDisk.append(path.stored)
+            }
         }
-        if let first = stored.first {
+        // The selection is a path of the tree: the file as it is stored, not the plain name a link would use.
+        if let first = onDisk.first {
             if !folder.isEmpty { expanded.insert(folder) }
             expandAncestors(of: first)
             selection = first
@@ -185,12 +190,12 @@ extension VaultSession {
     /// Writes `data` under the first free name. A name that was free in the tree but was taken on disk meanwhile
     /// (a file the watcher has not reported yet, another writer) is skipped.
     ///
-    /// With `key` the attachment is encrypted and stored as `<name>.n62lock` (docs/16); the returned path is the plain
-    /// one. A file over ``LockedAttachment/maximumPlainSize`` is refused then.
+    /// With `key` the attachment is encrypted and stored as `<name>.n62lock` (docs/16); the result has the plain path (what a
+    /// link says) and the stored one (what is in the tree). A file over ``LockedAttachment/maximumPlainSize`` is refused then.
     private func create(
         _ data: Data, inFolder folder: String, failureName: String, taken: inout Set<String>,
         encryptWith key: LockPublicKey? = nil, makeName: ((String) -> Bool) -> String
-    ) -> String? {
+    ) -> (plain: String, stored: String)? {
         var content = data
         if let key {
             guard data.count <= LockedAttachment.maximumPlainSize else {
@@ -216,7 +221,7 @@ extension VaultSession {
                 try vault.createFile(content, at: stored)
                 taken.insert(VaultPath.folded(fileName))
                 addToTree(stored)
-                return path
+                return (path, stored)
             } catch VaultError.alreadyExists {
                 extra.insert(VaultPath.folded(fileName))
             } catch {
