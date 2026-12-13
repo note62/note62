@@ -140,4 +140,31 @@ private func onDisk(_ folder: TempFolder, _ path: String) throws -> String {
         #expect(note.conflict?.disk == first)
         #expect(buffer.text == "ONE\ntwo\nthree\n!")
     }
+
+    /// Codex finding (PR 269): a stale read of an earlier save of the editor, arriving after a newer state that equals
+    /// the text of the editor was acknowledged, changes nothing; a fresh read of the same text is a restore.
+    @Test func aStaleReadOfAnEarlierSaveArrivingAfterAnAcknowledgedStateIsIgnored() throws {
+        let folder = try TempFolder()
+        try folder.write("A.md", "one\n")
+        let vault = try Vault.open(at: folder.url)
+        let note = OpenNote(
+            vault: vault, path: "A.md", text: try vault.readNote(at: "A.md"), autosaveDelay: .seconds(60))
+        let buffer = FakeBuffer()
+        note.editor.attach(buffer)
+        buffer.type("a", in: note)
+        let readStarted = Date()  // the watcher starts to read the file; the save A finishes meanwhile and is found
+        note.flushNow()
+        let saveA = try onDisk(folder, "A.md")
+        buffer.type("b", in: note)
+        // Another writer stores the text that the editor has; it is acknowledged before the editor saves again.
+        note.diskDidChange("one\nab\n")
+        buffer.type("c", in: note)
+        // The result of the read of A arrives now.
+        #expect(note.diskDidChange(saveA, readStartedAt: readStarted) == false)
+        #expect(note.conflict == nil)
+        #expect(buffer.text == "one\nabc")
+        // A fresh read of A is a restore by somebody else.
+        note.diskDidChange(saveA)
+        #expect(note.conflict?.disk == saveA)
+    }
 }

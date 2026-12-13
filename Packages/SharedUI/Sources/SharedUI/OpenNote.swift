@@ -75,8 +75,8 @@ public final class OpenNote {
     /// changes the file.
     @ObservationIgnored private let saves: OwnWrites
     /// The saves of this editor as long as `vault.ownWrites` keeps them (longer than `saves`): `vault.ownWrites` holds
-    /// them too, and this tells them apart from a write of another part of the app. Emptied only when a newer state
-    /// of the file is taken in, never by a merge (a restored older save is still a save of this editor).
+    /// them too, and this tells them apart from a write of another part of the app. Never emptied by a newer state of
+    /// the file or a merge: it also rejects a late read of an earlier save. States that were taken in are added.
     @ObservationIgnored private let editorSaves: OwnWrites
     /// The text (normalized, as bytes) the newest write stored.
     @ObservationIgnored private var newestSave: [UInt8]?
@@ -493,9 +493,11 @@ public final class OpenNote {
 
     /// The writes that are finished no longer explain a state of the file (`pendingSaves` is kept: those writes are
     /// still on their way).
+    ///
+    /// `editorSaves` stays: it lets a read that began before the newer state reject an earlier save (see
+    /// `diskDidChange`), and it keeps a restored earlier save from being merged as an edit of another part of the app.
     private func forgetFinishedWrites() {
         saves.forget(path)
-        editorSaves.forget(path)
         vault.ownWrites.forget(path)
         newestSave = nil
     }
@@ -507,6 +509,7 @@ public final class OpenNote {
             // A newer state of the file is taken in: the finished writes before it are over, their text restored later
             // is a change of somebody else (writes that are still running keep their prediction).
             forgetFinishedWrites()
+            editorSaves.record(disk, at: path)
             editor.acknowledgeDisk(disk)
             return
         }
