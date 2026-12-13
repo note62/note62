@@ -38,7 +38,7 @@ struct LockFlowSheet: View {
         VStack(alignment: .leading, spacing: 14) {
             if model.isUnlockAll {
                 unlockAll
-            } else if let recovery = model.recovery {
+            } else if let recovery = model.recovery, model.historyLoss == nil {
                 RecoveryKeyView(key: recovery, summary: model.summary, onDone: onClose)
             } else {
                 form

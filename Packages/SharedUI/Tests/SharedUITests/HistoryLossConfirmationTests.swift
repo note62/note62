@@ -193,11 +193,62 @@ extension AgentPanelHistoryTests {
 
         let finished = Task { await dialog.perform() }
         #expect(await eventually { dialog.historyLoss == 1 })
+        #expect(dialog.recovery != nil, "the key exists while the question is open; the views ask first")
         dialog.answerHistoryLoss(.cancel)
 
         #expect(await finished.value == false, "the dialog stays to show the recovery key")
         #expect(dialog.recovery?.words.count == 24)
         #expect(dialog.password.isEmpty)
         #expect(setup.folder.exists("Secret.md") && !setup.folder.exists("Secret.md.n62lock"))
+    }
+
+    @Test func nothingIsRegisteredAsProtectedWhileThePersonDecides() async throws {
+        let setup = try await setup([[.text("It says \(secret).")]], lock: true, withoutKey: true)
+        defer { finish(setup) }
+        #expect(await conversation(about: "Secret.md", setup))
+        let during = Observed()
+        setup.session.confirmHistoryLoss = { [panel = setup.panel, history = setup.history] _ in
+            // The question is open: the conversation is saved meanwhile (as an autosave would).
+            panel.scheduleHistorySave()
+            panel.saveHistoryNow()
+            panel.applySettings()
+            during.registered = AgentHistoryStore.newlyProtected(for: history)
+            during.removals = panel.historyRemovals
+            during.sealed = panel.conversation?.isSealed
+            return .cancel
+        }
+
+        await #expect(throws: NoteLockFailure.cancelled) { try await setup.session.lockNote("Secret.md") }
+
+        #expect(during.registered?.isEmpty == true)
+        #expect(during.removals == 0)
+        #expect(during.sealed == false)
+        #expect(files(setup).count == 1)
+        #expect(setup.panel.conversation?.isSealed == false)
+    }
+
+    @Test func agreeingAfterTheSetUpShowsTheRecoveryKeyAndProtects() async throws {
+        let setup = try await setup([[.text("It says \(secret).")]], withoutKey: true)
+        defer { finish(setup) }
+        #expect(await conversation(about: "Secret.md", setup))
+        setup.panel.newConversation()
+        let dialog = LockFlowModel(session: setup.session, flow: .lock(path: "Secret.md", isFolder: false))
+        dialog.password = "pw"
+        dialog.repeated = "pw"
+
+        let finished = Task { await dialog.perform() }
+        #expect(await eventually { dialog.historyLoss == 1 })
+        dialog.answerHistoryLoss(.deleteAndProtect)
+
+        #expect(await finished.value == false)
+        #expect(dialog.recovery?.words.count == 24)
+        #expect(setup.folder.exists("Secret.md.n62lock") && files(setup).isEmpty)
+    }
+
+    /// What the question saw.
+    @MainActor final class Observed {
+        var registered: Set<String>?
+        var removals: Int?
+        var sealed: Bool?
     }
 }

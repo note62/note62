@@ -13,8 +13,10 @@ extension AgentPanelModel {
     /// What the lock asks of this window (`HistoryProtectionStep`).
     func protect(_ paths: [String], step: HistoryProtectionStep) -> Int {
         switch step {
-        case .seal(let mayDelete):
-            return willProtect(paths, mayDelete: mayDelete)
+        case .probe:
+            return willProtect(paths, mayDelete: false, register: false)
+        case .commit(let mayDelete):
+            return willProtect(paths, mayDelete: mayDelete, register: true)
         case .retract:
             if let directory = historyStore?.directory {
                 AgentHistoryStore.retractProtected(Self.registered(paths), for: directory)
@@ -31,10 +33,10 @@ extension AgentPanelModel {
     /// deleted; the conversations that cannot be encrypted are left as they are and counted in the result, so that the
     /// person can be asked (docs/16).
     @discardableResult
-    func willProtect(_ paths: [String], mayDelete: Bool) -> Int {
+    func willProtect(_ paths: [String], mayDelete: Bool, register: Bool = true) -> Int {
         guard !paths.isEmpty else { return 0 }
         let added = Self.registered(paths)
-        if let directory = historyStore?.directory { AgentHistoryStore.noteProtected(added, for: directory) }
+        if register, let directory = historyStore?.directory { AgentHistoryStore.noteProtected(added, for: directory) }
         return sealAffected(protected: protectedPaths().union(added), mayDelete: mayDelete)
     }
 

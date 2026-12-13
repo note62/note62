@@ -12,11 +12,14 @@ public enum HistoryLossChoice: Equatable, Sendable {
 
 /// What a window of the agent panel does for notes that are about to be protected.
 public enum HistoryProtectionStep: Equatable, Sendable {
-    /// Encrypts what holds their text and registers them as protected for the other windows. Without `mayDelete` it
-    /// deletes nothing and returns how many conversations it left because it could not encrypt them.
-    case seal(mayDelete: Bool)
-    /// The person refused the protection: what `seal` registered is taken back, so that nothing treats the notes as
-    /// protected (and deletes a conversation for them) on the next save.
+    /// Encrypts what can be encrypted and deletes nothing; returns how many conversations it left because it could not
+    /// encrypt them. Registers nothing: while the person is asked, no window may take the notes for protected (and
+    /// delete a conversation for them on its next save).
+    case probe
+    /// The protection goes on: encrypts what holds the text of the notes, registers them as protected for the other
+    /// windows and, with `mayDelete`, deletes what cannot be encrypted.
+    case commit(mayDelete: Bool)
+    /// Takes the registration of `commit` back.
     case retract
 }
 
@@ -42,13 +45,19 @@ extension VaultSession {
     /// deleted without the person's consent: they are counted, the person is asked, and only `.deleteAndProtect`
     /// deletes them. Throws `NoteLockFailure.cancelled` otherwise (what was encrypted stays encrypted, nothing is lost).
     func protectHistory(of paths: [String]) async throws {
-        let unsealable = observers.guarded.values.reduce(0) { $0 + $1(paths, .seal(mayDelete: false)) }
+        let observers = { Array(self.observers.guarded.values) }
+        var unsealable = observers().reduce(0) { $0 + $1(paths, .probe) }
+        if unsealable == 0 {
+            // Nothing to ask: the protection is registered. Should something new fail now, it is taken back before the
+            // person is asked (nothing is registered while they decide).
+            unsealable = observers().reduce(0) { $0 + $1(paths, .commit(mayDelete: false)) }
+            if unsealable > 0 { for observer in observers() { _ = observer(paths, .retract) } }
+        }
         guard unsealable > 0 else { return }
-        guard let confirm = observers.confirmHistoryLoss, await confirm(unsealable) == .deleteAndProtect else {
-            for observer in observers.guarded.values { _ = observer(paths, .retract) }
+        guard let confirm = self.observers.confirmHistoryLoss, await confirm(unsealable) == .deleteAndProtect else {
             throw NoteLockFailure.cancelled
         }
-        for observer in observers.guarded.values { _ = observer(paths, .seal(mayDelete: true)) }
+        for observer in observers() { _ = observer(paths, .commit(mayDelete: true)) }
     }
 }
 
