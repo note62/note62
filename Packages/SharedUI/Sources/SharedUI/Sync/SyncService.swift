@@ -97,6 +97,9 @@ public final class SyncService {
     /// Groups of paths that differ only in letter case, as the last run saw them: they are left alone (neither
     /// uploaded, downloaded nor deleted) until the user renames one of them, so they are not synchronized.
     public private(set) var collisions: [[String]] = []
+    /// Names on the server that the listings left out (not in NFC, colliding, not ours, not opening): they are not
+    /// synchronized. See ``listingIssueGroups``.
+    public private(set) var listingIssues: [ListingIssue] = []
     /// When the next run starts by itself (after a failure: when the retry comes), `nil` when none is planned.
     public private(set) var nextRun: Date?
     /// How many conflicts wait for the user (``SyncEngine/conflicts(includeResolved:)``).
@@ -222,7 +225,7 @@ public final class SyncService {
         if isRunning { return .syncing }
         if failure != nil || !failedFiles.isEmpty { return .error }
         if openConflicts > 0 { return .conflicts }
-        if !collisions.isEmpty { return .incomplete }
+        if !collisions.isEmpty || listingIssueGroups.contains(where: \.affectsSynchronization) { return .incomplete }
         // Before the first run ends the service is about to run (the start), which is "in progress" too.
         return lastRun == nil ? .syncing : .synced
     }
@@ -372,6 +375,7 @@ public final class SyncService {
             if !report.madeNoChanges || !report.failed.isEmpty || lastReport == nil { lastReport = report }
             failedFiles = report.failed
             collisions = report.collisions
+            listingIssues = report.listingIssues
             lastRun = clock()
             syncedCursor = cursor
             reports.publish(report)
@@ -530,6 +534,7 @@ public final class SyncService {
         failure = nil
         failedFiles = []
         collisions = []
+        listingIssues = []
         consecutiveFailures = 0
         openConflicts = 0
         lastRun = nil
