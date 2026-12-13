@@ -10,7 +10,8 @@ import Testing
     private let helper = AgentPanelACPTests()
 
     private func setup(
-        _ prompts: [[ScriptedACPAgent.Step]], configOptions: [ScriptedACPAgent.ConfigOption] = []
+        _ prompts: [[ScriptedACPAgent.Step]], configOptions: [ScriptedACPAgent.ConfigOption] = [],
+        legacyModels: ScriptedACPAgent.LegacyModels? = nil
     ) async throws -> AgentPanelACPTests.Setup {
         let folder = try TempFolder()
         try folder.write("Garden.md", "# Garden\n")
@@ -18,7 +19,7 @@ import Testing
         let settings = AgentSettingsModel(store: MemoryAgentSettingsStore(), secrets: InMemorySecretStore([:]))
         settings.addACPAgent(preset: ACPAgentCommand(id: "fake", name: "Fake Agent", executable: "fake-acp"))
         settings.setDefaultAgent("fake")
-        let agent = ScriptedACPAgent(prompts, configOptions: configOptions)
+        let agent = ScriptedACPAgent(prompts, configOptions: configOptions, legacyModels: legacyModels)
         let panel = AgentPanelModel(
             session: session, settings: settings, acpLauncher: agent.launcher, mcpServers: { _ in [] })
         return AgentPanelACPTests.Setup(
@@ -101,5 +102,53 @@ import Testing
         #expect(await helper.ask(setup, "Hello"))
         #expect(!setup.panel.offersACPModelChoice)
         #expect(setup.panel.acpModelTitle == "Only")
+    }
+
+    // MARK: The older `models`
+
+    @Test func theOlderModelsAreOfferedChosenRememberedAndSetAgain() async throws {
+        let legacy = ScriptedACPAgent.LegacyModels([("gpt-a", "GPT A"), ("gpt-b", "GPT B")], current: "gpt-a")
+        let setup = try await setup([[.text("One")]], legacyModels: legacy)
+        defer { helper.finish(setup) }
+        #expect(await helper.ask(setup, "Hello"))
+        #expect(setup.panel.offersACPModelChoice)
+        #expect(setup.panel.acpModelTitle == "GPT A")
+        #expect(setup.panel.acpEffortOption == nil)
+
+        setup.panel.selectACPChoice(option: "model", value: "gpt-b")
+        #expect(await eventually { setup.panel.acpModelOption?.currentValue == "gpt-b" })
+        #expect(setup.agent.outcomes.contains("model:gpt-b"))
+        #expect(setup.settings.settings.acpChoices["fake"]?["model"] == "gpt-b")
+
+        // A new session of the same agent starts with the remembered model.
+        let next = try await self.setup([[.text("Two")]], legacyModels: legacy)
+        defer { helper.finish(next) }
+        next.settings.updateSettings(for: next.session.vault.id) { $0.acpChoices["fake"] = ["model": "gpt-b"] }
+        #expect(await helper.ask(next, "Hello"))
+        #expect(next.agent.outcomes.contains("model:gpt-b"))
+        #expect(next.panel.acpModelTitle == "GPT B")
+    }
+
+    @Test func theOptionsOfTheAgentWinOverTheOlderModels() async throws {
+        let legacy = ScriptedACPAgent.LegacyModels([("gpt-a", "GPT A")], current: "gpt-a")
+        let setup = try await setup([[.text("One")]], configOptions: options, legacyModels: legacy)
+        defer { helper.finish(setup) }
+        #expect(await helper.ask(setup, "Hello"))
+        #expect(setup.panel.acpModelTitle == "Fast · Low")
+        #expect(setup.panel.acpModelOption?.choices.map(\.value) == ["fast", "deep"])
+    }
+
+    @Test func anAgentWithoutSetModelHidesTheChoiceQuietly() async throws {
+        let legacy = ScriptedACPAgent.LegacyModels(
+            [("gpt-a", "GPT A"), ("gpt-b", "GPT B")], current: "gpt-a", knowsSetModel: false)
+        let setup = try await setup([[.text("One")]], legacyModels: legacy)
+        defer { helper.finish(setup) }
+        #expect(await helper.ask(setup, "Hello"))
+        #expect(setup.panel.offersACPModelChoice)
+        setup.panel.selectACPChoice(option: "model", value: "gpt-b")
+        #expect(await eventually { !setup.panel.offersACPModelChoice })
+        #expect(setup.panel.acpModelTitle == "Fake Agent")
+        #expect(setup.settings.settings.acpChoices["fake"] == nil)
+        #expect(setup.panel.entries.allSatisfy { if case .failure = $0.kind { false } else { true } })
     }
 }

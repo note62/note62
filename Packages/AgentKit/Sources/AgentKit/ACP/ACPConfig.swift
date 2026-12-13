@@ -24,6 +24,9 @@ public struct ACPConfigOption: Sendable, Equatable, Identifiable {
     public var category: String?
     public var currentValue: String
     public var choices: [ACPConfigChoice]
+    /// The model of the older, removed API (`models` in the response, `session/set_model`): an agent that has no
+    /// option of the category `model` may still announce its models this way (e.g. adapters of Codex).
+    public internal(set) var isLegacyModel = false
 
     public static let modelCategory = "model"
     public static let effortCategory = "thought_level"
@@ -33,6 +36,17 @@ public struct ACPConfigOption: Sendable, Equatable, Identifiable {
 
     /// Whether the user has something to choose from.
     public var isChoosable: Bool { choices.count > 1 }
+
+    init(
+        id: String, name: String, detail: String?, category: String?, currentValue: String, choices: [ACPConfigChoice]
+    ) {
+        self.id = id
+        self.name = name
+        self.detail = detail
+        self.category = category
+        self.currentValue = currentValue
+        self.choices = choices
+    }
 
     init?(_ value: JSONValue) {
         guard let id = value["id"]?.stringValue, !id.isEmpty, let name = value["name"]?.stringValue,
@@ -55,6 +69,39 @@ public struct ACPConfigOption: Sendable, Equatable, Identifiable {
         category = value["category"]?.stringValue
         currentValue = current
         self.choices = choices
+    }
+
+    /// The options of the response to `session/new` or `session/load`. The options of the agent win; only when it has
+    /// none of the category `model` its `models` (`availableModels` of `modelId` and `name`, `currentModelId`) become
+    /// one option, set with `session/set_model`.
+    static func list(response: JSONValue?) -> [ACPConfigOption] {
+        let options = list(response?["configOptions"])
+        guard !options.contains(where: { $0.category == modelCategory }), let legacy = legacyModel(response?["models"])
+        else { return options }
+        return [legacy] + options
+    }
+
+    /// The list of a `config_option_update` (which knows nothing of `models`): the legacy model option stays.
+    static func merged(update: [ACPConfigOption], previous: [ACPConfigOption]) -> [ACPConfigOption] {
+        guard let legacy = previous.first(where: \.isLegacyModel),
+            !update.contains(where: { $0.category == modelCategory })
+        else { return update }
+        return [legacy] + update
+    }
+
+    private static func legacyModel(_ value: JSONValue?) -> ACPConfigOption? {
+        guard let current = value?["currentModelId"]?.stringValue else { return nil }
+        let choices = (value?["availableModels"]?.arrayValue ?? []).compactMap { entry -> ACPConfigChoice? in
+            guard let id = entry["modelId"]?.stringValue, !id.isEmpty else { return nil }
+            return ACPConfigChoice(
+                value: id, name: entry["name"]?.stringValue ?? id, detail: entry["description"]?.stringValue,
+                group: nil)
+        }
+        guard !choices.isEmpty else { return nil }
+        var option = ACPConfigOption(
+            id: "model", name: "Model", detail: nil, category: modelCategory, currentValue: current, choices: choices)
+        option.isLegacyModel = true
+        return option
     }
 
     /// The options of a response or notification; what is not a usable `select` is left out.
@@ -89,9 +136,27 @@ extension ACPClient {
         guard let known = state.configOptions.first(where: { $0.id == option }),
             known.choices.contains(where: { $0.value == value })
         else { throw ACPError.unsupported("session/set_config_option") }
+        if known.isLegacyModel {
+            // Answers `{}`; an agent that does not know the method answers "method not found" (the caller ignores it).
+            do {
+                _ = try await connection.request(
+                    "session/set_model", ["sessionId": .string(sessionID), "modelId": .string(value)])
+            } catch let error as ACPError {
+                if case .rpc(let code, _, _) = error, code == ACPErrorCode.methodNotFound {
+                    // The agent announced models it cannot set: nothing is left to choose from.
+                    sessions[sessionID]?.configOptions.removeAll { $0.isLegacyModel }
+                }
+                throw error
+            }
+            var updated = sessions[sessionID]?.configOptions ?? []
+            if let index = updated.firstIndex(where: { $0.id == option }) { updated[index].currentValue = value }
+            sessions[sessionID]?.configOptions = updated
+            return updated
+        }
         let params: JSONValue = ["sessionId": .string(sessionID), "configId": .string(option), "value": .string(value)]
         let result = try await connection.request("session/set_config_option", params)
-        let updated = ACPConfigOption.list(result["configOptions"])
+        let updated = ACPConfigOption.merged(
+            update: ACPConfigOption.list(result["configOptions"]), previous: state.configOptions)
         guard !updated.isEmpty else {
             throw ACPError.malformed("The response to session/set_config_option has no options.")
         }

@@ -54,6 +54,19 @@ public final class ScriptedACPAgent: @unchecked Sendable {
         }
     }
 
+    /// The older announcement of the models: `models` in the response to `session/new`, set with `session/set_model`
+    /// (`knowsSetModel: false`: the agent answers "method not found").
+    public struct LegacyModels: Sendable {
+        public let models: [(id: String, name: String)]
+        public var current: String
+        public let knowsSetModel: Bool
+        public init(_ models: [(String, String)], current: String, knowsSetModel: Bool = true) {
+            self.models = models.map { (id: $0.0, name: $0.1) }
+            self.current = current
+            self.knowsSetModel = knowsSetModel
+        }
+    }
+
     public enum Step: Sendable {
         case text(String)
         case plan([PlanEntry])
@@ -92,6 +105,7 @@ public final class ScriptedACPAgent: @unchecked Sendable {
     private let replay: [String]
     private let loadDelay: Duration
     private var configOptions: [ConfigOption]
+    private var legacyModels: LegacyModels?
     private var readTask: Task<Void, Never>?
 
     /// - Parameters:
@@ -104,9 +118,10 @@ public final class ScriptedACPAgent: @unchecked Sendable {
     ///     not know `session/set_config_option`.
     public init(
         _ prompts: [[Step]], loadableSessions: Set<String>? = nil, replay: [String] = [], loadDelay: Duration = .zero,
-        configOptions: [ConfigOption] = []
+        configOptions: [ConfigOption] = [], legacyModels: LegacyModels? = nil
     ) {
         self.configOptions = configOptions
+        self.legacyModels = legacyModels
         self.loadDelay = loadDelay
         self.prompts = prompts
         self.loadableSessions = loadableSessions
@@ -208,6 +223,13 @@ public final class ScriptedACPAgent: @unchecked Sendable {
             }
         case "session/set_config_option" where !lock.withLock({ configOptions.isEmpty }):
             Task { await replySetConfig(id, params) }
+        case "session/set_model" where lock.withLock({ legacyModels?.knowsSetModel == true }):
+            let model = params["modelId"]?.stringValue ?? ""
+            lock.withLock {
+                legacyModels?.current = model
+                recorded.append("model:\(model)")
+            }
+            Task { await reply(id, [:]) }
         case "session/prompt":
             let steps: [Step] = lock.withLock {
                 cancelled = false
@@ -225,6 +247,12 @@ public final class ScriptedACPAgent: @unchecked Sendable {
         let options = lock.withLock { configOptions }
         var result: [String: JSONValue] = ["sessionId": "scripted-1"]
         if !options.isEmpty { result["configOptions"] = .array(options.map(\.json)) }
+        if let legacy = lock.withLock({ legacyModels }) {
+            result["models"] = [
+                "currentModelId": .string(legacy.current),
+                "availableModels": .array(legacy.models.map { ["modelId": .string($0.id), "name": .string($0.name)] }),
+            ]
+        }
         await reply(id, .object(result))
     }
 

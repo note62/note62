@@ -41,13 +41,16 @@ extension AgentPanelModel {
     public func selectACPChoice(option: String, value: String) {
         guard case .acp(let agent) = backend, let run = acp.run, !isRunning else { return }
         Task { [weak self] in
-            guard
-                let updated = try? await run.client.setConfigOption(
-                    session: run.sessionID, option: option, value: value)
-            else { return }
-            guard let self, acp.run === run else { return }
-            acpOptions = updated
-            settings.updateSettings(for: vault.id) { $0.acpChoices[agent, default: [:]][option] = value }
+            do {
+                let updated = try await run.client.setConfigOption(session: run.sessionID, option: option, value: value)
+                guard let self, acp.run === run else { return }
+                acpOptions = updated
+                settings.updateSettings(for: vault.id) { $0.acpChoices[agent, default: [:]][option] = value }
+            } catch {
+                // Nothing changes and nothing is reported; an option the agent turned out not to support is gone.
+                guard let self, acp.run === run else { return }
+                acpOptions = await run.client.configOptions(session: run.sessionID)
+            }
         }
     }
 
@@ -65,6 +68,7 @@ extension AgentPanelModel {
             else { continue }
             options = updated
         }
-        return options
+        // A model the agent cannot set after all (the older API) is no longer offered.
+        return await client.configOptions(session: session)
     }
 }

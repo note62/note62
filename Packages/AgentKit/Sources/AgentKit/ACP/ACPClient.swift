@@ -173,7 +173,7 @@ public actor ACPClient {
             throw ACPError.malformed("The response to session/new has no session id.")
         }
         var state = SessionState()
-        state.configOptions = ACPConfigOption.list(result["configOptions"])
+        state.configOptions = ACPConfigOption.list(response: result)
         sessions[id] = state
         return id
     }
@@ -306,7 +306,12 @@ public actor ACPClient {
             }
             if sessions[sessionID]?.replaying == true { return }
             let parsed = ACPSessionUpdate(update)
-            if case .configOptions(let options) = parsed { sessions[sessionID]?.configOptions = options }
+            if case .configOptions(let options) = parsed {
+                let merged = ACPConfigOption.merged(update: options, previous: sessions[sessionID]?.configOptions ?? [])
+                sessions[sessionID]?.configOptions = merged
+                eventSink.yield(.update(sessionID: sessionID, .configOptions(merged)))
+                return
+            }
             eventSink.yield(.update(sessionID: sessionID, parsed))
         default:
             // `$/…` notifications and extensions are optional for the receiver.
@@ -580,7 +585,7 @@ extension ACPClient {
             // The notifications of the replay are handled before this response (the connection dispatches the
             // messages in the order they came), so the flag is still set for all of them.
             let result = try await connection.request("session/load", .object(parameters))
-            state.configOptions = ACPConfigOption.list(result["configOptions"])
+            state.configOptions = ACPConfigOption.list(response: result)
         } catch {
             sessions[id] = nil
             throw error

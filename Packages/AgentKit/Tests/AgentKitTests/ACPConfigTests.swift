@@ -119,4 +119,81 @@ struct ACPConfigTests {
         }
         await rig.client.shutdown()
     }
+
+    // MARK: The older `models` and `session/set_model`
+
+    static let effortOption: JSONValue = [
+        "id": "effort", "name": "Thinking", "category": "thought_level", "type": "select", "currentValue": "low",
+        "options": [["value": "low", "name": "Low"], ["value": "high", "name": "High"]],
+    ]
+
+    static let legacyModels: JSONValue = [
+        "currentModelId": "gpt-a",
+        "availableModels": [
+            ["modelId": "gpt-a", "name": "GPT A", "description": "Small"],
+            ["modelId": "gpt-b", "name": "GPT B"],
+            ["name": "no id"],
+        ],
+    ]
+
+    @Test func readsTheOlderModelsAsAModelOption() async throws {
+        let rig = try await ACPHarness.make(sessionExtra: ["models": Self.legacyModels])
+        let session = try await rig.openSession()
+        let options = await rig.client.configOptions(session: session)
+        let model = try #require(options.first)
+        #expect(options.count == 1)
+        #expect(model.category == ACPConfigOption.modelCategory)
+        #expect(model.isLegacyModel)
+        #expect(model.choices.map(\.value) == ["gpt-a", "gpt-b"])
+        #expect(model.currentName == "GPT A")
+        await rig.client.shutdown()
+    }
+
+    @Test func setsTheOlderModelWithSetModel() async throws {
+        let rig = try await ACPHarness.make(sessionExtra: ["models": Self.legacyModels]) { agent, method, rpc, _ in
+            if method == "session/set_model" { await agent.reply(rpc, [:]) }
+        }
+        let session = try await rig.openSession()
+        let updated = try await rig.client.setConfigOption(session: session, option: "model", value: "gpt-b")
+        #expect(updated.first?.currentValue == "gpt-b")
+        let request = try #require(await rig.agent.requests("session/set_model").first?["params"])
+        #expect(request["sessionId"]?.stringValue == session)
+        #expect(request["modelId"]?.stringValue == "gpt-b")
+        #expect(await rig.agent.requests("session/set_config_option").isEmpty)
+        await rig.client.shutdown()
+    }
+
+    @Test func theOptionsOfTheAgentWinOverTheOlderModels() async throws {
+        let rig = try await ACPHarness.make(
+            sessionExtra: ["configOptions": Self.options, "models": Self.legacyModels])
+        let session = try await rig.openSession()
+        let options = await rig.client.configOptions(session: session)
+        #expect(options.map(\.id) == ["model", "effort"])
+        #expect(options.allSatisfy { !$0.isLegacyModel })
+        await rig.client.shutdown()
+    }
+
+    @Test func anAgentThatDoesNotKnowSetModelLosesTheOlderModelOption() async throws {
+        let rig = try await ACPHarness.make(sessionExtra: ["models": Self.legacyModels]) { agent, method, rpc, _ in
+            if method == "session/set_model" { await agent.replyError(rpc, code: -32601, "Method not found") }
+        }
+        let session = try await rig.openSession()
+        await #expect(throws: ACPError.rpc(code: -32601, message: "Method not found")) {
+            try await rig.client.setConfigOption(session: session, option: "model", value: "gpt-b")
+        }
+        #expect(await rig.client.configOptions(session: session).isEmpty)
+        await rig.client.shutdown()
+    }
+
+    @Test func aConfigOptionUpdateKeepsTheOlderModelOption() async throws {
+        let rig = try await ACPHarness.make(sessionExtra: ["models": Self.legacyModels])
+        let session = try await rig.openSession()
+        await rig.agent.update(
+            session, ["sessionUpdate": "config_option_update", "configOptions": [Self.effortOption]])
+        await eventually("the update") { await rig.client.configOptions(session: session).count == 2 }
+        let options = await rig.client.configOptions(session: session)
+        #expect(options.map(\.id) == ["model", "effort"])
+        #expect(options.first?.isLegacyModel == true)
+        await rig.client.shutdown()
+    }
 }
