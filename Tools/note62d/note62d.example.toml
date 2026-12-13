@@ -101,7 +101,8 @@ completed_days = 7            # keep tasks done in the last 7 days (default: lea
 
 # Remote ACP agent for the iOS app (docs/13). OFF unless at least one agent is listed here and a token has the "acp"
 # scope. The agent runs with the rights of this server, on a copy of the vault without the excluded folders; run it in
-# a container that cannot see the vault, the configuration or the state of the server.
+# a wrapper or a container that cannot see the vault, the configuration or the state of the server; run the container
+# of note62d itself with "init: true" (--init) so processes the agent leaves behind are reaped.
 # [acp]
 # work_dir = "/var/lib/note62d/acp"   # working copies of the sessions; outside every vault
 # connections = 4                     # sessions in all
@@ -111,7 +112,8 @@ completed_days = 7            # keep tasks done in the last 7 days (default: lea
 # max_snapshot_files = 50000
 # max_snapshot_bytes = 536870912
 # max_file_bytes = 8388608
-# max_changes_per_sync = 500
+# max_changes_per_sync = 500         # notes applied after a turn; the end of the session applies all of them
+# max_deletes_per_sync = 50           # deletions applied in one go (a deletion reaches every device)
 #
 # [[acp.agents]]
 # name = "coder"                      # what the app sends in X-Note62-Agent
@@ -120,5 +122,10 @@ completed_days = 7            # keep tasks done in the last 7 days (default: lea
 # pass_env = ["API_KEY"]              # variables of the server given to the agent (NOTE62D_* never)
 # vaults = ["main"]                   # default: all vaults
 # default = true
+# isolated = false                    # true only if YOU guarantee the agent cannot reach the vault, the configuration and
+#                                     # the state of the server except through its working copy (a wrapper in "command"
+#                                     # that restricts its files, or a process or container of its own). The app refuses
+#                                     # an agent that is not isolated: the server cannot enforce the permission level and
+#                                     # the excluded folders against an agent that has a shell.
 # [acp.agents.env]
 # MODE = "headless"
