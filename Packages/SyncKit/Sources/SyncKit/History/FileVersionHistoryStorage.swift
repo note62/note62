@@ -1,11 +1,11 @@
 import Foundation
+import VaultKit
 
 /// Where the app keeps the state of a vault that must not travel with it (`docs/01-architektura.md`): under
 /// `Application Support/Note62/<vaultID>/`. `history/` is never cleaned like a cache.
 public enum VaultSupportFolders {
     public static func root(applicationSupport: URL, vaultID: UUID) -> URL {
-        applicationSupport.appendingPathComponent("Note62", isDirectory: true)
-            .appendingPathComponent(vaultID.uuidString.lowercased(), isDirectory: true)
+        VaultSupportFolder.root(applicationSupport: applicationSupport, vaultID: vaultID)
     }
 
     /// Version history (``FileVersionHistoryStorage``).

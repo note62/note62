@@ -144,6 +144,8 @@ public struct AgentComposerContext: Equatable, Sendable {
 /// What the panel can do right now.
 public enum AgentAvailability: Equatable, Sendable {
     case ready
+    /// No agent and no provider is on for this vault (a new vault starts so): the panel points to the settings.
+    case noAgent
     /// An ACP agent is chosen in a sandboxed build, which cannot start it (ADR 0004).
     case acpSandboxed
     /// The chosen ACP agent was removed from the settings.
