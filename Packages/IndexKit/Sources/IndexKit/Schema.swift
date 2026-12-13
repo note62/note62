@@ -8,11 +8,7 @@ import GRDB
 enum Schema {
     /// Changes whenever the way notes are parsed or stored changes in a way that old rows would not match a fresh
     /// index. A different value rebuilds the index.
-<<<<<<< HEAD
     static let contentVersion = 9
-=======
-    static let contentVersion = 8
->>>>>>> origin/main
     static let formatName = "note62-index"
 
     static func migrator() -> DatabaseMigrator {

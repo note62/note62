@@ -116,7 +116,6 @@ private func specExamples() -> [(String, String)] {
     let examples = specExamples()
     #expect(examples.count == 705)
     for (name, text) in examples {
-<<<<<<< HEAD
         expectSame(text, name)
         // The same after a frontmatter (closed with `---` or `...`), and as the content of one that is never closed.
         for closing in ["---", "..."] {
@@ -126,19 +125,6 @@ private func specExamples() -> [(String, String)] {
         expectSame("---\n" + text, name + " (unclosed frontmatter)")
         expectSame("> " + text.replacingOccurrences(of: "\n", with: "\n> ") + "\n", name + " (quoted)")
         expectSame("- [ ] a\n" + text, name + " (after a task)")
-=======
-        expectSameTasks(text, name)
-        expectSameLabels(text, name)
-        // The same after a frontmatter (closed with `---` or `...`), and as the content of one that is never closed.
-        for closing in ["---", "..."] {
-            let note = "---\ntemplate: |\n  - [ ] a\n\(closing)\n" + text
-            expectSameTasks(note, name + " (frontmatter \(closing))")
-            expectSameLabels(note, name + " (frontmatter \(closing))")
-        }
-        expectSameTasks("---\n" + text, name + " (unclosed frontmatter)")
-        expectSameLabels("> " + text.replacingOccurrences(of: "\n", with: "\n> ") + "\n", name + " (quoted)")
-        expectSameLabels("- [ ] a\n" + text, name + " (after a task)")
->>>>>>> origin/main
         // A task in front of, after and inside what the example opens (a list, a quote, a block that is still open).
         expectSame("- [ ] before\n\n" + text, name + " (after a task)")
         expectSame(text + "\n- [ ] after #t\n", name + " (task after)")
