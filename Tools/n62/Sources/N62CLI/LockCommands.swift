@@ -178,7 +178,7 @@ struct LockCommand: ParsableCommand, CLIExecutable {
             // Hybrid post-quantum wrapping wherever this build has it. A build without it (Linux until swift-crypto 4)
             // creates a classical pair, which `lock` announces, instead of refusing to lock at all.
             let pair = try LockKeyFile.create(
-                password: password, suite: LockKeySuite.hybrid.isSupportedHere ? .hybrid : .classical)
+                password: password, suite: .preferredForNewPairs)
             // The key file first: with a crash in between the vault has a pair that nothing refers to, not the reverse.
             try storage.save(pair.file)
             try storage.save(try LockedIndex(primaryKid: pair.file.kid))

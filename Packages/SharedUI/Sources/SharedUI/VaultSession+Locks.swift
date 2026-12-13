@@ -26,6 +26,8 @@ public enum NoteLockFailure: Error, Equatable, Sendable {
     /// The open note has an unresolved conflict with the file on disk.
     case conflict(String)
     case unreadable(String)
+    /// The vault uses the hybrid post-quantum protection and this device or system cannot do it. Nothing was changed.
+    case hybridUnsupported
     case failed(String)
 }
 
@@ -468,6 +470,7 @@ extension VaultSession {
         let lockedPath = path + "." + LockedFile.pathExtension
         let encrypted: Data
         do { encrypted = try LockedFile.encrypt(plain, to: key) } catch {
+            if error as? LockError == .hybridUnsupported { throw NoteLockFailure.hybridUnsupported }
             throw NoteLockFailure.failed("encryption failed")
         }
         try publish(encrypted, vault: vault, at: lockedPath)
@@ -490,6 +493,7 @@ extension VaultSession {
         do { locked = try Data(contentsOf: source) } catch { throw NoteLockFailure.unreadable(path) }
         let plain: Data
         do { plain = try session.decrypt(locked) } catch {
+            if error as? LockError == .hybridUnsupported { throw NoteLockFailure.hybridUnsupported }
             throw NoteLockFailure.failed("the note cannot be decrypted")
         }
         let plainPath = String(path.dropLast(LockedFile.pathExtension.count + 1))

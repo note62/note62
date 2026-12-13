@@ -1,6 +1,6 @@
 # ADR 0009: Zamčené poznámky – hybridní postkvantové zabalení datového klíče
 
-- Stav: návrh, k potvrzení vlastníkem (issue #307)
+- Stav: navrženo, k potvrzení vlastníkem (issue #307; tento PR dodává jádro a výchozí volbu sady při zakládání páru, UI přechodu stávajících poznámek zůstává)
 - Datum: 2026-12-13
 
 ## Kontext
@@ -34,7 +34,9 @@ Použije se hotová HPKE sada `XWingMLKEM768X25519` / HKDF-SHA256 / AES-256-GCM 
 
 - Zapisuje se vždy sadou páru, ke kterému se šifruje. Hybridní pár nikdy nezapíše klasický soubor. Přebalení hybridního souboru na klasický pár (`LockedFile.rewrap`, `LockSession.migrate`) i vyřazení hybridního páru pod klasický vrací `downgradeRefused`.
 - Zařízení bez X-Wing (macOS 15–25, iOS 18–25, Linux se swift-crypto 3.x): hybridní pár neodemkne, nezašifruje do něj a nezaloží ho, vždy `hybridUnsupported`. Nic se nepřepíše. Strukturu souboru (`kid`, sada) a soubor páru jde i tam přečíst, takže soubor jde rozpoznat a vypsat a klasické páry vedle hybridního se načtou.
-- Nový pár (`LockKeyFile.create`) má výchozí sadu hybridní a na zařízení bez ní selže. Klasickou je třeba výslovně žádat. Výjimka je `n62 lock` při prvním použití na sestavení bez hybridní sady: založí klasický pár a vypíše to („classical X25519 key wrapping“). Důvod: `n62` na Linuxu jinak nejde použít vůbec a testy na Linuxu by padaly; je to **K POTVRZENÍ**.
+- Knihovna sama sadu nevolí: `LockKeyFile.create` má výchozí sadu hybridní a na zařízení bez ní selže, klasickou je třeba výslovně žádat. Volbu podle schopností zařízení dělají jen volající, kteří ji uživateli oznámí (`LockKeySuite.preferredForNewPairs`): **aplikace** při zakládání zámku (`VaultLockModel.setUp`: hybridní, kde to systém umí, jinde klasická) a **`n62 lock`** při prvním použití. Model vystavuje `suite` primárního páru a `hybridSupported`; Nastavení › Zabezpečení u klasického páru ukáže upozornění (cs i en), u hybridního stav. Důvod: minimum aplikace (macOS 15 / iOS 18) se nemění a zámek musí jít založit i na starších systémech; jinak by `n62` na Linuxu a aplikace na macOS 15–25 zámek nezaložily vůbec.
+- Existující hybridní pár se nikdy nepřebalí na klasický a hybridní soubor se nikdy nezapíše klasicky (`downgradeRefused`, `hybridUnsupported`). Klasický pár na novém systému zůstane klasický, dokud ho uživatel nepřevede (UI převodu zatím není).
+- Aplikace má pro `hybridUnsupported` a `downgradeRefused` lokalizovaný text („tento vault používá novější ochranu klíčů, kterou tento systém neumí; otevřete ho na macOS nebo iOS 26 či novějších“).
 
 ### 4. Přechod stávajících zamčených poznámek
 
@@ -56,10 +58,9 @@ Argon2id není ani v CryptoKitu, ani ve swift-crypto, a zvažované řešení by
 
 ## K potvrzení vlastníkem
 
-1. **swift-crypto 4.x:** zvednout rozsah verzí (`"4.0.0"..<"5.0.0"`) v `LockKit`, `SyncKit` a `IndexKit`, aby hybridní sada šla i na Linuxu (`note62d`, `n62`, CI). Do té doby Linux hybridní pár nečte ani nezapisuje.
-2. **Minimální OS pro zamčené poznámky:** macOS / iOS 26 pro hybridní pár (a tedy pro zakládání zámku v aplikaci), nebo nechat aplikaci pro macOS 15–25 klasický pár (výslovná volba v UI, ne tichá)? V tomto PR aplikace (`VaultLockModel.setUp`) používá výchozí hybridní sadu a na macOS 15–25 založení zámku skončí chybou `hybridUnsupported`.
-3. **`n62 lock` na sestavení bez hybridní sady** zakládá klasický pár s upozorněním (bod 3).
-4. **Starší verze aplikace** hybridní vault neotevřou. Je to nutný důsledek přechodu; potřeba oznámit uživatelům (zkušební provoz je jen Mac).
+1. **swift-crypto 4.x:** zvednout rozsah verzí (`"4.0.0"..<"5.0.0"`) v `LockKit`, `SyncKit` a `IndexKit`, aby hybridní sada šla i na Linuxu (`note62d`, `n62`, CI). Do té doby se na Linuxu zakládají klasické páry (s výpisem v `n62 lock`) a hybridní pár se tam nečte ani nezapisuje.
+2. **Klasické páry na starších systémech:** zda je později (až bude UI přechodu) zakázat zakládat a ponechat jen hybridní pár s minimem macOS / iOS 26. Dnes se na macOS 15–25 / iOS 18–25 zakládá klasický pár s viditelným upozorněním v nastavení.
+3. **Oznámení nekompatibility starších verzí aplikace:** starší verze hybridní vault neotevřou (viz bod 2 Rozhodnutí). Je potřeba to oznámit uživatelům; zkušební provoz je jen Mac.
 
 ## Důsledky
 

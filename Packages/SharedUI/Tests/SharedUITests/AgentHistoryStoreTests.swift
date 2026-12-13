@@ -36,7 +36,8 @@ extension AgentHistoryStore {
 
     func lockKey() throws -> (LockPublicKey, UnlockedKey) {
         let created = try LockKeyFile.create(
-            password: "pw", kdf: KDFParameters(iterations: 1, salt: Data(repeating: 7, count: 16)), policy: .testing)
+            password: "pw", suite: .classical, kdf: KDFParameters(iterations: 1, salt: Data(repeating: 7, count: 16)),
+            policy: .testing)
         let key = try created.file.unlock(password: "pw", policy: .testing)
         return (key.publicKey, key)
     }

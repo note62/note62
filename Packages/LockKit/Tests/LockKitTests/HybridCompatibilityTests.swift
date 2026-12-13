@@ -156,22 +156,41 @@ import Testing
         #expect(loaded.first { $0.kid == file.kid } == file)
     }
 
-    // MARK: Devices without X-Wing
+    // MARK: Devices without X-Wing (simulated with the test hook, so it runs on every system)
 
-    @Test(.enabled(if: !LockKeySuite.hybrid.isSupportedHere))
-    func withoutXWingTheHybridSuiteIsAClearErrorAndNeverWeaker() throws {
-        #expect(throws: LockError.hybridUnsupported) {
-            _ = try LockKeyFile.create(password: "pw", kdf: Fixtures.kdf, policy: Fixtures.policy)
-        }
+    @Test func withoutXWingTheHybridSuiteIsAClearErrorAndNeverWeaker() throws {
         let classical = try Fixtures.newKey()
-        #expect(classical.file.suite == .classical)
         let file = try decodeKeyFile(Data(HybridFixtures.keyFileJSON.utf8))
-        #expect(throws: LockError.hybridUnsupported) { _ = try file.unlock(password: "pw", policy: Fixtures.policy) }
         let publicKey = try file.lockPublicKey
-        #expect(throws: LockError.hybridUnsupported) { _ = try LockedFile.encrypt(Data("x".utf8), to: publicKey) }
-        let session = LockSession(primary: classical.unlocked, keyFiles: [classical.file, file])
-        #expect(throws: LockError.hybridUnsupported) { _ = try session.decrypt(Self.storedFile) }
-        #expect(throws: LockError.hybridUnsupported) { _ = try session.migrate(Self.storedFile) }
+        let stored = Self.storedFile
+        try LockTesting.$hybridUnavailable.withValue(true) {
+            #expect(!LockKeySuite.hybrid.isSupportedHere)
+            #expect(LockKeySuite.preferredForNewPairs == .classical)
+            #expect(throws: LockError.hybridUnsupported) {
+                _ = try LockKeyFile.create(password: "pw", kdf: Fixtures.kdf, policy: Fixtures.policy)
+            }
+            let fresh = try LockKeyFile.create(
+                password: "pw", suite: .classical, kdf: Fixtures.kdf, policy: Fixtures.policy)
+            #expect(fresh.file.suite == .classical)
+            #expect(throws: LockError.hybridUnsupported) {
+                _ = try file.unlock(password: "pw", policy: Fixtures.policy)
+            }
+            #expect(throws: LockError.hybridUnsupported) { _ = try LockedFile.encrypt(Data("x".utf8), to: publicKey) }
+            let session = LockSession(primary: classical.unlocked, keyFiles: [classical.file, file])
+            #expect(throws: LockError.hybridUnsupported) { _ = try session.decrypt(stored) }
+            // A classical primary pair never takes over a hybrid file.
+            #expect(throws: LockError.downgradeRefused) { _ = try session.migrate(stored) }
+            // Classical files keep working and the structure of the hybrid file is still readable.
+            let old = try LockedFile.encrypt(Data("old".utf8), to: classical.unlocked.publicKey)
+            let plain = try classical.unlocked.decrypt(old)
+            #expect(plain == Data("old".utf8))
+            let suite = try LockedFile.suite(of: stored)
+            #expect(suite == .hybrid)
+        }
+    }
+
+    @Test func preferredSuiteFollowsTheDevice() {
+        #expect(LockKeySuite.preferredForNewPairs == (LockKeySuite.hybrid.isSupportedHere ? .hybrid : .classical))
     }
 
     static func text(_ data: Data) -> String {
