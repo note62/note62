@@ -2,9 +2,9 @@ import Foundation
 import VaultKit
 
 /// A line diff as the proposal notes show it (docs/13, "jen návrhy"). `AgentKit` has `LineDiff` for the panel of the
-/// app, but `AgentKit` needs Security and `Process` and does not build on Linux, where `note62d` runs; this is the
-/// part that is needed here (common lines at both ends are cut, the middle is compared with the longest common
-/// subsequence, a middle that is too large is one removed and one added block).
+/// app; `MCPKit` does not depend on `AgentKit`, so `note62d` has its own copy of the part that is needed here
+/// (common lines at both ends are cut, the middle is compared with the longest common subsequence, a middle that
+/// is too large is one removed and one added block).
 enum TextDiff {
     enum Kind { case same, added, removed }
     struct Line { var kind: Kind; var text: String }

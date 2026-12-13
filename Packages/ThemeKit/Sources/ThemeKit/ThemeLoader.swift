@@ -18,8 +18,7 @@ public struct ThemeLoadFailure: Error, Sendable, Equatable {
 ///
 /// The folder name must equal the `id` of the theme, so ids are unique within a directory and the id can never
 /// contain a path. Symbolic links are not followed (the folder may be synchronized from elsewhere) and the sizes
-/// are limited. Importing and exporting `.note62theme` (zip) is not here: it needs a zip implementation (a
-/// dependency), see the decision in the PR.
+/// are limited. Importing and exporting `.note62theme` (zip) is in `ThemePackage`.
 public enum ThemeLoader {
     public static let themeFileName = "theme.json"
     public static let previewFileName = "preview.css"

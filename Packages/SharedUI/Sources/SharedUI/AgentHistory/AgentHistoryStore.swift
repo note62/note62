@@ -73,6 +73,14 @@ struct AgentHistoryStore: Sendable {
         }
     }
 
+    /// Takes the paths out of the memory again: the protection was asked about and the person refused it, so no window
+    /// may treat them as protected (and seal or delete conversations for them) until the note is really locked.
+    static func retractProtected(_ paths: Set<String>, for directory: URL) {
+        queues.withLock {
+            for path in paths { protectedByFolder[key(of: directory)]?[path] = nil }
+        }
+    }
+
     static func newlyProtected(for directory: URL, now: TimeInterval = AgentHistoryStore.clock()) -> Set<String> {
         queues.withLock {
             let folder = key(of: directory)
@@ -119,8 +127,7 @@ struct AgentHistoryStore: Sendable {
 
     /// `<Application Support>/Note62/<vaultID>/agent-history.noindex`.
     static func directory(vault: UUID, applicationSupport: URL) -> URL {
-        applicationSupport.appendingPathComponent("Note62", isDirectory: true)
-            .appendingPathComponent(vault.uuidString, isDirectory: true)
+        VaultSupportFolder.root(applicationSupport: applicationSupport, vaultID: vault)
             .appendingPathComponent("agent-history.noindex", isDirectory: true)
     }
 

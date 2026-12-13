@@ -90,7 +90,7 @@ struct RobustnessTests {
     @Test func theDefaultLocationIsOutsideTheVault() throws {
         let id = UUID()
         let directory = try VaultIndex.defaultDirectory(for: id)
-        #expect(directory.path.hasSuffix("Note62/\(id.uuidString)/index"))
+        #expect(directory.path.hasSuffix("Note62/\(id.uuidString.lowercased())/index"))
     }
 
     @Test func readOnlyModeNeverCreatesOrChanges() async throws {

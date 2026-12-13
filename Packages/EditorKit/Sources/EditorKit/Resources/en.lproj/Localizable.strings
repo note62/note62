@@ -57,6 +57,7 @@
 "slash.table" = "Table";
 "slash.code" = "Code block";
 "slash.mermaid" = "Mermaid diagram";
+"slash.plantuml" = "PlantUML diagram";
 "slash.math" = "Math";
 "slash.divider" = "Divider";
 "slash.toc" = "Table of contents";
