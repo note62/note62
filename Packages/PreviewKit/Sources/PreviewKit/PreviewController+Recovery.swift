@@ -62,4 +62,10 @@ extension PreviewController {
         hide()
         reloadPage()
     }
+
+    /// Decrypts protected attachments (`photo.jpg.n62lock`) for the page; set by the host.
+    public var protectedResourceLoader: ProtectedResourceLoader? {
+        get { schemeHandler.protectedResourceLoader }
+        set { schemeHandler.protectedResourceLoader = newValue }
+    }
 }

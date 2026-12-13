@@ -112,12 +112,6 @@ public final class PreviewController {
         }
     }
 
-    /// Decrypts protected attachments (`photo.jpg.n62lock`) for the page; set by the host.
-    public var protectedResourceLoader: ProtectedResourceLoader? {
-        get { schemeHandler.protectedResourceLoader }
-        set { schemeHandler.protectedResourceLoader = newValue }
-    }
-
     /// Root folder of the vault whose attachments `note62://vault/…` serves.
     public var vaultRoot: URL? {
         get { schemeHandler.vaultRoot }
