@@ -173,6 +173,17 @@ struct SampleVaultTests {
 
     // MARK: Tags, headings
 
+    @Test func tagUsesGiveOneRowForANoteAndATag() async throws {
+        let uses = try await index.tagUses()
+        let counts = try await index.tags()
+        for count in counts {
+            let rows = uses.filter { $0.tag == count.tag }
+            #expect(rows.count == count.noteCount)
+            #expect(Set(rows.map(\.path)).count == rows.count)
+        }
+        #expect(uses.contains { $0.tag == "oblast/dilna" })
+    }
+
     @Test func tags() async throws {
         let tags = try await index.tags()
         let keys = Set(tags.map(\.tag))

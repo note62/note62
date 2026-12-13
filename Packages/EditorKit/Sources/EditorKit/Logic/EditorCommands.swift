@@ -47,6 +47,18 @@ public enum EditorCommand: Sendable, Equatable {
     case typed(String)
     /// Backspace (an empty pair is removed together).
     case deleteBackward
+    /// Inserts `#` (the start of a tag or a heading) at the selection.
+    case insertTag
+    /// Inserts `@` (the start of a date) at the selection.
+    case insertDate
+    /// Inserts `[[]]`, or wraps the selection in it.
+    case insertWikiLink
+    /// Inserts `![[]]`, or wraps the selection in it.
+    case insertEmbed
+    /// Turns the lines at the selection into open tasks (`- [ ] `).
+    case insertTask
+    /// Inserts a fenced code block, or fences the lines of the selection.
+    case insertCodeBlock
 }
 
 /// The behavior of the keys from docs/03. Every function is pure: text, selection and context in, an edit or
@@ -83,6 +95,8 @@ public enum EditorCommands {
             return typed(character, in: text, selection: selection, context: context)
         case .deleteBackward:
             return deleteBackward(in: text, selection: selection, context: context)
+        case .insertTag, .insertDate, .insertWikiLink, .insertEmbed, .insertTask, .insertCodeBlock:
+            return insertion(command, in: text, selection: selection, context: context)
         }
     }
 }

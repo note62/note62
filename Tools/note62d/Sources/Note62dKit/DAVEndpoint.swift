@@ -15,9 +15,9 @@ import MCPKit
 ///
 /// One endpoint belongs to one vault and shares nothing with another.
 struct DAVEndpoint: Sendable {
-    let store: DAVStore
-    let changes: ChangeLog
-    let maxRequestBytes: Int
+    var store: DAVStore
+    var changes: ChangeLog
+    var maxRequestBytes: Int
     let version: String
     /// Features announced in `X-Note62-Features`.
     let features: [String]
@@ -25,6 +25,8 @@ struct DAVEndpoint: Sendable {
     var beforeChanges: (@Sendable () async -> Void)?
     /// The notifications (the WebSocket itself is served before the request gets here, see ``NoteServer``).
     var notify: NotifyEndpoint?
+    /// The encrypted transport (ADR 0008): the vault is presented to the clients as an encrypted store.
+    var transport: TransportMode = .off
 
     // MARK: Entry point
 
@@ -37,7 +39,12 @@ struct DAVEndpoint: Sendable {
         resolveDestination: @Sendable (String) -> String?
     ) async -> Response {
         let method = request.method.rawValue
-        if method == "OPTIONS" { return options() }
+        // A server that has to encrypt and cannot refuses everything: it must never answer as a plain store.
+        if case .locked(let reason) = transport {
+            // The reason (it names paths on the server) is in the log, not on the network.
+            return text(.serviceUnavailable, "The encrypted transport is locked.")
+        }
+        if method == "OPTIONS" { return options(encrypted: encryptedMode) }
         if Self.writeMethods.contains(method), token.permission != .write || token.writeMode == .proposals {
             // A "propose" token never changes the vault directly, and WebDAV has no way to leave a proposal.
             return text(.forbidden, "This token has only the read permission.")
@@ -45,6 +52,9 @@ struct DAVEndpoint: Sendable {
         let relative = path.split(separator: "/", omittingEmptySubsequences: true).joined(separator: "/")
         if relative == DAVStore.reservedName || relative.hasPrefix(DAVStore.reservedName + "/") {
             return await extensionRequest(relative, request, token: token)
+        }
+        if case .encrypted(let encrypted) = transport {
+            return await handleEncrypted(request, relative: relative, base: base, transport: encrypted)
         }
         do {
             switch method {
@@ -65,10 +75,17 @@ struct DAVEndpoint: Sendable {
 
     static let writeMethods: Set<String> = ["PUT", "DELETE", "MKCOL", "MOVE"]
     static let allow = "OPTIONS, GET, HEAD, PUT, DELETE, PROPFIND, MKCOL, MOVE"
+    /// No `MOVE` in the encrypted transport: the content is bound to its path (ADR 0008).
+    static let encryptedAllow = "OPTIONS, GET, HEAD, PUT, DELETE, PROPFIND, MKCOL"
 
-    private func options() -> Response {
+    private var encryptedMode: Bool {
+        if case .encrypted = transport { return true }
+        return false
+    }
+
+    func options(encrypted: Bool = false) -> Response {
         var headers = HTTPFields()
-        headers[.allow] = Self.allow
+        headers[.allow] = encrypted ? Self.encryptedAllow : Self.allow
         headers[.dav] = "1"
         headers[.xNote62Server] = "note62d/\(version)"
         headers[.xNote62Features] = features.joined(separator: ", ")
@@ -78,7 +95,7 @@ struct DAVEndpoint: Sendable {
 
     // MARK: Methods
 
-    private func get(_ path: String, headOnly: Bool, _ request: Request) async throws -> Response {
+    func get(_ path: String, headOnly: Bool, _ request: Request) async throws -> Response {
         let reader = try await store.openFile(path)
         let entry = reader.entry
         var headers = Self.headers(for: entry)
@@ -109,7 +126,7 @@ struct DAVEndpoint: Sendable {
             })
     }
 
-    private func put(_ path: String, _ request: Request) async throws -> Response {
+    func put(_ path: String, _ request: Request) async throws -> Response {
         if let length = request.headers[.contentLength].flatMap({ Int($0) }), length > maxRequestBytes {
             return tooLarge()
         }
@@ -134,13 +151,13 @@ struct DAVEndpoint: Sendable {
         }
     }
 
-    private func delete(_ path: String, _ request: Request) async throws -> Response {
+    func delete(_ path: String, _ request: Request) async throws -> Response {
         try await store.delete(path, condition: Self.condition(request, createOnly: false))
         await changes.recordOwn([(path: path, etag: nil)])
         return Response(status: .noContent)
     }
 
-    private func mkcol(_ path: String, _ request: Request) async throws -> Response {
+    func mkcol(_ path: String, _ request: Request) async throws -> Response {
         // A request with a body is not supported (RFC 4918: 415).
         if let length = request.headers[.contentLength].flatMap({ Int($0) }), length > 0 {
             return Response(status: .unsupportedMediaType)
@@ -177,18 +194,8 @@ struct DAVEndpoint: Sendable {
         return Response(status: created ? .created : .noContent, headers: [.contentLength: "0"])
     }
 
-    private func propfind(_ path: String, _ request: Request, base: String) async throws -> Response {
-        let depth = (request.headers[.depth] ?? "infinity").trimmingCharacters(in: .whitespaces).lowercased()
-        // `infinity` would list the whole vault in one answer: refused, as RFC 4918 allows ("propfind-finite-depth").
-        guard depth == "0" || depth == "1" else {
-            return Response(
-                status: .forbidden, headers: [.contentType: "application/xml; charset=utf-8"],
-                body: .init(
-                    byteBuffer: ByteBuffer(
-                        string:
-                            "<?xml version=\"1.0\" encoding=\"utf-8\"?><d:error xmlns:d=\"DAV:\"><d:propfind-finite-depth/></d:error>"
-                    )))
-        }
+    func propfind(_ path: String, _ request: Request, base: String) async throws -> Response {
+        guard let depth = Self.finiteDepth(of: request) else { return Self.infiniteDepthRefusal() }
         guard let entry = try await store.lookup(path) ?? (path.isEmpty ? Self.rootEntry : nil) else {
             return Response(status: .notFound)
         }
@@ -204,17 +211,36 @@ struct DAVEndpoint: Sendable {
             status: HTTPResponse.Status(code: 207), headers: headers, body: .init(byteBuffer: ByteBuffer(string: xml)))
     }
 
+    /// `0` or `1`; nil for `infinity` (and anything else), which would list the whole vault in one answer.
+    static func finiteDepth(of request: Request) -> String? {
+        let depth = (request.headers[.depth] ?? "infinity").trimmingCharacters(in: .whitespaces).lowercased()
+        return depth == "0" || depth == "1" ? depth : nil
+    }
+
+    /// Refused, as RFC 4918 allows ("propfind-finite-depth").
+    static func infiniteDepthRefusal() -> Response {
+        Response(
+            status: .forbidden, headers: [.contentType: "application/xml; charset=utf-8"],
+            body: .init(
+                byteBuffer: ByteBuffer(
+                    string:
+                        "<?xml version=\"1.0\" encoding=\"utf-8\"?><d:error xmlns:d=\"DAV:\"><d:propfind-finite-depth/></d:error>"
+                )))
+    }
+
     // MARK: Extensions
 
-    private func extensionRequest(_ path: String, _ request: Request, token: AccessToken) async -> Response {
+    func extensionRequest(_ path: String, _ request: Request, token: AccessToken) async -> Response {
         guard request.method == .get else { return Response(status: .methodNotAllowed, headers: [.allow: "GET"]) }
         switch path {
         case DAVStore.reservedName + "/changes":
             let since = request.uri.queryParameters.get("since")
             await beforeChanges?()
             let answer = await changes.changes(since: since)
+            var paths = answer.paths
+            if case .encrypted(let encrypted) = transport { paths = encrypted.wireChanges(paths) }
             let value: JSONValue = [
-                "cursor": .string(answer.cursor), "paths": .array(answer.paths.map { .string($0) }),
+                "cursor": .string(answer.cursor), "paths": .array(paths.map { .string($0) }),
                 "reset": .bool(answer.reset),
             ]
             return Response(
@@ -233,7 +259,7 @@ struct DAVEndpoint: Sendable {
     static let rootEntry = DAVStore.Entry(
         path: "", isDirectory: true, size: 0, modified: Date(timeIntervalSince1970: 0), etag: "\"root\"")
 
-    private static func condition(_ request: Request, createOnly: Bool = true) -> DAVStore.Condition {
+    static func condition(_ request: Request, createOnly: Bool = true) -> DAVStore.Condition {
         if let match = request.headers[.ifMatch] {
             let tags = match.split(separator: ",").map { $0.trimmingCharacters(in: .whitespaces) }
             return .matches(tags)
@@ -244,14 +270,14 @@ struct DAVEndpoint: Sendable {
         return .none
     }
 
-    private static func matches(_ condition: String, _ etag: String) -> Bool {
+    static func matches(_ condition: String, _ etag: String) -> Bool {
         condition.split(separator: ",").contains {
             let tag = $0.trimmingCharacters(in: .whitespaces)
             return tag == "*" || tag == etag || tag == "W/" + etag
         }
     }
 
-    private static func headers(for entry: DAVStore.Entry) -> HTTPFields {
+    static func headers(for entry: DAVStore.Entry) -> HTTPFields {
         var headers = HTTPFields()
         headers[.eTag] = entry.etag
         headers[.lastModified] = httpDate(entry.modified)
@@ -259,7 +285,7 @@ struct DAVEndpoint: Sendable {
         return headers
     }
 
-    private static func response(for failure: DAVStore.Failure) -> Response {
+    static func response(for failure: DAVStore.Failure) -> Response {
         switch failure {
         case .notFound: Response(status: .notFound)
         case .conflict: Response(status: .conflict)
@@ -272,13 +298,13 @@ struct DAVEndpoint: Sendable {
         }
     }
 
-    private func tooLarge() -> Response {
+    func tooLarge() -> Response {
         text(
             .contentTooLarge,
             "The request is larger than the limit of this server (\(maxRequestBytes) bytes).")
     }
 
-    private func text(_ status: HTTPResponse.Status, _ message: String) -> Response {
+    func text(_ status: HTTPResponse.Status, _ message: String) -> Response {
         Response(
             status: status, headers: [.contentType: "text/plain; charset=utf-8"],
             body: .init(byteBuffer: ByteBuffer(string: message + "\n")))
@@ -293,7 +319,7 @@ struct DAVEndpoint: Sendable {
 
     static func httpDate(_ date: Date) -> String { CalendarEndpoint.httpDate(date) }
 
-    private static func responseXML(_ entry: DAVStore.Entry, base: String) -> String {
+    static func responseXML(_ entry: DAVStore.Entry, base: String) -> String {
         // macOS file systems ignore the normalization of a name and Foundation lists it decomposed; the clients
         // address and compare names composed (NFC), so say them that way. Linux keeps the bytes as stored.
         #if canImport(Darwin)

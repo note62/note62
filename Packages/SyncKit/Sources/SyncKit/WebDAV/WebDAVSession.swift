@@ -8,11 +8,21 @@ struct WebDAVSession: Sendable {
     /// Headers added to every request (an access gateway in front of the server may want its own); they never
     /// replace `Authorization`.
     let extraHeaders: [String: String]
+    /// The pause before a request is repeated after a `503` with `Retry-After` (injected so that tests do not wait).
+    let sleep: @Sendable (TimeInterval) async -> Void
+
+    /// A busy server (`503` with `Retry-After`, as the encrypted transport of `note62d` answers when it is sealing
+    /// other files) is asked again this many times; then the answer is a failure as before.
+    static let busyRetries = 2
+    /// The longest pause taken from `Retry-After`, in seconds.
+    static let longestRetryPause: TimeInterval = 5
 
     init(
         baseURL: URL, credentials: any WebDAVCredentialProvider, transport: any WebDAVTransport,
-        extraHeaders: [String: String] = [:]
+        extraHeaders: [String: String] = [:],
+        sleep: @escaping @Sendable (TimeInterval) async -> Void = { try? await Task.sleep(for: .seconds($0)) }
     ) {
+        self.sleep = sleep
         self.extraHeaders = CustomHeaders.sendable(extraHeaders)
         var text = baseURL.absoluteString
         if !text.hasSuffix("/") { text += "/" }
@@ -75,12 +85,31 @@ struct WebDAVSession: Sendable {
         _ method: String, _ path: String, collection: Bool = false, query: String? = nil,
         headers: [String: String] = [:], body: Data? = nil
     ) async throws -> WebDAVResponse {
-        let response = try await transport.send(
-            WebDAVRequest(
-                method: method, url: url(path, collection: collection, query: query),
-                headers: try await allHeaders(headers), body: body))
-        if response.status == 401 { throw SyncAdapterError.unauthorized }
-        return response
+        var retries = 0
+        while true {
+            let response = try await transport.send(
+                WebDAVRequest(
+                    method: method, url: url(path, collection: collection, query: query),
+                    headers: try await allHeaders(headers), body: body))
+            if response.status == 401 { throw SyncAdapterError.unauthorized }
+            // The server did not touch the request (it was busy): ask again, a little later, not for ever.
+            if response.status == 503, retries < Self.busyRetries, let pause = Self.retryAfter(response) {
+                retries += 1
+                await sleep(pause)
+                continue
+            }
+            return response
+        }
+    }
+
+    /// The pause a `Retry-After` of seconds asks for, at most ``longestRetryPause``; `nil` without one (a date is
+    /// not used).
+    static func retryAfter(_ response: WebDAVResponse) -> TimeInterval? {
+        guard let value = response.headers["retry-after"],
+            let seconds = Int(value.trimmingCharacters(in: .whitespaces)),
+            seconds >= 0
+        else { return nil }
+        return min(TimeInterval(seconds), longestRetryPause)
     }
 
     /// Path of a `href` relative to the base URL, decoded, without the trailing slash: as the server spells it

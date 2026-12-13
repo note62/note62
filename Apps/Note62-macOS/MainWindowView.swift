@@ -21,7 +21,7 @@ struct MainWindowView: View {
     @Binding var overlay: WindowOverlay?
     @State private var host = PreviewHost()
     @State private var lockFlow: LockFlow?
-    @State private var refactor: RefactorModel?
+    @State var refactor: RefactorModel?
     @State var trashing = ItemTrashing()
     /// The text the search of the vault starts with (a tag clicked in the right panel).
     @State private var searchSeed = ""

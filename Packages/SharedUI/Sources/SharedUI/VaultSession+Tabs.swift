@@ -117,7 +117,7 @@ extension VaultSession {
                 openView = nil
                 return
             }
-            present(savedViewModel(name: name, definition: definition))
+            present(savedViewModel(name: name, text: saved.definition, definition: definition))
         case .draft(let id):
             taskView = nil
             guard let model = draftViews[id] else {
@@ -130,14 +130,15 @@ extension VaultSession {
 
     /// The model of a saved view shown in the active tab. The tab keeps its model, so what was edited in it (and not
     /// saved) is still there when the tab is shown again. A view without edits is read again when its file changed.
-    private func savedViewModel(name: String, definition: ViewDefinition) -> ViewPanelModel {
+    private func savedViewModel(name: String, text: String, definition: ViewDefinition) -> ViewPanelModel {
         let fresh = {
-            ViewPanelModel(vault: self.vault, index: self.index, definition: definition, name: name, now: self.now)
+            ViewPanelModel(
+                vault: self.vault, index: self.index, definition: definition, name: name, sourceText: text,
+                now: self.now)
         }
         guard let tab = activeTabID else { return fresh() }
         if let model = savedViewsWatch.models[tab], model.name == name {
-            let edited = model.hasUnsavedChanges || model.sourceText != model.definition.blockText
-            if edited || model.savedText == definition.blockText { return model }
+            if model.hasEdits || model.savedText == text { return model }
         }
         let model = fresh()
         savedViewsWatch.models[tab] = model

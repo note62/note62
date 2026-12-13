@@ -42,7 +42,7 @@ public actor WebDAVAdapter: SyncAdapter {
         sleep: @escaping @Sendable (TimeInterval) async -> Void = { try? await Task.sleep(for: .seconds($0)) }
     ) {
         session = WebDAVSession(
-            baseURL: baseURL, credentials: credentials, transport: transport, extraHeaders: extraHeaders)
+            baseURL: baseURL, credentials: credentials, transport: transport, extraHeaders: extraHeaders, sleep: sleep)
         var components = URLComponents(url: session.baseURL, resolvingAgainstBaseURL: false)
         components?.user = nil
         components?.password = nil

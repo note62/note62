@@ -13,6 +13,8 @@ public struct TrashRow: Identifiable, Equatable, Sendable {
     /// The folder the file came from; empty for the root of the vault.
     public let folder: String
     public let isLocked: Bool
+    /// Only a regular file can be taken back; a link or another kind of item can only be deleted.
+    public var canRestore: Bool { item.isFile }
     /// Whole days until the trash empties itself; 0 on the last day.
     public let daysLeft: Int
 
@@ -31,7 +33,8 @@ public struct TrashRow: Identifiable, Equatable, Sendable {
 /// What the user has to confirm before something is deleted for good.
 public enum TrashConfirmation: Equatable, Sendable {
     case delete(TrashRow)
-    case emptyAll(count: Int)
+    /// Exactly the rows the question was asked about: what came into the trash since is not deleted.
+    case emptyAll(rows: [TrashRow])
 }
 
 /// Why the trash could not be read or changed.
@@ -63,12 +66,13 @@ public final class TrashModel: Identifiable {
 
     @ObservationIgnored private let trash: VaultTrash
     @ObservationIgnored private let now: @MainActor () -> Date
-    /// Tells the window that the vault changed (a restored file is in the tree again) and which paths came back.
-    @ObservationIgnored private let didChange: @MainActor (_ restored: [String]) async -> Void
+    /// Tells the window that the vault changed: the vault paths that came back (a restored file is in the tree
+    /// again) and the trash paths that were restored or deleted.
+    @ObservationIgnored private let didChange: @MainActor (_ restored: [String], _ gone: [String]) async -> Void
 
     init(
         vault: Vault, now: @escaping @MainActor () -> Date,
-        didChange: @escaping @MainActor (_ restored: [String]) async -> Void
+        didChange: @escaping @MainActor (_ restored: [String], _ gone: [String]) async -> Void
     ) {
         trash = VaultTrash(vault: vault)
         self.now = now
@@ -81,8 +85,8 @@ public final class TrashModel: Identifiable {
     public func load() async {
         let trash = trash
         do {
-            let items = try await OffMain.job { try trash.items() }.value
             let moment = now()
+            let items = try await OffMain.job { try trash.items(now: moment) }.value
             rows = items.map { TrashRow(item: $0, retentionDays: trash.retentionDays, now: moment) }
             phase = .loaded
         } catch {
@@ -103,7 +107,7 @@ public final class TrashModel: Identifiable {
         do {
             let path = try await OffMain.job { try trash.restore(item) }.value
             await load()
-            await didChange([path])
+            await didChange([path], [item.trashPath])
             return path
         } catch {
             await fail(error)
@@ -120,40 +124,42 @@ public final class TrashModel: Identifiable {
     /// Asks whether the whole trash should be emptied; nothing is deleted yet.
     public func requestEmptyAll() {
         guard !isBusy, !rows.isEmpty else { return }
-        confirmation = .emptyAll(count: rows.count)
+        confirmation = .emptyAll(rows: rows)
     }
 
     /// The question was answered with no.
     public func cancel() { confirmation = nil }
 
-    /// The question was answered with yes: deletes what was asked for.
-    public func confirm() async {
-        guard let asked = confirmation, !isBusy else { return }
+    /// The question was answered with yes: deletes what was asked for. The caller passes the question it got from
+    /// the dialog (`presenting:`), not whatever ``confirmation`` is by then: closing the dialog answers it with
+    /// ``cancel()`` before the button's action runs. Only what is in `asked` is deleted, and only the items that
+    /// are still the listed ones.
+    public func confirm(_ asked: TrashConfirmation) async {
+        guard !isBusy else { return }
         confirmation = nil
         isBusy = true
         defer { isBusy = false }
         let trash = trash
+        let doomed: [TrashItem]
+        switch asked {
+        case .delete(let row): doomed = [row.item]
+        case .emptyAll(let rows): doomed = rows.map(\.item)
+        }
         do {
-            switch asked {
-            case .delete(let row):
-                let item = row.item
-                try await OffMain.job { try trash.deletePermanently(item) }.value
-            case .emptyAll:
-                _ = try await OffMain.job { try trash.emptyAll() }.value
-            }
+            _ = try await OffMain.job { try trash.emptyAll(doomed) }.value
             await load()
-            await didChange([])
+            await didChange([], doomed.map(\.trashPath))
         } catch {
-            await fail(error)
+            await fail(error, gone: doomed.map(\.trashPath))
         }
     }
 
     public func dismissFailure() { actionFailure = nil }
 
     /// The list is read again (what the action did is on the disk), then the failure is shown.
-    private func fail(_ error: Error) async {
+    private func fail(_ error: Error, gone: [String] = []) async {
         await load()
-        await didChange([])
+        await didChange([], gone)
         actionFailure = .failed((error as NSError).localizedDescription)
     }
 }

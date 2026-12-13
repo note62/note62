@@ -36,6 +36,9 @@ extension VaultSession {
     /// The shortest time between two emptyings of the trash.
     static let trashSweepInterval: TimeInterval = 86400
 
+    /// The longest time past the last emptying after which the clock is still believed (60 days).
+    static let trashSweepMaximumGap: TimeInterval = 60 * 86400
+
     /// Starts the emptying of the old items of the trash; it runs off the main thread after the vault was opened.
     func startTrashSweep() {
         guard trashSweepStore != nil else { return }
@@ -44,18 +47,34 @@ extension VaultSession {
     }
 
     /// Empties what has been in the trash for more than 30 days, unless that happened less than a day ago (the
-    /// clock is ``now``). Returns the number of files removed, or `nil` when nothing was due or the trash could not
+    /// clock is ``now``). Returns the number of items removed, or `nil` when nothing was due or the trash could not
     /// be emptied (the next opening tries again).
+    ///
+    /// When the clock is more than ``trashSweepMaximumGap`` (60 days) past the last successful emptying, this run
+    /// deletes nothing and only notes the time: a clock that jumped forward must not empty the whole trash, and a
+    /// vault that was really not opened for two months is emptied by the next run, a day later.
     @discardableResult
     func sweepTrashIfDue() async -> Int? {
         guard let store = trashSweepStore else { return nil }
         let moment = now()
-        if let last = store.load(vault: vault.id) {
+        let last = store.load(vault: vault.id)
+        if let last {
             let elapsed = moment.timeIntervalSince(last)
             if elapsed >= 0 && elapsed < Self.trashSweepInterval { return nil }
+            if elapsed > Self.trashSweepMaximumGap {
+                store.save(moment, vault: vault.id)
+                return nil
+            }
         }
         let vault = vault
-        let removed = try? await OffMain.job { try VaultTrash(vault: vault).emptyExpired(now: moment) }.value
+        let flag = CancelFlag()
+        let removed = try? await withTaskCancellationHandler {
+            try await OffMain.job {
+                try VaultTrash(vault: vault).emptyExpired(now: moment, shouldContinue: { !flag.isCancelled })
+            }.value
+        } onCancel: {
+            flag.cancel()
+        }
         guard let removed, !Task.isCancelled else { return nil }
         store.save(moment, vault: vault.id)
         return removed
@@ -64,18 +83,34 @@ extension VaultSession {
     /// The model of the trash browser. A restored file shows up in the tree at once, and the bar of the undo goes
     /// when what it would take back is not in the trash any more.
     public func makeTrashModel() -> TrashModel {
-        TrashModel(vault: vault, now: now) { [weak self] restored in
+        TrashModel(vault: vault, now: now) { [weak self] restored, gone in
             guard let self, !self.isStopped else { return }
             await self.reload()
             await self.handle(
                 restored.flatMap { [VaultChange.changed($0), .subtreeChanged(VaultPath.parent(of: $0))] })
-            self.dismissUndoWhenGone()
+            // A note that came back into a folder protected meanwhile is plain text: lock it like a moved note.
+            let autoLock = await self.lockMovedNotes(restored.map { (from: "", to: $0) })
+            if !autoLock.failed.isEmpty { self.unprotectedMovedNotes = autoLock.failed }
+            self.dismissUndoWhenGone(touching: gone)
         }
     }
 
-    private func dismissUndoWhenGone() {
+    /// The bar of the undo goes when what it would take back is gone, or when the browser took something out of
+    /// the trashed folder it would restore (the undo would then find the folder in the way).
+    private func dismissUndoWhenGone(touching gone: [String]) {
         guard let trashed = items.lastTrashed else { return }
+        let touched = gone.contains { $0 == trashed.trashPath || VaultPath.isDescendant($0, of: trashed.trashPath) }
         var info = stat()
-        if lstat(vault.rootURL.path + "/" + trashed.trashPath, &info) != 0 { dismissLastTrashed() }
+        if touched || lstat(vault.rootURL.path + "/" + trashed.trashPath, &info) != 0 { dismissLastTrashed() }
     }
+}
+
+/// Tells the emptying that runs off the main thread that the window was closed.
+final class CancelFlag: @unchecked Sendable {
+    private let lock = NSLock()
+    private var cancelled = false
+
+    var isCancelled: Bool { lock.withLock { cancelled } }
+
+    func cancel() { lock.withLock { cancelled = true } }
 }
