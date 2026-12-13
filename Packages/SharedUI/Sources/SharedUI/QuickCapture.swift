@@ -157,10 +157,10 @@ extension VaultSession {
 
     // MARK: - Writing
 
-    /// A new note `title` in the Inbox folder whose text is the links of the stored `files`: the files are stored
-    /// first, so a failed store leaves no empty note behind.
-    private func captureAttachments(
-        _ files: [(data: Data, fileExtension: String)], title: String
+    /// A new note `title` in the Inbox folder whose text is the links of the stored `files` and then `extraText`
+    /// (a transcript): the files are stored first, so a failed store leaves no empty note behind.
+    func captureAttachments(
+        _ files: [(data: Data, fileExtension: String)], title: String, extraText: String? = nil
     ) async throws -> CapturedNote {
         let folder = captureFolder
         refreshLockedFolders()
@@ -176,7 +176,8 @@ extension VaultSession {
             throw QuickCaptureError.failed(message: message)
         }
         let links = stored.map { AttachmentLink.text(for: $0, from: futureNote, style: attachmentLinkStyle) }
-        let path = try await writeCapturedNote(title: name, text: links.joined(separator: "\n") + "\n")
+        let text = VoiceNote.noteText(links: links, transcript: extraText)
+        let path = try await writeCapturedNote(title: name, text: text)
         return CapturedNote(path: path, attachments: stored)
     }
 
