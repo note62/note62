@@ -2,7 +2,7 @@ import AppKit
 import SharedUI
 import SwiftUI
 
-/// The views of tasks with the number of tasks, from the index of the vault (docs/07): Today, Overdue, In
+/// The views of tasks with the number of tasks, from the index of the vault (docs/07): Today, By Area, Overdue, In
 /// Progress, Upcoming, No Date and Done, and under them the board and the calendar of tasks. A click shows the view
 /// in the middle column. The "Tasks" section of the ribbon.
 struct TaskViewsSection: View {
@@ -16,12 +16,12 @@ struct TaskViewsSection: View {
         ScrollView {
             VStack(alignment: .leading, spacing: 1) {
                 row("Today", .today, count: counts.today, tint: chrome.accent)
+                row("By Area", .byArea, count: counts.byArea, tint: chrome.muted)
                 row("Overdue", .overdue, count: counts.overdue, tint: chrome.danger, alert: true)
                 row("In Progress", .inProgress, count: counts.inProgress, tint: chrome.accent)
                 row("Upcoming", .upcoming, count: counts.upcoming, tint: chrome.muted)
-                row("No Date", .noDate, count: nil, tint: chrome.muted)
-                row("Done", .done, count: nil, tint: chrome.muted)
-                row("By Area", .byArea, count: nil, tint: chrome.muted)
+                row("No Date", .noDate, count: counts.noDate, tint: chrome.muted)
+                row("Done", .done, count: counts.done, tint: chrome.muted)
                 chrome.hairline.frame(height: 1).padding(.horizontal, 8).padding(.vertical, 6)
                 fixedRow("Kanban", .taskBoard, symbol: "rectangle.split.3x1")
                 fixedRow("Calendar", .calendar, symbol: "calendar")
