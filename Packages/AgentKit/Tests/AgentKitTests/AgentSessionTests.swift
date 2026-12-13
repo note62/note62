@@ -223,6 +223,39 @@ struct AgentContextTests {
         #expect(text.contains("The first draft."))
     }
 
+    @Test func theNotesThatEnteredTheConversationAreReported() async throws {
+        let env = try await env()
+        let provider = ScriptedProvider([ScriptedProvider.reply("ok")])
+        let context = AgentContext(
+            currentNote: "Plan.md", selection: .init(path: "Other.md", text: "Some text"),
+            attachedNotes: ["Secret/Diary.md", "Locked.md.n62lock"])
+        let events = try await collect(await env.session(provider: provider).send("Hi", context: context))
+
+        let entered = events.flatMap { event -> [String] in
+            if case .contentEntered(let paths) = event { paths } else { [] }
+        }
+        // Only what really went into the message: not the excluded and not the locked note.
+        #expect(entered.sorted() == ["Other.md", "Plan.md"])
+    }
+
+    @Test func theNotesAToolReturnedAreReported() async throws {
+        let env = try await env()
+        let provider = ScriptedProvider([
+            ScriptedProvider.call("read_note", ["path": "Plan.md"], id: "a"),
+            ScriptedProvider.call("search_notes", ["query": "text"], id: "b"),
+            ScriptedProvider.reply("done"),
+        ])
+        let events = try await collect(await env.session(provider: provider).send("Look"))
+
+        let entered = events.flatMap { event -> [String] in
+            if case .contentEntered(let paths) = event { paths } else { [] }
+        }
+        // The search returns the notes of its hits (the excluded one is not among them).
+        #expect(entered.contains("Plan.md"))
+        #expect(entered.contains("Other.md"))
+        #expect(!entered.contains("Secret/Diary.md"))
+    }
+
     @Test func aSelectionOfANoteThatIsGoneIsNotSent() async throws {
         let env = try await env()
         // The note was locked after the selection was made: its plaintext file is gone.

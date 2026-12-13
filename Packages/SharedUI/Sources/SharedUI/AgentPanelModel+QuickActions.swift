@@ -29,6 +29,8 @@ extension AgentPanelModel {
     public func runQuickAction(_ action: QuickAction, on target: QuickActionTarget) {
         refreshContext()
         guard canRunQuickAction(on: target), let path = context.note else { return }
+        // A conversation that was opened for reading only is left first: the action starts a new one.
+        if viewingOnly { resetConversation(notice: nil) }
         let scope: QuickActionScope
         switch target {
         case .note: scope = .note
