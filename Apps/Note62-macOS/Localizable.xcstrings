@@ -19969,22 +19969,6 @@
         }
       }
     },
-    "The server does not hold an encrypted vault.": {
-      "localizations": {
-        "cs": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Na serveru není šifrovaný vault."
-          }
-        },
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "The server does not hold an encrypted vault."
-          }
-        }
-      }
-    },
     "Enter the password of the encrypted vault.": {
       "localizations": {
         "cs": {
@@ -20029,22 +20013,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "The encryption could not use what is on the server."
-          }
-        }
-      }
-    },
-    "The server holds an encrypted vault and this Mac needs its password. Enter it in Settings.": {
-      "localizations": {
-        "cs": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Na serveru je šifrovaný vault a tento Mac potřebuje jeho heslo. Zadejte ho v Nastavení."
-          }
-        },
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "The server holds an encrypted vault and this Mac needs its password. Enter it in Settings."
           }
         }
       }
@@ -20317,6 +20285,118 @@
           "stringUnit": {
             "state": "translated",
             "value": "Decide About the Recovery Key…"
+          }
+        }
+      }
+    },
+    "The server requires encryption. Enter the password of its vault in Settings. Your credentials and notes stay as they are.": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Server teď vyžaduje šifrování. Zadejte v Nastavení heslo jeho vaultu. Přihlašovací údaje i poznámky zůstanou, jak jsou."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The server requires encryption. Enter the password of its vault in Settings. Your credentials and notes stay as they are."
+          }
+        }
+      }
+    },
+    "The server no longer holds an encrypted vault. Nothing is uploaded. See Settings › Synchronization › Encryption.": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Server už nemá šifrovaný vault. Nic se nenahrává. Viz Nastavení › Synchronizace › Šifrování."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The server no longer holds an encrypted vault. Nothing is uploaded. See Settings › Synchronization › Encryption."
+          }
+        }
+      }
+    },
+    "The server no longer holds an encrypted vault, for example because its owner turned the encryption off. Nothing is uploaded from this Mac. To go on without encryption, remove the credentials and set the synchronization up again; the notes on this Mac stay.": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Server už nemá šifrovaný vault, například proto, že jeho správce šifrování vypnul. Z tohoto Macu se nic nenahrává. Chcete-li pokračovat bez šifrování, odeberte přihlašovací údaje a nastavte synchronizaci znovu; poznámky na tomto Macu zůstanou."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The server no longer holds an encrypted vault, for example because its owner turned the encryption off. Nothing is uploaded from this Mac. To go on without encryption, remove the credentials and set the synchronization up again; the notes on this Mac stay."
+          }
+        }
+      }
+    },
+    "The server now requires encryption. Enter the password of its vault to go on. The connection and the credentials stay, and only what changed is transferred.": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Server teď vyžaduje šifrování. Pro pokračování zadejte heslo jeho vaultu. Připojení i přihlašovací údaje zůstanou a přenese se jen to, co se změnilo."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The server now requires encryption. Enter the password of its vault to go on. The connection and the credentials stay, and only what changed is transferred."
+          }
+        }
+      }
+    },
+    "The server does not hold an encrypted vault. Nothing was uploaded.": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Server nemá šifrovaný vault. Nic se nenahrálo."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The server does not hold an encrypted vault. Nothing was uploaded."
+          }
+        }
+      }
+    },
+    "The connection to a remote agent is protected by TLS only. The encryption of the vault and the encrypted transport of the synchronization do not apply to it: whoever ends TLS on the way (a reverse proxy, the inspection of a network) can read the notes the agent works with.": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Spojení se vzdáleným agentem chrání jen TLS. Šifrování vaultu ani šifrovaný přenos synchronizace se na něj nevztahují: kdo cestou TLS ukončuje (reverzní proxy, inspekce sítě), může číst poznámky, se kterými agent pracuje."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The connection to a remote agent is protected by TLS only. The encryption of the vault and the encrypted transport of the synchronization do not apply to it: whoever ends TLS on the way (a reverse proxy, the inspection of a network) can read the notes the agent works with."
+          }
+        }
+      }
+    },
+    "The synchronization with this server is encrypted, but this connection is not: the agent receives and sends the notes readable, protected by TLS only.": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Synchronizace s tímto serverem je šifrovaná, toto spojení ale ne: agent přijímá a posílá poznámky čitelné, chráněné jen TLS."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The synchronization with this server is encrypted, but this connection is not: the agent receives and sends the notes readable, protected by TLS only."
           }
         }
       }
