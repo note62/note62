@@ -101,6 +101,7 @@ extension AgentPanelModel {
     func runACP(_ text: String, context: AgentContext, generation turn: Int) async {
         var started: ACPRun?
         var sentHandoff: [HandoffTurn] = []
+        var turnsBeforePrompt: Int?
         do {
             let run = try await ensureACPRun(turn: turn)
             started = run
@@ -125,6 +126,7 @@ extension AgentPanelModel {
             }
             for path in prompt.skipped { append(.skipped(path: path)) }
             let before = run.endedTurns
+            turnsBeforePrompt = before
             let reason = try await run.client.prompt(session: run.sessionID, prompt.blocks)
             await waitForTurnEnd(run, after: before, generation: turn)
             guard turn == generation else { return }
@@ -133,8 +135,11 @@ extension AgentPanelModel {
         } catch {
             guard turn == generation else { return }
             if handoff.isEmpty { handoff = sentHandoff }  // the prompt failed: a retry sends the earlier talk again
-            // The updates the agent sent before the error may still be on their way: they belong above the failure.
-            if let started { await waitForQuietEvents(started, generation: turn) }
+            // The updates the agent sent before the error may still be on their way: they belong above the failure, so
+            // the failure waits for the end of the turn that the client puts after them.
+            if let started, let before = turnsBeforePrompt {
+                await waitForTurnEnd(started, after: before, generation: turn)
+            }
             guard turn == generation else { return }
             flushText()
             failACP(error, run: started)
@@ -159,16 +164,6 @@ extension AgentPanelModel {
         while run.endedTurns == count, !run.eventsFinished, acp.run === run, turn == generation {
             // A cancelled task would make `Task.sleep` throw at once and the loop would hold the main actor (and with
             // it the handler of the very event it waits for), so the pause runs in a task of its own.
-            await Task { try? await Task.sleep(for: .milliseconds(5)) }.value
-        }
-    }
-
-    /// Waits until the panel has handled what the agent sent so far: the count of handled events stops growing for a
-    /// moment. (The client puts no `turnEnded` into the stream when the prompt fails.)
-    private func waitForQuietEvents(_ run: ACPRun, generation turn: Int) async {
-        var seen = -1
-        while run.handledEvents != seen, !run.eventsFinished, acp.run === run, turn == generation {
-            seen = run.handledEvents
             await Task { try? await Task.sleep(for: .milliseconds(5)) }.value
         }
     }
@@ -256,7 +251,6 @@ extension AgentPanelModel {
                     guard let self, let run else { return }
                     await acpEventGate?(event)
                     handleACP(event, run: run)
-                    run.handledEvents += 1
                 }
             }
             acp.run = run

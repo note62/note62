@@ -44,8 +44,11 @@ extension AgentPanelModel {
     /// nothing runs and the recipient is the one the message went to.
     var retryTarget: RetryableTurn? {
         guard !isRunning, !isShutDown, !viewingOnly, availability == .ready, let turn = retryableTurn,
-            turn.generation == generation, let last = entries.last, last.id == turn.failureID,
-            case .failure(let failure) = last.kind, failure.allowsRetry,
+            turn.generation == generation, let failureID = turn.failureID,
+            let index = entries.lastIndex(where: { $0.id == failureID }),
+            case .failure(let failure) = entries[index].kind, failure.allowsRetry,
+            // Only the warning that the note could not be saved may follow the failure (it is not a new message).
+            entries[(index + 1)...].allSatisfy({ $0.kind == .notice(.noteNotSaved) }),
             let recipient = currentRecipient, recipient == turn.recipient
         else { return nil }
         return turn
@@ -64,7 +67,8 @@ extension AgentPanelModel {
         leaveConversationThatCannotGoOn()
         guard let turn = retryTarget else { return }
         guard willSend(nil) else {
-            append(.notice(.noteNotSaved))
+            // The failure stays retryable: the warning is shown once and does not end the offer.
+            if entries.last?.kind != .notice(.noteNotSaved) { append(.notice(.noteNotSaved)) }
             return
         }
         _ = beginTurn(turn.text, attached: turn.attached, retrying: turn)
@@ -112,7 +116,7 @@ extension AgentPanelModel {
         guard let start = entries.firstIndex(where: { $0.id == turn.userEntryID }) else { return }
         let kept = entries[(start + 1)...].filter {
             switch $0.kind {
-            case .assistant, .failure: false
+            case .assistant, .failure, .notice(.noteNotSaved): false
             default: true
             }
         }

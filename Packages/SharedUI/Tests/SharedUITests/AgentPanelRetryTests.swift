@@ -213,4 +213,83 @@ import VaultKit
         #expect(userTexts(setup.panel) == ["Go"])
         #expect(setup.launches.count == 2)
     }
+
+    // MARK: Late updates and a note that cannot be saved
+
+    private final class Gate: @unchecked Sendable {
+        private let lock = NSLock()
+        private var isOpen = false
+        var open: Bool { lock.withLock { isOpen } }
+        func release() { lock.withLock { isOpen = true } }
+    }
+
+    @Test func aFailedPromptWaitsForItsLateUpdatesBeforeOfferingRetry() async throws {
+        let setup = try await acpSetup([[.text("Half"), .fail(code: -32000, message: "Busy")], [.text("Fine.")]])
+        defer { finish(setup.panel, setup.session, setup.folder) }
+        let gate = Gate()
+        // The text of the failed turn is held back after the prompt has failed.
+        setup.panel.acpEventGate = { event in
+            guard case .update(_, .agentMessageChunk) = event else { return }
+            while !gate.open { await Task.yield() }
+        }
+        setup.panel.draft = "Go"
+        setup.panel.send()
+        #expect(
+            await eventually { setup.agent.messages.contains { $0["method"]?.stringValue == "session/prompt" } })
+        // The failure is not shown (and retry not offered) while updates of the turn are still to come.
+        #expect(failureID(setup.panel) == nil)
+        #expect(setup.panel.isRunning)
+        gate.release()
+        #expect(await eventually { !setup.panel.isRunning })
+        let kinds = setup.panel.entries.map(\.kind)
+        #expect(kinds.count == 3)
+        #expect(kinds.dropFirst().first == .assistant(text: "Half"))
+        let failed = try #require(failureID(setup.panel))
+        #expect(setup.panel.canRetry(failure: failed))
+
+        #expect(await retry(setup.panel))
+        #expect(setup.panel.entries.map(\.kind).contains(.assistant(text: "Fine.")))
+        #expect(!setup.panel.entries.map(\.kind).contains(.assistant(text: "HalfFine.")))
+    }
+
+    private final class Flag: @unchecked Sendable {
+        private let lock = NSLock()
+        private var value = true
+        var isOn: Bool {
+            get { lock.withLock { value } }
+            set { lock.withLock { value = newValue } }
+        }
+    }
+
+    @Test func aNoteThatCannotBeSavedKeepsTheRetryOffered() async throws {
+        let folder = try TempFolder()
+        try folder.write("Garden.md", "# Garden\n")
+        let session = try await makeIndexedSession(folder)
+        let settings = AgentSettingsModel(
+            store: MemoryAgentSettingsStore(),
+            secrets: InMemorySecretStore([ClaudeConfiguration().apiKeyAccount: "sk-ant-test-key"]))
+        await settings.refreshKey()
+        let provider = ScriptedAgentProvider([[overloaded], [.text("Done.")]])
+        let saves = Flag()
+        let panel = AgentPanelModel(
+            vault: session.vault, settings: settings, indexProvider: { session.index },
+            willSend: { _ in saves.isOn }, providerFactory: { _, _ in provider })
+        defer { finish(panel, session, folder) }
+        #expect(await ask(panel, "Hi"))
+        let failed = try #require(failureID(panel))
+
+        saves.isOn = false
+        panel.retryLastMessage()
+        panel.retryLastMessage()
+        #expect(!panel.isRunning)
+        #expect(panel.entries.filter { $0.kind == .notice(.noteNotSaved) }.count == 1)
+        #expect(panel.canRetry(failure: failed))
+        #expect(provider.requests.count == 1)
+
+        saves.isOn = true
+        #expect(await retry(panel))
+        #expect(userTexts(panel) == ["Hi"])
+        #expect(panel.entries.contains { $0.kind == .assistant(text: "Done.") })
+        #expect(!panel.entries.contains { $0.kind == .notice(.noteNotSaved) })
+    }
 }
