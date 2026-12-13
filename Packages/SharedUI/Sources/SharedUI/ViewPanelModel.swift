@@ -216,7 +216,10 @@ public final class ViewPanelModel: Identifiable {
             acceptsDrop(of: board.layout)
         else { return }
         do {
-            await perform(try board.edit(movingCard: cardID, toLane: lane))
+            // The destination can show other lanes than the source board: validate against its own.
+            var destinationLanes: [String?]?
+            if case .kanban(let mine)? = result { destinationLanes = mine.lanes.map(\.id) }
+            await perform(try board.edit(movingCard: cardID, toLane: lane, destinationLaneIDs: destinationLanes))
         } catch {
             actionFailure = error
         }

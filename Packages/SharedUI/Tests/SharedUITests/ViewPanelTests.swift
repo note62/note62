@@ -358,6 +358,23 @@ private func openView(_ session: VaultSession, _ text: String) async throws -> V
         #expect(model.hasUnsavedChanges)
     }
 
+    @Test func aDeletedViewThatIsOpenStaysInItsTabAsADraft() async throws {
+        let (session, folder) = try await viewsSession()
+        defer { withExtendedLifetime(folder) {} }
+        session.openNewView(.table)
+        let model = try #require(session.openView)
+        try session.saveOpenView(as: "Projekty")
+        try session.deleteSavedView("Projekty")
+        guard case .draft(let id)? = session.activeTab?.view else {
+            Issue.record("the tab does not show a draft: \(String(describing: session.activeTab?.view))")
+            return
+        }
+        #expect(session.draftModel(id) === model)
+        // Showing the tab again finds the model, not the file that is gone.
+        session.showView(.draft(id))
+        #expect(session.openView === model)
+    }
+
     @Test func manyIndexChangesEvaluateTheViewOnlyOnce() async throws {
         let (session, _) = try await viewsSession()
         session.openNewView(.table)

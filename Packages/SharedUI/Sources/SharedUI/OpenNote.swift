@@ -125,6 +125,8 @@ public final class OpenNote {
         self.vault = vault
         isPlain = writer == nil && access == nil
         self.path = path
+        // The editor works with `\n` only (a file with CRLF is read as the same text); the write restores the form.
+        let text = NoteText.withLineFeeds(text)
         self.text = text
         editor = EditorSession(text: text, autosaveDelay: autosaveDelay, maxDelay: maxDelay)
         editor.onEvent = { [weak self] event in self?.handle(event) }
@@ -471,6 +473,7 @@ public final class OpenNote {
     @discardableResult
     public func diskDidChange(_ disk: String, readStartedAt: Date = Date()) -> Bool {
         guard !closed else { return false }
+        let disk = NoteText.withLineFeeds(disk)
         let bytes = Array(NoteText.normalized(disk).utf8)
         let mayBeOlder = activeWrites > 0 || readStartedAt < lastWriteFinished
         let isOwnSave = pendingSaves.contains(bytes) || saves.contains(disk, at: path)
@@ -548,10 +551,10 @@ public final class OpenNote {
         guard !editorSaves.contains(disk, at: path), !pendingSaves.contains(Array(NoteText.normalized(disk).utf8))
         else { return false }
         let local = editor.text
-        guard !local.contains("\r"), !editor.baseline.contains("\r") else { return false }
         let base = NoteText.normalized(editor.baseline)
         let ours = NoteText.normalized(local)
-        let merge = Diff3.merge(base: Data(base.utf8), local: Data(ours.utf8), remote: Data(disk.utf8))
+        let merge = Diff3.merge(
+            base: Data(base.utf8), local: Data(ours.utf8), remote: Data(NoteText.normalized(disk).utf8))
         guard case .merged(let data) = merge, var merged = String(data: data, encoding: .utf8) else { return false }
         // The trailing newlines are the editor's own (none, or blank lines the user is typing on), not the file's.
         while merged.hasSuffix("\n") { merged.removeLast() }

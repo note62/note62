@@ -49,6 +49,55 @@ import Testing
         #expect(session.taskCounts == TaskViewCounts(today: 1, overdue: 2, inProgress: 0, upcoming: 0))
     }
 
+    @Test func theTagsOfTasksAreReadOnlyWhileAPanelShowsThem() async throws {
+        let folder = try TempFolder()
+        let tomorrow = try #require(TaskDate(Date(), in: .current)?.adding(days: 1))
+        try folder.write("Tasks.md", "- [ ] one @\(tomorrow) #home\n- [ ] two #home #work\n")
+        let session = try await makeIndexedSession(folder)
+        defer { session.stop() }
+        #expect(await eventually { session.taskCounts.upcoming == 1 })
+        await session.waitForIndex()
+        // The counts are there and the tags are not: nobody looks at them.
+        #expect(session.taskTags.isEmpty)
+        session.taskTagsDidAppear()
+        let first = [TaskTagCount(name: "home", count: 2), TaskTagCount(name: "work", count: 1)]
+        #expect(await eventually { session.taskTags == first })
+        // A panel that closes stops the reading: a change of the index changes the counts and not the tags.
+        session.taskTagsDidDisappear()
+        try folder.write("More.md", "- [ ] three @\(tomorrow) #new\n")
+        #expect(await eventually { session.taskCounts.upcoming == 2 })
+        await session.waitForIndex()
+        #expect(session.taskTags == first)
+        // It opens again and the tags are read at once.
+        session.taskTagsDidAppear()
+        #expect(
+            await eventually {
+                session.taskTags
+                    == [
+                        TaskTagCount(name: "home", count: 2), TaskTagCount(name: "new", count: 1),
+                        TaskTagCount(name: "work", count: 1),
+                    ]
+            })
+    }
+
+    @Test func theTagsAreReadWhileAnyOfSeveralPanelsStaysOpen() async throws {
+        let folder = try TempFolder()
+        try folder.write("Tasks.md", "- [ ] one #home\n")
+        let session = try await makeIndexedSession(folder)
+        defer { session.stop() }
+        session.taskTagsDidAppear()
+        session.taskTagsDidAppear()
+        #expect(await eventually { session.taskTags == [TaskTagCount(name: "home", count: 1)] })
+        // One of them goes, the other still shows the tags; a stray extra "disappeared" does not go below zero.
+        session.taskTagsDidDisappear()
+        #expect(session.enrichmentJob.taskTagsShown)
+        session.taskTagsDidDisappear()
+        session.taskTagsDidDisappear()
+        #expect(!session.enrichmentJob.taskTagsShown)
+        session.taskTagsDidAppear()
+        #expect(session.enrichmentJob.taskTagsShown)
+    }
+
     @Test func aDayChangeTellsTheViews() async throws {
         let folder = try TempFolder()
         let session = try await makeIndexedSession(folder)

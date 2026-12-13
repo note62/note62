@@ -127,15 +127,7 @@ extension VaultSession {
         }
         var due: String?
         if let value = task.due { due = "\(value.date)" + (value.time.map { " \($0)" } ?? "") }
-        var repeatText: String?
-        switch task.recurrence {
-        case .interval(let count, let unit)?:
-            repeatText = "every " + (count == 1 ? "" : "\(count) ") + unit.rawValue + (count == 1 ? "" : "s")
-        case .weekdays(let days)?:
-            repeatText = "every " + days.map(\.rawValue).joined(separator: ",")
-        case nil:
-            break
-        }
+        let repeatText = task.recurrence.map { RecurrenceLabel.text(for: $0) }
         let name = (indexed.notePath as NSString).lastPathComponent
         return PreviewTaskItem(
             state: state, text: task.text, path: indexed.notePath, line: indexed.line, source: task.source,

@@ -1,4 +1,5 @@
 import AppKit
+import SharedUI
 import SwiftUI
 import ThemeKit
 
@@ -27,6 +28,16 @@ enum AppLanguage: String, CaseIterable, Identifiable {
         case .czech: Text(verbatim: "Čeština")
         case .system: Text("Follow System")
         }
+    }
+
+    /// The localization of the app that "Follow System" resolves to: the preferred languages of the system matched
+    /// against the localizations the app has, else its development localization (a system in German runs it in English).
+    static var systemLocalization: String {
+        let global = UserDefaults.standard.persistentDomain(forName: UserDefaults.globalDomain)
+        let preferred = (global?["AppleLanguages"] as? [String]) ?? Locale.preferredLanguages
+        return SystemLanguage.localization(
+            preferred: preferred, available: Bundle.main.localizations, development: Bundle.main.developmentLocalization
+        )
     }
 
     /// Remembers the choice and gives it to macOS for the next start.
@@ -61,8 +72,7 @@ struct GeneralSettingsView: View {
 
     /// The choice is not the language the app runs in ("Follow System": the language of the system is).
     private var needsRestart: Bool {
-        let system = Locale.preferredLanguages.first.map { String($0.prefix(2)) } ?? "en"
-        return (language == .system ? system : language.rawValue) != running
+        (language == .system ? AppLanguage.systemLocalization : language.rawValue) != running
     }
 
     var body: some View {

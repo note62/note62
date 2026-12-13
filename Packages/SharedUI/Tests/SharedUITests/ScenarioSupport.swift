@@ -76,17 +76,58 @@ func eventuallyQuery(timeout: Double = 15, _ condition: @MainActor () async -> B
     return await condition()
 }
 
+/// Reads the batches the watcher reports (`VaultSession.changes()`), to wait for one that concerns a path.
+final class ReportedChanges: @unchecked Sendable {
+    /// Read by one wait at a time, so nothing else touches it.
+    private var iterator: AsyncStream<[VaultChange]>.AsyncIterator
+
+    init(_ stream: AsyncStream<[VaultChange]>) { iterator = stream.makeAsyncIterator() }
+
+    /// Only a report of the path itself counts. A `.rescan` or a report of a folder says nothing about this file: a
+    /// polling watcher that recovers from an error reports `.rescan` and may still hold a snapshot without it.
+    private static func concerns(_ change: VaultChange, _ path: String) -> Bool {
+        if case .changed(let changed) = change { return changed == path }
+        return false
+    }
+
+    /// Waits for the next batch that reports `path` (the event does not say whether it was created or removed; a
+    /// batch of the creation that is still waiting is taken for the removal, and the tree check that follows waits
+    /// for the real one). `timeout` is only a guard against a watcher that never reports, shorter than the limit of
+    /// the tests, so a missing report is a message and not a time limit.
+    func report(of path: String, timeout: Duration = .seconds(15)) async -> Bool {
+        let reader = Task { [self] in
+            while let batch = await iterator.next() {
+                if batch.contains(where: { Self.concerns($0, path) }) { return true }
+            }
+            return false
+        }
+        let guardTimer = Task {
+            try? await Task.sleep(for: timeout)
+            reader.cancel()
+        }
+        defer { guardTimer.cancel() }
+        return await reader.value
+    }
+}
+
 extension VaultSession {
     /// Waits until the session has seen everything that was done to the folder before this call, and has finished
     /// reading the open note again. A marker file is created (and removed again): the watcher reports changes in
     /// the order they happened, so once the marker is in the tree the earlier changes were handled before it.
     /// This is how a test asserts that something did *not* happen, without waiting for an arbitrary time.
+    ///
+    /// The marker stays until the watcher has reported it. A scan of the tree that was already going when the marker
+    /// was written can show it before that, and a marker removed at once, between two looks of a polling watcher,
+    /// would never be reported as removed: the tree would keep it for ever.
     func settle(_ folder: TempFolder) async throws {
         let marker = "Settle marker \(UUID().uuidString).md"
+        let reports = ReportedChanges(changes())
         try folder.write(marker, "marker\n")
-        #expect(await eventually { self.root.item(at: marker) != nil }, "the watcher reported the marker")
+        #expect(await reports.report(of: marker), "the watcher reported the marker")
+        #expect(await eventually { self.root.item(at: marker) != nil }, "the tree shows the marker")
         try folder.remove(marker)
-        #expect(await eventually { self.root.item(at: marker) == nil }, "the watcher reported its removal")
+        #expect(await reports.report(of: marker), "the watcher reported its removal")
+        #expect(await eventually { self.root.item(at: marker) == nil }, "the tree dropped the marker")
         await noteTask?.value
     }
 

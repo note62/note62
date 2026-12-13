@@ -143,6 +143,7 @@ private func reload(_ model: TaskViewModel, now: Date? = nil, until condition: (
             """)
         let session = try await taskSession(folder)
         defer { session.stop() }
+        session.taskTagsDidAppear()
         #expect(
             await eventually {
                 session.taskTags == [TaskTagCount(name: "a", count: 2), TaskTagCount(name: "b", count: 2)]

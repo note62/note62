@@ -85,7 +85,8 @@ import VaultKit
     @Test(.timeLimit(.minutes(1)))
     func lockingAFolderRefusesAClosedNoteWhoseFileChangedMeanwhileAndKeepsTheOpenNote() async throws {
         let folder = try lockNotesFolder()
-        let session = try await makeLockSession(folder, services: lockServices())
+        // No autosave of its own: the typed text stays unsaved until the test closes the note.
+        let session = try await makeLockSession(folder, services: lockServices(), autosave: .seconds(3600))
         defer { session.stop() }
         _ = try await session.locks.setUp(password: "pw", withRecovery: false)
         session.select("Private/One.md")
@@ -179,7 +180,7 @@ import VaultKit
         let access = VaultSession.lockedAccess(
             vault: session.vault, path: "Secret.md.n62lock", key: try session.locks.publicKey(),
             sessions: session.locks.sessionHolder,
-            seen: try fileBytes(folder, "Secret.md.n62lock"))
+            state: LockedFileState(try fileBytes(folder, "Secret.md.n62lock"), plain: nil))
         let target = folder.url.appendingPathComponent("Secret.md.n62lock")
 
         // The same bytes behind a link: it is neither followed nor replaced.
@@ -207,7 +208,7 @@ import VaultKit
         try folder.write("Z.md", "# Z\n")
         let access = VaultSession.lockedAccess(
             vault: session.vault, path: "Z.md.N62LOCK", key: try session.locks.publicKey(),
-            sessions: session.locks.sessionHolder, seen: Data())
+            sessions: session.locks.sessionHolder, state: LockedFileState(Data(), plain: nil))
         #expect(throws: VaultError.conflict("Z.md.N62LOCK")) { try access.writer("text\n", "") }
         #expect(!folder.exists("Z.md.N62LOCK"))
         #expect(OpenNote.lockedSuffix(of: "A/X.md.N62LOCK") == ".N62LOCK")
@@ -224,7 +225,8 @@ import VaultKit
         defer { session.stop() }
         let access = VaultSession.lockedAccess(
             vault: session.vault, path: "Secret.md.n62lock", key: try session.locks.publicKey(),
-            sessions: session.locks.sessionHolder, seen: try fileBytes(folder, "Secret.md.n62lock"))
+            sessions: session.locks.sessionHolder,
+            state: LockedFileState(try fileBytes(folder, "Secret.md.n62lock"), plain: nil))
         #expect(try access.reader().text.isEmpty == false)
         #expect(session.locks.lock())
         #expect(session.locks.sessionHolder.current == nil)
@@ -243,7 +245,8 @@ import VaultKit
         let (note, buffer) = try await openLocked(session)
         let real = VaultSession.lockedAccess(
             vault: session.vault, path: "Secret.md.n62lock", key: try session.locks.publicKey(),
-            sessions: session.locks.sessionHolder, seen: try fileBytes(folder, "Secret.md.n62lock"))
+            sessions: session.locks.sessionHolder,
+            state: LockedFileState(try fileBytes(folder, "Secret.md.n62lock"), plain: nil))
         let started = DispatchSemaphore(value: 0)
         let gate = DispatchSemaphore(value: 0)
         let delayed = DelayOnce()
@@ -288,7 +291,8 @@ import VaultKit
         let (note, buffer) = try await openLocked(session)
         let real = VaultSession.lockedAccess(
             vault: session.vault, path: "Secret.md.n62lock", key: try session.locks.publicKey(),
-            sessions: session.locks.sessionHolder, seen: try fileBytes(folder, "Secret.md.n62lock"))
+            sessions: session.locks.sessionHolder,
+            state: LockedFileState(try fileBytes(folder, "Secret.md.n62lock"), plain: nil))
         let stored = DispatchSemaphore(value: 0)
         note.use(
             OpenNote.Access(
