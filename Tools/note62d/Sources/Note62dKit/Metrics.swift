@@ -3,7 +3,7 @@ import Foundation
 /// The endpoint a request went to, as a label of the metrics. Fixed and short: a path, a note name or a token never
 /// becomes a label (anything that does not match an endpoint is `other`).
 enum EndpointKind: String, CaseIterable, Sendable {
-    case mcp, dav, ical, healthz, metrics, other
+    case mcp, dav, acp, ical, healthz, metrics, other
 }
 
 /// What one vault reports (docs/13, "Metriky"): counts and times of its indexing, nothing from the notes.

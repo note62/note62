@@ -16,7 +16,7 @@ let usage = """
            note62d history <path> [--vault <name>] [--config <file>]
            note62d restore <path> [--version <id>] [--vault <name>] [--config <file>]
            note62d tokens list [--config <file>]
-           note62d tokens add <name> [--permission read|write|propose] [--vault <name>]... [--scope mcp|dav]...
+           note62d tokens add <name> [--permission read|write|propose] [--vault <name>]... [--scope mcp|dav|acp]...
            note62d tokens revoke <name>
            note62d encryption init|password [--password-file <file>] [--vault <name>] [--config <file>]
            note62d encryption status|disable [--vault <name>] [--config <file>]

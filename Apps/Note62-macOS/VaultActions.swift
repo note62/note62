@@ -162,9 +162,10 @@ struct Note62Commands: Commands {
             .disabled(model?.session?.sync?.isEnabled != true)
             Button("Trash…") { showTrash?.wrappedValue = true }
                 .disabled(showTrash == nil)
-            // The item selected in the tree (⌘⌫), otherwise the open note (no shortcut: in the editor ⌘⌫ deletes text).
+            // Archive and Move to Trash for the item selected in the tree (⌘⌫ only there), otherwise the open note (no shortcut: in the editor ⌘⌫ deletes text).
             let trashActions = (treeActions ?? openNoteActions ?? []).filter { $0.places.contains(.fileMenu) }
             if trashActions.isEmpty {
+                Button("Move to Archive") {}.disabled(true)
                 Button("Move to Trash") {}.disabled(true)
             } else {
                 NoteActionButtons(actions: trashActions, place: .fileMenu)
