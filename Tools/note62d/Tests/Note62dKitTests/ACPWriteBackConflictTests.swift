@@ -33,6 +33,11 @@ private struct Harness {
         try? String(contentsOf: env.root.appendingPathComponent(path), encoding: .utf8)
     }
 
+    var auditText: String {
+        let url = env.base.appendingPathComponent("index-state").appendingPathComponent("audit.log")
+        return (try? String(contentsOf: url, encoding: .utf8)) ?? ""
+    }
+
     func vaultHas(_ path: String) -> Bool {
         FileManager.default.fileExists(atPath: env.root.appendingPathComponent(path).path)
     }
@@ -101,5 +106,72 @@ struct ACPWriteBackConflictTests {
         let report = await harness.writeBack.apply(harness.copy, final: true)
         #expect(report.written == 1 && report.refused == 1)
         #expect(harness.vaultText("Plán.md")?.contains("# two") == false)
+    }
+
+    @Test(.timeLimit(.minutes(1))) func aNoteLockedBeforeTheCommitIsNotWrittenAndLeavesNoHistory() async throws {
+        let env = try await Env.withAgent()
+        var harness = try Harness(env)
+        let root = env.root
+        harness.writeBack.beforeCommit = { _ in
+            // Another client locks the note: the plain text must not replace it and must not stay in the history.
+            try? Data("N62LOCK 1 cipher".utf8).write(to: root.appendingPathComponent("Plán.md.n62lock"))
+        }
+        try harness.agentWrites("Plán.md", "# Plán\n\nthe agent's version\n")
+        let report = await harness.writeBack.apply(harness.copy, final: true)
+        #expect(report.written == 0 && report.refused >= 1)
+        #expect(harness.vaultText("Plán.md")?.contains("agent's version") == false)
+        let kept = try await env.server.services[0].agentHistory.paths()
+        #expect(!kept.contains("Plán.md"))
+    }
+
+    @Test(.timeLimit(.minutes(1))) func goneAttachmentsDoNotTakeThePlaceOfDeletedNotes() async throws {
+        let env = try await Env.withAgent()
+        let harness = try Harness(
+            env, adjust: { $0.maxDeletesPerSync = 2 },
+            prepare: { root in
+                for index in 1...5 { try Data([1, 2, 3]).write(to: root.appendingPathComponent("Att\(index).png")) }
+                try Env.write(root, "Zed/One.md", "# One\n")
+                try Env.write(root, "Zed/Two.md", "# Two\n")
+            })
+        for index in 1...5 { try FileManager.default.removeItem(at: harness.copy.url(of: "Att\(index).png")) }
+        try FileManager.default.removeItem(at: harness.copy.url(of: "Zed"))
+        let report = await harness.writeBack.apply(harness.copy, final: true)
+        #expect(report.deleted == 2 && report.refused == 0)
+        #expect(!harness.vaultHas("Zed/One.md") && !harness.vaultHas("Zed/Two.md"))
+        #expect(!harness.auditText.contains("more than 2 deletions"))
+    }
+
+    @Test(.timeLimit(.minutes(1))) func theConflictCopyOfALongNameIsStillSaved() async throws {
+        let env = try await Env.withAgent()
+        for stem in [String(repeating: "a", count: 250), String(repeating: "漢", count: 80)] {
+            let name = "\(stem).md"
+            let harness = try Harness(env, prepare: { root in try Env.write(root, name, "# original\n") })
+            try "# changed by somebody else\n".write(
+                to: env.root.appendingPathComponent(name), atomically: false, encoding: .utf8)
+            try harness.agentWrites(name, "# the agent\n")
+            let report = await harness.writeBack.apply(harness.copy, final: true)
+            #expect(report.conflicts == 1 && report.failed == 0)
+            let names = try FileManager.default.contentsOfDirectory(atPath: env.root.path)
+            let saved = names.filter { $0.contains("konflikt") && $0.hasPrefix(String(stem.prefix(30))) }
+            #expect(saved.count == 1)
+            #expect(saved.allSatisfy { $0.utf8.count <= 255 })
+            for name in saved { try FileManager.default.removeItem(at: env.root.appendingPathComponent(name)) }
+        }
+    }
+
+    @Test(.timeLimit(.minutes(1))) func aFileOverTheLimitIsNotCopiedWhateverItsSizeWas() async throws {
+        let env = try await Env.withAgent()
+        let harness = try Harness(env)
+        let folder = env.base.appendingPathComponent("outside", isDirectory: true)
+        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        let big = folder.appendingPathComponent("Big.md")
+        try Data(repeating: 0x61, count: 100).write(to: big)
+        let small = folder.appendingPathComponent("Small.md")
+        try Data(repeating: 0x61, count: 10).write(to: small)
+        let tooBig = try harness.copy.copyFile(big, to: "Big.md", limit: 50)
+        let fits = try harness.copy.copyFile(small, to: "Small.md", limit: 50)
+        #expect(tooBig == nil)
+        #expect(!FileManager.default.fileExists(atPath: harness.copy.url(of: "Big.md").path))
+        #expect(fits == 10)
     }
 }

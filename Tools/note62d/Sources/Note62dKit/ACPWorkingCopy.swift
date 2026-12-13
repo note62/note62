@@ -177,19 +177,28 @@ final class ACPWorkingCopy: @unchecked Sendable {
                     skipped += 1
                     continue
                 }
+                // The size seen by `lstat` is only a first look: the file may have been replaced since, so what is
+                // read is bounded again and the totals count the bytes that were really copied.
+                guard let copied = try copyFile(url, to: child, limit: limits.maxFileBytes) else {
+                    skipped += 1
+                    continue
+                }
+                if copied < 0 { continue }
                 totals.files += 1
-                totals.bytes += Int(info.st_size)
+                totals.bytes += copied
                 guard totals.files <= limits.maxSnapshotFiles else { throw ACPSnapshotError.tooLarge("files") }
                 guard totals.bytes <= limits.maxSnapshotBytes else { throw ACPSnapshotError.tooLarge("bytes") }
-                try copyFile(url, to: child)
             default:
                 continue  // links and special files are never followed
             }
         }
     }
 
-    private func copyFile(_ source: URL, to path: String) throws {
-        guard let data = Self.contents(of: source, limit: Int.max), !Self.looksLocked(data) else { return }
+    /// The number of bytes copied, -1 for a file that is left out on purpose (the payload of a locked note), nil for a
+    /// file that is too large or cannot be read.
+    func copyFile(_ source: URL, to path: String, limit: Int) throws -> Int? {
+        guard let data = Self.contents(of: source, limit: limit) else { return nil }
+        guard !Self.looksLocked(data) else { return -1 }
         let target = workspace.appendingPathComponent(path)
         guard
             FileManager.default.createFile(atPath: target.path, contents: data, attributes: [.posixPermissions: 0o600])
@@ -198,6 +207,7 @@ final class ACPWorkingCopy: @unchecked Sendable {
         lock.withLock {
             entries[path] = ACPBaseEntry(hash: ContentHash.sha256Hex(data), size: file.size, changed: file.changed)
         }
+        return data.count
     }
 
     // MARK: Looking at the copy

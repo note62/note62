@@ -367,10 +367,15 @@ final class DAVStore: Sendable {
     }
 
     /// Replaces the target with the upload if the condition holds. Returns the new entry and whether it was created.
-    func commit(_ upload: Upload, condition: Condition) async throws -> (entry: Entry, created: Bool) {
+    /// `allowed` is asked inside the serialized operation, right before the rename: a rule of the caller that can
+    /// change while the upload is made (a note locked by another client) is not checked on a stale answer.
+    func commit(
+        _ upload: Upload, condition: Condition, allowed: (@Sendable () -> Bool)? = nil
+    ) async throws -> (entry: Entry, created: Bool) {
         do {
             return try await run(on: changes) { [self] in
                 guard !isHidden(upload.path) else { throw Failure.forbidden }
+                if let allowed, !allowed() { throw Failure.forbidden }
                 let url = try resolve(upload.path)
                 let existing = try attributes(url, path: upload.path.joined(separator: "/"))
                 if let existing, existing.isDirectory { throw Failure.notAllowed }
@@ -423,10 +428,11 @@ final class DAVStore: Sendable {
 
     /// Deletes a file or a folder with everything in it. The root cannot be deleted, and neither can a folder that
     /// has a hidden folder in it (the client does not know it is there).
-    func delete(_ path: String, condition: Condition) async throws {
+    func delete(_ path: String, condition: Condition, allowed: (@Sendable () -> Bool)? = nil) async throws {
         try await run(on: changes) { [self] in
             guard let parts = Self.components(of: path), !parts.isEmpty else { throw Failure.forbidden }
             if isHidden(parts) { throw Failure.notFound }
+            if let allowed, !allowed() { throw Failure.forbidden }
             let url = try resolve(parts)
             guard let existing = try attributes(url, path: parts.joined(separator: "/")) else { throw Failure.notFound }
             try check(condition, existing: existing)

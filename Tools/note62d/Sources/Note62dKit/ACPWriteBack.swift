@@ -82,7 +82,22 @@ struct ACPWriteBack: Sendable {
             }
             writes.append(path)
         }
-        let deletes = scan.unreadable.isEmpty ? copy.basePaths.filter { files[$0] == nil }.sorted() : []
+        // Only notes are deleted (a gone attachment is just forgotten), and a path that may not be touched is refused
+        // here, so that neither takes a place of a deletion that will happen.
+        var deletes: [String] = []
+        if scan.unreadable.isEmpty {
+            for path in copy.basePaths.filter({ files[$0] == nil }).sorted() {
+                if !path.lowercased().hasSuffix(".md") {
+                    copy.dropBase(path)
+                } else if let reason = refusal(path, in: copy) {
+                    copy.dropBase(path)
+                    await record(path, .refused, reason)
+                    report.refused += 1
+                } else {
+                    deletes.append(path)
+                }
+            }
+        }
         guard !writes.isEmpty || !deletes.isEmpty || (final && !copy.conflicts.isEmpty) else { return report }
         do {
             // Like the write tools: no change that cannot be logged.
@@ -133,13 +148,19 @@ struct ACPWriteBack: Sendable {
     private func applyDeletes(
         _ deletes: [String], final: Bool, in copy: ACPWorkingCopy, report: inout ACPSyncReport
     ) async {
-        let allowed = max(0, limits.maxDeletesPerSync)
-        for path in deletes.prefix(allowed) { await delete(path, in: copy, report: &report) }
-        let rest = deletes.dropFirst(allowed)
+        // The limit counts the notes that were deleted, not the paths that were looked at.
+        let cap = max(0, limits.maxDeletesPerSync)
+        let before = report.deleted
+        var index = 0
+        while index < deletes.count, report.deleted - before < cap {
+            await delete(deletes[index], in: copy, report: &report)
+            index += 1
+        }
+        let rest = deletes[index...]
         guard !rest.isEmpty else { return }
         if final {
             for path in rest {
-                await record(path, .refused, "not deleted, more than \(allowed) deletions in one go")
+                await record(path, .refused, "not deleted, more than \(cap) deletions in one go")
                 report.refused += 1
             }
         } else {
@@ -185,6 +206,7 @@ struct ACPWriteBack: Sendable {
             report.unchanged += 1
             return
         }
+        var preserved: String?
         do {
             let existing = try await service.store.lookup(path)
             guard
@@ -196,6 +218,7 @@ struct ACPWriteBack: Sendable {
                 settle()
                 return
             }
+            preserved = precondition.version
             if existing == nil { try await ensureFolders(of: path) }
             await beforeCommit(path)
             try await upload(path, data, condition: precondition.condition)
@@ -208,6 +231,8 @@ struct ACPWriteBack: Sendable {
             await forgetIfLocked(path, precondition.version)
         } catch {
             let before = report.conflicts + report.refused
+            // Nothing was written: the text kept in the history for it must not stay if the note was locked meanwhile.
+            await forgetIfLocked(path, preserved)
             // The vault changed between the check and the commit: the version of the agent is kept for the end.
             switch error as? DAVStore.Failure {
             case .preconditionFailed?, .conflict?: copy.markConflict(path)
@@ -238,6 +263,7 @@ struct ACPWriteBack: Sendable {
     }
 
     private func delete(_ path: String, in copy: ACPWorkingCopy, report: inout ACPSyncReport) async {
+        var preserved: String?
         guard path.lowercased().hasSuffix(".md"), let base = copy.base(of: path) else {
             copy.dropBase(path)
             return
@@ -268,12 +294,15 @@ struct ACPWriteBack: Sendable {
                 await record(path, .conflict, "the note changed in the vault meanwhile, not deleted")
                 return
             }
-            let version = try await service.agentHistory.preserve(path: path, data: current, tool: Self.tool)
-            try await service.store.delete(path, condition: .matches([existing.etag]))
+            preserved = try await service.agentHistory.preserve(path: path, data: current, tool: Self.tool)
+            let version = preserved
+            try await service.store.delete(
+                path, condition: .matches([existing.etag]), allowed: allowed(path))
             copy.dropBase(path)
             report.deleted += 1
             await record(path, .applied, "deleted a note", version)
         } catch {
+            await forgetIfLocked(path, preserved)
             if (error as? DAVStore.Failure) == .preconditionFailed {
                 copy.dropBase(path)
                 report.conflicts += 1
@@ -312,12 +341,17 @@ struct ACPWriteBack: Sendable {
     private func freeConflictName(for path: String, in copy: ACPWorkingCopy) async throws -> String {
         let parts = VaultPath.components(path)
         let file = parts.last ?? path
-        let stem = file.lowercased().hasSuffix(".md") ? String(file.dropLast(3)) : file
+        var stem = file.lowercased().hasSuffix(".md") ? String(file.dropLast(3)) : file
         let formatter = DateFormatter()
         formatter.locale = Locale(identifier: "en_US_POSIX")
         formatter.timeZone = TimeZone(identifier: "UTC")
         formatter.dateFormat = "yyyy-MM-dd HHmm"
         let label = "konflikt \(agentName) \(formatter.string(from: clock()))"
+        // A name has at most 255 bytes: room is kept for the label, the largest number and the extension, and the
+        // original name is shortened at the border of a character.
+        let tail = " (\(label) 100).md"
+        while stem.utf8.count + tail.utf8.count > 255, !stem.isEmpty { stem.removeLast() }
+        stem = stem.trimmingCharacters(in: .whitespaces)
         let folder = parts.dropLast().joined(separator: "/")
         for number in 1...100 {
             let name = number == 1 ? "\(stem) (\(label)).md" : "\(stem) (\(label) \(number)).md"
@@ -380,12 +414,19 @@ struct ACPWriteBack: Sendable {
         }
     }
 
+    /// The rules of the write tools for a path, asked again inside the commit (a note can be locked, or its folder
+    /// protected, by another client while the agent's change is being prepared).
+    private func allowed(_ path: String) -> @Sendable () -> Bool {
+        let rules = service.guardRules
+        return { (try? rules.check(path)) != nil }
+    }
+
     private func upload(_ path: String, _ data: Data, condition: DAVStore.Condition) async throws {
         let store = service.store
         let upload = try await store.beginUpload(path)
         do {
             try await store.append(upload, data, limit: data.count)
-            _ = try await store.commit(upload, condition: condition)
+            _ = try await store.commit(upload, condition: condition, allowed: allowed(path))
         } catch {
             await store.abort(upload)
             throw error
