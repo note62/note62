@@ -198,8 +198,7 @@ public enum DatePicking {
         guard !isLiteral(in: text, at: at) else { return nil }
         if at > parts.content.location {
             // The parser takes `@date` only after a space or a tab (docs/07), so the popover is offered only there.
-            let before = text.character(at: at - 1)
-            guard before == 0x20 || before == 0x09 else { return nil }
+            guard TriggerBoundary.allows(after: text.character(at: at - 1)) else { return nil }
         }
         // The word goes on behind the caret: the caret is in the middle of it, which the popover leaves alone.
         if caret < NSMaxRange(parts.content), isQueryCharacter(text.character(at: caret)) { return nil }

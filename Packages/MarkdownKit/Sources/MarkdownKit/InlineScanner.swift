@@ -355,7 +355,7 @@ struct InlineScanner {
                 continue
             }
             var tokenEnd: Int?
-            if i == lo || isSpace(s[i - 1]), !mask[i] {
+            if i == lo || TriggerBoundary.allows(after: s[i - 1]), !mask[i] {
                 switch s[i] {
                 case "@": tokenEnd = scanDate(i, hi)
                 case "!": tokenEnd = isTask ? scanPriority(i, hi) : nil
