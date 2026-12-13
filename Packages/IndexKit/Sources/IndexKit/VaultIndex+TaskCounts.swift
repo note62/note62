@@ -58,7 +58,7 @@ extension VaultIndex {
               coalesce(sum(status = '@'), 0) AS in_progress,
               coalesce(sum(status IN (' ', '@') AND :upcomingDays >= 1 AND due IS NOT NULL
                 AND substr(due, 1, 10) > :today AND (:end IS NULL OR substr(due, 1, 10) <= :end)), 0) AS upcoming
-            FROM tasks
+            FROM tasks WHERE status IN (' ', '@')
             """
         let timesSQL = """
             SELECT DISTINCT substr(due, 12, 5) FROM tasks

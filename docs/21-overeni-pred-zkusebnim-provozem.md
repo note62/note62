@@ -188,7 +188,7 @@ Měření stejným postupem jako #257 (`scripts/bench-vault.sh --sizes "5000 200
 | další spuštění (index už je), v klidu | 61,9 MiB | 16,9 MiB | 92,5 MiB | 22,1 MiB |
 | první spuštění, špička do konce indexace | 66,1 MiB | 67,7 MiB | 98,7 MiB | 85,1 MiB |
 
-Špička při první indexaci se nezměnila (tu dělá indexace, ne úkoly). Neměřeno: čas procesoru jedné obnovy počtů (benchmark ho nevypisuje; měří jen časy pohledů, které se touto změnou nemění) a skutečná aplikace s oknem.
+Špička při první indexaci se nezměnila (tu dělá indexace, ne úkoly). V měření „po“ se štítky úkolů nepočítaly vůbec, protože benchmark panel „Štítky“ nezobrazuje; číslo „po“ je tedy stav se zavřeným panelem. Při otevřeném panelu se štítky čtou po každé změně indexu (jedním dotazem v SQL, bez načítání úkolů), jejich cena nebyla měřena. Neměřeno: čas procesoru jedné obnovy počtů (benchmark ho nevypisuje; měří jen časy pohledů, které se touto změnou nemění) a skutečná aplikace s oknem.
 
 
 Nevyzkoušeno: skutečná aplikace s oknem, editorem a náhledem (AppKit, WebKit), vliv `IndexEnrichment.system` (vektory a text příloh; benchmark ho má vypnutý). Vypnutí načítání úkolů bylo dočasné nastavení měřicího programu a do repozitáře se nedostalo.

@@ -16,25 +16,34 @@ extension VaultSession {
         if activeTab?.view != nil { closeActiveTab() } else { taskView = nil }
     }
 
-    /// Tells the session whether a panel that lists the tags of tasks is on screen. The tags are read only then
-    /// (when the panel opens, and after every change of the index while it stays open); a closed panel costs nothing.
-    public func setTaskTagsShown(_ shown: Bool) {
-        guard enrichmentJob.taskTagsShown != shown else { return }
-        enrichmentJob.taskTagsShown = shown
-        if shown { refreshTaskTags() }
+    /// A panel that lists the tags of tasks came on screen. The tags are read then, and after every change of the
+    /// index while at least one such panel stays on screen; with none on screen reading them costs nothing.
+    public func taskTagsDidAppear() {
+        enrichmentJob.taskTagsViewers += 1
+        if enrichmentJob.taskTagsViewers == 1 { refreshTaskTags() }
+    }
+
+    /// The panel that called ``taskTagsDidAppear()`` left the screen.
+    public func taskTagsDidDisappear() {
+        enrichmentJob.taskTagsViewers = max(enrichmentJob.taskTagsViewers - 1, 0)
     }
 
     /// Reads the tags of the open and in-progress tasks again, counted by the index (the same tasks as the views
     /// of the sidebar and the `tasks` blocks show: every open and in-progress task, with or without a date).
     func refreshTaskTags() {
         guard let index else { return }
+        // Reads that overlap may end in any order: an older answer never replaces a newer one.
+        enrichmentJob.taskTagsGeneration += 1
+        let generation = enrichmentJob.taskTagsGeneration
         Task { [weak self] in
             guard let found = try? await index.taskTagCounts(excludingPathSuffix: LockedNoteName.suffix) else { return }
             let tags =
                 found
                 .sorted { $0.name.localizedStandardCompare($1.name) == .orderedAscending }
                 .map { TaskTagCount(name: $0.name, count: $0.count) }
-            guard let self, enrichmentJob.taskTagsShown, tags != taskTags else { return }
+            guard let self, enrichmentJob.taskTagsShown, generation > enrichmentJob.taskTagsApplied else { return }
+            enrichmentJob.taskTagsApplied = generation
+            guard tags != taskTags else { return }
             taskTags = tags
         }
     }

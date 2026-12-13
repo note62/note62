@@ -79,8 +79,8 @@ struct TaskCountsTests {
     }
 
     private static func contexts() throws -> [TaskViewContext] {
-        // The same instants in zones where it is another day or another time.
-        let instants = [1_765_324_800.0, 1_765_361_940.0, 1_765_411_200.0].map(Date.init(timeIntervalSince1970:))
+        // 2026-12-10 00:00 UTC, 10:19 UTC and 2026-12-11 00:00 UTC, in zones where it is another day or another time.
+        let instants = [1_796_860_800.0, 1_796_897_940.0, 1_796_947_200.0].map(Date.init(timeIntervalSince1970:))
         let zones = ["UTC", "Pacific/Auckland", "America/Los_Angeles", "Pacific/Kiritimati", "Europe/Prague"]
         var contexts: [TaskViewContext] = []
         for instant in instants {
@@ -131,20 +131,30 @@ struct TaskCountsTests {
         #expect(entries.count > 40)
 
         var sawValues = Set<Int>()
+        var datedContexts = 0
+        var withDatedCounts = 0
         for context in try Self.contexts() {
             let expected = Self.truth(entries, context: context, lockedPaths: [lockedPath])
             let counts = try await index.taskCounts(context: context)
             #expect(counts == expected.counts, "seed \(seed), \(context)")
             sawValues.formUnion([counts.today, counts.overdue, counts.inProgress, counts.upcoming])
+            if context.time != nil, (7...12).contains(context.today.day), context.today.month == 12 {
+                datedContexts += 1
+                if counts.today + counts.overdue + counts.upcoming > 0 { withDatedCounts += 1 }
+            }
 
             let tags = try await index.taskTagCounts(excludingPathSuffix: Self.lockedSuffix)
-            let byName = Dictionary(uniqueKeysWithValues: tags.map { ($0.name, $0.count) })
+            let byName = Dictionary(tags.map { ($0.name, $0.count) }, uniquingKeysWith: +)
             #expect(byName.count == tags.count, "a tag listed twice, seed \(seed)")
             #expect(byName == expected.tags, "seed \(seed), \(context)")
             #expect(expected.tags.count > 5)
         }
         // The generated vault has something in every number, so the comparison is not between empty results.
         #expect(sawValues.count > 8)
+        // The contexts made from instants and zones fall on the days of the generated notes (the dates were once
+        // out of reach of every zone and nothing was compared).
+        #expect(datedContexts >= 10)
+        #expect(withDatedCounts == datedContexts)
         let withLocked = try await index.taskTagCounts()
         #expect(withLocked.contains { $0.name == "tajne" })
         let withoutLocked = try await index.taskTagCounts(excludingPathSuffix: Self.lockedSuffix)
@@ -177,7 +187,8 @@ struct TaskCountsTests {
         #expect(counts.overdue == 2)
         #expect(counts.inProgress == 2)
         #expect(counts.upcoming == 2)
-        #expect(counts.dueTimesToday == [try #require(TaskTime(hour: 23, minute: 59))])
+        let lateTime = try #require(TaskTime(hour: 23, minute: 59))
+        #expect(counts.dueTimesToday == [lateTime])
         for (view, number) in [
             (TaskView.today, counts.today + counts.overdue), (.overdue, counts.overdue),
             (.inProgress, counts.inProgress), (.upcoming, counts.upcoming),
