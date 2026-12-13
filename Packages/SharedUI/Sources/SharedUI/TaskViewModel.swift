@@ -114,6 +114,8 @@ public enum TaskEditFailure: Equatable, Sendable {
     case stale
     /// The task cannot be changed that way (for example a text with a date in it); the explanation is not localized.
     case refused(String)
+    /// The note is being encrypted and is not changed meanwhile.
+    case locking
     /// The note cannot be read or written.
     case unavailable
 }
@@ -180,7 +182,8 @@ public final class TaskViewModel {
     /// moment later); they stay hidden until it has caught up.
     @ObservationIgnored var departed: Set<String> = []
 
-    init(session: VaultSession, kind: TaskViewKind) {
+    /// A view of tasks that is not in a tab of the session (the phone shows one in its own tab).
+    public init(session: VaultSession, kind: TaskViewKind) {
         self.session = session
         self.kind = kind
         grouping = Self.storedGrouping(for: kind)
@@ -203,7 +206,7 @@ public final class TaskViewModel {
     // MARK: Showing
 
     /// Shows another view; the filters start again.
-    func select(_ kind: TaskViewKind) {
+    public func select(_ kind: TaskViewKind) {
         guard kind != self.kind else { return }
         self.kind = kind
         grouping = Self.storedGrouping(for: kind)
@@ -377,6 +380,18 @@ public final class TaskViewModel {
         apply(.setState(state, today: day), to: row)
     }
 
+    /// Completes an open or in-progress task (a swipe): like a click on its circle, but a closed task is left alone.
+    public func complete(_ row: TaskViewRow) {
+        guard row.task.state == .open || row.task.state == .inProgress else { return }
+        toggle(row)
+    }
+
+    /// Moves the due date of the task to tomorrow (a swipe); the time of the day stays.
+    public func postponeToTomorrow(_ row: TaskViewRow) {
+        guard let today = TaskDate(clock(), in: .current), let tomorrow = today.adding(days: 1) else { return }
+        setDue(TaskDue(date: tomorrow, time: row.task.due?.time), of: row)
+    }
+
     public func setDue(_ due: TaskDue?, of row: TaskViewRow) { apply(.setDue(due), to: row) }
 
     public func setPriority(_ priority: TaskPriority?, of row: TaskViewRow) { apply(.setPriority(priority), to: row) }
@@ -396,10 +411,14 @@ public final class TaskViewModel {
                 inNote: row.notePath, line: row.line, source: row.task.source, change: change)
             // The edit of the open note is in its editor only; it is written now, so that the index (which reads
             // the files) and with it the view follow the change.
-            let open = session.openNote.flatMap {
-                VaultPath.normalized($0.path) == VaultPath.normalized(row.notePath) ? $0 : nil
-            }
-            if changed { open?.flushNow() }
+            let key = VaultPath.normalized(row.notePath)
+            let editors = ([session.openNote] + session.unsavedClosedNotes.map(Optional.some)).compactMap { $0 }
+                .filter { VaultPath.normalized($0.path) == key }
+            if changed { for editor in editors { editor.flushNow() } }
+            // The write can fail (a full disk, a file that is not writable): the edit is only in the editor then (the
+            // open one or one kept after a failed write), and the save indicator is not shown while a view is, so
+            // the panel has to say it.
+            if changed, editors.contains(where: { $0.editor.isDirty }) { failure = .unavailable }
             // The row held for a completed task is out of date now; the index (and the file) are the truth.
             if changed, !keepsLingering, let entry = lingering.removeValue(forKey: row.id) {
                 entry.cancel()
@@ -409,6 +428,9 @@ public final class TaskViewModel {
             return changed
         } catch let error as ViewEditError {
             switch error {
+            case .noteBeingLocked:
+                failure = .locking
+                needsReload = true
             case .stale, .taskNotFound:
                 failure = .stale
                 needsReload = true

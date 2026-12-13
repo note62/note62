@@ -85,7 +85,8 @@ import VaultKit
     @Test(.timeLimit(.minutes(1)))
     func lockingAFolderRefusesAClosedNoteWhoseFileChangedMeanwhileAndKeepsTheOpenNote() async throws {
         let folder = try lockNotesFolder()
-        let session = try await makeLockSession(folder, services: lockServices())
+        // No autosave of its own: the typed text stays unsaved until the test closes the note.
+        let session = try await makeLockSession(folder, services: lockServices(), autosave: .seconds(3600))
         defer { session.stop() }
         _ = try await session.locks.setUp(password: "pw", withRecovery: false)
         session.select("Private/One.md")
@@ -179,7 +180,7 @@ import VaultKit
         let access = VaultSession.lockedAccess(
             vault: session.vault, path: "Secret.md.n62lock", key: try session.locks.publicKey(),
             sessions: session.locks.sessionHolder,
-            seen: try fileBytes(folder, "Secret.md.n62lock"))
+            state: LockedFileState(try fileBytes(folder, "Secret.md.n62lock"), plain: nil))
         let target = folder.url.appendingPathComponent("Secret.md.n62lock")
 
         // The same bytes behind a link: it is neither followed nor replaced.
@@ -207,7 +208,7 @@ import VaultKit
         try folder.write("Z.md", "# Z\n")
         let access = VaultSession.lockedAccess(
             vault: session.vault, path: "Z.md.N62LOCK", key: try session.locks.publicKey(),
-            sessions: session.locks.sessionHolder, seen: Data())
+            sessions: session.locks.sessionHolder, state: LockedFileState(Data(), plain: nil))
         #expect(throws: VaultError.conflict("Z.md.N62LOCK")) { try access.writer("text\n", "") }
         #expect(!folder.exists("Z.md.N62LOCK"))
         #expect(OpenNote.lockedSuffix(of: "A/X.md.N62LOCK") == ".N62LOCK")
@@ -224,7 +225,8 @@ import VaultKit
         defer { session.stop() }
         let access = VaultSession.lockedAccess(
             vault: session.vault, path: "Secret.md.n62lock", key: try session.locks.publicKey(),
-            sessions: session.locks.sessionHolder, seen: try fileBytes(folder, "Secret.md.n62lock"))
+            sessions: session.locks.sessionHolder,
+            state: LockedFileState(try fileBytes(folder, "Secret.md.n62lock"), plain: nil))
         #expect(try access.reader().text.isEmpty == false)
         #expect(session.locks.lock())
         #expect(session.locks.sessionHolder.current == nil)
@@ -243,7 +245,8 @@ import VaultKit
         let (note, buffer) = try await openLocked(session)
         let real = VaultSession.lockedAccess(
             vault: session.vault, path: "Secret.md.n62lock", key: try session.locks.publicKey(),
-            sessions: session.locks.sessionHolder, seen: try fileBytes(folder, "Secret.md.n62lock"))
+            sessions: session.locks.sessionHolder,
+            state: LockedFileState(try fileBytes(folder, "Secret.md.n62lock"), plain: nil))
         let started = DispatchSemaphore(value: 0)
         let gate = DispatchSemaphore(value: 0)
         let delayed = DelayOnce()
@@ -288,7 +291,8 @@ import VaultKit
         let (note, buffer) = try await openLocked(session)
         let real = VaultSession.lockedAccess(
             vault: session.vault, path: "Secret.md.n62lock", key: try session.locks.publicKey(),
-            sessions: session.locks.sessionHolder, seen: try fileBytes(folder, "Secret.md.n62lock"))
+            sessions: session.locks.sessionHolder,
+            state: LockedFileState(try fileBytes(folder, "Secret.md.n62lock"), plain: nil))
         let stored = DispatchSemaphore(value: 0)
         note.use(
             OpenNote.Access(
@@ -460,17 +464,39 @@ import VaultKit
         buffer.type("jedna\n", in: note)
         note.flushNow()
         // The echo of that write, read again: the access is not replaced.
-        session.present(note.editor.text, at: "Secret.md.n62lock", access: probe(calls))
+        session.present(note.editor.text, at: "Secret.md.n62lock", access: probe(calls), readStartedAt: Date())
         buffer.type("dve\n", in: note)
         note.flushNow()
         #expect(calls.value == 0)
         #expect(!note.isDirty)
 
         // A read of a version that is not this editor's write: the new access is taken.
-        session.present("# Secret\n\nz jineho zarizeni\n", at: "Secret.md.n62lock", access: probe(calls))
+        session.present(
+            "# Secret\n\nz jineho zarizeni\n", at: "Secret.md.n62lock", access: probe(calls), readStartedAt: Date())
         buffer.type("tri\n", in: note)
         note.flushNow()
         #expect(calls.value == 1)
+    }
+
+    /// Codex finding (PR 134): a reload of an unlocked note that began before the newest own save finished can return
+    /// an older own save; it is no external change, so it raises no conflict and pauses no autosave.
+    @Test(.timeLimit(.minutes(1)))
+    func anOlderOwnSaveReadByAReloadOfALockedNoteIsNoConflict() async throws {
+        let folder = try lockNotesFolder()
+        let session = try await unlockedSession(folder, lockFirst: true)
+        defer { session.stop() }
+        let (note, buffer) = try await openLocked(session)
+        let started = Date()
+        buffer.type("jedna\n", in: note)
+        note.flushNow()
+        let older = note.editor.text
+        buffer.type("dve\n", in: note)
+        note.flushNow()
+        buffer.type("tri", in: note)
+
+        session.present(older, at: "Secret.md.n62lock", access: probe(Calls()), readStartedAt: started)
+        #expect(note.conflict == nil)
+        #expect(!note.writeBlocked)
     }
 }
 

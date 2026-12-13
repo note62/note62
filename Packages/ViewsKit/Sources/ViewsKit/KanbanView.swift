@@ -44,11 +44,18 @@ public struct KanbanBoard: Sendable, Hashable {
     /// ``ViewEditor``. A note card gets the value of the lane in the property; a task card gets the state (`done`
     /// adds `done:` with today's date, a recurring task is completed as in docs/07) or the tag of the lane
     /// instead of the other lane tags.
-    public func edit(movingCard cardID: String, toLane laneID: String?) throws -> ViewEdit {
+    ///
+    /// - Parameter destinationLaneIDs: the lanes of the board the card is dropped on, when that is another board of
+    ///   the same grouping (it can show other lanes than this one); the lane is validated against them instead of
+    ///   the lanes of this board.
+    public func edit(
+        movingCard cardID: String, toLane laneID: String?, destinationLaneIDs: [String?]? = nil
+    ) throws -> ViewEdit {
         guard let card = lanes.lazy.flatMap(\.cards).first(where: { $0.id == cardID }) else {
             throw ViewEditError.unknownCard(cardID)
         }
-        guard lanes.contains(where: { $0.id == laneID }) || laneID == nil else {
+        let validLanes = destinationLaneIDs ?? lanes.map(\.id)
+        guard validLanes.contains(where: { $0 == laneID }) || laneID == nil else {
             throw ViewEditError.unknownLane(laneID ?? "")
         }
         switch layout.by {

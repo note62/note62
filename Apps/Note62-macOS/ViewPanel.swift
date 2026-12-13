@@ -71,25 +71,76 @@ enum ViewText {
         return id
     }
 
-    static func message(_ error: any Error) -> String {
+    /// The message of a failure of saving or renaming a view, `nil` for another error.
+    private static func savingMessage(_ error: any Error) -> String? {
         switch error {
-        case SavedViewError.unreadable:
-            return String(localized: "The saved view was written by a newer version of Note62 and was not changed.")
-        case SavedViewError.invalidName:
-            return String(localized: "The name cannot be empty, start with a dot or contain / or \\.")
-        case SavedViewError.nameConflict:
-            return String(localized: "Another view has the same name except for the letter case.")
-        case SavedViewError.unsafePath:
-            return String(localized: "The folder of the saved views is not a regular folder, so nothing was written.")
-        default: break
+        case SavedViewError.exists: String(localized: "A view with this name exists.")
+        case SavedViewError.notFound: String(localized: "The view no longer exists.")
+        case ViewSaveError.changedOnDisk:
+            String(localized: "The view was changed elsewhere since it was opened. Use Save As… to keep this version.")
+        case ViewSaveError.missing:
+            String(localized: "The view was deleted or renamed elsewhere. Use Save As… to save it again.")
+        case ViewSaveError.unreadable, SavedViewError.nameMismatch:
+            String(localized: "The file of the view cannot be read. Use Save As… to replace it.")
+        case ViewSaveError.exists: String(localized: "A view with this name exists.")
+        case ViewSaveError.invalidDefinition(let error):
+            String(
+                localized: """
+                    The text of the view is not valid (line \(error.line), column \(error.column)): \
+                    \(ViewBlockTexts.definitionErrorText(error.kind))
+                    """)
+        default: nil
         }
+    }
+
+    /// The question the save sheet asks when it is refused for a reason the user may overrule.
+    static func question(_ error: ViewSaveError, closesTab: Bool) -> String {
+        switch error {
+        case .exists:
+            if closesTab {
+                String(localized: "A view with this name exists and is open in another tab, which closes. Replace it?")
+            } else {
+                String(localized: "A view with this name exists. Replace it?")
+            }
+        case .changedOnDisk: String(localized: "The view was changed elsewhere. Replace that version?")
+        case .missing: String(localized: "The view was deleted or renamed elsewhere. Save it again?")
+        case .unreadable: String(localized: "The file of the view cannot be read. Replace it?")
+        case .invalidDefinition: message(error)
+        }
+    }
+
+    static func message(_ error: any Error) -> String {
+        if let text = savingMessage(error) ?? savedViewMessage(error) { return text }
         guard let error = error as? ViewEditError else {
             switch error as? VaultError {
             case .notFound?: return String(localized: "The note no longer exists.")
             default: return (error as NSError).localizedDescription
             }
         }
-        return switch error {
+        return editMessage(error)
+    }
+
+    /// What went wrong with the file of a saved view, nil for any other error.
+    private static func savedViewMessage(_ error: any Error) -> String? {
+        switch error {
+        case SavedViewError.unreadable:
+            return String(localized: "The saved view was written by a newer version of Note62 and was not changed.")
+        case SavedViewError.invalidName:
+            return String(
+                localized: """
+                    The name cannot be empty or longer than 200 bytes, start with a dot, start or end with a space, \
+                    or contain / \\ or control characters.
+                    """)
+        case SavedViewError.nameConflict:
+            return String(localized: "Another view has the same name except for the letter case.")
+        case SavedViewError.unsafePath:
+            return String(localized: "The folder of the saved views is not a regular folder, so nothing was written.")
+        default: return nil
+        }
+    }
+
+    private static func editMessage(_ error: ViewEditError) -> String {
+        switch error {
         case .stale:
             String(localized: "The note changed since the view was loaded. Nothing was written.")
         case .invalidFrontmatter(_, let line, _):
@@ -98,11 +149,19 @@ enum ViewText {
             String(localized: "The property “\(key)” holds a nested value, which a view cannot edit.")
         case .taskNotFound:
             String(localized: "The task was not found where it was. Nothing was written.")
+        case .noteBeingLocked:
+            String(localized: "The note is being locked, so nothing was written.")
         case .previewNotEditable:
             String(localized: "A later occurrence of a recurring task cannot be moved; move the task itself.")
         case .invalidKey, .cannotRepresent, .taskEditFailed, .unknownCard, .unknownLane:
             String(localized: "The change cannot be written to the note.")
         }
+    }
+
+    /// What the header says about the saving of a view: nothing for a view of the ribbon nobody touched.
+    static func saveState(of model: ViewPanelModel) -> String? {
+        if model.name == nil { return model.isNotSaved ? String(localized: "Not saved") : nil }
+        return model.hasUnsavedChanges ? String(localized: "Unsaved changes") : nil
     }
 
     static func message(_ failure: ViewPanelModel.LoadFailure) -> String {
@@ -145,6 +204,7 @@ struct ViewPanel: View {
     let model: ViewPanelModel
     /// The editor of the definition, while it is shown above the view.
     @State private var query: ViewQueryEditorModel?
+    @State private var saving = false
 
     var body: some View {
         VStack(spacing: 0) {
@@ -174,6 +234,7 @@ struct ViewPanel: View {
         .chromeFont(13)
         .foregroundStyle(chrome.text)
         .background(chrome.background)
+        .sheet(isPresented: $saving) { SaveViewSheet(session: session) }
     }
 
     private var header: some View {
@@ -182,8 +243,31 @@ struct ViewPanel: View {
                 .foregroundStyle(chrome.accent)
                 .accessibilityHidden(true)
             Text(ViewText.title(of: model)).chromeFont(14, .semibold).lineLimit(1)
+            if let state = ViewText.saveState(of: model) {
+                Text(state)
+                    .chromeFont(11)
+                    .foregroundStyle(chrome.muted)
+                    .padding(.horizontal, 8)
+                    .padding(.vertical, 2)
+                    .background(chrome.control, in: Capsule())
+            }
             if model.isLoading { ProgressView().controlSize(.small) }
             Spacer(minLength: 0)
+            if model.name != nil, model.hasUnsavedChanges {
+                Button("Save") {
+                    do {
+                        try session.saveOpenView(as: model.name ?? "")
+                    } catch {
+                        model.report(error)
+                    }
+                }
+                .buttonStyle(AppButtonStyle(.primary, palette: chrome))
+                .disabled(!model.canSave)
+                .help(model.canSave ? Text("Save the changes of the view") : Text("The text of the view is not valid."))
+            }
+            Button(model.name == nil ? "Save View…" : "Save As…") { saving = true }
+                .buttonStyle(AppButtonStyle(.secondary, palette: chrome))
+                .disabled(!model.canSave)
             Button {
                 query = query == nil ? ViewQueryEditorModel(panel: model) : nil
             } label: {

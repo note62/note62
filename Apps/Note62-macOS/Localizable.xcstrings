@@ -145,6 +145,22 @@
         }
       }
     },
+    "A view with this name exists.": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Pohled s tímto názvem už existuje."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "A view with this name exists."
+          }
+        }
+      }
+    },
     "Cards": {
       "localizations": {
         "cs": {
@@ -161,22 +177,6 @@
         }
       }
     },
-    "Changes apply to this tab only and are not saved.": {
-      "localizations": {
-        "cs": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Změny platí jen pro tuto kartu a neukládají se."
-          }
-        },
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Changes apply to this tab only and are not saved."
-          }
-        }
-      }
-    },
     "Columns": {
       "localizations": {
         "cs": {
@@ -189,6 +189,22 @@
           "stringUnit": {
             "state": "translated",
             "value": "Columns"
+          }
+        }
+      }
+    },
+    "These settings apply to the vault “%@”.": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Tato nastavení platí pro vault „%@“."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "These settings apply to the vault “%@”."
           }
         }
       }
@@ -701,6 +717,54 @@
           "stringUnit": {
             "state": "translated",
             "value": "Remove Tag"
+          }
+        }
+      }
+    },
+    "Rename View": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Přejmenovat pohled"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Rename View"
+          }
+        }
+      }
+    },
+    "Saved as the view “%@”.": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Uloženo jako pohled „%@“."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Saved as the view “%@”."
+          }
+        }
+      }
+    },
+    "Save the changes of the view": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Uložit změny pohledu"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Save the changes of the view"
           }
         }
       }
@@ -1805,6 +1869,134 @@
           "stringUnit": {
             "state": "translated",
             "value": "A view with this name exists. Replace it?"
+          }
+        }
+      }
+    },
+    "The view was changed elsewhere since it was opened. Use Save As… to keep this version.": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Pohled se od otevření změnil jinde. Verzi z tohoto okna zachováš přes Uložit jako…"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The view was changed elsewhere since it was opened. Use Save As… to keep this version."
+          }
+        }
+      }
+    },
+    "The view was deleted or renamed elsewhere. Use Save As… to save it again.": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Pohled byl jinde smazán nebo přejmenován. Znovu ho uložíš přes Uložit jako…"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The view was deleted or renamed elsewhere. Use Save As… to save it again."
+          }
+        }
+      }
+    },
+    "A view with this name exists and is open in another tab, which closes. Replace it?": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Pohled s tímto názvem už existuje a je otevřený v jiné kartě, která se zavře. Nahradit ho?"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "A view with this name exists and is open in another tab, which closes. Replace it?"
+          }
+        }
+      }
+    },
+    "The view was changed elsewhere. Replace that version?": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Pohled se mezitím změnil jinde. Nahradit tu verzi?"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The view was changed elsewhere. Replace that version?"
+          }
+        }
+      }
+    },
+    "The view was deleted or renamed elsewhere. Save it again?": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Pohled byl jinde smazán nebo přejmenován. Uložit ho znovu?"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The view was deleted or renamed elsewhere. Save it again?"
+          }
+        }
+      }
+    },
+    "The view was not deleted": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Pohled nebyl smazán"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The view was not deleted"
+          }
+        }
+      }
+    },
+    "The file of the view cannot be read. Use Save As… to replace it.": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Soubor pohledu nejde přečíst. Nahradíš ho přes Uložit jako…"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The file of the view cannot be read. Use Save As… to replace it."
+          }
+        }
+      }
+    },
+    "The file of the view cannot be read. Replace it?": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Soubor pohledu nejde přečíst. Nahradit ho?"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The file of the view cannot be read. Replace it?"
           }
         }
       }
@@ -14129,18 +14321,18 @@
         }
       }
     },
-    "The name cannot be empty, start with a dot or contain / or \\.": {
+    "The name cannot be empty or longer than 200 bytes, start with a dot, start or end with a space, or contain / \\ or control characters.": {
       "localizations": {
         "cs": {
           "stringUnit": {
             "state": "translated",
-            "value": "Název nesmí být prázdný, začínat tečkou ani obsahovat / nebo \\."
+            "value": "Název nesmí být prázdný ani delší než 200 bajtů, začínat tečkou, začínat či končit mezerou ani obsahovat / \\ nebo řídicí znaky."
           }
         },
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "The name cannot be empty, start with a dot or contain / or \\."
+            "value": "The name cannot be empty or longer than 200 bytes, start with a dot, start or end with a space, or contain / \\ or control characters."
           }
         }
       }
@@ -14401,6 +14593,22 @@
         }
       }
     },
+    "The note has unsaved changes that could not be written.": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Poznámka má neuložené změny, které se nepodařilo zapsat."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The note has unsaved changes that could not be written."
+          }
+        }
+      }
+    },
     "The note is a symbolic link, which Note62 does not follow.": {
       "localizations": {
         "cs": {
@@ -14413,6 +14621,22 @@
           "stringUnit": {
             "state": "translated",
             "value": "The note is a symbolic link, which Note62 does not follow."
+          }
+        }
+      }
+    },
+    "The note is being locked, so nothing was written.": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Poznámka se právě zamyká, proto se nic nezapsalo."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The note is being locked, so nothing was written."
           }
         }
       }
@@ -15009,6 +15233,54 @@
         }
       }
     },
+    "The task is in a locked note, so the notification cannot change it.": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Úkol je v zamčené poznámce, proto ho upozornění nemůže změnit."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The task is in a locked note, so the notification cannot change it."
+          }
+        }
+      }
+    },
+    "The task is no longer where the notification says.": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Úkol už není tam, kde říká upozornění."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The task is no longer where the notification says."
+          }
+        }
+      }
+    },
+    "The task was not changed": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Úkol se nezměnil"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The task was not changed"
+          }
+        }
+      }
+    },
     "The task was not found where it was. Nothing was written.": {
       "localizations": {
         "cs": {
@@ -15117,6 +15389,38 @@
           "stringUnit": {
             "state": "translated",
             "value": "The text is written differently from how the editor writes it. Convert it to use the controls above; the meaning stays."
+          }
+        }
+      }
+    },
+    "The text of the view is not valid.": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Text pohledu není platný."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The text of the view is not valid."
+          }
+        }
+      }
+    },
+    "The text of the view is not valid (line %lld, column %lld): %@": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Text pohledu není platný (řádek %lld, sloupec %lld): %@"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The text of the view is not valid (line %lld, column %lld): %@"
           }
         }
       }
@@ -15409,18 +15713,18 @@
         }
       }
     },
-    "These settings apply to the vault “%@”.": {
+    "The view no longer exists.": {
       "localizations": {
         "cs": {
           "stringUnit": {
             "state": "translated",
-            "value": "Tato nastavení platí pro vault „%@“."
+            "value": "Pohled už neexistuje."
           }
         },
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "These settings apply to the vault “%@”."
+            "value": "The view no longer exists."
           }
         }
       }
@@ -15837,6 +16141,22 @@
           "stringUnit": {
             "state": "translated",
             "value": "This view can only be edited as text. %@"
+          }
+        }
+      }
+    },
+    "This view is not saved. Save it with Save View… in the header.": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Tento pohled není uložený. Ulož ho tlačítkem Uložit pohled… v záhlaví."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "This view is not saved. Save it with Save View… in the header."
           }
         }
       }
@@ -16333,6 +16653,38 @@
           "stringUnit": {
             "state": "translated",
             "value": "Unlocked for this session"
+          }
+        }
+      }
+    },
+    "Unsaved changes": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Neuložené změny"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Unsaved changes"
+          }
+        }
+      }
+    },
+    "Unsaved changes of the view “%@”. Save them with Save in the header.": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Neuložené změny pohledu „%@“. Ulož je tlačítkem Uložit v záhlaví."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Unsaved changes of the view “%@”. Save them with Save in the header."
           }
         }
       }
@@ -18069,6 +18421,638 @@
           "stringUnit": {
             "state": "translated",
             "value": "Editor (⌘E, ⇧⌘E)"
+          }
+        }
+      }
+    },
+    "%@, %@": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@, %@"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@, %@"
+          }
+        }
+      }
+    },
+    "%lld days": {
+      "localizations": {
+        "cs": {
+          "variations": {
+            "plural": {
+              "one": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld den"
+                }
+              },
+              "few": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld dny"
+                }
+              },
+              "many": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld dne"
+                }
+              },
+              "other": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld dní"
+                }
+              }
+            }
+          }
+        },
+        "en": {
+          "variations": {
+            "plural": {
+              "one": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld day"
+                }
+              },
+              "other": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld days"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "1 year": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "1 rok"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "1 year"
+          }
+        }
+      }
+    },
+    "90 days": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "90 dní"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "90 days"
+          }
+        }
+      }
+    },
+    "Conversation History": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Historie konverzací"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Conversation History"
+          }
+        }
+      }
+    },
+    "Conversations are saved on this Mac only, outside the vault: they are not synchronized and not part of a copy of the vault. A conversation that held a note you protect with a password later is encrypted and shows as a locked conversation.": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Konverzace se ukládají jen na tomto Macu, mimo vault: nesynchronizují se a nejsou součástí kopie vaultu. Konverzace, která obsahovala poznámku, kterou později chráníš heslem, se zašifruje a v seznamu je vidět jako zamčená konverzace."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Conversations are saved on this Mac only, outside the vault: they are not synchronized and not part of a copy of the vault. A conversation that held a note you protect with a password later is encrypted and shows as a locked conversation."
+          }
+        }
+      }
+    },
+    "Delete All": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Smazat vše"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Delete All"
+          }
+        }
+      }
+    },
+    "Delete Conversation": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Smazat konverzaci"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Delete Conversation"
+          }
+        }
+      }
+    },
+    "Delete all saved conversations?": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Smazat všechny uložené konverzace?"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Delete all saved conversations?"
+          }
+        }
+      }
+    },
+    "Delete the conversation “%@”": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Smazat konverzaci „%@“"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Delete the conversation “%@”"
+          }
+        }
+      }
+    },
+    "Forever": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Navždy"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Forever"
+          }
+        }
+      }
+    },
+    "History": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Historie"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "History"
+          }
+        }
+      }
+    },
+    "Keep conversations": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Uchovávat konverzace"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Keep conversations"
+          }
+        }
+      }
+    },
+    "Locked Conversation": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Zamčená konverzace"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Locked Conversation"
+          }
+        }
+      }
+    },
+    "No saved conversations.": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Žádné uložené konverzace."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "No saved conversations."
+          }
+        }
+      }
+    },
+    "The agent sees the notes it reads with its tools, and the note and the selection you attach in the panel. With the direct API they go to the provider you chose; an agent program and its provider get what the agent reads. Locked notes and the folders below are never sent.\n\nNote62 cannot influence two things: an agent program may keep its own record of its sessions outside Note62, and a provider of the direct API may keep what it receives, by its own rules. Deleting a conversation here deletes only the copy of Note62.": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Agent vidí poznámky, které přečte svými nástroji, a poznámku a výběr, které připojíš v panelu. U přímého API odcházejí k vybranému poskytovateli; program agenta a jeho poskytovatel dostanou to, co agent přečte. Zamčené poznámky a složky níže se nikdy neposílají.\n\nDvě věci Note62 ovlivnit nemůže: program agenta si může vést vlastní záznam svých relací mimo Note62 a poskytovatel přímého API může přijatá data uchovávat podle vlastních pravidel. Smazáním konverzace tady se smaže jen kopie v Note62."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The agent sees the notes it reads with its tools, and the note and the selection you attach in the panel. With the direct API they go to the provider you chose; an agent program and its provider get what the agent reads. Locked notes and the folders below are never sent.\n\nNote62 cannot influence two things: an agent program may keep its own record of its sessions outside Note62, and a provider of the direct API may keep what it receives, by its own rules. Deleting a conversation here deletes only the copy of Note62."
+          }
+        }
+      }
+    },
+    "The text is encrypted and the plain file is removed from the vault. Copies outside Note62 stay: backups, file versions of a server, the history of a synchronization. Delete those if they held sensitive text. A saved conversation with the agent that held the text of this note is encrypted too and opens only while the notes are unlocked. The records an agent program keeps on its own and what an API provider received are out of the reach of Note62.": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Text se zašifruje a nešifrovaný soubor se z vaultu odstraní. Kopie mimo Note62 zůstanou: zálohy, verze souborů na serveru, historie synchronizace. Pokud obsahovaly citlivý text, smažte je. Uložená konverzace s agentem, která obsahovala text této poznámky, se zašifruje také a otevře se jen při odemčených poznámkách. Záznamy, které si vede program agenta sám, a data, která dostal poskytovatel API, Note62 ovlivnit nemůže."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The text is encrypted and the plain file is removed from the vault. Copies outside Note62 stay: backups, file versions of a server, the history of a synchronization. Delete those if they held sensitive text. A saved conversation with the agent that held the text of this note is encrypted too and opens only while the notes are unlocked. The records an agent program keeps on its own and what an API provider received are out of the reach of Note62."
+          }
+        }
+      }
+    },
+    "They cannot be restored.": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Nelze je obnovit."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "They cannot be restored."
+          }
+        }
+      }
+    },
+    "This conversation can no longer be opened.": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Tuto konverzaci už nelze otevřít."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "This conversation can no longer be opened."
+          }
+        }
+      }
+    },
+    "This conversation was saved with other excluded folders, so it is shown for reading only.": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Konverzace byla uložena s jinými vyloučenými složkami, proto je jen ke čtení."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "This conversation was saved with other excluded folders, so it is shown for reading only."
+          }
+        }
+      }
+    },
+    "Unlock the notes to open this conversation.": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Pro otevření této konverzace odemkni poznámky."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Unlock the notes to open this conversation."
+          }
+        }
+      }
+    },
+    "%lld saved conversations held a note that is protected now and could not be encrypted, so they were removed.": {
+      "localizations": {
+        "cs": {
+          "variations": {
+            "plural": {
+              "one": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld uložená konverzace obsahovala nově chráněnou poznámku a nešla zašifrovat, proto byla odstraněna."
+                }
+              },
+              "few": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld uložené konverzace obsahovaly nově chráněnou poznámku a nešly zašifrovat, proto byly odstraněny."
+                }
+              },
+              "many": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld uložené konverzace obsahovaly nově chráněnou poznámku a nešly zašifrovat, proto byly odstraněny."
+                }
+              },
+              "other": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld uložených konverzací obsahovalo nově chráněnou poznámku a nešly zašifrovat, proto bylo odstraněno."
+                }
+              }
+            }
+          }
+        },
+        "en": {
+          "variations": {
+            "plural": {
+              "one": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld saved conversation held a note that is protected now and could not be encrypted, so it was removed."
+                }
+              },
+              "other": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld saved conversations held a note that is protected now and could not be encrypted, so they were removed."
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "The agent gets nothing from this conversation: it starts with a new context, because the earlier messages may quote a note that is protected now.": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Agent z této konverzace nic nedostane: začíná s novým kontextem, protože dřívější zprávy mohou citovat poznámku, která je teď chráněná."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The agent gets nothing from this conversation: it starts with a new context, because the earlier messages may quote a note that is protected now."
+          }
+        }
+      }
+    },
+    "The conversation was deleted in another window, so a new one started.": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Konverzace byla smazána v jiném okně, proto začala nová."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The conversation was deleted in another window, so a new one started."
+          }
+        }
+      }
+    },
+    "Suggest Tags": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Navrhnout tagy"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Suggest Tags"
+          }
+        }
+      }
+    },
+    "Suggest Title": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Navrhnout název"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Suggest Title"
+          }
+        }
+      }
+    },
+    "Suggest Tags for Note": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Navrhnout tagy pro poznámku"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Suggest Tags for Note"
+          }
+        }
+      }
+    },
+    "Suggest Title for Note": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Navrhnout název poznámky"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Suggest Title for Note"
+          }
+        }
+      }
+    },
+    "This action works on a whole note, not on a selection.": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Tato akce pracuje s celou poznámkou, ne s výběrem."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "This action works on a whole note, not on a selection."
+          }
+        }
+      }
+    },
+    "The model did not suggest any new tag that this note can have.": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Model nenavrhl žádný nový tag, který by poznámka mohla mít."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The model did not suggest any new tag that this note can have."
+          }
+        }
+      }
+    },
+    "The properties at the top of the note cannot be extended with tags safely. Add the tags by hand.": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Vlastnosti na začátku poznámky nejde bezpečně doplnit o tagy. Přidejte je ručně."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The properties at the top of the note cannot be extended with tags safely. Add the tags by hand."
+          }
+        }
+      }
+    },
+    "Every variation of the suggested title is taken by another note.": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Každá varianta navrženého názvu je obsazená jinou poznámkou."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Every variation of the suggested title is taken by another note."
+          }
+        }
+      }
+    },
+    "Suggested title: “%@”. Confirm the rename in the dialog.": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Navržený název: „%@“. Přejmenování potvrďte v dialogu."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Suggested title: “%@”. Confirm the rename in the dialog."
+          }
+        }
+      }
+    },
+    "Suggested title: “%@”. The note cannot be renamed from here now.": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Navržený název: „%@“. Poznámku teď odtud nejde přejmenovat."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Suggested title: “%@”. The note cannot be renamed from here now."
+          }
+        }
+      }
+    },
+    "The model on this device answered in a form that could not be read.": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Model v tomto zařízení odpověděl ve tvaru, který nejde přečíst."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The model on this device answered in a form that could not be read."
           }
         }
       }

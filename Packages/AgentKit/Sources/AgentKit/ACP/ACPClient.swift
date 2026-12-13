@@ -54,6 +54,8 @@ public actor ACPClient {
         var cancelling = false
         var proposals: Set<UUID> = []
         var permissions: [UUID: PermissionWait] = [:]
+        /// `session/load` is running: the agent replays the conversation as updates, which the panel already has.
+        var replaying = false
     }
 
     /// Updates, proposals, outside changes and the end of the connection. Has one consumer.
@@ -64,8 +66,8 @@ public actor ACPClient {
     private let access: AgentNoteAccess
     private let proposals: ProposalStore
     private let permissionHandler: any ACPPermissionHandler
-    private let configuration: ACPClientConfiguration
-    private let rootPath: String
+    let configuration: ACPClientConfiguration
+    let rootPath: String
     private let rootPaths: [[String]]
     private var initializeResult: ACPInitializeResult?
     private var initializing = false
@@ -163,19 +165,8 @@ public actor ACPClient {
     /// `session/new` with the vault root as the working directory.
     public func newSession(mcpServers: [ACPMCPServer] = []) async throws -> ACPSessionID {
         guard let initializeResult else { throw ACPError.notInitialized }
-        let servers = configuration.isRemote ? [] : mcpServers  // a local server (and its token) never goes out
-        for server in servers {
-            switch server {
-            case .stdio: break
-            case .http where initializeResult.capabilities.mcpHTTP: break
-            case .sse where initializeResult.capabilities.mcpSSE: break
-            case .http: throw ACPError.unsupported("MCP over HTTP")
-            case .sse: throw ACPError.unsupported("MCP over SSE")
-            }
-        }
-        let result = try await connection.request(
-            "session/new",
-            ["cwd": .string(configuration.isRemote ? "/" : rootPath), "mcpServers": .array(servers.map(\.json))])
+        let parameters = try sessionParameters(mcpServers: mcpServers, capabilities: initializeResult.capabilities)
+        let result = try await connection.request("session/new", .object(parameters))
         guard let id = result["sessionId"]?.stringValue, !id.isEmpty else {
             throw ACPError.malformed("The response to session/new has no session id.")
         }
@@ -309,6 +300,7 @@ public actor ACPClient {
                 eventSink.yield(.diagnostic("A session/update without a session or an update."))
                 return
             }
+            if sessions[sessionID]?.replaying == true { return }
             eventSink.yield(.update(sessionID: sessionID, ACPSessionUpdate(update)))
         default:
             // `$/…` notifications and extensions are optional for the receiver.
@@ -373,7 +365,7 @@ public actor ACPClient {
     private static let unavailable = "This path is not available to the agent."
 
     private func readTextFile(_ params: JSONValue?) throws -> JSONValue {
-        _ = try knownSession(params)
+        let sessionID = try knownSession(params)
         let relative = try relativePath(params?["path"]?.stringValue)
         let startLine = params?["line"].flatMap { $0 == .null ? nil : $0.intValue }
         let limit = params?["limit"].flatMap { $0 == .null ? nil : $0.intValue }
@@ -386,6 +378,7 @@ public actor ACPClient {
         } catch let error as ToolError {
             throw ACPError.rpc(code: ACPErrorCode.resourceNotFound, message: error.message)
         }
+        eventSink.yield(.noteRead(sessionID: sessionID, path: relative))
         guard startLine != nil || limit != nil else { return ["content": .string(text)] }
 
         // Swift reads "\r\n" as one character, so a plain split on "\n" would not see the lines of a CRLF note.
@@ -561,35 +554,30 @@ extension ACPClient {
     }
 }
 
-/// A value that is set once, by whoever comes first, and awaited by one task.
-final class OneShot<Value: Sendable>: @unchecked Sendable {
-    private let lock = NSLock()
-    private var value: Value?
-    private var continuation: CheckedContinuation<Value, Never>?
+// MARK: Sessions of the agent
 
-    func resolve(_ newValue: Value) {
-        lock.lock()
-        if value != nil {
-            lock.unlock()
-            return
+extension ACPClient {
+    /// `session/load`: the agent takes up a session it kept (`ACPAgentCapabilities.loadSession`) and answers when it is
+    /// loaded. Before that it replays the whole conversation as `session/update` notifications; the client drops them,
+    /// because the panel shows the conversation from its own record. Throws `ACPError.unsupported` when the agent
+    /// cannot load sessions, and the error of the agent when it does not know this one (the caller starts a new session).
+    public func loadSession(_ id: ACPSessionID, mcpServers: [ACPMCPServer] = []) async throws {
+        guard let initializeResult else { throw ACPError.notInitialized }
+        guard initializeResult.capabilities.loadSession else { throw ACPError.unsupported("session/load") }
+        guard sessions[id] == nil else { throw ACPError.malformed("The session is already open.") }
+        var parameters = try sessionParameters(mcpServers: mcpServers, capabilities: initializeResult.capabilities)
+        parameters["sessionId"] = .string(id)
+        var state = SessionState()
+        state.replaying = true
+        sessions[id] = state
+        do {
+            // The notifications of the replay are handled before this response (the connection dispatches the
+            // messages in the order they came), so the flag is still set for all of them.
+            _ = try await connection.request("session/load", .object(parameters))
+        } catch {
+            sessions[id] = nil
+            throw error
         }
-        value = newValue
-        let waiting = continuation
-        continuation = nil
-        lock.unlock()
-        waiting?.resume(returning: newValue)
-    }
-
-    func wait() async -> Value {
-        await withCheckedContinuation { (continuation: CheckedContinuation<Value, Never>) in
-            lock.lock()
-            if let value {
-                lock.unlock()
-                continuation.resume(returning: value)
-            } else {
-                self.continuation = continuation
-                lock.unlock()
-            }
-        }
+        sessions[id]?.replaying = false
     }
 }

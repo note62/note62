@@ -52,8 +52,12 @@ public enum EditorLinks {
             case .markdown: kind = .markdown
             case .image: kind = .image
             }
+            // A definition over lines (`[label]:` and the destination on the next one) is underlined and clicked
+            // at its destination, not across the line break.
+            let multiline = link.location.lines.count > 1
+            let place = multiline ? link.targetRange.map { NSRange(location: $0.lowerBound, length: $0.count) } : nil
             return EditorLink(
-                kind: kind, range: link.location.nsRange, target: link.target, heading: link.heading,
+                kind: kind, range: place ?? link.location.nsRange, target: link.target, heading: link.heading,
                 blockID: link.blockID)
         }
     }

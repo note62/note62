@@ -81,6 +81,8 @@ public actor ACPRemoteLink {
     /// keeps one connection); the caller closes the transport when it is done with it.
     public func open() async throws -> ACPRemoteTransport {
         if closedForGood { throw ACPRemoteLinkError.ended }
+        // A task that is cancelled already starts nothing: no runner would have an owner.
+        try Task.checkCancellation()
         startRunnerIfNeeded()
         let id = UUID()
         let transport = try await withTaskCancellationHandler {
@@ -89,6 +91,7 @@ public actor ACPRemoteLink {
                     continuation.resume(throwing: ACPRemoteLinkError.ended)
                 } else if Task.isCancelled {
                     continuation.resume(throwing: CancellationError())
+                    stopRunnerIfNobodyWants()
                 } else {
                     waiters[id] = continuation
                     order.append(id)
@@ -140,17 +143,20 @@ public actor ACPRemoteLink {
         sink.yield(new)
     }
 
+    /// Nobody waits and nobody has a connection: stop trying.
+    private func stopRunnerIfNobodyWants() {
+        guard waiters.isEmpty, claimed == nil, runner != nil else { return }
+        generation += 1
+        runner?.cancel()
+        runner = nil
+        setState(.idle)
+    }
+
     private func abandon(_ id: UUID) {
         guard let continuation = waiters.removeValue(forKey: id) else { return }
         order.removeAll { $0 == id }
         continuation.resume(throwing: CancellationError())
-        // Nobody waits and nobody has a connection: stop trying.
-        if waiters.isEmpty, claimed == nil, runner != nil {
-            generation += 1
-            runner?.cancel()
-            runner = nil
-            setState(.idle)
-        }
+        stopRunnerIfNobodyWants()
     }
 
     private func failWaiters(_ error: any Error) {

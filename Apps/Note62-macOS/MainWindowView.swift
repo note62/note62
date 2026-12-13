@@ -21,7 +21,7 @@ struct MainWindowView: View {
     @Binding var overlay: WindowOverlay?
     @State private var host = PreviewHost()
     @State private var lockFlow: LockFlow?
-    @State private var refactor: RefactorModel?
+    @State var refactor: RefactorModel?
     /// The text the search of the vault starts with (a tag clicked in the right panel).
     @State private var searchSeed = ""
     @AppStorage(EditorSetting.lineNumbersKey) private var lineNumbers = true
@@ -104,10 +104,8 @@ struct MainWindowView: View {
             connectLinks()
         }
         .onChange(of: ObjectIdentifier(session), initial: true) { makeAgent() }
-        .onDisappear {
-            agent?.shutdown()
-            mcp.revokeScope(for: session)
-        }
+        .onDisappear { mcp.revokeScope(for: session) }
+        .modifier(ShutdownOnQuit(agent: agent))
         .overlay(alignment: .bottom) { RefactorUndoBar(session: session) }
         .animation(.easeOut(duration: 0.15), value: session.lastRefactor != nil)
         .alert(
@@ -160,21 +158,26 @@ struct MainWindowView: View {
             mcp.acpServers(for: session, capabilities: capabilities)
         }
         #if DEBUG
+        // The demos never touch the real history: they write to a folder the debug run throws away.
+        let history = AgentDemo.historyDirectory ?? AgentPanelModel.historyDirectory(for: session.vault)
         let panel =
             scripted.map {
                 AgentPanelModel(
                     session: session, settings: agentSettings, providerFactory: factory, acpLauncher: $0.launcher,
-                    isSandboxed: false, mcpServers: mcpServers)
+                    isSandboxed: false, mcpServers: mcpServers, historyDirectory: history)
             }
             ?? AgentPanelModel(
-                session: session, settings: agentSettings, providerFactory: factory, mcpServers: mcpServers)
+                session: session, settings: agentSettings, providerFactory: factory, mcpServers: mcpServers,
+                historyDirectory: history)
         #else
         let panel = AgentPanelModel.forBuild(
-            session: session, settings: agentSettings, providerFactory: factory, mcpServers: mcpServers)
+            session: session, settings: agentSettings, providerFactory: factory, mcpServers: mcpServers,
+            historyDirectory: AgentPanelModel.historyDirectory(for: session.vault))
         #endif
         agent = panel
         Task { await agentSettings.refreshAllKeys() }
         #if DEBUG
+        if UserDefaults.standard.bool(forKey: "N62AgentDemoHistory") { panel.seedDemoHistory(czech: AgentDemo.czech) }
         Task { await AgentDemo.ask(panel, vault: session.vault) }
         #endif
     }
@@ -311,18 +314,6 @@ struct MainWindowView: View {
             }
         }
         return modes + themes
-    }
-
-    /// The board and the calendar of tasks, like the icons of the ribbon.
-    private var viewCommands: [PaletteCommand] {
-        [
-            PaletteCommand(id: "taskBoard", title: String(localized: "Kanban Board of Tasks")) {
-                session.openFixedView(.taskBoard)
-            },
-            PaletteCommand(id: "taskCalendar", title: String(localized: "Calendar of Tasks")) {
-                session.openFixedView(.calendar)
-            },
-        ]
     }
 
     /// The commands of the palette (docs/09): everything the menus offer, with the shortcuts.
@@ -482,9 +473,11 @@ extension MainWindowView {
     }
 }
 
-/// Path to the open note in the top bar; a click on a folder opens it in the sidebar.
+/// Path to the open note in the top bar; a click on a folder opens it in the sidebar (the Files section, which is
+/// the only one that shows the tree).
 struct BreadcrumbView: View {
     let session: VaultSession
+    @AppStorage("sidebarSection") private var sidebarSection = SidebarSection.files
     @Environment(\.chrome) private var chrome
 
     var body: some View {
@@ -500,14 +493,31 @@ struct BreadcrumbView: View {
                 if index == crumbs.count - 1 {
                     Text(LockedNoteName.stem(crumb.name)).fontWeight(.semibold).foregroundStyle(chrome.text)
                 } else {
-                    Button(crumb.name) { session.revealFolder(crumb.path) }
-                        .buttonStyle(.plain)
-                        .foregroundStyle(chrome.muted)
+                    Button(crumb.name) {
+                        sidebarSection = .files
+                        session.revealFolder(crumb.path)
+                    }
+                    .buttonStyle(.plain)
+                    .foregroundStyle(chrome.muted)
                 }
             }
         }
         .chromeFont(13)
         .lineLimit(1)
         .accessibilityElement(children: .contain)
+    }
+}
+
+/// The agent ends with the window, and also when the app quits (quitting does not close the windows first): the
+/// history of the conversation is written before the app ends.
+private struct ShutdownOnQuit: ViewModifier {
+    let agent: AgentPanelModel?
+
+    func body(content: Content) -> some View {
+        content
+            .onDisappear { agent?.shutdown() }
+            .onReceive(NotificationCenter.default.publisher(for: NSApplication.willTerminateNotification)) { _ in
+                agent?.shutdown()
+            }
     }
 }

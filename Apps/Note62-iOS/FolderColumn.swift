@@ -8,17 +8,28 @@ struct FolderColumn: View {
     let session: VaultSession
     let model: AppModel
     let search: VaultSearchModel
+    /// The phone has the search in a tab of its own; the tablet keeps it here, with the shortcuts to the tasks and
+    /// the daily note.
+    let isPhone: Bool
     @Binding var folder: String
+    @Binding var section: ContentSection
     @Binding var column: NavigationSplitViewColumn
     @Environment(\.chooseFolder) private var chooseFolder
 
     var body: some View {
         @Bindable var search = search
-        FolderList(session: session, search: search, folder: $folder, column: $column)
-            .searchable(text: $search.query, prompt: Text("Search Vault"))
-            .navigationTitle(session.vault.name)
-            .navigationBarTitleDisplayMode(.inline)
-            .toolbarTitleMenu { vaultMenu }
+        let list = FolderList(
+            session: session, search: search, isPhone: isPhone, folder: $folder, section: $section, column: $column)
+        Group {
+            if isPhone {
+                list
+            } else {
+                list.searchable(text: $search.query, prompt: Text("Search Vault"))
+            }
+        }
+        .navigationTitle(session.vault.name)
+        .navigationBarTitleDisplayMode(.inline)
+        .toolbarTitleMenu { vaultMenu }
     }
 
     /// Switch between the remembered vaults, open a folder, create a vault.
@@ -45,14 +56,23 @@ struct FolderColumn: View {
 private struct FolderList: View {
     let session: VaultSession
     let search: VaultSearchModel
+    let isPhone: Bool
     @Binding var folder: String
+    @Binding var section: ContentSection
     @Binding var column: NavigationSplitViewColumn
+    @State private var dailyFailed = false
+    @Environment(\.itemActions) private var actions
     @Environment(\.themePalette) private var palette
 
     var body: some View {
         List {
-            if search.phase != .idle {
-                SearchResults(session: session, search: search, column: $column)
+            if !isPhone && search.phase != .idle {
+                SearchResultsList(
+                    search: search,
+                    open: { result in
+                        session.reveal(result.path)
+                        column = .detail
+                    }, dismissesSearch: true)
             } else {
                 folders
             }
@@ -60,6 +80,11 @@ private struct FolderList: View {
         .listStyle(.plain)
         .scrollContentBackground(.hidden)
         .background(palette.chrome)
+        .alert("No daily note", isPresented: $dailyFailed) {
+            Button("OK", role: .cancel) {}
+        } message: {
+            Text("This vault has no folder for the daily notes.")
+        }
         .safeAreaInset(edge: .bottom, spacing: 0) { status }
         .overlay {
             if session.isLoading { ProgressView("Reading vault…") }
@@ -67,9 +92,21 @@ private struct FolderList: View {
     }
 
     @ViewBuilder private var folders: some View {
+        if !isPhone {
+            Section {
+                SelectableRow(
+                    selected: false, select: openToday, title: Text("Today"), systemImage: "calendar"
+                )
+                .accessibilityHint(Text("Opens today's note"))
+                SelectableRow(
+                    selected: section == .tasks, select: choose(section: .tasks), title: Text("Tasks"),
+                    systemImage: "checkmark.circle")
+            }
+        }
         Section {
             SelectableRow(
-                selected: folder == "", select: choose(""), title: Text("Top Level"), systemImage: "tray.full",
+                selected: section == .notes && folder == "", select: choose(""), title: Text("Top Level"),
+                systemImage: "tray.full",
                 count: session.root.childNotes.count)
         }
         let rows = session.root.folderRows(
@@ -78,9 +115,12 @@ private struct FolderList: View {
             Section {
                 ForEach(rows) { row in
                     SelectableRow(
-                        selected: folder == row.id, select: choose(row.id), title: Text(verbatim: row.item.name),
+                        selected: section == .notes && folder == row.id, select: choose(row.id),
+                        title: Text(verbatim: row.item.name),
                         systemImage: "folder", count: row.item.childNotes.count, depth: row.depth,
-                        disclosure: row.isExpandable ? (row.isExpanded, { session.toggle(row.id) }) : nil)
+                        disclosure: row.isExpandable ? (row.isExpanded, { session.toggle(row.id) }) : nil
+                    )
+                    .contextMenu { folderMenu(row.id) }
                 }
             } header: {
                 SectionTitle("Folders")
@@ -88,10 +128,45 @@ private struct FolderList: View {
         }
     }
 
+    /// The actions of a folder (long press).
+    @ViewBuilder private func folderMenu(_ path: String) -> some View {
+        Button {
+            actions.rename(path)
+        } label: {
+            Label("Rename…", systemImage: "pencil")
+        }
+        Button {
+            actions.move(path)
+        } label: {
+            Label("Move…", systemImage: "folder")
+        }
+        Divider()
+        Button(role: .destructive) {
+            actions.trash(path)
+        } label: {
+            Label("Delete", systemImage: "trash")
+        }
+    }
+
     private func choose(_ path: String) -> () -> Void {
         {
             folder = path
+            section = .notes
             column = .content
+        }
+    }
+
+    private func choose(section target: ContentSection) -> () -> Void {
+        {
+            section = target
+            column = .content
+        }
+    }
+
+    /// The daily note of today (created when it is missing), the same as on the Mac.
+    private func openToday() {
+        Task {
+            if await session.openDailyNote() != nil { column = .detail } else { dailyFailed = true }
         }
     }
 
@@ -107,70 +182,5 @@ private struct FolderList: View {
                 .foregroundStyle(palette.muted)
                 .padding(8)
         }
-    }
-}
-
-/// The results of the vault search (full text in the index, with `tag:` and `path:`).
-private struct SearchResults: View {
-    let session: VaultSession
-    let search: VaultSearchModel
-    @Binding var column: NavigationSplitViewColumn
-    @Environment(\.dismissSearch) private var dismissSearch
-    @Environment(\.themePalette) private var palette
-
-    var body: some View {
-        switch search.phase {
-        case .idle:
-            EmptyView()
-        case .searching where search.results.isEmpty:
-            ProgressView().frame(maxWidth: .infinity)
-        case .noResults:
-            message("No results")
-        case .unavailable:
-            message("Search is not available for this vault.")
-        case .failed(let text):
-            message(verbatim: text)
-        case .searching, .results:
-            ForEach(search.results) { result in
-                Button {
-                    session.reveal(result.path)
-                    column = .detail
-                    dismissSearch()
-                } label: {
-                    VStack(alignment: .leading, spacing: 2) {
-                        Text(result.title).fontWeight(.semibold).foregroundStyle(palette.text)
-                        if !result.snippet.isEmpty {
-                            Text(result.attributedSnippet)
-                                .font(.footnote)
-                                .foregroundStyle(palette.muted)
-                                .lineLimit(2)
-                        }
-                        if !result.folder.isEmpty {
-                            Text(result.folder).font(.caption2).foregroundStyle(palette.faint)
-                        }
-                    }
-                    .frame(maxWidth: .infinity, alignment: .leading)
-                }
-                .listRowSeparatorTint(palette.border)
-                .listRowBackground(Color.clear)
-            }
-        }
-    }
-
-    private func message(_ text: LocalizedStringKey) -> some View {
-        row(Text(text))
-    }
-
-    /// A message that is not in the string catalog (the text comes from the index).
-    private func message(verbatim text: String) -> some View {
-        row(Text(verbatim: text))
-    }
-
-    private func row(_ text: Text) -> some View {
-        text
-            .foregroundStyle(palette.muted)
-            .frame(maxWidth: .infinity)
-            .listRowBackground(Color.clear)
-            .listRowSeparator(.hidden)
     }
 }

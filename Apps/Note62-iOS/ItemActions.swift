@@ -1,0 +1,148 @@
+import SharedUI
+import SwiftUI
+import VaultKit
+
+/// What a row of a list can do with its note or folder (docs/09, "iPhone"). The rows only ask; `ItemManagement`
+/// does it, shows the dialogs and the failures.
+struct ItemActions {
+    var rename: (String) -> Void = { _ in }
+    var move: (String) -> Void = { _ in }
+    var trash: (String) -> Void = { _ in }
+    var togglePin: (String) -> Void = { _ in }
+}
+
+extension EnvironmentValues {
+    @Entry var itemActions = ItemActions()
+}
+
+/// Gives the lists below it the actions on notes and folders: rename and move (with the dialog that shows what links
+/// change), the trash with its undo bar, and the pins. The session does the work, the same as on the Mac.
+struct ItemManagement: ViewModifier {
+    let session: VaultSession
+    @State private var refactor: RefactorModel?
+    @State private var failure: String?
+    @State private var deleting: DeletingFolder?
+
+    /// A folder asks before it goes to the trash: it takes all its notes along.
+    struct DeletingFolder: Identifiable {
+        let path: String
+        let name: String
+        let notes: Int
+        var id: String { path }
+    }
+
+    func body(content: Content) -> some View {
+        content
+            .environment(\.itemActions, actions)
+            .sheet(item: $refactor) { model in
+                RefactorSheet(session: session, model: model) { refactor = nil }
+            }
+            .overlay(alignment: .bottom) {
+                TrashUndoBar(session: session) { failure = $0 }
+            }
+            .confirmationDialog(
+                deleting.map { Text("Delete “\($0.name)”?") } ?? Text(verbatim: ""), isPresented: confirmingDelete,
+                titleVisibility: .visible, presenting: deleting
+            ) { folder in
+                Button("Delete", role: .destructive) { trash(folder.path) }
+                Button("Cancel", role: .cancel) {}
+            } message: { folder in
+                Text("The folder and its notes (\(folder.notes)) go to the trash of the vault.")
+            }
+            .alert(
+                "The change could not be made",
+                isPresented: Binding(get: { failure != nil }, set: { if !$0 { failure = nil } })
+            ) {
+                Button("OK", role: .cancel) {}
+            } message: {
+                Text(failure ?? "")
+            }
+    }
+
+    private var actions: ItemActions {
+        ItemActions(
+            rename: { path in
+                // A locked note has no dialog: the user is told why.
+                if let model = session.renameModel(for: path) { refactor = model } else { failure = lockedMessage }
+            },
+            move: { path in
+                if let model = session.moveChooser(for: path) { refactor = model } else { failure = lockedMessage }
+            },
+            trash: { path in
+                if let item = session.root.item(at: path), item.isFolder {
+                    deleting = DeletingFolder(path: path, name: item.displayName, notes: session.noteCount(in: path))
+                } else {
+                    trash(path)
+                }
+            },
+            togglePin: { path in session.setPinned(path, !session.isPinned(path)) })
+    }
+
+    private var confirmingDelete: Binding<Bool> {
+        Binding(get: { deleting != nil }, set: { if !$0 { deleting = nil } })
+    }
+
+    private func trash(_ path: String) {
+        Task {
+            do { try await session.moveToTrash(path) } catch {
+                failure = ItemText.message((error as? ItemError) ?? .other(error.localizedDescription))
+            }
+        }
+    }
+
+    private var lockedMessage: String { RefactorText.message(.lockedNote) }
+}
+
+extension View {
+    func itemManagement(_ session: VaultSession) -> some View {
+        modifier(ItemManagement(session: session))
+    }
+}
+
+/// The bar that follows a delete: what went to the trash, and the way back for a while.
+struct TrashUndoBar: View {
+    let session: VaultSession
+    let fail: (String) -> Void
+    @Environment(\.themePalette) private var palette
+
+    var body: some View {
+        if let trashed = session.lastTrashed {
+            HStack(spacing: 8) {
+                Image(systemName: "trash").foregroundStyle(palette.muted)
+                Text("Deleted “\(trashed.name)”")
+                    .foregroundStyle(palette.text)
+                    .lineLimit(1)
+                Spacer(minLength: 8)
+                ActionButton(title: "Undo", action: undo)
+                Button {
+                    session.dismissLastTrashed()
+                } label: {
+                    Image(systemName: "xmark")
+                        .foregroundStyle(palette.muted)
+                        .frame(width: 44, height: 44)
+                        .contentShape(Rectangle())
+                }
+                .accessibilityLabel(Text("Dismiss"))
+            }
+            .padding(.leading, 14)
+            .padding(.trailing, 4)
+            .background(palette.chrome, in: RoundedRectangle(cornerRadius: 10, style: .continuous))
+            .overlay(RoundedRectangle(cornerRadius: 10, style: .continuous).strokeBorder(palette.border))
+            .padding(.horizontal, 10)
+            .padding(.bottom, 8)
+            .transition(.move(edge: .bottom).combined(with: .opacity))
+            .task(id: trashed) {
+                AccessibilityNotification.Announcement(String(localized: "Deleted “\(trashed.name)”")).post()
+            }
+        }
+    }
+
+    private func undo() {
+        Task {
+            do { try await session.restoreLastTrashed() } catch {
+                fail(ItemText.message((error as? ItemError) ?? .other(error.localizedDescription)))
+                session.dismissLastTrashed()
+            }
+        }
+    }
+}

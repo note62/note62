@@ -123,50 +123,6 @@ struct TaskViewPanel: View {
     }
 }
 
-/// The names of the views.
-enum TaskViewTitle {
-    static func text(_ kind: TaskViewKind) -> Text {
-        switch kind {
-        case .today: Text("Today")
-        case .overdue: Text("Overdue")
-        case .upcoming: Text("Upcoming")
-        case .inProgress: Text("In Progress")
-        case .noDate: Text("No Date")
-        case .done: Text("Done")
-        case .byArea: Text("By Area")
-        case .tag(let name): Text(verbatim: "#\(name)")
-        }
-    }
-
-    /// The title of a tab that shows the view.
-    static func string(_ kind: TaskViewKind) -> String {
-        switch kind {
-        case .today: String(localized: "Today")
-        case .overdue: String(localized: "Overdue")
-        case .upcoming: String(localized: "Upcoming")
-        case .inProgress: String(localized: "In Progress")
-        case .noDate: String(localized: "No Date")
-        case .done: String(localized: "Done")
-        case .byArea: String(localized: "By Area")
-        case .tag(let name): "#\(name)"
-        }
-    }
-
-    /// The small icon of the tab of a view.
-    static func symbol(_ kind: TaskViewKind) -> String {
-        switch kind {
-        case .today: "star"
-        case .overdue: "exclamationmark.circle"
-        case .upcoming: "calendar.badge.clock"
-        case .inProgress: "circle.lefthalf.filled"
-        case .noDate: "tray"
-        case .done: "checkmark.circle"
-        case .byArea: "square.grid.2x2"
-        case .tag: "number"
-        }
-    }
-}
-
 // MARK: - Filters
 
 /// The chips over the list: folder, tag and priority (and the look back of the done view).
@@ -286,29 +242,7 @@ private struct TaskSectionHeader: View {
         }
     }
 
-    private var title: String {
-        if let bucket = section.bucket { return bucketTitle(bucket) }
-        return switch section.kind {
-        case .overdue: String(localized: "Overdue")
-        case .today: String(localized: "Today")
-        case .day(let date): TaskDates.date(date).map(session.taskTexts.day) ?? "\(date)"
-        case .all: ""
-        }
-    }
-
-    private func bucketTitle(_ bucket: TaskViewBucket) -> String {
-        switch bucket.key {
-        case .folder(let name), .project(let name): return name
-        case .area(let name):
-            return bucket.hasFolder ? name : String(localized: "\(name) (no folder)")
-        case .unassigned:
-            switch grouping {
-            case .area: return String(localized: "No Area")
-            case .project: return String(localized: "No Project")
-            default: return String(localized: "Outside Folders")
-            }
-        }
-    }
+    private var title: String { section.title(grouping: grouping, dayText: session.taskTexts.day) }
 }
 
 /// "Group by": nothing (the groups of the view), the top-level folder, the area or the project; remembered for
@@ -340,7 +274,7 @@ private struct FailureBar: View {
     var body: some View {
         HStack(spacing: 8) {
             Image(systemName: "exclamationmark.triangle").foregroundStyle(chrome.dangerText)
-            Text(message).lineLimit(2)
+            Text(verbatim: message).lineLimit(2)
             Spacer(minLength: 0)
             Button(action: dismiss) { Image(systemName: "xmark") }
                 .buttonStyle(.plain)
@@ -354,28 +288,5 @@ private struct FailureBar: View {
         .overlay(alignment: .top) { Divider().overlay(chrome.border) }
     }
 
-    private var message: LocalizedStringKey {
-        switch failure {
-        case .stale: "The note changed in the meantime. The view was read again, try the change once more."
-        case .refused:
-            "This change is not possible. A text cannot hold a date, priority or repeat; change them in their own fields."
-        case .unavailable: "The note cannot be written."
-        }
-    }
-}
-
-/// Dates of tasks as `Date` and back (the calendar of the person, the day written in the note).
-enum TaskDates {
-    static var calendar: Calendar {
-        var calendar = Calendar(identifier: .gregorian)
-        calendar.timeZone = .current
-        return calendar
-    }
-
-    /// Noon of the day, so that a day more or less is never in doubt.
-    static func date(_ day: TaskDate) -> Date? {
-        calendar.date(from: DateComponents(year: day.year, month: day.month, day: day.day, hour: 12))
-    }
-
-    static func day(_ date: Date) -> TaskDate? { TaskDate(date, in: .current) }
+    private var message: String { TaskEditFailureText.message(failure) }
 }

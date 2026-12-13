@@ -157,7 +157,7 @@ enum OtherProgram: String, CaseIterable, CustomTestStringConvertible, Sendable {
         session.saveOpenNote()
         try await session.settle(folder)
 
-        #expect(buffer.text == "# A\r\ntheirs, with CRLF\r\n")
+        #expect(buffer.text == "# A\ntheirs, with CRLF\n")
         // Taking their version is not a reason to write the file: the bytes (CRLF) are theirs.
         #expect(try folder.read("A.md") == Data("# A\r\ntheirs, with CRLF\r\n".utf8))
     }

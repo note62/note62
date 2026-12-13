@@ -103,6 +103,31 @@ struct ACPRemoteLinkRaceTests {
         await transport.close()
         await link.close()
     }
+
+    // A task that is cancelled before it calls `open()` starts no runner: nothing connects for nobody.
+    @Test func aCallerCancelledBeforeOpenStartsNoConnection() async throws {
+        let rig = try LinkRig.make()
+        let link = rig.link
+        let caller = Task<Bool, Never> {
+            withUnsafeCurrentTask { $0?.cancel() }
+            do {
+                _ = try await link.open()
+                return false
+            } catch is CancellationError {
+                return true
+            } catch {
+                return false
+            }
+        }
+        let cancelled = await caller.value
+        #expect(cancelled)
+        for _ in 0..<50 { await Task.yield() }
+        #expect(rig.connector.requests.isEmpty)
+        #expect(await link.state == .idle)
+        let pauses = await rig.sleeper.count(1)
+        #expect(pauses == 0)
+        await link.close()
+    }
 }
 
 private func waitFor(_ condition: () async -> Bool) async {

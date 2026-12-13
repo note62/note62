@@ -8,10 +8,6 @@
       "description": "A bare address (https://..., www..., an e-mail address) is a link, as GFM extended autolinks say (docs/02): editor and preview agree, the CommonMark spec (without the GFM extension) does not make it one.",
       "kind": "intentional"
     },
-    "containers": {
-      "description": "Containers in corner cases that need the same change in TasksKit (its scanner has the same subset): lazy continuation lines, `)` as a list delimiter, an ordered list that does not start with 1 cannot interrupt a paragraph, the indentation of list items inside quotes of a different width; and the signature counts indented code across a container boundary as one block. Not part of #181.",
-      "kind": "bug"
-    },
     "embeds": {
       "description": "Embeds of files: the preview renders an embed by what it finds in the vault (an image, a link to a PDF or audio, plain text for a missing file); MarkdownKit has no vault and judges by the extension.",
       "kind": "intentional"
@@ -28,20 +24,20 @@
       "description": "An inline element that goes over a line break (code span, emphasis, link destination) is not recognised: the tokenizer works by lines so that typing scans one line only (docs/03). A setext heading of several lines is a heading in both, its text is read as one line.",
       "kind": "intentional"
     },
-    "other": {
-      "description": "Other differences, see the example.",
-      "kind": "bug"
-    },
     "rawHTML": {
       "description": "Raw HTML: the reference counts the tags that the Markdown spells out (<a>, <em>, <pre>, <img>...), MarkdownKit does not tokenize HTML, only Markdown (it only skips a tag, so Markdown inside it is not read).",
       "kind": "intentional"
     },
     "referenceLinks": {
-      "description": "A definition of a link reference that goes over several lines (`[foo]:` and the destination or the title on the next line, a label over lines) is not recognised; the single line form `[foo]: /url \"title\"` is.",
-      "kind": "bug"
+      "description": "A definition of a link reference whose title or label goes over several lines is not recognised; the forms of up to three lines (`[foo]: /url \"title\"`, the destination on the line after `[foo]:`, a title on its own line after the destination) are. Known limitation, to be fixed (it is no wanted difference). Example 196 has a title over several lines and 541 a label over lines: they need as many lines of lookahead as the title or the label spans, which the line based tokenizer of docs/03 does not do. A lazy continuation line (`> [foo]:` and `/url` below it without `>`, or a title on an unindented line below a list item) is no destination and no title, unlike in CommonMark.",
+      "kind": "limitation"
     },
     "strikethrough": {
       "description": "`~text~` with one tilde is a strikethrough in the GFM spec; the preview (markdown-it) and MarkdownKit know `~~text~~` only.",
+      "kind": "intentional"
+    },
+    "tableCells": {
+      "description": "A table whose delimiter row has another number of cells than the header row (GFM spec example 203: not a table, so GitHub shows a paragraph): the preview (markdown-it-multimd-table) makes a table of it, MarkdownKit follows the spec and so does every other renderer of the note's Markdown (docs/02).",
       "kind": "intentional"
     },
     "tildeRuns": {
@@ -167,57 +163,13 @@
         "category": "rawHTML",
         "difference": "table 1/0"
       },
-      "193": {
-        "category": "referenceLinks",
-        "difference": "link 1/0"
-      },
-      "195": {
-        "category": "referenceLinks",
-        "difference": "link 1/0"
-      },
       "196": {
-        "category": "referenceLinks",
-        "difference": "link 1/0"
-      },
-      "198": {
         "category": "referenceLinks",
         "difference": "link 1/0"
       },
       "21": {
         "category": "rawHTML",
         "difference": "link 1/0"
-      },
-      "217": {
-        "category": "referenceLinks",
-        "difference": "link 3/2"
-      },
-      "236": {
-        "category": "containers",
-        "difference": "codeBlock 2/1"
-      },
-      "259": {
-        "category": "containers",
-        "difference": "codeBlock 0/1"
-      },
-      "290": {
-        "category": "containers",
-        "difference": "quote 1/0"
-      },
-      "296": {
-        "category": "containers",
-        "difference": "item 2/0"
-      },
-      "297": {
-        "category": "containers",
-        "difference": "item 2/1"
-      },
-      "302": {
-        "category": "containers",
-        "difference": "item 3/2"
-      },
-      "304": {
-        "category": "containers",
-        "difference": "item 0/1"
       },
       "31": {
         "category": "rawHTML",
@@ -354,10 +306,6 @@
       "82": {
         "category": "multilineInline",
         "difference": "em 1/0"
-      },
-      "93": {
-        "category": "containers",
-        "difference": "h1 0/1"
       },
       "96": {
         "category": "frontmatter",
@@ -503,57 +451,13 @@
         "category": "rawHTML",
         "difference": "table 1/0"
       },
-      "commonmark:193": {
-        "category": "referenceLinks",
-        "difference": "link 1/0"
-      },
-      "commonmark:195": {
-        "category": "referenceLinks",
-        "difference": "link 1/0"
-      },
       "commonmark:196": {
-        "category": "referenceLinks",
-        "difference": "link 1/0"
-      },
-      "commonmark:198": {
         "category": "referenceLinks",
         "difference": "link 1/0"
       },
       "commonmark:21": {
         "category": "rawHTML",
         "difference": "link 1/0"
-      },
-      "commonmark:217": {
-        "category": "referenceLinks",
-        "difference": "link 3/2"
-      },
-      "commonmark:236": {
-        "category": "containers",
-        "difference": "codeBlock 2/1"
-      },
-      "commonmark:259": {
-        "category": "containers",
-        "difference": "codeBlock 0/1"
-      },
-      "commonmark:290": {
-        "category": "containers",
-        "difference": "quote 1/0"
-      },
-      "commonmark:296": {
-        "category": "containers",
-        "difference": "item 2/0"
-      },
-      "commonmark:297": {
-        "category": "containers",
-        "difference": "item 2/1"
-      },
-      "commonmark:302": {
-        "category": "containers",
-        "difference": "item 3/2"
-      },
-      "commonmark:304": {
-        "category": "containers",
-        "difference": "item 0/1"
       },
       "commonmark:31": {
         "category": "rawHTML",
@@ -663,12 +567,8 @@
         "category": "multilineInline",
         "difference": "em 1/0"
       },
-      "commonmark:93": {
-        "category": "containers",
-        "difference": "h1 0/1"
-      },
       "gfm:203": {
-        "category": "other",
+        "category": "tableCells",
         "difference": "table 1/0"
       },
       "gfm:493": {

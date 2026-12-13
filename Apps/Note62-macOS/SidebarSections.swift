@@ -59,6 +59,14 @@ struct TagsSection: View {
     @Environment(\.chrome) private var chrome
 
     var body: some View {
+        // The modifiers sit on a container that stays; the empty text and the list come and go inside it.
+        VStack(spacing: 0) { content }
+            // The index counts the tags only while this panel is on screen.
+            .onAppear { session.taskTagsDidAppear() }
+            .onDisappear { session.taskTagsDidDisappear() }
+    }
+
+    @ViewBuilder private var content: some View {
         if session.taskTags.isEmpty {
             SidebarEmptyText(
                 symbol: "tag", title: "No tags",

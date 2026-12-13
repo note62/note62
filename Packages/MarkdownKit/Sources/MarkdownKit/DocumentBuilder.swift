@@ -12,7 +12,7 @@ struct DocumentBuilder {
     let tokens: [Token]
     let units: [UInt16]
     let index: LineIndex
-    private let infos: [MarkdownTokenizer.LineInfo]
+    let infos: [MarkdownTokenizer.LineInfo]
 
     var frontmatter: Frontmatter?
     var headings: [Heading] = []
@@ -29,7 +29,7 @@ struct DocumentBuilder {
     private var codeStart: [Int]
     private var firstQuote: [Int]
     /// UTF-16 offset after the last quote or list marker of each line, or -1.
-    private var markerEnd: [Int]
+    var markerEnd: [Int]
 
     init(tokenizer: MarkdownTokenizer) {
         tokens = tokenizer.tokens
@@ -413,7 +413,19 @@ struct DocumentBuilder {
             (location.lowerBound + decoded.offsets[range.lowerBound])..<(location.lowerBound
                 + decoded.offsets[range.upperBound])
         }
-        let raw = LinkParsing.unescape(s[destination.target])
+        return markdownLink(
+            kind: kind,
+            parts: LinkParts(
+                location: location, target: s[destination.target],
+                targetRange: destination.target.isEmpty ? nil : absolute(destination.target),
+                title: destination.title.map { s[$0] },
+                label: labelRange.isEmpty ? nil : (s[labelRange], absolute(labelRange))))
+    }
+
+    /// The same from the parts, which may be on different lines (a definition): the destination and the title
+    /// as scalars, the destination and the label with their UTF-16 ranges in the text.
+    func markdownLink(kind: Link.Kind, parts: LinkParts) -> Link {
+        let raw = LinkParsing.unescape(parts.target)
         let external = LinkParsing.isExternal(raw)
         var path = raw
         var fragment = LinkParsing.Fragment()
@@ -424,12 +436,11 @@ struct DocumentBuilder {
                 parts.fragment.map { LinkParsing.fragment($0, allowPage: Link.kind(ofTarget: path) == .pdf) }
                 ?? LinkParsing.Fragment()
         }
-        let label = labelRange.isEmpty ? nil : String(String.UnicodeScalarView(s[labelRange]))
         return Link(
-            kind: kind, location: index.location(location), target: path,
-            heading: fragment.heading, blockID: fragment.blockID, page: fragment.page, text: label,
-            title: destination.title.map { LinkParsing.unescape(s[$0]) }, width: nil, height: nil,
-            isExternal: external, targetRange: destination.target.isEmpty ? nil : absolute(destination.target),
-            textRange: labelRange.isEmpty ? nil : absolute(labelRange))
+            kind: kind, location: index.location(parts.location), target: path,
+            heading: fragment.heading, blockID: fragment.blockID, page: fragment.page,
+            text: parts.label.map { String(String.UnicodeScalarView($0.text)) },
+            title: parts.title.map { LinkParsing.unescape($0) }, width: nil, height: nil,
+            isExternal: external, targetRange: parts.targetRange, textRange: parts.label?.range)
     }
 }
