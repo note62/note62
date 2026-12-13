@@ -213,9 +213,10 @@ Panel agenta (záložka Agent): hlavička s výběrem agenta, tlačítkem modelu
 ## iPad
 
 - `NavigationSplitView` se třemi sloupci (levý panel, seznam poznámek ve složce, editor), v landscape volitelně i panel agenta jako inspektor.
-- Hardwarová klávesnice: stejné zkratky jako na Macu, nabídka ⌘ (podržení ⌘ ukáže zkratky).
-- Stage Manager / více oken: každá scéna jedna poznámka.
-- Vedle sebe editor a náhled jen v landscape nebo na velkém displeji.
+- Hardwarová klávesnice (F5-7): stejné zkratky jako na Macu, nabídka ⌘ (podržení ⌘ ukáže zkratky). Seznam kláves je jeden, `TabletShortcut` v `SharedUI` (testem hlídaný proti zkratkám editoru a systému), nabídku staví `TabletCommands` (`.commands` scény, položky se zapínají podle stavu okna: bez otevřené poznámky nejde ⌘E, bez historie ⌘[ a ⌘]). Zkratky: ⌘N nová poznámka, ⇧⌘N nové okno, ⌥⌘N otevřít poznámku v novém okně, ⌘O rychlé otevření (`QuickOpenSheet`, stejný `QuickOpenModel` jako na Macu), ⌘K hledání ve vaultu (kurzor do hledání v prvním sloupci), ⌘W zavřít okno (jen když je otevřeno víc oken), ⌘E editor ↔ náhled, ⇧⌘E editor ↔ vedle sebe, ⌘[ a ⌘] zpět a vpřed, ⌘D dnešní poznámka. Paleta příkazů na iOS zatím není, proto ⇧⌘P chybí. Zkratky psaní (⌘B, ⌘I, ⇧⌘X, ⇧⌘H, ⇧⌘K, ⌘1–⌘6, ⌘/, ⌘Enter, ⌥↑ a ⌥↓) patří editoru (`EditorKeyMap`, [03](03-editor.md)); jeho `UIKeyCommand` mají `discoverabilityTitle`, takže jsou v nabídce ⌘ také.
+- Více oken (Stage Manager, Split View): `INFOPLIST_KEY_UIApplicationSupportsMultipleScenes`; každé okno je scéna s vlastním `AppModel` a `VaultSession`, stejně jako okna na Macu. Okno ukazuje jednu poznámku. Otevřít ji v novém okně jde z nabídky dlouhého stisku v seznamu a zkratkou ⌥⌘N (`NSUserActivity` typu `SceneRestoration.activityType` s vaultem a cestou, nové okno si je vyzvedne přes `onContinueUserActivity`). Stav okna (vault a poznámka) drží `SceneStorage`, po restartu se okno vrátí ke své poznámce; rozhodování (počkat, přepnout vault, otevřít poznámku, vzdát se) je čistá logika `SceneRestoration.step`. Zavřené okno zastaví svou session.
+- Stejná poznámka ve dvou oknech: žádný nový mechanismus. Každé okno zapisuje s kontrolou obsahu na disku (`writeNote(ifUnchangedFrom:)`), zápis druhého okna přijde sledování souborů jako cizí změna a poznámka se sloučí nebo se zeptá (dialog „Poznámka se změnila na disku“), takže se nic nepřepíše naslepo.
+- Vedle sebe editor a náhled: nabízí se jen v okně s regulární šířkou a v sloupci poznámky širokém aspoň 640 pt (`NoteLayoutPolicy`, měří se šířka sloupce, ne displeje). V Slide Over, v úzkém rozdělení nebo s otevřeným širokým postranním panelem je k dispozici jen přepínač Editor / Náhled a zvolené „vedle sebe“ se zobrazí jako editor; po rozšíření se vrátí.
 
 ## iPhone
 

@@ -303,3 +303,28 @@ import Testing
         #expect(AccessoryAction.italic.command.flatMap { run($0, "‹a›") } == "*‹a›*")
     }
 }
+
+@Suite struct ShortcutTitleTests {
+    @Test func theFormattingShortcutsAreListedAndReturnAndTabAreNot() {
+        for (chord, command) in EditorKeyMap.bindings {
+            let key = EditorKeyMap.discoverabilityKey(for: command)
+            let isMenuItem = chord.modifiers.contains(.command) || chord.modifiers.contains(.option)
+            #expect((key != nil) == isMenuItem, "\(chord)")
+        }
+    }
+
+    #if canImport(Darwin)
+    @Test func everyTitleExistsInBothLanguages() throws {
+        for language in ["en", "cs"] {
+            let path = try #require(
+                Bundle.module.path(
+                    forResource: "Localizable", ofType: "strings", inDirectory: nil, forLocalization: language))
+            let table = try #require(NSDictionary(contentsOfFile: path) as? [String: String])
+            for (_, command) in EditorKeyMap.bindings {
+                guard let key = EditorKeyMap.discoverabilityKey(for: command) else { continue }
+                #expect(table[key]?.isEmpty == false, "\(language) \(key)")
+            }
+        }
+    }
+    #endif
+}
