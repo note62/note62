@@ -30,6 +30,9 @@ struct FolderColumn: View {
         .navigationTitle(session.vault.name)
         .navigationBarTitleDisplayMode(.inline)
         .toolbarTitleMenu { vaultMenu }
+        .toolbar {
+            ToolbarItem(placement: .topBarTrailing) { SyncToolbarButton(session: session) }
+        }
     }
 
     /// Switch between the remembered vaults, open a folder, create a vault.
