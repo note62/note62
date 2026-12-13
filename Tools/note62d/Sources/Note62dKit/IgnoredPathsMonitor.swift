@@ -23,18 +23,25 @@ actor IgnoredPathsMonitor {
     }
 
     /// Writes what changed in the ignored part since the last look into the log. The first look only takes the
-    /// picture: no cursor older than it can exist.
-    func refresh(now: Date = Date()) async {
-        guard now.timeIntervalSince(lastLook) >= interval || snapshot == nil else { return }
+    /// picture: no cursor older than it can exist. `force` looks whatever the last look was (a listing of the root,
+    /// which no folder version may be given out before).
+    func refresh(now: Date = Date(), force: Bool = false) async {
+        guard force || now.timeIntervalSince(lastLook) >= interval || snapshot == nil else { return }
         lastLook = now
         let vault = vault
         let store = store
         let current = await Task.detached { Self.scan(vault: vault, store: store) }.value
         defer { snapshot = current }
-        guard let previous = snapshot else { return }
+        guard let previous = snapshot else {
+            // Nothing is known of what happened before this look: no folder is vouched for until it is seen again.
+            store.folderVersions.changedEverything()
+            return
+        }
         var paths = Set<String>()
         for (path, stamp) in current where previous[path] != stamp { paths.insert(path) }
         for path in previous.keys where current[path] == nil { paths.insert(path) }
+        // The watcher does not report these, so their folders get their new versions here.
+        for path in paths { store.recordExternalChange(path.hasSuffix("/") ? String(path.dropLast()) : path) }
         if !paths.isEmpty { await changes.record(paths.sorted()) }
     }
 

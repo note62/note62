@@ -207,3 +207,15 @@ private func frontmatter(_ text: String) -> Frontmatter? { MarkdownDocument(text
     #expect(note["true"] != nil)
     #expect(note.entries.count == 3)
 }
+
+@Test func frontmatterEntriesKnowTheStyleOfTheirScalar() throws {
+    let text =
+        "---\na: plain\nb: \"q\"\nc: 'q'\nd: !!str \"t\"\ne: |\n  x\nf:\n  >\n  y\n"
+        + "g:\n  - 1\nh: [1]\ni: {k: v}\nj:\n---\n"
+    let entries = try #require(frontmatter(text)?.entries)
+    let styles = Dictionary(uniqueKeysWithValues: entries.map { ($0.key, $0.scalarStyle) })
+    #expect(styles["a"] == .some(.plain) && styles["j"] == .some(.plain))
+    #expect(styles["b"] == .some(.quoted) && styles["c"] == .some(.quoted) && styles["d"] == .some(.quoted))
+    #expect(styles["e"] == .some(.block) && styles["f"] == .some(.block))
+    #expect(styles["g"] == .some(nil) && styles["h"] == .some(nil) && styles["i"] == .some(nil))
+}

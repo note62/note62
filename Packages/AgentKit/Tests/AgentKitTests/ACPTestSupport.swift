@@ -26,6 +26,7 @@ func eventually(
     let deadline = ContinuousClock.now + timeout
     while ContinuousClock.now < deadline {
         if await condition() { return }
+        if Task.isCancelled { return }
         try? await Task.sleep(for: .milliseconds(10))
     }
     Issue.record("Timed out waiting for \(message)", sourceLocation: sourceLocation)
