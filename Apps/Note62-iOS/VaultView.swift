@@ -67,7 +67,11 @@ struct VaultView: View {
         .onReceive(NotificationCenter.default.publisher(for: UIScene.didDisconnectNotification)) { _ in
             windowCount = NoteWindows.count
         }
+        .onReceive(NotificationCenter.default.publisher(for: SceneOpenedNotes.notification)) { notification in
+            if notification.object as? VaultSession === session { showOpenedNote() }
+        }
         .onAppear {
+            showOpenedNote()
             host.showEditor = { mode = .editor }
             // Opening an attachment (a link in a note) comes with the attachments of F5.
             session.attachmentOpener = { _ in }
@@ -101,6 +105,12 @@ enum TabletOverlay: String, Identifiable {
 }
 
 extension VaultView {
+    /// A note opened by the window itself shows in the note column (in a narrow window the columns are a stack).
+    private func showOpenedNote() {
+        guard SceneOpenedNotes.take(session), !isPhone || phoneTab == .notes else { return }
+        column = .detail
+    }
+
     private var canSplit: Bool {
         NoteLayoutPolicy.canSplit(isRegularWidth: sizeClass == .regular, columnWidth: metrics.width)
     }
@@ -140,8 +150,10 @@ extension VaultView {
             mode = NoteLayoutPolicy.toggledSplit(from: shown, canSplit: canSplit)
         case .back:
             session.goBack()
+            column = .detail
         case .forward:
             session.goForward()
+            column = .detail
         case .today:
             Task { if await session.openDailyNote() != nil { column = .detail } }
         }

@@ -353,6 +353,70 @@
         }
       }
     },
+    "Delete all %lld items permanently?": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Smazat natrvalo všechny položky (%lld)?"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Delete all %lld items permanently?"
+          }
+        }
+      }
+    },
+    "Delete Permanently": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Smazat natrvalo"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Delete Permanently"
+          }
+        }
+      }
+    },
+    "Delete “%@” permanently": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Smazat „%@“ natrvalo"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Delete “%@” permanently"
+          }
+        }
+      }
+    },
+    "Delete “%@” permanently?": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Smazat „%@“ natrvalo?"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Delete “%@” permanently?"
+          }
+        }
+      }
+    },
     "Delete “%@”?": {
       "localizations": {
         "cs": {
@@ -365,6 +429,22 @@
           "stringUnit": {
             "state": "translated",
             "value": "Delete “%@”?"
+          }
+        }
+      }
+    },
+    "Deleted for good in %lld d": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Smaže se natrvalo za %lld d"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Deleted for good in %lld d"
           }
         }
       }
@@ -477,6 +557,22 @@
           "stringUnit": {
             "state": "translated",
             "value": "Editor / Side by Side"
+          }
+        }
+      }
+    },
+    "Empty Trash": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Vysypat koš"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Empty Trash"
           }
         }
       }
@@ -653,6 +749,22 @@
           "stringUnit": {
             "state": "translated",
             "value": "invalid value of `%@`"
+          }
+        }
+      }
+    },
+    "Items stay here for %lld days, then they are deleted for good.": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Položky zůstanou v koši %lld dní, pak se smažou natrvalo."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Items stay here for %lld days, then they are deleted for good."
           }
         }
       }
@@ -1601,6 +1713,38 @@
         }
       }
     },
+    "Restore": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Obnovit"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Restore"
+          }
+        }
+      }
+    },
+    "Restore “%@”": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Obnovit „%@“"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Restore “%@”"
+          }
+        }
+      }
+    },
     "Saved": {
       "localizations": {
         "cs": {
@@ -2241,6 +2385,54 @@
         }
       }
     },
+    "The trash could not be changed": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Koš se nepodařilo změnit"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The trash could not be changed"
+          }
+        }
+      }
+    },
+    "The trash could not be read": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Koš se nepodařilo přečíst"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The trash could not be read"
+          }
+        }
+      }
+    },
+    "The trash is empty": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Koš je prázdný"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The trash is empty"
+          }
+        }
+      }
+    },
     "The vault folder cannot be read.": {
       "localizations": {
         "cs": {
@@ -2269,6 +2461,22 @@
           "stringUnit": {
             "state": "translated",
             "value": "There are no notes in this folder yet."
+          }
+        }
+      }
+    },
+    "This cannot be undone.": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Nelze vrátit zpět."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "This cannot be undone."
           }
         }
       }
@@ -2381,6 +2589,54 @@
           "stringUnit": {
             "state": "translated",
             "value": "Top Level"
+          }
+        }
+      }
+    },
+    "Trash": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Koš"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Trash"
+          }
+        }
+      }
+    },
+    "Trash…": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Koš…"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Trash…"
+          }
+        }
+      }
+    },
+    "Try Again": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Zkusit znovu"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Try Again"
           }
         }
       }

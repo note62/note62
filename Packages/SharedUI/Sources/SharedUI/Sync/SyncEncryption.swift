@@ -43,7 +43,9 @@ public enum SyncEncryptionProblem: Error, Equatable, Sendable {
         case .wrongRecoveryKey: self = .wrongRecoveryKey
         case .noRecoveryKey: self = .noRecoveryKey
         case .remoteNotEmpty: self = .serverNotEmpty
-        case .remoteNotEncrypted: self = .serverNotEncrypted
+        // A listing without the header (the server stopped presenting the vault, or the store was reset): the same
+        // for the user, nothing readable is uploaded.
+        case .remoteNotEncrypted, .headerMissing: self = .serverNotEncrypted
         // Another vault now sits on the server (it was set up again, or this device lost a race to set it up): the
         // key of this device is of no use, only the password of the vault that is there now.
         case .remoteIsEncrypted, .keyDoesNotMatch, .vaultChanged, .alreadyEncrypted: self = .passwordRequired

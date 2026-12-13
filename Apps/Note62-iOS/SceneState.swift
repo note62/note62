@@ -64,6 +64,7 @@ struct SceneState: ViewModifier {
         case .openNote(let path):
             pending = nil
             session?.open(path)
+            if let session { SceneOpenedNotes.announce(session) }
             record()
         case .switchVault(let id):
             switched = true
@@ -87,4 +88,24 @@ struct SceneState: ViewModifier {
 
 extension View {
     func sceneState(model: AppModel) -> some View { modifier(SceneState(model: model)) }
+}
+
+/// A note the window opened by itself (a restored window, a window opened for a note): in a narrow window the
+/// navigation has to show the note, not the list of folders. `VaultView` takes the announcement (it may not exist
+/// yet when the note is opened, so it is also kept until it is taken).
+@MainActor
+enum SceneOpenedNotes {
+    private static var pending: Set<ObjectIdentifier> = []
+
+    static let notification = Notification.Name("com.note62.app.sceneOpenedNote")
+
+    static func announce(_ session: VaultSession) {
+        pending.insert(ObjectIdentifier(session))
+        NotificationCenter.default.post(name: notification, object: session)
+    }
+
+    /// Whether a note was opened for the session since the last call.
+    static func take(_ session: VaultSession) -> Bool {
+        pending.remove(ObjectIdentifier(session)) != nil
+    }
 }

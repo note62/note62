@@ -18,6 +18,7 @@ struct FolderColumn: View {
     var searchRequest = 0
     @FocusState private var searchFocused: Bool
     @Environment(\.chooseFolder) private var chooseFolder
+    @State private var trashBrowser: TrashModel?
 
     var body: some View {
         @Bindable var search = search
@@ -34,6 +35,9 @@ struct FolderColumn: View {
         .navigationTitle(session.vault.name)
         .navigationBarTitleDisplayMode(.inline)
         .toolbarTitleMenu { vaultMenu }
+        .sheet(item: $trashBrowser) { model in
+            TrashSheet(model: model) { trashBrowser = nil }
+        }
     }
 
     /// Switch between the remembered vaults, open a folder, create a vault.
@@ -53,6 +57,7 @@ struct FolderColumn: View {
         Button("Open Vault…") { chooseFolder(create: false) }
         Button("New Vault…") { chooseFolder(create: true) }
         Divider()
+        Button("Trash…") { trashBrowser = session.makeTrashModel() }
         Button("Close Vault") { model.closeVault() }
     }
 }

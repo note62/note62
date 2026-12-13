@@ -32,6 +32,9 @@ public struct SyncFailure: Equatable, Sendable {
         case suspiciousDeletion
         /// The server holds an encrypted vault and this device has no (valid) key: only the password helps.
         case passwordRequired
+        /// The account is encrypted, but the server no longer presents an encrypted vault (its owner turned the
+        /// encryption off or the server was replaced). Nothing is uploaded: only the user decides how to go on.
+        case serverNotEncrypted
         /// The encryption layer refused what the server holds (a missing or foreign header, a damaged file).
         case encryption
         case other
@@ -80,6 +83,7 @@ public struct SyncFailure: Equatable, Sendable {
     private init(_ problem: SyncEncryptionProblem) {
         switch problem {
         case .passwordRequired, .wrongPassword: self.init(kind: .passwordRequired)
+        case .serverNotEncrypted: self.init(kind: .serverNotEncrypted)
         case .unreachable(let detail): self.init(kind: .network, detail: detail)
         case .other(let detail): self.init(kind: .encryption, detail: detail)
         default: self.init(kind: .encryption)
@@ -96,7 +100,7 @@ public struct SyncFailure: Equatable, Sendable {
     /// Whether the service tries again by itself (with a growing pause). It does not when only the user can help.
     public var retriesAutomatically: Bool {
         switch kind {
-        case .network, .server, .encryption, .other: true
+        case .network, .server, .encryption, .serverNotEncrypted, .other: true
         case .notConfigured, .unauthorized, .suspiciousDeletion, .passwordRequired: false
         }
     }
