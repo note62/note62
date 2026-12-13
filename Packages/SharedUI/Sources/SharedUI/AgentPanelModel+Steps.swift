@@ -55,16 +55,23 @@ extension AgentPanelModel {
     }
 
     /// What the update says about the end of the call: why it failed (the category only) and the exit code of a command.
+    /// An agent may report the error while the call is still "in progress" and then only send `failed` without any
+    /// field (the omitted fields are unchanged), so the category of an earlier message is kept until the call fails.
     static func recordOutcome(of call: ACPToolCall, on card: inout AgentToolCard, step: AgentStep) {
         if let code = AgentStepFailure.exitCode(of: call.rawOutput) { card.exitCode = code }
+        if let message = AgentStepFailure.message(content: call.content, rawOutput: call.rawOutput) {
+            let category = AgentStepFailure.classify(message, step: step)
+            // A later message that only says "error" does not take back a more precise earlier one.
+            if category != .toolError || card.reportedFailure == nil { card.reportedFailure = category }
+        }
         guard card.status == .failed else {
             card.failure = nil
             return
         }
-        let message = AgentStepFailure.message(content: call.content, rawOutput: call.rawOutput)
-        // A later update without a message does not take back what an earlier one said.
-        if message != nil || card.failure == nil || step.isProtected {
-            card.failure = AgentStepFailure.classify(message, step: step)
+        if step.isProtected {
+            card.failure = .declinedByApp
+        } else {
+            card.failure = card.reportedFailure ?? AgentStepFailure.classify(nil, step: step)
         }
     }
 

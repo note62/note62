@@ -165,6 +165,81 @@ extension AgentPanelACPTests {
         #expect(line.items[0].failure == .notFound)
     }
 
+    private func toolCard(_ panel: AgentPanelModel) -> AgentToolCard? {
+        for entry in panel.entries { if case .toolCall(let card) = entry.kind { return card } }
+        return nil
+    }
+
+    @Test func aFailureReportedWhileInProgressIsKeptWhenTheCallFailsWithNothingElse() async throws {
+        let setup = try await setup([
+            [
+                .toolCall(
+                    id: "t1", title: "Search for 'note62' in ~/agent/MEMORY.md", kind: "search", status: "in_progress"),
+                .toolUpdate(id: "t1", status: "in_progress", text: "ENOENT: no such file or directory"),
+                .toolUpdate(id: "t1", status: "failed", text: nil),
+                .text("Done."),
+            ]
+        ])
+        defer { finish(setup) }
+        #expect(await ask(setup, "Look"))
+        let line = try #require(outcomeRows(setup.panel).first)
+        #expect(line.state == .failed)
+        #expect(line.items[0].failure == .notFound)
+        #expect(line.title == "Searching outside the vault – not found")
+    }
+
+    @Test func theErrorInRawOutputSentEarlierIsKeptAndTheExitCodeToo() async throws {
+        let setup = try await setup([
+            [
+                .toolCall(id: "t1", title: "Run ls", kind: "execute", status: "in_progress"),
+                .toolUpdate(
+                    id: "t1", status: "in_progress", text: nil,
+                    rawOutput: ["error": "outside the workspace", "exit_code": 2]),
+                .toolUpdate(id: "t1", status: "failed", text: nil),
+                .text("Done."),
+            ]
+        ])
+        defer { finish(setup) }
+        #expect(await ask(setup, "Run"))
+        let card = try #require(toolCard(setup.panel))
+        #expect(card.status == .failed)
+        #expect(card.failure == .declinedByApp)
+        #expect(card.exitCode == 2)
+    }
+
+    @Test func aLaterGenericErrorDoesNotReplaceAnEarlierPreciseOne() async throws {
+        let setup = try await setup([
+            [
+                .toolCall(id: "t1", title: "Read Plan.md", kind: "read", status: "in_progress"),
+                .toolUpdate(id: "t1", status: "in_progress", text: "file not found"),
+                .toolUpdate(id: "t1", status: "failed", text: "Something went wrong"),
+                .text("Done."),
+            ]
+        ])
+        defer { finish(setup) }
+        #expect(await ask(setup, "Read"))
+        #expect(try #require(toolCard(setup.panel)).failure == .notFound)
+    }
+
+    @Test func aFailedCallWithoutAnyMessageIsAToolErrorAndACompletedOneHasNoFailure() async throws {
+        let setup = try await setup([
+            [
+                .toolCall(id: "t1", title: "Read Plan.md", kind: "read", status: "in_progress"),
+                .toolUpdate(id: "t1", status: "failed", text: nil),
+                .toolCall(id: "t2", title: "Read Garden.md", kind: "read", status: "in_progress"),
+                .toolUpdate(id: "t2", status: "in_progress", text: "not found"),
+                .toolUpdate(id: "t2", status: "completed", text: nil),
+                .text("Done."),
+            ]
+        ])
+        defer { finish(setup) }
+        #expect(await ask(setup, "Read"))
+        let cards = setup.panel.entries.compactMap { entry -> AgentToolCard? in
+            if case .toolCall(let card) = entry.kind { card } else { nil }
+        }
+        #expect(cards.map(\.failure) == [.toolError, nil])
+    }
+
     @Test func aCommandTheAgentSentNoArgumentsForShowsWhatItSent() async throws {
         let setup = try await setup([
             [

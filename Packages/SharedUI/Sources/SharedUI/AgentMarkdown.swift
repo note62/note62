@@ -52,7 +52,22 @@ public enum AgentMarkdown {
         var isOrdered: Bool
         var number: Int
         var text: String
-        var children: [AgentMarkdownBlock] = []
+        /// What follows the text of the item (code, later paragraphs), in the order the agent sent it.
+        var children: [Child] = []
+    }
+
+    /// A block of an item with its place among the items: it comes after the items before `after` (the nested ones).
+    private struct Child {
+        var after: Int
+        var block: AgentMarkdownBlock
+    }
+
+    /// Where the next continuation line goes: to the text of an item, to a paragraph after its code, or (after
+    /// code) to a new paragraph.
+    private enum Open {
+        case none
+        case text(Int)
+        case child(item: Int, index: Int)
     }
 
     private struct Marker {
@@ -67,6 +82,7 @@ public enum AgentMarkdown {
         private var paragraph: [String] = []
         private var items: [FlatItem] = []
         private var blankBefore = false
+        private var open = Open.none
 
         mutating func run(_ lines: [String]) {
             var index = 0
@@ -115,6 +131,7 @@ public enum AgentMarkdown {
                     FlatItem(
                         indent: marker.indent, isOrdered: marker.isOrdered, number: marker.number,
                         text: marker.content))
+                open = .text(items.count - 1)
                 blankBefore = false
             } else if let last = items.last {
                 let indent = Self.indent(of: line)
@@ -122,8 +139,7 @@ public enum AgentMarkdown {
                     flushList()
                     paragraph = [trimmed]
                 } else {
-                    // The next line of the item (also a lazy continuation without the indent).
-                    items[items.count - 1].text += (items[items.count - 1].text.isEmpty ? "" : "\n") + trimmed
+                    continueItem(with: trimmed, indent: indent)
                 }
                 blankBefore = false
             } else {
@@ -136,10 +152,28 @@ public enum AgentMarkdown {
             paragraph.isEmpty || !marker.isOrdered || marker.number == 1
         }
 
+        /// The next line of an item (also a lazy continuation without the indent). After a block of the item (code) it
+        /// is a new paragraph of the item, so the order of the answer is kept.
+        private mutating func continueItem(with text: String, indent: Int) {
+            switch open {
+            case .text(let index):
+                items[index].text += (items[index].text.isEmpty ? "" : "\n") + text
+            case .child(let index, let child):
+                if case .paragraph(let before) = items[index].children[child].block {
+                    items[index].children[child].block = .paragraph(before + "\n" + text)
+                }
+            case .none:
+                let owner = items.lastIndex { $0.indent < indent } ?? items.count - 1
+                items[owner].children.append(Child(after: items.count, block: .paragraph(text)))
+                open = .child(item: owner, index: items[owner].children.count - 1)
+            }
+        }
+
         private mutating func addCode(_ fence: Fence, body: String, closed: Bool) {
             let block = AgentMarkdownBlock.code(language: fence.language, text: body, isClosed: closed)
-            if let last = items.last, fence.indent > last.indent {
-                items[items.count - 1].children.append(block)
+            if let owner = items.lastIndex(where: { $0.indent < fence.indent }) {
+                items[owner].children.append(Child(after: items.count, block: block))
+                open = .none
                 blankBefore = false
                 return
             }
@@ -158,6 +192,7 @@ public enum AgentMarkdown {
             guard !items.isEmpty else { return }
             blocks += Self.tree(items[...])
             items = []
+            open = .none
             blankBefore = false
         }
 
@@ -170,8 +205,17 @@ public enum AgentMarkdown {
                 let item = flat[index]
                 var end = index + 1
                 while end < flat.endIndex, flat[end].indent > item.indent { end += 1 }
-                let nested = tree(flat[(index + 1)..<end])
-                let entry = AgentMarkdownList.Item(text: item.text, children: item.children + nested)
+                // The nested items and the blocks of the item come in the order they were sent.
+                var children: [AgentMarkdownBlock] = []
+                var cursor = index + 1
+                for child in item.children {
+                    let boundary = min(max(child.after, cursor), end)
+                    if boundary > cursor { children += tree(flat[cursor..<boundary]) }
+                    cursor = boundary
+                    children.append(child.block)
+                }
+                children += tree(flat[cursor..<end])
+                let entry = AgentMarkdownList.Item(text: item.text, children: children)
                 if var list = current, list.isOrdered == item.isOrdered {
                     list.items.append(entry)
                     current = list
@@ -231,9 +275,15 @@ public enum AgentMarkdown {
             let rest = trimmed.dropFirst(level)
             guard rest.isEmpty || rest.first == " " else { return nil }
             var text = rest.trimmingCharacters(in: .whitespaces)
-            // The closing `#`s of `## Title ##`.
-            while text.hasSuffix("#") { text.removeLast() }
-            return (level, text.trimmingCharacters(in: .whitespaces))
+            // The closing `#`s of `## Title ##`: a space must be before them (`## C#` is the title "C#").
+            let marks = text.reversed().prefix { $0 == "#" }.count
+            if marks > 0 {
+                let before = text.dropLast(marks)
+                if before.isEmpty || before.last == " " || before.last == "\t" {
+                    text = before.trimmingCharacters(in: .whitespaces)
+                }
+            }
+            return (level, text)
         }
 
         static func isRule(_ trimmed: String) -> Bool {

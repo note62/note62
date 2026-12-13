@@ -176,4 +176,78 @@ import Testing
     @Test func lineBreaksInsideAParagraphAreKept() {
         #expect(String(AgentMarkdown.inline("one\ntwo").characters) == "one\ntwo")
     }
+
+    @Test func aParagraphAfterTheCodeOfAnItemStaysAfterTheCode() {
+        let blocks = AgentMarkdown.blocks(
+            "1. Run this:\n   ```make\n   make test\n   ```\n   Then check the result.\n2. Done")
+        let code = AgentMarkdownBlock.code(language: "make", text: "make test", isClosed: true)
+        #expect(
+            blocks == [
+                .list(
+                    AgentMarkdownList(
+                        isOrdered: true, start: 1,
+                        items: [
+                            AgentMarkdownList.Item(
+                                text: "Run this:", children: [code, .paragraph("Then check the result.")]),
+                            AgentMarkdownList.Item(text: "Done", children: []),
+                        ]))
+            ])
+    }
+
+    @Test func linesAfterTheCodeFormOneParagraphAndAQuoteAfterItStaysInOrder() {
+        let blocks = AgentMarkdown.blocks("- Step\n  ```\n  x\n  ```\n  first\n  second\n  > quoted")
+        let code = AgentMarkdownBlock.code(language: nil, text: "x", isClosed: true)
+        #expect(
+            blocks == [
+                .list(
+                    AgentMarkdownList(
+                        isOrdered: false, start: 0,
+                        items: [
+                            AgentMarkdownList.Item(
+                                text: "Step", children: [code, .paragraph("first\nsecond\n> quoted")])
+                        ]))
+            ])
+    }
+
+    @Test func aNestedListAfterTheCodeComesAfterIt() {
+        let blocks = AgentMarkdown.blocks("- a\n  ```\n  c\n  ```\n  - b")
+        let code = AgentMarkdownBlock.code(language: nil, text: "c", isClosed: true)
+        let nested = AgentMarkdownBlock.list(
+            AgentMarkdownList(isOrdered: false, start: 0, items: items(["b"])))
+        guard case .list(let list)? = blocks.first else {
+            Issue.record("not a list")
+            return
+        }
+        #expect(blocks.count == 1)
+        #expect(list.items.count == 1)
+        #expect(list.items[0].children == [code, nested])
+    }
+
+    @Test func codeAfterANestedItemBelongsToTheOuterItemAndComesAfterTheNestedList() {
+        let blocks = AgentMarkdown.blocks("- a\n  - b\n  ```\n  c\n  ```")
+        let nested = AgentMarkdownBlock.list(
+            AgentMarkdownList(isOrdered: false, start: 0, items: items(["b"])))
+        let code = AgentMarkdownBlock.code(language: nil, text: "c", isClosed: true)
+        #expect(
+            blocks == [
+                .list(
+                    AgentMarkdownList(
+                        isOrdered: false, start: 0,
+                        items: [AgentMarkdownList.Item(text: "a", children: [nested, code])]))
+            ])
+    }
+
+    @Test func everyPrefixOfAnItemWithCodeAndTextGivesBlocks() {
+        let text = "1. Run:\n   ```sh\n   ls\n   ```\n   Then:\n   - x\n2. End"
+        for count in 0...text.count { _ = AgentMarkdown.blocks(String(text.prefix(count))) }
+        #expect(AgentMarkdown.blocks(text).count == 1)
+    }
+
+    @Test func closingHashesNeedASpaceBeforeThem() {
+        #expect(AgentMarkdown.blocks("## C#") == [.heading(level: 2, text: "C#")])
+        #expect(AgentMarkdown.blocks("# F# and C# ##") == [.heading(level: 1, text: "F# and C#")])
+        #expect(AgentMarkdown.blocks("## C\\#") == [.heading(level: 2, text: "C\\#")])
+        #expect(AgentMarkdown.blocks("## Title ###   ") == [.heading(level: 2, text: "Title")])
+        #expect(AgentMarkdown.blocks("### ###") == [.heading(level: 3, text: "")])
+    }
 }
