@@ -28,20 +28,25 @@ struct TaskCountsTests {
         result.counts.overdue = count(.overdue)
         result.counts.inProgress = count(.inProgress)
         result.counts.upcoming = count(.upcoming)
+        result.counts.noDate = count(.noDate)
+        result.counts.done = count(.done)
         result.counts.dueTimesToday = Set(due.compactMap { $0.task.due?.time }).sorted()
         // The tags came from the union of four views, a task once, tasks of locked notes left out.
         var later = TaskQuery(view: .upcoming)
         later.upcomingDays = 4_000_000
         let queries = [TaskQuery(view: .today), later, TaskQuery(view: .noDate), TaskQuery(view: .inProgress)]
         var seen: Set<String> = []
+        var union = 0
         for query in queries {
             for entry in query.evaluate(entries, context: context).flatMap(\.entries) {
-                guard seen.insert("\(entry.notePath):\(entry.task.lineNumber)").inserted,
-                    !lockedPaths.contains(entry.notePath)
-                else { continue }
+                guard seen.insert("\(entry.notePath):\(entry.task.lineNumber)").inserted else { continue }
+                union += 1
+                guard !lockedPaths.contains(entry.notePath) else { continue }
                 for tag in Set(entry.task.tags) { result.tags[tag, default: 0] += 1 }
             }
         }
+        // The view by area is that union.
+        result.counts.byArea = union
         return result
     }
 
@@ -173,6 +178,9 @@ struct TaskCountsTests {
             - [@] rozdělaný včera @2026-12-09
             - [@] rozdělaný bez data
             - [x] hotový @2026-12-10 done:2026-12-10
+            - [x] hotový dřív done:2026-12-04
+            - [x] hotový před týdnem done:2026-12-03
+            - [x] hotový bez data
             - [-] zrušený @2026-12-10
             - [ ] za 14 dní @2026-12-24
             - [ ] za 15 dní @2026-12-25
@@ -187,14 +195,26 @@ struct TaskCountsTests {
         #expect(counts.overdue == 2)
         #expect(counts.inProgress == 2)
         #expect(counts.upcoming == 2)
+        #expect(counts.noDate == 1)
+        #expect(counts.done == 2)
+        #expect(counts.byArea == 9)
         let lateTime = try #require(TaskTime(hour: 23, minute: 59))
         #expect(counts.dueTimesToday == [lateTime])
         for (view, number) in [
             (TaskView.today, counts.today + counts.overdue), (.overdue, counts.overdue),
-            (.inProgress, counts.inProgress), (.upcoming, counts.upcoming),
+            (.inProgress, counts.inProgress), (.upcoming, counts.upcoming), (.noDate, counts.noDate),
+            (.done, counts.done),
         ] {
             let tasks = try await index.tasks(TaskQuery(view: view), context: context).flatMap(\.tasks)
             #expect(tasks.count == number, "\(view)")
+        }
+        // The look back of the done view: 30 days, one day, and none.
+        for days in [30, 1, 0] {
+            var query = TaskQuery(view: .done)
+            query.doneDays = days
+            let tasks = try await index.tasks(query, context: context).flatMap(\.tasks)
+            let found = try await index.taskCounts(context: context, doneDays: days)
+            #expect(found.done == tasks.count, "\(days) days")
         }
     }
 

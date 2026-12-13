@@ -17,6 +17,22 @@
         }
       }
     },
+    "%@ Trying again in %lld s.": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ Další pokus za %lld s."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ Trying again in %lld s."
+          }
+        }
+      }
+    },
     "%lld conflicts": {
       "localizations": {
         "cs": {
@@ -121,6 +137,22 @@
         }
       }
     },
+    "%lld notes could not be processed. First: %@": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Počet poznámek, které se nepodařilo zpracovat: %lld. První: %@"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%lld notes could not be processed. First: %@"
+          }
+        }
+      }
+    },
     "%lld notes have names that differ only in letter case": {
       "localizations": {
         "cs": {
@@ -169,6 +201,70 @@
                 }
               }
             }
+          }
+        }
+      }
+    },
+    "1 Minute": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "1 minuta"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "1 Minute"
+          }
+        }
+      }
+    },
+    "15 Minutes": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "15 minut"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "15 Minutes"
+          }
+        }
+      }
+    },
+    "30 Minutes": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "30 minut"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "30 Minutes"
+          }
+        }
+      }
+    },
+    "5 Minutes": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "5 minut"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "5 Minutes"
           }
         }
       }
@@ -317,22 +413,6 @@
         }
       }
     },
-    "A protected attachment can be at most 50 MB.": {
-      "localizations": {
-        "cs": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Chráněná příloha může mít nejvýše 50 MB."
-          }
-        },
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "A protected attachment can be at most 50 MB."
-          }
-        }
-      }
-    },
     "A note that changed on two devices at once shows up here, with both versions to choose from.": {
       "localizations": {
         "cs": {
@@ -361,6 +441,38 @@
           "stringUnit": {
             "state": "translated",
             "value": "A note with unsaved changes (open, or closed a moment ago) could not be saved, or its editor has a conflict of its own. Nothing was changed; deal with that first."
+          }
+        }
+      }
+    },
+    "A protected attachment can be at most 50 MB.": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Chráněná příloha může mít nejvýše 50 MB."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "A protected attachment can be at most 50 MB."
+          }
+        }
+      }
+    },
+    "A recovery key opens the locked notes when you forget the password. It replaces an earlier one. Keep it somewhere safe and offline.": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Klíč pro obnovení otevře zamčené poznámky, když zapomenete heslo. Nahradí dřívější klíč. Uschovejte ho bezpečně a offline."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "A recovery key opens the locked notes when you forget the password. It replaces an earlier one. Keep it somewhere safe and offline."
           }
         }
       }
@@ -445,6 +557,38 @@
         }
       }
     },
+    "After this time without activity the key leaves the memory and protected notes are hidden.": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Po této době bez aktivity klíč zmizí z paměti a chráněné poznámky se skryjí."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "After this time without activity the key leaves the memory and protected notes are hidden."
+          }
+        }
+      }
+    },
+    "Alias: %@": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Alias: %@"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Alias: %@"
+          }
+        }
+      }
+    },
     "All": {
       "localizations": {
         "cs": {
@@ -457,6 +601,22 @@
           "stringUnit": {
             "state": "translated",
             "value": "All"
+          }
+        }
+      }
+    },
+    "An unencrypted address (ws://, http://) works only for this computer. Use wss://.": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Nešifrovaná adresa (ws://, http://) funguje jen pro tento počítač. Použijte wss://."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "An unencrypted address (ws://, http://) works only for this computer. Use wss://."
           }
         }
       }
@@ -669,6 +829,38 @@
         }
       }
     },
+    "Check Again": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Zkontrolovat znovu"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Check Again"
+          }
+        }
+      }
+    },
+    "Choose a password for the locked notes of this vault. It is not stored anywhere. Without it and without the recovery key, locked notes are lost for good.": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Zvolte heslo k zamčeným poznámkám tohoto vaultu. Nikam se neukládá. Bez něj a bez klíče pro obnovení jsou zamčené poznámky nenávratně ztracené."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Choose a password for the locked notes of this vault. It is not stored anywhere. Without it and without the recovery key, locked notes are lost for good."
+          }
+        }
+      }
+    },
     "Choose the version to keep. The version you do not keep stays in the history.": {
       "localizations": {
         "cs": {
@@ -713,6 +905,22 @@
           "stringUnit": {
             "state": "translated",
             "value": "Close Vault"
+          }
+        }
+      }
+    },
+    "Close Window": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Zavřít okno"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Close Window"
           }
         }
       }
@@ -813,6 +1021,70 @@
         }
       }
     },
+    "Connected. The agent answers.": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Připojeno. Agent odpovídá."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Connected. The agent answers."
+          }
+        }
+      }
+    },
+    "Connected. The agent “%@” answers.": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Připojeno. Agent „%@“ odpovídá."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Connected. The agent “%@” answers."
+          }
+        }
+      }
+    },
+    "Connecting to the agent (attempt %lld)…": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Připojuji se k agentovi (pokus %lld)…"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Connecting to the agent (attempt %lld)…"
+          }
+        }
+      }
+    },
+    "Connecting to the agent…": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Připojuji se k agentovi…"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Connecting to the agent…"
+          }
+        }
+      }
+    },
     "Continue": {
       "localizations": {
         "cs": {
@@ -893,6 +1165,38 @@
         }
       }
     },
+    "Create a recovery key": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Vytvořit klíč pro obnovení"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Create a recovery key"
+          }
+        }
+      }
+    },
+    "Create a recovery key (24 words)": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Vytvořit klíč pro obnovení (24 slov)"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Create a recovery key (24 words)"
+          }
+        }
+      }
+    },
     "Create Encrypted Vault": {
       "localizations": {
         "cs": {
@@ -937,6 +1241,38 @@
           "stringUnit": {
             "state": "translated",
             "value": "Create New Vault…"
+          }
+        }
+      }
+    },
+    "Create Recovery Key…": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Vytvořit klíč pro obnovení…"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Create Recovery Key…"
+          }
+        }
+      }
+    },
+    "Create “%@”": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Vytvořit „%@“"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Create “%@”"
           }
         }
       }
@@ -1213,6 +1549,38 @@
         }
       }
     },
+    "Editor / Preview": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Editor / Náhled"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Editor / Preview"
+          }
+        }
+      }
+    },
+    "Editor / Side by Side": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Editor / Vedle sebe"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Editor / Side by Side"
+          }
+        }
+      }
+    },
     "Empty Trash": {
       "localizations": {
         "cs": {
@@ -1341,6 +1709,38 @@
         }
       }
     },
+    "Enter a password.": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Zadejte heslo."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Enter a password."
+          }
+        }
+      }
+    },
+    "Enter the address of the server.": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Zadejte adresu serveru."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Enter the address of the server."
+          }
+        }
+      }
+    },
     "Enter the password of the encrypted vault to synchronize. If the server is empty now, a new vault can be set up instead.": {
       "localizations": {
         "cs": {
@@ -1437,6 +1837,38 @@
         }
       }
     },
+    "Face ID and Touch ID are not available: the key could not be stored in the Keychain of this device. Unlock the notes with the password.": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Face ID a Touch ID nejsou dostupné: klíč se nepodařilo uložit do Klíčenky tohoto zařízení. Poznámky odemykejte heslem."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Face ID and Touch ID are not available: the key could not be stored in the Keychain of this device. Unlock the notes with the password."
+          }
+        }
+      }
+    },
+    "Face ID, Touch ID or the password unlocks all password protected notes of this vault until they lock again.": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Face ID, Touch ID nebo heslo odemkne všechny chráněné poznámky ve vaultu, dokud se znovu nezamknou."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Face ID, Touch ID or the password unlocks all password protected notes of this vault until they lock again."
+          }
+        }
+      }
+    },
     "Folder in the Bucket": {
       "localizations": {
         "cs": {
@@ -1501,6 +1933,22 @@
         }
       }
     },
+    "Forward": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Vpřed"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Forward"
+          }
+        }
+      }
+    },
     "Found on %@": {
       "localizations": {
         "cs": {
@@ -1529,6 +1977,22 @@
           "stringUnit": {
             "state": "translated",
             "value": "From the server"
+          }
+        }
+      }
+    },
+    "Go": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Přejít"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Go"
           }
         }
       }
@@ -1593,6 +2057,22 @@
           "stringUnit": {
             "state": "translated",
             "value": "I Have a Saved Key"
+          }
+        }
+      }
+    },
+    "I Have Saved It": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Uložil(a) jsem ho"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "I Have Saved It"
           }
         }
       }
@@ -1853,6 +2333,22 @@
         }
       }
     },
+    "Key Protection": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ochrana klíčů"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Key Protection"
+          }
+        }
+      }
+    },
     "Last Sync": {
       "localizations": {
         "cs": {
@@ -1949,18 +2445,34 @@
         }
       }
     },
-    "Locked notes can be opened on the Mac for now.": {
+    "Lock After Inactivity": {
       "localizations": {
         "cs": {
           "stringUnit": {
             "state": "translated",
-            "value": "Zamčené poznámky zatím jde otevřít jen na Macu."
+            "value": "Zamknout po nečinnosti"
           }
         },
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Locked notes can be opened on the Mac for now."
+            "value": "Lock After Inactivity"
+          }
+        }
+      }
+    },
+    "Lock Notes": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Zamknout poznámky"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Lock Notes"
           }
         }
       }
@@ -1993,6 +2505,22 @@
           "stringUnit": {
             "state": "translated",
             "value": "Locked notes cannot be renamed or moved."
+          }
+        }
+      }
+    },
+    "Locked notes were set up in this vault in the meantime. Unlock with that password.": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Mezitím se v tomto vaultu nastavily zamčené poznámky. Odemkněte je jeho heslem."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Locked notes were set up in this vault in the meantime. Unlock with that password."
           }
         }
       }
@@ -2237,6 +2765,22 @@
         }
       }
     },
+    "Never": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Nikdy"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Never"
+          }
+        }
+      }
+    },
     "New Folder": {
       "localizations": {
         "cs": {
@@ -2329,6 +2873,22 @@
           "stringUnit": {
             "state": "translated",
             "value": "New Vault…"
+          }
+        }
+      }
+    },
+    "New Window": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Nové okno"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "New Window"
           }
         }
       }
@@ -2509,6 +3069,38 @@
         }
       }
     },
+    "No recovery key was created for this vault. Without the password the notes cannot be opened.": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Pro tento vault nevznikl klíč pro obnovení. Bez hesla se poznámky nedají otevřít."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "No recovery key was created for this vault. Without the password the notes cannot be opened."
+          }
+        }
+      }
+    },
+    "No recovery key was created. Without the password the protected notes cannot be opened.": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Klíč pro obnovení nebyl vytvořen. Bez hesla se chráněné poznámky nedají otevřít."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "No recovery key was created. Without the password the protected notes cannot be opened."
+          }
+        }
+      }
+    },
     "No results": {
       "localizations": {
         "cs": {
@@ -2553,6 +3145,22 @@
           "stringUnit": {
             "state": "translated",
             "value": "No tasks here"
+          }
+        }
+      }
+    },
+    "No token is stored for this agent.": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Pro tohoto agenta není uložený token."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "No token is stored for this agent."
           }
         }
       }
@@ -2797,6 +3405,54 @@
         }
       }
     },
+    "Open in New Window": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Otevřít v novém okně"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Open in New Window"
+          }
+        }
+      }
+    },
+    "Open note by name…": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Otevřít poznámku podle názvu…"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Open note by name…"
+          }
+        }
+      }
+    },
+    "Open Note in New Window": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Otevřít poznámku v novém okně"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Open Note in New Window"
+          }
+        }
+      }
+    },
     "Open Vault…": {
       "localizations": {
         "cs": {
@@ -2909,6 +3565,38 @@
         }
       }
     },
+    "Password Protection": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ochrana heslem"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Password Protection"
+          }
+        }
+      }
+    },
+    "Password Protection…": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ochrana heslem…"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Password Protection…"
+          }
+        }
+      }
+    },
     "Path-style addressing": {
       "localizations": {
         "cs": {
@@ -2989,6 +3677,102 @@
         }
       }
     },
+    "Protect": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Chránit"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Protect"
+          }
+        }
+      }
+    },
+    "Protect a note with a password first. The settings of the protection appear here then.": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Nejdřív ochraňte poznámku heslem. Nastavení ochrany se pak objeví tady."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Protect a note with a password first. The settings of the protection appear here then."
+          }
+        }
+      }
+    },
+    "Protect Folder with Password…": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Chránit složku heslem…"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Protect Folder with Password…"
+          }
+        }
+      }
+    },
+    "Protect the folder “%@” with a password?": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Chránit složku „%@“ heslem?"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Protect the folder “%@” with a password?"
+          }
+        }
+      }
+    },
+    "Protect with Password…": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Chránit heslem…"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Protect with Password…"
+          }
+        }
+      }
+    },
+    "Protect “%@” with a password?": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Chránit „%@“ heslem?"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Protect “%@” with a password?"
+          }
+        }
+      }
+    },
     "Protected attachments, and folders that hold them, cannot be renamed or moved yet: the links to them would break.": {
       "localizations": {
         "cs": {
@@ -3053,6 +3837,38 @@
         }
       }
     },
+    "Quick Open": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Rychlé otevření"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Quick Open"
+          }
+        }
+      }
+    },
+    "Quick Open…": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Rychlé otevření…"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Quick Open…"
+          }
+        }
+      }
+    },
     "Reading vault…": {
       "localizations": {
         "cs": {
@@ -3101,6 +3917,22 @@
         }
       }
     },
+    "Recently opened": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Nedávno otevřená"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Recently opened"
+          }
+        }
+      }
+    },
     "Recently Settled": {
       "localizations": {
         "cs": {
@@ -3113,6 +3945,22 @@
           "stringUnit": {
             "state": "translated",
             "value": "Recently Settled"
+          }
+        }
+      }
+    },
+    "Recovery Key": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Klíč pro obnovení"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Recovery Key"
           }
         }
       }
@@ -3213,6 +4061,22 @@
         }
       }
     },
+    "Remove Folder Password Protection…": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Zrušit ochranu složky heslem…"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Remove Folder Password Protection…"
+          }
+        }
+      }
+    },
     "Remove from List": {
       "localizations": {
         "cs": {
@@ -3229,6 +4093,38 @@
         }
       }
     },
+    "Remove Password Protection…": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Zrušit ochranu heslem…"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Remove Password Protection…"
+          }
+        }
+      }
+    },
+    "Remove Protection": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Zrušit ochranu"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Remove Protection"
+          }
+        }
+      }
+    },
     "Remove the credentials?": {
       "localizations": {
         "cs": {
@@ -3241,6 +4137,38 @@
           "stringUnit": {
             "state": "translated",
             "value": "Remove the credentials?"
+          }
+        }
+      }
+    },
+    "Remove the password protection of the folder “%@”?": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Zrušit ochranu složky „%@“ heslem?"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Remove the password protection of the folder “%@”?"
+          }
+        }
+      }
+    },
+    "Remove the password protection of “%@”?": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Zrušit ochranu „%@“ heslem?"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Remove the password protection of “%@”?"
           }
         }
       }
@@ -3337,6 +4265,38 @@
           "stringUnit": {
             "state": "translated",
             "value": "Repeat the password"
+          }
+        }
+      }
+    },
+    "Reset Password and Unlock": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Obnovit heslo a odemknout"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Reset Password and Unlock"
+          }
+        }
+      }
+    },
+    "Reset Password with Recovery Key…": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Obnovit heslo klíčem pro obnovení…"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Reset Password with Recovery Key…"
           }
         }
       }
@@ -3449,6 +4409,22 @@
           "stringUnit": {
             "state": "translated",
             "value": "Search"
+          }
+        }
+      }
+    },
+    "Search in Vault…": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Hledat ve vaultu…"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Search in Vault…"
           }
         }
       }
@@ -3625,6 +4601,22 @@
           "stringUnit": {
             "state": "translated",
             "value": "Some Notes Are Not Synchronized"
+          }
+        }
+      }
+    },
+    "Something went wrong.": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Něco se nepovedlo."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Something went wrong."
           }
         }
       }
@@ -3981,6 +4973,102 @@
         }
       }
     },
+    "The action would move a key to a weaker protection, so it was refused.": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Akce by přesunula klíč na slabší ochranu, a proto byla odmítnuta."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The action would move a key to a weaker protection, so it was refused."
+          }
+        }
+      }
+    },
+    "The address has no host name.": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Adresa nemá jméno serveru."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The address has no host name."
+          }
+        }
+      }
+    },
+    "The address is not valid.": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Adresa není platná."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The address is not valid."
+          }
+        }
+      }
+    },
+    "The address must not contain a fragment (#).": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Adresa nesmí obsahovat fragment (#)."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The address must not contain a fragment (#)."
+          }
+        }
+      }
+    },
+    "The address must not contain a query. Enter the token below.": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Adresa nesmí obsahovat dotaz (část za ?). Token zadejte níže."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The address must not contain a query. Enter the token below."
+          }
+        }
+      }
+    },
+    "The address must not contain a user name or a password. Enter the token below.": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Adresa nesmí obsahovat jméno ani heslo. Token zadejte níže."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The address must not contain a user name or a password. Enter the token below."
+          }
+        }
+      }
+    },
     "The address or the bucket is not valid.": {
       "localizations": {
         "cs": {
@@ -3993,6 +5081,38 @@
           "stringUnit": {
             "state": "translated",
             "value": "The address or the bucket is not valid."
+          }
+        }
+      }
+    },
+    "The agent name may contain only letters, digits, dot, dash and underscore.": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Název agenta smí obsahovat jen písmena, číslice, tečku, pomlčku a podtržítko."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The agent name may contain only letters, digits, dot, dash and underscore."
+          }
+        }
+      }
+    },
+    "The agent speaks another version of ACP than this Note62.": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Agent mluví jinou verzí ACP než tato Note62."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The agent speaks another version of ACP than this Note62."
           }
         }
       }
@@ -4057,6 +5177,22 @@
           "stringUnit": {
             "state": "translated",
             "value": "The Conflicts Could Not Be Read"
+          }
+        }
+      }
+    },
+    "The connection was lost.": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Spojení se přerušilo."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The connection was lost."
           }
         }
       }
@@ -4169,6 +5305,22 @@
           "stringUnit": {
             "state": "translated",
             "value": "The encryption could not use what is on the server."
+          }
+        }
+      }
+    },
+    "The file could not be encrypted.": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Soubor se nepodařilo zašifrovat."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The file could not be encrypted."
           }
         }
       }
@@ -4365,18 +5517,18 @@
         }
       }
     },
-    "The keys of the protected notes cannot be read.": {
+    "The key protection of this vault is post-quantum (X-Wing).": {
       "localizations": {
         "cs": {
           "stringUnit": {
             "state": "translated",
-            "value": "Klíče chráněných poznámek se nepodařilo přečíst."
+            "value": "Ochrana klíčů tohoto vaultu je postkvantová (X-Wing)."
           }
         },
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "The keys of the protected notes cannot be read."
+            "value": "The key protection of this vault is post-quantum (X-Wing)."
           }
         }
       }
@@ -4393,6 +5545,54 @@
           "stringUnit": {
             "state": "translated",
             "value": "The Keychain refused to store the credentials."
+          }
+        }
+      }
+    },
+    "The keys could not be used.": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Klíče se nepodařilo použít."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The keys could not be used."
+          }
+        }
+      }
+    },
+    "The keys of the protected notes cannot be read.": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Klíče chráněných poznámek se nepodařilo přečíst."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The keys of the protected notes cannot be read."
+          }
+        }
+      }
+    },
+    "The keys of this vault cannot be read.": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Klíče tohoto vaultu nejdou přečíst."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The keys of this vault cannot be read."
           }
         }
       }
@@ -4525,6 +5725,22 @@
         }
       }
     },
+    "The note changed while it was processed. Both files were kept; “%@” holds the earlier text.": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Poznámka se během zpracování změnila. Oba soubory zůstaly, „%@“ obsahuje dřívější text."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The note changed while it was processed. Both files were kept; “%@” holds the earlier text."
+          }
+        }
+      }
+    },
     "The note changed while the conflict was being settled. The conflict is still open and shows what the note is now; the version that was replaced is in the history.": {
       "localizations": {
         "cs": {
@@ -4537,6 +5753,22 @@
           "stringUnit": {
             "state": "translated",
             "value": "The note changed while the conflict was being settled. The conflict is still open and shows what the note is now; the version that was replaced is in the history."
+          }
+        }
+      }
+    },
+    "The note could not be processed.": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Poznámku se nepodařilo zpracovat."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The note could not be processed."
           }
         }
       }
@@ -4669,6 +5901,70 @@
         }
       }
     },
+    "The notes are decrypted and stored as plain Markdown files again.": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Poznámky se dešifrují a znovu uloží jako běžné soubory Markdown."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The notes are decrypted and stored as plain Markdown files again."
+          }
+        }
+      }
+    },
+    "The notes could not be locked": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Poznámky se nepodařilo zamknout"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The notes could not be locked"
+          }
+        }
+      }
+    },
+    "The notes were locked while they were being unlocked. Try again.": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Poznámky se zamkly, zatímco se odemykaly. Zkuste to znovu."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The notes were locked while they were being unlocked. Try again."
+          }
+        }
+      }
+    },
+    "The open note could not be saved, so it stays open. Fix the problem and lock the notes again.": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Otevřenou poznámku se nepodařilo uložit, proto zůstává otevřená. Opravte problém a zamkněte poznámky znovu."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The open note could not be saved, so it stays open. Fix the problem and lock the notes again."
+          }
+        }
+      }
+    },
     "The password is too weak: use at least 12 characters, and not only a few different ones.": {
       "localizations": {
         "cs": {
@@ -4681,6 +5977,22 @@
           "stringUnit": {
             "state": "translated",
             "value": "The password is too weak: use at least 12 characters, and not only a few different ones."
+          }
+        }
+      }
+    },
+    "The password is wrong.": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Heslo není správné."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The password is wrong."
           }
         }
       }
@@ -4713,6 +6025,38 @@
           "stringUnit": {
             "state": "translated",
             "value": "The passwords differ."
+          }
+        }
+      }
+    },
+    "The protected notes are locked.": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Chráněné poznámky jsou zamčené."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The protected notes are locked."
+          }
+        }
+      }
+    },
+    "The protected notes are unlocked.": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Chráněné poznámky jsou odemčené."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The protected notes are unlocked."
           }
         }
       }
@@ -4765,6 +6109,22 @@
         }
       }
     },
+    "The server accepted the token but does not allow this agent or vault.": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Server token přijal, ale tohoto agenta nebo vault nepovoluje."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The server accepted the token but does not allow this agent or vault."
+          }
+        }
+      }
+    },
     "The server answered with an error. The next attempt follows by itself.": {
       "localizations": {
         "cs": {
@@ -4777,6 +6137,22 @@
           "stringUnit": {
             "state": "translated",
             "value": "The server answered with an error. The next attempt follows by itself."
+          }
+        }
+      }
+    },
+    "The server cannot be reached. Check the address and the network.": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Server není dostupný. Zkontrolujte adresu a síť."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The server cannot be reached. Check the address and the network."
           }
         }
       }
@@ -4797,6 +6173,38 @@
         }
       }
     },
+    "The server cannot enforce the permission level and the excluded folders. Update it.": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Server neumí vynutit úroveň oprávnění a vyloučené složky. Aktualizujte ho."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The server cannot enforce the permission level and the excluded folders. Update it."
+          }
+        }
+      }
+    },
+    "The server closed the connection.": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Server spojení ukončil."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The server closed the connection."
+          }
+        }
+      }
+    },
     "The server did not accept the credentials. Check the user name and password in the settings.": {
       "localizations": {
         "cs": {
@@ -4809,6 +6217,38 @@
           "stringUnit": {
             "state": "translated",
             "value": "The server did not accept the credentials. Check the user name and password in the settings."
+          }
+        }
+      }
+    },
+    "The server did not answer in time. It may not be a Note62 agent server.": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Server neodpověděl včas. Možná to není server agentů Note62."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The server did not answer in time. It may not be a Note62 agent server."
+          }
+        }
+      }
+    },
+    "The server did not start the agent or it did not answer in time.": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Server agenta nespustil, nebo neodpověděl včas."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The server did not start the agent or it did not answer in time."
           }
         }
       }
@@ -4857,6 +6297,86 @@
           "stringUnit": {
             "state": "translated",
             "value": "The server no longer holds an encrypted vault. Nothing is uploaded. Check the encryption in the sync settings."
+          }
+        }
+      }
+    },
+    "The server refused the connection (%lld). Check the address.": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Server spojení odmítl (%lld). Zkontrolujte adresu."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The server refused the connection (%lld). Check the address."
+          }
+        }
+      }
+    },
+    "The server refused the token. Check that it is correct and has not expired.": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Server token odmítl. Zkontrolujte, že je správný a nevypršel."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The server refused the token. Check that it is correct and has not expired."
+          }
+        }
+      }
+    },
+    "The server sent something Note62 does not accept.": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Server poslal něco, co Note62 nepřijímá."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The server sent something Note62 does not accept."
+          }
+        }
+      }
+    },
+    "The server speaks another version of the protocol. Update Note62 or the server.": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Server mluví jinou verzí protokolu. Aktualizujte Note62 nebo server."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The server speaks another version of the protocol. Update Note62 or the server."
+          }
+        }
+      }
+    },
+    "The stored token contains characters that cannot be sent. Enter it again.": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Uložený token obsahuje znaky, které nejdou odeslat. Zadejte ho znovu."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The stored token contains characters that cannot be sent. Enter it again."
           }
         }
       }
@@ -4957,6 +6477,22 @@
         }
       }
     },
+    "The text is encrypted and the plain file is removed from the vault. Copies outside Note62 stay: backups, file versions of a server, the history of a synchronization. Delete those if they held sensitive text. A saved conversation with the agent that held the text of this note is encrypted too and opens only while the notes are unlocked. The records an agent program keeps on its own and what an API provider received are out of the reach of Note62.": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Text se zašifruje a nešifrovaný soubor se z vaultu odstraní. Kopie mimo Note62 zůstanou: zálohy, verze souborů na serveru, historie synchronizace. Pokud obsahovaly citlivý text, smažte je. Uložená konverzace s agentem, která obsahovala text této poznámky, se zašifruje také a otevře se jen při odemčených poznámkách. Záznamy, které si vede program agenta sám, a data, která dostal poskytovatel API, Note62 ovlivnit nemůže."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The text is encrypted and the plain file is removed from the vault. Copies outside Note62 stay: backups, file versions of a server, the history of a synchronization. Delete those if they held sensitive text. A saved conversation with the agent that held the text of this note is encrypted too and opens only while the notes are unlocked. The records an agent program keeps on its own and what an API provider received are out of the reach of Note62."
+          }
+        }
+      }
+    },
     "The trash could not be changed": {
       "localizations": {
         "cs": {
@@ -5049,6 +6585,22 @@
           "stringUnit": {
             "state": "translated",
             "value": "The vault folder cannot be read."
+          }
+        }
+      }
+    },
+    "The vault has key files but no index of them. Nothing was created over them.": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Vault má soubory klíčů, ale ne jejich rejstřík. Nad nimi se nic nevytvořilo."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The vault has key files but no index of them. Nothing was created over them."
           }
         }
       }
@@ -5181,22 +6733,6 @@
         }
       }
     },
-    "This note is locked": {
-      "localizations": {
-        "cs": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Poznámka je zamčená"
-          }
-        },
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "This note is locked"
-          }
-        }
-      }
-    },
     "This note is locked.": {
       "localizations": {
         "cs": {
@@ -5245,6 +6781,22 @@
         }
       }
     },
+    "This vault has a recovery key.": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Tento vault má klíč pro obnovení."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "This vault has a recovery key."
+          }
+        }
+      }
+    },
     "This vault has no folder for the daily notes.": {
       "localizations": {
         "cs": {
@@ -5257,6 +6809,86 @@
           "stringUnit": {
             "state": "translated",
             "value": "This vault has no folder for the daily notes."
+          }
+        }
+      }
+    },
+    "This vault has no keys for locked notes on this device. Sync the vault or check again.": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Tento vault nemá na tomto zařízení klíče k zamčeným poznámkám. Synchronizujte vault nebo to zkuste znovu."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "This vault has no keys for locked notes on this device. Sync the vault or check again."
+          }
+        }
+      }
+    },
+    "This vault has no keys for locked notes yet.": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Tento vault ještě nemá klíče k zamčeným poznámkám."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "This vault has no keys for locked notes yet."
+          }
+        }
+      }
+    },
+    "This vault uses a newer key protection that this system cannot use. Open it on macOS or iOS 26 or newer. Nothing was changed.": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Tento vault používá novější ochranu klíčů, kterou tento systém neumí. Otevřete ho na macOS nebo iOS 26 či novějších. Nic se nezměnilo."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "This vault uses a newer key protection that this system cannot use. Open it on macOS or iOS 26 or newer. Nothing was changed."
+          }
+        }
+      }
+    },
+    "This vault uses classic key protection (X25519), which a future quantum computer could break, because this system has no post-quantum protection (iOS 26 or newer).": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Tento vault používá klasickou ochranu klíčů (X25519), kterou by mohl prolomit budoucí kvantový počítač, protože tento systém nemá postkvantovou ochranu (iOS 26 nebo novější)."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "This vault uses classic key protection (X25519), which a future quantum computer could break, because this system has no post-quantum protection (iOS 26 or newer)."
+          }
+        }
+      }
+    },
+    "This vault uses classic key protection (X25519), which a future quantum computer could break. Switching to post-quantum protection is not available yet.": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Tento vault používá klasickou ochranu klíčů (X25519), kterou by mohl prolomit budoucí kvantový počítač. Přechod na postkvantovou ochranu zatím není k dispozici."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "This vault uses classic key protection (X25519), which a future quantum computer could break. Switching to post-quantum protection is not available yet."
           }
         }
       }
@@ -5337,6 +6969,22 @@
           "stringUnit": {
             "state": "translated",
             "value": "Top Level"
+          }
+        }
+      }
+    },
+    "Touch ID is not available for this vault yet. Unlock with the password once.": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Face ID ani Touch ID zatím pro tento vault není k dispozici. Jednou odemkněte heslem."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Face ID or Touch ID is not available for this vault yet. Unlock with the password once."
           }
         }
       }
@@ -5485,6 +7133,150 @@
         }
       }
     },
+    "Unlock all password protected notes": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Odemknout všechny chráněné poznámky"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Unlock all password protected notes"
+          }
+        }
+      }
+    },
+    "Unlock Notes": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Odemknout poznámky"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Unlock Notes"
+          }
+        }
+      }
+    },
+    "Unlock Notes…": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Odemknout poznámky…"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Unlock Notes…"
+          }
+        }
+      }
+    },
+    "Unlock the notes first to create a recovery key.": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Klíč pro obnovení jde vytvořit, až když jsou poznámky odemčené."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Unlock the notes first to create a recovery key."
+          }
+        }
+      }
+    },
+    "Unlock the notes first.": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Nejdřív odemkněte poznámky."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Unlock the notes first."
+          }
+        }
+      }
+    },
+    "Unlock with Face ID": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Odemknout přes Face ID"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Unlock with Face ID"
+          }
+        }
+      }
+    },
+    "Unlock with Optic ID": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Odemknout přes Optic ID"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Unlock with Optic ID"
+          }
+        }
+      }
+    },
+    "Unlock with Touch ID": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Odemknout přes Touch ID"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Unlock with Touch ID"
+          }
+        }
+      }
+    },
+    "Unlock your locked notes": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Odemknout zamčené poznámky"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Unlock your locked notes"
+          }
+        }
+      }
+    },
     "Unpin": {
       "localizations": {
         "cs": {
@@ -5549,6 +7341,22 @@
         }
       }
     },
+    "Use an address that starts with wss://.": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Použijte adresu, která začíná wss://."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Use an address that starts with wss://."
+          }
+        }
+      }
+    },
     "User": {
       "localizations": {
         "cs": {
@@ -5577,6 +7385,22 @@
           "stringUnit": {
             "state": "translated",
             "value": "Vault"
+          }
+        }
+      }
+    },
+    "Vault root": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Kořen vaultu"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Vault root"
           }
         }
       }
@@ -5773,6 +7597,38 @@
         }
       }
     },
+    "“%@” already exists. Nothing was replaced.": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "„%@“ už existuje. Nic se nepřepsalo."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "“%@” already exists. Nothing was replaced."
+          }
+        }
+      }
+    },
+    "“%@” cannot be locked or unlocked.": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "„%@“ nejde zamknout ani odemknout."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "“%@” cannot be locked or unlocked."
+          }
+        }
+      }
+    },
     "“%@” cannot be read, so its links are not fixed.": {
       "localizations": {
         "cs": {
@@ -5785,6 +7641,22 @@
           "stringUnit": {
             "state": "translated",
             "value": "“%@” cannot be read, so its links are not fixed."
+          }
+        }
+      }
+    },
+    "“%@” cannot be read.": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "„%@“ nejde přečíst."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "“%@” cannot be read."
           }
         }
       }
@@ -5897,470 +7769,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "“%@” no longer exists."
-          }
-        }
-      }
-    },
-    "Enter the address of the server.": {
-      "localizations": {
-        "cs": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Zadejte adresu serveru."
-          }
-        },
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Enter the address of the server."
-          }
-        }
-      }
-    },
-    "The address is not valid.": {
-      "localizations": {
-        "cs": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Adresa není platná."
-          }
-        },
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "The address is not valid."
-          }
-        }
-      }
-    },
-    "Use an address that starts with wss://.": {
-      "localizations": {
-        "cs": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Použijte adresu, která začíná wss://."
-          }
-        },
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Use an address that starts with wss://."
-          }
-        }
-      }
-    },
-    "An unencrypted address (ws://, http://) works only for this computer. Use wss://.": {
-      "localizations": {
-        "cs": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Nešifrovaná adresa (ws://, http://) funguje jen pro tento počítač. Použijte wss://."
-          }
-        },
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "An unencrypted address (ws://, http://) works only for this computer. Use wss://."
-          }
-        }
-      }
-    },
-    "The address must not contain a user name or a password. Enter the token below.": {
-      "localizations": {
-        "cs": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Adresa nesmí obsahovat jméno ani heslo. Token zadejte níže."
-          }
-        },
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "The address must not contain a user name or a password. Enter the token below."
-          }
-        }
-      }
-    },
-    "The address must not contain a query. Enter the token below.": {
-      "localizations": {
-        "cs": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Adresa nesmí obsahovat dotaz (část za ?). Token zadejte níže."
-          }
-        },
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "The address must not contain a query. Enter the token below."
-          }
-        }
-      }
-    },
-    "The address must not contain a fragment (#).": {
-      "localizations": {
-        "cs": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Adresa nesmí obsahovat fragment (#)."
-          }
-        },
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "The address must not contain a fragment (#)."
-          }
-        }
-      }
-    },
-    "The address has no host name.": {
-      "localizations": {
-        "cs": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Adresa nemá jméno serveru."
-          }
-        },
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "The address has no host name."
-          }
-        }
-      }
-    },
-    "The agent name may contain only letters, digits, dot, dash and underscore.": {
-      "localizations": {
-        "cs": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Název agenta smí obsahovat jen písmena, číslice, tečku, pomlčku a podtržítko."
-          }
-        },
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "The agent name may contain only letters, digits, dot, dash and underscore."
-          }
-        }
-      }
-    },
-    "No token is stored for this agent.": {
-      "localizations": {
-        "cs": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Pro tohoto agenta není uložený token."
-          }
-        },
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "No token is stored for this agent."
-          }
-        }
-      }
-    },
-    "The stored token contains characters that cannot be sent. Enter it again.": {
-      "localizations": {
-        "cs": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Uložený token obsahuje znaky, které nejdou odeslat. Zadejte ho znovu."
-          }
-        },
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "The stored token contains characters that cannot be sent. Enter it again."
-          }
-        }
-      }
-    },
-    "The server accepted the token but does not allow this agent or vault.": {
-      "localizations": {
-        "cs": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Server token přijal, ale tohoto agenta nebo vault nepovoluje."
-          }
-        },
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "The server accepted the token but does not allow this agent or vault."
-          }
-        }
-      }
-    },
-    "The server refused the token. Check that it is correct and has not expired.": {
-      "localizations": {
-        "cs": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Server token odmítl. Zkontrolujte, že je správný a nevypršel."
-          }
-        },
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "The server refused the token. Check that it is correct and has not expired."
-          }
-        }
-      }
-    },
-    "The server cannot be reached. Check the address and the network.": {
-      "localizations": {
-        "cs": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Server není dostupný. Zkontrolujte adresu a síť."
-          }
-        },
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "The server cannot be reached. Check the address and the network."
-          }
-        }
-      }
-    },
-    "The server refused the connection (%lld). Check the address.": {
-      "localizations": {
-        "cs": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Server spojení odmítl (%lld). Zkontrolujte adresu."
-          }
-        },
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "The server refused the connection (%lld). Check the address."
-          }
-        }
-      }
-    },
-    "The server closed the connection.": {
-      "localizations": {
-        "cs": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Server spojení ukončil."
-          }
-        },
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "The server closed the connection."
-          }
-        }
-      }
-    },
-    "The server did not answer in time. It may not be a Note62 agent server.": {
-      "localizations": {
-        "cs": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Server neodpověděl včas. Možná to není server agentů Note62."
-          }
-        },
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "The server did not answer in time. It may not be a Note62 agent server."
-          }
-        }
-      }
-    },
-    "The server speaks another version of the protocol. Update Note62 or the server.": {
-      "localizations": {
-        "cs": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Server mluví jinou verzí protokolu. Aktualizujte Note62 nebo server."
-          }
-        },
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "The server speaks another version of the protocol. Update Note62 or the server."
-          }
-        }
-      }
-    },
-    "The server sent something Note62 does not accept.": {
-      "localizations": {
-        "cs": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Server poslal něco, co Note62 nepřijímá."
-          }
-        },
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "The server sent something Note62 does not accept."
-          }
-        }
-      }
-    },
-    "The connection was lost.": {
-      "localizations": {
-        "cs": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Spojení se přerušilo."
-          }
-        },
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "The connection was lost."
-          }
-        }
-      }
-    },
-    "The file could not be encrypted.": {
-      "localizations": {
-        "cs": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Soubor se nepodařilo zašifrovat."
-          }
-        },
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "The file could not be encrypted."
-          }
-        }
-      }
-    },
-    "Connected. The agent “%@” answers.": {
-      "localizations": {
-        "cs": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Připojeno. Agent „%@“ odpovídá."
-          }
-        },
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Connected. The agent “%@” answers."
-          }
-        }
-      }
-    },
-    "Connected. The agent answers.": {
-      "localizations": {
-        "cs": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Připojeno. Agent odpovídá."
-          }
-        },
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Connected. The agent answers."
-          }
-        }
-      }
-    },
-    "The agent speaks another version of ACP than this Note62.": {
-      "localizations": {
-        "cs": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Agent mluví jinou verzí ACP než tato Note62."
-          }
-        },
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "The agent speaks another version of ACP than this Note62."
-          }
-        }
-      }
-    },
-    "The server did not start the agent or it did not answer in time.": {
-      "localizations": {
-        "cs": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Server agenta nespustil, nebo neodpověděl včas."
-          }
-        },
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "The server did not start the agent or it did not answer in time."
-          }
-        }
-      }
-    },
-    "Connecting to the agent (attempt %lld)…": {
-      "localizations": {
-        "cs": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Připojuji se k agentovi (pokus %lld)…"
-          }
-        },
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Connecting to the agent (attempt %lld)…"
-          }
-        }
-      }
-    },
-    "Connecting to the agent…": {
-      "localizations": {
-        "cs": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Připojuji se k agentovi…"
-          }
-        },
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Connecting to the agent…"
-          }
-        }
-      }
-    },
-    "%@ Trying again in %lld s.": {
-      "localizations": {
-        "cs": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "%@ Další pokus za %lld s."
-          }
-        },
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "%@ Trying again in %lld s."
-          }
-        }
-      }
-    },
-    "The server cannot enforce the permission level and the excluded folders. Update it.": {
-      "localizations": {
-        "cs": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Server neumí vynutit úroveň oprávnění a vyloučené složky. Aktualizujte ho."
-          }
-        },
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "The server cannot enforce the permission level and the excluded folders. Update it."
           }
         }
       }

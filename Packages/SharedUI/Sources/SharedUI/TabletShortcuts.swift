@@ -1,0 +1,133 @@
+import EditorKit
+import Foundation
+
+/// The shortcuts of the app on the hardware keyboard of the iPad, the same keys as on the Mac (docs/09, "Zkratky").
+/// This is the one list: the app builds its menu (the one that shows when ⌘ is held) from it, and the tests check it
+/// against the shortcuts of the editor and of the system. The formatting shortcuts are not here, they belong to the
+/// editor (`EditorKeyMap`).
+public enum TabletShortcut: String, CaseIterable, Identifiable, Sendable {
+    case newNote
+    case newWindow
+    case openNoteInNewWindow
+    case quickOpen
+    case search
+    case closeWindow
+    case editorPreview
+    case sideBySide
+    case back
+    case forward
+    case today
+
+    public var id: String { rawValue }
+
+    /// The menu the shortcut belongs to.
+    public enum Group: Sendable {
+        case file
+        case view
+        case go
+    }
+
+    public var group: Group {
+        switch self {
+        case .newNote, .newWindow, .openNoteInNewWindow, .quickOpen, .search, .closeWindow: .file
+        case .editorPreview, .sideBySide: .view
+        case .back, .forward, .today: .go
+        }
+    }
+
+    /// The keys. They are the ones of the Mac menu (`Note62Commands`); the Mac has no shortcut for opening the note
+    /// in a window of its own (there it is a double click on the tab), so that one is ⌥⌘N.
+    public var chord: KeyChord {
+        switch self {
+        case .newNote: KeyChord("n", .command)
+        case .newWindow: KeyChord("n", [.command, .shift])
+        case .openNoteInNewWindow: KeyChord("n", [.command, .option])
+        case .quickOpen: KeyChord("o", .command)
+        case .search: KeyChord("k", .command)
+        case .closeWindow: KeyChord("w", .command)
+        case .editorPreview: KeyChord("e", .command)
+        case .sideBySide: KeyChord("e", [.command, .shift])
+        case .back: KeyChord("[", .command)
+        case .forward: KeyChord("]", .command)
+        case .today: KeyChord("d", .command)
+        }
+    }
+
+    /// Shortcuts that the system keeps for itself or that every text field answers; the app must not take them.
+    public static let reserved: [KeyChord] = [
+        KeyChord("c", .command), KeyChord("v", .command), KeyChord("x", .command), KeyChord("z", .command),
+        KeyChord("z", [.command, .shift]), KeyChord("a", .command), KeyChord("f", .command),
+        KeyChord("g", .command), KeyChord("h", .command), KeyChord("q", .command), KeyChord(",", .command),
+        KeyChord(" ", .command), KeyChord("tab", .command),
+    ]
+}
+
+/// What the window knows when the menu is drawn: which shortcuts can do something now.
+public struct TabletShortcutContext: Equatable, Sendable {
+    public var hasNote: Bool
+    public var canGoBack: Bool
+    public var canGoForward: Bool
+    public var hasDailyNotes: Bool
+    /// How many windows of the app are open.
+    public var windowCount: Int
+    /// Whether the note column is wide enough for the editor and the preview next to each other.
+    public var canSplit: Bool
+
+    public init(
+        hasNote: Bool = false, canGoBack: Bool = false, canGoForward: Bool = false, hasDailyNotes: Bool = false,
+        windowCount: Int = 1, canSplit: Bool = false
+    ) {
+        self.hasNote = hasNote
+        self.canGoBack = canGoBack
+        self.canGoForward = canGoForward
+        self.hasDailyNotes = hasDailyNotes
+        self.windowCount = windowCount
+        self.canSplit = canSplit
+    }
+
+    public func isEnabled(_ shortcut: TabletShortcut) -> Bool {
+        switch shortcut {
+        case .newNote, .newWindow, .quickOpen, .search: true
+        case .openNoteInNewWindow, .editorPreview: hasNote
+        case .sideBySide: hasNote && canSplit
+        case .closeWindow: windowCount > 1
+        case .back: canGoBack
+        case .forward: canGoForward
+        case .today: hasDailyNotes
+        }
+    }
+}
+
+/// What the note column shows (docs/09, "iPad"): the editor and the preview next to each other only where there is
+/// room, otherwise the two are switched.
+public enum NoteLayoutPolicy {
+    /// The narrowest note column in which the two halves can still be read (the same limit as `NoteWorkspace`).
+    public static let minimumSplitWidth: CGFloat = 640
+
+    /// Whether "side by side" is offered: the window has the regular width (not Slide Over or a narrow split) and, once
+    /// the column is measured, enough room in it. An unmeasured column (`nil`) is judged by the window alone.
+    public static func canSplit(isRegularWidth: Bool, columnWidth: CGFloat?) -> Bool {
+        guard isRegularWidth else { return false }
+        guard let columnWidth else { return true }
+        return columnWidth >= minimumSplitWidth
+    }
+
+    public static func availableModes(isRegularWidth: Bool, columnWidth: CGFloat?) -> [ViewMode] {
+        canSplit(isRegularWidth: isRegularWidth, columnWidth: columnWidth)
+            ? ViewMode.allCases : [.editor, .preview]
+    }
+
+    /// The mode on screen: the chosen one, or the editor when the chosen one does not fit. The choice itself is not
+    /// changed, so the window that is made wide again shows "side by side" again.
+    public static func shown(_ chosen: ViewMode, isRegularWidth: Bool, columnWidth: CGFloat?) -> ViewMode {
+        availableModes(isRegularWidth: isRegularWidth, columnWidth: columnWidth).contains(chosen) ? chosen : .editor
+    }
+
+    /// ⌘E on the iPad: editor ↔ preview, from the mode that is on screen.
+    public static func toggledEditorPreview(from shown: ViewMode) -> ViewMode { shown.toggled }
+
+    /// ⇧⌘E on the iPad: side by side ↔ editor; where there is no room it changes nothing.
+    public static func toggledSplit(from shown: ViewMode, canSplit: Bool) -> ViewMode {
+        canSplit ? shown.splitToggled : shown
+    }
+}

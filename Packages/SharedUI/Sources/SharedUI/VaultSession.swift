@@ -136,6 +136,10 @@ public final class VaultSession {
     public internal(set) var note: NoteState = .none
     /// The note in the editor (text, saving, conflicts); `nil` while no note is loaded.
     public internal(set) var openNote: OpenNote?
+    /// Counts the notes opened by the person (a click, a link, a tab, a history step, a view that gave way to a
+    /// note). A note that stays the same under a new path (rename, move, lock, unlock) and a read again do not
+    /// count, so this is what a default view mode (Settings › General) follows.
+    public internal(set) var noteOpenCount = 0
     /// Notes that were closed in the editor while their last write failed: they keep trying to save (the text is
     /// not lost) until it is written; quitting and `saveOpenNote()` write them too.
     @ObservationIgnored var unsavedClosedNotes: [OpenNote] = []
@@ -493,8 +497,10 @@ public final class VaultSession {
     }
 
     /// Shows the note `path` (a line, when given, is selected once the note is in the editor).
-    func startOpening(_ path: String, line: Int? = nil) {
+    /// - Parameter continuing: the same note under a new path (locked or unlocked): not a note newly opened.
+    func startOpening(_ path: String, line: Int? = nil, continuing: Bool = false) {
         guard !isHeldByMove(path) else { return }
+        if !continuing, note.path.map(VaultPath.normalized) != VaultPath.normalized(path) { noteOpenCount += 1 }
         openAttachmentPath = nil
         taskView = nil
         openView = nil

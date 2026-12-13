@@ -3,18 +3,28 @@ import IndexKit
 import TasksKit
 
 /// The numbers next to the task views in the sidebar (docs/09, docs/07): due today, overdue, in progress and
-/// due in the next days.
+/// due in the next days, without a date, done in the last days, and all open tasks (the view by area). Each is the
+/// number of tasks the view shows when opened.
 public struct TaskViewCounts: Sendable, Equatable {
     public var today = 0
     public var overdue = 0
     public var inProgress = 0
     public var upcoming = 0
+    public var noDate = 0
+    public var done = 0
+    public var byArea = 0
 
-    public init(today: Int = 0, overdue: Int = 0, inProgress: Int = 0, upcoming: Int = 0) {
+    public init(
+        today: Int = 0, overdue: Int = 0, inProgress: Int = 0, upcoming: Int = 0, noDate: Int = 0, done: Int = 0,
+        byArea: Int = 0
+    ) {
         self.today = today
         self.overdue = overdue
         self.inProgress = inProgress
         self.upcoming = upcoming
+        self.noDate = noDate
+        self.done = done
+        self.byArea = byArea
     }
 }
 
@@ -29,11 +39,14 @@ extension VaultSession {
         enrichmentJob.taskCountsGeneration += 1
         let generation = enrichmentJob.taskCountsGeneration
         Task { [weak self] in
-            // One query counts all four numbers in SQL; no task is read or parsed.
-            guard let found = try? await index.taskCounts(context: context) else { return }
+            // One query counts all the numbers in SQL; no task is read or parsed. The done view starts with its
+            // default look back, as a view opened from the sidebar does.
+            guard let found = try? await index.taskCounts(context: context, doneDays: TaskViewModel.defaultDoneDays)
+            else { return }
             // `today` counts the tasks due today only; the overdue ones have their own number.
             let counts = TaskViewCounts(
-                today: found.today, overdue: found.overdue, inProgress: found.inProgress, upcoming: found.upcoming)
+                today: found.today, overdue: found.overdue, inProgress: found.inProgress, upcoming: found.upcoming,
+                noDate: found.noDate, done: found.done, byArea: found.byArea)
             guard let self, generation > enrichmentJob.taskCountsApplied else { return }
             enrichmentJob.taskCountsApplied = generation
             scheduleOverdueBoundary(context: context, now: now, dueTimes: found.dueTimesToday)
