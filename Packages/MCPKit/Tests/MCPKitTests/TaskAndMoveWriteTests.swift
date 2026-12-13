@@ -102,6 +102,38 @@ struct TaskAndMoveWriteTests {
         #expect(result.data?["nextDue"]?.stringValue == "2026-12-17")
     }
 
+    @Test func reopeningACompletedRepeatingTaskRemovesTheNextOccurrence() async throws {
+        let env = try await WriteEnv(prepare: { root in
+            try Data("# Opakované\n\n- [ ] Zalít květiny every week @2026-12-10\n".utf8).write(
+                to: root.appendingPathComponent("O.md"))
+        })
+        for _ in 0..<2 {
+            let done = await env.call(
+                "update_task", ["path": "O.md", "line": 3, "expected_text": "Zalít květiny", "state": "done"])
+            #expect(!done.isError, "\(done.text)")
+            let open = await env.call(
+                "update_task", ["path": "O.md", "line": 4, "expected_text": "Zalít květiny", "state": "open"])
+            #expect(!open.isError, "\(open.text)")
+            #expect(try env.text("O.md") == "# Opakované\n\n- [ ] Zalít květiny every week @2026-12-10\n")
+        }
+    }
+
+    @Test func reopeningACompletedRepeatingTaskRefusesAnAccompanyingChange() async throws {
+        let env = try await WriteEnv(prepare: { root in
+            try Data("# Opakované\n\n- [ ] Zalít květiny every week @2026-12-10\n".utf8).write(
+                to: root.appendingPathComponent("O.md"))
+        })
+        let done = await env.call(
+            "update_task", ["path": "O.md", "line": 3, "expected_text": "Zalít květiny", "state": "done"])
+        #expect(!done.isError, "\(done.text)")
+        let before = try env.text("O.md")
+        let refused = await env.call(
+            "update_task",
+            ["path": "O.md", "line": 4, "expected_text": "Zalít květiny", "state": "open", "priority": "high"])
+        #expect(refused.isError)
+        #expect(try env.text("O.md") == before)
+    }
+
     @Test func aTaskThatMovedIsNotMixedUpWithAnother() async throws {
         let env = try await WriteEnv()
         let before = try env.text("tasks/Stavy.md")

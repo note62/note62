@@ -21,11 +21,16 @@ enum TaskLineEditor {
                 return completion.text
             }
             if task.state == state { return text }
+            // Reopening a done repeating task takes back its completion, the next occurrence included.
+            let reopened = TaskItem.reopenRecurring(in: text, line: line, to: state, today: today)
+            if let reopened { return reopened }
             return try edited(text, line, path) { $0.setState(state, completedOn: today) }
         case .setDue(let due):
             return try edited(text, line, path) { $0.setDue(due) }
         case .setPriority(let priority):
             return try edited(text, line, path) { $0.setPriority(priority) }
+        case .setRecurrence(let recurrence):
+            return try edited(text, line, path) { $0.setRecurrence(recurrence) }
         case .setText(let replacement):
             return try setText(replacement, task: task, line: line, path: path, document: text)
         case .setLaneTag(let lanes, let tag):

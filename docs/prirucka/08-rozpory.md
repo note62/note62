@@ -15,7 +15,7 @@ Značení: **V** = vnitřní rozpor kódu nebo konfigurace, **?** = neověřeno.
 7. ~~Hlášky `Tools/gen-vault` česky~~ – opraveno v #334.
 8. ~~Slovo „trezor“ v lokalizaci~~ – opraveno v #334.
 9. ~~Limit úkolů při převodu na úkoly~~ – opraveno v #334.
-10. **V** Dvě jména na WebDAV, která se po normalizaci NFC srazí, se zapíšou do `listingIssues()`, které aplikace nečte; uživatel se o kolizi nedozví.
+10. ~~**V** Dvě jména na WebDAV, která se po normalizaci NFC srazí, se zapíšou do `listingIssues()`, které aplikace nečte; uživatel se o kolizi nedozví.~~ – opraveno v #304 (popover synchronizace potíže výpisu ukazuje; kolize se dál nehlásí jako konflikt, jméno se přeskočí).
 
 ## Neověřeno
 
