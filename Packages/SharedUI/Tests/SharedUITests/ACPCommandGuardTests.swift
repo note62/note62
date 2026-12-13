@@ -192,4 +192,77 @@ import VaultKit
                 "git -C \"$DIR\" status", "make -C \"$DIR\" all", "tar -xCf Plans a.tar", "env -C Plans ls", "popd",
             ], .deny(.unverifiable))
     }
+
+    // MARK: Nested commands start where the caller is
+
+    /// One row of the table: a command and what the Write level does with it.
+    struct NestedCase: Sendable, CustomTestStringConvertible {
+        let command: String
+        let expected: ACPPermissionVerdict
+        var testDescription: String { command }
+    }
+
+    /// A nested command with `%` where the write goes: a shell, a shell in a shell, through `env`, a substitution.
+    private static let nestings = [
+        "bash -c '%'", "sh -c '%'", "env bash -c '%'", "bash -c \"bash -c '%'\"", "echo $(%)", "echo `%`",
+        "echo \"$(%)\"",
+    ]
+    /// What is written (`rm`) and whether it is a protected place when the working folder is `Projects`.
+    private static let targets: [(text: String, inProjects: Bool)] = [
+        ("rm locked.md", true), ("rm ../Deník/a.md", true), ("rm other.md", false),
+        ("rm /vaults/Main/Projects/locked.md", true), ("rm /vaults/Main/Plans/a.md", false),
+        ("rm ../Plans/a.md", false),
+    ]
+    /// The same targets from the vault root: only the whole paths count there.
+    private static let atRoot: [(text: String, protected: Bool)] = [
+        ("rm locked.md", false), ("rm Projects/locked.md", true), ("rm other.md", false), ("rm Deník/a.md", true),
+        ("rm /vaults/Main/Projects/locked.md", true),
+    ]
+
+    private static func verdict(protected: Bool) -> ACPPermissionVerdict { protected ? .deny(.protected) : .ask }
+
+    static let nestedCases: [NestedCase] = {
+        var rows: [NestedCase] = []
+        for nesting in nestings {
+            func nest(_ inner: String) -> String { nesting.replacingOccurrences(of: "%", with: inner) }
+            for target in targets {
+                let outcome = verdict(protected: target.inProjects)
+                // The folder changed before the nested command, in the two ways that surely happen.
+                rows.append(NestedCase(command: "cd Projects; " + nest(target.text), expected: outcome))
+                rows.append(NestedCase(command: "cd Projects && " + nest(target.text), expected: outcome))
+                rows.append(
+                    NestedCase(command: "cd Plans && cd ../Projects && " + nest(target.text), expected: outcome))
+                // The folder changed inside it: the whole of it is looked at from there.
+                rows.append(NestedCase(command: nest("cd Projects; " + target.text), expected: outcome))
+            }
+            for target in atRoot {
+                let outcome = verdict(protected: target.protected)
+                // No change of folder, or one that stayed inside a nested command, leaves the root.
+                rows.append(NestedCase(command: nest(target.text), expected: outcome))
+                rows.append(NestedCase(command: nest("cd Projects") + "; " + target.text, expected: outcome))
+                rows.append(NestedCase(command: nest("cd Projects; true") + " && " + target.text, expected: outcome))
+            }
+            // Where the folder cannot be told, nothing is guessed: the person is asked, a write or not.
+            let unknown = [
+                "cd Projects || true; ", "true || cd Projects; ", "cd Projects | cat; ", "cd Projects & ",
+                "if cd Projects; then ", "while cd Projects; do ", "true && if true; then cd Projects; ",
+                "cd \"$DIR\"; ", "cd -; ", "cd; ", "popd; ", "cd $HOME; ", "pushd Projects || true; ",
+            ]
+            for prefix in unknown {
+                for target in ["rm other.md", "rm locked.md"] {
+                    rows.append(NestedCase(command: prefix + nest(target), expected: .deny(.unverifiable)))
+                }
+            }
+        }
+        return rows
+    }()
+
+    @Test(arguments: nestedCases) func aNestedCommandIsCheckedFromTheFolderItRunsIn(row: NestedCase) {
+        #expect(verdict(row.command) == row.expected)
+    }
+
+    @Test func aFolderLeftByACdInANestedCommandStaysThere() {
+        expect(["bash -c 'cd Projects' && rm locked.md", "echo $(cd Projects) && rm locked.md"], .ask)
+        expect(["bash -c 'cd Projects; bash -c \"rm locked.md\"'"], .deny(.protected))
+    }
 }

@@ -11,6 +11,8 @@ extension ACPCommandGuard {
     /// Words of the shell that open a construct the reader does not follow.
     private static let constructs: Set<String> = ["for", "case", "select", "function", "coproc"]
     private static let closers: Set<String> = ["fi", "done", "esac"]
+    /// Keywords after which a command runs only sometimes or repeatedly: a `cd` there leaves the folder uncertain.
+    private static let conditionals: Set<String> = ["if", "then", "else", "elif", "do", "while", "until"]
     /// Programs that run another one, and the options of each that take a value.
     private static let wrappers: [String: Set<String>] = [
         "env": ["-u", "-C"], "nohup": [], "command": [], "builtin": [],
@@ -54,14 +56,17 @@ extension ACPCommandGuard {
         "more", "find",
     ]
 
-    func check(_ command: String, depth: Int) -> ACPWriteCheck {
+    /// `folder` is where the command starts (the one the caller is in): nested scripts and substitutions run there, and
+    /// a `cd` inside them stays inside them.
+    func check(_ command: String, depth: Int, folder start: String = "") -> ACPWriteCheck {
         guard depth < 3, command.count <= AgentStepDescriber.textLimit else { return .unverifiable }
         let reading = read(command)
         var outcome = ACPWriteCheck.fine
         if reading.opaque { outcome = .unverifiable }
-        var folder = ""
+        var folder = start
+        var conditional = false
         for simple in reading.commands {
-            outcome = merge(outcome, examine(simple, folder: &folder, depth: depth))
+            outcome = merge(outcome, examine(simple, folder: &folder, conditional: &conditional, depth: depth))
         }
         return outcome
     }
@@ -72,11 +77,11 @@ extension ACPCommandGuard {
     }
 
     // swiftlint:disable:next cyclomatic_complexity
-    private func examine(_ simple: Simple, folder: inout String, depth: Int) -> ACPWriteCheck {
+    private func examine(_ simple: Simple, folder: inout String, conditional: inout Bool, depth: Int) -> ACPWriteCheck {
         var outcome = ACPWriteCheck.fine
         // A substitution is a command of its own, wherever it stands: in a word, a redirect, a message, an address.
         for word in simple.words + simple.redirects {
-            for inner in word.substitutions { outcome = merge(outcome, check(inner, depth: depth + 1)) }
+            for inner in word.substitutions { outcome = merge(outcome, check(inner, depth: depth + 1, folder: folder)) }
         }
         for redirect in simple.redirects { outcome = merge(outcome, operand(redirect, folder: folder)) }
         // Variables that move where git works (`GIT_DIR=x git …`, `export GIT_WORK_TREE=x`, `env GIT_DIR=x git …`).
@@ -86,6 +91,7 @@ extension ACPCommandGuard {
         while let first = words.first, !first.dynamic {
             let name = first.text
             if Self.keywords.contains(name) {
+                if Self.conditionals.contains(name) { conditional = true }
                 words = words.dropFirst()
             } else if let valued = Self.wrappers[Self.basename(name)] {
                 words = words.dropFirst()
@@ -107,6 +113,10 @@ extension ACPCommandGuard {
         let program = Self.basename(head.text)
         let rest = Array(words.dropFirst())
         if program == "cd" || program == "pushd" {
+            // A `cd` that may not happen (`a || cd x`, `cd x || …`, in a pipeline, in the background, in a condition or
+            // a loop) leaves the folder unknown: the command goes to the user instead of being guessed at.
+            let sure: Set<String> = [";", "&&"]
+            guard !conditional, sure.contains(simple.before), sure.contains(simple.after) else { return .unverifiable }
             return merge(
                 outcome, changeDirectory(rest.filter { !($0.text.hasPrefix("-") && $0.text != "-") }, folder: &folder))
         }
@@ -117,7 +127,7 @@ extension ACPCommandGuard {
             guard let flag = rest.firstIndex(where: { AgentStepDescriber.isShellFlag($0.text) }),
                 flag + 1 < rest.count, !rest[flag + 1].dynamic
             else { return .unverifiable }
-            return merge(outcome, check(rest[flag + 1].text, depth: depth + 1))
+            return merge(outcome, check(rest[flag + 1].text, depth: depth + 1, folder: folder))
         }
         if Self.interpreters.contains(program) {
             let harmless: Set<String> = ["--version", "-V", "--help", "-h"]

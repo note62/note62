@@ -35,6 +35,9 @@ struct ACPCommandGuard {
     struct Simple {
         var words: [Word] = []
         var redirects: [Word] = []
+        /// The operator before and after the command (`;`, `&&`, `||`, `|`, `&`): whether a `cd` in it really happens.
+        var before = ";"
+        var after = ";"
     }
 
     struct Reading {
@@ -173,11 +176,13 @@ struct ACPCommandGuard {
             word = Word()
             hasWord = false
         }
-        func endCommand() {
+        func endCommand(_ separator: String = ";") {
             endWord()
             redirectNext = false
+            current.after = separator
             if !current.words.isEmpty || !current.redirects.isEmpty { reading.commands.append(current) }
             current = Simple()
+            current.before = separator
         }
         func peek(_ offset: Int = 1) -> Character? {
             index + offset < characters.count ? characters[index + offset] : nil
@@ -255,12 +260,15 @@ struct ACPCommandGuard {
                     redirectNext = true
                     index += peek(2) == ">" ? 2 : 1
                 } else {
-                    if peek() == "&" { index += 1 }
-                    endCommand()
+                    let double = peek() == "&"
+                    if double { index += 1 }
+                    endCommand(double ? "&&" : "&")
                 }
             case "|":
-                if peek() == "|" || peek() == "&" { index += 1 }
-                endCommand()
+                let double = peek() == "|" || peek() == "&"
+                let separator = peek() == "|" ? "||" : "|"
+                if double { index += 1 }
+                endCommand(separator)
             case "(", ")":
                 reading.opaque = true
             case "{", "}":
