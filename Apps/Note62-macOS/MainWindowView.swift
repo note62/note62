@@ -28,6 +28,8 @@ struct MainWindowView: View {
     @AppStorage(EditorSetting.lineNumbersKey) private var lineNumbers = true
     @AppStorage("sidebarVisible") private var sidebarVisible = true
     @AppStorage("sidebarSection") private var sidebarSection = SidebarSection.files
+    /// The floating layer of the hidden sidebar is open; it is never remembered.
+    @State private var sidebarLayerOpen = false
     @AppStorage("sidebarWidth") private var sidebarWidth = PanelWidth.sidebarDefault
     @AppStorage("agentPanelWidth") private var agentPanelWidth = PanelWidth.agentDefault
     @State private var isFullScreen = false
@@ -61,7 +63,8 @@ struct MainWindowView: View {
         VStack(spacing: 0) {
             HStack(spacing: 0) {
                 RibbonView(
-                    session: session, section: $sidebarSection, sidebarVisible: $sidebarVisible, overlay: $overlay,
+                    session: session, shownSection: sidebarLayout.shownSection,
+                    tapSection: { section in changeSidebar { $0.tapSection(section) } }, overlay: $overlay,
                     lockFlow: $lockFlow)
                 if sidebarVisible {
                     SidebarView(
@@ -72,11 +75,12 @@ struct MainWindowView: View {
                         defaultWidth: PanelWidth.sidebarDefault, label: "Resize Sidebar")
                 }
                 NoteDetailView(
-                    session: session, mode: $viewMode, sidebarVisible: $sidebarVisible,
+                    session: session, mode: $viewMode, sidebarVisible: sidebarVisible,
                     agentPanelVisible: $agentPanelVisible, isFullScreen: isFullScreen, host: host,
                     contextMenu: { editorContextMenu() }
                 )
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
+                .overlay(alignment: .topLeading) { sidebarLayer }
                 if agentPanelVisible {
                     PanelDivider(
                         width: $agentPanelWidth, side: .trailing, range: PanelWidth.agentRange,
@@ -123,9 +127,13 @@ struct MainWindowView: View {
                 Text(failure.message)
             }
         }
-        .focusedSceneValue(\.sidebarVisible, $sidebarVisible)
+        .focusedSceneValue(\.sidebarVisible, dockedBinding)
+        .environment(\.revealSidebarSection) { section in changeSidebar(restoresFocus: false) { $0.reveal(section) } }
+        .onChange(of: contentKey) { changeSidebar { $0.contentChanged() } }
+        .onChange(of: ObjectIdentifier(session)) { changeSidebar(restoresFocus: false) { $0.closeLayer() } }
         .overlay { overlayPanel }
         .animation(.easeOut(duration: 0.12), value: overlay)
+        .animation(.easeOut(duration: 0.12), value: sidebarLayerOpen)
         #if DEBUG
         .task { await debugExport() }
         #endif
@@ -476,11 +484,71 @@ extension MainWindowView {
     }
 }
 
+extension MainWindowView {
+    /// Docked / hidden / layer, assembled from the remembered values and the layer flag.
+    private var sidebarLayout: SidebarLayout<SidebarSection> {
+        SidebarLayout(isDocked: sidebarVisible, section: sidebarSection, layerOpen: sidebarLayerOpen)
+    }
+
+    /// Applies a transition of `SidebarLayout` and stores the result. When the layer closes for a reason other
+    /// than a click elsewhere, the keyboard goes back to the editor.
+    private func changeSidebar(restoresFocus: Bool = true, _ change: (inout SidebarLayout<SidebarSection>) -> Void) {
+        var layout = sidebarLayout
+        change(&layout)
+        let layerClosed = sidebarLayerOpen && !layout.layerOpen
+        sidebarVisible = layout.isDocked
+        sidebarSection = layout.section
+        sidebarLayerOpen = layout.layerOpen
+        if layerClosed && restoresFocus { EditorFocus.restore() }
+    }
+
+    /// What the menu item and ⌃⌘S see: any change of it toggles the docked state (and drops the layer).
+    private var dockedBinding: Binding<Bool> {
+        Binding(get: { sidebarVisible }, set: { _ in changeSidebar { $0.toggleDocked() } })
+    }
+
+    /// The item the middle column shows; it changes when a note, a view or an attachment is opened (not when only
+    /// the caret line of the note changes).
+    private var contentKey: SidebarContentKey {
+        let tab = session.tabs.first { $0.id == session.activeTabID }
+        return SidebarContentKey(
+            tab: session.activeTabID, path: tab?.path, view: tab?.view, attachment: session.openAttachmentPath)
+    }
+
+    /// The floating layer of the hidden sidebar, over the note column and to the right of the ribbon.
+    @ViewBuilder private var sidebarLayer: some View {
+        if sidebarLayout.layerOpen {
+            SidebarLayerView(
+                session: session, model: model, section: sidebarSection, width: clampedSidebarWidth,
+                lockFlow: $lockFlow, refactor: $refactor,
+                pin: { changeSidebar { $0.pin() } },
+                clickedOutside: { changeSidebar(restoresFocus: false) { $0.clickOutside() } },
+                escape: { isEditing in changeSidebar { $0.escape(isEditingInside: isEditing) } }
+            )
+            .transition(.opacity)
+        }
+    }
+}
+
+/// What the middle column shows, for closing the sidebar layer when it changes.
+struct SidebarContentKey: Equatable {
+    let tab: UUID?
+    let path: String?
+    let view: ViewTarget?
+    let attachment: String?
+}
+
+extension EnvironmentValues {
+    /// Shows a section of the sidebar for an action of the window: switches the docked panel, or opens the layer
+    /// of a hidden one (`SidebarLayout.reveal`).
+    @Entry var revealSidebarSection: @MainActor (SidebarSection) -> Void = { _ in }
+}
+
 /// Path to the open note in the top bar; a click on a folder opens it in the sidebar (the Files section, which is
 /// the only one that shows the tree).
 struct BreadcrumbView: View {
     let session: VaultSession
-    @AppStorage("sidebarSection") private var sidebarSection = SidebarSection.files
+    @Environment(\.revealSidebarSection) private var revealSidebarSection
     @Environment(\.chrome) private var chrome
 
     var body: some View {
@@ -497,7 +565,7 @@ struct BreadcrumbView: View {
                     Text(LockedNoteName.stem(crumb.name)).fontWeight(.semibold).foregroundStyle(chrome.text)
                 } else {
                     Button(crumb.name) {
-                        sidebarSection = .files
+                        revealSidebarSection(.files)
                         session.revealFolder(crumb.path)
                     }
                     .buttonStyle(.plain)

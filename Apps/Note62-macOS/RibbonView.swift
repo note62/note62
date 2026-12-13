@@ -37,8 +37,10 @@ struct RibbonView: View {
     static let width: CGFloat = 40
 
     let session: VaultSession
-    @Binding var section: SidebarSection
-    @Binding var sidebarVisible: Bool
+    /// The section the panel shows now, docked or in the layer; `nil` while only the ribbon is visible.
+    let shownSection: SidebarSection?
+    /// A click on the icon of a section (`SidebarLayout.tapSection`).
+    let tapSection: (SidebarSection) -> Void
     @Binding var overlay: WindowOverlay?
     @Binding var lockFlow: LockFlow?
     @Environment(\.chrome) private var chrome
@@ -101,10 +103,9 @@ struct RibbonView: View {
 
     private func sectionButton(_ item: SidebarSection, help: LocalizedStringKey) -> some View {
         RibbonButton(
-            symbol: item.symbol, label: item.title, help: help, isSelected: sidebarVisible && section == item
+            symbol: item.symbol, label: item.title, help: help, isSelected: shownSection == item
         ) {
-            section = item
-            sidebarVisible = true
+            tapSection(item)
         }
     }
 }

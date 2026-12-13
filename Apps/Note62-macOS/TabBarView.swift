@@ -1,13 +1,14 @@
 import SharedUI
 import SwiftUI
 
-/// The top bar of the middle column (docs/09), at the very top of the window: the sidebar toggle, the tabs in the
+/// The top bar of the middle column (docs/09), at the very top of the window: the tabs in the
 /// style of Obsidian (fixed width, the active one is the surface of the note with round top corners, thin lines
 /// between the others, × shows on the active tab and on hover) and, on the right, the
 /// button for a new tab, the list of all tabs and the button of the right panel. Empty space of the bar drags the window.
 struct TabBarView: View {
     let session: VaultSession
-    @Binding var sidebarVisible: Bool
+    /// The sidebar is docked: the traffic lights hang over it, not over the tabs.
+    let sidebarVisible: Bool
     @Binding var agentPanelVisible: Bool
     let isFullScreen: Bool
     @Environment(\.chrome) private var chrome
@@ -39,13 +40,6 @@ struct TabBarView: View {
 
     var body: some View {
         HStack(alignment: .bottom, spacing: 6) {
-            HeaderIconButton(
-                symbol: "sidebar.left", label: sidebarVisible ? "Hide Sidebar" : "Show Sidebar",
-                help: "Show or hide the sidebar (⌃⌘S)"
-            ) {
-                sidebarVisible.toggle()
-            }
-            .frame(height: WindowChrome.barHeight - 1)
             // The tabs are as wide as they are; when they do not fit they scroll and the active tab is always
             // brought into view. While they fit, the space after them is the bar itself (it drags the window).
             ViewThatFits(in: .horizontal) {
