@@ -68,6 +68,12 @@ public final class AppModel {
         return nil
     }
 
+    /// A vault is being opened (also the end of an opening, successful or not, is a change of this).
+    public var isOpening: Bool {
+        if case .opening = phase { return true }
+        return false
+    }
+
     /// Switches the semantic search and the reading of attachments on or off, also in the vault that is open.
     public func setEnrichment(_ new: IndexEnrichment) {
         enrichment = new
