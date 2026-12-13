@@ -171,17 +171,28 @@ public final class LockFlowModel {
             created = try await locks.setUp(password: password, withRecovery: withRecovery)
             password = ""
             repeated = ""
+            // Shown whatever happens next: the keys exist now, and the words are never shown again.
+            recovery = created
         }
         var result = FolderLockResult()
         let removePrompt = installHistoryLossPrompt()
         defer { removePrompt() }
-        if isFolder {
-            result = try await session.lockFolder(path)
-        } else {
-            try await session.lockNote(path)
+        do {
+            if isFolder {
+                result = try await session.lockFolder(path)
+            } else {
+                try await session.lockNote(path)
+            }
+        } catch NoteLockFailure.cancelled {
+            // The person left everything as it is; what the set-up created is still told (the recovery key, the Keychain).
+            if created != nil { return false }
+            if locks.deviceKeyStoreFailed && wasSetUp {
+                finished = true
+                return false
+            }
+            throw NoteLockFailure.cancelled
         }
         summary = Self.summary(result)
-        recovery = created
         guard created == nil, summary == nil else { return false }
         // After the set-up the dialog tells that the biometry is not available, instead of closing silently.
         if locks.deviceKeyStoreFailed && wasSetUp {

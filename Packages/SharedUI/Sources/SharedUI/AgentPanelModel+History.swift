@@ -32,9 +32,7 @@ extension AgentPanelModel {
         }
         cleanStrayTemporaryFiles(store)
         historyObservers = [
-            config.observeProtection { [weak self] paths, mayDelete in
-                self?.willProtect(paths, mayDelete: mayDelete) ?? 0
-            },
+            config.observeProtection { [weak self] paths, step in self?.protect(paths, step: step) ?? 0 },
             config.observeMoves { [weak self] moves in self?.followMoves(moves) },
         ]
         reconcileHistory()

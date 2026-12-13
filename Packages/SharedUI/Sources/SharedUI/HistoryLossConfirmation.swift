@@ -10,11 +10,22 @@ public enum HistoryLossChoice: Equatable, Sendable {
     case cancel
 }
 
+/// What a window of the agent panel does for notes that are about to be protected.
+public enum HistoryProtectionStep: Equatable, Sendable {
+    /// Encrypts what holds their text and registers them as protected for the other windows. Without `mayDelete` it
+    /// deletes nothing and returns how many conversations it left because it could not encrypt them.
+    case seal(mayDelete: Bool)
+    /// The person refused the protection: what `seal` registered is taken back, so that nothing treats the notes as
+    /// protected (and deletes a conversation for them) on the next save.
+    case retract
+}
+
 extension VaultSession {
-    /// Runs `handler` with the paths of the notes that are about to be protected with a password and whether it may
-    /// delete the conversations that cannot be encrypted. With `false` it deletes nothing; it returns how many it left
-    /// because it could not encrypt them. Returns the function that removes the observer.
-    public func observeGuardedProtection(_ handler: @escaping @MainActor ([String], Bool) -> Int) -> () -> Void {
+    /// Runs `handler` with the paths of the notes that are about to be protected with a password and the step to take.
+    /// Returns the function that removes the observer.
+    public func observeGuardedProtection(
+        _ handler: @escaping @MainActor ([String], HistoryProtectionStep) -> Int
+    ) -> () -> Void {
         let id = UUID()
         observers.guarded[id] = handler
         return { [weak self] in self?.observers.guarded[id] = nil }
@@ -31,12 +42,13 @@ extension VaultSession {
     /// deleted without the person's consent: they are counted, the person is asked, and only `.deleteAndProtect`
     /// deletes them. Throws `NoteLockFailure.cancelled` otherwise (what was encrypted stays encrypted, nothing is lost).
     func protectHistory(of paths: [String]) async throws {
-        let unsealable = observers.guarded.values.reduce(0) { $0 + $1(paths, false) }
+        let unsealable = observers.guarded.values.reduce(0) { $0 + $1(paths, .seal(mayDelete: false)) }
         guard unsealable > 0 else { return }
         guard let confirm = observers.confirmHistoryLoss, await confirm(unsealable) == .deleteAndProtect else {
+            for observer in observers.guarded.values { _ = observer(paths, .retract) }
             throw NoteLockFailure.cancelled
         }
-        for observer in observers.guarded.values { _ = observer(paths, true) }
+        for observer in observers.guarded.values { _ = observer(paths, .seal(mayDelete: true)) }
     }
 }
 

@@ -10,13 +10,30 @@ import VaultKit
 extension AgentPanelModel {
     private static let log = Logger(subsystem: "app.note62", category: "agent-history")
 
+    /// What the lock asks of this window (`HistoryProtectionStep`).
+    func protect(_ paths: [String], step: HistoryProtectionStep) -> Int {
+        switch step {
+        case .seal(let mayDelete):
+            return willProtect(paths, mayDelete: mayDelete)
+        case .retract:
+            if let directory = historyStore?.directory {
+                AgentHistoryStore.retractProtected(Self.registered(paths), for: directory)
+            }
+            return 0
+        }
+    }
+
+    private static func registered(_ paths: [String]) -> Set<String> {
+        Set(paths.map { ConversationEvidence.plain($0) + Vault.lockedSuffix })
+    }
+
     /// Notes are about to be protected: what holds their text is encrypted first. With `mayDelete` `false` nothing is
     /// deleted; the conversations that cannot be encrypted are left as they are and counted in the result, so that the
     /// person can be asked (docs/16).
     @discardableResult
     func willProtect(_ paths: [String], mayDelete: Bool) -> Int {
         guard !paths.isEmpty else { return 0 }
-        let added = Set(paths.map { ConversationEvidence.plain($0) + Vault.lockedSuffix })
+        let added = Self.registered(paths)
         if let directory = historyStore?.directory { AgentHistoryStore.noteProtected(added, for: directory) }
         return sealAffected(protected: protectedPaths().union(added), mayDelete: mayDelete)
     }

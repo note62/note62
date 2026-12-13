@@ -11,9 +11,9 @@ public struct AgentHistoryConfiguration {
     var unlockedSession: @MainActor () -> LockSession?
     /// The state of the lock; reading it in an observed place makes the panel follow a lock of all notes.
     var lockState: @MainActor () -> VaultLockState
-    /// Runs the handler before notes are encrypted (it gets their paths and whether it may delete what cannot be
-    /// encrypted; it returns how many conversations it could not encrypt and left); returns what removes it.
-    var observeProtection: @MainActor (@escaping @MainActor ([String], Bool) -> Int) -> () -> Void
+    /// Runs the handler before notes are encrypted (it gets their paths and the step to take; it returns how many
+    /// conversations it could not encrypt and left); returns what removes it.
+    var observeProtection: @MainActor (@escaping @MainActor ([String], HistoryProtectionStep) -> Int) -> () -> Void
     /// Runs the handler when notes were moved in the app; returns what removes it.
     var observeMoves: @MainActor (@escaping @MainActor ([(from: String, to: String)]) -> Void) -> () -> Void
     var now: @Sendable () -> Date

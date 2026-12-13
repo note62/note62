@@ -48,6 +48,6 @@ final class ProtectionObservers {
     var protection: [UUID: @MainActor ([String]) -> Void] = [:]
     var moves: [UUID: @MainActor ([(from: String, to: String)]) -> Void] = [:]
     /// Observers that may be told not to delete (`VaultSession.observeGuardedProtection`).
-    var guarded: [UUID: @MainActor ([String], Bool) -> Int] = [:]
+    var guarded: [UUID: @MainActor ([String], HistoryProtectionStep) -> Int] = [:]
     var confirmHistoryLoss: (@MainActor (Int) async -> HistoryLossChoice)?
 }
