@@ -673,18 +673,18 @@
         }
       }
     },
-    "Locked notes cannot be deleted from here.": {
+    "Locked notes cannot be moved to the trash from here.": {
       "localizations": {
         "cs": {
           "stringUnit": {
             "state": "translated",
-            "value": "Zamčené poznámky se odsud mazat nedají."
+            "value": "Zamčené poznámky se odsud do koše přesunout nedají."
           }
         },
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Locked notes cannot be deleted from here."
+            "value": "Locked notes cannot be moved to the trash from here."
           }
         }
       }
@@ -13473,6 +13473,22 @@
         }
       }
     },
+    "The folder and its notes (%lld) go to the trash of the vault, with other files (%lld).": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Složka a její poznámky (%lld) se přesunou do koše vaultu, spolu s dalšími soubory (%lld)."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The folder and its notes (%lld) go to the trash of the vault, with other files (%lld)."
+          }
+        }
+      }
+    },
     "The folder and its notes (%lld) go to the trash of the vault.": {
       "localizations": {
         "cs": {
@@ -13501,6 +13517,22 @@
           "stringUnit": {
             "state": "translated",
             "value": "The frontmatter is not valid YAML (line %lld): %@. Fix it in the editor."
+          }
+        }
+      }
+    },
+    "The item is already being moved to the trash.": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Položka se už přesouvá do koše."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The item is already being moved to the trash."
           }
         }
       }
@@ -14641,18 +14673,18 @@
         }
       }
     },
-    "The note could not be saved, so it was not deleted.": {
+    "The note could not be saved, so it was not moved to the trash.": {
       "localizations": {
         "cs": {
           "stringUnit": {
             "state": "translated",
-            "value": "Poznámku se nepodařilo uložit, a proto se nesmazala."
+            "value": "Poznámku se nepodařilo uložit, a proto se do koše nepřesunula."
           }
         },
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "The note could not be saved, so it was not deleted."
+            "value": "The note could not be saved, so it was not moved to the trash."
           }
         }
       }
@@ -14717,6 +14749,22 @@
           "stringUnit": {
             "state": "translated",
             "value": "The note is being locked, so nothing was written."
+          }
+        }
+      }
+    },
+    "The note is being protected with a password. Try again in a moment.": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Poznámka se právě chrání heslem. Zkuste to za chvíli."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The note is being protected with a password. Try again in a moment."
           }
         }
       }
@@ -17617,18 +17665,18 @@
         }
       }
     },
-    "“%@” exists again. The deleted item stays in the trash of the vault.": {
+    "“%@” exists again. The item stays in the trash of the vault.": {
       "localizations": {
         "cs": {
           "stringUnit": {
             "state": "translated",
-            "value": "„%@“ už zase existuje. Smazaná položka zůstává v koši vaultu."
+            "value": "„%@“ už zase existuje. Položka zůstává v koši vaultu."
           }
         },
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "“%@” exists again. The deleted item stays in the trash of the vault."
+            "value": "“%@” exists again. The item stays in the trash of the vault."
           }
         }
       }

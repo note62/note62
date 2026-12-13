@@ -137,7 +137,7 @@ struct MainWindowView: View {
             RefactorSheet(session: session, model: item) { refactor = nil }
         }
         .trashBrowser(of: session)
-        .itemManagement(session, model: trashing, refactor: $refactor)
+        .itemManagement(session, model: trashing, refactor: $refactor, lockFlow: $lockFlow)
         .lockLifecycle(session: session)
         // Again over everything: the panels laid over the window (search, palette), the undo bar and the sheets
         // are outside the first one and would fall back to the light colors (docs/09).

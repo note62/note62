@@ -28,6 +28,8 @@ final class ItemTrashing {
         let path: String
         let name: String
         let notes: Int
+        /// The other files in it (images, PDFs, ...).
+        let attachments: Int
         var id: String { path }
     }
 
@@ -37,7 +39,8 @@ final class ItemTrashing {
     func request(_ path: String, in session: VaultSession) {
         switch session.trashRequest(for: path) {
         case .refused(let error): failure = ItemText.message(error)
-        case .confirmFolder(let name, let notes): folder = Folder(path: path, name: name, notes: notes)
+        case .confirmFolder(let name, let notes, let attachments):
+            folder = Folder(path: path, name: name, notes: notes, attachments: attachments)
         case .go: move(path, in: session)
         }
     }
@@ -66,7 +69,7 @@ struct ItemManagement: ViewModifier {
     let session: VaultSession
     let model: ItemTrashing
     @Binding var refactor: RefactorModel?
-    @Environment(\.lockFlowBinding) private var lockFlow
+    let lockFlow: Binding<LockFlow?>
 
     var actions: ItemActions {
         ItemActions(
@@ -107,7 +110,13 @@ struct ItemManagement: ViewModifier {
                 Button("Move to Trash", role: .destructive) { model.move(folder.path, in: session) }
                 Button("Cancel", role: .cancel) {}
             } message: { folder in
-                Text("The folder and its notes (\(folder.notes)) go to the trash of the vault.")
+                if folder.attachments > 0 {
+                    Text(
+                        "The folder and its notes (\(folder.notes)) go to the trash of the vault, with other files (\(folder.attachments))."
+                    )
+                } else {
+                    Text("The folder and its notes (\(folder.notes)) go to the trash of the vault.")
+                }
             }
             .alert(
                 "The change could not be made",
@@ -121,8 +130,11 @@ struct ItemManagement: ViewModifier {
 }
 
 extension View {
-    func itemManagement(_ session: VaultSession, model: ItemTrashing, refactor: Binding<RefactorModel?>) -> some View {
-        modifier(ItemManagement(session: session, model: model, refactor: refactor))
+    func itemManagement(
+        _ session: VaultSession, model: ItemTrashing, refactor: Binding<RefactorModel?>,
+        lockFlow: Binding<LockFlow?>
+    ) -> some View {
+        modifier(ItemManagement(session: session, model: model, refactor: refactor, lockFlow: lockFlow))
     }
 }
 

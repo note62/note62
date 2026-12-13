@@ -66,6 +66,10 @@ public enum ItemError: Error, Equatable, Sendable {
     case notFound(String)
     /// Locked notes (and folders that hold them) are not trashed from here.
     case lockedNote
+    /// The note is being encrypted right now (in this window or another one).
+    case beingLocked
+    /// The item is already on its way to the trash.
+    case beingMoved
     /// The open note could not be written, so deleting it would lose what was typed.
     case unsavedChanges
     /// The open note has an unresolved conflict with the file on disk; settle it first.
@@ -88,14 +92,9 @@ final class ItemTracking {
     var pathChange = PathChange()
     /// How long the undo of the trash is offered.
     var undoDuration = Duration.seconds(10)
-    /// Orders the changes that can be taken back: which one was made last (`VaultSession.latestUndo`).
-    private var stamps = 0
-    var trashStamp = 0
-    var refactorStamp = 0
-    func nextStamp() -> Int {
-        stamps += 1
-        return stamps
-    }
+    /// Items (normalized paths) that are being moved to the trash right now, in every window of the vault: nothing
+    /// opens them and no second move starts until the first one is done.
+    @ObservationIgnored var beingTrashed: Set<String> = []
     @ObservationIgnored var undoExpiry: Task<Void, Never>?
     /// The emptying of the old items of the trash that runs after the vault was opened.
     @ObservationIgnored var sweepTask: Task<Void, Never>?
@@ -151,7 +150,8 @@ extension VaultSession {
     private func offerUndo(of trashed: TrashedItem) {
         items.undoExpiry?.cancel()
         items.lastTrashed = trashed
-        items.trashStamp = items.nextStamp()
+        // One way back at a time: the older rename or move is not offered again when this bar is gone.
+        dismissLastRefactor()
         let duration = items.undoDuration
         items.undoExpiry = Task { [weak self] in
             try? await Task.sleep(for: duration)
@@ -162,9 +162,17 @@ extension VaultSession {
 
     /// How many notes lie in the folder `path` (at any depth); a note counts as one.
     public func noteCount(in path: String) -> Int {
-        func count(_ item: TreeItem) -> Int { item.children.reduce(0) { $0 + ($1.isFolder ? count($1) : 1) } }
         guard let item = root.item(at: path) else { return 0 }
-        return item.isFolder ? count(item) : 1
+        return item.isFolder ? item.noteCount : (item.kind == .note ? 1 : 0)
+    }
+
+    /// How many other files (images, PDFs, ...) lie in the folder `path`, at any depth.
+    public func attachmentCount(in path: String) -> Int {
+        func count(_ item: TreeItem) -> Int {
+            item.children.reduce(0) { $0 + ($1.isFolder ? count($1) : ($1.kind == .attachment ? 1 : 0)) }
+        }
+        guard let item = root.item(at: path), item.isFolder else { return 0 }
+        return count(item)
     }
 
     /// Moves a note or a folder to the trash of the vault (`.trash/` in the vault; what lies there longer than 30 days is emptied, see `VaultSession+Trash.swift`). What is
@@ -177,6 +185,10 @@ extension VaultSession {
         let windows = [self] + siblingSessions()
         // Nothing is closed or moved until every window has written what was typed in it.
         for window in windows { try window.settleNotes(under: path) }
+        // Until the move is done, nothing opens the item and no second move starts.
+        let key = VaultPath.normalized(path)
+        for window in windows { window.items.beingTrashed.insert(key) }
+        defer { for window in windows { window.items.beingTrashed.remove(key) } }
         // The editors go first: a late autosave must not write the note back to where it was.
         let detached = windows.map { (window: $0, shown: $0.detachEditor(under: path)) }
         let vault = vault
@@ -188,6 +200,7 @@ extension VaultSession {
         do {
             trashPath = try await OffMain.job { try vault.moveToTrash(path) }.value
         } catch {
+            for window in windows { window.items.beingTrashed.remove(key) }
             for (window, shown) in detached { if let shown { window.startOpening(shown) } }
             if let failure = error as? VaultError, case .notFound = failure { throw ItemError.notFound(path) }
             throw ItemError.other((error as NSError).localizedDescription)
@@ -317,6 +330,15 @@ extension VaultSession {
     /// Locked notes are encrypted files that the trash would keep as they are, but their folders carry marks and
     /// keys that this move does not follow: they stay where they are for now.
     func refuseLocked(_ path: String) throws {
+        // A note that is being encrypted still has its plain name; a window that does not run the locking does not
+        // know. A move that is on its way holds the item too.
+        for window in [self] + siblingSessions() {
+            let overlaps = { (other: String) in
+                VaultPath.isDescendant(other, of: path) || VaultPath.isDescendant(path, of: other)
+            }
+            if window.pathsBeingLocked.contains(where: overlaps) { throw ItemError.beingLocked }
+            if window.items.beingTrashed.contains(where: overlaps) { throw ItemError.beingMoved }
+        }
         refreshLockedFolders()
         let holdsLockedFolder = lockedFolders.contains { VaultPath.isDescendant($0, of: path) }
         if isLockedPath(path) || isInLockedFolder(path) || holdsLockedFolder || containsLockedNote(path) {

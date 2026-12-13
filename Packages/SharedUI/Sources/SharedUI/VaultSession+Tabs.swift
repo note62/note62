@@ -45,7 +45,9 @@ extension VaultSession {
 
     /// A note was opened in the active tab (a tab is created when there is none): it goes into its history.
     func navigate(to path: String) {
-        guard !pathsBeingLocked.contains(VaultPath.normalized(path)) else { return }
+        guard !pathsBeingLocked.contains(VaultPath.normalized(path)),
+            !items.beingTrashed.contains(VaultPath.normalized(path))
+        else { return }
         // A note that another tab shows is not opened twice: that tab is activated.
         if let existing = tabShowing(path), existing != activeTabID {
             focusTab(existing, line: nil)

@@ -140,8 +140,9 @@ import VaultKit
         #expect(second.openNote == nil)
         #expect(second.tabs.isEmpty)
         #expect(second.root.item(at: "B.md") == nil)
-        try await Task.sleep(for: .milliseconds(300))
-        // No late save brought the note back.
+        // Nothing is left to be saved, so no late save can bring the note back.
+        #expect(!note.isDirty)
+        #expect(second.unsavedClosedNotes.isEmpty)
         #expect(!folder.exists("B.md"))
     }
 
@@ -173,7 +174,7 @@ import VaultKit
         let session = try await session(folder)
         defer { session.stop() }
         #expect(session.trashRequest(for: "A.md") == .go)
-        #expect(session.trashRequest(for: "Work") == .confirmFolder(name: "Work", notes: 2))
+        #expect(session.trashRequest(for: "Work") == .confirmFolder(name: "Work", notes: 2, attachments: 0))
         #expect(session.trashRequest(for: "Secret.md.n62lock") == .refused(.lockedNote))
         #expect(session.trashRequest(for: "Nope.md") == .refused(.notFound("Nope.md")))
         try folder.write("Vault/Inner.md.n62lock", "locked")
@@ -183,9 +184,77 @@ import VaultKit
         #expect(folder.exists("Vault/Plain.md"))
     }
 
+    @Test func theFolderQuestionCountsNotesAndOtherFilesApart() async throws {
+        let folder = try vaultFolder()
+        try folder.write("Work/Deep/picture.png", "png")
+        try folder.write("Work/Deep/F.md", "# F\n")
+        let session = try await session(folder)
+        defer { session.stop() }
+        #expect(session.noteCount(in: "Work") == 3)
+        #expect(session.attachmentCount(in: "Work") == 1)
+        #expect(session.trashRequest(for: "Work") == .confirmFolder(name: "Work", notes: 3, attachments: 1))
+    }
+
+    // MARK: Locking and moving at the same time
+
+    @Test func aNoteThatIsBeingLockedInAnotherWindowIsNotMoved() async throws {
+        let folder = try vaultFolder()
+        let first = try await session(folder)
+        let second = try await session(folder)
+        defer {
+            first.stop()
+            second.stop()
+        }
+        first.pathsBeingLocked.insert("B.md")
+        #expect(second.trashRequest(for: "B.md") == .refused(.beingLocked))
+        await #expect(throws: ItemError.beingLocked) { try await second.moveToTrash("B.md") }
+        await #expect(throws: ItemError.beingLocked) { try await first.moveToTrash("B.md") }
+        #expect(folder.exists("B.md"))
+        // A folder that holds the note waits as well; another note does not.
+        first.pathsBeingLocked.insert("Work/D.md")
+        #expect(second.trashRequest(for: "Work") == .refused(.beingLocked))
+        #expect(second.trashRequest(for: "Work/E.md") == .go)
+        first.pathsBeingLocked.removeAll()
+        #expect(second.trashRequest(for: "B.md") == .go)
+    }
+
+    @Test func anItemThatIsOnItsWayToTheTrashIsNotOpenedOrMovedAgain() async throws {
+        let folder = try vaultFolder()
+        let first = try await session(folder)
+        let second = try await session(folder)
+        defer {
+            first.stop()
+            second.stop()
+        }
+        first.items.beingTrashed.insert("B.md")
+        second.items.beingTrashed.insert("B.md")
+        second.open("B.md")
+        #expect(second.openNotePath == nil)
+        #expect(second.tabs.isEmpty)
+        #expect(first.trashRequest(for: "B.md") == .refused(.beingMoved))
+        await #expect(throws: ItemError.beingMoved) { try await first.moveToTrash("B.md") }
+        #expect(folder.exists("B.md"))
+    }
+
+    @Test func theItemIsFreeAgainAfterTheMove() async throws {
+        let folder = try vaultFolder()
+        let first = try await session(folder)
+        let second = try await session(folder)
+        defer {
+            first.stop()
+            second.stop()
+        }
+        _ = try await first.moveToTrash("B.md")
+        #expect(first.items.beingTrashed.isEmpty)
+        #expect(second.items.beingTrashed.isEmpty)
+        try await first.restoreLastTrashed()
+        first.open("B.md")
+        #expect(await eventually { first.openNote?.path == "B.md" })
+    }
+
     // MARK: Which change ⌘Z takes back
 
-    @Test func theNewerOfTheTrashAndTheRenameIsTakenBackFirst() async throws {
+    @Test func theNewerOfTheTrashAndTheRenameIsTheOnlyWayBack() async throws {
         let folder = try vaultFolder()
         let session = try await makeIndexedSession(folder)
         defer { session.stop() }
@@ -196,16 +265,14 @@ import VaultKit
         rename.name = "Bee"
         await rename.submit()
         await rename.confirm()
+        // The rename replaced the offer of the trash.
         #expect(session.latestUndo == .refactor)
-        try await session.undoLastRefactor()
+        #expect(session.lastTrashed == nil)
+        _ = try await session.moveToTrash("C.md")
+        // And the other way round: the older rename is not offered again when the trash bar is gone.
         #expect(session.latestUndo == .trash)
-        try await session.restoreLastTrashed()
+        #expect(session.lastRefactor == nil)
+        session.dismissLastTrashed()
         #expect(session.latestUndo == nil)
-        let rename2 = try #require(session.renameModel(for: "C.md"))
-        rename2.name = "Cee"
-        await rename2.submit()
-        await rename2.confirm()
-        _ = try await session.moveToTrash("B.md")
-        #expect(session.latestUndo == .trash)
     }
 }

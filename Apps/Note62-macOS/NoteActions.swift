@@ -10,7 +10,7 @@ struct NoteAction: Identifiable {
     /// The actions are shown in groups, a divider between them.
     enum Group: Int, CaseIterable { case manage, protection, remove }
     /// The menus that offer the action.
-    enum Place: Hashable { case noteMenu, contextMenu, fileMenu }
+    enum Place: Hashable { case noteMenu, contextMenu, tabMenu, fileMenu }
 
     let id: String
     let group: Group
@@ -19,6 +19,8 @@ struct NoteAction: Identifiable {
     var shortcut: KeyboardShortcut?
     var places: Set<Place> = [.noteMenu, .contextMenu]
     var isEnabled = true
+    /// A row that only tells something (no action): shown first in its group.
+    var status: String?
     let perform: () -> Void
 }
 
@@ -34,13 +36,22 @@ struct NoteActionList {
     func actions(for path: String) -> [NoteAction] {
         guard let item = session.root.item(at: path), !path.isEmpty else { return [] }
         var list: [NoteAction] = [
-            NoteAction(id: "rename", group: .manage, title: "Rename…") { items.rename(path) },
-            NoteAction(id: "move", group: .manage, title: "Move…") { items.move(path) },
+            NoteAction(id: "rename", group: .manage, title: "Rename…", isEnabled: !item.isLocked) {
+                items.rename(path)
+            },
+            NoteAction(id: "move", group: .manage, title: "Move…", isEnabled: !item.isLocked) { items.move(path) },
         ]
         let unlocked = session.locks.state == .unlocked
         switch item.kind {
         case .note:
             if item.isLocked {
+                let state = unlocked ? String(localized: "Unlocked for this session") : String(localized: "Locked")
+                list.append(
+                    NoteAction(
+                        id: "protectionState", group: .protection, title: "Protected with a password",
+                        places: [.noteMenu],
+                        status: "\(String(localized: "Protected with a password")) · \(state)"
+                    ) {})
                 list.append(
                     NoteAction(
                         id: "unprotect", group: .protection, title: "Remove Password Protection…",
@@ -71,7 +82,7 @@ struct NoteActionList {
                 NoteAction(
                     id: "trash", group: .remove, title: "Move to Trash", role: .destructive,
                     shortcut: withShortcut ? KeyboardShortcut(.delete, modifiers: .command) : nil,
-                    places: [.noteMenu, .contextMenu, .fileMenu]
+                    places: [.noteMenu, .contextMenu, .tabMenu, .fileMenu]
                 ) { items.trash(path) })
         }
         return list
@@ -90,9 +101,13 @@ struct NoteActionButtons: View {
             if !members.isEmpty {
                 if position > 0, shown.contains(where: { $0.group.rawValue < group.rawValue }) { Divider() }
                 ForEach(members) { action in
-                    Button(role: action.role, action: action.perform) { Text(action.title) }
-                        .optionalShortcut(action.shortcut)
-                        .disabled(!action.isEnabled)
+                    if let status = action.status {
+                        Text(verbatim: status)
+                    } else {
+                        Button(role: action.role, action: action.perform) { Text(action.title) }
+                            .optionalShortcut(action.shortcut)
+                            .disabled(!action.isEnabled)
+                    }
                 }
             }
         }

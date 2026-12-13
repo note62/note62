@@ -228,7 +228,8 @@ public final class VaultSession {
     @ObservationIgnored public var attachmentOpener: (@MainActor (String) -> Void)?
     /// The last rename or move, which ⌘Z takes back as long as nothing was edited after it.
     public internal(set) var lastRefactor: RefactorOutcome? {
-        didSet { if lastRefactor != nil { items.refactorStamp = items.nextStamp() } }
+        // One way back at a time: a rename or a move replaces the offer to take the last trash back.
+        didSet { if lastRefactor != nil { dismissLastTrashed() } }
     }
     /// Pinned notes, the last note put into the trash and the last paths that changed (``VaultSession/pinnedNotes``).
     let items = ItemTracking()
@@ -493,7 +494,9 @@ public final class VaultSession {
 
     /// Shows the note `path` (a line, when given, is selected once the note is in the editor).
     func startOpening(_ path: String, line: Int? = nil) {
-        guard !pathsBeingLocked.contains(VaultPath.normalized(path)) else { return }
+        guard !pathsBeingLocked.contains(VaultPath.normalized(path)),
+            !items.beingTrashed.contains(VaultPath.normalized(path))
+        else { return }
         openAttachmentPath = nil
         taskView = nil
         openView = nil

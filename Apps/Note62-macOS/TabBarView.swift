@@ -222,7 +222,7 @@ private struct TabItemView: View {
             if let path = tab.path {
                 Divider()
                 let list = NoteActionList(session: session, items: itemActions, lockFlow: lockFlow)
-                NoteActionButtons(actions: list.actions(for: path).filter { $0.id == "trash" }, place: .contextMenu)
+                NoteActionButtons(actions: list.actions(for: path), place: .tabMenu)
             }
         }
         .accessibilityElement(children: .combine)
