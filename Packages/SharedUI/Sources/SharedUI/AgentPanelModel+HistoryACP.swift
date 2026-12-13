@@ -24,7 +24,8 @@ extension AgentPanelModel {
                 id, mcpServers: acpMCPServers(capabilities), disallowedTools: level.disallowedAgentTools)
             return true
         } catch ACPError.unsupported {
-            return (try? await client.loadSession(id, mcpServers: [], disallowedTools: level.disallowedAgentTools)) != nil
+            return (try? await client.loadSession(id, mcpServers: [], disallowedTools: level.disallowedAgentTools))
+                != nil
         } catch {
             return false
         }

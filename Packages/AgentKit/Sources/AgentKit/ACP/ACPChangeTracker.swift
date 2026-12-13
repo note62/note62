@@ -173,7 +173,8 @@ struct ACPBaseline: Sendable {
     /// what the user approved as a proposal (`isOwn`), what the person saved from the editor (`userEdited`) and every
     /// note that is locked now, was locked or was unlocked meanwhile.
     func changes(
-        access: AgentNoteAccess, limits: ACPChangeLimits, userEdited: Set<String>, isOwn: (String, String) -> Bool
+        access: AgentNoteAccess, limits: ACPChangeLimits, userEdited: Set<String>, unreadable extra: [String] = [],
+        isOwn: (String, String) -> Bool
     ) -> [ACPFileChange]? {
         guard let tree = try? access.vault.scan() else { return nil }
         var result: [ACPFileChange] = []
@@ -197,7 +198,7 @@ struct ACPBaseline: Sendable {
                         ? ACPFileChange(path: node.path, kind: .changed, reason: .editedByYou) : change)
             }
         }
-        let unreadable = tree.issues.filter { $0.kind == .unreadable }.map(\.path)
+        let unreadable = tree.issues.filter { $0.kind == .unreadable }.map(\.path) + extra
         for (path, known) in entries where !seen.contains(path) && access.canUse(path) {
             // Below a folder that could not be read now, a missing note is not a deleted one: it is not known.
             if unreadable.contains(where: { path == $0 || path.hasPrefix($0 + "/") }) {
@@ -263,11 +264,12 @@ extension ACPClient {
         let limits = changeLimits
         let applied = appliedTexts
         let edited = userEdited
+        let unreadable = unreadableFolders
         let task = Task {
             let changes = await Task.detached {
-                baseline.changes(access: access, limits: limits, userEdited: edited) { path, text in
-                    applied[path] == text
-                }
+                baseline.changes(
+                    access: access, limits: limits, userEdited: edited, unreadable: unreadable,
+                    isOwn: { applied[$0] == $1 })
             }.value
             self.announce(changes)
         }
@@ -303,7 +305,10 @@ extension ACPClient {
                 userEdited.remove(path)
                 continue
             }
-            if access.vault.ownWrites.contains(NoteText.normalized(current), at: path), appliedTexts[path] == nil {
+            let text = NoteText.normalized(current)
+            // The text that an approved proposal left in the note is the agent's; any other own write is a save of the
+            // person (the approved text may be stale: it is only forgotten when the watcher reports the change).
+            if access.vault.ownWrites.contains(text, at: path), appliedTexts[path] != text {
                 userEdited.insert(path)
             } else {
                 userEdited.remove(path)
@@ -329,14 +334,13 @@ extension ACPClient {
                 else { throw VaultError.conflict(path) }
                 try vault.createFile(original, at: path)
             case .modified, .created:
-                guard access.isPlainNote(path) else { throw VaultError.conflict(path) }
-                let current = try vault.readNote(at: path, maxBytes: configuration.maxReadBytes)
-                guard NoteText.normalized(current) == change.after else { throw VaultError.conflict(path) }
-                try vault.moveToTrash(path)
+                guard access.isPlainNote(path), let after = change.after else { throw VaultError.conflict(path) }
+                // Checked while the note is moved: a save that comes in between is put back, not trashed.
+                try vault.moveToTrash(path, ifUnchangedFrom: after)
                 if change.kind == .modified, let original = change.original {
                     do { try vault.createFile(original, at: path) } catch {
                         // Put back what was there; the trash holds the original bytes of it.
-                        try? vault.createFile(Data(current.utf8), at: path)
+                        try? vault.createFile(Data(after.utf8), at: path)
                         throw error
                     }
                 }
@@ -357,6 +361,9 @@ extension ACPClient {
 
     /// What the last turn changed and has not been undone.
     public var settledChanges: [ACPFileChange] { settled.values.sorted { $0.path < $1.path } }
+
+    /// Test hook: folders the next comparison treats as unreadable (a permission cannot be relied on in a test).
+    func setUnreadableFolders(_ folders: [String]) { unreadableFolders = folders }
 
     /// Test hook: smaller limits of the tracker.
     func setChangeLimits(maxNotes: Int? = nil, maxNoteBytes: Int? = nil) {

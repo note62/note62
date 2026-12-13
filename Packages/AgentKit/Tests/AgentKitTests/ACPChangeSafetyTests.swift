@@ -311,6 +311,7 @@ extension ACPClient {
     func testMarkEdited(_ path: String) { userEdited.insert(path) }
     func testEdited() -> Set<String> { userEdited }
     func testBeginSettling() { settling = Task {} }
+    func testSetApplied(_ path: String, _ text: String) { appliedTexts[path] = text }
 }
 
 @Suite("ACP changes: saves during settlement and unreadable folders")
@@ -337,16 +338,50 @@ struct ACPSettlementSafetyTests {
 
     @Test func aFolderThatBecomesUnreadableDoesNotDeleteItsNotes() async throws {
         let rig = try await ACPHarness.make(files: ["Notes/A.md": "a\n", "Plan.md": "one\n"], excluded: [])
-        let folder = rig.env.root.appendingPathComponent("Notes").path
-        defer { _ = try? FileManager.default.setAttributes([.posixPermissions: 0o755], ofItemAtPath: folder) }
         let session = try await rig.openSession()
+        // The scan reports the folder as unreadable (injected: a permission does not hide it from every user).
+        await rig.client.setUnreadableFolders(["Notes"])
         try await turn(rig, session) {
-            try FileManager.default.setAttributes([.posixPermissions: 0o000], ofItemAtPath: folder)
+            try FileManager.default.removeItem(at: rig.env.root.appendingPathComponent("Notes/A.md"))
         }
         let changes = await rig.log.settledChanges().flatMap { $0 }
         #expect(!changes.contains { $0.kind == .deleted })
         let unknown = changes.first { $0.path == "Notes/A.md" }
-        #expect(unknown?.reason == .incompleteSnapshot && unknown?.isRevertible == false)
+        #expect(unknown?.reason == .incompleteSnapshot)
+        #expect(unknown?.isRevertible == false)
+        await rig.client.shutdown()
+    }
+
+    @Test func aSaveAfterAnApprovedProposalIsTheEditorsNotTheAgents() async throws {
+        let rig = try await ACPHarness.make(files: ["Plan.md": "one\n"], excluded: [])
+        await rig.client.testBeginSettling()
+        await rig.client.testSetApplied("Plan.md", "approved\n")
+        try rig.env.vault.writeNote("typed\n", to: "Plan.md")
+        await rig.client.vaultDidChange([.changed("Plan.md")])
+        #expect(await rig.client.testEdited() == ["Plan.md"])
+        await rig.client.shutdown()
+    }
+
+    @Test func theApprovedTextItselfIsNotAnEditorSave() async throws {
+        let rig = try await ACPHarness.make(files: ["Plan.md": "one\n"], excluded: [])
+        await rig.client.testBeginSettling()
+        await rig.client.testSetApplied("Plan.md", "approved\n")
+        try rig.env.vault.writeNote("approved\n", to: "Plan.md")
+        await rig.client.vaultDidChange([.changed("Plan.md")])
+        #expect(await rig.client.testEdited().isEmpty)
+        await rig.client.shutdown()
+    }
+
+    @Test func anUndoNeverTrashesASaveThatCameInAfterTheDiff() async throws {
+        let rig = try await ACPHarness.make(files: ["Plan.md": "one\n"], excluded: [])
+        let session = try await rig.openSession()
+        try await turn(rig, session) { try rig.env.write("Plan.md", "agent\n") }
+        await eventually("told") { await rig.log.settledChanges().count == 1 }
+        // The note changes after the card was made: the undo must not take it away.
+        try rig.env.write("Plan.md", "typed meanwhile\n")
+        await #expect(throws: ACPRevertError.conflict) { try await rig.client.revert(path: "Plan.md") }
+        let kept = try rig.env.read("Plan.md")
+        #expect(kept == "typed meanwhile\n")
         await rig.client.shutdown()
     }
 }

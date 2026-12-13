@@ -73,6 +73,8 @@ public actor ACPClient {
     private var initializing = false
     var sessions: [ACPSessionID: SessionState] = [:]
     var appliedTexts: [String: String] = [:]
+    /// Folders the comparison counts as unreadable besides those the scan reports (set by tests only).
+    var unreadableFolders: [String] = []
     /// The notes before the running turn, and what the last turn changed outside ACP (`ACPChangeTracker.swift`).
     var baseline: ACPBaseline?
     var settled: [String: ACPFileChange] = [:]
