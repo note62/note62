@@ -19,7 +19,7 @@ extension AgentPanelModel {
             result.append(.api)
         }
         if enabled.isAgentEnabled(AgentChoiceKey.device) { result.append(.onDevice) }
-        return result + acpChoices
+        return result + acpChoices + remoteChoices
     }
 
     /// The providers of the direct API the header offers: the ones that are on in the settings and set up.
@@ -33,7 +33,7 @@ extension AgentPanelModel {
 
     /// Whether the conversation talks to this provider (not to an ACP agent).
     public func isSelected(_ choice: ProviderChoice) -> Bool {
-        if case .acp = backend { return false }
+        if backend.usesACP { return false }
         return provider == choice
     }
 
@@ -65,7 +65,7 @@ extension AgentPanelModel {
     /// new one with the chosen agent.
     public func selectBackend(_ new: AgentBackend) {
         guard new != backend else { return }
-        if case .acp(let id) = new, acpAgent(id) == nil { return }
+        if isMissingAgent(new) { return }
         backend = new
         // The provider of the panel follows the backend: the device model is its own backend.
         if new == .onDevice {
@@ -99,6 +99,7 @@ extension AgentPanelModel {
                 text: text, note: attached.currentNote, selectionCharacters: attached.selection?.text.count))
         recordContext(attached)
         isRunning = true
+        beginRemoteTurn()
         let turn = generation
         runTask = Task { [weak self] in
             await self?.runACP(text, context: attached, generation: turn)
@@ -189,13 +190,7 @@ extension AgentPanelModel {
     /// `session/new` with the working directory of the vault and the MCP server of Note62.
     private func ensureACPRun(turn: Int) async throws -> ACPRun {
         if let run = acp.run { return run }
-        guard !isSandboxed else { throw ACPError.launchFailed("sandboxed") }
-        guard case .acp(let agentID) = backend,
-            let command = await settings.launchCommand(for: agentID, vault: vault.id)
-        else {
-            throw ACPPanelError.agentMissing
-        }
-        let launched = try await acpLauncher(command, vault.rootURL)
+        let launched = try await launchACPAgent()
         let excluded = effective.excludedFolders
         let proposals = ProposalStore(vault: vault, excludedFolders: excluded)
         let runID = UUID()
@@ -203,6 +198,7 @@ extension AgentPanelModel {
         var configuration = ACPClientConfiguration()
         let allowsWrites = effective.permission.allowsProposals
         configuration.allowsWrites = allowsWrites
+        configuration.isRemote = launched.isRemote
         let client = ACPClient(
             transport: launched.transport, access: AgentNoteAccess(vault: vault, excludedFolders: excluded),
             proposals: proposals, permissionHandler: bridge, configuration: configuration)
@@ -279,6 +275,7 @@ extension AgentPanelModel {
 
     /// Ends the agent of the conversation: the process is stopped, what waits for the user is answered as cancelled.
     func endACPConversation() {
+        endRemoteConversation()
         for wait in acp.permissionWaits.values { wait.resume(returning: .cancelled) }
         acp.permissionWaits = [:]
         acp.earlyCancelled = []
@@ -297,6 +294,10 @@ extension AgentPanelModel {
 
     private func failACP(_ error: any Error, run: ACPRun?) {
         if error is CancellationError { return }
+        if let issue = remoteIssue(of: error, run: run) {
+            append(.failure(.remoteLink(issue)))
+            return
+        }
         if case .launchFailed = error as? ACPError, isSandboxed {
             append(.failure(.acpSandboxed))
             return
@@ -321,6 +322,10 @@ extension AgentPanelModel {
 
     /// The agent exited or the connection broke: shown once, with the end of its error output.
     private func reportDisconnect(run: ACPRun?, reason: String) {
+        if let run, run.launched.isRemote {
+            remoteConnectionLost(run: run)
+            return
+        }
         if let run {
             guard !run.failureShown else { return }
             run.failureShown = true
@@ -348,6 +353,7 @@ extension AgentPanelModel {
             noteExternalChange(change)
         case .turnEnded:
             run.endedTurns += 1
+            if run.launched.isRemote { endRemoteTurn() }
         case .diagnostic:
             break
         case .disconnected(let error):

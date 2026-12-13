@@ -8,13 +8,16 @@ public struct ACPLaunchedAgent: Sendable {
     public let errorTail: @Sendable () -> String
     /// Ends the agent (closes its input, then terminates it).
     public let terminate: @Sendable () async -> Void
+    /// The agent runs on a server over a connection (docs/08, "Vzdálení agenti"), not as a process of this Mac.
+    public let isRemote: Bool
 
     public init(
-        transport: any ACPTransport, errorTail: @escaping @Sendable () -> String = { "" },
+        transport: any ACPTransport, errorTail: @escaping @Sendable () -> String = { "" }, isRemote: Bool = false,
         terminate: @escaping @Sendable () async -> Void
     ) {
         self.transport = transport
         self.errorTail = errorTail
+        self.isRemote = isRemote
         self.terminate = terminate
     }
 }

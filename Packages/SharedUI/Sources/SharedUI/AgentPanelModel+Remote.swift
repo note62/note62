@@ -1,0 +1,237 @@
+import AgentKit
+import Foundation
+import VaultKit
+
+// The conversation of the panel with a remote ACP agent (docs/08, "Vzdálení agenti"): choosing it, connecting, what
+// happens when the connection drops, and what the agent changed on the server. `ACPClient` and `ACPRemoteLink` of
+// AgentKit do the protocol and the connection; the rest of the conversation is the one of every ACP agent
+// (`AgentPanelModel+ACP`).
+
+/// What the panel keeps about the remote agent of the conversation.
+@MainActor
+final class RemotePanelState {
+    /// What the panel shows of the connection (it follows the states of `link`).
+    let connection = RemoteAgentConnection()
+    /// The link of the conversation (a new one for every connection that is made on a message).
+    var link: ACPRemoteLink?
+    /// The rules the server was given when the link last connected.
+    var policy: ACPRemotePolicy?
+    var tracker = RemoteChangeTracker()
+    /// Listens to the synchronization runs of the vault.
+    var feedTask: Task<Void, Never>?
+    /// Asks for a synchronization run (when the agent's turn ended, so its changes come without waiting).
+    var requestSync: (@MainActor () -> Void)?
+}
+
+/// The remote agent cannot be reached for a reason that is not an error of the link.
+struct RemoteAgentLaunchError: Error, Equatable {
+    let issue: RemoteAgentIssue
+}
+
+extension AgentBackend {
+    /// The conversation talks to an ACP agent (a local process or a remote one).
+    var usesACP: Bool {
+        switch self {
+        case .acp, .remote: true
+        case .api, .onDevice: false
+        }
+    }
+}
+
+extension AgentPanelModel {
+    // MARK: Choosing the agent
+
+    /// The state of the connection to the remote agent of the conversation, for the strip above the composer.
+    public var remoteConnection: RemoteAgentConnection { acp.remote.connection }
+
+    /// A remote ACP agent of the settings that apply to this vault.
+    func remoteAgent(_ id: String) -> RemoteACPAgentSetting? { effective.remoteAgents.first { $0.id == id } }
+
+    /// The remote agents the header offers: the ones that are on in the settings. They work in the sandboxed build too
+    /// (they need the network, not a process).
+    public var remoteChoices: [AgentBackend] {
+        let enabled = effective
+        return enabled.remoteAgents.filter { enabled.isAgentEnabled(AgentChoiceKey.remote($0.id)) }.map {
+            .remote($0.id)
+        }
+    }
+
+    /// The name of the chosen remote agent as set in the settings.
+    public var remoteAgentName: String? {
+        guard case .remote(let id) = backend else { return nil }
+        return remoteAgent(id)?.name
+    }
+
+    /// The name of a remote agent as set in the settings.
+    public func remoteAgentTitle(_ id: String) -> String { remoteAgent(id)?.name ?? id }
+
+    /// The agent was removed from the settings.
+    func isMissingAgent(_ choice: AgentBackend) -> Bool {
+        switch choice {
+        case .acp(let id): acpAgent(id) == nil
+        case .remote(let id): remoteAgent(id) == nil
+        case .api, .onDevice: false
+        }
+    }
+
+    /// What the panel can do with the chosen ACP agent; `nil` when the conversation is not with one. A remote agent
+    /// works in the sandboxed build too (it needs the network, not a process).
+    var acpAvailability: AgentAvailability? {
+        switch backend {
+        case .acp(let id):
+            if acpAgent(id) == nil { return .acpAgentMissing }
+            return isSandboxed ? .acpSandboxed : .ready
+        case .remote(let id):
+            return remoteAgent(id) == nil ? .acpAgentMissing : .ready
+        case .api, .onDevice:
+            return nil
+        }
+    }
+
+    // MARK: Connecting
+
+    /// Starts the agent of the conversation: a process for a local agent, a connection for a remote one.
+    func launchACPAgent() async throws -> ACPLaunchedAgent {
+        if case .remote(let id) = backend { return try await launchRemoteAgent(id) }
+        guard !isSandboxed else { throw ACPError.launchFailed("sandboxed") }
+        guard case .acp(let agentID) = backend,
+            let command = await settings.launchCommand(for: agentID, vault: vault.id)
+        else {
+            throw ACPPanelError.agentMissing
+        }
+        return try await acpLauncher(command, vault.rootURL)
+    }
+
+    /// Opens the link to the remote agent and waits for the server to let the client in. The link connects only now,
+    /// on a message: nothing is connected by itself. While it waits (the network is down, the server restarts) the
+    /// states of the link are in `remoteConnection`.
+    private func launchRemoteAgent(_ id: String) async throws -> ACPLaunchedAgent {
+        guard let agent = remoteAgent(id) else { throw ACPPanelError.agentMissing }
+        let endpoint: ACPRemoteEndpoint
+        do {
+            endpoint = try ACPRemoteEndpoint(address: agent.address, agentID: agent.agentID)
+        } catch {
+            let issue = RemoteAgentIssue.invalidAddress((error as? ACPRemoteAddressError) ?? .malformed)
+            remoteConnection.show(issue)
+            throw RemoteAgentLaunchError(issue: issue)
+        }
+        let recorder = RemotePolicyRecorder()
+        let link = settings.panelRemoteLink(agent: id, vault: vault.id, endpoint: endpoint, recorder: recorder)
+        if let old = acp.remote.link { Task { await old.close() } }
+        acp.remote.link = link
+        remoteConnection.follow(link)
+        do {
+            let transport = try await link.open()
+            acp.remote.policy = recorder.policy
+            return ACPLaunchedAgent(transport: transport, isRemote: true, terminate: { await transport.close() })
+        } catch {
+            if acp.remote.link === link { acp.remote.link = nil }
+            await link.close()
+            throw error
+        }
+    }
+
+    /// The reason a start of the remote agent failed, worded for the panel; `nil` for any other failure.
+    func remoteIssue(of error: any Error, run: ACPRun?) -> RemoteAgentIssue? {
+        if let launch = error as? RemoteAgentLaunchError { return launch.issue }
+        if let issue = RemoteAgentIssue(error) { return issue }
+        if case .remote = backend, run == nil, case .disconnected? = error as? ACPError {
+            // The server let the client in and the connection broke before the agent answered `initialize`.
+            return .failure(.connectionLost)
+        }
+        return nil
+    }
+
+    // MARK: Lost connection
+
+    /// The connection to the agent broke. The agent on the server is gone with it, and so is its session: the next
+    /// message connects again and takes up the session with `session/load` when the agent can, otherwise the agent gets
+    /// the conversation as context, the same as when the person switches to another agent. What goes out is what is
+    /// allowed now: the transcript is checked against the excluded folders and the protected notes before every
+    /// message (`endStaleTranscript`), so a conversation that holds text that may not go out has ended by then.
+    func remoteConnectionLost(run: ACPRun) {
+        guard !run.failureShown else { return }
+        run.failureShown = true
+        acp.remote.tracker.turnEnded()
+        acp.remote.requestSync?()
+        flushText()
+        if !viewingOnly {
+            conversation?.acpResume = conversation?.acpSessionID
+            handoff = Self.handoffTurns(
+                of: Array(entries[freshContextStart...]), limit: Self.handoffLimit(backend: backend, provider: provider)
+            )
+        }
+        append(.failure(.remoteLink(.sessionEnded)))
+    }
+
+    /// The conversation ended or another agent was chosen: the link is closed and nothing of it is shown any more.
+    func endRemoteConversation() {
+        acp.remote.tracker.reset()
+        acp.remote.policy = nil
+        remoteConnection.reset()
+        guard let link = acp.remote.link else { return }
+        acp.remote.link = nil
+        Task { await link.close() }
+    }
+
+    /// The permission level or the excluded folders differ from what the server was told: the connection does not learn
+    /// about a change, so the conversation starts again and the next one connects with the new rules (docs/08).
+    func endRemoteConversationIfRulesChanged() -> Bool {
+        guard let run = acp.run, run.launched.isRemote, let told = acp.remote.policy,
+            told != settings.remotePolicy(for: vault.id)
+        else { return false }
+        resetConversation(notice: entries.isEmpty ? nil : .permissionChanged)
+        return true
+    }
+
+    // MARK: What the agent changed on the server
+
+    /// The turn of a remote agent begins: what the synchronization brings from now on may be its work.
+    func beginRemoteTurn() {
+        if case .remote = backend { acp.remote.tracker.turnStarted() }
+    }
+
+    /// The agent ended its turn (the server has put its changes into the vault by now): the changes come with the next
+    /// synchronization runs, which are asked for.
+    func endRemoteTurn() {
+        acp.remote.tracker.turnEnded()
+        acp.remote.requestSync?()
+    }
+
+    /// Listens to the synchronization runs of the vault: what they bring from the server while a remote agent works (or
+    /// right after) is shown as changed without approval. `requestSync` starts a run when the agent's turn ended.
+    public func attachSyncRuns(_ runs: AsyncStream<SyncPull>, requestSync: (@MainActor () -> Void)? = nil) {
+        acp.remote.feedTask?.cancel()
+        acp.remote.requestSync = requestSync
+        acp.remote.feedTask = Task { [weak self] in
+            for await run in runs {
+                guard let self, !isShutDown else { return }
+                handleSyncRun(run)
+            }
+        }
+    }
+
+    func handleSyncRun(_ run: SyncPull) {
+        guard let pull = acp.remote.tracker.runEnded(run) else { return }
+        // The server did not give the agent what it may not see, so a change there is not the agent's.
+        let access = AgentNoteAccess(vault: vault, excludedFolders: effective.excludedFolders)
+        let paths = pull.paths.filter { access.canUse($0) }
+        guard !paths.isEmpty || pull.wasReset else { return }
+        flushText()
+        noteRemoteChanges(paths, rescan: pull.wasReset)
+    }
+
+    /// The card "Changed without your approval" of the turn: the same card a local agent's changes outside ACP get.
+    private func noteRemoteChanges(_ paths: [String], rescan: Bool) {
+        let turnStart = entries.lastIndex { if case .user = $0.kind { true } else { false } } ?? -1
+        let existing = entries.indices.last { index in
+            index > turnStart && { if case .externalChanges = entries[index].kind { true } else { false } }()
+        }
+        if let existing, case .externalChanges(let known, let knownRescan) = entries[existing].kind {
+            entries[existing].kind = .externalChanges(
+                paths: known + paths.filter { !known.contains($0) }, rescan: knownRescan || rescan)
+        } else {
+            append(.externalChanges(paths: paths, rescan: rescan))
+        }
+    }
+}

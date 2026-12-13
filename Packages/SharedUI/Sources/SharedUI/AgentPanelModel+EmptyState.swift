@@ -38,7 +38,7 @@ extension AgentPanelModel {
     }
 
     public var emptyNote: AgentEmptyNote {
-        if case .acp = backend { return .ownTools }
+        if backend.usesACP { return .ownTools }
         if backend == .onDevice { return .answersOnly }
         return effective.permission.allowsProposals ? .approval : .readOnly
     }

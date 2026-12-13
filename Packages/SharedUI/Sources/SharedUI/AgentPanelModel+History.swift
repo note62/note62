@@ -105,6 +105,8 @@ extension AgentPanelModel {
             StoredAgent(backend: "device", provider: nil, acpID: nil, name: currentAgentName)
         case .acp(let id):
             StoredAgent(backend: "acp", provider: nil, acpID: id, name: currentAgentName)
+        case .remote(let id):
+            StoredAgent(backend: "remote", provider: nil, acpID: id, name: currentAgentName)
         }
     }
 
@@ -355,6 +357,8 @@ extension AgentPanelModel {
         switch record.agent.backend {
         case "acp":
             if let id = record.agent.acpID, acpAgent(id) != nil { backend = .acp(id) } else { backend = .api }
+        case "remote":
+            if let id = record.agent.acpID, remoteAgent(id) != nil { backend = .remote(id) } else { backend = .api }
         case "device":
             backend = .onDevice
             provider = .appleOnDevice
@@ -400,6 +404,7 @@ extension AgentPanelModel {
             return
         }
         if case .acp(let id) = backend, record.agent.acpID == id { state.acpResume = record.acpSessionID }
+        if case .remote(let id) = backend, record.agent.acpID == id { state.acpResume = record.acpSessionID }
         handoff = Self.handoffTurns(
             of: entries, limit: Self.handoffLimit(backend: backend, provider: provider))
     }

@@ -233,10 +233,7 @@ public final class AgentPanelModel {
     // MARK: State
 
     public var availability: AgentAvailability {
-        if case .acp(let id) = backend {
-            if acpAgent(id) == nil { return .acpAgentMissing }
-            return isSandboxed ? .acpSandboxed : .ready
-        }
+        if let acp = acpAvailability { return acp }
         if backend == .onDevice {
             if case .unavailable(let reason) = onDevice.availability { return .onDeviceUnavailable(reason) }
             return indexProvider() == nil ? .needsIndex : .ready
@@ -295,7 +292,7 @@ public final class AgentPanelModel {
             return
         }
         let attached = attachedContext
-        if case .acp = backend {
+        if backend.usesACP {
             sendACP(text, attached: attached)
             return
         }
@@ -348,7 +345,7 @@ public final class AgentPanelModel {
             backend = provider == .appleOnDevice ? .onDevice : .api
         }
         selectionBox.value = settings.selection(for: provider, vault: vault.id)
-        if case .acp(let id) = backend, acpAgent(id) == nil {
+        if isMissingAgent(backend) {
             // The agent was removed: its conversation is gone with it, the panel is back at the direct provider
             // (the model of the device is its own backend).
             backend = provider == .appleOnDevice ? .onDevice : .api
@@ -363,6 +360,7 @@ public final class AgentPanelModel {
             resetConversation(notice: entries.isEmpty ? nil : .permissionChanged)
             return
         }
+        if endRemoteConversationIfRulesChanged() { return }
         if quickProposals != nil, quickExcludedFolders != effective.excludedFolders {
             resetConversation(notice: entries.isEmpty ? nil : .foldersChanged)
             return

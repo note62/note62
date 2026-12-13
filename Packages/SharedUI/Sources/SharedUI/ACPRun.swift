@@ -52,6 +52,8 @@ final class ACPState {
     var earlyCancelled: Set<UUID> = []
     /// The proposals that came from the agent's `fs/write_text_file`.
     var agentWrites: Set<UUID> = []
+    /// What the panel keeps about a remote agent (see `AgentPanelModel+Remote`).
+    var remote = RemotePanelState()
 }
 
 /// Hands the permission requests of the client to the panel: a card with the agent's choices, answered by the user.

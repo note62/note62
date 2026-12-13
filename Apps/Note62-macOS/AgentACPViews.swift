@@ -326,6 +326,7 @@ struct AgentPicker: View {
     @State private var searchPath: String?
 
     private var providers: [ProviderChoice] { model.providerChoices }
+    /// The local agents that are found on this Mac, then the remote ones (they need no program here).
     private var agents: [AgentBackend] {
         model.acpChoices.filter { choice in
             guard case .acp(let id) = choice, let executable = model.acpExecutable(id) else { return false }
@@ -335,7 +336,7 @@ struct AgentPicker: View {
                 ?? ([ProcessInfo.processInfo.environment["PATH"]].compactMap { $0 }
                 + LoginShellPath.fallbackDirectories).joined(separator: ":")
             return LoginShellPath.resolve(executable, searchPath: path) != nil
-        }
+        } + model.remoteChoices
     }
 
     var body: some View {
@@ -395,6 +396,7 @@ struct AgentPicker: View {
 
     private func title(_ backend: AgentBackend) -> String {
         if case .acp(let id) = backend { return String(localized: "\(model.acpAgentTitle(id)) · ACP · local") }
+        if case .remote(let id) = backend { return String(localized: "\(model.remoteAgentTitle(id)) · ACP · remote") }
         return model.currentAgentName
     }
 }
