@@ -272,7 +272,7 @@ Kódové bloky se podle jazyka nebarví. Našeptávání (vyskakovací okno) je 
 | `BridgeMessage` | Ověřené zprávy ze stránky. |
 | `PreviewExporter` | HTML bez skriptů; PDF a tisk přes `NSPrintOperation` jen na macOS (`PreviewExport.swift`). |
 
-JS strana (`Web/src/`): markdown-it s pluginy pro wikiodkazy, tagy, callouty, úkoly, pohledy, štítky a ID bloků, KaTeX, Mermaid a PlantUML (načtené až při potřebě, vykreslené v prohlížeči), DOMPurify a morphdom.
+JS strana (`Web/src/`): markdown-it s pluginy pro wikiodkazy, tagy, callouty, úkoly, pohledy, štítky a ID bloků, KaTeX, Mermaid, PlantUML, Graphviz a Markmap (načtené až při potřebě, vykreslené v prohlížeči), DOMPurify a morphdom.
 
 **Závislosti.** Žádné Swift balíčky; prostředky `Resources/web/` z `Web/`.
 
