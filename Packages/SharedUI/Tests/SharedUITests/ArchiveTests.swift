@@ -242,6 +242,32 @@ import VaultKit
         #expect(folder.exists("B.md"))
     }
 
+    @Test func whatLiesInAFolderOnItsWayToTheTrashIsRefusedButANeighbourIsNot() async throws {
+        let folder = try vaultFolder()
+        try folder.write("Workshop/F.md", "# F\n")
+        let first = try await session(folder)
+        let second = try await makeIndexedSession(folder)
+        defer {
+            first.stop()
+            second.stop()
+        }
+        second.items.beingTrashed.insert("Work")
+        first.items.beingTrashed.insert("Work")
+        #expect(first.archiveOffer(for: "Work/C.md") == .unavailable(.busy(.beingMoved)))
+        #expect(first.archiveOffer(for: "Work/Deep") == .unavailable(.busy(.beingMoved)))
+        #expect(first.archiveOffer(for: "Workshop/F.md") == .available(folder: "Archive"))
+        // A preview made before is refused at the confirmation, for a note below the folder as well.
+        first.items.beingTrashed.removeAll()
+        second.items.beingTrashed.removeAll()
+        let model = try #require(first.archiveModel(for: "Work/C.md"))
+        await model.submit()
+        first.items.beingTrashed.insert("Work")
+        second.items.beingTrashed.insert("Work")
+        await model.confirm()
+        #expect(model.phase == .failed(.beingTrashed))
+        #expect(folder.exists("Work/C.md"))
+    }
+
     @Test func theOpenTabFollowsTheArchivedNote() async throws {
         let folder = try vaultFolder()
         let session = try await session(folder)
