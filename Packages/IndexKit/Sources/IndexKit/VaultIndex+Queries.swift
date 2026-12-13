@@ -95,50 +95,43 @@ extension VaultIndex {
             let (condition, arguments) = region.sqlCondition(column: "n.path_key")
             var all: StatementArguments = [builder == nil ? Int.max : Self.longNoteBytes, match]
             all += arguments
+            // SQLite makes `snippet()` for the returned rows only; for a long note the CASE leaves it out (NULL) and
+            // `SnippetBuilder` makes the snippet below.
+            let select = """
+                SELECT \(noteColumns), notes_fts.rowid AS fts_id, bm25(notes_fts, 5.0, 1.0) AS rank,
+                  CASE WHEN n.size > ? THEN NULL
+                    ELSE snippet(notes_fts, -1, char(2), char(3), '…', 16) END AS snippet
+                FROM notes_fts JOIN notes n ON n.id = notes_fts.rowid
+                WHERE notes_fts MATCH ? AND \(condition) ORDER BY rank, n.path_key
+                """
+            func hit(_ row: Row) throws -> SearchHit {
+                let marked: String
+                if let ready: String = row["snippet"] {
+                    marked = ready
+                } else {
+                    marked = try Self.longNoteSnippet(db, row: row, builder: builder)
+                }
+                return SearchHit(note: makeNote(row), snippet: FTSQuery.snippet(marked), rank: row["rank"])
+            }
             if let allow {
-                let cursor = try Row.fetchCursor(
-                    db,
-                    sql: """
-                        SELECT \(noteColumns), bm25(notes_fts, 5.0, 1.0) AS rank,
-                          snippet(notes_fts, -1, char(2), char(3), '…', 16) AS snippet
-                        FROM notes_fts JOIN notes n ON n.id = notes_fts.rowid
-                        WHERE notes_fts MATCH ? AND \(condition) ORDER BY rank, n.path_key
-                        """, arguments: all)
+                // One cursor reads until enough accepted notes are found; refused notes are skipped before the
+                // limit and the offset count.
+                let cursor = try Row.fetchCursor(db, sql: select, arguments: all)
                 var hits: [SearchHit] = []
                 var skipped = 0
                 while hits.count < limit, let row = try cursor.next() {
-                    let note = makeNote(row)
-                    guard allow(note.path) else { continue }
+                    guard allow(row["path"]) else { continue }
                     if skipped < offset {
                         skipped += 1
                         continue
                     }
-                    hits.append(
-                        SearchHit(note: note, snippet: FTSQuery.snippet(row["snippet"] ?? ""), rank: row["rank"]))
+                    hits.append(try hit(row))
                 }
                 return hits
             }
             all += [limit, offset]
-            // SQLite makes `snippet()` for the returned rows only; for a long note the CASE leaves it out (NULL) and
-            // `SnippetBuilder` makes the snippet below.
-            let rows = try Row.fetchAll(
-                db,
-                sql: """
-                    SELECT \(noteColumns), notes_fts.rowid AS fts_id, bm25(notes_fts, 5.0, 1.0) AS rank,
-                      CASE WHEN n.size > ? THEN NULL
-                        ELSE snippet(notes_fts, -1, char(2), char(3), '…', 16) END AS snippet
-                    FROM notes_fts JOIN notes n ON n.id = notes_fts.rowid
-                    WHERE notes_fts MATCH ? AND \(condition) ORDER BY rank, n.path_key LIMIT ? OFFSET ?
-                    """, arguments: all)
-            return try rows.map {
-                let marked: String
-                if let ready: String = $0["snippet"] {
-                    marked = ready
-                } else {
-                    marked = try Self.longNoteSnippet(db, row: $0, builder: builder)
-                }
-                return SearchHit(note: makeNote($0), snippet: FTSQuery.snippet(marked), rank: $0["rank"])
-            }
+            let rows = try Row.fetchAll(db, sql: select + " LIMIT ? OFFSET ?", arguments: all)
+            return try rows.map(hit)
         }
     }
 
