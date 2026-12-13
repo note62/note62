@@ -113,20 +113,7 @@ struct NoteListColumn: View {
         .listRowInsets(EdgeInsets(top: 0, leading: 14, bottom: 0, trailing: 14))
         .listRowSeparator(.hidden)
         .listRowBackground(RowBackground(selected: selected))
-        .swipeActions(edge: .trailing, allowsFullSwipe: false) {
-            Button(role: .destructive) {
-                actions.trash(note.id)
-            } label: {
-                Label("Move to Trash", systemImage: "trash")
-            }
-            .tint(palette.danger)
-            Button {
-                actions.move(note.id)
-            } label: {
-                Label("Move…", systemImage: "folder")
-            }
-            .tint(palette.accent)
-        }
+        .swipeActions(edge: .trailing, allowsFullSwipe: false) { trailingSwipe(note) }
         .swipeActions(edge: .leading) {
             Button {
                 actions.togglePin(note.id)
@@ -135,11 +122,35 @@ struct NoteListColumn: View {
             }
             .tint(palette.accent)
         }
-        .contextMenu { menu(note, pinned: pinned) }
+        .contextMenu { noteMenu(note, pinned: pinned) }
+    }
+
+    /// Swipe to the left: the trash, move, archive.
+    @ViewBuilder private func trailingSwipe(_ note: TreeItem) -> some View {
+        Button(role: .destructive) {
+            actions.trash(note.id)
+        } label: {
+            Label("Move to Trash", systemImage: "trash")
+        }
+        .tint(palette.danger)
+        Button {
+            actions.move(note.id)
+        } label: {
+            Label("Move…", systemImage: "folder")
+        }
+        .tint(palette.accent)
+        if actions.showsArchive(note.id) {
+            Button {
+                actions.archive(note.id)
+            } label: {
+                Label("Move to Archive", systemImage: "archivebox")
+            }
+            .tint(palette.muted)
+        }
     }
 
     /// The actions of a note (long press).
-    @ViewBuilder private func menu(_ note: TreeItem, pinned: Bool) -> some View {
+    @ViewBuilder private func noteMenu(_ note: TreeItem, pinned: Bool) -> some View {
         if NoteWindows.isAvailable {
             Button {
                 NoteWindows.open(SceneRestoration(vaultID: session.vault.id, notePath: note.id))
@@ -161,6 +172,13 @@ struct NoteListColumn: View {
             actions.move(note.id)
         } label: {
             Label("Move…", systemImage: "folder")
+        }
+        if actions.showsArchive(note.id) {
+            Button {
+                actions.archive(note.id)
+            } label: {
+                Label("Move to Archive", systemImage: "archivebox")
+            }
         }
         Divider()
         Button(role: .destructive) {

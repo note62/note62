@@ -149,6 +149,13 @@ private struct FolderList: View {
         } label: {
             Label("Move…", systemImage: "folder")
         }
+        if actions.showsArchive(path) {
+            Button {
+                actions.archive(path)
+            } label: {
+                Label("Move to Archive", systemImage: "archivebox")
+            }
+        }
         Divider()
         Button(role: .destructive) {
             actions.trash(path)
