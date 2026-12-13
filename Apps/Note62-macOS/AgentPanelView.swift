@@ -381,6 +381,13 @@ private struct EntryView: View {
             String(localized: "The open note could not be saved, so the message was not sent.")
         case .turnLimit: String(localized: "The agent stopped at its limit of requests in one turn.")
         case .onDeviceFallback(let fallback): QuickActionText.fallback(fallback)
+        case .agentWriteRefused, .agentChangesUnknown, .agentModeLeft, .agentNotRestricted:
+            agentText(of: notice)
+        }
+    }
+
+    private static func agentText(of notice: AgentNotice) -> String {
+        switch notice {
         case .agentWriteRefused(let reason):
             switch reason {
             case .write:
@@ -393,7 +400,23 @@ private struct EntryView: View {
             case .protected:
                 String(
                     localized:
-                        "A write to a locked note, an excluded folder or the internal folder of the vault was refused."
+                        // swiftlint:disable:next line_length
+                        "A request of the agent that touches a locked note, an excluded folder or the internal folder of the vault, or whose target cannot be checked, was refused."
+                )
+            }
+        case .agentChangesUnknown:
+            String(
+                localized:
+                    // swiftlint:disable:next line_length
+                    "The notes could not be compared after the turn, so it is not known whether the agent changed any with its own tools. Check your notes."
+            )
+        case .agentModeLeft(let restored):
+            if restored {
+                String(localized: "The agent left its restricted mode. Note62 put it back.")
+            } else {
+                String(
+                    localized:
+                        "The agent left its restricted mode and Note62 could not put it back. Its own tools may change notes."
                 )
             }
         case .agentNotRestricted(let name):
@@ -402,6 +425,7 @@ private struct EntryView: View {
                     // swiftlint:disable:next line_length
                     "\(name) could not be put into a mode that does not write. Its own tools may change notes: Note62 shows such changes, and you can undo them."
             )
+        default: ""
         }
     }
 }

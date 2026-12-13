@@ -343,13 +343,25 @@ struct AgentFileChangeCard: View {
                 .chromeFont(11.5, .semibold).foregroundStyle(chrome.dangerText)
             Text(change.path).chromeFont(11).foregroundStyle(chrome.text).lineLimit(2).truncationMode(.middle)
             if !change.isRevertible {
-                Text("Too large to compare. Check the note yourself: nothing can be undone here.")
+                Text(unknownReason)
                     .chromeFont(11).foregroundStyle(chrome.muted).fixedSize(horizontal: false, vertical: true)
             }
         }
         .frame(maxWidth: .infinity, alignment: .leading)
         .padding(.horizontal, 12)
         .padding(.vertical, 10)
+    }
+
+    private var unknownReason: LocalizedStringKey {
+        switch change.reason {
+        case .notText?:
+            "The note is not UTF-8 text, so it cannot be compared. Check the note yourself: nothing can be undone here."
+        case .limit?: "Too many notes to compare in detail. Check the note yourself: nothing can be undone here."
+        case .incompleteSnapshot?:
+            // swiftlint:disable:next line_length
+            "The notes could not be read completely before the turn, so it is not known whether this note is new. Check the note yourself: nothing can be undone here."
+        case .tooLarge?, nil: "Too large to compare. Check the note yourself: nothing can be undone here."
+        }
     }
 
     private var title: LocalizedStringKey {
@@ -375,7 +387,13 @@ struct AgentFileChangeCard: View {
                         }
                         .buttonStyle(AgentChoiceButtonStyle(prominent: true))
                         if change.kind != .deleted {
-                            Button("Open Note") { session.open(change.path) }.controlSize(.small)
+                            Button {
+                                session.open(change.path)
+                            } label: {
+                                Text("Open Note").chromeFont(11.5, .semibold).frame(
+                                    maxWidth: .infinity, minHeight: 30)
+                            }
+                            .buttonStyle(AgentChoiceButtonStyle(prominent: false))
                         }
                     }
                 case .undone:
@@ -387,6 +405,13 @@ struct AgentFileChangeCard: View {
                         systemImage: "exclamationmark.triangle.fill"
                     )
                     .chromeFont(11.5, .medium).foregroundStyle(chrome.dangerText)
+                case .expired:
+                    Label(
+                        // swiftlint:disable:next line_length
+                        "A newer turn replaced this one: the undo is not available here any more. The version history of the note still has the earlier text.",
+                        systemImage: "clock.arrow.circlepath"
+                    )
+                    .chromeFont(11.5, .medium).foregroundStyle(chrome.muted)
                 case .failed:
                     Label("The change could not be undone.", systemImage: "exclamationmark.triangle.fill")
                         .chromeFont(11.5, .medium).foregroundStyle(chrome.dangerText)

@@ -18121,22 +18121,6 @@
         }
       }
     },
-    "A write to a locked note, an excluded folder or the internal folder of the vault was refused.": {
-      "localizations": {
-        "cs": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Zápis do zamčené poznámky, vyloučené složky nebo vnitřní složky vaultu byl odmítnut."
-          }
-        },
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "A write to a locked note, an excluded folder or the internal folder of the vault was refused."
-          }
-        }
-      }
-    },
     "%@ could not be put into a mode that does not write. Its own tools may change notes: Note62 shows such changes, and you can undo them.": {
       "localizations": {
         "cs": {
@@ -18293,6 +18277,134 @@
           "stringUnit": {
             "state": "translated",
             "value": "The change could not be undone."
+          }
+        }
+      }
+    },
+    "A newer turn replaced this one: the undo is not available here any more. The version history of the note still has the earlier text.": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Novější tah tento nahradil: vrácení tu už není k dispozici. Dřívější text zůstává v historii verzí poznámky."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "A newer turn replaced this one: the undo is not available here any more. The version history of the note still has the earlier text."
+          }
+        }
+      }
+    },
+    "A request of the agent that touches a locked note, an excluded folder or the internal folder of the vault, or whose target cannot be checked, was refused.": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Požadavek agenta, který se dotýká zamčené poznámky, vyloučené složky nebo vnitřní složky vaultu, nebo jehož cíl nejde ověřit, byl odmítnut."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "A request of the agent that touches a locked note, an excluded folder or the internal folder of the vault, or whose target cannot be checked, was refused."
+          }
+        }
+      }
+    },
+    "The agent left its restricted mode and Note62 could not put it back. Its own tools may change notes.": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Agent opustil omezený režim a Note62 ho nedokázala vrátit zpět. Jeho vlastní nástroje mohou měnit poznámky."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The agent left its restricted mode and Note62 could not put it back. Its own tools may change notes."
+          }
+        }
+      }
+    },
+    "The agent left its restricted mode. Note62 put it back.": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Agent opustil omezený režim. Note62 ho vrátila zpět."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The agent left its restricted mode. Note62 put it back."
+          }
+        }
+      }
+    },
+    "The note is not UTF-8 text, so it cannot be compared. Check the note yourself: nothing can be undone here.": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Poznámka není text v UTF-8, takže ji nejde porovnat. Zkontrolujte ji sami: tady se nedá nic vrátit."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The note is not UTF-8 text, so it cannot be compared. Check the note yourself: nothing can be undone here."
+          }
+        }
+      }
+    },
+    "The notes could not be compared after the turn, so it is not known whether the agent changed any with its own tools. Check your notes.": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Po tahu se poznámky nepodařilo porovnat, takže není známo, zda agent nějaké změnil vlastními nástroji. Zkontrolujte své poznámky."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The notes could not be compared after the turn, so it is not known whether the agent changed any with its own tools. Check your notes."
+          }
+        }
+      }
+    },
+    "The notes could not be read completely before the turn, so it is not known whether this note is new. Check the note yourself: nothing can be undone here.": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Před tahem se poznámky nepodařilo přečíst celé, takže není známo, zda je tato poznámka nová. Zkontrolujte ji sami: tady se nedá nic vrátit."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The notes could not be read completely before the turn, so it is not known whether this note is new. Check the note yourself: nothing can be undone here."
+          }
+        }
+      }
+    },
+    "Too many notes to compare in detail. Check the note yourself: nothing can be undone here.": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Poznámek je příliš mnoho na podrobné porovnání. Zkontrolujte poznámku sami: tady se nedá nic vrátit."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Too many notes to compare in detail. Check the note yourself: nothing can be undone here."
           }
         }
       }
