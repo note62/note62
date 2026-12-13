@@ -81,6 +81,8 @@ public enum AgentNotice: Equatable, Sendable {
     /// An encrypted conversation of the history was opened: the agent starts with a new context and gets nothing from
     /// it, because it may quote a note that is protected now (docs/16).
     case freshAgentContext
+    /// The conversation was deleted in another window while this one had it open: the message goes to a new one.
+    case conversationDeleted
 }
 
 /// What goes wrong when a proposal is approved, apart from a conflict (that is the status of the proposal).

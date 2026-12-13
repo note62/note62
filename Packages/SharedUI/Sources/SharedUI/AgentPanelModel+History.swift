@@ -134,10 +134,8 @@ extension AgentPanelModel {
     /// A write that failed (a full disk): the conversation is changed again as far as the disk is concerned, so the next
     /// save (also the one of `saveHistoryNow()` and of the end of the window) writes it again.
     private func writeFailed(_ id: UUID) {
-        if let directory = historyStore?.directory, AgentHistoryStore.wasDeleted(id, for: directory) {
-            endDeletedConversation()
-            return
-        }
+        // A write that was refused because the conversation was deleted is not tried again.
+        if let directory = historyStore?.directory, AgentHistoryStore.wasDeleted(id, for: directory) { return }
         guard let state = conversation, state.id == id else {
             // The window moved to another conversation meanwhile: the last changes of the old one are not on the disk.
             Logger(subsystem: "app.note62", category: "agent-history").error(
@@ -149,18 +147,22 @@ extension AgentPanelModel {
         if !isShutDown { armHistorySave() }
     }
 
-    /// The open conversation was deleted in another window (or here): it is not written again and the panel starts a
-    /// new one, so the deleted conversation does not come back into the history.
-    private func endDeletedConversation() {
-        guard let store = historyStore else { return }
-        let directory = store.directory
-        if let state = conversation, AgentHistoryStore.wasDeleted(state.id, for: directory) {
-            conversation = nil
-            resetConversation(notice: nil)
-        }
-        if let state = viewed, AgentHistoryStore.wasDeleted(state.id, for: directory) {
-            resetConversation(notice: nil)
-        }
+    /// Before a message is added: a conversation opened for reading only is not continued, and one that another window
+    /// deleted is left; the message starts a new conversation.
+    func leaveConversationThatCannotGoOn() {
+        endConversationDeletedElsewhere()
+        if viewingOnly { resetConversation(notice: nil) }
+    }
+
+    /// The open conversation was deleted in another window: the panel starts a new one before the next message, so the
+    /// message goes to a conversation of its own (and is saved). Until then what is on the screen stays, and a turn that
+    /// is running goes on; it is only not saved.
+    func endConversationDeletedElsewhere() {
+        guard let directory = historyStore?.directory, let state = conversation,
+            AgentHistoryStore.wasDeleted(state.id, for: directory)
+        else { return }
+        conversation = nil
+        resetConversation(notice: .conversationDeleted)
         refreshHistoryLater()
     }
 
@@ -172,7 +174,8 @@ extension AgentPanelModel {
         historySaveTask = nil
         guard let store = historyStore, let state = conversation, state.isDirty else { return }
         if AgentHistoryStore.wasDeleted(state.id, for: store.directory) {
-            endDeletedConversation()
+            // Deleted in another window: nothing is written, and nothing on the screen is touched.
+            state.isDirty = false
             return
         }
         reconcileHistory()

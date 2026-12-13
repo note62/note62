@@ -5,8 +5,9 @@ import Testing
 
 /// A conversation deleted in one window and still open in another (docs/08).
 extension AgentPanelHistoryTests {
-    /// Two windows over the same folder: what one deletes does not come back from the other, which has it open.
-    @Test func aConversationDeletedInAnotherWindowIsNotWrittenAgain() async throws {
+    /// Two windows over the same folder: what one deletes does not come back from the other, which has it open. The
+    /// next message of that window goes to a new conversation, and the old text leaves the screen with a notice.
+    @Test func aMessageAfterTheConversationWasDeletedElsewhereStartsANewOneAndIsSaved() async throws {
         let first = try await setup([[.text("A.")]])
         defer { finish(first) }
         let second = try await setup(
@@ -20,18 +21,17 @@ extension AgentPanelHistoryTests {
         let deleted = try #require(second.panel.conversation?.id)
         first.panel.deleteAllConversations()
         #expect(files(first).isEmpty)
-        // The second window changes the conversation it still has open: nothing comes back, and the window moves on.
         #expect(await ask(second, "two"))
-        #expect(files(first).isEmpty)
-        #expect(second.panel.conversation == nil)
-        #expect(await listed(first).isEmpty)
-        // The next message starts a conversation of its own.
-        #expect(await ask(second, "three"))
-        #expect(files(first).count == 1)
+        #expect(second.panel.entries.contains { $0.kind == .notice(.conversationDeleted) })
+        #expect(!second.panel.entries.contains { $0.kind == .user(text: "one", note: nil, selectionCharacters: nil) })
+        #expect(second.panel.entries.contains { $0.kind == .user(text: "two", note: nil, selectionCharacters: nil) })
         #expect(second.panel.conversation?.id != deleted)
+        #expect(files(first).count == 1)
+        #expect(files(first) != ["\(deleted).json"])
+        #expect(await listed(first).isEmpty)
     }
 
-    @Test func aConversationDeletedByIDInAnotherWindowIsNotWrittenAgain() async throws {
+    @Test func aConversationDeletedByIDElsewhereIsNotWrittenAgainAndTheNextMessageStartsANewOne() async throws {
         let first = try await setup([[.text("A.")]])
         defer { finish(first) }
         let second = try await setup([[.text("B.")], [.text("C.")]], history: first.history, folder: first.folder)
@@ -44,7 +44,67 @@ extension AgentPanelHistoryTests {
         first.panel.deleteConversation(id)
         #expect(files(first).isEmpty)
         #expect(await ask(second, "two"))
+        #expect(second.panel.conversation?.id != id)
+        #expect(files(first).count == 1)
+        #expect(files(first) != ["\(id).json"])
+    }
+
+    /// Saving a deleted conversation writes nothing and leaves the screen alone (a turn that runs goes on).
+    @Test func savingADeletedConversationWritesNothingAndKeepsTheTranscript() async throws {
+        let first = try await setup([[.text("A.")]])
+        defer { finish(first) }
+        let second = try await setup([[.text("B.")]], history: first.history, folder: first.folder)
+        defer {
+            second.panel.shutdown()
+            second.session.stop()
+        }
+        #expect(await ask(second, "one"))
+        let count = second.panel.entries.count
+        first.panel.deleteAllConversations()
+        second.panel.append(.assistant(text: "More."))
+        second.panel.saveHistoryNow()
         #expect(files(first).isEmpty)
-        #expect(second.panel.conversation == nil)
+        #expect(second.panel.entries.count == count + 1)
+        #expect(second.panel.conversation != nil)
+        #expect(!second.panel.entries.contains { $0.kind == .notice(.conversationDeleted) })
+    }
+
+    /// A conversation that is on the screen of the other window and not on the disk yet when everything is deleted.
+    @Test func aConversationNotYetOnTheDiskWhenEverythingIsDeletedElsewhereIsNotWrittenLater() async throws {
+        let first = try await setup([[.text("A.")]])
+        defer { finish(first) }
+        let second = try await setup([[.text("B.")]], history: first.history, folder: first.folder)
+        defer {
+            second.panel.shutdown()
+            second.session.stop()
+        }
+        second.panel.append(.user(text: "unsaved", note: nil, selectionCharacters: nil))
+        #expect(second.panel.conversation != nil)
+        #expect(files(first).isEmpty)
+        first.panel.deleteAllConversations()
+        second.panel.saveHistoryNow()
+        #expect(files(first).isEmpty)
+    }
+
+    /// The end of the window and a nested reset save the conversation too: neither brings a deleted one back.
+    @Test func closingOrResettingAWindowDoesNotBringADeletedConversationBack() async throws {
+        let first = try await setup([[.text("A.")]])
+        defer { finish(first) }
+        let second = try await setup([[.text("B.")]], history: first.history, folder: first.folder)
+        #expect(await ask(second, "one"))
+        first.panel.deleteAllConversations()
+        second.panel.append(.assistant(text: "More."))
+        second.panel.newConversation()
+        #expect(files(first).isEmpty)
+        second.panel.append(.user(text: "again", note: nil, selectionCharacters: nil))
+        let deleted = try #require(second.panel.conversation?.id)
+        second.panel.saveHistoryNow()
+        #expect(files(first).count == 1)
+        first.panel.deleteAllConversations()
+        second.panel.append(.assistant(text: "More."))
+        second.panel.shutdown()
+        second.session.stop()
+        #expect(files(first).isEmpty)
+        #expect(second.panel.conversation?.id == deleted)
     }
 }

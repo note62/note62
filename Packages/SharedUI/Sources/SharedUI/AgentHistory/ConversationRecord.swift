@@ -156,6 +156,7 @@ enum StoredNotice: Codable, Equatable, Sendable {
     case switchedTo(String)
     case readOnlyHistory
     case freshAgentContext
+    case conversationDeleted
 }
 
 // MARK: - Conversion
@@ -253,6 +254,7 @@ extension StoredNotice {
         case .turnLimit: self = .turnLimit
         case .readOnlyHistory: self = .readOnlyHistory
         case .freshAgentContext: self = .freshAgentContext
+        case .conversationDeleted: self = .conversationDeleted
         case .onDeviceFallback: return nil
         }
     }
@@ -270,6 +272,7 @@ extension StoredNotice {
         case .switchedTo(let name): .switchedTo(name)
         case .readOnlyHistory: .readOnlyHistory
         case .freshAgentContext: .freshAgentContext
+        case .conversationDeleted: .conversationDeleted
         }
     }
 }

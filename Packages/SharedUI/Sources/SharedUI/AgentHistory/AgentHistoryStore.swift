@@ -311,6 +311,7 @@ struct AgentHistoryStore: Sendable {
 
     /// Writes only the header of a plain conversation (the notes it holds moved, or less is protected now).
     func writeHeader(_ header: ConversationHeader) throws {
+        guard !Self.wasDeleted(header.id, for: directory) else { throw StoreError.deleted }
         try prepare()
         let data = try ConversationRecord.makeEncoder().encode(header)
         try Self.atomicWrite(data, to: metaURL(header.id), in: directory)

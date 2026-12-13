@@ -288,8 +288,7 @@ public final class AgentPanelModel {
         guard canSend else { return }
         let text = draft.trimmingCharacters(in: .whitespacesAndNewlines)
         applySettings()
-        // A conversation that was opened for reading only is not continued: this message starts a new one.
-        if viewingOnly { resetConversation(notice: nil) }
+        leaveConversationThatCannotGoOn()
         refreshContext()
         guard willSend(nil) else {
             append(.notice(.noteNotSaved))
