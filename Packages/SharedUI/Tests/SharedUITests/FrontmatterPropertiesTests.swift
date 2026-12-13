@@ -261,6 +261,14 @@ private final class UserEditBuffer: EditorBuffer {
         #expect(FrontmatterEditing.setting(.number("2"), for: "a", in: text) == nil)
     }
 
+    @Test func aFrontmatterWithAComplexKeyIsNotEdited() {
+        let text = "---\n? [a, b]\n: 1\nc: 2\n---\n"
+        #expect(FrontmatterEditing.setting(.number("3"), for: "c", in: text) == nil)
+        #expect(FrontmatterEditing.removing("c", from: text) == nil)
+        let bare = "---\n?\n  a\n: 1\nc: 2\n---\n"
+        #expect(FrontmatterEditing.setting(.number("3"), for: "c", in: bare) == nil)
+    }
+
     @Test func removingTheOnlyPropertyOfAFrontmatterWithBlankLinesRemovesIt() throws {
         let removed = try #require(FrontmatterEditing.removing("a", from: "---\n\na: 1\n\n---\nB\n"))
         #expect(removed == "B\n")

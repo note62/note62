@@ -208,8 +208,8 @@ public enum FrontmatterEditing {
         var closing: Int?
         var entries: [FrontmatterEntry] = []
         var isInvalid = false
-        /// False for a structure that cannot be rewritten line by line: a flow mapping as the document, or
-        /// several keys on one line.
+        /// False for a structure that cannot be rewritten line by line: a flow mapping as the document, a complex
+        /// key (`? key`), or several keys on one line.
         var isSafeToEdit = true
 
         init(_ text: String) {
@@ -227,7 +227,10 @@ public enum FrontmatterEditing {
             let first = lines[frontmatter.yamlStartLine..<yamlEnd].first(where: Self.isContentLine)
             let isFlow = first?.trimmingCharacters(in: .whitespaces).hasPrefix("{") == true
             let lineNumbers = entries.map(\.line)
-            isSafeToEdit = !isFlow && Set(lineNumbers).count == lineNumbers.count
+            let hasComplexKey = lines[frontmatter.yamlStartLine..<yamlEnd].contains {
+                $0.hasPrefix("?") && ($0.dropFirst().first.map { $0 == " " || $0 == "\t" || $0.isNewline } ?? true)
+            }
+            isSafeToEdit = !isFlow && !hasComplexKey && Set(lineNumbers).count == lineNumbers.count
         }
 
         /// The lines of the property: from its key to the end of its value. Comments and blank lines after the
