@@ -250,6 +250,8 @@ public struct EncryptedSyncAdapter: SyncAdapter {
     private final class State: @unchecked Sendable {
         private let lock = NSLock()
         private var version: String?
+        /// How many names of one kind are kept (the kinds are always all kept).
+        static let limitPerKind = 1000
         private var skipped: [ListingIssue] = []
 
         func beginListing() {
@@ -261,7 +263,11 @@ public struct EncryptedSyncAdapter: SyncAdapter {
         func noteIssue(_ issue: ListingIssue) {
             lock.lock()
             defer { lock.unlock() }
-            if skipped.count < 100, !skipped.contains(issue) { skipped.append(issue) }
+            // The limit is per kind: a flood of foreign files must not hide a name that stops deletions.
+            guard skipped.filter({ $0.kind == issue.kind }).count < Self.limitPerKind, !skipped.contains(issue) else {
+                return
+            }
+            skipped.append(issue)
         }
 
         func issues() -> [ListingIssue] {

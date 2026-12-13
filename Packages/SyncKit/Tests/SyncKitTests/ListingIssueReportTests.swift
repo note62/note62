@@ -70,4 +70,18 @@ import VaultKit
         #expect(await created.adapter.listingProblems().isEmpty)
         #expect(created.adapter.listingIssues().isEmpty)
     }
+
+    @Test func manyForeignFilesDoNotHideAnUnopenableName() async throws {
+        let server = InMemoryRemoteServer()
+        let created = try await createVault(on: server)
+        for index in 0..<150 { await server.put("other-\(String(format: "%03d", index)).txt", "x") }
+        // The right shape of a name of this vault for another parent: it does not open.
+        let leaf = try VaultCrypto.encryptComponent("Dir", parent: "", key: created.key)
+        let lost = "\(try VaultCrypto.encryptComponent("Other", parent: "", key: created.key))/\(leaf)"
+        await server.put(lost, "x")
+        _ = try await created.adapter.list(since: nil)
+        let problems = await created.adapter.listingProblems()
+        #expect(problems.contains { $0.kind == .unopenableName && $0.name == lost })
+        #expect(problems.filter { $0.kind == .foreignName }.count == 150)
+    }
 }
