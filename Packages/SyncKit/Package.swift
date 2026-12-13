@@ -9,6 +9,8 @@ let package = Package(
     ],
     dependencies: [
         .package(path: "../VaultKit"),
+        // Klíč pro obnovení (24 slov) a zdroj náhody sdílí šifrování vaultu s LockKitem (docs/adr/0007-sifrovani-vaultu.md).
+        .package(path: "../LockKit"),
         // CryptoKit je jen na Apple; swift-crypto má stejné API na Linuxu (stejně jako v LockKitu).
         .package(url: "https://github.com/apple/swift-crypto.git", "3.10.0"..<"4.0.0"),
     ],
@@ -17,7 +19,9 @@ let package = Package(
             name: "SyncKit",
             dependencies: [
                 .product(name: "VaultKit", package: "VaultKit"),
+                .product(name: "LockKit", package: "LockKit"),
                 .product(name: "Crypto", package: "swift-crypto"),
+                .product(name: "_CryptoExtras", package: "swift-crypto"),
             ]
         ),
         .testTarget(name: "SyncKitTests", dependencies: ["SyncKit"]),
