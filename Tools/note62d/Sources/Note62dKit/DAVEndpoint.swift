@@ -23,6 +23,9 @@ struct DAVEndpoint: Sendable {
     let features: [String]
     /// Called before the changes are answered: brings the log up to date with what the watcher does not report.
     var beforeChanges: (@Sendable () async -> Void)?
+    /// Run before the root is listed: the versions of the folders are only as good as what the vault knows of the
+    /// changes the watcher does not report, so it learns them first (see ``IgnoredPathsMonitor``).
+    var beforeRootListing: (@Sendable () async -> Void)?
     /// The notifications (the WebSocket itself is served before the request gets here, see ``NoteServer``).
     var notify: NotifyEndpoint?
     /// The encrypted transport (ADR 0008): the vault is presented to the clients as an encrypted store.
@@ -196,6 +199,7 @@ struct DAVEndpoint: Sendable {
 
     func propfind(_ path: String, _ request: Request, base: String) async throws -> Response {
         guard let depth = Self.finiteDepth(of: request) else { return Self.infiniteDepthRefusal() }
+        if path.isEmpty { await beforeRootListing?() }
         guard let entry = try await store.lookup(path) ?? (path.isEmpty ? Self.rootEntry : nil) else {
             return Response(status: .notFound)
         }

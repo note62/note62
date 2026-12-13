@@ -17,8 +17,11 @@ extension Theme {
     /// For accessibility: black and white with strong colors (AAA contrast for text).
     public static let highContrast: Theme = builtIn(BuiltInThemeSources.highContrast)
 
-    /// The built-in themes: Note62, Papír, Vysoký kontrast.
-    public static let builtIn: [Theme] = [note62, paper, highContrast]
+    /// A night studio: deep navy background, white headings, light blue links and tags without a chip.
+    public static let studio: Theme = builtIn(BuiltInThemeSources.studio)
+
+    /// The built-in themes: Note62, Papír, Vysoký kontrast, Studio.
+    public static let builtIn: [Theme] = [note62, paper, highContrast, studio]
 
     private static func builtIn(_ source: String) -> Theme {
         do {
@@ -192,6 +195,7 @@ enum BuiltInThemeSources {
           "fonts": { "editor": "system-serif", "preview": "system-serif" },
           "options": [
             { "id": "boldFolders", "label": "theme.option.boldFolders", "type": "toggle", "default": false },
+            { "id": "dimFolders", "label": "theme.option.dimFolders", "type": "folders", "default": [] },
             { "id": "headingRule", "label": "theme.option.headingRule", "type": "toggle", "default": false }
           ]
         }
@@ -261,7 +265,69 @@ enum BuiltInThemeSources {
             }
           },
           "options": [
-            { "id": "boldFolders", "label": "theme.option.boldFolders", "type": "toggle", "default": true }
+            { "id": "boldFolders", "label": "theme.option.boldFolders", "type": "toggle", "default": true },
+            { "id": "dimFolders", "label": "theme.option.dimFolders", "type": "folders", "default": [] }
+          ]
+        }
+        """#
+
+    static let studio = #"""
+        {
+          "id": "studio",
+          "name": "Studio",
+          "version": "1.0.0",
+          "author": "Note62",
+          "appearances": ["light", "dark"],
+          "tokens": {
+            "light": {
+              "accent": "#2452B8",
+              "background": "#F5F7FB",
+              "chrome": "#E9EEF6",
+              "text": "#141C2E",
+              "textMuted": "#55627A",
+              "heading": "text",
+              "border": "#D3DBE8",
+              "tag": { "fg": "accent", "bg": { "alpha": ["accent", 0] } },
+              "date": { "fg": "#1D4496", "bg": { "alpha": ["accent", 0.12] } },
+              "highlight": { "bg": "#FFE9A6", "fg": "#4A3600" },
+              "syntax": {
+                "marker": "textMuted",
+                "strikethrough": "textMuted",
+                "frontmatter": "textMuted",
+                "link": "accent",
+                "code": "#A3212B",
+                "math": "#6A3BB5",
+                "frontmatterKey": "accent",
+                "priority": "#A8430A"
+              }
+            },
+            "dark": {
+              "accent": "#7AA7FF",
+              "background": "#0F1626",
+              "chrome": "#131C30",
+              "text": "#E6ECF8",
+              "textMuted": "#93A1B8",
+              "heading": "#FFFFFF",
+              "border": "#243049",
+              "tag": { "fg": "#8FB4FF", "bg": { "alpha": ["accent", 0] } },
+              "date": { "fg": "#8FB4FF", "bg": { "alpha": ["accent", 0.2] } },
+              "highlight": { "bg": "#4A3F10", "fg": "#FFE9A6" },
+              "syntax": {
+                "marker": "textMuted",
+                "strikethrough": "textMuted",
+                "frontmatter": "textMuted",
+                "link": "#8FB4FF",
+                "code": "#FF9D8A",
+                "math": "#C8B0FF",
+                "frontmatterKey": "#8FB4FF",
+                "priority": "#FFB070"
+              }
+            }
+          },
+          "options": [
+            { "id": "boldFolders", "label": "theme.option.boldFolders", "type": "toggle", "default": false },
+            { "id": "dimFolders", "label": "theme.option.dimFolders", "type": "folders", "default": [] },
+            { "id": "headingRule", "label": "theme.option.headingRule", "type": "toggle", "default": false }
           ]
         }
         """#

@@ -1261,6 +1261,22 @@
         }
       }
     },
+    "Delete Conversations and Protect": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Smazat konverzace a chránit"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Delete Conversations and Protect"
+          }
+        }
+      }
+    },
     "Delete Permanently": {
       "localizations": {
         "cs": {
@@ -1353,6 +1369,22 @@
           "stringUnit": {
             "state": "translated",
             "value": "Dismiss"
+          }
+        }
+      }
+    },
+    "Do Not Protect": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Nechránit"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Do Not Protect"
           }
         }
       }
@@ -3725,6 +3757,22 @@
         }
       }
     },
+    "Protection was cancelled. Nothing was changed.": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ochrana byla zrušena. Nic se nezměnilo."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Protection was cancelled. Nothing was changed."
+          }
+        }
+      }
+    },
     "Quick Capture": {
       "localizations": {
         "cs": {
@@ -4301,6 +4349,22 @@
         }
       }
     },
+    "Saved conversations with the agent hold the text of these notes and cannot be encrypted (%lld). If you protect the notes, those conversations are deleted. If you do not, nothing is changed.": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Uložené konverzace s agentem obsahují text těchto poznámek a nejdou zašifrovat (%lld). Když poznámky ochráníte, konverzace se smažou. Když ne, nic se nezmění."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Saved conversations with the agent hold the text of these notes and cannot be encrypted (%lld). If you protect the notes, those conversations are deleted. If you do not, nothing is changed."
+          }
+        }
+      }
+    },
     "Saved to %@": {
       "localizations": {
         "cs": {
@@ -4761,22 +4825,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "Synchronize Anyway"
-          }
-        }
-      }
-    },
-    "Synchronize this vault": {
-      "localizations": {
-        "cs": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Synchronizovat tento vault"
-          }
-        },
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Synchronize this vault"
           }
         }
       }
@@ -6829,22 +6877,6 @@
         }
       }
     },
-    "Turning it on tests the connection first. The first run uploads the vault and downloads what is on the server.": {
-      "localizations": {
-        "cs": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Zapnutí nejdřív otestuje spojení. První běh nahraje vault a stáhne, co je na serveru."
-          }
-        },
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Turning it on tests the connection first. The first run uploads the vault and downloads what is on the server."
-          }
-        }
-      }
-    },
     "Undo": {
       "localizations": {
         "cs": {
@@ -7961,6 +7993,70 @@
           "stringUnit": {
             "state": "translated",
             "value": "%@ Trying again in %lld s."
+          }
+        }
+      }
+    },
+    "Pause": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Pozastavit"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Pause"
+          }
+        }
+      }
+    },
+    "Resume Synchronizing": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Pokračovat v synchronizaci"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Resume Synchronizing"
+          }
+        }
+      }
+    },
+    "Start Synchronizing": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Začít synchronizovat"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Start Synchronizing"
+          }
+        }
+      }
+    },
+    "Starting tests the connection first. The first run uploads the vault and downloads what is on the server.": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Začátek nejdřív otestuje spojení. První běh nahraje vault a stáhne, co je na serveru."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Starting tests the connection first. The first run uploads the vault and downloads what is on the server."
           }
         }
       }
