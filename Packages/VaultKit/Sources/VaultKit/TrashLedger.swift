@@ -24,7 +24,15 @@ import Glibc
 /// newer version) can only make an item look newer, never older: it is emptied later, never sooner.
 ///
 /// Keys are paths below the vault root in the folded form (`VaultPath.folded`), so letter case and Unicode
-/// normalization do not matter.
+/// normalization do not matter. Every record carries the identity of the item it was made for (device, inode and,
+/// for a file, its modification time); when the listing finds another thing at the path, the record is dropped and
+/// the path is first seen now. A record is also dropped (a line "forget" in the log) when the item is deleted or
+/// restored. Every line of the log starts with a newline, so a line cut short by a crash cannot swallow the
+/// next one, and a line that cannot be read is skipped.
+///
+/// The clock: a record is made with the clock of the caller. If that clock was set back, things trashed
+/// meanwhile look older than they are, by as much as the clock was off, and are emptied that much sooner; what was
+/// recorded earlier is never made newer or older by it (a later moment always wins).
 struct TrashLedger: Equatable {
     static let fileName = ".trash-times.json"
     static let logName = ".trash-times.log"
@@ -41,24 +49,42 @@ struct TrashLedger: Equatable {
         var version: Int
     }
 
+    /// What a record was made for. `stamp` is the modification time of a file in nanoseconds and 0 for a folder
+    /// (whose time changes whenever something is put into it).
+    struct Identity: Equatable, Codable {
+        var device: UInt64
+        var inode: UInt64
+        var stamp: Int64
+    }
+
+    struct Record: Equatable, Codable {
+        var time: Double
+        var identity: Identity
+    }
+
     private struct Stored: Codable {
         var version = TrashLedger.formatVersion
-        var moved: [String: Double] = [:]
-        var seen: [String: Double] = [:]
+        var moved: [String: Record] = [:]
+        var seen: [String: Record] = [:]
     }
 
     private struct LogLine: Codable {
         var path: String
-        var time: Double
+        var time: Double?
+        var identity: Identity?
+        /// The item is gone (deleted or restored): forget the path and everything below it.
+        var forget: Bool?
 
         private enum CodingKeys: String, CodingKey {
             case path = "p"
             case time = "t"
+            case identity = "i"
+            case forget = "x"
         }
     }
 
-    private(set) var moved: [String: Double] = [:]
-    private(set) var seen: [String: Double] = [:]
+    private(set) var moved: [String: Record] = [:]
+    private(set) var seen: [String: Record] = [:]
     /// The snapshot was written by a newer version: it is read as unknown and never written over.
     private(set) var isForeign = false
 
@@ -80,7 +106,12 @@ struct TrashLedger: Equatable {
         guard let log else { return }
         let decoder = JSONDecoder()
         for line in log.split(separator: UInt8(ascii: "\n")) {
-            if let entry = try? decoder.decode(LogLine.self, from: Data(line)) { note(entry.path, at: entry.time) }
+            guard let entry = try? decoder.decode(LogLine.self, from: Data(line)) else { continue }
+            if entry.forget == true {
+                forget(entry.path)
+            } else if let time = entry.time, let identity = entry.identity {
+                note(entry.path, at: time, identity: identity)
+            }
         }
     }
 
@@ -90,9 +121,19 @@ struct TrashLedger: Equatable {
         return (try? encoder.encode(Stored(moved: moved, seen: seen))) ?? Data()
     }
 
-    static func logLine(for path: String, at time: Double) -> Data {
-        var data = (try? JSONEncoder().encode(LogLine(path: path, time: time))) ?? Data()
-        data.append(UInt8(ascii: "\n"))
+    /// A record for the log. It starts with a newline (not ends with one): a line cut short before it cannot take
+    /// this one along.
+    static func logLine(for path: String, at time: Double, identity: Identity) -> Data {
+        line(LogLine(path: path, time: time, identity: identity))
+    }
+
+    static func forgetLine(for path: String) -> Data {
+        line(LogLine(path: path, forget: true))
+    }
+
+    private static func line(_ entry: LogLine) -> Data {
+        var data = Data([UInt8(ascii: "\n")])
+        data.append((try? JSONEncoder().encode(entry)) ?? Data())
         return data
     }
 
@@ -102,14 +143,14 @@ struct TrashLedger: Equatable {
         var ancestor: Double?
         var current = path
         while true {
-            if let time = moved[current] {
+            if let time = moved[current]?.time {
                 ancestor = time
                 break
             }
             guard let slash = current.lastIndex(of: "/") else { break }
             current = String(current[..<slash])
         }
-        switch (ancestor, seen[path]) {
+        switch (ancestor, seen[path]?.time) {
         case (let a?, let s?): return max(a, s)
         case (let a?, nil): return a
         case (nil, let s?): return s
@@ -117,18 +158,37 @@ struct TrashLedger: Equatable {
         }
     }
 
-    /// An item went to the trash at `time`. A later note wins; an earlier one never replaces a later one.
-    mutating func note(_ path: String, at time: Double) {
-        moved[path] = max(moved[path] ?? time, time)
-        seen[path] = max(seen[path] ?? time, time)
+    /// An item went to the trash at `time`. A later note of the same item wins; an earlier one never replaces it.
+    mutating func note(_ path: String, at time: Double, identity: Identity) {
+        let record = Record(time: time, identity: identity)
+        moved[path] = Self.newer(moved[path], record)
+        seen[path] = Self.newer(seen[path], record)
+    }
+
+    private static func newer(_ old: Record?, _ new: Record) -> Record {
+        guard let old, old.identity == new.identity, old.time > new.time else { return new }
+        return old
+    }
+
+    /// The item at `path` is gone: forgets it and everything below it.
+    mutating func forget(_ path: String) {
+        for key in moved.keys where key == path || key.hasPrefix(path + "/") { moved[key] = nil }
+        for key in seen.keys where key == path || key.hasPrefix(path + "/") { seen[key] = nil }
     }
 
     /// Gives a listed path the moment it was first seen, unless it has a moment of its own already.
     @discardableResult
-    mutating func markSeenIfNeeded(_ path: String, at time: Double) -> Bool {
+    mutating func markSeenIfNeeded(_ path: String, at time: Double, identity: Identity) -> Bool {
         guard moved[path] == nil, seen[path] == nil else { return false }
-        seen[path] = time
+        seen[path] = Record(time: time, identity: identity)
         return true
+    }
+
+    /// Drops the records that were made for something else than what lies at their path now (`live`: the
+    /// identity of every file and folder in the trash). They are then as good as unknown.
+    mutating func dropRecords(notMatching live: [String: Identity]) {
+        for (key, record) in moved where live[key] != nil && live[key] != record.identity { moved[key] = nil }
+        for (key, record) in seen where live[key] != nil && live[key] != record.identity { seen[key] = nil }
     }
 
     /// Keeps what belongs to something that is still in the trash. `alive` holds every existing path and all
@@ -153,15 +213,27 @@ struct TrashLedger: Equatable {
 }
 
 extension Vault {
+    static var briefLockAttempts: Int { 4 }
+
     var trashLedgerLockPath: String { rootURL.path + "/" + Self.metadataFolderName + "/trash.lock" }
 
     /// Runs `body` while holding the lock of the trash (`.note62/trash.lock`); `body` is told whether it holds it.
     /// Without the lock (it could not be taken in time) `body` still runs: a trashing must not fail because of
     /// the ledger. Whatever needs the lock for safety (deleting, writing the snapshot) must check the flag.
-    func withTrashLock<T>(_ body: (_ locked: Bool) throws -> T) throws -> T {
+    ///
+    /// With `briefly` the lock is tried a few times (``briefLockAttempts``, about 75 ms) and then given up, for what
+    /// must not wait behind a long listing or emptying (a move to the trash).
+    func withTrashLock<T>(briefly: Bool = false, _ body: (_ locked: Bool) throws -> T) throws -> T {
         var outcome: Result<T, Error>?
         do {
-            try AtomicFile.withLock(at: trashLedgerLockPath) { outcome = Result { try body(true) } }
+            if briefly {
+                let held = try AtomicFile.withLockIfFree(at: trashLedgerLockPath, attempts: Self.briefLockAttempts) {
+                    outcome = Result { try body(true) }
+                }
+                if !held { return try body(false) }
+            } else {
+                try AtomicFile.withLock(at: trashLedgerLockPath) { outcome = Result { try body(true) } }
+            }
         } catch {
             if outcome == nil { return try body(false) }
             throw error
@@ -187,19 +259,58 @@ extension Vault {
         unlinkat(directory, TrashLedger.logName, 0)
     }
 
-    /// Notes that an item is about to go (or has gone) to `trashPath` at `moment`: one line appended to the log.
-    /// It is written **before** the rename, so there is no moment when the item is in the trash without its note.
-    /// Best effort and never an error of the move: without a note the item is first seen later, which only delays
-    /// its emptying.
-    func noteTrashed(_ trashPath: String, at moment: Date) {
+    /// Appends to the log (`O_APPEND`, so lines of concurrent writers do not mix). Returns the size of the log.
+    @discardableResult
+    func appendToTrashLog(_ data: Data) -> Int64? {
         guard let directory = try? openDirectory([Self.trashFolderName], create: true, path: Self.trashFolderName)
-        else { return }
+        else { return nil }
         defer { close(directory) }
         let descriptor = openat(
             directory, TrashLedger.logName, O_WRONLY | O_CREAT | O_APPEND | O_NOFOLLOW | O_CLOEXEC, 0o644)
-        guard descriptor >= 0 else { return }
+        guard descriptor >= 0 else { return nil }
         defer { close(descriptor) }
-        let line = TrashLedger.logLine(for: VaultPath.folded(trashPath), at: moment.timeIntervalSince1970)
-        _ = line.withUnsafeBytes { write(descriptor, $0.baseAddress, $0.count) }
+        _ = data.withUnsafeBytes { write(descriptor, $0.baseAddress, $0.count) }
+        var info = stat()
+        return fstat(descriptor, &info) == 0 ? Int64(info.st_size) : nil
+    }
+
+    /// Notes that an item is about to go (or has gone) to `trashPath` at `moment`: one line appended to the log.
+    /// It is written **before** the rename, so there is no moment when the item is in the trash without its note.
+    /// Best effort and never an error of the move: without a note the item is first seen later, which only delays
+    /// its emptying. With the lock (`locked`) a log that grew past ``logLimit`` is folded into the snapshot.
+    func noteTrashed(
+        _ trashPath: String, at moment: Date, identity: TrashLedger.Identity, locked: Bool,
+        limit: Int64 = Vault.logLimit
+    ) {
+        let line = TrashLedger.logLine(
+            for: VaultPath.folded(trashPath), at: moment.timeIntervalSince1970, identity: identity)
+        guard let size = appendToTrashLog(line), locked, size > limit else { return }
+        try? storeTrashLedger(loadTrashLedger())
+    }
+
+    /// A log bigger than this (1 MiB, some 8 000 notes) is folded into the snapshot by the next writer under the lock.
+    static var logLimit: Int64 { 1 << 20 }
+
+    /// Notes that the items are gone (deleted or restored), so a later item at the same path does not meet their
+    /// moment.
+    func noteForgotten(_ trashPaths: [String]) {
+        guard !trashPaths.isEmpty else { return }
+        var data = Data()
+        for path in trashPaths { data.append(TrashLedger.forgetLine(for: VaultPath.folded(path))) }
+        appendToTrashLog(data)
+    }
+}
+
+extension TrashLedger.Identity {
+    init(_ info: stat) {
+        let isFolder = info.st_mode & mode_t(S_IFMT) == mode_t(S_IFDIR)
+        #if canImport(Darwin)
+        let nanoseconds = Int64(info.st_mtimespec.tv_sec) * 1_000_000_000 + Int64(info.st_mtimespec.tv_nsec)
+        #else
+        let nanoseconds = Int64(info.st_mtim.tv_sec) * 1_000_000_000 + Int64(info.st_mtim.tv_nsec)
+        #endif
+        self.init(
+            device: UInt64(truncatingIfNeeded: info.st_dev), inode: UInt64(info.st_ino),
+            stamp: isFolder ? 0 : nanoseconds)
     }
 }

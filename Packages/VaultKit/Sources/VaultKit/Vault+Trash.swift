@@ -57,6 +57,8 @@ extension Vault {
             }
             if locked && !roles.isEmpty { giveBackFolderRoles(roles) }
         }
+        // What was restored is not in the trash any more: its moment must not meet a later item at the same path.
+        try? withTrashLock { held in if held { noteForgotten([trashPath]) } }
     }
 
     private func giveBackFolderRoles(_ roles: [FolderRole: String]) {

@@ -51,26 +51,32 @@ extension Vault {
 
     private func listTrash(now: Date, locked: Bool) throws -> [TrashEntry] {
         let raw: [RawTrashEntry]
+        var live: [String: TrashLedger.Identity] = [:]
         do {
             let root = try openDirectory([Self.trashFolderName], create: false, path: Self.trashFolderName)
             defer { close(root) }
             var found: [RawTrashEntry] = []
-            try walkTrash(root, prefix: [], into: &found)
+            try walkTrash(root, prefix: [], into: &found, identities: &live)
             raw = found
         } catch VaultError.notFound {
             return []
         }
         let moment = now.timeIntervalSince1970
         var ledger = loadTrashLedger()
+        let before = ledger
         let keys = raw.map { VaultPath.folded($0.path) }
+        // A record made for something else than what lies at its path now (its forget line was lost) is dropped.
+        ledger.dropRecords(notMatching: live)
         var changed = false
-        for key in keys where ledger.markSeenIfNeeded(key, at: moment) { changed = true }
+        for (item, key) in zip(raw, keys) {
+            let marked = ledger.markSeenIfNeeded(key, at: moment, identity: item.recordIdentity)
+            changed = changed || marked
+        }
         // A foreign (newer) ledger is not trusted and not written: everything is first seen `now`.
         var times: [String: Double] = [:]
         if ledger.isForeign {
             for key in keys { times[key] = moment }
         } else {
-            let before = ledger
             ledger.prune(keeping: TrashLedger.withAncestors(of: keys))
             for key in keys { times[key] = ledger.time(for: key) ?? moment }
             if locked && (changed || ledger != before || logExists()) { try? storeTrashLedger(ledger) }
@@ -102,26 +108,47 @@ extension Vault {
     /// link is removed, never followed. Without the lock nothing is deleted. `shouldContinue` is asked before each
     /// entry. A failure does not stop the others.
     public func deleteFromTrash(_ entries: [TrashEntry], shouldContinue: () -> Bool = { true }) -> TrashDeletion {
+        deleteFromTrash(entries, chunkSize: Self.deletionChunkSize, shouldContinue: shouldContinue)
+    }
+
+    /// How many entries a deletion handles under one hold of the lock; between chunks the lock is released, so a
+    /// waiting move to the trash or listing gets its turn.
+    static var deletionChunkSize: Int { 500 }
+
+    func deleteFromTrash(
+        _ entries: [TrashEntry], chunkSize: Int, shouldContinue: () -> Bool = { true }
+    ) -> TrashDeletion {
         var result = TrashDeletion()
-        do {
-            try AtomicFile.withLock(at: trashLedgerLockPath) {
-                let ledger = loadTrashLedger()
-                result.ledgerReads = 1
-                for entry in entries {
-                    guard shouldContinue() else { break }
-                    do {
-                        if try deleteIfUnchanged(entry, ledger: ledger) { result.deleted += 1 }
-                    } catch {
-                        result.failure = result.failure ?? error
+        var start = 0
+        while start < entries.count, shouldContinue() {
+            let chunk = Array(entries[start..<min(start + max(chunkSize, 1), entries.count)])
+            start += chunk.count
+            do {
+                try AtomicFile.withLock(at: trashLedgerLockPath) {
+                    let ledger = loadTrashLedger()
+                    result.ledgerReads += 1
+                    var gone: [String] = []
+                    for entry in chunk {
+                        guard shouldContinue() else { break }
+                        do {
+                            if try deleteIfUnchanged(entry, ledger: ledger) {
+                                result.deleted += 1
+                                gone.append(entry.path)
+                            }
+                        } catch {
+                            result.failure = result.failure ?? error
+                        }
+                    }
+                    noteForgotten(gone)
+                    let root = try? openDirectory([Self.trashFolderName], create: false, path: Self.trashFolderName)
+                    if let root {
+                        pruneEmptyFolders(in: root)
+                        close(root)
                     }
                 }
-                if let root = try? openDirectory([Self.trashFolderName], create: false, path: Self.trashFolderName) {
-                    pruneEmptyFolders(in: root)
-                    close(root)
-                }
+            } catch {
+                result.failure = result.failure ?? error
             }
-        } catch {
-            result.failure = result.failure ?? error
         }
         return result
     }
@@ -191,9 +218,13 @@ extension Vault {
         var size: Int64
         var device: UInt64
         var inode: UInt64
+        var recordIdentity: TrashLedger.Identity
     }
 
-    private func walkTrash(_ directory: Int32, prefix: [String], into found: inout [RawTrashEntry]) throws {
+    private func walkTrash(
+        _ directory: Int32, prefix: [String], into found: inout [RawTrashEntry],
+        identities: inout [String: TrashLedger.Identity]
+    ) throws {
         for name in try Self.names(in: directory).sorted() {
             var info = stat()
             guard fstatat(directory, name, &info, AT_SYMLINK_NOFOLLOW) == 0 else { continue }
@@ -201,15 +232,19 @@ extension Vault {
                 let child = openat(directory, name, O_RDONLY | O_DIRECTORY | O_NOFOLLOW | O_CLOEXEC)
                 guard child >= 0 else { continue }
                 defer { close(child) }
-                try walkTrash(child, prefix: prefix + [name], into: &found)
+                let folder = ([Self.trashFolderName] + prefix + [name]).joined(separator: "/")
+                identities[VaultPath.folded(folder)] = TrashLedger.Identity(info)
+                try walkTrash(child, prefix: prefix + [name], into: &found, identities: &identities)
             } else {
                 if prefix.isEmpty && TrashLedger.isReserved(name) { continue }
                 let entryIdentity = Self.identity(of: info)
+                let path = ([Self.trashFolderName] + prefix + [name]).joined(separator: "/")
+                identities[VaultPath.folded(path)] = TrashLedger.Identity(info)
                 found.append(
                     RawTrashEntry(
-                        path: ([Self.trashFolderName] + prefix + [name]).joined(separator: "/"),
-                        kind: entryIdentity.kind,
-                        size: entryIdentity.size, device: entryIdentity.device, inode: entryIdentity.inode))
+                        path: path, kind: entryIdentity.kind,
+                        size: entryIdentity.size, device: entryIdentity.device, inode: entryIdentity.inode,
+                        recordIdentity: TrashLedger.Identity(info)))
             }
         }
     }

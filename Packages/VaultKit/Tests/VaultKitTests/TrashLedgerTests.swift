@@ -11,7 +11,7 @@ import Testing
     private func snapshotKeys(_ folder: TempFolder, _ field: String) throws -> [String] {
         let data = try folder.read(".trash/\(TrashLedger.fileName)")
         let object = try #require(try JSONSerialization.jsonObject(with: data) as? [String: Any])
-        let items = try #require(object[field] as? [String: Double])
+        let items = try #require(object[field] as? [String: Any])
         return items.keys.sorted()
     }
 
@@ -90,7 +90,9 @@ import Testing
     @Test func aNoteInAnotherLetterCaseStillCoversTheItem() throws {
         try withVault { vault, folder in
             try folder.write(".trash/Notes/a.md", "a\n")
-            vault.noteTrashed(".trash/NOTES/A.MD", at: at(5))
+            var info = stat()
+            #expect(stat(folder.path(".trash/Notes/a.md"), &info) == 0)
+            vault.noteTrashed(".trash/NOTES/A.MD", at: at(5), identity: TrashLedger.Identity(info), locked: true)
             let entries = try vault.listTrash(now: at(100))
             #expect(entries.first?.trashedAt == at(5))
         }
@@ -272,7 +274,8 @@ import Testing
             try vault.moveToTrash("a.md", at: at(0))
             let listed = try #require(try vault.listTrash(now: at(1)).first)
             var ledger = vault.loadTrashLedger()
-            ledger.note(".trash/a.md", at: at(30).timeIntervalSince1970)
+            let identity = try #require(ledger.moved[".trash/a.md"]?.identity)
+            ledger.note(".trash/a.md", at: at(30).timeIntervalSince1970, identity: identity)
             try vault.storeTrashLedger(ledger)
             let deleted = try vault.deleteFromTrash(listed)
             #expect(!deleted)

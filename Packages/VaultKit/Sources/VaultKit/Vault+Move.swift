@@ -84,15 +84,17 @@ extension Vault {
             let actualPath = actualSpelling(of: path)
             // The lock of the trash is held over the note and the rename, so a listing or an emptying that runs
             // at the same time sees either neither or both.
-            let target = try withTrashLock { _ in
-                try performMoveToTrash(path) { noteTrashed($0, at: moment) }
+            // The lock is only tried for a moment: behind a long listing or emptying the move goes on without it
+            // (what is not noted is first seen later, which only delays its emptying).
+            let target = try withTrashLock(briefly: true) { held in
+                try performMoveToTrash(path) { noteTrashed($0, at: moment, identity: $1, locked: held) }
             }
             followFolderRoles(from: actualPath, to: nil, locked: locked)
             return target
         }
     }
 
-    private func performMoveToTrash(_ path: String, willMove: (String) -> Void) throws -> String {
+    private func performMoveToTrash(_ path: String, willMove: (String, TrashLedger.Identity) -> Void) throws -> String {
         _ = try url(for: path)
         let parts = try VaultPath.validatedComponents(path)
         let fromDirectory = try openDirectory(Array(parts.dropLast()), create: false, path: path)
@@ -108,7 +110,7 @@ extension Vault {
         for _ in 0..<Self.maximumTrashAttempts {
             let target = try trashTarget(for: parts)
             let targetParts = try VaultPath.validatedComponents(target)
-            willMove(target)
+            willMove(target, TrashLedger.Identity(sourceInfo))
             let toDirectory = try openDirectory(Array(targetParts.dropLast()), create: true, path: target)
             defer { close(toDirectory) }
             do {
