@@ -19,6 +19,7 @@ public enum RefactorText {
                     "Protected attachments, and folders that hold them, cannot be renamed or moved yet: the links to them would break."
             )
         case .noteBeingLocked: String(localized: "The note is being locked, so nothing was written.")
+        case .beingTrashed: String(localized: "The item is being moved to the trash, so nothing was written.")
         case .refactor(let failure): message(failure)
         case .other(let message): message
         }

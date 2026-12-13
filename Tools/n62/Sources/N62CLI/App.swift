@@ -139,6 +139,9 @@ public enum N62Runner {
         case .authenticationFailed: "the locked file is damaged or was modified (authentication failed)"
         case .keyMismatch(let expected, _): "the file is locked with another key pair (\(expected))"
         case .keyUnavailable(let kid): "no key for the pair \(kid) in this vault"
+        case .hybridUnsupported:
+            "this build cannot use the hybrid post-quantum suite (X-Wing) of this vault; use macOS or iOS 26 or newer. Nothing was changed"
+        case .downgradeRefused: "refused: it would move a hybrid post-quantum key to a classical key pair"
         case .notALockedFileName: "the file name must end with .n62lock"
         case .io(let message): "I/O error: \(message)"
         default: "\(error)"

@@ -129,6 +129,22 @@
         }
       }
     },
+    "Archive “%@”": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Archivovat „%@“"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Archive “%@”"
+          }
+        }
+      }
+    },
     "Ascending": {
       "localizations": {
         "cs": {
@@ -337,6 +353,22 @@
         }
       }
     },
+    "Move to Archive": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Archivovat"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Move to Archive"
+          }
+        }
+      }
+    },
     "Move to Trash": {
       "localizations": {
         "cs": {
@@ -369,6 +401,22 @@
         }
       }
     },
+    "No folder has the role Archive. Choose one in Settings › Vault.": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Žádná složka nemá roli Archiv. Vyberte ji v Nastavení › Vault."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "No folder has the role Archive. Choose one in Settings › Vault."
+          }
+        }
+      }
+    },
     "Note Actions": {
       "localizations": {
         "cs": {
@@ -381,6 +429,22 @@
           "stringUnit": {
             "state": "translated",
             "value": "Note Actions"
+          }
+        }
+      }
+    },
+    "Open Settings": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Otevřít nastavení"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Open Settings"
           }
         }
       }
@@ -481,6 +545,22 @@
         }
       }
     },
+    "The folder has a role, or contains a folder that has one. Assign the role to another folder first.": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Složka má roli, nebo obsahuje složku s rolí. Nejdřív roli přiřaďte jiné složce."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The folder has a role, or contains a folder that has one. Assign the role to another folder first."
+          }
+        }
+      }
+    },
     "The item is already being moved to the trash.": {
       "localizations": {
         "cs": {
@@ -493,6 +573,22 @@
           "stringUnit": {
             "state": "translated",
             "value": "The item is already being moved to the trash."
+          }
+        }
+      }
+    },
+    "The item is being moved to the trash, so nothing was written.": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Položka se přesouvá do koše, takže se nic nezapsalo."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The item is being moved to the trash, so nothing was written."
           }
         }
       }
@@ -589,6 +685,22 @@
           "stringUnit": {
             "state": "translated",
             "value": "The trash is empty"
+          }
+        }
+      }
+    },
+    "There is no folder for the archive": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Chybí složka pro archiv"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "There is no folder for the archive"
           }
         }
       }
@@ -20941,6 +21053,102 @@
           "stringUnit": {
             "state": "translated",
             "value": "The synchronization with this server is encrypted, but this connection is not: the agent receives and sends the notes readable, protected by TLS only."
+          }
+        }
+      }
+    },
+    "This vault uses a newer key protection that this system cannot use. Open it on macOS or iOS 26 or newer. Nothing was changed.": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Tento vault používá novější ochranu klíčů, kterou tento systém neumí. Otevřete ho na macOS nebo iOS 26 či novějších. Nic se nezměnilo."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "This vault uses a newer key protection that this system cannot use. Open it on macOS or iOS 26 or newer. Nothing was changed."
+          }
+        }
+      }
+    },
+    "The action would move a key to a weaker protection, so it was refused.": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Akce by přesunula klíč na slabší ochranu, a proto byla odmítnuta."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The action would move a key to a weaker protection, so it was refused."
+          }
+        }
+      }
+    },
+    "The key protection of this vault is post-quantum (X-Wing).": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ochrana klíčů tohoto vaultu je postkvantová (X-Wing)."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The key protection of this vault is post-quantum (X-Wing)."
+          }
+        }
+      }
+    },
+    "This vault uses classic key protection (X25519), which a future quantum computer could break. Switching to post-quantum protection is not available yet.": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Tento vault používá klasickou ochranu klíčů (X25519), kterou by mohl prolomit budoucí kvantový počítač. Přechod na postkvantovou ochranu zatím není k dispozici."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "This vault uses classic key protection (X25519), which a future quantum computer could break. Switching to post-quantum protection is not available yet."
+          }
+        }
+      }
+    },
+    "This vault uses classic key protection (X25519), which a future quantum computer could break, because this system has no post-quantum protection (macOS 26 or newer).": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Tento vault používá klasickou ochranu klíčů (X25519), kterou by mohl prolomit budoucí kvantový počítač, protože tento systém postkvantovou ochranu nemá (macOS 26 a novější)."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "This vault uses classic key protection (X25519), which a future quantum computer could break, because this system has no post-quantum protection (macOS 26 or newer)."
+          }
+        }
+      }
+    },
+    "Key Protection": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ochrana klíčů"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Key Protection"
           }
         }
       }

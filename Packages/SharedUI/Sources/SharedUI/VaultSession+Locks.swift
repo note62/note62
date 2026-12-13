@@ -26,6 +26,8 @@ public enum NoteLockFailure: Error, Equatable, Sendable {
     /// The open note has an unresolved conflict with the file on disk.
     case conflict(String)
     case unreadable(String)
+    /// The vault uses the hybrid post-quantum protection and this device or system cannot do it. Nothing was changed.
+    case hybridUnsupported
     case failed(String)
 }
 
@@ -232,7 +234,7 @@ extension VaultSession {
         refreshLockedFolders()
         guard isInLockedFolder(folder) else { return .some(nil) }
         locks.refresh()
-        guard let key = try? locks.publicKey() else { return nil }
+        guard let key = try? locks.publicKey(), key.suite.isSupportedHere else { return nil }
         return .some(key)
     }
 
@@ -305,8 +307,8 @@ extension VaultSession {
     ) async throws -> FolderLockResult {
         guard let folder = root.item(at: path), folder.isFolder else { throw NoteLockFailure.notAvailable(path) }
         let notes = Self.plainNotePaths(in: folder)
-        locks.refresh()
-        guard locks.state != .notConfigured else { throw NoteLockFailure.notConfigured }
+        // Before anything changes: the keys must be readable and their suite usable on this device.
+        _ = try requireUsableKey()
         // The mark first: from now on a new note in the folder is locked, even when the folder was empty.
         do { try LockedFolderStorage(vaultRoot: vault.rootURL).mark(path) } catch {
             throw NoteLockFailure.failed("the folder cannot be marked as locked")
@@ -337,6 +339,26 @@ extension VaultSession {
         }
     }
 
+    /// The primary public key, or why locking cannot start. Always the first step of an action that locks, never after a change.
+    private func requireUsableKey() throws -> LockPublicKey {
+        locks.refresh()
+        guard locks.state != .notConfigured else { throw NoteLockFailure.notConfigured }
+        let key: LockPublicKey
+        do { key = try locks.publicKey() } catch { throw NoteLockFailure.failed("the lock keys cannot be read") }
+        guard key.suite.isSupportedHere else { throw NoteLockFailure.hybridUnsupported }
+        return key
+    }
+
+    /// A locked file wrapped with the hybrid suite cannot be opened on a device without it. Checked before unlocking for good
+    /// changes anything (marks, the open note); only needed (and only reads files) where the hybrid suite is missing.
+    private func requireSupportedSuites(of paths: [String]) throws {
+        guard !LockKeySuite.hybrid.isSupportedHere else { return }
+        for path in paths {
+            guard let url = try? vault.url(for: path), let data = try? Data(contentsOf: url) else { continue }
+            if (try? LockedFile.suite(of: data)) == .hybrid { throw NoteLockFailure.hybridUnsupported }
+        }
+    }
+
     /// `lockSession`: the whole session locks afterwards (docs/16): the text of the note that was just locked must
     /// not stay on the screen because the session happened to be unlocked.
     private func lockNotes(
@@ -347,11 +369,11 @@ extension VaultSession {
                 throw NoteLockFailure.notAvailable(path)
             }
         }
+        // First step, before any state changes (closing notes, marks, the observers of the protection): the keys are
+        // readable and their suite works on this device. A hybrid key on a system without X-Wing refuses here, so the
+        // agent history and the open note stay as they are.
+        let key = try requireUsableKey()
         await locks.recovery?.value  // the leftovers of an earlier run are settled before anything is planned
-        locks.refresh()
-        guard locks.state != .notConfigured else { throw NoteLockFailure.notConfigured }
-        let key: LockPublicKey
-        do { key = try locks.publicKey() } catch { throw NoteLockFailure.failed("the lock keys cannot be read") }
         // Before the open note is closed: a refusal must leave it open.
         try settleClosedNotes(in: paths)
         let reopened = try closeOpenNote(in: paths)
@@ -402,6 +424,7 @@ extension VaultSession {
         guard locks.currentSession != nil else {
             throw locks.state == .notConfigured ? NoteLockFailure.notConfigured : NoteLockFailure.notUnlocked
         }
+        try requireSupportedSuites(of: Self.lockedNotePaths(in: folder))
         // Unlocking for good removes the mark: new notes in the folder are plain again.
         do { try LockedFolderStorage(vaultRoot: vault.rootURL).unmark(path) } catch {
             throw NoteLockFailure.failed("the mark of the locked folder cannot be removed")
@@ -417,6 +440,7 @@ extension VaultSession {
         guard let unlocked = locks.currentSession else {
             throw locks.state == .notConfigured ? NoteLockFailure.notConfigured : NoteLockFailure.notUnlocked
         }
+        try requireSupportedSuites(of: paths)
         await locks.recovery?.value
         let reopened = try closeOpenNote(in: paths)
         let vault = vault

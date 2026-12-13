@@ -22,6 +22,7 @@ extension VaultSession {
         let lockedPath = path + "." + LockedFile.pathExtension
         let encrypted: Data
         do { encrypted = try LockedFile.encrypt(plain, to: key) } catch {
+            if error as? LockError == .hybridUnsupported { throw NoteLockFailure.hybridUnsupported }
             throw NoteLockFailure.failed("encryption failed")
         }
         try publish(encrypted, vault: vault, at: lockedPath)
@@ -44,6 +45,7 @@ extension VaultSession {
         do { locked = try Data(contentsOf: source) } catch { throw NoteLockFailure.unreadable(path) }
         let plain: Data
         do { plain = try session.decrypt(locked) } catch {
+            if error as? LockError == .hybridUnsupported { throw NoteLockFailure.hybridUnsupported }
             throw NoteLockFailure.failed("the note cannot be decrypted")
         }
         let plainPath = String(path.dropLast(LockedFile.pathExtension.count + 1))

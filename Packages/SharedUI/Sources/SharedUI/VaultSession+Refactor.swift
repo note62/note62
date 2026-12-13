@@ -38,6 +38,8 @@ public enum RefactorError: Error, Equatable, Sendable {
     case protectedAttachment
     /// A note that the change touches is being encrypted: nothing is written until it is done.
     case noteBeingLocked
+    /// The item is on its way to the trash.
+    case beingTrashed
     /// What `LinkRefactor` said.
     case refactor(LinkRefactorError)
     case other(String)
@@ -83,6 +85,10 @@ extension VaultSession {
             throw RefactorError.protectedAttachment
         }
         try refuseWhileLocking([request.path])
+        // Another window may be locking the note, or moving it to the trash.
+        if let busy = busyError(for: request.path) {
+            throw busy == .beingMoved ? RefactorError.beingTrashed : RefactorError.noteBeingLocked
+        }
         try flushForRefactor()
         let (refactor, _) = try await refactorTools()
         let source = request.path
@@ -153,6 +159,16 @@ extension VaultSession {
         }
     }
 
+    /// The check right before writing: since the preview another window may have begun to lock or to trash one of
+    /// the paths (or a folder that holds it), and then nothing is written.
+    private func refuseWhileBusy(_ paths: [String]) throws {
+        try refuseWhileLocking(paths)
+        for path in paths {
+            guard let busy = busyError(for: path) else { continue }
+            throw busy == .beingMoved ? RefactorError.beingTrashed : RefactorError.noteBeingLocked
+        }
+    }
+
     private func flushForRefactor() throws {
         if let open = openNote {
             if open.conflict != nil { throw RefactorError.unsavedConflict }
@@ -178,7 +194,7 @@ extension VaultSession {
         try flushForRefactor()
         let (refactor, indexer) = try await refactorTools()
         let plan = preview.plan
-        try refuseWhileLocking(plan.moves.flatMap { [$0.from, $0.to] } + plan.edits.map(\.path))
+        try refuseWhileBusy(plan.moves.flatMap { [$0.from, $0.to] } + plan.edits.map(\.path))
         let shown = (selection: selection, attachment: openAttachmentPath)
         let receipt: LinkChangeReceipt
         do {
@@ -211,7 +227,7 @@ extension VaultSession {
         try flushForRefactor()
         let (refactor, indexer) = try await refactorTools()
         let receipt = outcome.receipt
-        try refuseWhileLocking(receipt.moves.flatMap { [$0.from, $0.to] } + receipt.editedPaths)
+        try refuseWhileBusy(receipt.moves.flatMap { [$0.from, $0.to] } + receipt.editedPaths)
         let shown = (selection: selection, attachment: openAttachmentPath)
         let undone: LinkChangeReceipt
         do {

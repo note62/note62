@@ -135,11 +135,27 @@ struct NotifyContext: RequestContext, WebSocketRequestContext, RemoteAddressRequ
     let remoteAddress: SocketAddress?
     let webSocket: WebSocketHandlerReference<Self>
     let reservation = ReservationBox()
+    /// What the check before the upgrade decided about a remote agent (docs/08), given to the connection.
+    let agent = AdmissionBox()
 
     init(source: Source) {
         coreContext = .init(source: source)
         remoteAddress = source.channel.remoteAddress
         webSocket = .init()
+    }
+
+    final class AdmissionBox: @unchecked Sendable {
+        private let lock = NSLock()
+        private var value: ACPAdmission?
+
+        func set(_ admission: ACPAdmission) { lock.withLock { value = admission } }
+
+        func take() -> ACPAdmission? {
+            lock.withLock {
+                defer { value = nil }
+                return value
+            }
+        }
     }
 
     final class ReservationBox: @unchecked Sendable {

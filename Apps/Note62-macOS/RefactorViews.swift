@@ -31,16 +31,26 @@ struct RefactorSheet: View {
         .padding(20)
         .frame(width: 460)
         .task {
-            // A drop has chosen the folder already: the plan is made at once.
-            if model.autoSubmit, model.phase == .input { await model.submit() }
+            // A drop or the archive has chosen the folder already: the plan is made at once.
+            await model.startIfAutomatic()
         }
         .onChange(of: model.phase) { if case .done = model.phase { onClose() } }
+    }
+
+    private var confirmTitle: LocalizedStringKey {
+        if model.isArchive { return "Move to Archive" }
+        return model.kind == .rename ? "Rename" : "Move"
     }
 
     private var title: String {
         switch model.kind {
         case .rename: String(localized: "Rename “\(model.displayName)”")
-        case .move: String(localized: "Move “\(model.displayName)”")
+        case .move:
+            if model.isArchive {
+                String(localized: "Archive “\(model.displayName)”")
+            } else {
+                String(localized: "Move “\(model.displayName)”")
+            }
         }
     }
 
@@ -129,10 +139,10 @@ struct RefactorSheet: View {
                 .foregroundStyle(.secondary)
             }
             HStack {
-                Button("Back") { model.back() }
+                if model.hasInputStep { Button("Back") { model.back() } }
                 Spacer()
                 Button("Cancel", role: .cancel, action: onClose).keyboardShortcut(.cancelAction)
-                Button(model.kind == .rename ? "Rename" : "Move") { Task { await model.confirm() } }
+                Button(confirmTitle) { Task { await model.confirm() } }
                     .keyboardShortcut(.defaultAction)
             }
         }
@@ -145,7 +155,7 @@ struct RefactorSheet: View {
             HStack {
                 Spacer()
                 Button("Close", role: .cancel, action: onClose).keyboardShortcut(.cancelAction)
-                Button("Back") { model.back() }.keyboardShortcut(.defaultAction)
+                if model.hasInputStep { Button("Back") { model.back() }.keyboardShortcut(.defaultAction) }
             }
         }
     }
