@@ -22,11 +22,15 @@ struct Rig {
     let backend: MemorySyncBackend
     let stores = InMemorySyncStores()
 
-    init(enabled: Bool = true, files: [String: String] = ["A.md": "# A\n"]) async throws {
+    init(
+        enabled: Bool = true, files: [String: String] = ["A.md": "# A\n"], listingIssues: [ListingIssue] = []
+    ) async throws {
         folder = try TempFolder()
         for (path, text) in files { try folder.write(path, text) }
         vault = try Vault.open(at: folder.url)
-        backend = MemorySyncBackend()
+        var memory = MemorySyncBackend()
+        memory.listingIssues = listingIssues
+        backend = memory
         var account = SyncAccount(kind: .webDAV, isEnabled: enabled, webDAVURL: "https://example.test/dav/")
         account = try await backend.probe(account, secret: testSecret)
         account.isEnabled = enabled

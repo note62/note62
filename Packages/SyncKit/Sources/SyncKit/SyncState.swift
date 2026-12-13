@@ -133,12 +133,17 @@ public struct SyncState: Codable, Sendable, Equatable {
     public var entries: [String: SyncBaseEntry]
     /// Open and recently resolved conflicts, oldest first.
     public var conflicts: [SyncConflict]
+    /// What the remote listings left out, as of the last run: kept with the cursor, because an incremental listing
+    /// after a restart does not show an unchanged name again. `nil` in a state that was written before this was
+    /// recorded or that never listed: the engine then drops the cursor and lists everything once.
+    public var listingIssues: [ListingIssue]?
 
     public init(
         formatVersion: Int = SyncState.currentFormatVersion, remoteIdentifier: String? = nil,
         remoteToken: String? = nil, remoteTokenScope: String? = nil, entries: [String: SyncBaseEntry] = [:],
-        conflicts: [SyncConflict] = []
+        conflicts: [SyncConflict] = [], listingIssues: [ListingIssue]? = nil
     ) {
+        self.listingIssues = listingIssues
         self.formatVersion = formatVersion
         self.remoteIdentifier = remoteIdentifier
         self.remoteToken = remoteToken
@@ -148,7 +153,7 @@ public struct SyncState: Codable, Sendable, Equatable {
     }
 
     private enum CodingKeys: String, CodingKey {
-        case formatVersion, remoteIdentifier, remoteToken, remoteTokenScope, entries, conflicts
+        case formatVersion, remoteIdentifier, remoteToken, remoteTokenScope, entries, conflicts, listingIssues
     }
 
     public init(from decoder: any Decoder) throws {
@@ -159,6 +164,7 @@ public struct SyncState: Codable, Sendable, Equatable {
         remoteTokenScope = try container.decodeIfPresent(String.self, forKey: .remoteTokenScope)
         entries = try container.decode([String: SyncBaseEntry].self, forKey: .entries)
         conflicts = try container.decodeIfPresent([SyncConflict].self, forKey: .conflicts) ?? []
+        listingIssues = try container.decodeIfPresent([ListingIssue].self, forKey: .listingIssues)
     }
 }
 

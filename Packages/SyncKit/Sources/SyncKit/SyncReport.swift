@@ -45,6 +45,11 @@ public struct SyncReport: Sendable, Equatable {
     public var lockDeferred: [String] = []
     /// Lock journal files that could not be transferred. They never fail the run: notes sync without them.
     public var lockJournalFailures: [Failure] = []
+    /// What the remote listings left out, as the state knows it after this run (see ``ListingIssue``): a complete
+    /// listing replaces it, an incremental one only adds to it.
+    public var listingIssues: [ListingIssue] = []
+    /// The listing of this run covered the whole remote tree.
+    public var listingWasComplete = true
     /// The saved state was unreadable or belonged to another remote, so everything was compared by content.
     public var stateWasReset = false
 

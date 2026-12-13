@@ -161,6 +161,22 @@
         }
       }
     },
+    "and %lld more": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "a dalších %lld"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "and %lld more"
+          }
+        }
+      }
+    },
     "Archive “%@”": {
       "localizations": {
         "cs": {
@@ -401,6 +417,22 @@
         }
       }
     },
+    "Files on the server that do not open": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Soubory na serveru, které se neotevřou"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Files on the server that do not open"
+          }
+        }
+      }
+    },
     "Items stay here for %lld days, then they are deleted for good.": {
       "localizations": {
         "cs": {
@@ -497,6 +529,38 @@
         }
       }
     },
+    "Names in another Unicode form on the server": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Názvy na serveru v jiné podobě Unicode"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Names in another Unicode form on the server"
+          }
+        }
+      }
+    },
+    "Names that collide on the server": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Názvy na serveru, které se srážejí"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Names that collide on the server"
+          }
+        }
+      }
+    },
     "No agent is set up for this vault": {
       "localizations": {
         "cs": {
@@ -589,6 +653,22 @@
           "stringUnit": {
             "state": "translated",
             "value": "Open Settings"
+          }
+        }
+      }
+    },
+    "Other files on the server": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ostatní soubory na serveru"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Other files on the server"
           }
         }
       }
@@ -865,6 +945,22 @@
         }
       }
     },
+    "The server stores these names in another Unicode form, so they are skipped and never overwritten. Rename or remove them on the server.": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Server ukládá tyto názvy v jiné podobě Unicode, proto se přeskakují a nikdy se nepřepíšou. Přejmenujte je nebo je odstraňte na serveru."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The server stores these names in another Unicode form, so they are skipped and never overwritten. Rename or remove them on the server."
+          }
+        }
+      }
+    },
     "The trash could not be changed": {
       "localizations": {
         "cs": {
@@ -913,6 +1009,22 @@
         }
       }
     },
+    "Their names look like those of this encrypted vault but do not open (a proxy may have changed their letter case). Nothing is deleted from this vault until this is fixed.": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Jejich názvy vypadají jako názvy tohoto šifrovaného vaultu, ale neotevřou se (reverzní proxy mohla změnit velikost písmen). Dokud se to neopraví, nic se z tohoto vaultu nesmaže."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Their names look like those of this encrypted vault but do not open (a proxy may have changed their letter case). Nothing is deleted from this vault until this is fixed."
+          }
+        }
+      }
+    },
     "There is no folder for the archive": {
       "localizations": {
         "cs": {
@@ -925,6 +1037,22 @@
           "stringUnit": {
             "state": "translated",
             "value": "There is no folder for the archive"
+          }
+        }
+      }
+    },
+    "These names become the same one after normalization; only the first is synchronized. Rename or remove the others on the server.": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Tyto názvy se po normalizaci stanou stejným názvem; synchronizuje se jen první. Ostatní na serveru přejmenujte nebo odstraňte."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "These names become the same one after normalization; only the first is synchronized. Rename or remove the others on the server."
           }
         }
       }
@@ -16493,6 +16621,22 @@
           "stringUnit": {
             "state": "translated",
             "value": "These settings apply to this vault only. They are kept on this Mac and are not synchronized."
+          }
+        }
+      }
+    },
+    "They do not belong to this encrypted vault (for example a file put there by another program). They are not synchronized and not changed.": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Nepatří do tohoto šifrovaného vaultu (například soubor, který tam vložil jiný program). Nesynchronizují se a nemění se."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "They do not belong to this encrypted vault (for example a file put there by another program). They are not synchronized and not changed."
           }
         }
       }

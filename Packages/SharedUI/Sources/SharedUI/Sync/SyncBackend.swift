@@ -343,6 +343,8 @@ public struct MemorySyncBackend: SyncBackend {
     public var capabilities: SyncCapabilities = .full
     /// The notifications of this "server" (a test brings its own socket); `nil` for a server without them.
     public var notifier: ChangeNotifier?
+    /// What the adapter says its listings left out (a test of what the popover shows).
+    public var listingIssues: [ListingIssue] = []
     /// What the probe was given as headers, the last time (a test looks at it).
     let probedHeaders = RecordedHeaders()
 
@@ -383,7 +385,8 @@ public struct MemorySyncBackend: SyncBackend {
 
     public func makeAdapter(account: SyncAccount, vault: Vault) async throws -> any SyncAdapter {
         guard account.isTested else { throw SyncSetupError.notTested }
-        return InMemorySyncAdapter(server: server, capabilities: capabilities, hooks: adapterHooks)
+        return InMemorySyncAdapter(
+            server: server, capabilities: capabilities, hooks: adapterHooks, issues: listingIssues)
     }
 
     public func makeEngine(

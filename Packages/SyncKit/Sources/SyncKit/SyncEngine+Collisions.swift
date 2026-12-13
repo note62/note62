@@ -15,7 +15,8 @@ extension SyncEngine {
         var groups: [String: Set<String>] = [:]
         func add(_ path: String) { groups[VaultPath.folded(path), default: []].insert(path) }
         localInfos.keys.forEach(add)
-        remoteView.entries.keys.forEach(add)
+        // What the vault ignores is not synchronized, so a collision in it is nobody's problem.
+        remoteView.entries.keys.filter { !local.isIgnored($0) }.forEach(add)
         for path in state.entries.keys where inScope(path) && !skippedPaths.contains(path) {
             add(path)
         }
