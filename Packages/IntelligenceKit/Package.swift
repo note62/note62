@@ -10,9 +10,11 @@ let package = Package(
     dependencies: [
         .package(path: "../AgentKit"),
         .package(path: "../VaultKit"),
+        .package(path: "../MarkdownKit"),
+        .package(path: "../TasksKit"),
     ],
     targets: [
-        .target(name: "IntelligenceKit", dependencies: ["AgentKit"]),
+        .target(name: "IntelligenceKit", dependencies: ["AgentKit", "MarkdownKit", "TasksKit"]),
         .testTarget(name: "IntelligenceKitTests", dependencies: ["IntelligenceKit", "AgentKit", "VaultKit"]),
     ]
 )
