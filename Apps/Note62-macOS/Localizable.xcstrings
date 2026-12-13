@@ -6785,6 +6785,22 @@
         }
       }
     },
+    "Keys for this type of view: %@": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Klíče pro tento typ pohledu: %@"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Keys for this type of view: %@"
+          }
+        }
+      }
+    },
     "Language": {
       "localizations": {
         "cs": {
