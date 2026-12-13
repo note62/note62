@@ -101,6 +101,8 @@ enum AttachmentProtection {
         var targetRange: Range<Int>?
         /// The name is written percent-encoded (Markdown links and definitions), not as it is (wikilinks).
         var percentEncoded: Bool
+        /// A wikilink or an embed: the preview resolves it by its own mapping, not as a Markdown path.
+        var isWikilink = false
     }
 
     /// The links of `text` that may point to a file that is not a note: wikilinks, embeds, inline links and images, and
@@ -114,7 +116,8 @@ enum AttachmentProtection {
         var result = document.links.filter { !$0.isExternal && !$0.target.isEmpty }.map {
             FileLink(
                 target: $0.target, targetRange: $0.targetRange,
-                percentEncoded: $0.kind == .markdown || $0.kind == .image)
+                percentEncoded: $0.kind == .markdown || $0.kind == .image,
+                isWikilink: $0.kind == .wikilink || $0.kind == .embed)
         }
         // The model lists the first definition of a label itself; a repeated one (ignored by CommonMark) is still read.
         let known = Set(result.compactMap(\.targetRange))
@@ -160,7 +163,8 @@ enum AttachmentProtection {
         var seen = Set<String>()
         var result: [String] = []
         for link in fileLinks(in: text) {
-            guard let target = index.resolveAttachment(linkTarget: link.target, from: note),
+            guard
+                let target = index.resolveAttachment(linkTarget: link.target, isWikilink: link.isWikilink, from: note),
                 tree.item(at: target.path)?.kind == .attachment, seen.insert(target.path).inserted
             else { continue }
             result.append(target.path)
@@ -436,7 +440,8 @@ enum AttachmentProtection {
         var edits: [(range: NSRange, replacement: String)] = []
         let source = text as NSString
         for link in fileLinks(in: text) {
-            guard let target = index.resolveAttachment(linkTarget: link.target, from: note),
+            guard
+                let target = index.resolveAttachment(linkTarget: link.target, isWikilink: link.isWikilink, from: note),
                 let newName = renames[target.path], let range = link.targetRange
             else { continue }
             let nsRange = NSRange(location: range.lowerBound, length: range.count)

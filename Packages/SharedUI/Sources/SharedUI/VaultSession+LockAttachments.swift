@@ -329,11 +329,13 @@ extension VaultSession {
         // stayed protected (its plain name is taken, the text changed meanwhile) still needs it encrypted.
         let plain = Set(outcomes.filter { (try? $0.1.get()) != nil }.map { VaultPath.normalized($0.0) })
         // Another protected note may have got a link to one of them since the plan was made (it stays open and
-        // editable): the links are read again now, and what cannot be checked stays encrypted.
+        // editable): the links are read again now, and what cannot be checked stays encrypted. Only the notes that
+        // became plain are left out: one that stayed protected is read as well, it may need the attachment.
         let tree: TreeItem? = if case .success(let scanned) = scanAll(job.vault) { scanned } else { nil }
         let referenced = tree.flatMap {
             AttachmentProtection.stillReferenced(
-                vault: job.vault, tree: $0, releasing: job.paths, session: job.session)
+                vault: job.vault, tree: $0, releasing: job.paths.filter { plain.contains(VaultPath.normalized($0)) },
+                session: job.session)
         }
         for path in job.release {
             let owners = job.owners[path] ?? []

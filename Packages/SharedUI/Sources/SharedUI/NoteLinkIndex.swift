@@ -141,6 +141,25 @@ public struct NoteLinkIndex: Sendable {
         return resolveAttachment(written, from: note)
     }
 
+    /// The attachment a link of `note` shows, as the file is stored. A wikilink (`![[...]]`) is resolved as the
+    /// preview does (`targets(from:)`: a bare name by the nearest file, a path as a path from the root of the
+    /// vault), the other links as Markdown does. Protecting a note and drawing it must pick the same file.
+    public func resolveAttachment(linkTarget target: String, isWikilink: Bool, from note: String) -> NoteLinkTarget? {
+        if isWikilink, let shown = previewAttachment(target, from: note) { return shown }
+        return resolveAttachment(linkTarget: target, from: note)
+    }
+
+    /// The file the preview draws for the wikilink text `written`: the single mapping behind `targets(from:)`.
+    func previewAttachment(_ written: String, from note: String) -> NoteLinkTarget? {
+        let key = written.trimmingCharacters(in: .whitespaces)
+        guard !key.isEmpty else { return nil }
+        guard key.contains("/") else { return resolveAttachment(key, from: note) }
+        func shown(_ entry: Entry) -> String { LockedAttachment.plainPath(of: entry.path) ?? entry.path }
+        let all = attachmentsByName.values.joined().sorted { $0.path < $1.path }
+        let found = all.first { shown($0) == key } ?? all.first { shown($0).lowercased() == key.lowercased() }
+        return found.map { NoteLinkTarget(path: $0.path) }
+    }
+
     /// Every target a note could be written as, resolved from `note`: file names and paths, as written and in
     /// lower case. This is what the preview needs up front (it never searches the vault itself).
     public func targets(from note: String) -> [String: NoteLinkTarget] {
@@ -163,13 +182,10 @@ public struct NoteLinkIndex: Sendable {
                 // served from the `.n62lock` file next to it (docs/16), so the page never sees the suffix.
                 let shown = LockedAttachment.plainPath(of: entry.path) ?? entry.path
                 let name = (shown as NSString).lastPathComponent
-                for key in [name, name.lowercased()] where result[key] == nil {
-                    result[key] = resolveAttachment(key, from: note).map {
+                for key in [name, name.lowercased(), shown, shown.lowercased()] where result[key] == nil {
+                    result[key] = previewAttachment(key, from: note).map {
                         NoteLinkTarget(path: LockedAttachment.plainPath(of: $0.path) ?? $0.path)
                     }
-                }
-                for key in [shown, shown.lowercased()] where result[key] == nil {
-                    result[key] = NoteLinkTarget(path: shown)
                 }
             }
         }
