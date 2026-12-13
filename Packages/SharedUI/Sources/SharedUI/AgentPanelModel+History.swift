@@ -352,10 +352,24 @@ extension AgentPanelModel {
         return .opened
     }
 
+    /// The agent a stored conversation continues with. A conversation held with the Gemini CLI preset goes on with
+    /// Antigravity when the settings converted that preset (`LegacyGeminiPreset`), so it does not silently continue
+    /// with another provider; a hand-edited `gemini` record is still there and is used as it is.
+    private func restoredACPID(_ stored: String) -> String {
+        guard stored == LegacyGeminiPreset.oldID, acpAgent(stored) == nil,
+            acpAgent(LegacyGeminiPreset.newID) != nil
+        else { return stored }
+        return LegacyGeminiPreset.newID
+    }
+
     private func restore(_ record: ConversationRecord, evidence: ConversationEvidence, sealed: Bool) {
         switch record.agent.backend {
         case "acp":
-            if let id = record.agent.acpID, acpAgent(id) != nil { backend = .acp(id) } else { backend = .api }
+            if let id = record.agent.acpID.map(restoredACPID), acpAgent(id) != nil {
+                backend = .acp(id)
+            } else {
+                backend = .api
+            }
         case "device":
             backend = .onDevice
             provider = .appleOnDevice

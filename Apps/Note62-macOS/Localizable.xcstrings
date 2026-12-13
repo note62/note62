@@ -3377,18 +3377,18 @@
         }
       }
     },
-    "An ACP agent is a program that Note62 starts on this Mac (Claude Code, Codex, Gemini CLI, Copilot CLI). The command is looked up in the PATH of your login shell, so no path is needed. The presets are a starting point: check the command and arguments against the current release of the agent. The agent runs with your rights and can change files with its own tools; Note62 shows such changes in the panel.": {
+    "An ACP agent is a program that Note62 starts on this Mac (Claude Code, Codex, Antigravity, Copilot CLI). The command is looked up in the PATH of your login shell, so no path is needed. The presets are a starting point: check the command and arguments against the current release of the agent. The agent runs with your rights and can change files with its own tools; Note62 shows such changes in the panel.": {
       "localizations": {
         "cs": {
           "stringUnit": {
             "state": "translated",
-            "value": "ACP agent je program, který Note62 spouští na tomto Macu (Claude Code, Codex, Gemini CLI, Copilot CLI). Příkaz se hledá v PATH vašeho login shellu, cestu zadávat nemusíte. Předvolby jsou jen výchozí bod: příkaz a argumenty ověřte podle aktuálního vydání agenta. Agent běží s vašimi právy a vlastními nástroji může měnit soubory; Note62 takové změny ukáže v panelu."
+            "value": "ACP agent je program, který Note62 spouští na tomto Macu (Claude Code, Codex, Antigravity, Copilot CLI). Příkaz se hledá v PATH vašeho login shellu, cestu zadávat nemusíte. Předvolby jsou jen výchozí bod: příkaz a argumenty ověřte podle aktuálního vydání agenta. Agent běží s vašimi právy a vlastními nástroji může měnit soubory; Note62 takové změny ukáže v panelu."
           }
         },
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "An ACP agent is a program that Note62 starts on this Mac (Claude Code, Codex, Gemini CLI, Copilot CLI). The command is looked up in the PATH of your login shell, so no path is needed. The presets are a starting point: check the command and arguments against the current release of the agent. The agent runs with your rights and can change files with its own tools; Note62 shows such changes in the panel."
+            "value": "An ACP agent is a program that Note62 starts on this Mac (Claude Code, Codex, Antigravity, Copilot CLI). The command is looked up in the PATH of your login shell, so no path is needed. The presets are a starting point: check the command and arguments against the current release of the agent. The agent runs with your rights and can change files with its own tools; Note62 shows such changes in the panel."
           }
         }
       }
