@@ -25,7 +25,7 @@ Značení: **Z** = zastaralý text (kód je dál), **N** = popsané, ale neimple
 11. **N** Vložení URL nad výběrem jako odkaz a vložení HTML jako Markdown (⌘⇧V) nejsou implementované; vložení obrázku nebo souboru jako přílohy funguje jen na macOS.
 12. **N** Hledání v poznámce s regulárními výrazy a nahrazením (⌘F, systémový find bar, `UIFindInteraction`): kód find bar nezapíná (`usesFindBar`, `isFindInteractionEnabled` se nikde nenastavují). Neověřeno spuštěním.
 13. **V** Sbalování sekcí je v seznamu funkcí, ale úvod dokumentu říká, že zatím není (kód ho nemá).
-14. **V** (kód) Výchozí velikost písma: aplikace používá 13 pt (`ThemeKit/ContentMetrics.swift`), ale záložní hodnota v `EditorKit/Platform/EditorStyle.swift` je na Macu 14 pt a odkazuje přitom na `docs/03`.
+14. ~~Výchozí velikost písma v `EditorStyle`~~ – opraveno v #334.
 15. ~~Výběr data přes `NSDatePicker`~~ – opraveno v #318 (SwiftUI `DatePickerPanel`).
 
 ## 04 – Náhled a export
@@ -70,7 +70,7 @@ Značení: **Z** = zastaralý text (kód je dál), **N** = popsané, ale neimple
 44. **N** Úroveň Koncepty „jen zápis do konceptů“: lokálně se `drafts` a `write` chovají stejně (`AgentPermissionLevel.allowsProposals`); rozlišení je #281.
 45. **V** Tabulka nástrojů MCP míchá čtení a zápis pod nadpisem o MCP serveru předaném agentovi; server aplikace nabízí jen nástroje pro čtení, zápisové má jen `note62d`.
 46. **Z/N** Vzdálená strana jako samostatný most `note62-bridge`: server vzdálených agentů je ve skutečnosti součást `note62d` (#303, `NoteServer+ACP.swift`), samostatný most neexistuje. Výběr vzdáleného agenta v panelu chybí (#302).
-47. **V** (kód) Komentář v `Packages/MCPKit/Sources/MCPKit/WriteProposals.swift` tvrdí, že AgentKit se na Linuxu nesestaví; CI ho na Linuxu sestavuje a testuje (`scripts/packages.py list --platform linux`).
+47. ~~Zastaralý komentář v `WriteProposals.swift`~~ – opraveno v #334.
 
 ## 13 – Headless
 
@@ -81,7 +81,7 @@ Značení: **Z** = zastaralý text (kód je dál), **N** = popsané, ale neimple
 52. **N** Noční snímek zálohy do S3: kód není.
 53. **Z** Tokeny „generované při prvním spuštění“: jen když je nastavený `token_store`.
 54. **V** Server má podle `06-sync.md` splňovat body 5–7 ADR 0003 včetně ETagů složek; ETag složky `note62d` je mělký, sonda proto nahlásí `folderETagsDeep = false` (vyvažuje to log změn).
-55. **V** (konfigurace) Komentář `exclude` v `Tools/note62d/note62d.example.toml` říká „skryté pro agenty a kalendáře“, ale skryté jsou i pro WebDAV; nápověda `NOTE62D_TOKENS` v `main.swift` a ve vzoru neuvádí podporovanou syntaxi `@vault+vault#scope+scope`.
+55. ~~Komentář `exclude` a nápověda `NOTE62D_TOKENS` v `note62d`~~ – opraveno v #334.
 
 ## 14 – Témata
 
@@ -89,7 +89,7 @@ Značení: **Z** = zastaralý text (kód je dál), **N** = popsané, ale neimple
 57. **N** `.note62/snippets/*.css` a `cssclasses` na kořenovém prvku náhledu.
 58. **N** Instalace `.note62theme` otevřením souboru: `ThemePackage` existuje, aplikace ho nevolá a typ dokumentu v `project.yml` není.
 59. **N** Editor témat („Duplikovat a upravit“), téma pro vault, stejné téma na všech zařízeních, alternativní ikona.
-60. **V** (kód) Hlavička `ThemeLoader.swift` tvrdí, že import a export tu nejsou kvůli chybějícímu zipu; `ThemePackage.swift` se ZIPFoundation je ve stejném balíčku.
+60. ~~Zastaralá hlavička `ThemeLoader.swift`~~ – opraveno v #334.
 
 ## 16 – Zamčené poznámky (upravuje #235; jen výpis)
 
@@ -107,7 +107,7 @@ Značení: **Z** = zastaralý text (kód je dál), **N** = popsané, ale neimple
 ## 17 – Hledání a AI
 
 71. **N** „Opravit pravopis a styl, přeformulovat“: je jen `fixSpelling`, přeformulování ne.
-72. **V** Převod na úkoly „seznam na 50 úkolů“: validátor připustí 50, schéma řízeného generování v zařízení jen 30 (`SystemTaskGeneration.swift`).
+72. ~~Limit úkolů při převodu na úkoly~~ – opraveno v #334.
 
 ## 18 – Pohledy (upravuje #332)
 
@@ -122,6 +122,6 @@ Značení: **Z** = zastaralý text (kód je dál), **N** = popsané, ale neimple
 
 ## Kód a konvence (mimo dokumenty)
 
-78. Složka v `Application Support/Note62/` je pro index a historii agenta pojmenovaná `UUID.uuidString` (velká písmena), pro synchronizaci a historii verzí `uuidString.lowercased()`. Na macOS (APFS bez rozlišení velikosti písmen) totéž; na Linuxu dvě složky.
-79. `Tools/gen-vault/Sources/gen-vault/main.swift` má hlášky pro uživatele česky v kódu, `AGENTS.md` chce kód anglicky a texty přes lokalizaci.
-80. Lokalizace okna konfliktů používá jednou slovo „trezor“ („Otevřete trezor se zapnutou synchronizací…“, `Apps/Note62-macOS/Localizable.xcstrings`), jinde aplikace všude říká „vault“.
+78. ~~Název složky vaultu v `Application Support/Note62/`~~ – opraveno v #334.
+79. ~~Hlášky `Tools/gen-vault` česky~~ – opraveno v #334.
+80. ~~Slovo „trezor“ v lokalizaci~~ – opraveno v #334.
