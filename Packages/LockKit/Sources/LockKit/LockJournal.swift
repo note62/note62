@@ -421,6 +421,65 @@ public struct LockJournalStorage: Sendable {
         try? FileManager.default.removeItem(at: pendingDirectory.appendingPathComponent("\(id.lowercased()).json"))
     }
 
+    // MARK: Running transitions and recovery
+
+    /// What a running transition or a recovery holds: an advisory `flock(2)` on `.note62/lock-transition.lock`. The
+    /// kernel ties it to the open file, so it works between the windows of one app (each has its own session), between
+    /// processes (another instance, a command line tool) and it is released when the holder dies: a pending mark
+    /// that nobody holds the lock for is a leftover of an interrupted run.
+    public final class TransitionHold: @unchecked Sendable {
+        private let lock = NSLock()
+        private var descriptor: Int32
+
+        fileprivate init(descriptor: Int32) { self.descriptor = descriptor }
+
+        deinit { release() }
+
+        /// Lets go of the lock (once).
+        public func release() {
+            lock.lock()
+            defer { lock.unlock() }
+            guard descriptor >= 0 else { return }
+            flock(descriptor, LOCK_UN)
+            close(descriptor)
+            descriptor = -1
+        }
+    }
+
+    private func openTransitionLock() -> Int32? {
+        let folder = vaultRoot.appendingPathComponent(".note62", isDirectory: true)
+        try? FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        let descriptor = open(folder.appendingPathComponent("lock-transition.lock").path, O_RDWR | O_CREAT, 0o600)
+        return descriptor >= 0 ? descriptor : nil
+    }
+
+    /// Marks a transition as running for as long as the result is held; waits while a recovery runs. Many
+    /// transitions can run side by side (shared lock). `nil` when the lock cannot be taken (no lock support): the
+    /// recovery cannot take it either then, so it does not run.
+    public func holdTransition() -> TransitionHold? {
+        guard let descriptor = openTransitionLock() else { return nil }
+        while flock(descriptor, LOCK_SH) != 0 {
+            if errno != EINTR {
+                close(descriptor)
+                return nil
+            }
+        }
+        return TransitionHold(descriptor: descriptor)
+    }
+
+    /// The exclusive hold a recovery needs: `nil` while any transition (of this app, another window, another
+    /// process) runs or another recovery goes on, and when the lock cannot be taken at all.
+    public func holdRecovery() -> TransitionHold? {
+        guard let descriptor = openTransitionLock() else { return nil }
+        while flock(descriptor, LOCK_EX | LOCK_NB) != 0 {
+            if errno != EINTR {
+                close(descriptor)
+                return nil
+            }
+        }
+        return TransitionHold(descriptor: descriptor)
+    }
+
     // MARK: Helpers
 
     static func decode<T: Decodable>(_ type: T.Type, from data: Data) -> T? {

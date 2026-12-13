@@ -341,11 +341,13 @@ extension VaultSession {
         await recoverLockTransitions()
     }
 
-    /// Runs a lock transition after a recovery that is going on, and tells the recovery not to touch it.
+    /// Runs a lock transition after a recovery that is going on (in this window, in another window of the vault or
+    /// in another process), and tells every recovery not to touch it: the hold is on the vault, not on this window.
     func runningTransition<T: Sendable>(_ body: () async -> T) async -> T {
         await locks.recovery?.value
-        locks.runningTransitions += 1
-        defer { locks.runningTransitions -= 1 }
+        let journal = lockJournal
+        let hold = await OffMain.job { journal.holdTransition() }.value
+        defer { hold?.release() }
         return await body()
     }
 
@@ -355,8 +357,7 @@ extension VaultSession {
     /// again, so the note stays protected. What cannot be finished now stays pending until the next unlock.
     /// A file the transition did not create is never removed: it is kept and reported.
     func recoverLockTransitions() async {
-        // A transition that runs now has its in-flight mark on purpose; it is not a leftover.
-        guard locks.runningTransitions == 0, locks.recovery == nil, !lockJournal.pending().isEmpty else { return }
+        guard locks.recovery == nil, !lockJournal.pending().isEmpty else { return }
         let task = Task { await performRecovery() }
         locks.recovery = task
         await task.value
@@ -365,6 +366,11 @@ extension VaultSession {
 
     private func performRecovery() async {
         let journal = lockJournal
+        // A transition that runs now (here, in another window or in another process) has its in-flight mark on
+        // purpose; it is not a leftover. The hold is exclusive: no transition begins while the recovery works.
+        guard let hold = await OffMain.job({ journal.holdRecovery() }).value else { return }
+        defer { hold.release() }
+        guard !journal.pending().isEmpty else { return }  // settled by another recovery while this one waited
         let vault = vault
         let session = locks.currentSession
         locks.refresh()

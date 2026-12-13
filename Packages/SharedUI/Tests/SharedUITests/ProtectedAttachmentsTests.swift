@@ -474,11 +474,11 @@ extension ProtectedAttachmentsTests {
         try folder.writeBytes("attachments/pic.png.n62lock", Array("N62LOCK 1\ntruncated".utf8))
         try session.lockJournal.beginPending(try lockRecord(.lock))
 
-        session.locks.runningTransitions = 1  // a lock job of this session writes its marks right now
+        let hold = try #require(session.lockJournal.holdTransition())  // a lock job writes its marks right now
         await session.recoverLockTransitions()
         #expect(session.lockJournal.pending().count == 1)
         #expect(folder.exists("attachments/pic.png"))
-        session.locks.runningTransitions = 0
+        hold.release()
         await session.recoverLockTransitions()
         #expect(session.lockJournal.pending().isEmpty)
     }
@@ -493,7 +493,6 @@ extension ProtectedAttachmentsTests {
         let locking = Task { try await session.lockNote("Secret.md") }
         for _ in 0..<20 { await Task.yield() }
         #expect(!folder.exists("Secret.md.n62lock"), "the lock has not started while the recovery runs")
-        #expect(session.locks.runningTransitions == 0)
 
         release.yield()
         let report = try await locking.value
