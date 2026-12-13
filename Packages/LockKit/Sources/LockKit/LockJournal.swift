@@ -243,16 +243,20 @@ public struct LockPendingMark: Codable, Sendable, Equatable {
     /// was written and verified. A recovery removes a target only when it still looks exactly like this (no content
     /// of any note is stored here, only the look of the file).
     public var published: [String: LockFileStamp]?
+    /// The readable attachments each note of the transition linked to when it was planned, by note path (paths only,
+    /// no content). A recovery encrypts a note only if it links to nothing else that is readable.
+    public var covered: [String: [String]]?
 
     public init(
         record: LockJournalRecord, existingTargets: [String], operation: String? = nil, part: Int? = nil,
-        published: [String: LockFileStamp]? = nil
+        published: [String: LockFileStamp]? = nil, covered: [String: [String]]? = nil
     ) {
         self.record = record
         self.existingTargets = existingTargets
         self.operation = operation
         self.part = part
         self.published = published
+        self.covered = covered
     }
 }
 
@@ -429,11 +433,13 @@ public struct LockJournalStorage: Sendable {
     /// the first file is touched. `existingTargets` are the targets (`to`) that already existed before the transition:
     /// a crash recovery never removes those, because this transition did not create them.
     public func beginPending(
-        _ record: LockJournalRecord, existingTargets: Set<String> = [], operation: String? = nil, part: Int = 0
+        _ record: LockJournalRecord, existingTargets: Set<String> = [], operation: String? = nil, part: Int = 0,
+        covered: [String: [String]]? = nil
     ) throws {
         let url = pendingDirectory.appendingPathComponent("\(record.id).json")
         let mark = LockPendingMark(
-            record: record, existingTargets: existingTargets.sorted(), operation: operation, part: part)
+            record: record, existingTargets: existingTargets.sorted(), operation: operation, part: part,
+            covered: covered)
         try LockAtomicFile.write(try LockKeyStorage.encode(mark), to: url)
     }
 

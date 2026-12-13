@@ -98,7 +98,8 @@ extension ProtectedAttachmentsTests {
                     isAttachment: true),
                 .init(from: "Secret.md", to: "Secret.md.n62lock"),
             ], device: "mac-test")
-        try session.lockJournal.beginPending(record)
+        try session.lockJournal.beginPending(
+            record, covered: ["Secret.md": ["attachments/pic.png", "attachments/chart.png"]])
 
         await session.recoverLockTransitions()
         #expect(session.lockJournal.pending().isEmpty)

@@ -350,6 +350,9 @@ func imageBytes(_ extra: String = "") -> [UInt8] {
 extension ProtectedAttachmentsTests {
     // MARK: - Recovery
 
+    /// What the plan of locking `Secret.md` in this vault covers.
+    static let secretCovered = ["Secret.md": ["attachments/pic.png", "attachments/chart.png"]]
+
     @Test func aTransitionInterruptedAfterTheRecordIsCompletedAtTheNextStart() async throws {
         let folder = try folder()
         // The state a crash leaves: the record and the in-flight mark exist, the attachment is half encrypted.
@@ -359,9 +362,12 @@ extension ProtectedAttachmentsTests {
         }()
         let journal = LockJournalStorage(vaultRoot: folder.url)
         let record = try LockJournalRecord.transition(
-            .lock, items: [.init(from: "attachments/pic.png", to: "attachments/pic.png.n62lock", isAttachment: true)],
-            device: "mac-test")
-        try journal.beginPending(record)
+            .lock,
+            items: [
+                .init(from: "attachments/pic.png", to: "attachments/pic.png.n62lock", isAttachment: true),
+                .init(from: "Secret.md", to: "Secret.md.n62lock"),
+            ], device: "mac-test")
+        try journal.beginPending(record, covered: Self.secretCovered)
         try Data("N62LOCK 1\ntruncated".utf8).write(
             to: folder.url.appendingPathComponent("attachments/pic.png.n62lock"))
         _ = key
@@ -414,9 +420,12 @@ extension ProtectedAttachmentsTests {
         let encrypted = try LockedFile.encrypt(Data(imageBytes("a")), to: key)
         try encrypted.write(to: folder.url.appendingPathComponent("attachments/pic.png.n62lock"))
         let record = try LockJournalRecord.transition(
-            .lock, items: [.init(from: "attachments/pic.png", to: "attachments/pic.png.n62lock", isAttachment: true)],
-            device: "mac-test")
-        try session.lockJournal.beginPending(record)
+            .lock,
+            items: [
+                .init(from: "attachments/pic.png", to: "attachments/pic.png.n62lock", isAttachment: true),
+                .init(from: "Secret.md", to: "Secret.md.n62lock"),
+            ], device: "mac-test")
+        try session.lockJournal.beginPending(record, covered: Self.secretCovered)
         await session.recoverLockTransitions()
         #expect(!folder.exists("attachments/pic.png"))
         #expect(try fileBytes(folder, "attachments/pic.png.n62lock") == encrypted, "the proven file is kept as it is")
@@ -431,7 +440,10 @@ extension ProtectedAttachmentsTests {
             direction == .lock
             ? LockJournalRecord.Item(from: plain, to: plain + ".n62lock", isAttachment: true)
             : .init(from: plain + ".n62lock", to: plain, isAttachment: true)
-        return try LockJournalRecord.transition(direction, items: [item], device: "mac-test")
+        // The note that links to the attachment is a part of a lock, as the regular one makes it.
+        let note = LockJournalRecord.Item(from: "Secret.md", to: "Secret.md.n62lock")
+        return try LockJournalRecord.transition(
+            direction, items: direction == .lock ? [item, note] : [item], device: "mac-test")
     }
 
     @Test func anEncryptedFileFromAnotherDeviceIsKeptWhenALockWasInterrupted() async throws {
@@ -441,7 +453,8 @@ extension ProtectedAttachmentsTests {
         // `pic.png.n62lock` came from another device before the lock began: it is not ours to remove.
         let foreign = Array("N62LOCK 1\nforeign".utf8)
         try folder.writeBytes("attachments/pic.png.n62lock", foreign)
-        try session.lockJournal.beginPending(try lockRecord(.lock), existingTargets: ["attachments/pic.png.n62lock"])
+        try session.lockJournal.beginPending(
+            try lockRecord(.lock), existingTargets: ["attachments/pic.png.n62lock"], covered: Self.secretCovered)
 
         await session.recoverLockTransitions()
         #expect(try fileBytes(folder, "attachments/pic.png.n62lock") == Data(foreign))
@@ -473,7 +486,7 @@ extension ProtectedAttachmentsTests {
         let session = try await start(folder)
         defer { session.stop() }
         try folder.writeBytes("attachments/pic.png.n62lock", Array("N62LOCK 1\ntruncated".utf8))
-        try session.lockJournal.beginPending(try lockRecord(.lock))
+        try session.lockJournal.beginPending(try lockRecord(.lock), covered: Self.secretCovered)
 
         let hold = try #require(session.lockJournal.holdTransition())  // a lock job writes its marks right now
         await session.recoverLockTransitions()

@@ -44,7 +44,7 @@ extension VaultSession {
     /// then the record that is synchronized. Throws when that is not possible, so nothing is changed.
     nonisolated static func beginTransitions(
         _ journal: LockJournalStorage, _ direction: LockJournalRecord.Direction, _ items: [LockJournalRecord.Item],
-        vault: Vault, device: String, now: Date = Date()
+        vault: Vault, device: String, now: Date = Date(), covered: [String: [String]]? = nil
     ) throws -> [LockJournalRecord] {
         var records: [LockJournalRecord] = []
         let time = journal.causalTime(now: now)
@@ -57,7 +57,8 @@ extension VaultSession {
                 // What exists already is not made by this transition: the crash recovery must never remove it.
                 let existing = chunk.filter { AttachmentProtection.regularFile(vault, $0.to) != nil }.map(\.to)
                 try journal.beginPending(
-                    record, existingTargets: Set(existing), operation: operation, part: records.count)
+                    record, existingTargets: Set(existing), operation: operation, part: records.count,
+                    covered: covered)
                 records.append(record)  // the mark is there from now on, the record may or may not be
                 try journal.append(record)
             }
@@ -222,7 +223,7 @@ extension VaultSession {
         let records: [LockJournalRecord]
         do {
             records = try beginTransitions(
-                journal, .lock, lockItems(job), vault: job.vault, device: job.device)
+                journal, .lock, lockItems(job), vault: job.vault, device: job.device, covered: job.plan.links)
         } catch {
             return .journalFailed
         }
@@ -424,6 +425,14 @@ extension VaultSession {
             Self.recoverPending(vault: vault, journal: journal, key: key, session: session)
         }.value
         if result.changed { await reload() }
+        if result.kept.isEmpty, let uncovered = result.uncovered.first {
+            attachmentFailure = AttachmentFailure(
+                name: VaultPath.name(of: uncovered),
+                message: String(
+                    localized:
+                        "An interrupted lock did not finish: an attachment was added or shared meanwhile, so the note stays as it is."
+                ))
+        }
         if let kept = result.kept.first {
             attachmentFailure = AttachmentFailure(
                 name: VaultPath.name(of: kept),
@@ -437,6 +446,9 @@ extension VaultSession {
         var changed = false
         /// Files the interrupted transition did not create and that stand in its way: they are kept.
         var kept: [String] = []
+        /// Items the checks of the regular lock refused (a link or a user of an attachment that is new): left as they
+        /// are, and the failure is reported.
+        var uncovered: [String] = []
     }
 
     enum RecoveredItem {
@@ -472,6 +484,7 @@ extension VaultSession {
             // The record may not have reached the journal (the crash came between the two writes).
             _ = try? journal.append(record)
             var unresolved = false
+            var refused = Set<String>()  // the sources the checks of the regular lock refused
             if record.direction == .lock, operation.contains(where: { $0.record.items.contains { $0.mode == .copy } }) {
                 // The copies and the redirected links come before any note of the operation is locked, as in
                 // `runLock`.
@@ -493,6 +506,19 @@ extension VaultSession {
                 if record.direction == .unlock, item.isAttachment, hasProtectedNote(operation, vault: vault) {
                     continue
                 }
+                // The same checks as the regular transition, over the tree as it is now.
+                let coverage = recoveryCoverage(
+                    of: item, mark: mark, operation: operation, vault: vault, session: session)
+                switch coverage {
+                case .covered: break
+                case .unknown:
+                    unresolved = true
+                    continue
+                case .uncovered:
+                    refused.insert(item.from)
+                    result.uncovered.append(item.from)
+                    continue
+                }
                 let outcome =
                     record.direction == .lock
                     ? recoverLock(
@@ -511,6 +537,8 @@ extension VaultSession {
                 )
                 if before != after { result.changed = true }
             }
+            // What was refused is withdrawn, so that the other devices do not remove their readable copy.
+            cancelUnfinished(journal, [record], failed: refused, device: record.device)
             if !unresolved { journal.finishPending(id: record.id) }
         }
         return result

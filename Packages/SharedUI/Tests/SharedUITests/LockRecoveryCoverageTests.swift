@@ -1,0 +1,106 @@
+import Foundation
+import LockKit
+import Testing
+import VaultKit
+
+@testable import SharedUI
+
+/// The recovery of an interrupted transition runs the checks of the regular one over the vault as it is now.
+@MainActor
+@Suite struct LockRecoveryCoverageTests {
+    private let secretNote = "Secret.md"
+    private let pic = "attachments/pic.png"
+
+    private func vault() async throws -> (TempFolder, VaultSession) {
+        let folder = try TempFolder()
+        try folder.write(secretNote, "# Secret\n\n\(secret)\n\n![[pic.png]]\n")
+        try folder.writeBytes(pic, imageBytes("a"))
+        try folder.writeBytes("attachments/new.png", imageBytes("b"))
+        let session = try await makeLockSession(folder, services: lockServices())
+        session.lockDeviceID = "mac-test"
+        _ = try await session.locks.setUp(password: "pw", withRecovery: false)
+        return (folder, session)
+    }
+
+    /// The mark a crash leaves: the attachment is encrypted (or not), the note is still plain.
+    private func crashedLock(
+        _ folder: TempFolder, _ session: VaultSession, planned: [String: [String]]?
+    ) throws -> LockJournalStorage {
+        let journal = session.lockJournal
+        let record = try LockJournalRecord.transition(
+            .lock,
+            items: [
+                .init(from: pic, to: pic + ".n62lock", isAttachment: true),
+                .init(from: secretNote, to: secretNote + ".n62lock"),
+            ], device: "mac-test")
+        try journal.beginPending(record, covered: planned)
+        return journal
+    }
+
+    private func addLink(_ folder: TempFolder) throws {
+        try folder.write(secretNote, "# Secret\n\n\(secret)\n\n![[pic.png]]\n\n![[new.png]]\n")
+    }
+
+    @Test func aNoteThatGotALinkAfterTheCrashIsNotEncryptedAndTheFailureIsReported() async throws {
+        let (folder, session) = try await vault()
+        defer { session.stop() }
+        let journal = try crashedLock(folder, session, planned: [secretNote: [pic]])
+        try addLink(folder)
+        await session.recoverLockTransitions()
+        #expect(!folder.exists(secretNote + ".n62lock"), "the note is not locked on the old plan")
+        #expect(folder.exists("attachments/new.png"), "the new attachment stays as it is")
+        #expect(dataContains(try fileBytes(folder, secretNote), "new.png"))
+        #expect(journal.pending().isEmpty)
+        #expect(journal.records().contains { $0.kind == .cancel }, "the other devices keep their readable copy")
+        #expect(session.attachmentFailure != nil)
+    }
+
+    @Test func aMarkWithoutAPlanAcceptsOnlyTheAttachmentsOfItsOperation() async throws {
+        let (folder, session) = try await vault()
+        defer { session.stop() }
+        _ = try crashedLock(folder, session, planned: nil)
+        try addLink(folder)
+        await session.recoverLockTransitions()
+        #expect(!folder.exists(secretNote + ".n62lock"))
+        #expect(folder.exists("attachments/new.png"))
+    }
+
+    @Test func aNoteWithTheLinksOfTheOperationIsStillLocked() async throws {
+        let (folder, session) = try await vault()
+        defer { session.stop() }
+        let journal = try crashedLock(folder, session, planned: [secretNote: [pic]])
+        await session.recoverLockTransitions()
+        #expect(folder.exists(secretNote + ".n62lock"))
+        #expect(!folder.exists(secretNote))
+        #expect(folder.exists(pic + ".n62lock"))
+        #expect(journal.pending().isEmpty)
+        #expect(!journal.records().contains { $0.kind == .cancel })
+    }
+
+    @Test func anAttachmentAnotherNoteUsesNowIsNotEncryptedAway() async throws {
+        let (folder, session) = try await vault()
+        defer { session.stop() }
+        try folder.write("Other.md", "# Other\n\n![[pic.png]]\n")
+        _ = try crashedLock(folder, session, planned: [secretNote: [pic]])
+        await session.recoverLockTransitions()
+        #expect(folder.exists(pic), "the other note keeps its image")
+        #expect(!folder.exists(pic + ".n62lock"))
+    }
+
+    @Test func anAttachmentAnotherProtectedNoteUsesIsNotReleasedByARecoveredUnlock() async throws {
+        let (folder, session) = try await vault()
+        defer { session.stop() }
+        try await session.lockNote(secretNote)
+        try folder.write("Other.md", "# Other\n\n![[pic.png]]\n")
+        await session.reload()
+        try await session.lockNote("Other.md")
+        let journal = session.lockJournal
+        let record = try LockJournalRecord.transition(
+            .unlock, items: [.init(from: pic + ".n62lock", to: pic, isAttachment: true)], device: "mac-test")
+        try journal.beginPending(record)
+        await session.recoverLockTransitions()
+        #expect(!folder.exists(pic), "Other.md is still protected and needs it encrypted")
+        #expect(folder.exists(pic + ".n62lock"))
+        #expect(journal.pending().isEmpty)
+    }
+}

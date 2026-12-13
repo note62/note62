@@ -605,6 +605,22 @@
         }
       }
     },
+    "An interrupted lock did not finish: an attachment was added or shared meanwhile, so the note stays as it is.": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Přerušené zamknutí se nedokončilo: mezitím přibyla nebo se začala sdílet příloha, poznámka zůstala beze změny."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "An interrupted lock did not finish: an attachment was added or shared meanwhile, so the note stays as it is."
+          }
+        }
+      }
+    },
     "An unencrypted address (ws://, http://) works only for this computer. Use wss://.": {
       "localizations": {
         "cs": {
