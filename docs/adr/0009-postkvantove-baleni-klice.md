@@ -1,0 +1,68 @@
+# ADR 0009: Zamčené poznámky – hybridní postkvantové zabalení datového klíče
+
+- Stav: návrh, k potvrzení vlastníkem (issue #307)
+- Datum: 2026-12-13
+
+## Kontext
+
+Zamčená poznámka (`.md.n62lock`, [16](../16-zamcene-poznamky.md)) má obsah v AES-256-GCM a náhodný datový klíč každého souboru zabalený veřejným klíčem vaultu (HPKE, RFC 9180, DHKEM X25519). Obsah odolný je, zabalení klíče ne: kvantový počítač by z X25519 odvodí soukromý klíč a tím datové klíče. Kdo dnes získá zamčené soubory (server, záloha, historie verzí), je může v budoucnu otevřít („sesbírej teď, rozšifruj později“). Cíl: nové soubory zabalovat hybridně, aby klíč držel, i kdyby padl X25519 nebo (méně pravděpodobně) ML-KEM. Šifrování vaultu (ADR 0007) je čistě symetrické a tohoto se netýká.
+
+## Ověřená fakta
+
+Žádný údaj není z paměti; zdroje jsou uvedené.
+
+- **Deployment targety:** macOS 15 a iOS 18 (`project.yml`, `deploymentTarget: "15.0"` u macOS aplikace; `Package.swift` LockKitu `.macOS(.v15), .iOS(.v18)`, `Tools/n62` `.macOS(.v15)`).
+- **CryptoKit (Xcode 27.2, SDK MacOSX27.2 a iPhoneOS27.2):** v rozhraní `CryptoKit.swiftinterface` je `HPKE.KEM.XWingMLKEM768X25519` a `HPKE.Ciphersuite.XWingMLKEM768X25519_SHA256_AES_GCM_256` označené `@available(iOS 26.0, macOS 26.0, …)`, stejně tak typ `XWingMLKEM768X25519` (`PublicKey` 1216 B, `PrivateKey` ze 32B seedu, HPKE `Sender`/`Recipient` pro `HPKEKEMPublicKey`/`HPKEKEMPrivateKey` od 26.0). `MLKEM768`/`MLKEM1024` jsou taky od 26.0. **Minimum aplikace (15/18) hybridní sadu nepokrývá.**
+- **swift-crypto:** repo má rozsah `"3.10.0"..<"4.0.0"` v `Packages/LockKit`, `Packages/SyncKit` a `Packages/IndexKit`, v evidenci verze 3.15.1. Ve 3.15.1 je v Swift API jen `HPKE.KEM` s P-256/384/521 a Curve25519; BoringSSL v balíčku má C kód ML-KEM a X-Wing, ale Swift rozhraní ne. `XWingMLKEM768X25519` a `HPKE.KEM.XWingMLKEM768X25519` přidala až verze 4.0.0 (ověřeno v tagech 4.0.0, 4.1.0, 5.0.0 a 5.2.0; API odpovídá CryptoKitu 26). Na Apple platformách `Crypto` jen přeposílá CryptoKit, takže tam platí tabulka výše.
+- **Linux:** CI (`ubuntu-24.04`, `ubuntu-24.04-arm`) a `note62d` / `n62` sestavují LockKit proti swift-crypto. Se současným rozsahem verzí tam hybridní sada není.
+- **Kontrola implementace:** seed `7f9c2ba4…ef26` dává veřejný klíč začínající `e2236b35a8c24b39b10aa1323a96a919a2ced88400633a7b…`, což je hodnota z testovacích vektorů draftu X-Wing; velikosti `enc` 1120 B a veřejného klíče 1216 B odpovídají specifikaci.
+
+## Rozhodnutí
+
+### 1. Sada: X-Wing přes standardní HPKE, nic vlastního
+
+Použije se hotová HPKE sada `XWingMLKEM768X25519` / HKDF-SHA256 / AES-256-GCM z CryptoKitu (draft-connolly-cfrg-xwing-kem, HPKE s hybridním KEM). Skládání ML-KEM-768 a X25519 dělá knihovna, Note62 nepřidává žádný vlastní kombinátor ani vlastní kryptografii. Důvod: X-Wing je zavedené schéma právě pro tento účel (jeden hybridní KEM, bezpečný, když drží aspoň jeden ze dvou základů), je v systémové knihovně a má stejnou HPKE podobu jako dnešní zabalení, takže `info`, `aad` a struktura souboru se nemění.
+
+### 2. Formát, verze
+
+- Obsahový kontejner zůstane `N62LOCK 1`. Sada se volí polem `wrap`, které je k tomu určené: `HPKE-X25519` (čte se dál) a nová hodnota `HPKE-XWING`. Starší sestavení taková hodnota zastaví čistou chybou `unsupportedAlgorithm`, žádný soubor se nepřepíše.
+- Sada je svázána s každým souborem třikrát: parsuje se z `wrap`, délka `encKey` musí sedět (80 B / 1168 B) a `wrap` je v HPKE `info` (`"N62LOCK 1\n<wrap>\n<kid>"`), takže přepsání pole znamená selhání otevření. Metadata mohou být až 4096 B (hybridní `encKey` je 1560 znaků Base64); původních 2048 B by nestačilo.
+- Soubor páru klíčů: klasický zůstává `version` 1 bez změny; hybridní je `version` 2 s polem `suite` (`XWING-MLKEM768-X25519`). Verze a sada se musí shodovat. AAD obalů soukromého klíče, odvození klíče obnovy a `info` vyřazení nesou verzi, takže obal hybridního páru nejde přenést do klasického souboru. Starší sestavení zastaví „unsupported version 2“.
+- Soukromý klíč hybridního páru je 32B seed X-Wing (formát `seedRepresentation`), stejná velikost jako klasický klíč, takže obaly hesla, obnovy i cache v Keychainu (32 B) se nemění.
+
+### 3. Bez tiché degradace, jasná chyba na zařízení bez sady
+
+- Zapisuje se vždy sadou páru, ke kterému se šifruje. Hybridní pár nikdy nezapíše klasický soubor. Přebalení hybridního souboru na klasický pár (`LockedFile.rewrap`, `LockSession.migrate`) i vyřazení hybridního páru pod klasický vrací `downgradeRefused`.
+- Zařízení bez X-Wing (macOS 15–25, iOS 18–25, Linux se swift-crypto 3.x): hybridní pár neodemkne, nezašifruje do něj a nezaloží ho, vždy `hybridUnsupported`. Nic se nepřepíše. Strukturu souboru (`kid`, sada) a soubor páru jde i tam přečíst, takže soubor jde rozpoznat a vypsat a klasické páry vedle hybridního se načtou.
+- Nový pár (`LockKeyFile.create`) má výchozí sadu hybridní a na zařízení bez ní selže. Klasickou je třeba výslovně žádat. Výjimka je `n62 lock` při prvním použití na sestavení bez hybridní sady: založí klasický pár a vypíše to („classical X25519 key wrapping“). Důvod: `n62` na Linuxu jinak nejde použít vůbec a testy na Linuxu by padaly; je to **K POTVRZENÍ**.
+
+### 4. Přechod stávajících zamčených poznámek
+
+`LockKeyFile.upgradingToHybrid(using:password:…)` po odemknutí vytvoří hybridní pár a starý klasický vyřadí stávajícím mechanismem (soukromý klíč zapečetěný veřejným klíčem nástupce, `retiring`; pár se nikdy nemaže). Jedno heslo otevře nový pár a přes něj i starý. Soubory přebalí `LockSession.migrate`: mění se jen `kid`, `wrap`, `encKey`, šifrový text zůstane. Pořadí zápisu je v dokumentaci funkce a v [16](../16-zamcene-poznamky.md); po přerušení žádný klíč nechybí. Kopie souborů mimo zařízení (server, záloha, historie verzí) zůstávají se starým zabalením a jejich datové klíče zůstávají vystavené budoucímu kvantovému útočníkovi; to se říká výslovně v dokumentaci.
+
+Do tohoto PR nepatří a zůstává samostatná práce: UI (nabídka přechodu, text a lokalizace), průchod všemi zamčenými soubory vaultu včetně příloh a konfliktů se synchronizací, příkaz `n62`.
+
+### 5. Argon2id místo PBKDF2: nezměněno
+
+Argon2id není ani v CryptoKitu, ani ve swift-crypto, a zvažované řešení by znamenalo novou nativní závislost (libsodium), kterou nejde bez dalšího úsilí ověřit na všech cílech (rozhodnutí F1-8). KDF zůstává PBKDF2-HMAC-SHA256 s 600 000 iteracemi; pole `kdf.alg` umožní přidat jiný KDF později bez změny formátu. Postkvantové zabalení klíče tím není ovlivněno: heslo chrání jen soukromý klíč, a to symetricky.
+
+## Zvažované alternativy
+
+- **Vlastní složení ML-KEM-768 a X25519 (dvojí HPKE nebo vlastní KDF):** odmítnuto. Vlastní kombinátor je přesně to, co se nemá dělat bez nezávislé kontroly; X-Wing je hotové, zveřejněné schéma s důkazem.
+- **Samostatný ML-KEM-768 bez X25519:** odmítnuto, ztratilo by se krytí pro případ chyby v mladším ML-KEM.
+- **Zvednout minimum aplikace na macOS / iOS 26:** vyřešilo by Apple platformy, ale ne Linux, a vyřadilo by uživatele; nerozhodnuto, viz K potvrzení.
+- **Zvednout swift-crypto na 4.x hned:** dává X-Wing i na Linuxu, ale mění rozsah verzí v `SyncKit` a `IndexKit` (soubory mimo toto issue; `SyncKit/Package.swift` mění i otevřený PR #235) a sestavení na Linuxu se v tomto PR nedalo ověřit. Rozhodnutí vlastníka.
+- **Tichý návrat ke klasické sadě na zařízení bez X-Wing:** odmítnuto (požadavek issue: žádná tichá degradace; „nic neříkající“ klasické soubory by znehodnotily celé zabalení).
+
+## K potvrzení vlastníkem
+
+1. **swift-crypto 4.x:** zvednout rozsah verzí (`"4.0.0"..<"5.0.0"`) v `LockKit`, `SyncKit` a `IndexKit`, aby hybridní sada šla i na Linuxu (`note62d`, `n62`, CI). Do té doby Linux hybridní pár nečte ani nezapisuje.
+2. **Minimální OS pro zamčené poznámky:** macOS / iOS 26 pro hybridní pár (a tedy pro zakládání zámku v aplikaci), nebo nechat aplikaci pro macOS 15–25 klasický pár (výslovná volba v UI, ne tichá)? V tomto PR aplikace (`VaultLockModel.setUp`) používá výchozí hybridní sadu a na macOS 15–25 založení zámku skončí chybou `hybridUnsupported`.
+3. **`n62 lock` na sestavení bez hybridní sady** zakládá klasický pár s upozorněním (bod 3).
+4. **Starší verze aplikace** hybridní vault neotevřou. Je to nutný důsledek přechodu; potřeba oznámit uživatelům (zkušební provoz je jen Mac).
+
+## Důsledky
+
+- Zamčené soubory nové a přebalené jsou odolné vůči „sesbírej teď, rozšifruj později“ na úrovni zabalení klíče; staré kopie mimo zařízení ne.
+- Přibývá `LockKeySuite`, `LockError.hybridUnsupported` a `downgradeRefused`, `LockKeyFile.upgradingToHybrid`. Veřejné API LockKitu zůstává zdrojově kompatibilní kromě nového parametru `suite` u `LockKeyFile.create` s výchozí hybridní sadou.
+- `LockPublicKey` a `UnlockedKey` mají pole `suite`; odemčený klíč drží jen 32 tajných bajtů a objekt knihovny se z nich staví při použití (swift-crypto na Linuxu je nedeklaruje jako `Sendable`).

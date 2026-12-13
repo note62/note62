@@ -64,14 +64,20 @@ public struct LockSession: Sendable {
     /// Decrypts a locked file with whichever pair in the session it was encrypted for.
     public func decrypt(_ data: Data) throws -> Data {
         let kid = try LockedFile.keyID(of: data)
+        // A hybrid file on a device without X-Wing is reported as such, not as a missing key.
+        try LockedFile.suite(of: data).requireSupport()
         guard let key = keys[kid] else { throw LockError.keyUnavailable(kid) }
         return try LockedFile.decrypt(data, with: key)
     }
 
-    /// Re-wraps a file encrypted for a retired pair to the primary pair (ciphertext unchanged).
+    /// Re-wraps a file encrypted for a retired pair to the primary pair (ciphertext unchanged). A hybrid file is never
+    /// moved to a classical primary pair (``LockError/downgradeRefused``).
     public func migrate(_ data: Data) throws -> Data {
         let kid = try LockedFile.keyID(of: data)
         if kid == primary.kid { return data }
+        let suite = try LockedFile.suite(of: data)
+        if suite == .hybrid && primary.suite == .classical { throw LockError.downgradeRefused }
+        try suite.requireSupport()
         guard let key = keys[kid] else { throw LockError.keyUnavailable(kid) }
         return try LockedFile.rewrap(data, with: key, to: primary.publicKey)
     }

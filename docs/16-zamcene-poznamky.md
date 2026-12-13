@@ -23,13 +23,13 @@ Jednotlivá poznámka nebo celá složka může být zamčená: obsah je na disk
 
 ```
 N62LOCK 1
-{"alg":"AES-256-GCM","kid":"<ID páru klíčů vaultu>","wrap":"HPKE-X25519","encKey":"<base64>","nonce":"<base64>"}
+{"alg":"AES-256-GCM","kid":"<ID páru klíčů vaultu>","wrap":"HPKE-XWING","encKey":"<base64>","nonce":"<base64>"}
 <base64 šifrovaného obsahu>
 ```
 
 - Šifruje se celý Markdown včetně frontmatteru.
-- **Upřesnění formátu (F1-8):** `encKey` je `enc (32 B) || HPKE seal datového klíče (48 B)` v Base64, HPKE podle RFC 9180 (base, DHKEM X25519 / HKDF-SHA256 / AES-256-GCM). AAD obsahu je `"N62LOCK 1\nAES-256-GCM\n<nonce>"`, `info` HPKE je `"N62LOCK 1\nHPKE-X25519\n<kid>"` a `aad` HPKE je AAD obsahu: každé metadatové pole je autentizované, a přitom přebalení datového klíče na jiný pár nemění šifrový text. Metadata musí být kanonický JSON (pevné pořadí klíčů, bez mezer, bez neznámých polí), Base64 kanonické, soubor má přesně tři řádky. Kompletní popis a testovací vektory: `Packages/LockKit/README.md`.
-- Každý soubor má vlastní náhodný datový klíč (256 bit). Ten je zašifrovaný **veřejným** klíčem pro zamčené poznámky (HPKE s X25519, CryptoKit). Zašifrovat tedy jde i bez odemknutí (nová poznámka v zamčené složce, Share extension, historie verzí na jiném zařízení), dešifrovat jen se soukromým klíčem. Změna hesla přebalí jen soukromý klíč, obsah se nemusí šifrovat znovu.
+- **Upřesnění formátu (F1-8, #307):** pole `wrap` říká, jak je zabalený datový klíč. `HPKE-XWING` (nové soubory) je hybridní postkvantová sada, viz [Postkvantové zabalení klíče](#postkvantové-zabalení-klíče): `encKey` je `enc (1120 B) || HPKE seal datového klíče (48 B)` v Base64. `HPKE-X25519` (původní soubory, čtou se dál) je `enc (32 B) || HPKE seal datového klíče (48 B)`, HPKE podle RFC 9180 (base, DHKEM X25519 / HKDF-SHA256 / AES-256-GCM). AAD obsahu je `"N62LOCK 1\nAES-256-GCM\n<nonce>"`, `info` HPKE je `"N62LOCK 1\n<wrap>\n<kid>"` (sada je tedy svázaná s každým souborem) a `aad` HPKE je AAD obsahu: každé metadatové pole je autentizované, a přitom přebalení datového klíče na jiný pár nemění šifrový text. Metadata musí být kanonický JSON (pevné pořadí klíčů, bez mezer, bez neznámých polí), Base64 kanonické, soubor má přesně tři řádky. Kompletní popis a testovací vektory: `Packages/LockKit/README.md`.
+- Každý soubor má vlastní náhodný datový klíč (256 bit). Ten je zašifrovaný **veřejným** klíčem pro zamčené poznámky (HPKE; nové páry hybridně X-Wing = ML-KEM-768 + X25519, starší páry jen X25519; CryptoKit). Zašifrovat tedy jde i bez odemknutí (nová poznámka v zamčené složce, Share extension, historie verzí na jiném zařízení), dešifrovat jen se soukromým klíčem. Změna hesla přebalí jen soukromý klíč, obsah se nemusí šifrovat znovu.
 - Přílohy vložené do zamčené poznámky se ukládají zašifrované stejným způsobem (`fotka.jpg.n62lock`) a v náhledu se dešifrují jen v paměti.
 - **Sdílené přílohy při zamykání:** příloha, na kterou odkazuje jen zamykaná poznámka, se zašifruje na místě. Příloha, na kterou odkazují i jiné (nezamčené) poznámky, se **nezašifruje na místě**: dialog zamknutí nabídne (a) vytvořit zašifrovanou kopii pro zamčenou poznámku a přesměrovat na ni její odkaz (výchozí; původní příloha zůstane ostatním poznámkám nešifrovaná a dialog na to upozorní), nebo (b) ponechat odkaz na nešifrovanou přílohu. Zamknutí nikdy nezmění přístup jiných poznámek k jejich přílohám.
 
@@ -37,15 +37,47 @@ N62LOCK 1
 
 | Klíč | Kde je | Chráněný |
 | --- | --- | --- |
-| Veřejný klíč pro zamčené poznámky (X25519) | `.note62/lock-keys/<kid>.json` (synchronizuje se) | nechráněný – slouží jen k šifrování |
-| Soukromý klíč pro zamčené poznámky | zabalený v `.note62/lock-keys/<kid>.json` (synchronizuje se) | heslem: KDF PBKDF2-HMAC-SHA256 (parametry v souboru, později lze přidat Argon2id) |
+| Veřejný klíč pro zamčené poznámky (X-Wing, 1216 B; starší páry X25519, 32 B) | `.note62/lock-keys/<kid>.json` (synchronizuje se) | nechráněný – slouží jen k šifrování |
+| Soukromý klíč pro zamčené poznámky (X-Wing: 32B seed; X25519: 32B klíč) | zabalený v `.note62/lock-keys/<kid>.json` (synchronizuje se) | heslem: KDF PBKDF2-HMAC-SHA256 (parametry v souboru, později lze přidat Argon2id) |
 | Odemčená kopie soukromého klíče na zařízení | Keychain, `kSecAttrAccessibleWhenUnlockedThisDeviceOnly` + `SecAccessControl` s `.biometryCurrentSet` (Face ID / Touch ID) | biometrií; při změně biometrie (nový otisk) se klíč zneplatní a je potřeba heslo |
 | Klíč pro obnovení (volitelný) | vytiskne / uloží si uživatel (24 slov BIP-39 nebo QR); v souboru páru je jen soukromý klíč jím zabalený (`recoveryWrap`) | – |
 
 - Heslo se na zařízení nikdy neukládá. Bez hesla a bez klíče pro obnovení jsou zamčené poznámky nenávratně ztracené – aplikace to při nastavení jasně řekne.
 - **KDF (rozhodnuto ve fázi 1, F1-8):** PBKDF2-HMAC-SHA256, výchozí 600 000 iterací, sůl 16 B, z `_CryptoExtras` ve swift-crypto (CommonCrypto na Apple, BoringSSL na Linuxu), bez nové závislosti. Argon2id by vyžadoval nativní knihovnu (libsodium), kterou nelze bez dalšího úsilí ověřit na macOS, iOS i Linuxu. Algoritmus a parametry jsou v souboru páru klíčů (`kdf.alg`), takže Argon2id jde přidat později bez změny formátu. Při otevření se odmítnou parametry pod 210 000 a nad 10 000 000 iterací.
 - Šifrování celého vaultu (06, [ADR 0007](adr/0007-sifrovani-vaultu.md)) má vlastní formát souboru (potřebuje vazbu na cestu a šifrované názvy), ale sdílí s tímto návrhem KDF (PBKDF2 se stejnými parametry a mezemi) a klíč pro obnovení (`RecoveryKey`).
-- HPKE je v CryptoKit od macOS 14 / iOS 17, minimum aplikace (15/18) to pokrývá.
+- HPKE s X25519 je v CryptoKit od macOS 14 / iOS 17, minimum aplikace (15/18) to pokrývá. Hybridní sada X-Wing je v CryptoKit až od macOS / iOS 26, což minimum aplikace nepokrývá (viz níže).
+- **Argon2id místo PBKDF2 (#307, zváženo, nezměněno):** Argon2id není v CryptoKit ani v swift-crypto a nová nativní závislost se kvůli tomuto issue nepřidává. KDF zabalení soukromého klíče proto zůstává PBKDF2 (600 000 iterací). Pole `kdf.alg` s jinou hodnotou umí přidat budoucí issue bez změny formátu. PBKDF2 se kvantovým počítačem neláme (Grover jen zpolovičí bezpečnostní úroveň hesla), slabé heslo je proti němu stejné riziko jako dnes.
+
+## Postkvantové zabalení klíče
+
+**Problém.** Obsah je AES-256-GCM (symetrické šifrování, kvantový počítač ho prakticky neoslabí), ale datový klíč každého souboru je zabalený veřejným klíčem pro zamčené poznámky. S X25519 by ho kvantový počítač uměl odvodit zpětně. Kdo dnes získá zamčené soubory (server, záloha, historie verzí), by je mohl v budoucnu otevřít („sesbírej teď, rozšifruj později“). Šifrování vaultu (ADR 0007) je čistě symetrické a tohoto se netýká.
+
+**Řešení.** Nové páry klíčů a nové soubory používají hybridní sadu X-Wing: HPKE (RFC 9180) s KEM `XWingMLKEM768X25519` (ML-KEM-768 spojený s X25519, draft-connolly-cfrg-xwing-kem), HKDF-SHA256 a AES-256-GCM. Datový klíč zůstane v bezpečí, když drží aspoň jedna z obou částí (ML-KEM proti kvantovému útočníkovi, X25519 proti chybě v mladším ML-KEM). Nic se nevymýšlí: jde o hotovou sadu `HPKE.Ciphersuite.XWingMLKEM768X25519_SHA256_AES_GCM_256` z CryptoKitu. Rozhodnutí a zdůvodnění: [ADR 0009](adr/0009-postkvantove-baleni-klice.md).
+
+| | klasický pár (původní) | hybridní pár (nový) |
+| --- | --- | --- |
+| `wrap` v souboru `.n62lock` | `HPKE-X25519` | `HPKE-XWING` |
+| `encKey` | 80 B (`enc` 32 B + 48 B) | 1168 B (`enc` 1120 B + 48 B) |
+| Soubor páru `.note62/lock-keys/<kid>.json` | `version` 1, bez pole `suite` | `version` 2, `"suite":"XWING-MLKEM768-X25519"` |
+| Veřejný klíč / soukromý klíč | 32 B / 32 B | 1216 B / 32B seed |
+| Záhlaví kontejneru | `N62LOCK 1` | `N62LOCK 1` (sada je v `wrap`) |
+
+**Zpětná kompatibilita.**
+- Nová verze čte oba formáty. Starý pár a jeho soubory se otevřou beze změny; hybridní soubor se čte stejně jako klasický, jen s hybridním párem.
+- Nové soubory se vždy zapisují sadou páru, pro který se šifruje (primární pár). Hybridní pár nikdy nezapíše klasický soubor. Sadu nelze v souboru přepsat: je svázaná do HPKE `info`, délka `encKey` ji prozradí a zkouška selže.
+- **Starší verze aplikace** hybridní soubor neotevře a řekne to srozumitelně: soubor `.n62lock` s `wrap` jiným než `HPKE-X25519` skončí chybou `unsupportedAlgorithm`, soubor páru s `version` 2 chybou „unsupported version 2“. Žádný soubor se nepoškodí ani nepřepíše. Po přechodu na hybridní pár je proto potřeba mít na všech zařízeních novou verzi.
+
+**Zařízení bez hybridní sady (jasně, ne tiše).**
+- CryptoKit má X-Wing až od macOS / iOS 26 (ověřeno v rozhraní SDK, `HPKE.KEM.XWingMLKEM768X25519` a `XWingMLKEM768X25519` jsou `@available(macOS 26.0, iOS 26.0, …)`). Minimum aplikace je macOS 15 / iOS 18. Na macOS 15 až 25, iOS 18 až 25 a na Linuxu (swift-crypto 3.15, na které je projekt připnutý, X-Wing nemá; má ho až swift-crypto 4.0) hybridní sada **není**.
+- Takové zařízení hybridní pár neodemkne a do hybridního páru nezašifruje: `LockError.hybridUnsupported` („toto zařízení nebo sestavení neumí hybridní postkvantovou sadu; použijte macOS nebo iOS 26 a novější“). Nic se nezmění a **nikdy se nezvolí slabší sada**: šifrovat veřejným klíčem hybridního páru jde jen hybridně, přebalit hybridní soubor na klasický pár odmítne `downgradeRefused` (stejně tak vyřazení hybridního páru pod klasický).
+- Klasické soubory a klasické páry se na takovém zařízení čtou a píšou jako dřív. Založit nový pár (`LockKeyFile.create`) výchozí hybridní sadou na takovém zařízení selže; klasickou sadu je třeba výslovně žádat (`suite: .classical`). `n62 lock` v prvním použití na takovém sestavení založí klasický pár a výslovně to vypíše.
+- Struktura souboru (`kid`, sada) jde přečíst na každém zařízení, takže zamčený soubor se dá vždy rozpoznat a vypsat.
+
+**Přechod stávajících zamčených poznámek.** Po odemknutí (heslo nebo klíč pro obnovení) jádro umí: `LockKeyFile.upgradingToHybrid` vytvoří nový hybridní pár (stejné heslo, volitelně nový klíč pro obnovení) a vyřadí starý klasický: jeho soukromý klíč zapečetí veřejným klíčem hybridního páru, takže jedno heslo otevře vše; `LockSession.migrate` pak přebalí datový klíč každého souboru na hybridní pár (mění se jen `kid`, `wrap` a `encKey`, šifrový text se nezmění a obsah se nešifruje znovu). Pořadí zápisu: soubor hybridního páru, soubor vyřazeného páru, `.note62/locked.json`, teprve pak soubory poznámek; po přerušení nikdy nechybí klíč. Staré páry se nikdy nemažou. **Stav:** jádro (LockKit) hotové a otestované; tlačítko „Přejít na postkvantové zabalení“, průchod všemi soubory vaultu (včetně příloh) a příkaz `n62` jsou samostatná práce (viz Mimo rozsah v PR).
+
+**Co přechod nespraví.** Starší kopie zamčených souborů na serveru, v zálohách a v historii verzí, které útočník už má, zůstávají se starým zabalením, a jejich datové klíče tak zůstávají vystavené budoucímu kvantovému útočníkovi. Přebalení mění jen soubory, které má zařízení teď; historii na serveru, zálohy ani cizí kopie nepřebalí (a přepsání historie by bylo samostatné rozhodnutí). Soubory napsané před přechodem se nejlépe chrání tím, že je útočník nikdy nezíská (přístup k serveru a zálohám).
+
+**Otevřené.** Hybridní sada se opírá o ML-KEM, mladší než X25519; hybrid kryje chybu jedné z částí. Nezávislá kontrola návrhu před vydáním (viz Bezpečnostní poznámky) se týká i tohoto. Sestavení a test hybridní sady na Linuxu (`note62d`, `n62`) vyžaduje zvednout rozsah verzí swift-crypto z 3.x na 4.x v `LockKit`, `SyncKit` a `IndexKit`; to je samostatné rozhodnutí vlastníka (ADR 0009).
 
 ## Co zamčená poznámka nedělá
 

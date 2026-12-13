@@ -146,7 +146,13 @@ struct LockCommand: ParsableCommand, CLIExecutable {
                         keptSource: options.keep)))
             return
         }
-        if created { environment.print("Created the key pair \(publicKey.kid) in \(root.lastPathComponent)/.note62") }
+        if created {
+            environment.print("Created the key pair \(publicKey.kid) in \(root.lastPathComponent)/.note62")
+            if publicKey.suite == .classical {
+                environment.print(
+                    "Note: classical X25519 key wrapping (this build has no hybrid post-quantum support, see docs/16)")
+            }
+        }
         environment.print("Locked \(options.file) -> \(destination.lastPathComponent)")
         environment.print("Key pair \(publicKey.kid), fingerprint \(publicKey.fingerprint)")
     }
@@ -169,7 +175,10 @@ struct LockCommand: ParsableCommand, CLIExecutable {
         return try KeySetupLock.withLock(vaultRoot: storage.vaultRoot) {
             if let existing = try existingPublicKey(storage) { return (existing, false) }
             try requireNoOrphanKeys(storage)
-            let pair = try LockKeyFile.create(password: password)
+            // Hybrid post-quantum wrapping wherever this build has it. A build without it (Linux until swift-crypto 4)
+            // creates a classical pair, which `lock` announces, instead of refusing to lock at all.
+            let pair = try LockKeyFile.create(
+                password: password, suite: LockKeySuite.hybrid.isSupportedHere ? .hybrid : .classical)
             // The key file first: with a crash in between the vault has a pair that nothing refers to, not the reverse.
             try storage.save(pair.file)
             try storage.save(try LockedIndex(primaryKid: pair.file.kid))
