@@ -141,6 +141,7 @@ targets:
       - package: SharedUI
     settings:
       base:
+        INFOPLIST_FILE: Apps/Note62-iOS/Info.plist
         PRODUCT_BUNDLE_IDENTIFIER: com.note62.app
         PRODUCT_NAME: Note62
         GENERATE_INFOPLIST_FILE: YES
@@ -148,4 +149,5 @@ targets:
         ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon
         TARGETED_DEVICE_FAMILY: "1,2"
         INFOPLIST_KEY_UIApplicationSceneManifest_Generation: YES
+        INFOPLIST_KEY_UIApplicationSupportsMultipleScenes: YES
         INFOPLIST_KEY_UILaunchScreen_Generation: YES

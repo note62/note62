@@ -14,6 +14,9 @@ struct FolderColumn: View {
     @Binding var folder: String
     @Binding var section: ContentSection
     @Binding var column: NavigationSplitViewColumn
+    /// Counts the requests (⌘K) to put the cursor in the search field.
+    var searchRequest = 0
+    @FocusState private var searchFocused: Bool
     @Environment(\.chooseFolder) private var chooseFolder
     @State private var trashBrowser: TrashModel?
 
@@ -25,12 +28,16 @@ struct FolderColumn: View {
             if isPhone {
                 list
             } else {
-                list.searchable(text: $search.query, prompt: Text("Search Vault"))
+                list.searchable(text: $search.query, prompt: Text("Search Vault")).searchFocused($searchFocused)
             }
         }
+        .onChange(of: searchRequest) { searchFocused = true }
         .navigationTitle(session.vault.name)
         .navigationBarTitleDisplayMode(.inline)
         .toolbarTitleMenu { vaultMenu }
+        .toolbar {
+            ToolbarItem(placement: .topBarTrailing) { SyncToolbarButton(session: session) }
+        }
         .sheet(item: $trashBrowser) { model in
             TrashSheet(model: model) { trashBrowser = nil }
         }

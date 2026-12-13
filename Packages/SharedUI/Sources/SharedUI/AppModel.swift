@@ -78,6 +78,8 @@ public final class AppModel {
 
     /// Opens the vault used last. Without one (or when it cannot be opened) the welcome screen stays.
     public func restoreLastVault() async {
+        // A vault that is being opened (a window restored to its own vault) is not replaced by the last one.
+        if case .opening = phase { return }
         guard session == nil, let id = store.lastVaultID, let recent = recents.first(where: { $0.id == id }) else {
             return
         }
@@ -197,14 +199,29 @@ public final class AppModel {
 
     /// Closes the open vault and returns to the welcome screen. The vault stays in the list of vaults.
     public func closeVault() {
+        let closed = session?.vault.id
+        cancelPendingOpen()
         session?.stop()
         phase = .welcome
-        store.lastVaultID = nil
+        // The last vault is shared by all windows: another window may have opened another vault since, and that one
+        // stays the one the next window restores.
+        if store.lastVaultID == closed { store.lastVaultID = nil }
     }
 
     /// Stops watching (the window is going away) without touching the remembered last vault.
+    /// A vault that is still being opened is not opened afterwards: the request is dropped and the model returns to
+    /// the welcome screen (the `Task` waiting for the open has nothing left to start).
     public func shutdown() {
+        cancelPendingOpen()
         session?.stop()
+    }
+
+    /// Invalidates an open that is still waiting for the vault: its continuation sees an outdated request and
+    /// creates no session.
+    private func cancelPendingOpen() {
+        guard case .opening = phase else { return }
+        openRequest += 1
+        phase = .welcome
     }
 
     /// Removes a vault from the list of remembered vaults (the folder on disk is left alone).
