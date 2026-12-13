@@ -397,6 +397,54 @@
         }
       }
     },
+    "Add Task": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Přidat úkol"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Add Task"
+          }
+        }
+      }
+    },
+    "Add to Inbox": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Přidat do Inboxu"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Add to Inbox"
+          }
+        }
+      }
+    },
+    "Added to the Inbox.": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Přidáno do Inboxu."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Added to the Inbox."
+          }
+        }
+      }
+    },
     "Address": {
       "localizations": {
         "cs": {
@@ -409,6 +457,22 @@
           "stringUnit": {
             "state": "translated",
             "value": "Address"
+          }
+        }
+      }
+    },
+    "Adds a task to the Inbox, with a due date if you give one.": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Přidá úkol do Inboxu, případně s termínem."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Adds a task to the Inbox, with a due date if you give one."
           }
         }
       }
@@ -989,6 +1053,22 @@
         }
       }
     },
+    "Daily notes are switched off in this vault.": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Denní poznámky jsou v tomto vaultu vypnuté."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Daily notes are switched off in this vault."
+          }
+        }
+      }
+    },
     "Decide about the recovery key of this vault first.": {
       "localizations": {
         "cs": {
@@ -1177,6 +1257,22 @@
           "stringUnit": {
             "state": "translated",
             "value": "Downloaded"
+          }
+        }
+      }
+    },
+    "Due Date": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Termín"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Due Date"
           }
         }
       }
@@ -2093,6 +2189,22 @@
         }
       }
     },
+    "Makes a note in the Inbox and opens it.": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Vytvoří poznámku v Inboxu a otevře ji."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Makes a note in the Inbox and opens it."
+          }
+        }
+      }
+    },
     "Many files are missing on one side. That looks like a failure, not a deletion, so nothing was deleted.": {
       "localizations": {
         "cs": {
@@ -2137,6 +2249,22 @@
           "stringUnit": {
             "state": "translated",
             "value": "missing key `view`"
+          }
+        }
+      }
+    },
+    "More notes fit “%@”: %@.": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Názvu „%@“ odpovídá víc poznámek: %@."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "More notes fit “%@”: %@."
           }
         }
       }
@@ -2525,6 +2653,22 @@
         }
       }
     },
+    "No note is called “%@”.": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Žádná poznámka se nejmenuje „%@“."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "No note is called “%@”."
+          }
+        }
+      }
+    },
     "No note selected": {
       "localizations": {
         "cs": {
@@ -2749,6 +2893,22 @@
         }
       }
     },
+    "Note Name": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Název poznámky"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Note Name"
+          }
+        }
+      }
+    },
     "Note62 no longer has access to this folder. Choose it again with Open Vault.": {
       "localizations": {
         "cs": {
@@ -2861,6 +3021,22 @@
         }
       }
     },
+    "Open a vault in Note62 first.": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Nejdřív v Note62 otevřete vault."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Open a vault in Note62 first."
+          }
+        }
+      }
+    },
     "Open a vault with synchronization to see its conflicts.": {
       "localizations": {
         "cs": {
@@ -2909,6 +3085,22 @@
         }
       }
     },
+    "Open Note": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Otevřít poznámku"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Open Note"
+          }
+        }
+      }
+    },
     "Open note by name…": {
       "localizations": {
         "cs": {
@@ -2937,6 +3129,22 @@
           "stringUnit": {
             "state": "translated",
             "value": "Open Note in New Window"
+          }
+        }
+      }
+    },
+    "Open Today’s Note": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Otevřít dnešní poznámku"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Open Today’s Note"
           }
         }
       }
@@ -2973,6 +3181,22 @@
         }
       }
     },
+    "Opens the daily note of today and makes it when it does not exist.": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Otevře denní poznámku na dnešek a když neexistuje, vytvoří ji."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Opens the daily note of today and makes it when it does not exist."
+          }
+        }
+      }
+    },
     "Opens the note on the line of the task": {
       "localizations": {
         "cs": {
@@ -2985,6 +3209,22 @@
           "stringUnit": {
             "state": "translated",
             "value": "Opens the note on the line of the task"
+          }
+        }
+      }
+    },
+    "Opens the note with this name.": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Otevře poznámku s tímto názvem."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Opens the note with this name."
           }
         }
       }
@@ -3597,6 +3837,22 @@
         }
       }
     },
+    "Saves a text as a new note in the Inbox.": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Uloží text jako novou poznámku v Inboxu."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Saves a text as a new note in the Inbox."
+          }
+        }
+      }
+    },
     "Saving…": {
       "localizations": {
         "cs": {
@@ -4061,6 +4317,22 @@
         }
       }
     },
+    "Task": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Úkol"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Task"
+          }
+        }
+      }
+    },
     "Task cancelled": {
       "localizations": {
         "cs": {
@@ -4169,6 +4441,22 @@
           "stringUnit": {
             "state": "translated",
             "value": "Test the connection first."
+          }
+        }
+      }
+    },
+    "Text": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Text"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Text"
           }
         }
       }
@@ -4525,6 +4813,22 @@
         }
       }
     },
+    "The Inbox is locked. Nothing was written.": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Inbox je zamčený. Nic se nezapsalo."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The Inbox is locked. Nothing was written."
+          }
+        }
+      }
+    },
     "The item is already being moved to the trash.": {
       "localizations": {
         "cs": {
@@ -4733,6 +5037,22 @@
         }
       }
     },
+    "The note could not be written.": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Poznámku se nepodařilo zapsat."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The note could not be written."
+          }
+        }
+      }
+    },
     "The note has unsaved changes that could not be written.": {
       "localizations": {
         "cs": {
@@ -4825,6 +5145,22 @@
           "stringUnit": {
             "state": "translated",
             "value": "The note was changed by someone else while the task was being changed. Nothing was overwritten."
+          }
+        }
+      }
+    },
+    "The note was created.": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Poznámka je vytvořená."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The note was created."
           }
         }
       }
@@ -5117,6 +5453,22 @@
         }
       }
     },
+    "The task was added.": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Úkol je přidaný."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The task was added."
+          }
+        }
+      }
+    },
     "The task was not changed": {
       "localizations": {
         "cs": {
@@ -5273,6 +5625,22 @@
           "stringUnit": {
             "state": "translated",
             "value": "There is no encrypted vault on this server. Set up a new one with a new password."
+          }
+        }
+      }
+    },
+    "There is nothing to write.": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Není co zapsat."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "There is nothing to write."
           }
         }
       }
@@ -5449,6 +5817,22 @@
           "stringUnit": {
             "state": "translated",
             "value": "This vault was created by a newer version of Note62. Update the app to open it."
+          }
+        }
+      }
+    },
+    "Title": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Název"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Title"
           }
         }
       }

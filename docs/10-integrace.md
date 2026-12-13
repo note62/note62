@@ -40,14 +40,29 @@ Z libovolné aplikace přes Sdílet → Note62.
 | Najít poznámky | dotaz → seznam poznámek (pro další kroky ve Zkratkách) |
 | Úkoly na dnes | → seznam úkolů jako text |
 
-- `AppEntity` pro poznámky a úkoly, takže je Zkratky a Siri znají jménem.
+- `AppEntity` pro poznámky a úkoly, takže je Zkratky a Siri znají jménem (zatím ne: „Otevřít poznámku“ bere název jako text).
 - App Shortcuts s frázemi („Přidej úkol do Note62“) – Siri v češtině je omezená, fráze tedy anglicky i česky podle dostupnosti (neověřeno).
 - Akční tlačítko na iPhonu a ovládací prvky v Control Center: Rychlé zachycení.
+
+### Stav na iOS
+
+- Hotové záměry: Nová poznámka, Přidat do Inboxu, Přidat úkol (text, volitelný termín), Otevřít dnešní poznámku, Otevřít poznámku (název, alias nebo jedinečná část názvu). `AppShortcutsProvider` je v `Apps/Note62-iOS/Intents/`, fráze jsou v `AppShortcuts.xcstrings` (cs, en).
+- Záměry běží v aplikaci (`openAppWhenRun`), zapisují přes `VaultSession` otevřeného vaultu, žádná druhá cesta zápisu. Nová poznámka a Inbox míří do složky s rolí Inbox (jinak `Inbox/`), úkol na konec `Tasks.md` v ní (jako agentní nástroj `add_task`).
+- Do zamčené složky ani zamčené poznámky záměr nikdy nezapíše prostý text. Název poznámky, který odpovídá víc poznámkám, skončí chybou se seznamem prvních několika.
+- Pravidla (titulek z textu, řádek úkolu, hledání poznámky podle názvu) jsou v `NoteIntentPlanner`, provedení ve `VaultSession+Intents.swift`; obojí má testy bez systémových služeb.
 
 ## Spotlight
 
 - Poznámky se indexují do Core Spotlight (`CSSearchableIndex`): název, prvních 500 znaků, tagy. Klik ve Spotlightu otevře poznámku.
 - Vyloučené složky (nastavení) se neindexují. Celé indexování jde vypnout.
+- Zamčené poznámky (soubor `.n62lock`, poznámky v zamčené složce) se neindexují a po zamčení se z indexu odeberou. Skryté a interní cesty (`.note62`) také ne.
+
+### Stav na iOS
+
+- Rozhodování je čistá logika `SpotlightPlanner` (co se indexuje, co se má přidat a odebrat), čtení a volání systému dělá `SpotlightSynchronizer` přes protokol `SpotlightIndexing`; Core Spotlight je jen v tenkém obalu `CoreSpotlightIndexer` v aplikaci.
+- Synchronizace běží po každé změně indexu vaultu. Systém si index pamatuje, aplikace ne: první běh pro vault po spuštění proto položky vaultu smaže a založí znovu, další běhy posílají jen rozdíl (podle hashe textu, názvu a tagů).
+- Identifikátor položky je `<id vaultu>:<cesta>`, doména `com.note62.vault.<id vaultu>`. Klepnutí otevře poznámku stejnou cestou jako obnova okna (přepne vault, když je jiný).
+- Nastavení (`SpotlightSettings`: zapnuto, vyloučené složky) se čte z `UserDefaults` (klíč `spotlight.settings`); obrazovka pro jeho úpravu zatím není.
 
 ## URL schéma a Handoff
 
