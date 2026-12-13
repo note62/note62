@@ -16,10 +16,9 @@ Značení: **V** = vnitřní rozpor kódu nebo konfigurace, **?** = neověřeno.
 8. ~~Slovo „trezor“ v lokalizaci~~ – opraveno v #334.
 9. ~~Limit úkolů při převodu na úkoly~~ – opraveno v #334.
 10. **V** Dvě jména na WebDAV, která se po normalizaci NFC srazí, se zapíšou do `listingIssues()`, které aplikace nečte; uživatel se o kolizi nedozví.
-11. **V** Server `note62d` nahlásí `folderETagsDeep = false` (ETag složky je mělký); klient proto nepřeskakuje nezměněné podsložky. Popsáno v `13-headless.md`, případná změna je věc kódu.
 
 ## Neověřeno
 
-12. **?** Hledání v poznámce (⌘F): kód systémový find bar nezapíná (`usesFindBar`, `isFindInteractionEnabled` se nikde nenastavují); spuštěním neověřeno. Dokument 03 to uvádí jako „zatím není“.
-13. **?** „Hledání v odemčených poznámkách přes dočasný index v paměti“ (16): v kódu nenalezeno, spuštěním neověřeno.
-14. **?** Odemknutí zamčených poznámek hodinkami Apple Watch: položka Keychainu má `.biometryCurrentSet`, což ho nejspíš vylučuje (neověřeno).
+11. **?** Hledání v poznámce (⌘F): kód systémový find bar nezapíná (`usesFindBar`, `isFindInteractionEnabled` se nikde nenastavují); spuštěním neověřeno. Dokument 03 to uvádí jako „zatím není“.
+12. **?** „Hledání v odemčených poznámkách přes dočasný index v paměti“ (16): v kódu nenalezeno, spuštěním neověřeno.
+13. **?** Odemknutí zamčených poznámek hodinkami Apple Watch: položka Keychainu má `.biometryCurrentSet`, což ho nejspíš vylučuje (neověřeno).

@@ -70,7 +70,9 @@ final class DAVStore: Sendable {
     /// A lock file between processes held while a change is made (`note62d restore` takes the same one).
     private let commitLock: URL?
     let changes = DispatchQueue(label: "note62d.dav.changes")
-    private let reads = DispatchQueue(label: "note62d.dav.reads", attributes: .concurrent)
+    let reads = DispatchQueue(label: "note62d.dav.reads", attributes: .concurrent)
+    /// The versions of the folders (see ``FolderVersions``): every change below goes through here.
+    let folderVersions: FolderVersions
 
     /// - Parameter excludedFolders: vault-relative folders that are not served (the exclusions of the configuration).
     /// - Parameters:
@@ -81,8 +83,10 @@ final class DAVStore: Sendable {
         root: URL, excludedFolders: [String] = [],
         identity: @escaping @Sendable (URL) -> FileID? = DAVStore.systemIdentity,
         renamer: @escaping @Sendable (String, String) -> Int32 = { rename($0, $1) },
-        log: @escaping @Sendable (String) -> Void = { _ in }, commitLock: URL? = nil
+        log: @escaping @Sendable (String) -> Void = { _ in }, commitLock: URL? = nil,
+        folderVersions: FolderVersions = FolderVersions()
     ) {
+        self.folderVersions = folderVersions
         self.commitLock = commitLock
         self.identity = identity
         self.renamer = renamer
@@ -143,7 +147,7 @@ final class DAVStore: Sendable {
         }
     }
 
-    private func url(of parts: some Sequence<String>) -> URL {
+    func url(of parts: some Sequence<String>) -> URL {
         var url = root
         for part in parts { url.appendPathComponent(part) }
         return url
@@ -249,7 +253,8 @@ final class DAVStore: Sendable {
         try await run(on: reads) { [self] in
             guard let parts = Self.components(of: path) else { throw Failure.forbidden }
             if isHidden(parts) { return nil }
-            return try attributes(try resolve(parts), path: parts.joined(separator: "/"))
+            let entry = try attributes(try resolve(parts), path: parts.joined(separator: "/"))
+            return entry.map { versioned($0, parts) }
         }
     }
 
@@ -277,7 +282,7 @@ final class DAVStore: Sendable {
                 if isHidden(parts + [name]) { continue }
                 let child = url.appendingPathComponent(name)
                 if let entry = try attributes(child, path: (parts + [name]).joined(separator: "/")) {
-                    result.append(entry)
+                    result.append(versioned(entry, parts + [name]))
                 }
             }
             return result
@@ -316,13 +321,6 @@ final class DAVStore: Sendable {
         case matches([String])
     }
 
-    /// The permissions of a file that did not exist (what the umask of the process leaves of `rw-rw-rw-`).
-    static let newFileMode: Int = {
-        let previous = umask(0o077)
-        umask(previous)
-        return Int(0o666 & ~previous)
-    }()
-
     /// Starts an upload to `path`. Fails at once when the path cannot be written (hidden, a link, a folder in the
     /// way, a missing parent folder), before any byte of the body is read.
     func beginUpload(_ path: String) async throws -> Upload {
@@ -340,29 +338,6 @@ final class DAVStore: Sendable {
             guard descriptor >= 0 else { throw Failure.io("write") }
             let handle = FileHandle(fileDescriptor: descriptor, closeOnDealloc: true)
             return Upload(temporary: temporary, handle: handle, path: parts)
-        }
-    }
-
-    func append(_ upload: Upload, _ data: Data, limit: Int) async throws {
-        try await run(on: reads) {
-            upload.written += data.count
-            guard upload.written <= limit else { throw Failure.tooLarge }
-            do {
-                try upload.handle.write(contentsOf: data)
-            } catch {
-                throw Failure.io("write")
-            }
-        }
-    }
-
-    /// Throws the upload away (a failed or refused request). Safe to call after a commit.
-    func abort(_ upload: Upload) async {
-        // Not under the lock of the vault: it only removes a temporary file of its own.
-        _ = try? await run(on: changes, locked: false) {
-            guard !upload.finished else { return }
-            upload.finished = true
-            try? upload.handle.close()
-            try? FileManager.default.removeItem(at: upload.temporary)
         }
     }
 
@@ -394,6 +369,7 @@ final class DAVStore: Sendable {
                     throw Failure.io("sync")
                 }
                 try moveItem(upload.temporary, url)
+                folderVersions.changed(file: upload.path)
                 upload.finished = true
                 syncFolder(url.deletingLastPathComponent())
                 guard let entry = try attributes(url, path: upload.path.joined(separator: "/")) else {
@@ -420,6 +396,7 @@ final class DAVStore: Sendable {
             guard try attributes(url, path: "") == nil else { throw Failure.notAllowed }
             do {
                 try FileManager.default.createDirectory(at: url, withIntermediateDirectories: false)
+                folderVersions.changed(subtree: parts)
             } catch {
                 throw Failure.io("mkdir")
             }
@@ -435,9 +412,12 @@ final class DAVStore: Sendable {
             if isHidden(parts) { throw Failure.notFound }
             if let allowed, !allowed() { throw Failure.forbidden }
             let url = try resolve(parts)
-            guard let existing = try attributes(url, path: parts.joined(separator: "/")) else { throw Failure.notFound }
+            guard let existing = try attributes(url, path: parts.joined(separator: "/")).map({ versioned($0, parts) })
+            else { throw Failure.notFound }
             try check(condition, existing: existing)
             if existing.isDirectory && containsHidden(parts) { throw Failure.forbidden }
+            // Recorded whether or not the removal got through: a folder half deleted has changed too.
+            defer { folderVersions.record(existing.isDirectory, parts) }
             do {
                 try FileManager.default.removeItem(at: url)
             } catch {
@@ -471,7 +451,9 @@ final class DAVStore: Sendable {
             if inside || around { throw Failure.forbidden }
             let sourceURL = try resolve(from)
             let destinationURL = try resolve(to)
-            guard let sourceEntry = try attributes(sourceURL, path: "") else { throw Failure.notFound }
+            guard let sourceEntry = try attributes(sourceURL, path: "").map({ versioned($0, from) }) else {
+                throw Failure.notFound
+            }
             // `If-Match` of MOVE is about the source: checked here, in the same serialized step as the rename.
             try check(condition, existing: sourceEntry)
             guard let folder = try attributes(try resolve(Array(to.dropLast())), path: ""), folder.isDirectory else {
@@ -479,6 +461,11 @@ final class DAVStore: Sendable {
             }
             if sourceEntry.isDirectory && containsHidden(from) { throw Failure.forbidden }
             defer { syncFolder(destinationURL.deletingLastPathComponent()) }
+            // Recorded whether or not the move got through: a step that failed in the middle changed things too.
+            defer {
+                folderVersions.record(sourceEntry.isDirectory, from)
+                folderVersions.record(sourceEntry.isDirectory, to)
+            }
             guard let existing = try attributes(destinationURL, path: "") else {
                 try moveItem(sourceURL, destinationURL)
                 return true
