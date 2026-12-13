@@ -121,6 +121,8 @@ enum FrontmatterEditor {
     ) -> Bool {
         let before = MarkdownDocument(original).frontmatter
         let after = MarkdownDocument(text)
+        // Removing a key a note without frontmatter never had changes nothing, and that is a success.
+        if before == nil, value == nil, after.frontmatter == nil { return text == original }
         guard let frontmatter = after.frontmatter, frontmatter.error == nil else { return false }
         let others = { (entries: [FrontmatterEntry]) in
             entries.filter { $0.key != key }.map { [$0.key: $0.value] }
