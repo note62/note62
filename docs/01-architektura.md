@@ -49,10 +49,13 @@ Mimo `Apps/` a `Packages/` leží `Tools/`: samostatné Swift balíčky s přík
 | Soubor | Obsah | Synchronizuje se |
 | --- | --- | --- |
 | `vault.json` | `vaultID`, verze formátu, název, volitelně `folderRoles` (role složek, viz níže) | ano |
-| `settings.json` | nastavení vaultu (složka denních poznámek, šablony, výchozí čas notifikací); klíče `dailyFolder`, `dailyFormat`, `dailyTemplate`, `templatesFolder`, viz [03](03-editor.md) | ano |
-| `themes/`, `snippets/` | vlastní témata a CSS úryvky pro náhled | ano |
-| `templates/` | jen pokud uživatel nechce šablony ve viditelné složce | ano |
-| `workspace-<zařízení>.json` | otevřené karty, rozbalené složky | ne |
+| `settings.json` | nastavení vaultu (složka denních poznámek, šablony, ignorované cesty); klíče `dailyFolder`, `dailyFormat`, `dailyTemplate`, `templatesFolder`, `ignore`, viz [03](03-editor.md). Aplikace ho jen čte. Čas notifikací úkolů je nastavení aplikace, ne vaultu ([07](07-ukoly.md)) | ano |
+| `themes/` | vlastní témata | ano |
+| `lock-keys/`, `locked.json`, `locked-folders/` | klíče a seznam zamčených poznámek a složek ([16](16-zamcene-poznamky.md)); soubory `*.lock` jsou jen dočasné zámky `flock` | zatím ne (.note62/ se nesynchronizuje, viz [06](06-sync.md)) |
+| `views/` | uložené pohledy ([18](18-pohledy.md)) | zatím ne (jako celá `.note62/`) |
+| `encryption-required` | značka povinného šifrovaného přenosu (`note62d`, [ADR 0008](adr/0008-sifrovany-prenos-note62d.md)) | ne |
+
+Stav oken (karty, rozbalené složky) není ve vaultu, ale v UserDefaults (`workspace.<vaultID>`). Šablony jsou ve viditelné složce `Templates` vaultu (klíč `templatesFolder`). Soubory `workspace-<zařízení>.json`, `snippets/` a `templates/` kód nevytváří. Podrobný soupis je v [příručce](prirucka/03-data.md#složka-note62).
 
 ### Role složek
 
@@ -77,6 +80,10 @@ Strukturu vaultu Note62 nevynucuje. Uživatel může složkám přiřadit **role
 - **Sync:** `vault.json` se synchronizuje jako ostatní soubory ve vaultu; souběžná změna rolí na dvou zařízeních jde běžným řešením konfliktů ([06](06-sync.md)).
 - **Šablona PARA** (volitelná při zakládání vaultu): vytvoří složky a rovnou jim přiřadí role. Názvy složek jsou v jazyce aplikace: en `Inbox`, `Projects`, `Areas`, `Resources`, `Archive`, `Journal`; cs `Inbox`, `Projekty`, `Oblasti`, `Zdroje`, `Archiv`, `Deník`. Jazyk volí aplikace, VaultKit dostane názvy parametrem. Existující složka se stejným názvem se použije (nic se nepřepisuje), jméno obsazené souborem je chyba. Lokalizují se jen názvy rolí v rozhraní a názvy složek šablony.
 
+### Koš `.trash/`
+
+Koš leží v kořeni vaultu vedle `.note62/`, je místní pro zařízení a nesynchronizuje se (strom, sledování ani index ho nevidí). Přesun do koše zachová relativní cestu (`Notes/a.md` → `.trash/Notes/a.md`), při kolizi přidá číslo. Kdy položka do koše přišla, drží rejstřík `.trash/.trash-times.json` s připisovaným logem `.trash-times.log`; podle něj se koš po 30 dnech vysype. Podrobnosti jsou v [příručce](prirucka/03-data.md#koš-trash-a-jeho-rejstřík), chování při synchronizaci v [06](06-sync.md).
+
 Index, stav synchronizace, historie verzí a cache náhledu **nejsou ve vaultu**. Leží v `Application Support/Note62/<vaultID>/` (index ve vlastní podsložce `index/`, aby ho šlo přestavět, aniž by se dotklo ostatních dat), aby je nepřenášela synchronizace. Liší se tím, co se smí smazat:
 
 | Data | Smazání |
@@ -88,17 +95,17 @@ Index, stav synchronizace, historie verzí a cache náhledu **nejsou ve vaultu**
 
 ## Sledování změn souborů
 
-- macOS: `FSEventStream` na kořen vaultu (s `kFSEventStreamCreateFlagFileEvents`). iOS: `NSFilePresenter` na složku a při návratu do popředí porovnání s indexem podle mtime a velikosti.
+- macOS: `FSEventStream` na kořen vaultu (s `kFSEventStreamCreateFlagFileEvents`). iOS: `NSFilePresenter` se nepoužívá; sledování je dotazování (polling) každé 2 s a při návratu do popředí porovnání s indexem podle mtime a velikosti.
 - Linux (`note62d`): inotify, všude jinde záloha polling. Za protokolem `VaultWatcher` (VaultKit); `makeWatcher(.automatic)` zvolí nativní implementaci a při selhání (např. vyčerpaný limit inotify) přejde na polling.
 - Událost říká jen, **kam se podívat**: `changed(cesta)` (znovu zjisti stav jedné cesty), `subtreeChanged(cesta)` (složka vznikla, zanikla nebo se přesunula/přejmenovala, projdi podstrom; při přejmenování přijde stará i nová cesta) a `rescan` (události mohly přijít o část: přetečení fronty, `MustScanSubDirs`, `UserDropped`, `KernelDropped` – porovnej celý vault, nikdy neignoruj). Sledování se zakládá dřív než úvodní průchod, aby se za startu nic neztratilo.
 - Symbolické odkazy se nesledují ani neprocházejí (strom je hlásí jako problém, ne jako poznámku). Složky se hlídají podle identity (zařízení + inode). Nečitelné soubory a soubory, které nejsou platné UTF-8, se nahlásí v `VaultTree.issues`, průchod kvůli nim nespadne. Cesty se porovnávají po Unicode skalárech v NFC, ne po grafémech.
-- Zápisy z aplikace jdou přes `NSFileCoordinator`, aby se nehádaly s jinými procesy (Share extension, jiné aplikace).
+- `NSFileCoordinator` se zatím nepoužívá; zápisy jsou atomické (viz Ukládání) a před přepsáním se ověřuje, že se soubor mezitím nezměnil. Koordinace s jinými procesy (Share extension, jiné aplikace) zatím není.
 - Změna souboru otevřeného v editoru bez lokálních neuložených úprav se tiše načte znovu. Pokud uživatel zrovna píše, zobrazí se lišta „Soubor se změnil na disku“ s volbami Načíst / Ponechat moje / Porovnat.
 
 ## Ukládání
 
 - Automaticky, 1 s po poslední úpravě a při ztrátě fokusu nebo přepnutí poznámky. Ruční ⌘S jen vynutí okamžitý zápis.
-- Atomický zápis (dočasný soubor + `replaceItemAt`). **Nová poznámka** vzniká v UTF-8 bez BOM, s konci řádků `\n` a na konci souboru s jedním `\n`. **Existující poznámka si ponechá podobu, kterou má** (rozhodnutí vlastníka, #252): BOM a konce řádků (`\n`, `\r\n`, osamocené `\r`) se při uložení nemění, aplikace mění jen to, co uživatel upravil. Pravidla (`NoteText.stored(_:like:)`, VaultKit):
+- Atomický zápis: dočasný soubor `.n62tmp-<UUID>` ve stejné složce, `fsync` a `renameat` relativně k deskriptoru složky (ne `replaceItemAt`). **Nová poznámka** vzniká v UTF-8 bez BOM, s konci řádků `\n` a na konci souboru s jedním `\n`. **Existující poznámka si ponechá podobu, kterou má** (rozhodnutí vlastníka, #252): BOM a konce řádků (`\n`, `\r\n`, osamocené `\r`) se při uložení nemění, aplikace mění jen to, co uživatel upravil. Pravidla (`NoteText.stored(_:like:)`, VaultKit):
   - Soubor s jedním druhem konce řádku (třeba CRLF) ho má na každém řádku, i na nově vložených.
   - Smíšené konce řádků se zachovají po řádcích: řádek, který se nezměnil, má svůj konec jako dřív (řádky se párují podle obsahu, ne podle čísla); upravený řádek si svůj konec nechá; nově vložený řádek (a poslední řádek, který konec neměl) dostane konec, který má většina řádků souboru, při shodě ten, který je v souboru první.
   - BOM se zachová, když ho soubor má. Nový soubor ho nemá nikdy.
@@ -128,7 +135,7 @@ SQLite přes GRDB, jedna databáze na vault (`Application Support/Note62/<vaultI
 | `chunks`, `chunk_vectors` | úseky poznámek pro sémantické hledání (note_id, ordinal, line, heading, text, text_hash) a jejich vektory (BLOB, `chunk_id`); bez vektoru úsek čeká na práci na pozadí. Model vektorů je v `meta.embeddingModel`. Viz [17](17-hledani-a-ai.md) |
 | `attachment_text`, `attachment_fts` | text rozpoznaný v obrázcích a přečtený z PDF (path_key přílohy, mtime, size, source, text) a FTS5 nad ním. Viz [17](17-hledani-a-ai.md) |
 | `issues` | path, kind (symbolicLink / unreadable / notUTF8 / duplicateDirectory / invalidFrontmatter), message |
-| `orphan_tasks`, `pending_tasks`, `removed_notes` | krátkodobá paměť identit smazaných úkolů a poznámek (1 hodina) a úkolů s novým ID čekajících na sladění na konci běhu (přežijí zrušený běh), aby přesun, který přijde jako smazání a pozdější vytvoření, zachoval identitu (klíč pro shodu je otisk SHA-256 textu a značek úkolu, ne text) |
+| `orphan_tasks`, `pending_tasks`, `pending_hints`, `removed_notes` | krátkodobá paměť identit smazaných úkolů a poznámek (1 hodina) a úkolů s novým ID čekajících na sladění na konci běhu (přežijí zrušený běh), aby přesun, který přijde jako smazání a pozdější vytvoření, zachoval identitu (klíč pro shodu je otisk SHA-256 textu a značek úkolu, ne text); `pending_hints` drží nápovědy identity od aplikace (ID, které ještě vlastní jiná poznámka) do konce běhu |
 
 - **Aktuálnost:** při startu (`sync`) se porovná disk s indexem podle mtime a velikosti, u změněných souborů se počítá hash a poznámka se znovu zpracuje, jen když se obsah opravdu změnil. Události z `VaultWatcher` (`changed`, `subtreeChanged`, `rescan`) určují jen, kam se podívat; index vždy porovná skutečný stav disku. `sync(deep: true)` čte a hashuje všechny poznámky (zachytí i úpravu se stejnou velikostí a mtime).
 - **Transakce:** mazání a soubory jsou v jedné transakci, poznámky po dávkách (výchozí 200). Každá dávka včetně přepočtu odkazů je jedna transakce, takže čtenář vidí vždy konzistentní stav; zrušená nebo selhaná indexace se zastaví mezi dávkami a další běh naváže. Parsování poznámek běží souběžně (nejvýš `activeProcessorCount`, max. 8 úloh).

@@ -96,6 +96,8 @@ struct VaultView: View {
         }
         // The folder of the list follows a rename or a move, and gives way to its parent when it is deleted.
         .onChange(of: session.pathChange.revision) { folder = session.pathChange.followed(folder: folder) }
+        // Automatic locking of the protected notes and the cover of the app switcher (docs/16).
+        .lockLifecycle(session: session)
         .onChange(of: session.indexRevision) { search.refresh() }
         .onChange(of: session.searchRevision) { search.refresh() }
     }
