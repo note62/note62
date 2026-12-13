@@ -10,19 +10,29 @@ struct NoteColumn: View {
     @Binding var mode: ViewMode
     @Environment(\.horizontalSizeClass) private var sizeClass
     @Environment(\.themePalette) private var palette
+    @Environment(NoteColumnMetrics.self) private var metrics: NoteColumnMetrics?
 
-    /// Side by side needs room (docs/09): the regular width of a tablet.
-    private var modes: [ViewMode] { sizeClass == .regular ? ViewMode.allCases : [.editor, .preview] }
+    /// Side by side needs room (docs/09): the regular width of a window and a column wide enough for two halves.
+    private var modes: [ViewMode] {
+        NoteLayoutPolicy.availableModes(isRegularWidth: sizeClass == .regular, columnWidth: metrics?.width)
+    }
 
     var body: some View {
         content
             .background(palette.background)
+            .onGeometryChange(
+                for: CGFloat.self,
+                of: { $0.size.width },
+                action: { width in
+                    if metrics?.width != width { metrics?.width = width }
+                }
+            )
             .navigationTitle(title)
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 if session.openNote != nil {
                     ToolbarItem(placement: .topBarTrailing) {
-                        Picker("View Mode", selection: $mode) {
+                        Picker("View Mode", selection: Binding(get: { effectiveMode }, set: { mode = $0 })) {
                             ForEach(modes) { mode in
                                 Label(mode.title, systemImage: mode.symbol).tag(mode)
                             }
@@ -48,7 +58,8 @@ struct NoteColumn: View {
         if let note = session.openNote {
             VStack(spacing: 0) {
                 NoteWorkspace(
-                    session: session, note: note, mode: effectiveMode, host: host, minimumSplitWidth: 640
+                    session: session, note: note, mode: effectiveMode, host: host,
+                    minimumSplitWidth: NoteLayoutPolicy.minimumSplitWidth
                 ) { theme in
                     EditorConfiguration(
                         theme: theme.theme, lineWidth: sizeClass == .regular ? 72 : nil, accent: theme.accent)
@@ -65,11 +76,8 @@ struct NoteColumn: View {
                     description: Text("Pick a note in the list."))
             case .loading:
                 ProgressView().frame(maxWidth: .infinity, maxHeight: .infinity)
-            case .locked:
-                ContentUnavailableView(
-                    "This note is locked",
-                    systemImage: "lock",
-                    description: Text("Locked notes can be opened on the Mac for now."))
+            case .locked(let path):
+                LockedNoteScreen(session: session, path: path)
             case .failed(_, let failure):
                 ContentUnavailableView(
                     "The note cannot be shown",
@@ -79,7 +87,10 @@ struct NoteColumn: View {
         }
     }
 
-    private var effectiveMode: ViewMode { modes.contains(mode) ? mode : .editor }
+    private var effectiveMode: ViewMode {
+        NoteLayoutPolicy.shown(mode, isRegularWidth: sizeClass == .regular, columnWidth: metrics?.width)
+    }
+
 }
 
 /// The footer of the note (docs/09): whether everything is written to the disk.
@@ -105,4 +116,12 @@ private struct SaveStatusFooter: View {
         .overlay(alignment: .top) { Rectangle().fill(palette.border).frame(height: 1 / 3) }
         .background(palette.background)
     }
+}
+
+/// The width of the note column, measured by the column and read by the window: it decides whether "side by side"
+/// is offered and whether its shortcut works (`NoteLayoutPolicy`).
+@MainActor
+@Observable
+final class NoteColumnMetrics {
+    var width: CGFloat?
 }

@@ -1,0 +1,190 @@
+import Foundation
+import LockKit
+import Observation
+import VaultKit
+
+/// What the lock dialog is about (docs/16).
+public enum LockFlow: Identifiable, Equatable, Sendable {
+    case lock(path: String, isFolder: Bool)
+    case unlockForGood(path: String, isFolder: Bool)
+    case recoveryKey
+    /// Unlocks all password protected notes of the vault (the lock in the ribbon, File menu).
+    case unlockAll
+    /// The way back with the recovery key (Settings): the unlock dialog with that part opened.
+    case resetPassword
+
+    public var id: String {
+        switch self {
+        case .lock(let path, _): "lock:" + path
+        case .unlockForGood(let path, _): "unlock:" + path
+        case .recoveryKey: "recovery"
+        case .unlockAll: "unlockAll"
+        case .resetPassword: "resetPassword"
+        }
+    }
+}
+
+/// The state and the work of the dialog for locking and unlocking for good, the first set-up of the password and the
+/// recovery key. The apps only draw it.
+@MainActor
+@Observable
+public final class LockFlowModel {
+    public let flow: LockFlow
+    public var password = ""
+    public var repeated = ""
+    public var withRecovery = true
+    public private(set) var busy = false
+    public private(set) var error: String?
+    /// The 24 words, shown once.
+    public private(set) var recovery: RecoveryKey?
+    /// What went wrong in a folder, `nil` when all went well.
+    public private(set) var summary: String?
+    /// The lock was done and the dialog stays open only to tell about the Keychain.
+    public private(set) var finished = false
+
+    @ObservationIgnored private let session: VaultSession
+    private var locks: VaultLockModel { session.locks }
+
+    public init(session: VaultSession, flow: LockFlow) {
+        self.session = session
+        self.flow = flow
+    }
+
+    /// The vault has no keys yet and the flow locks a note: the dialog asks for the first password.
+    public var needsSetUp: Bool {
+        if case .lock = flow { return locks.state == .notConfigured }
+        return false
+    }
+
+    public var isUnlockAll: Bool {
+        switch flow {
+        case .unlockAll, .resetPassword: true
+        default: false
+        }
+    }
+
+    public var startsWithRecovery: Bool {
+        if case .resetPassword = flow { return true }
+        return false
+    }
+
+    /// The dialog is over (the action ran, or it only tells what happened): the button says Done.
+    public var isDone: Bool { summary != nil || finished }
+
+    public var canPerform: Bool {
+        !busy && !(needsSetUp && (password.isEmpty || password != repeated))
+    }
+
+    public var title: String {
+        switch flow {
+        case .lock(let path, let isFolder):
+            if isFolder {
+                return String(localized: "Protect the folder “\(VaultPath.name(of: path))” with a password?")
+            }
+            return String(localized: "Protect “\(LockedNoteName.stem(VaultPath.name(of: path)))” with a password?")
+        case .unlockForGood(let path, let isFolder):
+            if isFolder {
+                return String(localized: "Remove the password protection of the folder “\(VaultPath.name(of: path))”?")
+            }
+            return String(
+                localized: "Remove the password protection of “\(LockedNoteName.stem(VaultPath.name(of: path)))”?")
+        case .recoveryKey: return String(localized: "Create a recovery key")
+        case .unlockAll: return String(localized: "Unlock all password protected notes")
+        case .resetPassword: return String(localized: "Reset the password with the recovery key")
+        }
+    }
+
+    public var message: String {
+        switch flow {
+        case .lock:
+            String(
+                localized: """
+                    The text is encrypted and the plain file is removed from the vault. Copies outside Note62 stay: \
+                    backups, file versions of a server, the history of a synchronization. \
+                    Delete those if they held sensitive text. A saved conversation with the agent that held the text \
+                    of this note is encrypted too and opens only while the notes are unlocked. The records an agent \
+                    program keeps on its own and what an API provider received are out of the reach of Note62.
+                    """)
+        case .unlockForGood:
+            String(localized: "The notes are decrypted and stored as plain Markdown files again.")
+        case .unlockAll, .resetPassword: ""
+        case .recoveryKey:
+            String(
+                localized: """
+                    A recovery key opens the locked notes when you forget the password. It replaces an earlier one. \
+                    Keep it somewhere safe and offline.
+                    """)
+        }
+    }
+
+    public var actionTitle: String {
+        switch flow {
+        case .lock: String(localized: "Protect")
+        case .unlockForGood: String(localized: "Remove Protection")
+        case .recoveryKey: String(localized: "Create")
+        case .unlockAll, .resetPassword: String(localized: "Unlock")
+        }
+    }
+
+    /// Does what the dialog asks for. Returns `true` when the dialog can close at once; `false` when it stays to show
+    /// the recovery key, what went wrong in a folder, the Keychain notice or an error.
+    public func perform() async -> Bool {
+        busy = true
+        defer { busy = false }
+        error = nil
+        do {
+            switch flow {
+            case .lock(let path, let isFolder):
+                return try await lock(path, isFolder: isFolder)
+            case .unlockForGood(let path, let isFolder):
+                var result = FolderLockResult()
+                if isFolder {
+                    result = try await session.unlockFolderPermanently(path)
+                } else {
+                    try await session.unlockNotePermanently(path)
+                }
+                summary = Self.summary(result)
+                return summary == nil
+            case .recoveryKey:
+                recovery = try locks.addRecoveryKey()
+                return false
+            case .unlockAll, .resetPassword:
+                return false
+            }
+        } catch {
+            self.error = LockText.message(error)
+            return false
+        }
+    }
+
+    private func lock(_ path: String, isFolder: Bool) async throws -> Bool {
+        var created: RecoveryKey?
+        let wasSetUp = needsSetUp
+        if wasSetUp {
+            created = try await locks.setUp(password: password, withRecovery: withRecovery)
+            password = ""
+            repeated = ""
+        }
+        var result = FolderLockResult()
+        if isFolder {
+            result = try await session.lockFolder(path)
+        } else {
+            try await session.lockNote(path)
+        }
+        summary = Self.summary(result)
+        recovery = created
+        guard created == nil, summary == nil else { return false }
+        // After the set-up the dialog tells that the biometry is not available, instead of closing silently.
+        if locks.deviceKeyStoreFailed && wasSetUp {
+            finished = true
+            return false
+        }
+        return true
+    }
+
+    private static func summary(_ result: FolderLockResult) -> String? {
+        guard !result.failures.isEmpty else { return nil }
+        let first = LockText.message(result.failures[0].reason)
+        return String(localized: "\(result.failures.count) notes could not be processed. First: \(first)")
+    }
+}
