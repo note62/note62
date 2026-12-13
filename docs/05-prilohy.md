@@ -29,6 +29,7 @@
 | Kresba | `.sketch.png`, viz Kresby níže |
 | Share extension | viz [10](10-integrace.md) |
 
+- Otevření přílohy z odkazu v poznámce: na Macu obrázek a PDF v okně, ostatní v systému; na iOS systémový Quick Look (`.quickLookPreview`), tedy i přehrání `.m4a`. Co se otevře, rozhoduje `VaultSession.attachmentOpening(for:)` ve `SharedUI`: chybějící soubor a cesta, která není příloha, hlásí „příloha už ve vaultu není“, zamčený soubor (`.md.n62lock`) se systému nepředává a aplikace to řekne.
 - Volba „Odstranit EXIF polohu“ ve výchozím stavu zapnutá (fotky ve vaultu se synchronizují a sdílí).
 
 ## Kresby (Apple Pencil)

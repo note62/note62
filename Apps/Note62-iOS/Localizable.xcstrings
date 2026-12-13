@@ -5261,6 +5261,38 @@
         }
       }
     },
+    "The attachment could not be opened": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Přílohu se nepodařilo otevřít"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The attachment could not be opened"
+          }
+        }
+      }
+    },
+    "The attachment is not in the vault any more.": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Příloha už ve vaultu není."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The attachment is not in the vault any more."
+          }
+        }
+      }
+    },
     "The attachment “%@” stays where it is.": {
       "localizations": {
         "cs": {
@@ -6809,6 +6841,22 @@
           "stringUnit": {
             "state": "translated",
             "value": "This conflict was changed elsewhere in the meantime. The list is up to date."
+          }
+        }
+      }
+    },
+    "This file is protected and cannot be opened here.": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Tento soubor je chráněný a nejde tu otevřít."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "This file is protected and cannot be opened here."
           }
         }
       }

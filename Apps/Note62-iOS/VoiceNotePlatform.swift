@@ -100,17 +100,22 @@ struct DeviceSpeechTranscriber: VoiceTranscribing {
         let request = SFSpeechURLRecognitionRequest(url: file)
         request.requiresOnDeviceRecognition = true
         request.shouldReportPartialResults = false
-        let job = Recognition()
+        let job = RecognitionLatch<String>()
+        // The recognizer must outlive its task.
+        defer { withExtendedLifetime(recognizer) {} }
         return try await withTaskCancellationHandler {
             try await withCheckedThrowingContinuation { continuation in
+                // A cancellation that came first is kept by the latch: the recognition is not even started.
                 job.begin(continuation)
-                job.task = recognizer.recognitionTask(with: request) { result, error in
-                    if let result, result.isFinal {
-                        job.finish(.success(result.bestTranscription.formattedString))
-                    } else if let error {
-                        job.finish(.failure(error))
-                    }
-                }
+                guard !job.isFinished else { return }
+                job.attach(
+                    recognizer.recognitionTask(with: request) { result, error in
+                        if let result, result.isFinal {
+                            job.finish(.success(result.bestTranscription.formattedString))
+                        } else if let error {
+                            job.finish(.failure(error))
+                        }
+                    })
                 DispatchQueue.global().asyncAfter(deadline: .now() + Self.timeout) {
                     job.finish(.failure(Unavailable()))
                 }
@@ -119,25 +124,6 @@ struct DeviceSpeechTranscriber: VoiceTranscribing {
             job.finish(.failure(CancellationError()))
         }
     }
-
-    /// One recognition: the continuation is resumed once, whatever answers first (the result, an error, the timeout).
-    private final class Recognition: @unchecked Sendable {
-        private let lock = NSLock()
-        private var continuation: CheckedContinuation<String, any Error>?
-        var task: SFSpeechRecognitionTask?
-
-        func begin(_ continuation: CheckedContinuation<String, any Error>) {
-            lock.withLock { self.continuation = continuation }
-        }
-
-        func finish(_ result: Result<String, any Error>) {
-            let waiting = lock.withLock {
-                defer { continuation = nil }
-                return continuation
-            }
-            guard let waiting else { return }
-            task?.cancel()
-            waiting.resume(with: result)
-        }
-    }
 }
+
+extension SFSpeechRecognitionTask: @retroactive Cancellable {}
