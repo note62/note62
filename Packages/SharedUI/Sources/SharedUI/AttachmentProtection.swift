@@ -436,6 +436,32 @@ enum AttachmentProtection {
         guard !renames.isEmpty, let url = try? vault.url(for: note), let data = try? Data(contentsOf: url),
             let text = NoteText.decode(data)
         else { return false }
+        let result: String
+        switch redirectedText(text, of: note, tree: tree, renames: renames) {
+        case .invalid: return false
+        case .unchanged: return true
+        case .rewritten(let rewritten): result = rewritten
+        }
+        let hadBOM = data.starts(with: [0xEF, 0xBB, 0xBF])
+        beforeWrite?()
+        // Only while the note is still the text the links were found in.
+        do {
+            try vault.replaceNote((hadBOM ? "\u{FEFF}" : "") + result, at: note, ifUnchangedFrom: text)
+        } catch { return false }
+        return true
+    }
+
+    /// `text` (the text of `note`) with the destinations of the links to the attachments in `renames` rewritten:
+    /// `unchanged` when no link changes, `invalid` when a link range does not fit the text.
+    enum Redirect: Equatable {
+        case unchanged
+        case rewritten(String)
+        case invalid
+    }
+
+    static func redirectedText(
+        _ text: String, of note: String, tree: TreeItem, renames: [String: String]
+    ) -> Redirect {
         let index = NoteLinkIndex(root: tree)
         var edits: [(range: NSRange, replacement: String)] = []
         let source = text as NSString
@@ -445,31 +471,55 @@ enum AttachmentProtection {
                 let newName = renames[target.path], let range = link.targetRange
             else { continue }
             let nsRange = NSRange(location: range.lowerBound, length: range.count)
-            guard nsRange.location >= 0, NSMaxRange(nsRange) <= source.length else { return false }
+            guard nsRange.location >= 0, NSMaxRange(nsRange) <= source.length else { return .invalid }
             let written = source.substring(with: nsRange)
-            edits.append((nsRange, replacingFileName(in: written, with: newName, percentEncoded: link.percentEncoded)))
+            edits.append(
+                (
+                    nsRange,
+                    replacingFileName(
+                        in: written, with: newName, percentEncoded: link.percentEncoded, decoded: link.target)
+                ))
         }
-        guard !edits.isEmpty else { return true }
+        guard !edits.isEmpty else { return .unchanged }
         let result = NSMutableString(string: text)
         for edit in edits.sorted(by: { $0.range.location > $1.range.location }) {
             result.replaceCharacters(in: edit.range, with: edit.replacement)
         }
-        let hadBOM = data.starts(with: [0xEF, 0xBB, 0xBF])
-        beforeWrite?()
-        // Only while the note is still the text the links were found in.
-        do {
-            try vault.replaceNote((hadBOM ? "\u{FEFF}" : "") + (result as String), at: note, ifUnchangedFrom: text)
-        } catch { return false }
-        return true
+        return .rewritten(result as String)
     }
 
     /// `attachments/photo.jpg#page=2` with `photo-2.jpg` gives `attachments/photo-2.jpg#page=2`.
-    static func replacingFileName(in written: String, with name: String, percentEncoded: Bool) -> String {
-        let fragmentStart = written.firstIndex(of: "#") ?? written.endIndex
+    /// `decoded` is the destination as the model reads it (backslashes, character references and percent encoding
+    /// resolved). When the written text does not split into the same segments (`attachments%2Fpic.png`), the new
+    /// destination is built from the decoded segments and written out again, so that the model and the renderer
+    /// read the folder of the file back.
+    static func replacingFileName(
+        in written: String, with name: String, percentEncoded: Bool, decoded: String? = nil
+    ) -> String {
+        // The `#` of a numeric character reference (`&#38;`) is not the start of the fragment.
+        var fragmentStart = written.endIndex
+        var previous: Character?
+        for index in written.indices {
+            if written[index] == "#", previous != "&" {
+                fragmentStart = index
+                break
+            }
+            previous = written[index]
+        }
         let path = written[..<fragmentStart]
         let fragment = written[fragmentStart...]
         var parts = path.split(separator: "/", omittingEmptySubsequences: false).map(String.init)
         guard !parts.isEmpty else { return written }
+        if let decoded {
+            let rooted = written.hasPrefix("/") && !decoded.hasPrefix("/")
+            let segments = decoded.split(separator: "/", omittingEmptySubsequences: false).map(String.init)
+            let writtenCount = rooted ? parts.count - 1 : parts.count
+            if segments.count != writtenCount, segments.count > 1 {
+                let kept = segments.dropLast().map { percentEncoded ? AttachmentLink.encodedSegment($0) : $0 }
+                let name = percentEncoded ? AttachmentLink.encodedSegment(name) : name
+                return (rooted ? "/" : "") + (kept + [name]).joined(separator: "/") + fragment
+            }
+        }
         parts[parts.count - 1] = percentEncoded ? AttachmentLink.encodedSegment(name) : name
         return parts.joined(separator: "/") + fragment
     }

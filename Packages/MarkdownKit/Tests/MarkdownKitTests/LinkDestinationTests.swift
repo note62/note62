@@ -22,7 +22,10 @@ import Testing
 
     @Test(arguments: LinkDestinationTests.cases) func theTargetIsTheOneTheRendererShows(_ example: Case) {
         let links = MarkdownDocument(example.markdown).links.filter { !$0.target.isEmpty && !$0.isExternal }
-        #expect(links.first?.target == example.path, "\(example.markdown.debugDescription)")
+        // The renderer reads a leading `/` as the root of the vault; the model keeps it (resolved by the index).
+        #expect(
+            links.first.map { String($0.target.drop(while: { $0 == "/" })) } == example.path,
+            "\(example.markdown.debugDescription)")
     }
 
     @Test func aReferenceThatIsNotValidStaysAsWritten() {

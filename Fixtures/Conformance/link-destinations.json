@@ -40,6 +40,22 @@
     "path": "attachments/a b.png"
   },
   {
+    "markdown": "![](attachments/a&amp;amp;b.png)",
+    "path": "attachments/a&amp;b.png"
+  },
+  {
+    "markdown": "![](attachments/a&unknownent;b.png)",
+    "path": "attachments/a&unknownent;b.png"
+  },
+  {
+    "markdown": "![](attachments/a&Amp;b.png)",
+    "path": "attachments/a&Amp;b.png"
+  },
+  {
+    "markdown": "![](attachments/a&;b.png)",
+    "path": "attachments/a&;b.png"
+  },
+  {
     "markdown": "![](attachments/a\\&b.png)",
     "path": "attachments/a&b.png"
   },
@@ -80,6 +96,38 @@
     "path": "attachments/ä.png"
   },
   {
+    "markdown": "![](attachments%2Fpic.png)",
+    "path": "attachments/pic.png"
+  },
+  {
+    "markdown": "![](attachments%2fpic.png)",
+    "path": "attachments/pic.png"
+  },
+  {
+    "markdown": "![](attachments/sub%2Fpic.png)",
+    "path": "attachments/sub/pic.png"
+  },
+  {
+    "markdown": "![](attachments%2Fa&amp;b.png)",
+    "path": "attachments/a&b.png"
+  },
+  {
+    "markdown": "![](attachments/A.PNG)",
+    "path": "attachments/A.PNG"
+  },
+  {
+    "markdown": "![](Attachments/Pic.PNG)",
+    "path": "Attachments/Pic.PNG"
+  },
+  {
+    "markdown": "![](/attachments/pic.png)",
+    "path": "attachments/pic.png"
+  },
+  {
+    "markdown": "![](pic.png)",
+    "path": "pic.png"
+  },
+  {
     "markdown": "![](<attachments/a b.png>)",
     "path": "attachments/a b.png"
   },
@@ -100,6 +148,14 @@
     "path": "attachments/a&b c.png"
   },
   {
+    "markdown": "![](<attachments%2Fa b.png> \"t\")",
+    "path": "attachments/a b.png"
+  },
+  {
+    "markdown": "![](attachments%2Fpic.png \"t\")",
+    "path": "attachments/pic.png"
+  },
+  {
     "markdown": "![alt][p]\n\n[p]: attachments/a&amp;b.png",
     "path": "attachments/a&b.png"
   },
@@ -116,6 +172,10 @@
     "path": "attachments/a(b).png"
   },
   {
+    "markdown": "![alt][p]\n\n[p]: attachments%2Fpic.png",
+    "path": "attachments/pic.png"
+  },
+  {
     "markdown": "[t](attachments/a&amp;b.pdf)",
     "path": "attachments/a&b.pdf"
   },
@@ -126,5 +186,9 @@
   {
     "markdown": "[t](attachments/a%20b.pdf \"x\")",
     "path": "attachments/a b.pdf"
+  },
+  {
+    "markdown": "[t](attachments%2Fa.pdf#page=2)",
+    "path": "attachments/a.pdf"
   }
 ]

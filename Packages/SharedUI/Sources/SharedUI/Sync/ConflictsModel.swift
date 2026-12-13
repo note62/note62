@@ -42,6 +42,9 @@ public struct ConflictRow: Identifiable, Sendable, Equatable {
     public var resolvedAt: Date?
     /// A lock this device started: "mine" is the locked note at `copyPath`, the other device's edit is at `path`.
     public var mineIsCopy = false
+    /// A conflict of a locked note: the resolution decides about the file at `path` only (the copy of an edit), never
+    /// about the locked note.
+    public var isLockConflict = false
 
     public var isOpen: Bool { resolution == nil }
 }
@@ -314,7 +317,7 @@ public final class ConflictsModel {
             device: conflict.device, createdAt: Date(timeIntervalSince1970: conflict.createdAt),
             isLocked: environment.isLocked(conflict.path) || environment.isLocked(conflict.copyPath),
             resolution: conflict.resolution, resolvedAt: conflict.resolvedAt.map { Date(timeIntervalSince1970: $0) },
-            mineIsCopy: conflict.editIsRemote == true)
+            mineIsCopy: conflict.editIsRemote == true, isLockConflict: conflict.isLockConflict == true)
     }
 
     /// What the engine gave for the preview: the sizes when a version is too large to load, else the versions.
@@ -470,7 +473,7 @@ public final class ConflictsModel {
         isWorking = true
         defer { isWorking = false }
         problem = nil
-        let touched = choice == .keepRemote ? [row.path, row.copyPath] : choice == .keepMine ? [row.copyPath] : []
+        let touched = Self.pathsToSave(for: choice, in: row)
         guard await saveNotes(at: touched) else { return }
         do {
             try await withBusyRetry { engine in try await engine.resolve(row.id, with: choice.resolution) }
@@ -480,6 +483,19 @@ public final class ConflictsModel {
         }
         selection = open.first { $0.id != row.id }?.id
         await reload()
+    }
+
+    /// The notes that are written to disk before the resolution: every file it replaces, trashes or discards, so
+    /// that an unsaved change in an editor (also in another window) is kept in the history or stops the resolution.
+    nonisolated static func pathsToSave(for choice: ConflictChoice, in row: ConflictRow) -> [String] {
+        var paths = choice == .keepRemote ? [row.path, row.copyPath] : choice == .keepMine ? [row.copyPath] : []
+        if row.isLockConflict {
+            // The engine discards the copy of the edit at `path`: when the other device made the lock (the edit is
+            // mine) "keep remote" does, when this device made it (the edit is the other one's) "keep mine" does.
+            let discards = (choice == .keepMine && row.mineIsCopy) || (choice == .keepRemote && !row.mineIsCopy)
+            if discards, !paths.contains(row.path) { paths.append(row.path) }
+        }
+        return paths
     }
 
     /// Takes back a resolution (only possible while the file still has what the resolution made of it).

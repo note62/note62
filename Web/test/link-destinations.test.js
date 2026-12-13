@@ -28,3 +28,23 @@ describe("link destinations", () => {
     });
   }
 });
+
+// A link that was redirected to the encrypted copy of a shared attachment (docs/16): the texts below are what
+// `AttachmentLinkRedirectTests` (SharedUI) writes for the table above; the renderer must show the copy.
+const REDIRECTS = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "../../Fixtures/Conformance/link-redirects.json");
+const redirects = JSON.parse(fs.readFileSync(REDIRECTS, "utf8"));
+
+describe("redirected link destinations", () => {
+  it("has every case of the table", () => {
+    expect(redirects.length).toBe(cases.length);
+  });
+
+  for (const { rewritten, path: expected } of redirects) {
+    it(`renders ${JSON.stringify(rewritten)} as ${JSON.stringify(expected)}`, () => {
+      const out = renderMarkdown(rewritten, { notePath: "Note.md" });
+      const html = typeof out === "string" ? out : out.html;
+      const found = /data-path="([^"]*)"/.exec(html);
+      expect(found && unescapeHTML(found[1])).toBe(expected);
+    });
+  }
+});
