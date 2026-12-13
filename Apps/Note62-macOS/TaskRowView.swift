@@ -164,6 +164,7 @@ struct TaskRowView: View {
     @ViewBuilder private var menu: some View {
         Button("Edit Text", action: beginEditing)
         Button("Change the due date…") { datePopover = true }
+        recurrenceMenu
         Divider()
         Button("Mark as Open") { model.setState(.open, of: row) }.disabled(task.state == .open)
         Button("Mark as In Progress") { model.setState(.inProgress, of: row) }.disabled(task.state == .inProgress)
@@ -171,6 +172,23 @@ struct TaskRowView: View {
         Button("Mark as Cancelled") { model.setState(.cancelled, of: row) }.disabled(task.state == .cancelled)
         Divider()
         Button("Open Note") { model.open(row) }
+    }
+
+    /// The repeat of the task: none, the presets, and a repeat written by hand as one more checked entry.
+    private var recurrenceMenu: some View {
+        Menu("Repeat") {
+            Button("No Repeat") { model.setRecurrence(nil, of: row) }
+            Divider()
+            ForEach(TaskRecurrence.presets, id: \.self) { recurrence in
+                Toggle(
+                    RecurrenceLabel.text(for: recurrence),
+                    isOn: Binding(
+                        get: { task.recurrence == recurrence }, set: { _ in model.setRecurrence(recurrence, of: row) }))
+            }
+            if let current = task.recurrence, !current.isPreset {
+                Toggle(RecurrenceLabel.text(for: current), isOn: .constant(true))
+            }
+        }
     }
 
     // MARK: Editing the text

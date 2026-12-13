@@ -267,7 +267,7 @@ Klient ACP (Agent Client Protocol) verze **1** je v `Packages/AgentKit/Sources/A
 
 ### Lokální agent
 
-- **Spuštění** (`ACPAgentProcess.swift`, jen macOS): připravené volby (v kódu označené jako neověřené) `claude-code` → `claude-agent-acp`, `codex` → `codex-acp`, `gemini` → `gemini --experimental-acp`, `copilot` → `copilot --acp`, nebo vlastní příkaz. `PATH` se zjistí z přihlašovacího shellu (`$SHELL -l -i -c`, 5 s). Proces běží s pracovní složkou = kořen vaultu a rourami stdio. Z prostředí se odstraní proměnné, které vypadají jako tajemství (obsahují `TOKEN`, `SECRET`, `PASSWORD`, `API_KEY`, končí `_KEY`, začínají `AWS_`, `GITHUB_`, `ANTHROPIC_`, `OPENAI_` aj.).
+- **Spuštění** (`ACPAgentProcess.swift`, jen macOS): připravené volby (v kódu označené jako neověřené) `claude-code` → `claude-agent-acp`, `codex` → `codex-acp`, `antigravity` → `agy acp`, `copilot` → `copilot --acp`, nebo vlastní příkaz. `PATH` se zjistí z přihlašovacího shellu (`$SHELL -l -i -c`, 5 s). Proces běží s pracovní složkou = kořen vaultu a rourami stdio. Z prostředí se odstraní proměnné, které vypadají jako tajemství (obsahují `TOKEN`, `SECRET`, `PASSWORD`, `API_KEY`, končí `_KEY`, začínají `AWS_`, `GITHUB_`, `ANTHROPIC_`, `OPENAI_` aj.).
 - **Sandbox:** v App Store buildu (`APP_SANDBOX_CONTAINER_ID` je nastavené a nejde o přímou verzi) spuštění selže a panel nabídne jen přímé API. Lokální agenti fungují jen v `Note62-macOS-Direct`. Cesta přes `NSUserUnixTask` z ADR 0004 implementovaná není.
 - **Transport:** JSON po řádcích (max. 16 MiB), JSON-RPC 2.0.
 

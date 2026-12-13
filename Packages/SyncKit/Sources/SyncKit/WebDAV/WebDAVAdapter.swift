@@ -20,7 +20,7 @@ public actor WebDAVAdapter: SyncAdapter {
     private let session: WebDAVSession
     private let sleep: @Sendable (TimeInterval) async -> Void
     private let excludedFolderNames: Set<String>
-    private var issues: [String] = []
+    private var issues: [ListingIssue] = []
     private struct FolderSnapshot {
         var etag: String
         var files: [RemoteFileInfo]
@@ -54,7 +54,10 @@ public actor WebDAVAdapter: SyncAdapter {
     }
 
     /// Names that collided after normalization in the last listing (see the type's documentation).
-    public func listingIssues() -> [String] { issues }
+    public func listingIssues() -> [String] { issues.map(\.description) }
+
+    /// The same as ``listingIssues()``, with the kind of each.
+    public func listingProblems() async -> [ListingIssue] { issues }
 
     // MARK: SyncAdapter
 
@@ -146,11 +149,11 @@ public actor WebDAVAdapter: SyncAdapter {
                 // (Apache and nginx treat them as different files, ADR 0003 point 7): not listed, so not touched.
                 // Compared by scalars: Swift's `==` would call NFC and NFD spellings equal.
                 guard names.raw.unicodeScalars.elementsEqual(path.unicodeScalars) else {
-                    issues.append("name not in NFC on the server: \(names.raw)")
+                    issues.append(ListingIssue(kind: .nameNotNFC, name: names.raw))
                     continue
                 }
                 guard result.seen.insert(path).inserted else {
-                    issues.append("duplicate name: \(path)")
+                    issues.append(ListingIssue(kind: .duplicateName, name: path))
                     continue
                 }
                 result.files.append(info(for: resource, path: path))
@@ -257,7 +260,7 @@ public actor WebDAVAdapter: SyncAdapter {
             // Listing skips a name in another normalization (NFD), because it cannot be addressed by its NFC form;
             // here the same, and it must not be taken for a deletion.
             guard raw.unicodeScalars.elementsEqual(path.unicodeScalars) else {
-                issues.append("name not in NFC on the server: \(raw)")
+                issues.append(ListingIssue(kind: .nameNotNFC, name: raw))
                 continue
             }
             switch try await classify(path) {
