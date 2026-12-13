@@ -198,12 +198,13 @@ struct RemoteAgentRig {
     let agent: FakeAgent
 
     static func make(
-        protocolVersion: Int = 1, other: @escaping FakeAgent.Handler = { _, _, _, _ in }
+        protocolVersion: Int = 1, loadSession: Bool = false, other: @escaping FakeAgent.Handler = { _, _, _, _ in }
     ) async -> RemoteAgentRig {
         let socket = FakeSocket()
         let (bridge, agentSide) = makePipePair()
         let agent = FakeAgent(
-            transport: agentSide, handler: scriptedAgent(protocolVersion: protocolVersion, other: other))
+            transport: agentSide,
+            handler: scriptedAgent(protocolVersion: protocolVersion, loadSession: loadSession, other: other))
         await agent.start()
         let (queue, queueSink) = AsyncStream<String>.makeStream(bufferingPolicy: .unbounded)
         socket.handleClientMessages { text in

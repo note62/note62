@@ -66,8 +66,8 @@ public actor ACPClient {
     private let access: AgentNoteAccess
     private let proposals: ProposalStore
     private let permissionHandler: any ACPPermissionHandler
-    private let configuration: ACPClientConfiguration
-    private let rootPath: String
+    let configuration: ACPClientConfiguration
+    let rootPath: String
     private let rootPaths: [[String]]
     private var initializeResult: ACPInitializeResult?
     private var initializing = false
@@ -165,11 +165,8 @@ public actor ACPClient {
     /// `session/new` with the vault root as the working directory.
     public func newSession(mcpServers: [ACPMCPServer] = []) async throws -> ACPSessionID {
         guard let initializeResult else { throw ACPError.notInitialized }
-        let servers = configuration.isRemote ? [] : mcpServers  // a local server (and its token) never goes out
-        try ACPMCPServer.validate(servers, against: initializeResult.capabilities)
-        let result = try await connection.request(
-            "session/new",
-            ["cwd": .string(configuration.isRemote ? "/" : rootPath), "mcpServers": .array(servers.map(\.json))])
+        let parameters = try sessionParameters(mcpServers: mcpServers, capabilities: initializeResult.capabilities)
+        let result = try await connection.request("session/new", .object(parameters))
         guard let id = result["sessionId"]?.stringValue, !id.isEmpty else {
             throw ACPError.malformed("The response to session/new has no session id.")
         }
@@ -568,16 +565,15 @@ extension ACPClient {
         guard let initializeResult else { throw ACPError.notInitialized }
         guard initializeResult.capabilities.loadSession else { throw ACPError.unsupported("session/load") }
         guard sessions[id] == nil else { throw ACPError.malformed("The session is already open.") }
-        try ACPMCPServer.validate(mcpServers, against: initializeResult.capabilities)
+        var parameters = try sessionParameters(mcpServers: mcpServers, capabilities: initializeResult.capabilities)
+        parameters["sessionId"] = .string(id)
         var state = SessionState()
         state.replaying = true
         sessions[id] = state
         do {
             // The notifications of the replay are handled before this response (the connection dispatches the
             // messages in the order they came), so the flag is still set for all of them.
-            _ = try await connection.request(
-                "session/load",
-                ["sessionId": .string(id), "cwd": .string(rootPath), "mcpServers": .array(mcpServers.map(\.json))])
+            _ = try await connection.request("session/load", .object(parameters))
         } catch {
             sessions[id] = nil
             throw error

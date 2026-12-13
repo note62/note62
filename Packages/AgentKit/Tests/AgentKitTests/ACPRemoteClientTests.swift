@@ -20,11 +20,11 @@ private struct RemoteHarness {
     let log: EventLog
 
     static func make(
-        permissions: RecordingPermissions = RecordingPermissions { _ in .cancelled },
+        permissions: RecordingPermissions = RecordingPermissions { _ in .cancelled }, loadSession: Bool = false,
         other: @escaping FakeAgent.Handler = { _, _, _, _ in }
     ) async throws -> RemoteHarness {
         let env = try await Env(files: vaultFiles, excluded: ["Personal"])
-        let rig = await RemoteAgentRig.make(other: other)
+        let rig = await RemoteAgentRig.make(loadSession: loadSession, other: other)
         let connector = FakeConnector()
         connector.enqueue(rig.socket)
         let link = ACPRemoteLink(
@@ -134,6 +134,23 @@ struct ACPRemoteClientTests {
         #expect(created["params"]?["mcpServers"] == [])
         let wire = await rig.rig.agent.received.map(\.text).joined()
         #expect(!wire.contains("local-mcp-token") && !wire.contains("47262"))
+        await rig.finish()
+    }
+
+    @Test func loadingASessionSendsNoLocalPathAndNoMcpServerEither() async throws {
+        let rig = try await RemoteHarness.make(loadSession: true) { agent, method, rpc, _ in
+            if method == "session/load" { await agent.reply(rpc, .null) }
+        }
+        _ = try await rig.client.initialize()
+        let local = ACPMCPServer.http(
+            name: "note62", url: "http://127.0.0.1:47262/mcp", headers: ["Authorization": "Bearer local-mcp-token"])
+        try await rig.client.loadSession("old-1", mcpServers: [local])
+        let loaded = try #require(await rig.rig.agent.requests("session/load").first)
+        #expect(loaded["params"]?["mcpServers"] == [])
+        #expect(loaded["params"]?["cwd"]?.stringValue == "/")
+        let wire = await rig.rig.agent.received.map(\.text).joined()
+        #expect(!wire.contains("local-mcp-token") && !wire.contains("47262"))
+        #expect(!wire.contains(rig.env.vault.rootURL.standardizedFileURL.path))
         await rig.finish()
     }
 

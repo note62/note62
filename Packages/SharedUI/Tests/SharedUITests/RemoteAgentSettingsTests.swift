@@ -418,6 +418,29 @@ private func workingServer(version: Int = 1) -> ScriptedSocket {
         #expect(!model.hasRemoteToken(agent: id))
     }
 
+    @Test func aTokenWaitingForTheCleaningIsNotMovedToAnotherScope() async throws {
+        let secrets = GatedStore()
+        let model = model(secrets: secrets)
+        let vault = UUID()
+        let id = try await model.addRemoteAgent(name: "A", address: address)
+        model.setUsesOwnSettings(true, for: vault)
+        // Going back to the global settings starts a cleaning of the tokens of the vault; it is held in the Keychain.
+        await secrets.gateNextRemoval()
+        model.setUsesOwnSettings(false, for: vault)
+        await secrets.waitUntilBlocked()
+        model.setUsesOwnSettings(true, for: vault)
+        let saving = Task { await model.saveRemoteToken(token, agent: id, for: vault) }
+        await Task.yield()
+        model.setUsesOwnSettings(false, for: vault)
+        await secrets.release()
+        let saved = await saving.value
+        await model.settleTokens()
+        #expect(!saved)
+        let global = await secrets.secret(for: model.remoteTokenAccount(agent: id))
+        #expect(global == nil)
+        #expect(!model.hasRemoteToken(agent: id))
+    }
+
     @Test func aRecordForAnotherOriginIsNeverHandedOut() async throws {
         let secrets = InMemorySecretStore()
         let model = model(secrets: secrets)

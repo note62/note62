@@ -189,8 +189,9 @@ extension AgentSettingsModel {
     /// The value is not kept. Returns whether it was stored.
     @discardableResult
     public func saveRemoteToken(_ token: String, agent id: String, for vault: UUID? = nil) async -> Bool {
-        await settleTokens()
+        // The account (the scope) is fixed before anything waits.
         let account = remoteTokenAccount(agent: id, for: vault)
+        await settleTokens()
         return await withTokenLock { await storeRemoteToken(token, agent: id, for: vault, account: account) }
     }
 
