@@ -117,7 +117,7 @@ public enum TokenCommands {
         let granted = Set(
             try (scopes.isEmpty ? ["mcp"] : scopes).map { text -> AccessToken.Scope in
                 guard let scope = AccessToken.Scope(rawValue: text) else {
-                    throw ConfigurationError("Unknown scope '\(text)' (use mcp or dav).")
+                    throw ConfigurationError("Unknown scope '\(text)' (use mcp, dav or acp).")
                 }
                 return scope
             })
@@ -343,6 +343,10 @@ final class TokenRegistry: @unchecked Sendable {
             }
             if mode == .proposals && scopes.contains(.dav) {
                 problems.append("the token '\(token.name)' may only propose and cannot have the dav scope")
+                continue
+            }
+            if mode == .proposals && scopes.contains(.acp) {
+                problems.append("the token '\(token.name)' may only propose and cannot have the acp scope")
                 continue
             }
             tokens.append(

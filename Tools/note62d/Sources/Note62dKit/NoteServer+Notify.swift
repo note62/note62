@@ -18,7 +18,11 @@ extension NoteServer {
         let router = Router(context: NotifyContext.self)
         router.ws("/**") { [self] request, context in
             await allowNotifications(request, context)
-        } onUpgrade: { inbound, outbound, context in
+        } onUpgrade: { [self] inbound, outbound, context in
+            if let admission = context.requestContext.agent.take() {
+                try await serveAgent(admission, inbound, outbound)
+                return
+            }
             // The place reserved by the check before the upgrade.
             guard let (endpoint, reservation) = context.requestContext.reservation.take() else {
                 try await outbound.close(.policyViolation, reason: "not allowed")
@@ -35,6 +39,7 @@ extension NoteServer {
     /// that is counted is the one the plain request would get.
     private func allowNotifications(_ request: Request, _ context: NotifyContext) async -> RouterShouldUpgrade {
         let route = route(path: request.uri.path, prefix: publicPrefix(of: request))
+        if route.rest == Self.acpPath { return await allowAgent(request, context, route) }
         guard !route.malformed, route.rest == ["dav", DAVStore.reservedName, "notify"] else { return .dontUpgrade }
         guard
             originAllowed(
@@ -58,8 +63,8 @@ extension NoteServer {
         return .upgrade()
     }
 
-    private func refuseUpgrade(_ status: HTTPResponse.Status) -> RouterShouldUpgrade {
-        metrics.request(.dav, status: Int(status.code))
+    func refuseUpgrade(_ status: HTTPResponse.Status, kind: EndpointKind = .dav) -> RouterShouldUpgrade {
+        metrics.request(kind, status: Int(status.code))
         return .dontUpgrade
     }
 }

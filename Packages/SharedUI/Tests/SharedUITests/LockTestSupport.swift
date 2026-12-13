@@ -77,12 +77,12 @@ let secret = "kolibrik-tajne-slovo"
 
 func lockServices(
     clock: TestClock = TestClock(), store: (any LockDeviceKeyStore)? = nil, biometrics: Bool = true,
-    idle: TimeInterval = 300
+    idle: TimeInterval = 300, hybridSupported: Bool = LockKeySuite.hybrid.isSupportedHere
 ) -> LockServices {
     LockServices(
         keyStore: store, biometrics: store == nil ? nil : FakeBiometrics(isAvailable: biometrics),
         now: { clock.now }, idleTimeout: idle, policy: .testing,
-        kdf: KDFParameters(iterations: 1, salt: Data(repeating: 7, count: 16)))
+        kdf: KDFParameters(iterations: 1, salt: Data(repeating: 7, count: 16)), hybridSupported: hybridSupported)
 }
 
 @MainActor
