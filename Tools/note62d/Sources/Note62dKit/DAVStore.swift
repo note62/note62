@@ -336,7 +336,7 @@ final class DAVStore: Sendable {
             if let existing = try attributes(url, path: ""), existing.isDirectory { throw Failure.notAllowed }
             let temporary = parent.appendingPathComponent(Self.temporaryPrefix + UUID().uuidString)
             // Only the owner may read what is being received, whatever the target's permissions will be.
-            let descriptor = open(temporary.path, O_WRONLY | O_CREAT | O_EXCL | O_NOFOLLOW, 0o600)
+            let descriptor = open(temporary.path, O_WRONLY | O_CREAT | O_EXCL | O_NOFOLLOW | O_CLOEXEC, 0o600)
             guard descriptor >= 0 else { throw Failure.io("write") }
             let handle = FileHandle(fileDescriptor: descriptor, closeOnDealloc: true)
             return Upload(temporary: temporary, handle: handle, path: parts)
@@ -538,7 +538,7 @@ extension DAVStore {
 
     /// Writes the entry of the folder itself to disk (the rename is only durable after this).
     fileprivate func syncFolder(_ url: URL) {
-        let descriptor = open(url.path, O_RDONLY)
+        let descriptor = open(url.path, O_RDONLY | O_CLOEXEC)
         guard descriptor >= 0 else { return }
         _ = fsync(descriptor)
         close(descriptor)

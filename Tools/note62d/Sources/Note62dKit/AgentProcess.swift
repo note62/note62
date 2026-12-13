@@ -1,3 +1,4 @@
+import CNote62d
 import Foundation
 
 #if canImport(Darwin)
@@ -112,19 +113,24 @@ final class AgentProcess: @unchecked Sendable {
         }
         pid = child
         input = toAgent.write
-        startReading(fromAgent.read, onLine: { [self] line in yield(line) }, finish: { continuation.finish() })
+        // Writes never block for good: an agent that does not read its input must not hold a session (see `send`).
+        _ = fcntl(toAgent.write, F_SETFL, fcntl(toAgent.write, F_GETFL) | O_NONBLOCK)
         startReading(
-            errors.read, onLine: { onError(String(data: $0.prefix(2000), encoding: .utf8) ?? "(not text)") }, finish: {}
-        )
+            fromAgent.read, limit: maxLineBytes, overflowKills: true, onLine: { [self] line in yield(line) },
+            finish: { continuation.finish() })
+        // A long line of diagnostics is cut, it does not end the agent.
+        startReading(
+            errors.read, limit: Self.maxErrorLineBytes, overflowKills: false,
+            onLine: { onError(String(data: $0, encoding: .utf8) ?? "(not text)") }, finish: {})
         Thread.detachNewThread { [self] in reap() }
     }
 
     // MARK: Starting
 
     private static func makePipe() throws -> (read: Int32, write: Int32) {
+        // Close-on-exec from the start: a second agent that is started at this moment must not inherit the ends.
         var descriptors: [Int32] = [0, 0]
-        guard pipe(&descriptors) == 0 else { throw Failure.spawn(errno) }
-        for descriptor in descriptors { _ = fcntl(descriptor, F_SETFD, FD_CLOEXEC) }
+        guard n62_pipe_cloexec(&descriptors) == 0 else { throw Failure.spawn(errno) }
         return (descriptors[0], descriptors[1])
     }
 
@@ -147,6 +153,10 @@ final class AgentProcess: @unchecked Sendable {
         posix_spawn_file_actions_adddup2(&actions, input, 0)
         posix_spawn_file_actions_adddup2(&actions, output, 1)
         posix_spawn_file_actions_adddup2(&actions, errors, 2)
+        // Nothing else of the server is open in the agent: on Linux every descriptor from 3 up is closed (Darwin does
+        // it by `POSIX_SPAWN_CLOEXEC_DEFAULT` below). The files being written in the vault are among them.
+        let closing = n62_spawn_closefrom(&actions, 3)
+        if closing != 0 { return .failure(.spawn(closing)) }
         // A process group of its own (so the whole tree gets the signals), the default SIGPIPE and no blocked signals
         // (the server ignores SIGPIPE, and an ignored signal stays ignored through `exec`).
         var defaults = sigset_t()
@@ -177,10 +187,12 @@ final class AgentProcess: @unchecked Sendable {
 
     // MARK: Reading
 
+    private static let maxErrorLineBytes = 2000
+
     private func startReading(
-        _ descriptor: Int32, onLine: @escaping @Sendable (Data) -> Void, finish: @escaping @Sendable () -> Void
+        _ descriptor: Int32, limit: Int, overflowKills: Bool, onLine: @escaping @Sendable (Data) -> Void,
+        finish: @escaping @Sendable () -> Void
     ) {
-        let limit = maxLineBytes
         Thread.detachNewThread { [self] in
             var line = Data()
             var discarding = false
@@ -195,9 +207,14 @@ final class AgentProcess: @unchecked Sendable {
                     if !discarding {
                         line.append(contentsOf: buffer[start..<end])
                         if line.count > limit {
-                            discarding = true
-                            line.removeAll()
-                            markOverflow()
+                            if overflowKills {
+                                discarding = true
+                                line.removeAll()
+                                markOverflow()
+                            } else {
+                                // The rest of the line is read and thrown away; what came first is kept.
+                                line.removeSubrange(limit...)
+                            }
                         }
                     }
                     if end < count {
@@ -241,22 +258,43 @@ final class AgentProcess: @unchecked Sendable {
 
     // MARK: Writing
 
-    /// Writes one message and the newline. Fails when the agent has gone or closed its input.
+    /// Writes one message and the newline. Fails when the agent has gone or closed its input, and when the task is
+    /// cancelled while the agent does not read (the pipe is full): a client that left must not wait for such an agent.
     func send(_ message: String) async throws {
-        try await withCheckedThrowingContinuation { (continuation: CheckedContinuation<Void, Error>) in
-            writes.async { [self] in
-                let descriptor = lock.withLock { input }
-                guard descriptor >= 0 else { return continuation.resume(throwing: Failure.writeFailed) }
-                var bytes = Array(message.utf8)
-                bytes.append(0x0A)
-                var offset = 0
-                while offset < bytes.count {
-                    let written = bytes[offset...].withUnsafeBytes { write(descriptor, $0.baseAddress, $0.count) }
-                    if written < 0 && errno == EINTR { continue }
-                    guard written > 0 else { return continuation.resume(throwing: Failure.writeFailed) }
-                    offset += written
+        let cancelled = CancelFlag()
+        try await withTaskCancellationHandler {
+            try await withCheckedThrowingContinuation { (continuation: CheckedContinuation<Void, Error>) in
+                writes.async { [self] in
+                    continuation.resume(with: Result { try write(Array((message + "\n").utf8), cancelled) })
                 }
-                continuation.resume()
+            }
+        } onCancel: {
+            cancelled.set()
+        }
+    }
+
+    private final class CancelFlag: @unchecked Sendable {
+        private let lock = NSLock()
+        private var value = false
+        func set() { lock.withLock { value = true } }
+        var isSet: Bool { lock.withLock { value } }
+    }
+
+    private func write(_ bytes: [UInt8], _ cancelled: CancelFlag) throws {
+        var offset = 0
+        while offset < bytes.count {
+            let descriptor = lock.withLock { input }
+            guard descriptor >= 0, !cancelled.isSet, !hasExited else { throw Failure.writeFailed }
+            let written = bytes[offset...].withUnsafeBytes { Foundation.write(descriptor, $0.baseAddress, $0.count) }
+            if written > 0 {
+                offset += written
+            } else if written < 0, errno == EAGAIN || errno == EWOULDBLOCK {
+                var wait = pollfd(fd: descriptor, events: Int16(POLLOUT), revents: 0)
+                _ = poll(&wait, 1, 100)
+            } else if written < 0, errno == EINTR {
+                continue
+            } else {
+                throw Failure.writeFailed
             }
         }
     }
