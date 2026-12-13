@@ -88,6 +88,7 @@ public final class ViewQueryEditorModel {
     /// The text field was edited. The text and what the controls can do with it change at once; a valid text is
     /// applied to the view after a pause in typing (a newer text replaces the one that waits), see ``settle()``.
     public func setText(_ newText: String) {
+        followPanel()
         // Byte by byte: `==` takes a text and its other Unicode normalization for the same.
         guard !newText.utf8.elementsEqual(text.utf8) else { return }
         pending?.cancel()
@@ -107,6 +108,19 @@ public final class ViewQueryEditorModel {
         }
     }
 
+    /// The text of the view was changed under the editor (the saved view was changed in another window or on another
+    /// device and the view took the new text): the editor shows and works on that text, not on the old one, so that
+    /// the next edit does not write the old definition back.
+    public func followPanel() {
+        guard !panel.sourceText.utf8.elementsEqual(text.utf8) else { return }
+        pending?.cancel()
+        text = panel.sourceText
+        form = ViewQueryForm.analyze(text)
+        syncRowIDs()
+        rejection = nil
+        notice = nil
+    }
+
     /// Waits until the view follows the last text.
     public func settle() async {
         await pending?.value
@@ -114,6 +128,7 @@ public final class ViewQueryEditorModel {
 
     /// Writes the text the way the editor writes it, so that the controls can work on it. It means the same.
     public func convertToEditorForm() async {
+        followPanel()
         guard case .otherWriting(let definition) = form else { return }
         pending?.cancel()
         setSource(definition.blockText)
@@ -127,6 +142,7 @@ public final class ViewQueryEditorModel {
     /// - Returns: whether the change was accepted (also when it changes nothing).
     @discardableResult
     public func edit(_ change: (inout ViewDefinition) -> Void) async -> Bool {
+        followPanel()
         guard case .visual(var definition) = form else { return false }
         change(&definition)
         notice = nil

@@ -4,7 +4,7 @@ Pohledy zobrazují poznámky a úkoly jinak než jako seznam. Zdrojem pravdy jso
 
 ## Kde pohledy žijí
 
-- **V okně (Mac)** jako Kanban úkolů a Kalendář úkolů z ribbonu (karta s pohledem a editorem definice; uložené pohledy v okně nejsou, viz [09](09-gui.md)).
+- **V okně (Mac)** jako Kanban úkolů a Kalendář úkolů z ribbonu (karta s pohledem a editorem definice; uložené pohledy mají v okně sekci „Pohledy“ s ukládáním, přejmenováním a mazáním, viz [09](09-gui.md)).
 - **V poznámce** jako blok, který se v náhledu vykreslí jako pohled (stejně jako ` ```tasks ` v 07, viz „Blok `view` v náhledu“ níže):
 
 ````markdown
@@ -17,7 +17,7 @@ sort: modified desc
 ```
 ````
 
-- Uložené pohledy jsou soubory `.note62/views/<název>.json` (synchronizují se), takže je vidí všechna zařízení. Soubor má `formatVersion`, `name` (shodné s názvem souboru) a `definition`: text definice stejný jako tělo bloku ` ```view `, takže blok a uložený pohled se parsují jedním kódem a ruční úprava souboru je čitelná. Název nesmí být prázdný, začínat tečkou ani obsahovat `/` a `\`. Novější `formatVersion`, než zná aplikace, se ukáže jako nečitelný pohled, nikdy se nepřepíše.
+- Uložené pohledy jsou soubory `.note62/views/<název>.json` (synchronizují se), takže je vidí všechna zařízení. Soubor má `formatVersion`, `name` (shodné s názvem souboru) a `definition`: text definice stejný jako tělo bloku ` ```view `, takže blok a uložený pohled se parsují jedním kódem a ruční úprava souboru je čitelná. Název nesmí být prázdný, začínat tečkou ani obsahovat `/` a `\`. Novější `formatVersion`, než zná aplikace, se ukáže jako nečitelný pohled, nikdy se nepřepíše. `definition` se ukládá tak, jak ho uživatel napsal (včetně komentářů `#` a pořadí klíčů), jen když je platný; starší soubory, kde je text zapsaný kanonicky, se čtou beze změny. Přejmenování pohledu přepíše soubor a `name` v něm; bloky `view: <název>` v poznámkách se nepřepisují, takže po přejmenování ukážou chybu „pohled neexistuje“, dokud se název v poznámce neopraví.
 
 ## Blok `view` v náhledu
 
