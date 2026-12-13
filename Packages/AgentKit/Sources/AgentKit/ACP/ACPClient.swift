@@ -19,6 +19,10 @@ public struct ACPClientConfiguration: Sendable {
     /// Whether `fs/write_text_file` makes proposals. Off, the client does not advertise the capability and refuses
     /// the request (the permission level "Read" of the settings).
     public var allowsWrites = true
+    /// The agent runs on a server over the vault copy there (docs/08, "Vzdálení agenti"): the client serves none of
+    /// its file requests, advertises no `fs` capability, sends no local path (`cwd` is `/`, notes are named by their
+    /// vault-relative path) and keeps the permission requests as for a local agent.
+    public var isRemote = false
 
     public init() {}
 }
@@ -62,8 +66,8 @@ public actor ACPClient {
     private let access: AgentNoteAccess
     private let proposals: ProposalStore
     private let permissionHandler: any ACPPermissionHandler
-    private let configuration: ACPClientConfiguration
-    private let rootPath: String
+    let configuration: ACPClientConfiguration
+    let rootPath: String
     private let rootPaths: [[String]]
     private var initializeResult: ACPInitializeResult?
     private var initializing = false
@@ -125,7 +129,10 @@ public actor ACPClient {
         let params: JSONValue = [
             "protocolVersion": .int(acpProtocolVersion),
             "clientCapabilities": [
-                "fs": ["readTextFile": true, "writeTextFile": .bool(configuration.allowsWrites)],
+                "fs": [
+                    "readTextFile": .bool(!configuration.isRemote),
+                    "writeTextFile": .bool(configuration.allowsWrites && !configuration.isRemote),
+                ],
                 "terminal": false,
             ],
             "clientInfo": [
@@ -158,9 +165,8 @@ public actor ACPClient {
     /// `session/new` with the vault root as the working directory.
     public func newSession(mcpServers: [ACPMCPServer] = []) async throws -> ACPSessionID {
         guard let initializeResult else { throw ACPError.notInitialized }
-        try ACPMCPServer.validate(mcpServers, against: initializeResult.capabilities)
-        let result = try await connection.request(
-            "session/new", ["cwd": .string(rootPath), "mcpServers": .array(mcpServers.map(\.json))])
+        let parameters = try sessionParameters(mcpServers: mcpServers, capabilities: initializeResult.capabilities)
+        let result = try await connection.request("session/new", .object(parameters))
         guard let id = result["sessionId"]?.stringValue, !id.isEmpty else {
             throw ACPError.malformed("The response to session/new has no session id.")
         }
@@ -279,8 +285,8 @@ public actor ACPClient {
     fileprivate func handle(method: String, params: JSONValue?) async throws -> JSONValue {
         switch method {
         case "session/request_permission": return try await requestPermission(params)
-        case "fs/read_text_file": return try readTextFile(params)
-        case "fs/write_text_file": return try await writeTextFile(params)
+        case "fs/read_text_file" where !configuration.isRemote: return try readTextFile(params)
+        case "fs/write_text_file" where !configuration.isRemote: return try await writeTextFile(params)
         default:
             // `terminal/*` too: the client has not advertised it.
             throw ACPError.rpc(code: ACPErrorCode.methodNotFound, message: "Method not found: \(method)")
@@ -540,7 +546,9 @@ extension ACPClient {
             guard let normalized = usable(path), linked.insert(normalized).inserted else { continue }
             let url = root.appendingPathComponent(normalized)
             blocks.append(
-                .resourceLink(uri: url.absoluteString, name: url.lastPathComponent, mimeType: "text/markdown"))
+                configuration.isRemote
+                    ? .vaultNote(normalized)
+                    : .resourceLink(uri: url.absoluteString, name: url.lastPathComponent, mimeType: "text/markdown"))
         }
         return (blocks, skipped)
     }
@@ -557,16 +565,15 @@ extension ACPClient {
         guard let initializeResult else { throw ACPError.notInitialized }
         guard initializeResult.capabilities.loadSession else { throw ACPError.unsupported("session/load") }
         guard sessions[id] == nil else { throw ACPError.malformed("The session is already open.") }
-        try ACPMCPServer.validate(mcpServers, against: initializeResult.capabilities)
+        var parameters = try sessionParameters(mcpServers: mcpServers, capabilities: initializeResult.capabilities)
+        parameters["sessionId"] = .string(id)
         var state = SessionState()
         state.replaying = true
         sessions[id] = state
         do {
             // The notifications of the replay are handled before this response (the connection dispatches the
             // messages in the order they came), so the flag is still set for all of them.
-            _ = try await connection.request(
-                "session/load",
-                ["sessionId": .string(id), "cwd": .string(rootPath), "mcpServers": .array(mcpServers.map(\.json))])
+            _ = try await connection.request("session/load", .object(parameters))
         } catch {
             sessions[id] = nil
             throw error
