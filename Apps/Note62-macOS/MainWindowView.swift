@@ -104,7 +104,10 @@ struct MainWindowView: View {
             connectLinks()
         }
         .onChange(of: ObjectIdentifier(session), initial: true) { makeAgent() }
-        .onDisappear { agent?.shutdown() }
+        .onDisappear {
+            agent?.shutdown()
+            mcp.revokeScope(for: session)
+        }
         .overlay(alignment: .bottom) { RefactorUndoBar(session: session) }
         .animation(.easeOut(duration: 0.15), value: session.lastRefactor != nil)
         .alert(

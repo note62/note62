@@ -53,7 +53,9 @@ extension AgentStepDescriber {
             if item.isChangeDirectory {
                 guard item.words.count == 2 else { return nil }
                 let folder = item.words[1]
-                base = folder.hasPrefix("/") || folder.hasPrefix("~") ? folder : join(base, folder)
+                // The shell expands the operand (`$HOME`, `~user`, a glob, a command), so it is not a folder name.
+                guard isReliableChangeDirectory(folder) else { return nil }
+                base = folder.hasPrefix("/") ? folder : join(base, folder)
                 continue
             }
             guard let program = item.program else { return nil }
@@ -74,6 +76,16 @@ extension AgentStepDescriber {
         // Two searches in one command are not one search.
         if first.action == .searchNotes, steps.count > 1 { return nil }
         return AgentStep(first.action, steps.flatMap(\.targets))
+    }
+
+    /// Whether `cd <operand>` goes where its text says. Not so with an expansion, with `-`, `+1` or `=name` (the
+    /// directory stack of zsh), and with a bare relative name: `CDPATH` may send it to another folder, and it cannot
+    /// be ruled out here. A path that starts with `/`, `./` or `../` is exact.
+    static func isReliableChangeDirectory(_ operand: String) -> Bool {
+        if operand.contains(where: { "$`~*?[]{}()<>|&;\\!".contains($0) }) { return false }
+        guard let first = operand.first, !"-+=".contains(first) else { return false }
+        return operand == "." || operand == ".." || operand.hasPrefix("/") || operand.hasPrefix("./")
+            || operand.hasPrefix("../")
     }
 
     static func join(_ base: String, _ path: String) -> String {

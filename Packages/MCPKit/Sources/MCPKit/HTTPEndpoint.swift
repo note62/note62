@@ -54,6 +54,10 @@ public struct HTTPResponse: Sendable, Equatable {
 /// of the modern revision carry everything in `_meta`, have no client identity and are served by a server of
 /// their own each, so the request ids (and the running-request limit) of two clients never meet. A cancellation
 /// of such a request reaches it only when exactly one running request has that id.
+///
+/// Besides the main token (it serves whatever vault the app serves now, see ``setServerFactory(_:)``) there can be
+/// scoped tokens (``setScope(token:factory:)``): each is bound to one server factory, so a client that holds it keeps
+/// reaching the same vault whatever the app serves meanwhile. Sessions and cancellations never cross scopes.
 public final class MCPHTTPEndpoint: @unchecked Sendable {
     public typealias ServerFactory = @Sendable () -> MCPServer
 
@@ -68,12 +72,21 @@ public final class MCPHTTPEndpoint: @unchecked Sendable {
     private struct Session {
         var server: MCPServer
         var lastUsed: UInt64
+        /// The scoped token the session was opened with; `nil` for the main token.
+        var scope: String?
     }
 
     private let lock = NSLock()
     private var token: String?
     private var factory: ServerFactory?
-    private var running: [UUID: (server: MCPServer, id: RequestID?)] = [:]
+    private var scopes: [String: ServerFactory] = [:]
+    private struct Running {
+        var server: MCPServer
+        var id: RequestID?
+        var scope: String?
+    }
+
+    private var running: [UUID: Running] = [:]
     private var sessions: [String: Session] = [:]
     private var clock: UInt64 = 0
 
@@ -87,15 +100,37 @@ public final class MCPHTTPEndpoint: @unchecked Sendable {
         lock.withLock { self.token = token }
     }
 
-    /// Replaces the servers (another vault is open, or none: `nil`). Open sessions end.
+    /// Replaces the servers of the main token (another vault is open, or none: `nil`). Its open sessions end; the
+    /// ones of scoped tokens stay.
     public func setServerFactory(_ factory: ServerFactory?) {
         let old = lock.withLock { () -> [MCPServer] in
             self.factory = factory
-            let servers = Array(sessions.values.map(\.server)) + running.values.map(\.server)
-            sessions = [:]
+            let servers =
+                sessions.values.filter { $0.scope == nil }.map(\.server)
+                + running.values.filter { $0.scope == nil }.map(\.server)
+            sessions = sessions.filter { $0.value.scope != nil }
             return servers
         }
         Task { for server in old { await server.cancelAll() } }
+    }
+
+    /// Binds `token` to its own servers (`nil` removes the token). The sessions opened with the token end.
+    public func setScope(token: String, factory: ServerFactory?) {
+        let old = lock.withLock { () -> [MCPServer] in
+            scopes[token] = factory
+            let servers =
+                sessions.values.filter { $0.scope == token }.map(\.server)
+                + running.values.filter { $0.scope == token }.map(\.server)
+            sessions = sessions.filter { $0.value.scope != token }
+            return servers
+        }
+        Task { for server in old { await server.cancelAll() } }
+    }
+
+    /// Removes every scoped token (the server stops).
+    public func removeAllScopes() {
+        let tokens = lock.withLock { Array(scopes.keys) }
+        for token in tokens { setScope(token: token, factory: nil) }
     }
 
     // MARK: Requests
@@ -107,20 +142,25 @@ public final class MCPHTTPEndpoint: @unchecked Sendable {
         if let origin = request.headers["origin"], !Self.originIsLoopback(origin) {
             return .text(403, "Forbidden: requests from web pages are not accepted.")
         }
-        let expected = lock.withLock { token }
-        guard let expected, let given = Self.bearer(request.headers["authorization"]),
-            MCPToken.matches(given, expected)
-        else {
-            return .text(
-                401, "Unauthorized: send the token as 'Authorization: Bearer <token>'.",
-                headers: ["WWW-Authenticate": "Bearer realm=\"Note62\""])
+        let (expected, scoped) = lock.withLock { (token, Array(scopes.keys)) }
+        guard let given = Self.bearer(request.headers["authorization"]) else { return Self.unauthorized }
+        let scope: String?
+        if let expected, MCPToken.matches(given, expected) {
+            scope = nil
+        } else if let hit = scoped.first(where: { MCPToken.matches(given, $0) }) {
+            scope = hit
+        } else {
+            return Self.unauthorized
         }
         guard request.path == Self.path else { return .text(404, "Not found. The MCP endpoint is \(Self.path).") }
         switch request.method {
-        case "POST": return await post(request)
+        case "POST": return await post(request, scope: scope)
         case "DELETE":
             guard let id = request.headers[Self.sessionHeader] else { return .text(400, "Missing Mcp-Session-Id.") }
-            let removed = lock.withLock { sessions.removeValue(forKey: id) }
+            let removed = lock.withLock { () -> Session? in
+                guard sessions[id]?.scope == scope else { return nil }
+                return sessions.removeValue(forKey: id)
+            }
             if let server = removed?.server { await server.cancelAll() }
             return HTTPResponse(status: removed == nil ? 404 : 204)
         default:
@@ -128,7 +168,11 @@ public final class MCPHTTPEndpoint: @unchecked Sendable {
         }
     }
 
-    private func post(_ request: HTTPRequest) async -> HTTPResponse {
+    private static let unauthorized = HTTPResponse.text(
+        401, "Unauthorized: send the token as 'Authorization: Bearer <token>'.",
+        headers: ["WWW-Authenticate": "Bearer realm=\"Note62\""])
+
+    private func post(_ request: HTTPRequest, scope: String?) async -> HTTPResponse {
         let type = request.headers["content-type"]?.lowercased() ?? ""
         guard type.hasPrefix("application/json") else {
             return .text(415, "Unsupported media type. Send application/json.")
@@ -138,16 +182,16 @@ public final class MCPHTTPEndpoint: @unchecked Sendable {
         var headers = ["Content-Type": "application/json"]
         let server: MCPServer
         if isInitialize {
-            guard let (id, created) = newSession() else { return Self.noVault }
+            guard let (id, created) = newSession(scope: scope) else { return Self.noVault }
             server = created
             headers["Mcp-Session-Id"] = id
         } else if let id = request.headers[Self.sessionHeader] {
-            guard let known = existingSession(id) else {
+            guard let known = existingSession(id, scope: scope) else {
                 return .text(404, "Unknown session. Send 'initialize' again.")
             }
             server = known
         } else {
-            return await stateless(request, headers: headers)
+            return await stateless(request, headers: headers, scope: scope)
         }
         guard let reply = await server.handle(line: request.body) else {
             return HTTPResponse(status: 202, headers: [:])
@@ -156,26 +200,28 @@ public final class MCPHTTPEndpoint: @unchecked Sendable {
     }
 
     /// A request without a session: a server for this request alone, registered while it runs.
-    private func stateless(_ request: HTTPRequest, headers: [String: String]) async -> HTTPResponse {
+    private func stateless(_ request: HTTPRequest, headers: [String: String], scope: String?) async -> HTTPResponse {
         let message = JSONValue.parse(request.body)
         let id = RequestID(message?["id"])
         if message?["method"]?.stringValue == "notifications/cancelled" {
             // Only an unambiguous target is cancelled; a stray cancellation must not stop another client's call.
             let target = RequestID(message?["params"]?["requestId"])
-            let matches = lock.withLock { running.values.filter { $0.id != nil && $0.id == target }.map(\.server) }
+            let matches = lock.withLock {
+                running.values.filter { $0.scope == scope && $0.id != nil && $0.id == target }.map(\.server)
+            }
             if matches.count == 1 { _ = await matches[0].handle(line: request.body) }
             return HTTPResponse(status: 202, headers: [:])
         }
         let entry = UUID()
         let created: MCPServer? = lock.withLock {
-            guard let factory else { return nil }
+            guard let factory = factory(for: scope) else { return nil }
             guard running.count < Self.maxStatelessRequests else { return nil }
             let server = factory()
-            running[entry] = (server, id)
+            running[entry] = Running(server: server, id: id, scope: scope)
             return server
         }
         guard let server = created else {
-            let open = lock.withLock { factory != nil }
+            let open = lock.withLock { factory(for: scope) != nil }
             return open
                 ? .text(429, "Too many requests are running.", headers: ["Retry-After": "1"]) : Self.noVault
         }
@@ -187,9 +233,15 @@ public final class MCPHTTPEndpoint: @unchecked Sendable {
 
     private static let noVault = HTTPResponse.text(503, "No vault is open in Note62.", headers: ["Retry-After": "5"])
 
-    private func newSession() -> (String, MCPServer)? {
+    /// The factory a scope serves with. Call it with the lock held.
+    private func factory(for scope: String?) -> ServerFactory? {
+        guard let scope else { return factory }
+        return scopes[scope]
+    }
+
+    private func newSession(scope: String?) -> (String, MCPServer)? {
         lock.withLock {
-            guard let factory else { return nil }
+            guard let factory = factory(for: scope) else { return nil }
             if sessions.count >= Self.maxSessions {
                 let oldest = sessions.min { $0.value.lastUsed < $1.value.lastUsed }?.key
                 if let oldest { sessions[oldest] = nil }
@@ -197,14 +249,15 @@ public final class MCPHTTPEndpoint: @unchecked Sendable {
             clock += 1
             let id = UUID().uuidString
             let server = factory()
-            sessions[id] = Session(server: server, lastUsed: clock)
+            sessions[id] = Session(server: server, lastUsed: clock, scope: scope)
             return (id, server)
         }
     }
 
-    private func existingSession(_ id: String) -> MCPServer? {
+    private func existingSession(_ id: String, scope: String?) -> MCPServer? {
         lock.withLock {
-            guard var session = sessions[id] else { return nil }
+            // A session belongs to the token it was opened with.
+            guard var session = sessions[id], session.scope == scope else { return nil }
             clock += 1
             session.lastUsed = clock
             sessions[id] = session
