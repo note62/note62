@@ -26,3 +26,12 @@
 "view.undated" = "Undated";
 "due.today" = "Today";
 "due.tomorrow" = "Tomorrow";
+"menu.task.open" = "Open";
+"menu.task.progress" = "In Progress";
+"menu.task.done" = "Done";
+"menu.task.cancelled" = "Cancelled";
+"menu.openLink" = "Open Link";
+"menu.copyLink" = "Copy Link";
+"menu.copyImage" = "Copy Image";
+"menu.copy" = "Copy";
+"menu.editNote" = "Edit Note";
