@@ -80,22 +80,22 @@ struct ACPProcessTests {
             }
         }
         // What the agent wrote before the end of the server is applied (the last turn is not lost).
-        #expect((try? String(contentsOf: env.root.appendingPathComponent("Shutdown.md"), encoding: .utf8)) == "kept\n")
+        let kept = try String(contentsOf: env.root.appendingPathComponent("Shutdown.md"), encoding: .utf8)
+        #expect(kept == "kept\n")
     }
 
     @Test(.timeLimit(.minutes(1))) func theAgentGetsOnlyTheEnvironmentTheConfigurationGivesIt() async throws {
-        setenv("NOTE62D_SECRET_FOR_TEST", "must-not-leak", 1)
-        setenv("ACP_TEST_PASSED", "yes", 1)
-        setenv("ACP_TEST_WITHHELD", "no", 1)
-        defer {
-            unsetenv("NOTE62D_SECRET_FOR_TEST")
-            unsetenv("ACP_TEST_PASSED")
-            unsetenv("ACP_TEST_WITHHELD")
-        }
-        let env = try await Env.withAgent { configuration in
-            configuration.acp.agents[0].passEnvironment = ["ACP_TEST_PASSED", "NOTE62D_SECRET_FOR_TEST"]
-            configuration.acp.agents[0].environment = ["ACP_TEST_FIXED": "{cwd}"]
-        }
+        // The environment of the server is a parameter, so the test changes nothing in its own process.
+        var hooks = NoteServer.Hooks()
+        hooks.environment = [
+            "PATH": "/usr/bin:/bin", "NOTE62D_SECRET_FOR_TEST": "must-not-leak", "ACP_TEST_PASSED": "yes",
+            "ACP_TEST_WITHHELD": "no",
+        ]
+        let env = try await Env.withAgent(
+            adjust: { configuration in
+                configuration.acp.agents[0].passEnvironment = ["ACP_TEST_PASSED"]
+                configuration.acp.agents[0].environment = ["ACP_TEST_FIXED": "{cwd}"]
+            }, hooks: hooks)
         try await env.live { port in
             try await connectAgent(port: port) { link in
                 try await link.begin()
@@ -108,6 +108,53 @@ struct ACPProcessTests {
                 #expect(!names.contains("NOTE62D"))
             }
         }
+    }
+
+    @Test func noVariableOfTheServerWithTheSecretsIsEverPassedOn() {
+        var agent = ACPAgentConfiguration(name: "a", command: "agent")
+        agent.passEnvironment = ["NOTE62D_TOKENS", "API_KEY"]
+        let server = ["NOTE62D_TOKENS": "secret", "API_KEY": "key", "HOME": "/home/x", "OTHER": "no"]
+        let result = ACPEnvironment.build(for: agent, server: server, temporary: "/t", workingDirectory: "/w")
+        #expect(result["NOTE62D_TOKENS"] == nil)
+        #expect(result["API_KEY"] == "key")
+        #expect(result["HOME"] == "/home/x")
+        #expect(result["OTHER"] == nil)
+    }
+
+    @Test(.timeLimit(.minutes(1))) func theAgentInheritsNoDescriptorOfTheServer() async throws {
+        let env = try await Env.withAgent()
+        // A descriptor that is not close-on-exec, as a file being written in the vault was on Linux.
+        let leaked = open("/dev/null", O_RDONLY)
+        defer { close(leaked) }
+        try await env.live { port in
+            try await connectAgent(port: port) { link in
+                try await link.begin()
+                try await link.open()
+                let open = try await link.prompt("fds")
+                let numbers = open.split(separator: ",").compactMap { Int32($0) }
+                #expect(!numbers.contains(leaked))
+                // At most the descriptor of the script itself (some shells keep one), nothing of the server.
+                #expect(numbers.count <= 1)
+            }
+        }
+    }
+
+    @Test(.timeLimit(.minutes(1))) func aLongLineOnTheErrorStreamIsCutAndTheAgentGoesOn() async throws {
+        let lines = LineBox()
+        let env = try await Env.withAgent(log: { lines.add($0) })
+        try await env.live { port in
+            try await connectAgent(port: port) { link in
+                try await link.begin()
+                try await link.open()
+                _ = try await link.prompt("stderr \(ACPConfiguration.maxMessageBytes + 1000)")
+                let answer = try await link.prompt("list")
+                #expect(answer.contains("Plán.md"))
+            }
+        }
+        try await env.sessionsEnded()
+        let long = lines.lines.filter { $0.contains("eeee") }
+        #expect(long.count == 1)
+        #expect(long.allSatisfy { $0.count < 3000 })
     }
 
     @Test(.timeLimit(.minutes(1))) func theDiagnosticsOfTheAgentReachTheLogWithoutTokensOrNotes() async throws {

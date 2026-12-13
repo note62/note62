@@ -78,19 +78,41 @@ struct ACPViewTests {
         try await env.sessionsEnded()
     }
 
-    @Test func theCopyIsRemovedAndStaleCopiesOfDeadProcessesToo() throws {
+    @Test func theCopiesNobodyHoldsTheLockOfAreRemovedAtStart() throws {
         let folder = URL(fileURLWithPath: NSTemporaryDirectory()).appendingPathComponent(
             "note62d-stale-\(UUID().uuidString)", isDirectory: true)
-        defer { try? FileManager.default.removeItem(at: folder) }
-        let stale = folder.appendingPathComponent("\(ACPWorkingCopy.folderPrefix)99999999-\(UUID().uuidString)")
-        let own = folder.appendingPathComponent("\(ACPWorkingCopy.folderPrefix)\(getpid())-\(UUID().uuidString)")
-        let other = folder.appendingPathComponent("unrelated")
-        for url in [stale, own, other] {
-            try FileManager.default.createDirectory(at: url, withIntermediateDirectories: true)
+        defer {
+            _ = ACPWorkingCopy.removeTree(folder)
         }
-        ACPWorkingCopy.removeStale(in: folder)
-        #expect(!FileManager.default.fileExists(atPath: stale.path))
-        #expect(FileManager.default.fileExists(atPath: own.path))
+        func session(_ name: String) throws -> URL {
+            let url = folder.appendingPathComponent(ACPWorkingCopy.folderPrefix + name)
+            try FileManager.default.createDirectory(at: url, withIntermediateDirectories: true)
+            return url
+        }
+        let dead = try session("aaaaaaaa-1")
+        let live = try session("bbbbbbbb-2")
+        let fresh = try session("cccccccc-3")
+        let other = folder.appendingPathComponent("unrelated")
+        try FileManager.default.createDirectory(at: other, withIntermediateDirectories: true)
+        // The lock file of a session that is gone: nobody holds the lock. Its tree has what an agent leaves behind.
+        FileManager.default.createFile(atPath: dead.appendingPathComponent(ACPWorkingCopy.lockName).path, contents: nil)
+        let readOnly = dead.appendingPathComponent("workspace/cache/mod")
+        try FileManager.default.createDirectory(at: readOnly, withIntermediateDirectories: true)
+        try Data("x".utf8).write(to: readOnly.appendingPathComponent("file"))
+        chmod(readOnly.path, 0o555)
+        chmod(dead.appendingPathComponent("workspace/cache").path, 0o000)
+        // A session that is running holds the lock of its own file.
+        let held = live.appendingPathComponent(ACPWorkingCopy.lockName).path
+        let descriptor = open(held, O_RDONLY | O_CREAT, 0o600)
+        defer { close(descriptor) }
+        #expect(flock(descriptor, LOCK_EX | LOCK_NB) == 0)
+        let result = ACPWorkingCopy.removeStale(in: folder)
+        #expect(result.removed == 1)
+        #expect(result.failed == 0)
+        #expect(!FileManager.default.fileExists(atPath: dead.path))
+        #expect(FileManager.default.fileExists(atPath: live.path))
+        // Made a moment ago and without a lock file yet: a session that is being made.
+        #expect(FileManager.default.fileExists(atPath: fresh.path))
         #expect(FileManager.default.fileExists(atPath: other.path))
     }
 }

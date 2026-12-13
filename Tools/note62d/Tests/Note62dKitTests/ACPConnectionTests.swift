@@ -174,7 +174,9 @@ struct ACPProtocolTests {
         try await env.live { port in
             try await connectAgent(port: port) { link in
                 let hello = try await link.next()
-                #expect(hello == #"{"event":"hello","protocol":1,"permissions":true,"excludedFolders":true}"#)
+                let promise =
+                    #"{"event":"hello","protocol":1,"permissions":true,"excludedFolders":true,"drafts":false}"#
+                #expect(hello == promise)
                 try await link.send(#"{"event":"configure","permission":"read","excludedFolders":[]}"#)
                 let initialized = try await link.request("initialize", #"{"protocolVersion":1}"#)
                 #expect(initialized.result?["agentInfo"]?["name"]?.stringValue == "fake")
@@ -241,6 +243,19 @@ struct ACPProtocolTests {
         }
     }
 
+    @Test(.timeLimit(.minutes(1))) func anAgentThatIsNotIsolatedPromisesNothing() async throws {
+        let env = try await Env.withAgent { $0.acp.agents[0].isIsolated = false }
+        try await env.live { port in
+            try await connectAgent(port: port) { link in
+                let hello = try await link.next()
+                #expect(
+                    hello
+                        == #"{"event":"hello","protocol":1,"permissions":false,"excludedFolders":false,"drafts":false}"#
+                )
+            }
+        }
+    }
+
     @Test(.timeLimit(.minutes(1))) func aClientThatNeverConfiguresIsClosed() async throws {
         let env = try await Env.withAgent { $0.acp.configureTimeout = 0.3 }
         try await env.live { port in
@@ -264,8 +279,7 @@ struct ACPProtocolTests {
             }
             #expect(code == 1009)
         }
-        try await Task.sleep(for: .milliseconds(200))
-        #expect(env.workingCopies.isEmpty)
+        try await env.sessionsEnded()
     }
 
     @Test(.timeLimit(.minutes(1))) func tooManyConnectionsAreClosedWith4429() async throws {
@@ -283,12 +297,13 @@ struct ACPProtocolTests {
             }
             _ = third
             // The places are given back: a new connection works again.
-            try await Task.sleep(for: .milliseconds(300))
-            let hello = LineBox()
-            try await connectAgent(port: port) { link in
-                if let text = try await link.next() { hello.add(text) }
+            try await eventually(seconds: 20, "the places were not given back") {
+                let hello = LineBox()
+                try await connectAgent(port: port) { link in
+                    if let text = try await link.next() { hello.add(text) }
+                }
+                return hello.lines.count == 1
             }
-            #expect(hello.lines.count == 1)
         }
     }
 
