@@ -51,7 +51,14 @@ public final class TaskNotificationService {
     @ObservationIgnored private var running = false
     @ObservationIgnored private var again = false
     @ObservationIgnored private var handedOver = false
-    @ObservationIgnored private var waiting: [TaskNotificationResponse] = []
+    private var waiting: [TaskNotificationResponse] = []
+    /// Responses that are being carried out; a window must not switch vaults under them.
+    @ObservationIgnored private var inFlight = 0
+    /// Changes whenever a vault gets ready, waiting responses are replayed or one is carried out, so a window can
+    /// ask again what to open (``vaultToOpen(current:isOpening:)``).
+    public private(set) var revision = 0
+    /// The vault that one window has taken to open; no other window takes anything until it is released.
+    @ObservationIgnored private var claimedVaultID: UUID?
     @ObservationIgnored private var replenishTask: Task<Void, Never>?
     /// When the plan is made again because the reminders handed over have fired (only set while more tasks are
     /// waiting than the limit lets through).
@@ -288,13 +295,20 @@ public final class TaskNotificationService {
     /// A click on a notification or on one of its buttons. A response that arrives before its vault is open (the
     /// button launched the app) waits for it.
     public func handle(_ response: TaskNotificationResponse) {
-        guard let session = sessions.values.first(where: { $0.vault.id == response.vaultID }), Self.isReady(session)
-        else {
+        let session = sessions.values.first(where: { $0.vault.id == response.vaultID })
+        guard let session, Self.isReady(session) else {
             waiting.append(response)
             if waiting.count > 20 { waiting.removeFirst() }
+            // A window that is just sitting there has to ask again (a response for a vault that is not open).
+            revision += 1
             return
         }
-        Task { await perform(response, in: session) }
+        inFlight += 1
+        Task {
+            await perform(response, in: session)
+            inFlight -= 1
+            revision += 1
+        }
     }
 
     /// The vault has been scanned and its index is built (or there is none): a response can find its note.
@@ -302,8 +316,47 @@ public final class TaskNotificationService {
         !session.isLoading && session.indexState != .building
     }
 
+    /// The vault of the oldest waiting response that no window has open: the app has to open it, or the response
+    /// waits for ever.
+    public var requestedVaultID: UUID? {
+        let open = Set(sessions.values.map(\.vault.id))
+        return waiting.first { !open.contains($0.vaultID) }?.vaultID
+    }
+
+    /// The vault a window should open now, or `nil`. One vault at a time: nothing while the window is opening a
+    /// vault, while its vault is still loading, has responses to replay or is carrying them out (switching would
+    /// stop the vault under them). Asked again when `revision` or the end of an opening changes.
+    public func vaultToOpen(current: VaultSession?, isOpening: Bool) -> UUID? {
+        guard !isOpening, inFlight == 0, claimedVaultID == nil, let wanted = requestedVaultID else { return nil }
+        if let current {
+            guard Self.isReady(current), !waiting.contains(where: { $0.vaultID == current.vault.id }),
+                // An error of the vault is shown in its window; switching would remove it unseen.
+                !actionFailures.contains(where: { $0.vaultID == current.vault.id })
+            else { return nil }
+            if current.vault.id == wanted { return nil }
+        }
+        return wanted
+    }
+
+    /// ``vaultToOpen(current:isOpening:)`` for the window that goes on to open the vault: the vault is reserved
+    /// for it (before its first `await`) so no other window takes it too. The window calls
+    /// ``finishOpening(_:opened:)`` when it is done.
+    public func claimVaultToOpen(current: VaultSession?, isOpening: Bool) -> UUID? {
+        guard let id = vaultToOpen(current: current, isOpening: isOpening) else { return nil }
+        claimedVaultID = id
+        return id
+    }
+
+    /// The window has finished opening the claimed vault; a vault that did not open is not asked for again.
+    public func finishOpening(_ id: UUID, opened: Bool) {
+        if claimedVaultID == id { claimedVaultID = nil }
+        if !opened { waiting.removeAll { $0.vaultID == id } }
+        revision += 1
+    }
+
     /// Replays the responses that waited for their vault to be ready.
     private func flushWaiting() {
+        revision += 1
         let queued = waiting
         waiting = []
         for response in queued { handle(response) }
@@ -319,6 +372,7 @@ public final class TaskNotificationService {
     /// The user has seen this failure.
     public func dismissActionFailure(_ id: UUID) {
         actionFailures.removeAll { $0.id == id }
+        revision += 1
     }
 
     /// The failure that `session` shows now: the oldest one of its vault, and only in the window that was attached

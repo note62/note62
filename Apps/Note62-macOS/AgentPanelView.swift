@@ -108,6 +108,11 @@ private struct AgentEmptyState: View {
                 Text(QuickActionText.reason(reason))
                     .chromeFont(11.5).foregroundStyle(chrome.muted).multilineTextAlignment(.center)
                 Button("Use the API") { model.selectBackend(.api) }.controlSize(.regular)
+            case .noAgent:
+                Text("No agent is set up for this vault").chromeFont(14, .semibold).foregroundStyle(chrome.text)
+                Text("Choose an agent or add an API key in the settings. They are kept for each vault separately.")
+                    .chromeFont(11.5).foregroundStyle(chrome.muted).multilineTextAlignment(.center)
+                Button("Open Settings…", action: openSettings).controlSize(.regular)
             case .acpAgentMissing:
                 Text("This agent is not set up").chromeFont(14, .semibold).foregroundStyle(chrome.text)
                 Text("Add an agent in the settings or choose another one.")

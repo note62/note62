@@ -118,7 +118,7 @@ extension AgentPanelModel {
         var started: ACPRun?
         var sentHandoff: [HandoffTurn] = []
         do {
-            let run = try await ensureACPRun(turn: turn)
+            let run = try await ensureACPRun(turn: turn, context: context)
             started = run
             guard turn == generation else { return }
             if Task.isCancelled {
@@ -193,7 +193,7 @@ extension AgentPanelModel {
 
     /// The running agent of the conversation, started on the first message: the process, `initialize` and
     /// `session/new` with the working directory of the vault and the MCP server of Note62.
-    private func ensureACPRun(turn: Int) async throws -> ACPRun {
+    private func ensureACPRun(turn: Int, context: AgentContext) async throws -> ACPRun {
         if let run = acp.run {
             if !remoteTargetChanged(run) { return run }
             // Never talk to the server of the old settings (`applySettings` ends such a run first; this is the net below
@@ -201,7 +201,12 @@ extension AgentPanelModel {
             conversation?.acpResume = nil
             endACPConversation()
         }
-        let launched = try await launchACPAgent()
+        let launched = try await launchACPAgent(context: context, turn: turn)
+        guard turn == generation, !isShutDown else {
+            // The conversation was reset (or the window closed) while the agent was starting: nothing uses it.
+            await launched.terminate()
+            throw CancellationError()
+        }
         let excluded = effective.excludedFolders
         let proposals = ProposalStore(vault: vault, excludedFolders: excluded)
         let runID = UUID()
@@ -272,7 +277,7 @@ extension AgentPanelModel {
         } catch {
             await client.shutdown()
             await launched.terminate()
-            if restart, turn == generation, !isShutDown { return try await ensureACPRun(turn: turn) }
+            if restart, turn == generation, !isShutDown { return try await ensureACPRun(turn: turn, context: context) }
             throw error
         }
     }

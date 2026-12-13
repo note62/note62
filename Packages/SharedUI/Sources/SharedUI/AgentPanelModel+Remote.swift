@@ -104,8 +104,8 @@ extension AgentPanelModel {
     // MARK: Connecting
 
     /// Starts the agent of the conversation: a process for a local agent, a connection for a remote one.
-    func launchACPAgent() async throws -> ACPLaunchedAgent {
-        if case .remote(let id) = backend { return try await launchRemoteAgent(id) }
+    func launchACPAgent(context: AgentContext, turn: Int) async throws -> ACPLaunchedAgent {
+        if case .remote(let id) = backend { return try await launchRemoteAgent(id, context: context, turn: turn) }
         guard !isSandboxed else { throw ACPError.launchFailed("sandboxed") }
         guard case .acp(let agentID) = backend,
             let command = await settings.launchCommand(for: agentID, vault: vault.id)
@@ -118,7 +118,7 @@ extension AgentPanelModel {
     /// Opens the link to the remote agent and waits for the server to let the client in. The link connects only now,
     /// on a message: nothing is connected by itself. While it waits (the network is down, the server restarts) the
     /// states of the link are in `remoteConnection`.
-    private func launchRemoteAgent(_ id: String) async throws -> ACPLaunchedAgent {
+    private func launchRemoteAgent(_ id: String, context: AgentContext, turn: Int) async throws -> ACPLaunchedAgent {
         guard let agent = remoteAgent(id) else { throw ACPPanelError.agentMissing }
         let endpoint: ACPRemoteEndpoint
         do {
@@ -135,9 +135,13 @@ extension AgentPanelModel {
         if let syncPending = acp.remote.syncPending {
             let readiness = await syncPending()
             await Task.yield()
-            // A copy without the latest text of the note the agent is told about would answer about an older one, and
-            // the server does not refresh it: better to stop than to answer from that.
-            if !readiness.allows(note: attachedContext.currentNote) {
+            // `syncNow` does not pass a cancellation on to its run, so this can resume long after the conversation was
+            // reset: it must not touch the link or the state of the conversation that has begun since.
+            try checkStartIsCurrent(turn)
+            // A copy without the latest text of the note this message is about would answer about an older one, and the
+            // server does not refresh it: better to stop than to answer from that. It is the note the message was sent
+            // with, not what the composer shows by now.
+            if !readiness.allows(note: context.currentNote) {
                 let issue = RemoteAgentIssue.notSynchronized
                 throw RemoteAgentLaunchError(issue: issue)
             }
@@ -151,6 +155,11 @@ extension AgentPanelModel {
         remoteConnection.follow(link)
         do {
             let transport = try await link.open()
+            if turn != generation || isShutDown {
+                if acp.remote.link === link { acp.remote.link = nil }
+                await link.close()
+                throw CancellationError()
+            }
             acp.remote.policy = recorder.policy
             acp.remote.target = RemoteTarget(id: id, address: agent.address, agentID: agent.agentID)
             return ACPLaunchedAgent(transport: transport, isRemote: true, terminate: { await transport.close() })
@@ -159,6 +168,11 @@ extension AgentPanelModel {
             await link.close()
             throw error
         }
+    }
+
+    /// A start that was overtaken (the conversation was reset or the window closed meanwhile) ends here.
+    private func checkStartIsCurrent(_ turn: Int) throws {
+        if turn != generation || isShutDown { throw CancellationError() }
     }
 
     /// The reason a start of the remote agent failed, worded for the panel; `nil` for any other failure.

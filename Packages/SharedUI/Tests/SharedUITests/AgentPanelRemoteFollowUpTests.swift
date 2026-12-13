@@ -72,6 +72,51 @@ import VaultKit
         #expect(setup.answers == ["First.", "Second."])
     }
 
+    @Test func theSynchronizationIsCheckedAgainstTheNoteTheMessageWasSentWith() async throws {
+        let setup = try await RemoteSetup.make()
+        defer { setup.finish() }
+        let gate = SyncGate(result: .failedFiles(["Garden.md"]))
+        setup.panel.attachSyncRuns(SyncReportFeed().stream(), syncPending: { await gate.wait() })
+        setup.session.open("Garden.md")
+        #expect(await eventually { setup.session.openNote?.path == "Garden.md" })
+        setup.panel.refreshContext()
+        setup.panel.selectBackend(.remote(setup.agentID))
+        setup.panel.draft = "Look"
+        setup.panel.send()
+        #expect(await eventually { gate.waiting })
+        // The person looks at another note while the synchronization runs.
+        setup.session.open("Secret/Plan.md")
+        #expect(await eventually { setup.session.openNote?.path == "Secret/Plan.md" })
+        setup.panel.refreshContext()
+        gate.release()
+        #expect(await eventually { !setup.panel.isRunning })
+        #expect(setup.failures == [.remoteLink(.notSynchronized)])
+        #expect(setup.connector.requests.isEmpty)
+    }
+
+    @Test func aStartThatWasOvertakenDoesNotTouchTheConnectionOfTheNewConversation() async throws {
+        let setup = try await RemoteSetup.make()
+        defer { setup.finish() }
+        let gate = SyncGate(result: .ready, blocking: 1)
+        setup.panel.attachSyncRuns(SyncReportFeed().stream(), syncPending: { await gate.wait() })
+        setup.panel.selectBackend(.remote(setup.agentID))
+        setup.panel.draft = "Old"
+        setup.panel.send()
+        #expect(await eventually { gate.waiting })
+        setup.panel.newConversation()
+        setup.connector.serve(ScriptedACPAgent([[.text("New."), .text(" Done.")], [.text("Again.")]]))
+        #expect(await setup.ask("New"))
+        #expect(setup.connector.requests.count == 1)
+        gate.release()
+        // The old start resumes, finds the conversation gone and leaves the new one's link alone.
+        #expect(await eventually { !gate.waiting })
+        for _ in 0..<5 { await Task.yield() }
+        #expect(setup.panel.remoteConnection.status == .connected)
+        #expect(await setup.ask("More"))
+        #expect(setup.connector.requests.count == 1)
+        #expect(setup.answers.last == "Again.")
+    }
+
     @Test func aLocalChangeDuringARemoteTurnIsNotTheAgents() async throws {
         let setup = try await RemoteSetup.make()
         defer { setup.finish() }
@@ -172,5 +217,41 @@ extension ACPToolCall {
         #expect(SyncReadiness.failedFiles(["B.md"]).allows(note: "A.md"))
         #expect(SyncReadiness.failedFiles(["B.md"]).allows(note: nil))
         #expect(!SyncReadiness.failedFiles(["A.md"]).allows(note: "A.md"))
+    }
+}
+
+/// A synchronization that waits until the test lets it go (the first `blocking` calls wait, later ones return at once).
+private final class SyncGate: @unchecked Sendable {
+    private let lock = NSLock()
+    private var continuations: [CheckedContinuation<Void, Never>] = []
+    private var blockingLeft: Int
+    private let result: SyncReadiness
+
+    init(result: SyncReadiness, blocking: Int = .max) {
+        self.result = result
+        blockingLeft = blocking
+    }
+
+    var waiting: Bool { lock.withLock { !continuations.isEmpty } }
+
+    func wait() async -> SyncReadiness {
+        await withCheckedContinuation { (continuation: CheckedContinuation<Void, Never>) in
+            let block = lock.withLock { () -> Bool in
+                guard blockingLeft > 0 else { return false }
+                blockingLeft -= 1
+                continuations.append(continuation)
+                return true
+            }
+            if !block { continuation.resume() }
+        }
+        return result
+    }
+
+    func release() {
+        let all = lock.withLock { () -> [CheckedContinuation<Void, Never>] in
+            defer { continuations = [] }
+            return continuations
+        }
+        for continuation in all { continuation.resume() }
     }
 }
