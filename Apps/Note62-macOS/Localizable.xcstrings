@@ -241,6 +241,22 @@
         }
       }
     },
+    "Conversation with %@": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Konverzace s %@"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Conversation with %@"
+          }
+        }
+      }
+    },
     "Delete all %lld items permanently?": {
       "localizations": {
         "cs": {
@@ -257,6 +273,22 @@
         }
       }
     },
+    "Delete Conversation…": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Smazat konverzaci…"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Delete Conversation…"
+          }
+        }
+      }
+    },
     "Delete Permanently": {
       "localizations": {
         "cs": {
@@ -269,6 +301,22 @@
           "stringUnit": {
             "state": "translated",
             "value": "Delete Permanently"
+          }
+        }
+      }
+    },
+    "Delete this conversation?": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Smazat tuto konverzaci?"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Delete this conversation?"
           }
         }
       }
@@ -333,6 +381,22 @@
           "stringUnit": {
             "state": "translated",
             "value": "Empty Trash"
+          }
+        }
+      }
+    },
+    "It is removed from the history. Notes you saved from it stay.": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Odstraní se z historie. Poznámky, které jste z ní uložili, zůstanou."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "It is removed from the history. Notes you saved from it stay."
           }
         }
       }
@@ -609,6 +673,38 @@
         }
       }
     },
+    "Save the Conversation as a Note": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Uložit konverzaci jako poznámku"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Save the Conversation as a Note"
+          }
+        }
+      }
+    },
+    "Saved to the Inbox": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Uloženo do Inboxu"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Saved to the Inbox"
+          }
+        }
+      }
+    },
     "Start With an Empty Window": {
       "localizations": {
         "cs": {
@@ -637,6 +733,22 @@
           "stringUnit": {
             "state": "translated",
             "value": "The change could not be made"
+          }
+        }
+      }
+    },
+    "The conversation could not be saved.": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Konverzaci se nepodařilo uložit."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The conversation could not be saved."
           }
         }
       }
@@ -685,6 +797,22 @@
           "stringUnit": {
             "state": "translated",
             "value": "The folder has a role, or contains a folder that has one. Assign the role to another folder first."
+          }
+        }
+      }
+    },
+    "The Inbox folder is locked, so the conversation was not saved.": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Složka Inbox je zamčená, konverzace se proto neuložila."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The Inbox folder is locked, so the conversation was not saved."
           }
         }
       }
@@ -2721,22 +2849,6 @@
         }
       }
     },
-    "Agents": {
-      "localizations": {
-        "cs": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Agenti"
-          }
-        },
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Agents"
-          }
-        }
-      }
-    },
     "AI Actions": {
       "localizations": {
         "cs": {
@@ -4269,22 +4381,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "Choose or create a folder for the new vault"
-          }
-        }
-      }
-    },
-    "Choose the Agent": {
-      "localizations": {
-        "cs": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Vybrat agenta"
-          }
-        },
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Choose the Agent"
           }
         }
       }
@@ -17757,6 +17853,22 @@
           "stringUnit": {
             "state": "translated",
             "value": "Written to the note"
+          }
+        }
+      }
+    },
+    "You": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Vy"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "You"
           }
         }
       }

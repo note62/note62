@@ -1,0 +1,190 @@
+import AgentKit
+import Foundation
+import Testing
+import VaultKit
+
+@testable import SharedUI
+
+/// A fixed moment: 2026-12-13 21:45 in UTC.
+private let moment = Date(timeIntervalSince1970: 1_797_198_300)
+private let utc = TimeZone(identifier: "UTC") ?? .gmt
+
+private let labels = AgentExportLabels(
+    title: "Conversation with Claude Code", agentName: "Claude Code", agentCaption: "Agent", dateCaption: "Date",
+    userHeading: "You", agentHeading: "Claude Code")
+
+@Suite struct AgentConversationExportTests {
+    @Test func theAgentNameBecomesLowercaseWordsWithHyphens() {
+        #expect(AgentConversationExport.slug(ofAgent: "Claude Code") == "claude-code")
+        #expect(AgentConversationExport.slug(ofAgent: "  Gemini  CLI! ") == "gemini-cli")
+        #expect(AgentConversationExport.slug(ofAgent: "Zvířátko Čeština") == "zviratko-cestina")
+        #expect(AgentConversationExport.slug(ofAgent: "GPT-5.1 (mini)") == "gpt-5-1-mini")
+        #expect(AgentConversationExport.slug(ofAgent: "///") == "agent")
+    }
+
+    @Test func theStampIsSafeForAFileNameAndFollowsTheTimeZone() {
+        #expect(AgentConversationExport.stamp(moment, timeZone: utc) == "2026-12-13-2145")
+        let prague = TimeZone(identifier: "Europe/Prague") ?? .gmt
+        #expect(AgentConversationExport.stamp(moment, timeZone: prague) == "2026-12-13-2245")
+        let name = AgentConversationExport.noteName(agent: "Claude Code", date: moment, timeZone: utc)
+        #expect(name == "chat-claude-code-2026-12-13-2145")
+    }
+
+    @Test func theNoteHasTheHeadingTheAgentTheDateAndTheMessagesInOrder() {
+        let text = AgentConversationExport.markdown(
+            parts: [
+                .user("What is due?\nToday."), .step("Read note “Tasks”"), .step("Searched for “due”"),
+                .agent("Two tasks.\n\n- a\n- b"), .user("Thanks"),
+            ],
+            labels: labels, date: moment, timeZone: utc)
+        let expected = """
+            # Conversation with Claude Code
+
+            **Agent:** Claude Code
+
+            **Date:** 2026-12-13 21:45
+
+            ## You
+
+            What is due?
+            Today.
+
+            - Read note “Tasks”
+            - Searched for “due”
+
+            ## Claude Code
+
+            Two tasks.
+
+            - a
+            - b
+
+            ## You
+
+            Thanks
+
+            """
+        #expect(text == expected)
+    }
+
+    @Test func aStepIsOneLineWhateverItContains() {
+        let text = AgentConversationExport.markdown(
+            parts: [.step("Ran ls\nsecret output")], labels: labels, date: moment, timeZone: utc)
+        #expect(text.contains("- Ran ls secret output\n"))
+    }
+}
+
+@MainActor @Suite struct AgentSaveConversationTests {
+    @Test func theNoteGoesToTheInboxAndATakenNameGetsANumber() async throws {
+        let folder = try TempFolder()
+        try folder.write("Inbox/old.md")
+        let session = try await makeSession(folder)
+        defer { session.stop() }
+        let name = AgentConversationExport.noteName(agent: "Claude Code", date: moment, timeZone: utc)
+        let first = try await session.saveConversationToInbox(name: name, text: "# One\n")
+        let second = try await session.saveConversationToInbox(name: name, text: "# Two\n")
+        #expect(first.path == "Inbox/chat-claude-code-2026-12-13-2145.md")
+        #expect(second.path == "Inbox/chat-claude-code-2026-12-13-2145 2.md")
+        let firstText = try String(contentsOf: folder.url.appendingPathComponent(first.path), encoding: .utf8)
+        #expect(firstText == "# One\n")
+        #expect(session.openNotePath == nil)
+    }
+
+    @Test func theNoteGoesToTheFolderWithTheInboxRole() async throws {
+        let folder = try TempFolder()
+        try folder.write("Prijate/a.md")
+        let session = try await makeSession(folder)
+        defer { session.stop() }
+        try session.vault.setFolderRole(.inbox, to: "Prijate")
+        let note = try await session.saveConversationToInbox(name: "chat-x-2026-12-13-2145", text: "text")
+        #expect(note.path == "Prijate/chat-x-2026-12-13-2145.md")
+    }
+
+    @Test func emptyTextIsNotSaved() async throws {
+        let folder = try TempFolder()
+        let session = try await makeSession(folder)
+        defer { session.stop() }
+        var failure: QuickCaptureError?
+        do {
+            try await session.saveConversationToInbox(name: "chat-x", text: " \n")
+        } catch {
+            failure = error as? QuickCaptureError
+        }
+        #expect(failure == .empty)
+    }
+}
+
+@MainActor @Suite struct AgentNewConversationTests {
+    struct Setup {
+        let folder: TempFolder
+        let session: VaultSession
+        let settings: AgentSettingsModel
+        let panel: AgentPanelModel
+    }
+
+    func setup(agents: [String]) async throws -> Setup {
+        let folder = try TempFolder()
+        try folder.write("Garden.md", "# Garden\n")
+        let session = try await makeIndexedSession(folder)
+        let settings = AgentSettingsModel(store: MemoryAgentSettingsStore(), secrets: InMemorySecretStore())
+        for id in agents {
+            settings.addACPAgent(preset: ACPAgentCommand(id: id, name: "Agent \(id)", executable: "\(id)-acp"))
+        }
+        let panel = AgentPanelModel(
+            session: session, settings: settings, acpLauncher: { _, _ in throw ACPError.launchFailed("not used") },
+            isSandboxed: false, mcpServers: { _ in [] })
+        return Setup(folder: folder, session: session, settings: settings, panel: panel)
+    }
+
+    func finish(_ setup: Setup) {
+        setup.panel.shutdown()
+        setup.session.stop()
+        withExtendedLifetime(setup.folder) {}
+    }
+
+    @Test func thePlanFollowsHowManyAgentsAreOffered() {
+        #expect(NewConversationPlan(choices: []) == .needsSetup)
+        #expect(NewConversationPlan(choices: [.acp("a")]) == .startWith(.acp("a")))
+        #expect(NewConversationPlan(choices: [.acp("a"), .acp("b")]) == .choose([.acp("a"), .acp("b")]))
+    }
+
+    @Test func onlyTheAgentsFoundOnThisMacAreOffered() async throws {
+        let setup = try await setup(agents: ["one", "two"])
+        defer { finish(setup) }
+        let found = setup.panel.startChoices { $0 == "two" }
+        #expect(found.contains(.acp("two")))
+        #expect(!found.contains(.acp("one")))
+        #expect(setup.panel.startChoices { _ in false }.allSatisfy { if case .acp = $0 { false } else { true } })
+    }
+
+    @Test func aNewConversationStartsEmptyWithTheChosenAgent() async throws {
+        let setup = try await setup(agents: ["one", "two"])
+        defer { finish(setup) }
+        let panel = setup.panel
+        panel.selectBackend(.acp("one"))
+        panel.append(.user(text: "Hello", note: nil, selectionCharacters: nil))
+        panel.append(.assistant(text: "Hi"))
+        #expect(panel.canSaveConversation)
+        panel.startConversation(with: .acp("two"))
+        #expect(panel.backend == .acp("two"))
+        // The old conversation did not go on with the new agent: nothing is handed over, no divider.
+        #expect(panel.entries.isEmpty)
+        #expect(panel.handoff.isEmpty)
+        #expect(!panel.canSaveConversation)
+        #expect(panel.currentAgentName == "Agent two")
+    }
+
+    @Test func theExportHoldsTheMessagesAndTheNameOfTheAgent() async throws {
+        let setup = try await setup(agents: ["one"])
+        defer { finish(setup) }
+        let panel = setup.panel
+        panel.selectBackend(.acp("one"))
+        #expect(panel.conversationExport(at: moment, timeZone: utc) == nil)
+        panel.append(.user(text: "Hello", note: "Garden.md", selectionCharacters: nil))
+        panel.append(.assistant(text: "Hi there"))
+        let export = panel.conversationExport(at: moment, timeZone: utc)
+        #expect(export?.name == "chat-agent-one-2026-12-13-2145")
+        #expect(export?.text.contains("Hello") == true)
+        #expect(export?.text.contains("Hi there") == true)
+    }
+}
