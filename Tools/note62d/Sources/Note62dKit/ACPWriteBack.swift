@@ -1,0 +1,335 @@
+import Foundation
+import MCPKit
+import SyncKit
+import VaultKit
+
+/// Runs blocking file system work off the cooperative pool.
+func blockingWork<T: Sendable>(_ work: @escaping @Sendable () -> T) async -> T {
+    await withCheckedContinuation { continuation in
+        DispatchQueue.global(qos: .userInitiated).async { continuation.resume(returning: work()) }
+    }
+}
+
+/// What one application of the changes of a working copy did.
+struct ACPSyncReport: Sendable, Equatable {
+    var written = 0
+    var deleted = 0
+    var unchanged = 0
+    var refused = 0
+    var conflicts = 0
+    var failed = 0
+    var ignored = 0
+    /// Changes left for the next time (`max_changes_per_sync`).
+    var deferred = 0
+
+    var changedAnything: Bool { written + deleted + conflicts + refused + failed > 0 }
+}
+
+/// Applies the changes an agent made in its working copy to the vault, the way the server takes writes from its
+/// other clients (docs/13): through the `DAVStore` (the queue and the lock every write goes through, a replaced
+/// file written beside the old one and renamed, a condition on the version), after the old text went to the version
+/// history of the vault, with an entry in the audit log. Never a direct write into the vault.
+///
+/// Only Markdown notes are applied (the same rule as the write tools: a note path that is not hidden, not protected,
+/// not locked). A new note is created if nothing is there. A changed or deleted note is applied only if the vault
+/// still has the content the agent was given; otherwise it is a conflict: nothing in the vault is overwritten, and when
+/// the session ends the agent's version is saved next to the note as `<name> (konflikt <agent> <date>).md`, as the
+/// sync client does. Other files and folders are not applied (files are counted and left in the copy).
+struct ACPWriteBack: Sendable {
+    let service: VaultService
+    let tokenName: String
+    let agentName: String
+    let limits: ACPConfiguration
+    let log: @Sendable (String) -> Void
+    var clock: @Sendable () -> Date = { Date() }
+
+    private static let tool = "acp_write"
+
+    // MARK: Applying
+
+    /// Applies what changed in the copy since the last time. With `final`, a change that conflicted is saved as a copy.
+    func apply(_ copy: ACPWorkingCopy, final: Bool) async -> ACPSyncReport {
+        var report = ACPSyncReport()
+        let files = await blockingWork { copy.scan() }
+        var writes: [String] = []
+        for (path, file) in files {
+            if let base = copy.base(of: path), base.size == file.size, base.modified == file.modified { continue }
+            writes.append(path)
+        }
+        let deletes = copy.basePaths.filter { files[$0] == nil }.sorted()
+        writes.sort()
+        guard !writes.isEmpty || !deletes.isEmpty || (final && !copy.conflicts.isEmpty) else { return report }
+        do {
+            // Like the write tools: no change that cannot be logged.
+            try await service.audit.prepare()
+        } catch {
+            log("the audit log cannot be written, so the changes of an agent are not applied: \(error)")
+            report.failed = writes.count + deletes.count
+            return report
+        }
+        var budget = limits.maxChangesPerSync
+        for path in writes {
+            guard budget > 0 else {
+                report.deferred += 1
+                continue
+            }
+            budget -= 1
+            await write(path, in: copy, report: &report)
+        }
+        for path in deletes {
+            guard budget > 0 else {
+                report.deferred += 1
+                continue
+            }
+            budget -= 1
+            await delete(path, in: copy, report: &report)
+        }
+        if final { await saveConflicts(of: copy, report: &report) }
+        return report
+    }
+
+    // MARK: One note
+
+    private func write(_ path: String, in copy: ACPWorkingCopy, report: inout ACPSyncReport) async {
+        guard path.lowercased().hasSuffix(".md") else {
+            report.ignored += 1
+            return
+        }
+        if let reason = refusal(path, in: copy) {
+            await record(path, .refused, reason)
+            report.refused += 1
+            return
+        }
+        let url = copy.url(of: path)
+        let limit = limits.maxFileBytes
+        guard let data = await blockingWork({ ACPWorkingCopy.contents(of: url, limit: limit) }),
+            let file = ACPWorkingCopy.fileInfo(url)
+        else {
+            await record(path, .refused, "not a plain file or larger than \(limit) bytes")
+            report.refused += 1
+            return
+        }
+        if let problem = Self.problem(with: data) {
+            await record(path, .refused, problem)
+            report.refused += 1
+            return
+        }
+        let hash = ContentHash.sha256Hex(data)
+        let base = copy.base(of: path)
+        if let base, base.hash == hash {
+            copy.setBase(path, hash: hash, of: file)  // only the time changed
+            report.unchanged += 1
+            return
+        }
+        do {
+            let existing = try await service.store.lookup(path)
+            guard
+                let (condition, version, replaced) = try await precondition(
+                    path, existing: existing, base: base, copy: copy)
+            else {
+                copy.markConflict(path)
+                report.conflicts += 1
+                await record(path, .conflict, "the note changed in the vault meanwhile, kept in the vault")
+                return
+            }
+            if existing == nil { try await ensureFolders(of: path) }
+            try await upload(path, data, condition: condition)
+            copy.setBase(path, hash: hash, of: file)
+            copy.clearConflict(path)
+            report.written += 1
+            await record(path, .applied, replaced ? "replaced a note, \(data.count) bytes" : "created a note, \(data.count) bytes", version)
+            await forgetIfLocked(path, version)
+        } catch {
+            await failed(path, error, in: &report)
+        }
+    }
+
+    /// The condition of the commit, the version kept for the text that is replaced and whether there was one; nil when
+    /// the vault is not what the agent started from.
+    private func precondition(
+        _ path: String, existing: DAVStore.Entry?, base: ACPBaseEntry?, copy: ACPWorkingCopy
+    ) async throws -> (DAVStore.Condition, String?, Bool)? {
+        guard let base else { return existing == nil ? (.createOnly, nil, false) : nil }
+        guard let existing, !existing.isDirectory, let current = await currentContent(path) else { return nil }
+        guard ContentHash.sha256Hex(current) == base.hash else { return nil }
+        // The text that is replaced is kept first; when that fails nothing is written.
+        let version = try await service.agentHistory.preserve(path: path, data: current, tool: Self.tool)
+        return (.matches([existing.etag]), version, true)
+    }
+
+    private func delete(_ path: String, in copy: ACPWorkingCopy, report: inout ACPSyncReport) async {
+        guard path.lowercased().hasSuffix(".md"), let base = copy.base(of: path) else {
+            copy.dropBase(path)
+            return
+        }
+        if let reason = refusal(path, in: copy) {
+            copy.dropBase(path)
+            await record(path, .refused, reason)
+            report.refused += 1
+            return
+        }
+        do {
+            guard let existing = try await service.store.lookup(path) else {
+                copy.dropBase(path)  // already gone
+                return
+            }
+            guard !existing.isDirectory, let current = await currentContent(path),
+                ContentHash.sha256Hex(current) == base.hash
+            else {
+                copy.dropBase(path)
+                report.conflicts += 1
+                await record(path, .conflict, "the note changed in the vault meanwhile, not deleted")
+                return
+            }
+            let version = try await service.agentHistory.preserve(path: path, data: current, tool: Self.tool)
+            try await service.store.delete(path, condition: .matches([existing.etag]))
+            copy.dropBase(path)
+            report.deleted += 1
+            await record(path, .applied, "deleted a note", version)
+        } catch {
+            if (error as? DAVStore.Failure) == .preconditionFailed {
+                copy.dropBase(path)
+                report.conflicts += 1
+                await record(path, .conflict, "the note changed in the vault meanwhile, not deleted")
+            } else {
+                await failed(path, error, in: &report)
+            }
+        }
+    }
+
+    // MARK: Conflicts
+
+    /// Saves the agent's version of every note that conflicted next to it, once, when the session ends.
+    private func saveConflicts(of copy: ACPWorkingCopy, report: inout ACPSyncReport) async {
+        for path in copy.conflicts {
+            let limit = limits.maxFileBytes
+            let url = copy.url(of: path)
+            guard let data = await blockingWork({ ACPWorkingCopy.contents(of: url, limit: limit) }),
+                Self.problem(with: data) == nil, refusal(path, in: copy) == nil
+            else { continue }
+            do {
+                let name = try await freeConflictName(for: path)
+                try await ensureFolders(of: name)
+                try await upload(name, data, condition: .createOnly)
+                copy.clearConflict(path)
+                await record(path, .conflict, "the version of the agent was saved as \(name)")
+            } catch {
+                await failed(path, error, in: &report)
+            }
+        }
+    }
+
+    private func freeConflictName(for path: String) async throws -> String {
+        let parts = VaultPath.components(path)
+        let file = parts.last ?? path
+        let stem = file.lowercased().hasSuffix(".md") ? String(file.dropLast(3)) : file
+        let formatter = DateFormatter()
+        formatter.locale = Locale(identifier: "en_US_POSIX")
+        formatter.timeZone = TimeZone(identifier: "UTC")
+        formatter.dateFormat = "yyyy-MM-dd HHmm"
+        let label = "konflikt \(agentName) \(formatter.string(from: clock()))"
+        let folder = parts.dropLast().joined(separator: "/")
+        for number in 1...100 {
+            let name = number == 1 ? "\(stem) (\(label)).md" : "\(stem) (\(label) \(number)).md"
+            let candidate = VaultPath.join(folder, name)
+            if try await service.store.lookup(candidate) == nil { return candidate }
+        }
+        throw DAVStore.Failure.conflict
+    }
+
+    // MARK: Helpers
+
+    /// Why a path may not be applied, or nil. The rules of the write tools (a note a tool may write) and the view of
+    /// this session (the folders the client excluded).
+    private func refusal(_ path: String, in copy: ACPWorkingCopy) -> String? {
+        if copy.policy.isHidden(path, isDirectory: false) { return "the path is not available to agents" }
+        do {
+            try service.guardRules.check(path)
+            return nil
+        } catch let error as ToolError {
+            return error.message
+        } catch {
+            return "the path cannot be checked"
+        }
+    }
+
+    /// Text a note may hold: valid UTF-8, no NUL, not the payload of a locked note.
+    static func problem(with data: Data) -> String? {
+        if ACPWorkingCopy.looksLocked(data) { return "the text looks like the payload of a locked note" }
+        guard String(data: data, encoding: .utf8) != nil else { return "the note is not valid UTF-8 text" }
+        if data.contains(0) { return "the note contains NUL characters" }
+        return nil
+    }
+
+    private func currentContent(_ path: String) async -> Data? {
+        let vault = service.vault
+        let limit = limits.maxFileBytes
+        return await blockingWork {
+            guard let url = try? vault.url(for: path) else { return nil }
+            return ACPWorkingCopy.contents(of: url, limit: limit)
+        }
+    }
+
+    private func ensureFolders(of path: String) async throws {
+        var folder = ""
+        for part in VaultPath.components(path).dropLast() {
+            folder = VaultPath.join(folder, part)
+            if let entry = try await service.store.lookup(folder) {
+                guard entry.isDirectory else { throw DAVStore.Failure.conflict }
+                continue
+            }
+            do {
+                try await service.store.makeFolder(folder)
+            } catch {
+                // Made by somebody else in the meantime (405); anything else is a real failure.
+                guard (error as? DAVStore.Failure) == .notAllowed else { throw error }
+            }
+        }
+    }
+
+    private func upload(_ path: String, _ data: Data, condition: DAVStore.Condition) async throws {
+        let store = service.store
+        let upload = try await store.beginUpload(path)
+        do {
+            try await store.append(upload, data, limit: data.count)
+            _ = try await store.commit(upload, condition: condition)
+        } catch {
+            await store.abort(upload)
+            throw error
+        }
+    }
+
+    /// The note was locked between the check and the write: its text must not stay in the history.
+    private func forgetIfLocked(_ path: String, _ version: String?) async {
+        guard let version else { return }
+        if (try? service.guardRules.check(path)) == nil {
+            try? await service.agentHistory.forget(version: version)
+        }
+    }
+
+    private func failed(_ path: String, _ error: Error, in report: inout ACPSyncReport) async {
+        switch error as? DAVStore.Failure {
+        case .preconditionFailed?, .conflict?:
+            report.conflicts += 1
+            await record(path, .conflict, "the vault changed meanwhile")
+        case .forbidden?:
+            report.refused += 1
+            await record(path, .refused, "the path is not available to agents")
+        default:
+            report.failed += 1
+            await record(path, .failed, "the change could not be applied")
+            log("a change of an agent could not be applied: \(error)")
+        }
+    }
+
+    private func record(_ path: String, _ outcome: WriteOutcome, _ summary: String, _ version: String? = nil) async {
+        let entry = WriteAuditEntry(
+            time: clock(), token: tokenName, tool: Self.tool, path: WriteAuditEntry.clean(path), outcome: outcome,
+            summary: WriteAuditEntry.clean(summary), version: version)
+        do {
+            try await service.audit.append(entry)
+        } catch {
+            log("the audit log could not be written: \(error)")
+        }
+    }
+}
