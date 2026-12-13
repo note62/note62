@@ -22,6 +22,7 @@ struct SettingsView: View {
     /// Wide enough for the row of tabs in every language of the app.
     static let width: CGFloat = 740
     static let minHeight: CGFloat = 420
+    static let defaultHeight: CGFloat = 760
 
     private static let tabs = [
         TabItem(id: SettingsTab.general, title: "General", symbol: "gearshape"),
@@ -67,7 +68,7 @@ struct SettingsView: View {
         .environment(\.chrome, chrome)
         // The width is fixed, the height is the user's: long panes (roles of folders, agents) need the room.
         .frame(width: Self.width)
-        .frame(minHeight: Self.minHeight, idealHeight: 620, maxHeight: .infinity)
+        .frame(minHeight: Self.minHeight, idealHeight: Self.defaultHeight, maxHeight: .infinity)
         .background(
             SettingsWindowSizing(
                 width: Self.width, minHeight: Self.minHeight, title: String(localized: "Settings"))

@@ -3,8 +3,9 @@ import SwiftUI
 
 /// Lets the user drag the height of the Settings window and names it “Settings” (the system adds the name of the app).
 ///
-/// The window of the `Settings` scene has no resize control whatever the frame of its content says, so the style of
-/// the window is set here. The width stays the one of the tabs.
+/// The window of the `Settings` scene has no resize control whatever the frame of its content says, and the scene
+/// takes the control away again whenever it updates the window: setting the style once does nothing. The style and
+/// the limits are therefore watched and put back. The width stays the one of the tabs.
 struct SettingsWindowSizing: NSViewRepresentable {
     let width: CGFloat
     let minHeight: CGFloat
@@ -21,6 +22,7 @@ struct SettingsWindowSizing: NSViewRepresentable {
         private let minHeight: CGFloat
         private let title: String
         private var titleObservation: NSKeyValueObservation?
+        private var sizingObservations: [NSKeyValueObservation] = []
 
         init(width: CGFloat, minHeight: CGFloat, title: String) {
             self.width = width
@@ -40,15 +42,29 @@ struct SettingsWindowSizing: NSViewRepresentable {
                     if window.title != title { window.title = title }
                 }
             }
+            let reapply: @Sendable () -> Void = { [weak self] in
+                MainActor.assumeIsolated { self?.apply() }
+            }
+            sizingObservations =
+                window.map { window in
+                    [
+                        window.observe(\.styleMask) { _, _ in reapply() },
+                        window.observe(\.contentMinSize) { _, _ in reapply() },
+                        window.observe(\.contentMaxSize) { _, _ in reapply() },
+                    ]
+                } ?? []
             apply()
         }
 
+        /// Writes what is not ours (and only that: the observers call this again for every write).
         func apply() {
             guard let window else { return }
             if window.title != title { window.title = title }
-            window.styleMask.insert(.resizable)
-            window.contentMinSize = NSSize(width: width, height: minHeight)
-            window.contentMaxSize = NSSize(width: width, height: .greatestFiniteMagnitude)
+            if !window.styleMask.contains(.resizable) { window.styleMask.insert(.resizable) }
+            let minimum = NSSize(width: width, height: minHeight)
+            let maximum = NSSize(width: width, height: .greatestFiniteMagnitude)
+            if window.contentMinSize != minimum { window.contentMinSize = minimum }
+            if window.contentMaxSize != maximum { window.contentMaxSize = maximum }
             // Zoom would stretch the window over the screen: the green button stays off.
             window.standardWindowButton(.zoomButton)?.isEnabled = false
         }
