@@ -8,15 +8,15 @@ extension PaletteCommand {
             switch command {
             case .today:
                 PaletteCommand(id: "today", title: String(localized: "Today"), shortcut: "⌘D") {
-                    Task { await command.perform(in: session) }
+                    Task { await command.performAndReveal(in: session) }
                 }
             case .previousDay:
                 PaletteCommand(id: "previousDay", title: String(localized: "Previous Day"), shortcut: "⌥⌘←") {
-                    Task { await command.perform(in: session) }
+                    Task { await command.performAndReveal(in: session) }
                 }
             case .nextDay:
                 PaletteCommand(id: "nextDay", title: String(localized: "Next Day"), shortcut: "⌥⌘→") {
-                    Task { await command.perform(in: session) }
+                    Task { await command.performAndReveal(in: session) }
                 }
             }
         }

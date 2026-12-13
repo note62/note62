@@ -289,17 +289,23 @@ struct Note62Commands: Commands {
             // Without daily notes (the role Journal is "Don't use") the commands and their shortcuts are gone.
             if model?.session?.dailyNoteCommands.isEmpty != true {
                 Button("Today") {
-                    if let session = model?.session { Task { await session.openDailyNote() } }
+                    if let session = model?.session {
+                        Task { await DailyNoteCommand.today.performAndReveal(in: session) }
+                    }
                 }
                 .keyboardShortcut("d")
                 .disabled(model?.session == nil)
                 Button("Previous Day") {
-                    if let session = model?.session { Task { await session.openAdjacentDailyNote(-1) } }
+                    if let session = model?.session {
+                        Task { await DailyNoteCommand.previousDay.performAndReveal(in: session) }
+                    }
                 }
                 .keyboardShortcut(.leftArrow, modifiers: [.command, .option])
                 .disabled(model?.session == nil)
                 Button("Next Day") {
-                    if let session = model?.session { Task { await session.openAdjacentDailyNote(1) } }
+                    if let session = model?.session {
+                        Task { await DailyNoteCommand.nextDay.performAndReveal(in: session) }
+                    }
                 }
                 .keyboardShortcut(.rightArrow, modifiers: [.command, .option])
                 .disabled(model?.session == nil)

@@ -89,6 +89,9 @@ struct ViewQueryEditor: View {
                 .textSelection(.enabled)
             Text("The same text as in a view block in a note. A change here or in the bar shows in the other at once.")
                 .foregroundStyle(chrome.muted)
+            if let guide = URL(string: "https://github.com/note62/note62/blob/main/docs/pruvodce/mac.md#pohledy") {
+                Link("How a view is written", destination: guide)
+            }
         }
     }
 }

@@ -27,7 +27,7 @@ struct MainWindowView: View {
     @State private var searchSeed = ""
     @AppStorage(EditorSetting.lineNumbersKey) private var lineNumbers = true
     @AppStorage("sidebarVisible") private var sidebarVisible = true
-    @AppStorage("sidebarSection") private var sidebarSection = SidebarSection.files
+    @AppStorage(SidebarSection.storageKey) private var sidebarSection = SidebarSection.files
     @AppStorage("sidebarWidth") private var sidebarWidth = PanelWidth.sidebarDefault
     @AppStorage("agentPanelWidth") private var agentPanelWidth = PanelWidth.agentDefault
     @State private var isFullScreen = false
@@ -480,7 +480,7 @@ extension MainWindowView {
 /// the only one that shows the tree).
 struct BreadcrumbView: View {
     let session: VaultSession
-    @AppStorage("sidebarSection") private var sidebarSection = SidebarSection.files
+    @AppStorage(SidebarSection.storageKey) private var sidebarSection = SidebarSection.files
     @Environment(\.chrome) private var chrome
 
     var body: some View {
