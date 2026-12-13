@@ -44,11 +44,14 @@ struct ACPViewPolicy: Sendable {
 enum ACPSnapshotError: Error, CustomStringConvertible {
     case tooLarge(String)
     case unreadable
+    case locksUnsupported
 
     var description: String {
         switch self {
         case .tooLarge(let what): "the vault is too large for an agent session (\(what))"
         case .unreadable: "the vault could not be copied"
+        case .locksUnsupported:
+            "the folder of the working copies does not support file locks (flock); set [acp] work_dir"
         }
     }
 }
@@ -102,6 +105,8 @@ final class ACPWorkingCopy: @unchecked Sendable {
     /// Files that were looked at and are not applied (not notes, refused): not looked at again until they change.
     private var settled: [String: ACPCopyFile] = [:]
     private(set) var skipped = 0
+    /// Notes applied to the vault in this session (for the limit of the session).
+    private var appliedNotes = 0
     /// The held lock of the session (see ``removeStale(in:)``) and the device of the workspace.
     var lockDescriptor: Int32 = -1
     private(set) var device: dev_t = 0
@@ -219,6 +224,9 @@ final class ACPWorkingCopy: @unchecked Sendable {
     }
 
     func dropBase(_ path: String) { lock.withLock { entries[path] = nil } }
+
+    var applied: Int { lock.withLock { appliedNotes } }
+    func countApplied() { lock.withLock { appliedNotes += 1 } }
 
     func settle(_ path: String, _ file: ACPCopyFile) { lock.withLock { settled[path] = file } }
     func isSettled(_ path: String, _ file: ACPCopyFile) -> Bool { lock.withLock { settled[path] == file } }

@@ -7,6 +7,12 @@ import Darwin
 import Glibc
 #endif
 
+/// What a look at the copy found: the files, and the folders that could not be read (what is in them is unknown).
+struct ACPScan: Sendable {
+    var files: [String: ACPCopyFile] = [:]
+    var unreadable: [String] = []
+}
+
 /// A file of the working copy read safely, and what is known of it before the read.
 struct ACPFileRead: Sendable {
     var data: Data
@@ -26,8 +32,9 @@ extension ACPWorkingCopy {
         let descriptor = open(path, O_RDONLY | O_CREAT | O_NOFOLLOW | O_CLOEXEC, 0o600)
         guard descriptor >= 0 else { throw ACPSnapshotError.unreadable }
         guard flock(descriptor, LOCK_EX | LOCK_NB) == 0 else {
+            let code = errno
             close(descriptor)
-            throw ACPSnapshotError.unreadable
+            throw code == ENOLCK ? ACPSnapshotError.locksUnsupported : ACPSnapshotError.unreadable
         }
         lockDescriptor = descriptor
     }
@@ -76,7 +83,8 @@ extension ACPWorkingCopy {
             let folder = workDirectory.appendingPathComponent(name)
             var info = stat()
             guard lstat(folder.path, &info) == 0, info.st_mode & S_IFMT == S_IFDIR else { continue }
-            let descriptor = open(folder.appendingPathComponent(lockName).path, O_RDONLY | O_NOFOLLOW | O_CLOEXEC)
+            let descriptor = open(
+                folder.appendingPathComponent(lockName).path, O_RDONLY | O_NOFOLLOW | O_CLOEXEC | O_NONBLOCK)
             if descriptor >= 0 {
                 defer { close(descriptor) }
                 guard flock(descriptor, LOCK_EX | LOCK_NB) == 0 else { continue }  // in use
@@ -102,7 +110,16 @@ extension ACPWorkingCopy {
         guard fstat(descriptor, &info) == 0, info.st_mode & S_IFMT == S_IFREG, Int(info.st_size) <= limit else {
             return nil
         }
-        return try? handle.readToEnd() ?? Data()
+        return readBounded(handle, limit: limit)
+    }
+
+    /// At most `limit` bytes of the file; nil when there is more (a file can grow while it is read, and a sparse file
+    /// is as long as the agent says, so the size seen first proves nothing). Never holds more than `limit + 1` bytes.
+    static func readBounded(_ handle: FileHandle, limit: Int) -> Data? {
+        let chunk: Data?
+        do { chunk = try handle.read(upToCount: limit == Int.max ? limit : limit + 1) } catch { return nil }
+        let data = chunk ?? Data()  // nil at the end of an empty file
+        return data.count <= limit ? data : nil
     }
 
     static func fileInfo(_ url: URL) -> ACPCopyFile? {
@@ -139,39 +156,37 @@ extension ACPWorkingCopy {
             return nil
         }
         let handle = FileHandle(fileDescriptor: descriptor, closeOnDealloc: true)
-        guard let data = try? handle.readToEnd() ?? Data(), data.count <= limit else { return nil }
+        guard let data = Self.readBounded(handle, limit: limit) else { return nil }
         return ACPFileRead(data: data, file: ACPCopyFile(info))
     }
 
     /// The regular files of the copy now, by their path in the vault. Links are not followed and not listed; neither
-    /// is anything inside a folder that is a link. A folder that cannot be read is an error, not an empty folder: what
-    /// cannot be seen must not look deleted.
-    func scan() throws -> [String: ACPCopyFile] {
-        var found: [String: ACPCopyFile] = [:]
-        func visit(_ folder: URL, _ path: String) throws {
-            let names: [String]
-            do {
-                names = try FileManager.default.contentsOfDirectory(atPath: folder.path)
-            } catch {
-                throw ACPSnapshotError.unreadable
+    /// is anything inside a folder that is a link. A folder that cannot be read is reported, not taken for an empty
+    /// one: what cannot be seen must not look deleted (the caller applies no deletion then).
+    func scan() -> ACPScan {
+        var result = ACPScan()
+        func visit(_ folder: URL, _ path: String) {
+            guard let names = try? FileManager.default.contentsOfDirectory(atPath: folder.path) else {
+                result.unreadable.append(path.isEmpty ? "." : path)
+                return
             }
             for name in names {
                 let child = VaultPath.join(path, name)
                 let url = folder.appendingPathComponent(name)
                 var info = stat()
                 guard lstat(url.path, &info) == 0 else {
-                    if errno == ENOENT { continue }  // gone while looking
-                    throw ACPSnapshotError.unreadable
+                    if errno != ENOENT { result.unreadable.append(child) }  // gone while looking is no error
+                    continue
                 }
                 switch info.st_mode & S_IFMT {
-                case S_IFDIR: try visit(url, child)
-                case S_IFREG: found[child] = ACPCopyFile(info)
+                case S_IFDIR: visit(url, child)
+                case S_IFREG: result.files[child] = ACPCopyFile(info)
                 default: continue
                 }
             }
         }
-        try visit(workspace, "")
-        return found
+        visit(workspace, "")
+        return result
     }
 
     /// True only when the file is certainly gone: every folder above it is still a folder (not a link or a file put in

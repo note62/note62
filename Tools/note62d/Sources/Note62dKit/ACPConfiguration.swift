@@ -64,6 +64,9 @@ public struct ACPConfiguration: Sendable, Equatable {
     /// The most deletions one write-back applies. Lower than the writes: a copy that was emptied by mistake must not
     /// empty the vault (a deletion reaches every device). The rest of them is not applied.
     public var maxDeletesPerSync = 50
+    /// The most notes one session applies in all (the end of the session included): a tree of tools left in the copy
+    /// (`npm install`) must not fill the vault. What is over it is not applied and is named in the audit log.
+    public var maxChangesPerSession = 5000
     /// Where the working copies are made (a folder that is not inside a vault); nil is the temporary folder of the system.
     public var workDirectory: String?
     /// The largest message of either direction (docs/08, the protocol: 16 MiB).
@@ -116,6 +119,7 @@ extension ServerConfiguration {
         acp.maxSnapshotBytes = try number("max_snapshot_bytes", 1_048_576...Int.max / 2, acp.maxSnapshotBytes)
         acp.maxFileBytes = try number("max_file_bytes", 4096...1_073_741_824, acp.maxFileBytes)
         acp.maxChangesPerSync = try number("max_changes_per_sync", 1...100_000, acp.maxChangesPerSync)
+        acp.maxChangesPerSession = try number("max_changes_per_session", 1...10_000_000, acp.maxChangesPerSession)
         acp.maxDeletesPerSync = try number("max_deletes_per_sync", 1...100_000, acp.maxDeletesPerSync)
         acp.workDirectory = try string("work_dir", in: section, "[acp]")
         if let folder = acp.workDirectory, !folder.hasPrefix("/") {

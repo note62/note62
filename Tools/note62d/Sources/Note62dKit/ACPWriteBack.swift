@@ -48,18 +48,19 @@ struct ACPWriteBack: Sendable {
     // MARK: Applying
 
     /// Applies what changed in the copy since the last time. With `final` (the session ends) nothing is left for later:
-    /// all notes are applied, batch after batch, and a change that conflicted is saved as a copy.
+    /// all notes are applied, batch after batch, up to the limit of the session.
     func apply(_ copy: ACPWorkingCopy, final: Bool) async -> ACPSyncReport {
         var report = ACPSyncReport()
-        let files: [String: ACPCopyFile]
-        do {
-            files = try await blockingWork { Result { try copy.scan() } }.get()
-        } catch {
-            // What cannot be listed cannot be told from what was deleted: nothing is applied this time.
+        let scan = await blockingWork { copy.scan() }
+        let files = scan.files
+        // A folder that cannot be read says nothing about what is in it: the visible files are applied, but nothing
+        // is deleted this time, and the audit log says which folders were not looked into.
+        for folder in scan.unreadable {
             report.failed += 1
-            await record(".", .failed, "the working copy could not be read, nothing was applied")
-            log("the working copy of an agent could not be read, its changes are not applied: \(error)")
-            return report
+            await record(folder, .failed, "the folder of the working copy could not be read, no deletion applied")
+        }
+        if !scan.unreadable.isEmpty {
+            log("a folder of the working copy of an agent could not be read, its deletions are not applied")
         }
         var writes: [String] = []
         for (path, file) in files.sorted(by: { $0.key < $1.key }) {
@@ -79,54 +80,73 @@ struct ACPWriteBack: Sendable {
             }
             writes.append(path)
         }
-        let deletes = copy.basePaths.filter { files[$0] == nil }.sorted()
+        let deletes = scan.unreadable.isEmpty ? copy.basePaths.filter { files[$0] == nil }.sorted() : []
         guard !writes.isEmpty || !deletes.isEmpty || (final && !copy.conflicts.isEmpty) else { return report }
         do {
             // Like the write tools: no change that cannot be logged.
             try await service.audit.prepare()
         } catch {
             log("the audit log cannot be written, so the changes of an agent are not applied: \(error)")
-            report.failed = writes.count + deletes.count
+            report.failed += writes.count + deletes.count
             return report
         }
-        let batch = max(1, limits.maxChangesPerSync)
-        var index = 0
-        while index < writes.count {
-            if !final, index >= batch {
-                report.deferred += writes.count - index
-                break
-            }
-            for path in writes[index..<min(index + batch, writes.count)] {
-                await write(path, in: copy, report: &report)
-            }
-            index += batch
-        }
+        await applyWrites(writes, final: final, files: files, in: copy, report: &report)
         await applyDeletes(deletes, final: final, in: copy, report: &report)
         if final { await saveConflicts(of: copy, report: &report) }
         return report
     }
 
+    private func applyWrites(
+        _ writes: [String], final: Bool, files: [String: ACPCopyFile], in copy: ACPWorkingCopy,
+        report: inout ACPSyncReport
+    ) async {
+        let allowance = max(0, limits.maxChangesPerSession - copy.applied)
+        let batch = max(1, limits.maxChangesPerSync)
+        let allowed = Array(writes.prefix(allowance))
+        var index = 0
+        while index < allowed.count {
+            if !final, index >= batch { break }
+            for path in allowed[index..<min(index + batch, allowed.count)] {
+                await write(path, scanned: files[path], in: copy, report: &report)
+            }
+            index += batch
+        }
+        report.deferred += max(0, allowed.count - index)
+        // Over the limit of the session: never applied, said path by path so the owner can find them.
+        for path in writes.dropFirst(allowed.count) {
+            await record(path, .refused, "not applied, more than \(limits.maxChangesPerSession) notes in one session")
+            report.refused += 1
+            if let file = files[path] { copy.settle(path, file) }
+        }
+    }
+
     /// Deletions are applied up to a lower limit than writes: a wrongly emptied copy must not empty the vault, and the
-    /// deletion spreads to every device. The notes over the limit stay in the vault (and are said in the audit log
+    /// deletion spreads to every device. The notes over the limit stay in the vault (and are named in the audit log
     /// when the session ends).
     private func applyDeletes(
         _ deletes: [String], final: Bool, in copy: ACPWorkingCopy, report: inout ACPSyncReport
     ) async {
         let allowed = max(0, limits.maxDeletesPerSync)
         for path in deletes.prefix(allowed) { await delete(path, in: copy, report: &report) }
-        let rest = deletes.count - min(deletes.count, allowed)
-        guard rest > 0 else { return }
+        let rest = deletes.dropFirst(allowed)
+        guard !rest.isEmpty else { return }
         if final {
-            report.refused += rest
-            await record(".", .refused, "\(rest) deletions not applied, more than \(allowed) in one go")
+            for path in rest {
+                await record(path, .refused, "not deleted, more than \(allowed) deletions in one go")
+                report.refused += 1
+            }
         } else {
-            report.deferred += rest
+            report.deferred += rest.count
         }
     }
 
     // MARK: One note
 
-    private func write(_ path: String, in copy: ACPWorkingCopy, report: inout ACPSyncReport) async {
+    private func write(
+        _ path: String, scanned: ACPCopyFile?, in copy: ACPWorkingCopy, report: inout ACPSyncReport
+    ) async {
+        // What is refused or in conflict is looked at once; it comes back when the agent changes the file again.
+        func settle() { if let scanned { copy.settle(path, scanned) } }
         guard path.lowercased().hasSuffix(".md") else {
             report.ignored += 1
             return
@@ -140,6 +160,7 @@ struct ACPWriteBack: Sendable {
         guard let read = await blockingWork({ copy.readFile(path, limit: limit) }) else {
             await record(path, .refused, "not a plain file or larger than \(limit) bytes")
             report.refused += 1
+            settle()
             return
         }
         let data = read.data
@@ -147,6 +168,7 @@ struct ACPWriteBack: Sendable {
         if let problem = Self.problem(with: data) {
             await record(path, .refused, problem)
             report.refused += 1
+            settle()
             return
         }
         let hash = ContentHash.sha256Hex(data)
@@ -164,6 +186,7 @@ struct ACPWriteBack: Sendable {
                 copy.markConflict(path)
                 report.conflicts += 1
                 await record(path, .conflict, "the note changed in the vault meanwhile, kept in the vault")
+                settle()
                 return
             }
             if existing == nil { try await ensureFolders(of: path) }
@@ -171,11 +194,14 @@ struct ACPWriteBack: Sendable {
             copy.setBase(path, hash: hash, of: file)
             copy.clearConflict(path)
             report.written += 1
+            copy.countApplied()
             let what = precondition.replaced ? "replaced a note" : "created a note"
             await record(path, .applied, "\(what), \(data.count) bytes", precondition.version)
             await forgetIfLocked(path, precondition.version)
         } catch {
+            let before = report.conflicts + report.refused
             await failed(path, error, in: &report)
+            if report.conflicts + report.refused > before { settle() }
         }
     }
 

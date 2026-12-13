@@ -74,13 +74,20 @@ struct ACPSession: Sendable {
         var process: AgentProcess?
         var processID: UUID?
         var writeBack: ACPWriteBack?
-        /// The connection ended because the token was revoked or changed: what the agent did is not applied.
-        var discardChanges = false
+        private let lock = NSLock()
+        private var discarding = false
+
+        /// The token was revoked or changed: what the agent did since is not applied, ever (not after a turn, not at
+        /// the end), whatever the client does afterwards.
+        var discardChanges: Bool {
+            get { lock.withLock { discarding } }
+            set { lock.withLock { discarding = newValue } }
+        }
     }
 
     func run(_ inbound: WebSocketInboundStream, _ outbound: WebSocketOutboundWriter) async throws {
         guard await host.activate(request.reservations) else {
-            try? await Task.sleep(for: .milliseconds(50))  // see `serveAgent`
+            try? await Task.sleep(for: .milliseconds(50))  // a workaround, see `serveAgent`
             await closeSocket(outbound, ACPCloseCode.tooManyConnections, "too many connections")
             await host.release(request.reservations)
             return
@@ -113,7 +120,7 @@ struct ACPSession: Sendable {
         let interval = request.recheckInterval
         let ending = await withTaskGroup(of: Ending.self) { group in
             group.addTask { await pumpAgent(process, relay, outbound, resources, writes: permission == .write) }
-            group.addTask { await watchToken(every: interval, outbound) }
+            group.addTask { await watchToken(every: interval, outbound, resources, process) }
             let mine = await pumpClient(&iterator, relay, process)
             group.cancelAll()
             // The client side is over; when the agent ended or the token went first, that is the reason.
@@ -121,7 +128,6 @@ struct ACPSession: Sendable {
             for await ending in group where !ending.isClientGone { other = ending }
             return mine.isClientGone ? other : mine
         }
-        if case .revoked = ending { resources.discardChanges = true }
         if case .violation(let reason) = ending {
             await closeSocket(outbound, ACPCloseCode.policy, String(reason.prefix(100)))
         } else if case .tooLarge = ending {
@@ -131,23 +137,33 @@ struct ACPSession: Sendable {
 
     /// Looks every `interval` whether the token is still valid (an owner revokes it by removing it from the token
     /// store); when it is not, closes the connection with 4401.
-    private func watchToken(every interval: Duration, _ outbound: WebSocketOutboundWriter) async -> Ending {
-        let token = request.token
-        let service = request.service
+    private func watchToken(
+        every interval: Duration, _ outbound: WebSocketOutboundWriter, _ resources: Resources, _ process: AgentProcess
+    ) async -> Ending {
         while !Task.isCancelled {
             try? await Task.sleep(for: interval)
             if Task.isCancelled { break }
-            // The same token, with the same rights: a token that was changed to read-only does not go on writing.
-            let valid = service.registry.tokens(vault: service.name, scope: .acp).contains {
-                $0.name == token.name && $0.secret == token.secret && $0.permission == token.permission
-                    && $0.writeMode == token.writeMode
-            }
-            if !valid {
+            if !tokenIsValid() {
+                // Decided here, not by whatever the client does next: from now on nothing is applied, and the agent is
+                // ended (which also frees a write to an agent that does not read).
+                resources.discardChanges = true
+                process.closeInput()
                 await closeSocket(outbound, ACPCloseCode.unauthorized, "the token is no longer valid")
+                await process.terminate(grace: configuration.terminateGrace)
                 return .revoked
             }
         }
         return .clientGone
+    }
+
+    /// The same token with the same rights: a token that was changed to read-only does not go on writing.
+    private func tokenIsValid() -> Bool {
+        let token = request.token
+        let service = request.service
+        return service.registry.tokens(vault: service.name, scope: .acp).contains {
+            $0.name == token.name && $0.secret == token.secret && $0.permission == token.permission
+                && $0.writeMode == token.writeMode
+        }
     }
 
     /// The first message of the client must be `configure`, within the time the configuration allows.
@@ -285,15 +301,18 @@ struct ACPSession: Sendable {
             // Whatever is not a JSON object (a stray line of output) is not a message.
             guard line.first(where: { $0 != 0x20 && $0 != 0x09 && $0 != 0x0D }) == UInt8(ascii: "{") else { continue }
             // The changes of a turn are applied before the client is told the turn is over.
-            if relay.endsTurn(line), writes, let copy = resources.copy, let writeBack = resources.writeBack {
-                let report = await writeBack.apply(copy, final: false)
-                if report.changedAnything { host.log(Self.summary(report, final: false)) }
+            if relay.endsTurn(line), writes, !resources.discardChanges, let copy = resources.copy {
+                if let writeBack = resources.writeBack {
+                    let report = await writeBack.apply(copy, final: false)
+                    if report.changedAnything { host.log(Self.summary(report, final: false)) }
+                }
             }
             // A line that is not valid UTF-8 is not a message of the protocol either.
             guard let text = String(data: line, encoding: .utf8) else { continue }
             do {
                 try await outbound.write(.text(text))
             } catch {
+                process.closeInput()  // a write to an agent that does not read must not hold the session
                 return .clientGone
             }
         }
@@ -324,6 +343,7 @@ struct ACPSession: Sendable {
                 if let id = resources.processID { host.unregister(id) }
             }
             if let copy = resources.copy {
+                if !tokenIsValid() { resources.discardChanges = true }
                 if resources.discardChanges {
                     host.log("agent changes not applied: the token was revoked or changed")
                 } else if let writeBack = resources.writeBack {

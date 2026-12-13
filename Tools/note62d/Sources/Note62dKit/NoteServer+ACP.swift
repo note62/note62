@@ -19,13 +19,13 @@ extension NoteServer {
         return (service, token)
     }
 
-    /// The answer to a plain HTTP request of the address (no upgrade): 404 where no agent is offered, otherwise 401
-    /// without a valid token and 426 ("this is a WebSocket") with one.
     /// Whether the request carries a token of this server (for any vault).
     private func knowsToken(_ request: Request) -> Bool {
         TokenAuthenticator(tokens: registry.all()).authenticate(authorization: request.headers[.authorization]) != nil
     }
 
+    /// The answer to a plain HTTP request of the address (no upgrade): 404 where no agent is offered, otherwise 401
+    /// without a valid token and 426 ("this is a WebSocket") with one.
     func agentRequest(_ request: Request, _ route: Route) -> Response {
         guard agents.isEnabled, let service = route.service, !agents.configuration.agents(for: service.name).isEmpty
         else {
@@ -96,8 +96,9 @@ extension NoteServer {
     ) async throws {
         switch admission {
         case .refuse(let code, let reason):
-            // The close comes a moment after the handshake: a client that is still taking the upgrade response would
-            // otherwise lose the frame that follows it in the same read, and wait for a close that never comes.
+            // A workaround, not a fix: the close comes a moment after the handshake because a client that is still
+            // taking the upgrade response loses the frame that follows it in the same read and waits for a close that
+            // never comes. The real fix (reading on past the upgrade response) belongs to the client library.
             try? await Task.sleep(for: .milliseconds(50))
             await closeSocket(outbound, code, reason)
         case .session(let request):
