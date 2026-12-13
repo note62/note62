@@ -366,7 +366,7 @@ struct SyncSettingsView: View {
                 Text("Open a vault to set up its synchronization.").foregroundStyle(.secondary)
             }
             .formStyle(.grouped)
-            .frame(height: 600)
+            .frame(maxHeight: .infinity)
         }
     }
 }
@@ -441,7 +441,7 @@ private struct SyncSettingsForm: View {
         }
         .formStyle(.grouped)
         .padding(.vertical, 4)
-        .frame(height: 600)
+        .frame(maxHeight: .infinity)
         .task { await model.load() }
     }
 

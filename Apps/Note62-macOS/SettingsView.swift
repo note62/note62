@@ -57,7 +57,9 @@ struct SettingsView: View {
         }
         .background(chrome.background)
         .environment(\.chrome, chrome)
+        // The width is fixed, the height is the user's: long panes (roles of folders, agents) need the room.
         .frame(width: 520)
+        .frame(minHeight: 420, idealHeight: 620, maxHeight: .infinity)
         .preferredColorScheme(appearance.preferredColorScheme)
         .tint(appearance.active(colorScheme, contrast).tint)
         #if DEBUG

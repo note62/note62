@@ -24,7 +24,7 @@ struct VaultSettingsView: View {
                     Text("Open a vault to set the roles of its folders.").foregroundStyle(.secondary)
                 }
                 .formStyle(.grouped)
-                .frame(height: 220)
+                .frame(maxHeight: .infinity)
             }
             Form {
                 Section {
