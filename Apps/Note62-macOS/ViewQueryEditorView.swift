@@ -3,45 +3,24 @@ import SwiftUI
 import ThemeKit
 import ViewsKit
 
-/// The editor of the definition of an open view (docs/09, docs/18): filters, sort and grouping by clicking, and the
-/// text of the definition beside it. Both change the same text (`ViewQueryEditorModel`), so a change in one shows
-/// in the other. The controls are always there (the panel does not jump while the user types) and are off when the
-/// text cannot be edited by them; the line under them says why.
+/// The advanced part of the editor of the definition of an open view (docs/09, docs/18): the text of the definition,
+/// shown under the bar on request. The controls of the bar (`ViewQuerySection`) and the text change the same text
+/// (`ViewQueryEditorModel`), so a change in one shows in the other. The controls are off when the text cannot be
+/// edited by them; the line under the text says why.
 struct ViewQueryEditor: View {
     let query: ViewQueryEditorModel
     @Environment(\.chrome) private var chrome
 
     var body: some View {
         VStack(alignment: .leading, spacing: 10) {
-            // The text first: the controls above it would push it around as rows of filters and sort come and go.
             textField
             status
-            ViewQueryControlsView(query: query, definition: query.shownDefinition)
-                .disabled(query.editableDefinition == nil)
-                .opacity(query.editableDefinition == nil ? 0.5 : 1)
-            saveStatus
         }
         .padding(.horizontal, 16)
         .padding(.vertical, 12)
         .chromeFont(12)
         .frame(maxWidth: .infinity, alignment: .leading)
         .background(chrome.chrome)
-        .onChange(of: query.panel.sourceText) { query.followPanel() }
-    }
-
-    /// Whether what is edited is saved, and under what name.
-    private var saveStatus: some View {
-        let model = query.panel
-        let text: String
-        if let name = model.name {
-            text =
-                model.hasUnsavedChanges
-                ? String(localized: "Unsaved changes of the view “\(name)”. Save them with Save in the header.")
-                : String(localized: "Saved as the view “\(name)”.")
-        } else {
-            text = String(localized: "This view is not saved. Save it with Save View… in the header.")
-        }
-        return Text(text).foregroundStyle(chrome.muted)
     }
 
     /// One line of a fixed height: why the controls are off, why a change was refused, or the error of the text.
@@ -64,43 +43,20 @@ struct ViewQueryEditor: View {
         .frame(maxWidth: .infinity, minHeight: 34, alignment: .topLeading)
     }
 
-    private struct Message {
-        let text: String
-        let symbol: String
-        var isError = false
-    }
-
-    private var statusMessage: Message? {
-        if let error = query.textError {
-            return Message(
-                text: String(
-                    localized:
-                        "Line \(error.line), column \(error.column): \(ViewBlockTexts.definitionErrorText(error.kind))"
-                ),
-                symbol: "exclamationmark.triangle.fill", isError: true)
-        }
-        if let rejection = query.rejection {
-            return Message(
-                text: String(
-                    localized:
-                        "This change cannot be applied: \(ViewBlockTexts.definitionErrorText(rejection.kind))"),
-                symbol: "exclamationmark.triangle.fill", isError: true)
-        }
-        if let notice = query.notice {
-            return Message(text: ViewText.message(notice), symbol: "exclamationmark.triangle.fill", isError: true)
-        }
+    private var statusMessage: QueryStatusMessage? {
+        if let refusal = query.refusal { return refusal }
         if query.canConvert {
-            return Message(
+            return QueryStatusMessage(
                 text: String(
                     localized: """
                         The text is written differently from how the editor writes it. \
-                        Convert it to use the controls above; the meaning stays.
+                        Convert it to use the controls of the bar; the meaning stays.
                         """), symbol: "info.circle")
         }
         let reasons = query.textOnlyReasons
         if !reasons.isEmpty {
             let text = reasons.map { ViewText.message($0) }.joined(separator: " ")
-            return Message(
+            return QueryStatusMessage(
                 text: String(localized: "This view can only be edited as text. \(text)"), symbol: "info.circle")
         }
         return nil
@@ -116,25 +72,56 @@ struct ViewQueryEditor: View {
             .frame(height: 112)
             .background(RoundedRectangle(cornerRadius: AppButtonStyle.radius).fill(chrome.control))
             .overlay(RoundedRectangle(cornerRadius: AppButtonStyle.radius).strokeBorder(chrome.border))
-            Text("The same text as in a view block in a note. A change here or above shows in the other at once.")
+            Text("The same text as in a view block in a note. A change here or in the bar shows in the other at once.")
                 .foregroundStyle(chrome.muted)
         }
     }
 }
 
-/// The controls of the visual part: they only call `ViewQueryEditorModel.edit(_:)`.
-private struct ViewQueryControlsView: View {
+/// A line that says why a change or the text was refused (the advanced text and the popovers of the bar show it).
+struct QueryStatusMessage {
+    let text: String
+    let symbol: String
+    var isError = false
+}
+
+extension ViewQueryEditorModel {
+    /// The error of the text, a refused change or a notice; `nil` when there is nothing to correct.
+    var refusal: QueryStatusMessage? {
+        if let error = textError {
+            return QueryStatusMessage(
+                text: String(
+                    localized:
+                        "Line \(error.line), column \(error.column): \(ViewBlockTexts.definitionErrorText(error.kind))"
+                ),
+                symbol: "exclamationmark.triangle.fill", isError: true)
+        }
+        if let rejection {
+            return QueryStatusMessage(
+                text: String(
+                    localized:
+                        "This change cannot be applied: \(ViewBlockTexts.definitionErrorText(rejection.kind))"),
+                symbol: "exclamationmark.triangle.fill", isError: true)
+        }
+        if let notice {
+            return QueryStatusMessage(
+                text: ViewText.message(notice), symbol: "exclamationmark.triangle.fill", isError: true)
+        }
+        return nil
+    }
+}
+
+/// The controls of one button of the bar: they only call `ViewQueryEditorModel.edit(_:)`. They are off when the text
+/// is not written the way the editor writes it.
+struct ViewQuerySection: View {
     let query: ViewQueryEditorModel
-    let definition: ViewDefinition
+    let section: ViewBarSection
     @Environment(\.chrome) private var chrome
+
+    private var definition: ViewDefinition { query.shownDefinition }
 
     private func edit(_ change: @escaping (inout ViewDefinition) -> Void) {
         Task { await query.edit(change) }
-    }
-
-    private var listsRows: Bool {
-        if case .calendar = definition.layout { return false }
-        return true
     }
 
     /// A property to start a new filter or sort with: tasks have their own fields (docs/18).
@@ -146,14 +133,51 @@ private struct ViewQueryControlsView: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 10) {
-            sourceRows
-            filterRows
-            if listsRows { sortRows }
-            switch definition.layout {
-            case .table(let table): TableControls(query: query, table: table)
-            case .kanban(let board): KanbanControls(query: query, board: board)
-            case .calendar(let calendar): CalendarControls(query: query, calendar: calendar)
+            if query.editableDefinition == nil {
+                Text("The text of the view is written differently from how the editor writes it. Use Advanced.")
+                    .foregroundStyle(chrome.muted)
+                    .frame(maxWidth: 380, alignment: .leading)
             }
+            if let refusal = query.refusal {
+                Label {
+                    Text(refusal.text).fixedSize(horizontal: false, vertical: true)
+                } icon: {
+                    Image(systemName: refusal.symbol)
+                }
+                .foregroundStyle(chrome.dangerText)
+                .frame(maxWidth: 380, alignment: .leading)
+            }
+            Group {
+                switch section {
+                case .filter:
+                    sourceRows
+                    filterRows
+                case .sort: sortRows
+                case .group: groupRows
+                case .properties: propertyRows
+                }
+            }
+            .disabled(query.editableDefinition == nil)
+            .opacity(query.editableDefinition == nil ? 0.5 : 1)
+        }
+        .padding(14)
+        .chromeFont(12)
+        .frame(minWidth: 380, alignment: .leading)
+    }
+
+    @ViewBuilder private var groupRows: some View {
+        switch definition.layout {
+        case .table(let table): TableGroupControls(query: query, table: table)
+        case .kanban(let board): KanbanControls(query: query, board: board)
+        case .calendar: EmptyView()
+        }
+    }
+
+    @ViewBuilder private var propertyRows: some View {
+        switch definition.layout {
+        case .table(let table): TableColumnsControls(query: query, table: table)
+        case .calendar(let calendar): CalendarControls(query: query, calendar: calendar)
+        case .kanban: EmptyView()
         }
     }
 
