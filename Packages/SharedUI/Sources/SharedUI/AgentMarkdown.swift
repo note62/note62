@@ -1,0 +1,272 @@
+import Foundation
+
+// The answer of the agent as blocks (docs/08, docs/09): paragraphs, headings, bullet and numbered lists (nested), fenced
+// code. `AttributedString(markdown:)` with the inline-only syntax shows bold, links and code but leaves the block
+// markers (`- `, `1. `) as text, so the panel draws the blocks itself and only the text inside a block goes through
+// the inline parser. The parser is tolerant on purpose: an answer streams in piece by piece, so every prefix of an
+// answer must give sensible blocks (an open code fence is code, a lone `-` is an empty item).
+
+/// A block of an answer of the agent.
+public enum AgentMarkdownBlock: Equatable, Sendable {
+    case paragraph(String)
+    case heading(level: Int, text: String)
+    /// `isClosed` is false for a fence that has not been closed yet (the answer is still streaming).
+    case code(language: String?, text: String, isClosed: Bool)
+    case list(AgentMarkdownList)
+    case rule
+}
+
+/// A bullet or numbered list; the items may hold nested lists and code.
+public struct AgentMarkdownList: Equatable, Sendable {
+    public struct Item: Equatable, Sendable {
+        /// The text of the item (inline Markdown), the lines of a paragraph joined by `\n`.
+        public var text: String
+        public var children: [AgentMarkdownBlock]
+    }
+
+    public var isOrdered: Bool
+    /// The number of the first item of a numbered list.
+    public var start: Int
+    public var items: [Item]
+}
+
+public enum AgentMarkdown {
+    /// The blocks of an answer (a complete one or the part that has arrived so far).
+    public static func blocks(_ text: String) -> [AgentMarkdownBlock] {
+        var parser = Parser()
+        let normalized = text.replacingOccurrences(of: "\r\n", with: "\n").replacingOccurrences(of: "\r", with: "\n")
+        parser.run(normalized.split(separator: "\n", omittingEmptySubsequences: false).map(String.init))
+        return parser.blocks
+    }
+
+    /// The inline Markdown of a block (bold, italic, code, links) with its line breaks.
+    public static func inline(_ text: String) -> AttributedString {
+        let options = AttributedString.MarkdownParsingOptions(interpretedSyntax: .inlineOnlyPreservingWhitespace)
+        return (try? AttributedString(markdown: text, options: options)) ?? AttributedString(text)
+    }
+
+    // MARK: Parser
+
+    private struct FlatItem {
+        var indent: Int
+        var isOrdered: Bool
+        var number: Int
+        var text: String
+        var children: [AgentMarkdownBlock] = []
+    }
+
+    private struct Marker {
+        var indent: Int
+        var isOrdered: Bool
+        var number: Int
+        var content: String
+    }
+
+    private struct Parser {
+        var blocks: [AgentMarkdownBlock] = []
+        private var paragraph: [String] = []
+        private var items: [FlatItem] = []
+        private var blankBefore = false
+
+        mutating func run(_ lines: [String]) {
+            var index = 0
+            while index < lines.count {
+                let line = lines[index]
+                index += 1
+                if let fence = Self.fence(of: line) {
+                    var body: [String] = []
+                    var closed = false
+                    while index < lines.count {
+                        let next = lines[index]
+                        index += 1
+                        if Self.closes(next, fence) {
+                            closed = true
+                            break
+                        }
+                        body.append(Self.dropIndent(next, up: fence.indent))
+                    }
+                    addCode(fence, body: body.joined(separator: "\n"), closed: closed)
+                } else {
+                    add(line)
+                }
+            }
+            flushParagraph()
+            flushList()
+        }
+
+        private mutating func add(_ line: String) {
+            let trimmed = line.trimmingCharacters(in: .whitespaces)
+            if trimmed.isEmpty {
+                flushParagraph()
+                blankBefore = !items.isEmpty
+                return
+            }
+            if let level = Self.heading(trimmed, line) {
+                flushParagraph()
+                flushList()
+                blocks.append(.heading(level: level.level, text: level.text))
+            } else if Self.isRule(trimmed) {
+                flushParagraph()
+                flushList()
+                blocks.append(.rule)
+            } else if let marker = Self.marker(of: line),
+                // A numbered line that is not `1.` does not interrupt a paragraph (a year at the end of a sentence).
+                paragraph.isEmpty || !marker.isOrdered || marker.number == 1
+            {
+                flushParagraph()
+                items.append(
+                    FlatItem(indent: marker.indent, isOrdered: marker.isOrdered, number: marker.number, text: marker.content))
+                blankBefore = false
+            } else if let last = items.last {
+                let indent = Self.indent(of: line)
+                if blankBefore && indent <= last.indent {
+                    flushList()
+                    paragraph = [trimmed]
+                } else {
+                    // The next line of the item (also a lazy continuation without the indent).
+                    items[items.count - 1].text += (items[items.count - 1].text.isEmpty ? "" : "\n") + trimmed
+                }
+                blankBefore = false
+            } else {
+                paragraph.append(trimmed)
+            }
+        }
+
+        private mutating func addCode(_ fence: Fence, body: String, closed: Bool) {
+            let block = AgentMarkdownBlock.code(language: fence.language, text: body, isClosed: closed)
+            if let last = items.last, fence.indent > last.indent {
+                items[items.count - 1].children.append(block)
+                blankBefore = false
+                return
+            }
+            flushParagraph()
+            flushList()
+            blocks.append(block)
+        }
+
+        private mutating func flushParagraph() {
+            guard !paragraph.isEmpty else { return }
+            blocks.append(.paragraph(paragraph.joined(separator: "\n")))
+            paragraph = []
+        }
+
+        private mutating func flushList() {
+            guard !items.isEmpty else { return }
+            blocks += Self.tree(items[...])
+            items = []
+            blankBefore = false
+        }
+
+        /// Items deeper than an item are its children; the list changes when the kind of the marker does.
+        private static func tree(_ flat: ArraySlice<FlatItem>) -> [AgentMarkdownBlock] {
+            var result: [AgentMarkdownBlock] = []
+            var current: AgentMarkdownList?
+            var index = flat.startIndex
+            while index < flat.endIndex {
+                let item = flat[index]
+                var end = index + 1
+                while end < flat.endIndex, flat[end].indent > item.indent { end += 1 }
+                let nested = tree(flat[(index + 1)..<end])
+                let entry = AgentMarkdownList.Item(text: item.text, children: item.children + nested)
+                if var list = current, list.isOrdered == item.isOrdered {
+                    list.items.append(entry)
+                    current = list
+                } else {
+                    if let list = current { result.append(.list(list)) }
+                    current = AgentMarkdownList(isOrdered: item.isOrdered, start: item.number, items: [entry])
+                }
+                index = end
+            }
+            if let list = current { result.append(.list(list)) }
+            return result
+        }
+
+        // MARK: Lines
+
+        struct Fence {
+            var character: Character
+            var length: Int
+            var indent: Int
+            var language: String?
+        }
+
+        static func fence(of line: String) -> Fence? {
+            let trimmed = line.drop { $0 == " " || $0 == "\t" }
+            guard let first = trimmed.first, first == "`" || first == "~" else { return nil }
+            let length = trimmed.prefix { $0 == first }.count
+            guard length >= 3 else { return nil }
+            let info = trimmed.dropFirst(length).trimmingCharacters(in: .whitespaces)
+            // A backtick fence cannot have a backtick in its info string (`` ```code``` `` is inline code).
+            if first == "`", info.contains("`") { return nil }
+            let language = info.split(separator: " ").first.map(String.init)
+            return Fence(character: first, length: length, indent: indent(of: line), language: language)
+        }
+
+        static func closes(_ line: String, _ fence: Fence) -> Bool {
+            let trimmed = line.trimmingCharacters(in: .whitespaces)
+            return trimmed.count >= fence.length && trimmed.allSatisfy { $0 == fence.character }
+        }
+
+        static func dropIndent(_ line: String, up count: Int) -> String {
+            var removed = 0
+            return String(line.drop { character in
+                guard removed < count, character == " " else { return false }
+                removed += 1
+                return true
+            })
+        }
+
+        static func indent(of line: String) -> Int {
+            var width = 0
+            for character in line {
+                if character == " " { width += 1 } else if character == "\t" { width += 4 } else { break }
+            }
+            return width
+        }
+
+        static func heading(_ trimmed: String, _ line: String) -> (level: Int, text: String)? {
+            guard indent(of: line) < 4 else { return nil }
+            let level = trimmed.prefix { $0 == "#" }.count
+            guard (1...6).contains(level) else { return nil }
+            let rest = trimmed.dropFirst(level)
+            guard rest.isEmpty || rest.first == " " else { return nil }
+            var text = rest.trimmingCharacters(in: .whitespaces)
+            // The closing `#`s of `## Title ##`.
+            while text.hasSuffix("#") { text.removeLast() }
+            return (level, text.trimmingCharacters(in: .whitespaces))
+        }
+
+        static func isRule(_ trimmed: String) -> Bool {
+            guard let first = trimmed.first, "-*_".contains(first) else { return false }
+            let marks = trimmed.filter { $0 != " " }
+            return marks.count >= 3 && marks.allSatisfy { $0 == first }
+        }
+
+        /// `- text`, `* text`, `+ text`, `1. text`, `1) text` (also with nothing after the marker yet).
+        static func marker(of line: String) -> Marker? {
+            let width = indent(of: line)
+            let rest = line.drop { $0 == " " || $0 == "\t" }
+            guard let first = rest.first else { return nil }
+            var number = 0
+            var isOrdered = false
+            var afterMarker: Substring
+            if "-*+".contains(first) {
+                afterMarker = rest.dropFirst()
+            } else if first.isASCII, first.isNumber {
+                let digits = rest.prefix { $0.isASCII && $0.isNumber }
+                guard digits.count <= 9, let value = Int(digits) else { return nil }
+                let after = rest.dropFirst(digits.count)
+                guard let separator = after.first, separator == "." || separator == ")" else { return nil }
+                number = value
+                isOrdered = true
+                afterMarker = after.dropFirst()
+            } else {
+                return nil
+            }
+            if let next = afterMarker.first, next != " ", next != "\t" { return nil }
+            return Marker(
+                indent: width, isOrdered: isOrdered, number: number,
+                content: afterMarker.trimmingCharacters(in: .whitespaces))
+        }
+    }
+}

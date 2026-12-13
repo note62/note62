@@ -1,0 +1,165 @@
+import Foundation
+import Testing
+
+@testable import SharedUI
+
+/// The answer of the agent as blocks (docs/08): lists must not stay as paragraphs that start with "- ".
+@Suite struct AgentMarkdownTests {
+    private func items(_ texts: [String]) -> [AgentMarkdownList.Item] {
+        texts.map { AgentMarkdownList.Item(text: $0, children: []) }
+    }
+
+    @Test func aParagraphThenABlankLineThenABulletListIsAParagraphAndAList() {
+        let text = """
+            Vidím lokální složku **Note62 ukázka**. Je v ní pět …
+
+            - [Vítej.md](note62://a) je úvodní poznámka
+            - [Zahrada.md](note62://b) obsahuje tabulku
+            - [Deník z 11. prosince](note62://c) obsahuje úkoly
+
+            U zamčených poznámek vidím názvy `Deník/…` …
+            """
+        let blocks = AgentMarkdown.blocks(text)
+        #expect(blocks.count == 3)
+        #expect(blocks[0] == .paragraph("Vidím lokální složku **Note62 ukázka**. Je v ní pět …"))
+        #expect(
+            blocks[1]
+                == .list(
+                    AgentMarkdownList(
+                        isOrdered: false, start: 0,
+                        items: items([
+                            "[Vítej.md](note62://a) je úvodní poznámka",
+                            "[Zahrada.md](note62://b) obsahuje tabulku",
+                            "[Deník z 11. prosince](note62://c) obsahuje úkoly",
+                        ]))))
+        #expect(blocks[2] == .paragraph("U zamčených poznámek vidím názvy `Deník/…` …"))
+    }
+
+    @Test func aListRightAfterAParagraphLineWithoutABlankLineIsStillAList() {
+        let blocks = AgentMarkdown.blocks("Soubory:\n- A\n- B")
+        #expect(blocks == [.paragraph("Soubory:"), .list(AgentMarkdownList(isOrdered: false, start: 0, items: items(["A", "B"])))])
+    }
+
+    @Test func numberedListsKeepTheirFirstNumber() {
+        let blocks = AgentMarkdown.blocks("1. one\n2. two\n3) three")
+        #expect(blocks == [.list(AgentMarkdownList(isOrdered: true, start: 1, items: items(["one", "two", "three"])))])
+        let later = AgentMarkdown.blocks("3. three\n4. four")
+        #expect(later == [.list(AgentMarkdownList(isOrdered: true, start: 3, items: items(["three", "four"])))])
+    }
+
+    @Test func nestedItemsBelongToTheItemAbove() {
+        let text = "- fruit\n  - apple\n  - pear\n    1. green\n    2. yellow\n- vegetables"
+        let blocks = AgentMarkdown.blocks(text)
+        let numbers = AgentMarkdownBlock.list(AgentMarkdownList(isOrdered: true, start: 1, items: items(["green", "yellow"])))
+        let inner = AgentMarkdownBlock.list(
+            AgentMarkdownList(
+                isOrdered: false, start: 0,
+                items: [
+                    AgentMarkdownList.Item(text: "apple", children: []),
+                    AgentMarkdownList.Item(text: "pear", children: [numbers]),
+                ]))
+        let expected = AgentMarkdownBlock.list(
+            AgentMarkdownList(
+                isOrdered: false, start: 0,
+                items: [
+                    AgentMarkdownList.Item(text: "fruit", children: [inner]),
+                    AgentMarkdownList.Item(text: "vegetables", children: []),
+                ]))
+        #expect(blocks == [expected])
+    }
+
+    @Test func aBlankLineBetweenItemsKeepsTheListAndATextAfterItEndsIt() {
+        let blocks = AgentMarkdown.blocks("- a\n\n- b\n\nDone.")
+        #expect(blocks == [.list(AgentMarkdownList(isOrdered: false, start: 0, items: items(["a", "b"]))), .paragraph("Done.")])
+    }
+
+    @Test func aContinuationLineBelongsToTheItem() {
+        let blocks = AgentMarkdown.blocks("- first line\n  second line\n- next")
+        #expect(blocks == [.list(AgentMarkdownList(isOrdered: false, start: 0, items: items(["first line\nsecond line", "next"])))])
+    }
+
+    @Test func fencedCodeKeepsItsLinesAndIsNotReadAsAList() {
+        let blocks = AgentMarkdown.blocks("Run:\n\n```sh\n- not a list\nls -la\n```\nThen stop.")
+        #expect(
+            blocks == [
+                .paragraph("Run:"), .code(language: "sh", text: "- not a list\nls -la", isClosed: true),
+                .paragraph("Then stop."),
+            ])
+    }
+
+    @Test func codeInsideAnItemBelongsToTheItem() {
+        let blocks = AgentMarkdown.blocks("1. Install\n   ```\n   make\n   ```\n2. Run")
+        let code = AgentMarkdownBlock.code(language: nil, text: "make", isClosed: true)
+        #expect(
+            blocks == [
+                .list(
+                    AgentMarkdownList(
+                        isOrdered: true, start: 1,
+                        items: [
+                            AgentMarkdownList.Item(text: "Install", children: [code]),
+                            AgentMarkdownList.Item(text: "Run", children: []),
+                        ]))
+            ])
+    }
+
+    @Test func headingsAndRules() {
+        let blocks = AgentMarkdown.blocks("## Result ##\ntext\n\n---\n#hashtag")
+        #expect(blocks == [.heading(level: 2, text: "Result"), .paragraph("text"), .rule, .paragraph("#hashtag")])
+    }
+
+    @Test func textThatLooksLikeAMarkerButIsNotStaysAParagraph() {
+        #expect(AgentMarkdown.blocks("**bold** start") == [.paragraph("**bold** start")])
+        #expect(AgentMarkdown.blocks("*italic* start") == [.paragraph("*italic* start")])
+        #expect(AgentMarkdown.blocks("-5 degrees") == [.paragraph("-5 degrees")])
+        #expect(AgentMarkdown.blocks("1.5 kg") == [.paragraph("1.5 kg")])
+        // A number that is not 1 does not interrupt a sentence.
+        #expect(AgentMarkdown.blocks("It happened in\n2026. Then more") == [.paragraph("It happened in\n2026. Then more")])
+    }
+
+    // MARK: Streaming
+
+    @Test func everyPrefixOfAnAnswerGivesBlocksAndTheWholeGivesTheSameAsOneChunk() {
+        let text = "Intro **x**\n\n- [A](a) one\n  - nested\n- B\n\n1. first\n2. second\n\n```\ncode\n```\nEnd"
+        let whole = AgentMarkdown.blocks(text)
+        var prefix = ""
+        for character in text {
+            prefix.append(character)
+            _ = AgentMarkdown.blocks(prefix)
+        }
+        #expect(AgentMarkdown.blocks(prefix) == whole)
+    }
+
+    @Test func aHalfWrittenItemAndALoneMarkerAreSensible() {
+        let half = AgentMarkdown.blocks("Soubory:\n\n- [Vít")
+        #expect(half == [.paragraph("Soubory:"), .list(AgentMarkdownList(isOrdered: false, start: 0, items: items(["[Vít"])))])
+        let lone = AgentMarkdown.blocks("- a\n-")
+        #expect(lone == [.list(AgentMarkdownList(isOrdered: false, start: 0, items: items(["a", ""])))])
+        #expect(AgentMarkdown.blocks("") == [])
+    }
+
+    @Test func anOpenFenceIsCodeUntilItClosesAndSaysSo() {
+        let open = AgentMarkdown.blocks("Look:\n```swift\nlet a = 1\nlet b")
+        #expect(open == [.paragraph("Look:"), .code(language: "swift", text: "let a = 1\nlet b", isClosed: false)])
+        let closed = AgentMarkdown.blocks("Look:\n```swift\nlet a = 1\nlet b\n```")
+        #expect(closed == [.paragraph("Look:"), .code(language: "swift", text: "let a = 1\nlet b", isClosed: true)])
+    }
+
+    @Test func windowsLineEndingsAreTheSameAsNewlines() {
+        #expect(AgentMarkdown.blocks("- a\r\n- b") == AgentMarkdown.blocks("- a\n- b"))
+    }
+
+    // MARK: Inline
+
+    @Test func boldLinksAndCodeInsideABlockAreStillInline() {
+        let attributed = AgentMarkdown.inline("[Vítej.md](note62://a) je **důležitá** a `kód`")
+        #expect(String(attributed.characters) == "Vítej.md je důležitá a kód")
+        let links = attributed.runs.compactMap(\.link)
+        #expect(links.map(\.absoluteString) == ["note62://a"])
+        #expect(attributed.runs.contains { $0.inlinePresentationIntent?.contains(.stronglyEmphasized) == true })
+        #expect(attributed.runs.contains { $0.inlinePresentationIntent?.contains(.code) == true })
+    }
+
+    @Test func lineBreaksInsideAParagraphAreKept() {
+        #expect(String(AgentMarkdown.inline("one\ntwo").characters) == "one\ntwo")
+    }
+}
