@@ -44,7 +44,8 @@ public final class TaskNotificationService {
     @ObservationIgnored private let timeZone: @MainActor () -> TimeZone
     @ObservationIgnored private let debounce: Duration
     @ObservationIgnored private var sessions: [ObjectIdentifier: VaultSession] = [:]
-    @ObservationIgnored private var attachOrder: [VaultSession] = []
+    /// The attached windows in the order they came (observed: it decides which window shows a failure).
+    private var attachOrder: [VaultSession] = []
     @ObservationIgnored private var observers: [any NSObjectProtocol] = []
     @ObservationIgnored private var refreshTask: Task<Void, Never>?
     @ObservationIgnored private var running = false
@@ -310,6 +311,8 @@ public final class TaskNotificationService {
 
     /// The failure of an action waits for the window of its vault.
     private func fail(_ message: String, in vault: UUID) {
+        // The vault was closed while the action ran: nobody is left to see it, and it must not come back with the vault.
+        guard attachOrder.contains(where: { $0.vault.id == vault }) else { return }
         actionFailures.append(TaskActionFailure(message: message, vaultID: vault))
     }
 

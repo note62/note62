@@ -1,4 +1,5 @@
 import Foundation
+import Observation
 import Testing
 import VaultKit
 
@@ -122,5 +123,45 @@ import VaultKit
         #expect(
             harness.service.lastActionFailure
                 == String(localized: "The note has unsaved changes that could not be written."))
+    }
+
+    /// Codex finding (PR 294): the window that takes a failure over when the first one closes is told by observation.
+    @Test func theWindowThatTakesAFailureOverIsToldByObservation() async throws {
+        let harness = try await Harness(["A.md": "# Note\n"])
+        let second = try await makeIndexedSession(harness.folder)
+        defer {
+            harness.stop()
+            second.stop()
+        }
+        harness.service.attach(harness.session)
+        harness.service.attach(second)
+        harness.session.pathsBeingLocked.insert("A.md")
+        await harness.service.perform(reply(in: harness.session), in: harness.session)
+        #expect(harness.service.failureToShow(in: second) == nil)
+        let changed = Box(false)
+        withObservationTracking {
+            _ = harness.service.failureToShow(in: second)
+        } onChange: {
+            changed.value = true
+        }
+        harness.service.detach(harness.session)
+        #expect(changed.value)
+        #expect(harness.service.failureToShow(in: second) != nil)
+    }
+
+    /// Codex finding (PR 294): an action that ends after the last window of its vault was closed leaves no failure.
+    @Test func anActionThatEndsAfterItsVaultWasDetachedLeavesNoFailure() async throws {
+        let harness = try await Harness(["A.md": "# Note\n"])
+        defer { harness.stop() }
+        harness.service.attach(harness.session)
+        harness.session.pathsBeingLocked.insert("A.md")
+        let response = reply(in: harness.session)
+        let session = harness.session
+        let service = harness.service
+        let running = Task { await service.perform(response, in: session) }
+        // The window closes before the action goes on: it does not run before this task gives up the main actor.
+        service.detach(session)
+        await running.value
+        #expect(service.actionFailures.isEmpty)
     }
 }
