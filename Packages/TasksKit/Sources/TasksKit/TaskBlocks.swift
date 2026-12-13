@@ -112,3 +112,127 @@ func delimiterCellCount(_ s: Scalars, from: Int) -> Int? {
     }
     return cells.count
 }
+
+/// What the line after a link reference definition may add to it (the same as `DefinitionStage` of `MarkdownKit`).
+enum PendingDefinition {
+    /// Nothing: the definition is complete, or the line is none.
+    case closed
+    /// `[label]:` ended its line, the destination is on the next one.
+    case destination
+    /// The definition has no title, a line that is only a title adds it.
+    case title
+}
+
+extension DocumentScan {
+    /// How many of the open containers this line continues; moves `cursor` past their markers and indentation.
+    func matchContainers(_ s: Scalars, _ cursor: inout Cursor) -> Int {
+        var matched = 0
+        for container in stack {
+            let next = skipSpaces(s, cursor)
+            if container.isQuote {
+                guard next.index < s.count, s[next.index] == ">", next.column - cursor.column <= 3 else { break }
+                cursor = step(s, next)
+                if cursor.index < s.count, isSpace(s[cursor.index]) { cursor = step(s, cursor) }
+            } else if next.index >= s.count {
+                // a blank line continues list items
+            } else if next.column >= cursor.column + container.content {
+                cursor = move(s, cursor, toColumn: cursor.column + container.content)
+            } else {
+                break
+            }
+            matched += 1
+        }
+        return matched
+    }
+
+    /// The next line is the delimiter row of a table whose header (this line) has `cells` cells: it continues all
+    /// containers that are open after this line, opens none and has the same number of cells.
+    func delimiterFollows(_ number: Int, _ cells: Int) -> Bool {
+        guard number + 1 < lines.count else { return false }
+        let next = lines[number + 1].content
+        var cursor = Cursor()
+        guard matchContainers(next, &cursor) == stack.count else { return false }
+        let first = skipSpaces(next, cursor)
+        guard first.index < next.count else { return false }
+        if first.column - cursor.column < 4, !isThematicBreak(next, from: first.index) {
+            if next[first.index] == ">" { return false }
+            if let end = scanBulletEnd(next, from: first.index), end == next.count || isSpace(next[end]) {
+                return false
+            }
+        }
+        return delimiterCellCount(next, from: first.index) == cells
+    }
+
+    // MARK: Definitions over lines
+
+    /// Whether the text at `from` of the line starts a link reference definition: `[label]: /url "title"`, or
+    /// `[label]:` and the destination on the next line. Records the label and what the next line may add.
+    mutating func startsDefinition(_ number: Int, from: Int, startsItem: Bool) -> Bool {
+        let s = lines[number].content
+        if let definition = referenceDefinitionKey(s, from: from, startsItem: startsItem) {
+            definedLabels.insert(definition.key)
+            pendingDefinition = definition.hasTitle ? .closed : .title
+            return true
+        }
+        guard let key = referenceDefinitionOpeningKey(s, from: from, startsItem: startsItem),
+            nextLineIsDestination(number)
+        else { return false }
+        definedLabels.insert(key)
+        pendingDefinition = .destination
+        return true
+    }
+
+    /// A line after a definition that adds its destination or its title (see `MarkdownKit`, `continueDefinition`).
+    /// Returns whether it is one (and has been processed).
+    mutating func continuesDefinition(_ number: Int, _ cursor: Cursor, _ stage: PendingDefinition) -> Bool {
+        guard let next = definitionPartEnd(number, cursor, stage) else { return false }
+        attach(number)
+        previousParagraph = false
+        pendingDefinition = next
+        return true
+    }
+
+    /// The next line is the destination of the definition `[label]:` on this line.
+    private func nextLineIsDestination(_ number: Int) -> Bool {
+        guard number + 1 < lines.count else { return false }
+        var cursor = Cursor()
+        guard matchContainers(lines[number + 1].content, &cursor) == stack.count else { return false }
+        return definitionPartEnd(number + 1, cursor, .destination) != nil
+    }
+
+    /// What the line after this one may add when this line (behind `cursor`) is the destination or the title of a
+    /// definition, nil when it is not: it has to be text of the paragraph that the definition was, with no `%%`.
+    private func definitionPartEnd(_ number: Int, _ cursor: Cursor, _ stage: PendingDefinition) -> PendingDefinition? {
+        let s = lines[number].content
+        let first = skipSpaces(s, cursor)
+        guard first.index < s.count, markers[number].isEmpty else { return nil }
+        var next = PendingDefinition.closed
+        if stage == .destination {
+            guard let line = referenceDestinationLine(s, from: first.index), !isWikiDestination(s, line.range) else {
+                return nil
+            }
+            if !line.hasTitle { next = .title }
+        } else if !isReferenceTitleLine(s, from: first.index) {
+            return nil
+        }
+        return continuesParagraph(number, cursor) ? next : nil
+    }
+
+    /// The line, which continues all open containers, is plain text after a paragraph line: it starts no block and
+    /// is no setext underline.
+    private func continuesParagraph(_ number: Int, _ cursor: Cursor) -> Bool {
+        let s = lines[number].content
+        let first = skipSpaces(s, cursor)
+        let i = first.index
+        if isFootnoteDefinition(s, i) { return false }
+        guard first.column - cursor.column < 4 else { return true }
+        if s[i] == ">" || isThematicBreak(s, from: i) || isSetextUnderline(s, at: i) || isHeading(s, at: i) {
+            return false
+        }
+        if opensFence(s, from: i) != nil { return false }
+        if !ignoredMath.contains(number), mathOpening(s, at: i) != nil { return false }
+        guard let end = scanBulletEnd(s, from: i), end == s.count || isSpace(s[end]) else { return true }
+        // An empty item and an ordered one that does not start with 1 cannot interrupt a paragraph.
+        return s[end...].allSatisfy(isSpace) || orderedNumber(s, from: i, end: end).map { $0 != 1 } ?? false
+    }
+}
