@@ -123,4 +123,53 @@ import VaultKit
         #expect(plan.exclusive.isEmpty)
         #expect(plan.shared.map(\.path) == ["attachments/pic.png"])
     }
+
+    @Test func anAttachmentThatAppearedAfterThePlanTogetherWithItsLinkRefusesTheLock() async throws {
+        let folder = try TempFolder()
+        try folder.write("Secret.md", "# Secret\n\n![](attachments/pic.png)\n")
+        try folder.writeBytes("attachments/pic.png", imageBytes("a"))
+        let session = try await start(folder)
+        defer { session.stop() }
+        let plan = await session.attachmentPlan(forLocking: ["Secret.md"])
+        let input = try job(session, plan: plan, paths: ["Secret.md"])  // the tree is the one of the plan
+        // Another window or program adds the file and the link after the tree was captured.
+        try folder.writeBytes("attachments/new.png", imageBytes("new"))
+        try folder.write("Secret.md", "# Secret\n\n![](attachments/pic.png)\n\n![](attachments/new.png)\n")
+        guard case .done(let outcomes, _) = VaultSession.runLock(input) else {
+            Issue.record("the job must finish")
+            return
+        }
+        #expect(outcomes.allSatisfy { (try? $0.1.get()) == nil })
+        #expect(folder.exists("Secret.md") && folder.exists("attachments/new.png"))
+        #expect(!folder.exists("attachments/pic.png.n62lock"))
+    }
+
+    @Test func aLinkAddedByAProtectedNoteAfterTheReleasePlanKeepsTheAttachmentEncrypted() async throws {
+        let folder = try TempFolder()
+        try folder.write("Private/One.md", "# One\n\n![](attachments/pic.png)\n")
+        try folder.write("Private/Two.md", "# Two\n\nnothing\n")
+        try folder.writeBytes("Private/attachments/pic.png", imageBytes("a"))
+        let session = try await start(folder)
+        defer { session.stop() }
+        _ = try await session.lockFolder("Private")
+        try await session.locks.unlock(password: "pw")
+        let unlocked = try #require(session.locks.currentSession)
+        let release = AttachmentProtection.planRelease(
+            vault: session.vault, tree: session.root, notes: ["Private/One.md.n62lock"], session: unlocked)
+        #expect(release.release == ["Private/attachments/pic.png.n62lock"])
+        // Two (still protected, maybe open in the same session) gets a link to the attachment meanwhile.
+        let text = Data("# Two\n\n![](attachments/pic.png)\n".utf8)
+        let sealed = try LockedFile.encrypt(text, to: try session.locks.publicKey())
+        try sealed.write(to: folder.url.appendingPathComponent("Private/Two.md.n62lock"))
+        let input = VaultSession.UnlockJobInput(
+            vault: session.vault, paths: ["Private/One.md.n62lock"], release: release.release, owners: release.owners,
+            issues: release.issues, session: unlocked, device: "mac-test")
+        guard case .done(_, let report) = VaultSession.runUnlock(input) else {
+            Issue.record("the job must finish")
+            return
+        }
+        #expect(report.released.isEmpty)
+        #expect(folder.exists("Private/attachments/pic.png.n62lock") && !folder.exists("Private/attachments/pic.png"))
+        #expect(folder.exists("Private/One.md"))
+    }
 }

@@ -210,7 +210,8 @@ extension VaultSession {
         let journal = LockJournalStorage(vaultRoot: job.vault.rootURL)
         // A note that changed since the plan (a new attachment link) is not locked on the old plan: nothing is
         // touched, the user starts again with a fresh plan.
-        if job.paths.contains(where: { !isCovered($0, by: job) }) {
+        let before = freshTree(job)
+        if job.paths.contains(where: { !isCovered($0, by: job, tree: before) }) {
             return .done(job.paths.map { ($0, .failure(.sourceChanged($0))) }, AttachmentProtectionReport())
         }
         let records: [LockJournalRecord]
@@ -235,8 +236,9 @@ extension VaultSession {
             }
         }
         // The same check right before the note goes: a link that appeared during the attachment work.
+        let after = freshTree(job)
         let outcomes: [(String, NoteLockOutcome)] = job.paths.map { path in
-            guard isCovered(path, by: job) else { return (path, .failure(.sourceChanged(path))) }
+            guard isCovered(path, by: job, tree: after) else { return (path, .failure(.sourceChanged(path))) }
             return (path, encryptInPlace(vault: job.vault, path: path, key: job.key))
         }
         for (path, outcome) in outcomes where (try? outcome.get()) == nil { failed.insert(path) }
@@ -245,8 +247,15 @@ extension VaultSession {
         return .done(outcomes, report)
     }
 
-    private nonisolated static func isCovered(_ path: String, by job: LockJobInput) -> Bool {
-        AttachmentProtection.note(path, isCoveredBy: job.plan, vault: job.vault, tree: job.tree)
+    /// The vault as it is now: a file that appeared after the plan (and its link) is known to the check. When the
+    /// scan fails the tree of the plan is all there is.
+    private nonisolated static func freshTree(_ job: LockJobInput) -> TreeItem {
+        if case .success(let tree) = scanAll(job.vault) { return tree }
+        return job.tree
+    }
+
+    private nonisolated static func isCovered(_ path: String, by job: LockJobInput, tree: TreeItem) -> Bool {
+        AttachmentProtection.note(path, isCoveredBy: job.plan, vault: job.vault, tree: tree)
     }
 
     /// Decrypts the notes of `paths`, then the attachments only they use. The notes go first: an attachment never
@@ -273,8 +282,19 @@ extension VaultSession {
         // An attachment becomes readable only when every note of this job that links to it is plain now: a note that
         // stayed protected (its plain name is taken, the text changed meanwhile) still needs it encrypted.
         let plain = Set(outcomes.filter { (try? $0.1.get()) != nil }.map { VaultPath.normalized($0.0) })
+        // Another protected note may have got a link to one of them since the plan was made (it stays open and
+        // editable): the links are read again now, and what cannot be checked stays encrypted.
+        let tree: TreeItem? = if case .success(let scanned) = scanAll(job.vault) { scanned } else { nil }
+        let referenced = tree.flatMap {
+            AttachmentProtection.stillReferenced(
+                vault: job.vault, tree: $0, releasing: job.paths, session: job.session)
+        }
         for path in job.release {
             let owners = job.owners[path] ?? []
+            guard referenced?.contains(path) == false else {
+                report.issues.append(AttachmentIssue(path: path, reason: .failed))
+                continue
+            }
             guard owners.allSatisfy({ plain.contains(VaultPath.normalized($0)) }) else {
                 report.issues.append(AttachmentIssue(path: path, reason: .failed))
                 continue

@@ -22,6 +22,16 @@ import Testing
         #expect(harness.number(await harness.js("return 1 + 1")) == 2)
     }
 
+    @Test func discardingTheRenderedResourcesHidesThePageAtOnce() async throws {
+        let harness = try await PageHarness.make()
+        defer { harness.cleanup() }
+        _ = try await harness.render("# Title\n", note: "a.md")
+        #expect(harness.controller.isRevealed)
+        harness.controller.discardRenderedResources()
+        // Before anything is awaited: the page that is being reloaded shows nothing.
+        #expect(!harness.controller.isRevealed)
+    }
+
     @Test func aCallWaitingWhenThePageIsLoadedAgainFails() async throws {
         let harness = try await PageHarness.make()
         defer { harness.cleanup() }

@@ -174,7 +174,7 @@ public final class PreviewController {
     private(set) var pendingScrollLine: Double?
     /// Whether the web view has been shown: it stays invisible until the first document is rendered, so that it never
     /// appears empty or at the wrong place.
-    private var isRevealed = false
+    private(set) var isRevealed = false
     private var callCounter = 0
     #if DEBUG
     /// When the note changed, for `-N62DebugPreviewTiming`: the time until the new note is drawn is printed.
@@ -415,7 +415,7 @@ public final class PreviewController {
         pendingScrollLine = line
     }
 
-    private func hide() { setRevealed(false) }
+    func hide() { setRevealed(false) }
     private func reveal() { setRevealed(true) }
 
     private func setRevealed(_ revealed: Bool) {

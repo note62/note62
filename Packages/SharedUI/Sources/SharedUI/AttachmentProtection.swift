@@ -234,7 +234,7 @@ enum AttachmentProtection {
 
     /// Whether `note` still links to nothing that `plan` did not cover: a link added after the plan was made would
     /// leave its attachment readable next to an encrypted note. Links that were redirected to an encrypted copy do
-    /// not count (the tree of the plan does not know the copy). An unreadable note is left to the encryption itself.
+    /// not count (they are protected names). `tree` is the vault as it is now, not the one of the plan. An unreadable note is left to the encryption itself.
     static func note(_ note: String, isCoveredBy plan: AttachmentProtectionPlan, vault: Vault, tree: TreeItem) -> Bool {
         guard let text = plainText(vault, note) else { return true }
         let planned = Set(plan.links[note] ?? [])
@@ -276,6 +276,21 @@ enum AttachmentProtection {
             candidates.subtract(attachments(in: text, of: other.id, index: index, tree: tree))
         }
         return ReleasePlan(release: candidates.sorted(), issues: issues, owners: owners)
+    }
+
+    /// The protected attachments that a protected note outside `releasing` links to now (a link added after the
+    /// release was planned), or `nil` when such a note cannot be read: then nothing may be released.
+    static func stillReferenced(
+        vault: Vault, tree: TreeItem, releasing: [String], session: LockSession
+    ) -> Set<String>? {
+        let index = NoteLinkIndex(root: tree)
+        let own = Set(releasing.map(VaultPath.normalized))
+        var linked = Set<String>()
+        for other in notes(in: tree, where: { $0.isLocked && !own.contains(VaultPath.normalized($0.id)) }) {
+            guard let text = lockedText(vault, other.id, session: session) else { return nil }
+            linked.formUnion(attachments(in: text, of: other.id, index: index, tree: tree))
+        }
+        return linked
     }
 
     private static func size(of path: String, in vault: Vault) -> Int? {

@@ -32,11 +32,16 @@ extension SyncEngine {
             holdLocalFile(from)
             return
         }
-        // Retried (the deletion was refused before): the version that was preserved is reused, not copied again.
-        var preserved = state.conflicts.first {
-            $0.isLockConflict == true && $0.editIsRemote == true && $0.isOpen && $0.copyPath == to
-                && $0.sourceVersion == remote.info.version
-        }?.path
+        // Retried (the deletion was refused before): the version that was preserved is reused, not copied again. A
+        // version that can collide with another write (`isRacy`: coarse timestamps, weak ETags) proves nothing about
+        // the content, so then the edit is preserved again, never dropped for a copy of another one.
+        var preserved =
+            remote.info.isRacy
+            ? nil
+            : state.conflicts.first {
+                $0.isLockConflict == true && $0.editIsRemote == true && $0.isOpen && $0.copyPath == to
+                    && $0.sourceVersion == remote.info.version
+            }?.path
         if let existing = preserved, (try? await local.stat(existing)) == nil { preserved = nil }
         if preserved == nil {
             for counter in 1...1000 {

@@ -59,6 +59,26 @@ extension LockJournalSyncTests {
         #expect(kept.contains(encrypted("late edit\n")))
     }
 
+    @Test func anEditWithARacyVersionIsPreservedAgainWhenTheDeletionWasRefused() async throws {
+        let hooks = AdapterHooks()
+        let adapter = RacyRefusingAdapter(base: InMemorySyncAdapter(server: server, hooks: hooks))
+        let mac = TestDevice("Mac", clock: clock, adapter: adapter, hooks: hooks, lock: support("mac"))
+        await mac.local.put("Secret.md", "one\n")
+        try await mac.sync()
+        try await lock(mac, "Secret.md", as: "mac")
+        await server.put("Secret.md", "first edit\n")
+        try await mac.sync()
+        // Another edit with the same (colliding) version arrives before the retry.
+        await server.put("Secret.md", "second edit\n")
+        try await mac.sync()
+        var kept: [Data] = []
+        for path in await mac.local.paths() where path.contains("konflikt") {
+            if let data = await mac.local.data(path) { kept.append(data) }
+        }
+        #expect(kept.contains(encrypted("first edit\n")))
+        #expect(kept.contains(encrypted("second edit\n")), "the second edit is not lost behind the first copy")
+    }
+
     @Test func aLockStartedHereWaitsWhenTheServerCannotRefuseADeletionOfAChangedSource() async throws {
         let hooks = AdapterHooks()
         let adapter = InMemorySyncAdapter(server: server, capabilities: [.changeToken], hooks: hooks)
@@ -105,5 +125,33 @@ private final class Phase: @unchecked Sendable {
         guard read, !written else { return false }
         written = true
         return true
+    }
+}
+
+/// A server whose versions can collide (every read says `v1`, racy) and that refuses to delete readable notes.
+private struct RacyRefusingAdapter: SyncAdapter {
+    let base: InMemorySyncAdapter
+    var identifier: String { base.identifier }
+    var capabilities: SyncCapabilities { base.capabilities }
+
+    func list(since token: String?) async throws -> RemoteListing { try await base.list(since: token) }
+    func stat(_ path: String) async throws -> RemoteFileInfo? { try await base.stat(path) }
+    func read(_ path: String) async throws -> RemoteFile {
+        var file = try await base.read(path)
+        if path.hasSuffix(".md") {
+            file.info.version = "v1"
+            file.info.isRacy = true
+        }
+        return file
+    }
+    func write(_ path: String, data: Data, condition: WriteCondition) async throws -> RemoteFileInfo {
+        try await base.write(path, data: data, condition: condition)
+    }
+    func move(from source: String, to destination: String) async throws -> RemoteFileInfo {
+        try await base.move(from: source, to: destination)
+    }
+    func delete(_ path: String, ifVersion version: String?) async throws {
+        if path.hasSuffix(".md") { throw SyncAdapterError.rejected(path) }
+        try await base.delete(path, ifVersion: version)
     }
 }

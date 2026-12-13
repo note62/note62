@@ -56,5 +56,10 @@ extension PreviewController {
 
     /// Drops what the page has rendered and shows the document again: protected attachments that were shown while
     /// the vault was unlocked (decrypted images and PDFs) must not stay on the screen after it was locked.
-    public func discardRenderedResources() { reloadPage() }
+    /// The page is hidden first, synchronously: reloading waits for an answer of the page (the line at the top), and
+    /// a page that is busy or does not answer must not keep showing the decrypted content meanwhile.
+    public func discardRenderedResources() {
+        hide()
+        reloadPage()
+    }
 }
