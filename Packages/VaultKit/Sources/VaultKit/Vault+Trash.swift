@@ -27,7 +27,7 @@ extension Vault {
     ) throws {
         let sourceParts = try VaultPath.validatedComponents(trashPath)
         guard sourceParts.count >= 2, VaultPath.folded(sourceParts[0]) == Self.trashFolderName,
-            !(sourceParts.count == 2 && sourceParts[1] == TrashLedger.fileName)
+            !(sourceParts.count == 2 && TrashLedger.isReserved(sourceParts[1]))
         else {
             throw VaultError.invalidPath(trashPath)
         }

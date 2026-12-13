@@ -106,12 +106,14 @@ struct TrashSheet: View {
         .frame(minHeight: 44)
         .listRowBackground(Color.clear)
         .swipeActions(edge: .leading, allowsFullSwipe: false) {
-            Button {
-                Task { await model.restore(row) }
-            } label: {
-                Label("Restore", systemImage: "arrow.uturn.backward")
+            if row.canRestore {
+                Button {
+                    Task { await model.restore(row) }
+                } label: {
+                    Label("Restore", systemImage: "arrow.uturn.backward")
+                }
+                .tint(palette.accent)
             }
-            .tint(palette.accent)
         }
         .swipeActions(edge: .trailing, allowsFullSwipe: false) {
             Button(role: .destructive) {
@@ -121,10 +123,12 @@ struct TrashSheet: View {
             }
         }
         .contextMenu {
-            Button {
-                Task { await model.restore(row) }
-            } label: {
-                Label("Restore", systemImage: "arrow.uturn.backward")
+            if row.canRestore {
+                Button {
+                    Task { await model.restore(row) }
+                } label: {
+                    Label("Restore", systemImage: "arrow.uturn.backward")
+                }
             }
             Button(role: .destructive) {
                 model.requestDelete(row)
@@ -133,8 +137,12 @@ struct TrashSheet: View {
             }
         }
         .accessibilityElement(children: .combine)
-        .accessibilityAction(named: Text("Restore")) { Task { await model.restore(row) } }
-        .accessibilityAction(named: Text("Delete Permanently")) { model.requestDelete(row) }
+        .accessibilityActions {
+            if row.canRestore {
+                Button("Restore") { Task { await model.restore(row) } }
+            }
+            Button("Delete Permanently") { model.requestDelete(row) }
+        }
         .disabled(model.isBusy)
     }
 

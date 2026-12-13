@@ -77,20 +77,22 @@ extension Vault {
     /// rename is atomic and never replaces; losing a race for a trash name just picks the next free one.
     ///
     /// The moment it got into the trash (`moment`, the clock of the caller) is noted in the ledger of the trash
-    /// (`.trash/.trash-times.json`), which the emptying after 30 days goes by.
+    /// (`.trash/.trash-times.log`, see `TrashLedger`) before the rename, which the emptying after 30 days goes by.
     @discardableResult
     public func moveToTrash(_ path: String, at moment: Date = Date()) throws -> String {
-        let target = try serializingFolderRoles(requireLock: false) { locked in
+        try serializingFolderRoles(requireLock: false) { locked in
             let actualPath = actualSpelling(of: path)
-            let target = try performMoveToTrash(path)
+            // The lock of the trash is held over the note and the rename, so a listing or an emptying that runs
+            // at the same time sees either neither or both.
+            let target = try withTrashLock { _ in
+                try performMoveToTrash(path) { noteTrashed($0, at: moment) }
+            }
             followFolderRoles(from: actualPath, to: nil, locked: locked)
             return target
         }
-        recordTrashed(target, at: moment)
-        return target
     }
 
-    private func performMoveToTrash(_ path: String) throws -> String {
+    private func performMoveToTrash(_ path: String, willMove: (String) -> Void) throws -> String {
         _ = try url(for: path)
         let parts = try VaultPath.validatedComponents(path)
         let fromDirectory = try openDirectory(Array(parts.dropLast()), create: false, path: path)
@@ -102,9 +104,11 @@ extension Vault {
         }
         let isDirectory = sourceInfo.st_mode & mode_t(S_IFMT) == mode_t(S_IFDIR)
         try requireUsableTrash()
+        var vanished = 0
         for _ in 0..<Self.maximumTrashAttempts {
             let target = try trashTarget(for: parts)
             let targetParts = try VaultPath.validatedComponents(target)
+            willMove(target)
             let toDirectory = try openDirectory(Array(targetParts.dropLast()), create: true, path: target)
             defer { close(toDirectory) }
             do {
@@ -115,6 +119,14 @@ extension Vault {
                 return target
             } catch let failure as POSIXFailure where failure.code == EEXIST || failure.code == ENOTEMPTY {
                 continue  // someone took this name meanwhile: look for the next free one
+            } catch let failure as POSIXFailure where failure.code == ENOENT && vanished < 5 {
+                // The folder of the trash we were about to move into was removed (it was empty) when no lock
+                // kept the clean-up away. The source is still there: try again.
+                var again = stat()
+                guard fstatat(from.directory, from.name, &again, AT_SYMLINK_NOFOLLOW) == 0 else {
+                    throw mapMoveFailure(failure, source: path, destination: target)
+                }
+                vanished += 1
             } catch let failure as POSIXFailure {
                 throw mapMoveFailure(failure, source: path, destination: target)
             }
@@ -139,7 +151,9 @@ extension Vault {
             // name, so the next free one is chosen instead of failing, and nothing is ever written through it.
             let kind = try FileKind.inspect(path: rootURL.path + "/" + candidate)
             let isLast = index == parts.count - 1
-            let conflict = isLast ? kind != .missing : (kind != .missing && kind != .directory)
+            // The names of the ledger in the root of the trash are always taken.
+            let reserved = index == 0 && TrashLedger.isReserved(parts[0])
+            let conflict = reserved || (isLast ? kind != .missing : (kind != .missing && kind != .directory))
             if conflict {
                 parts[index] = Self.numbered(original[index], counter)
                 counter += 1

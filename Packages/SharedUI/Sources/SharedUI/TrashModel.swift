@@ -13,6 +13,8 @@ public struct TrashRow: Identifiable, Equatable, Sendable {
     /// The folder the file came from; empty for the root of the vault.
     public let folder: String
     public let isLocked: Bool
+    /// Only a regular file can be taken back; a link or another kind of item can only be deleted.
+    public var canRestore: Bool { item.isFile }
     /// Whole days until the trash empties itself; 0 on the last day.
     public let daysLeft: Int
 

@@ -196,6 +196,10 @@ extension VaultSession {
         let trashed = TrashedItem(
             path: path, trashPath: trashPath, isFolder: item.isFolder, name: item.displayName,
             pinned: items.pinned.filter { VaultPath.isDescendant($0, of: path) }, roles: rolesBelow)
+        if item.isFolder {
+            // The notes inside count from now: they are listed once so that each is first seen at this moment.
+            Task { _ = try? await OffMain.job { try vault.listTrash(now: moment) }.value }
+        }
         forget(path)
         await reload()
         await handle([

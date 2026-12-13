@@ -26,6 +26,8 @@ import VaultKit
             try vault.writeNote("b\n", to: "Work/b.md")
             try vault.moveToTrash("Work", at: at(0))
             let trash = VaultTrash(vault: vault)
+            // The notes inside are first seen when the trash is listed, which the app does right after the move.
+            _ = try trash.items(now: at(0))
             let early = try trash.emptyExpired(now: at(29))
             #expect(early == 0)
             #expect(exists(url, ".trash/Work/Deep/a.md"))

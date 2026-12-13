@@ -34,6 +34,8 @@ final class MemoryTrashSweepStore: TrashSweepStore {
             vault: vault, watcherBackend: .polling(interval: 0.1), autosaveDelay: .milliseconds(60),
             trashSweepStore: sweep, dayNotifications: NotificationCenter())
         if start { await session.start() }
+        // The emptying that the opening starts is over before a test sets its own clock.
+        await session.items.sweepTask?.value
         return session
     }
 
@@ -157,6 +159,8 @@ final class MemoryTrashSweepStore: TrashSweepStore {
         _ = try await session.moveToTrash("Work")
         _ = try await session.moveToTrash("B.md")
         let trashedAt = Date()
+        // The notes of the folder are first seen when the trash is listed (the session does it after the move).
+        _ = try session.vault.listTrash(now: trashedAt)
         session.now = { trashedAt.addingTimeInterval(10 * Self.day + 3600) }
         let model = session.makeTrashModel()
         await model.load()
@@ -166,6 +170,27 @@ final class MemoryTrashSweepStore: TrashSweepStore {
         #expect(deep.folder == "Work/Deep")
         #expect(deep.daysLeft == 20)
         #expect(!deep.isLocked)
+    }
+
+    @Test func aLinkInTheTrashCanBeDeletedButNotRestored() async throws {
+        let folder = try vaultFolder()
+        try FileManager.default.createDirectory(
+            at: folder.url.appendingPathComponent(".trash"), withIntermediateDirectories: true)
+        try FileManager.default.createSymbolicLink(
+            at: folder.url.appendingPathComponent(".trash/Link"), withDestinationURL: folder.url)
+        let session = try await session(folder)
+        defer { session.stop() }
+        let model = session.makeTrashModel()
+        await model.load()
+        let row = try #require(model.rows.first)
+        #expect(!row.canRestore)
+        model.requestEmptyAll()
+        let asked = try #require(model.confirmation)
+        model.cancel()
+        await model.confirm(asked)
+        #expect(model.rows.isEmpty)
+        // The link was removed, not followed.
+        #expect(folder.exists("A.md"))
     }
 
     @Test func aLockedNoteIsListedByNameAndKeepsItsBytes() async throws {

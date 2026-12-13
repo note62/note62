@@ -29,11 +29,27 @@ public struct TrashEntry: Sendable, Equatable {
 /// Listing and deleting what is in `.trash/`. Everything walks the folders by descriptors opened with
 /// `O_NOFOLLOW`, like the rest of VaultKit: a folder swapped for a link is refused by the kernel, and a link is
 /// never followed.
+/// What a deletion did.
+public struct TrashDeletion: Sendable {
+    /// How many entries were deleted for good.
+    public var deleted = 0
+    /// The first failure; the others were still tried.
+    public var failure: (any Error)?
+    /// How many times the ledger was read (once per call, whatever the number of entries).
+    public var ledgerReads = 0
+}
+
 extension Vault {
-    /// All files, links and other non-folders in the trash, newest first, with the moment each got into the trash.
-    /// Things the ledger (`.trash-times.json`) does not know yet are first seen `now` and recorded; records of
-    /// things that are gone are dropped. The ledger itself is not listed.
+    /// All files, links and other non-folders in the trash, newest first, with the moment each got into the trash
+    /// (the rule is in ``TrashLedger``: never older than the move of its folder and never older than when this very
+    /// path was first listed). Paths the ledger does not know are first seen `now`. Walking, folding the log into
+    /// the snapshot and dropping the records of things that are gone happen in one go under the lock of the trash,
+    /// so what is dropped is decided on what is really there. The ledger files themselves are not listed.
     public func listTrash(now: Date = Date()) throws -> [TrashEntry] {
+        try withTrashLock { locked in try listTrash(now: now, locked: locked) }
+    }
+
+    private func listTrash(now: Date, locked: Bool) throws -> [TrashEntry] {
         let raw: [RawTrashEntry]
         do {
             let root = try openDirectory([Self.trashFolderName], create: false, path: Self.trashFolderName)
@@ -44,75 +60,112 @@ extension Vault {
         } catch VaultError.notFound {
             return []
         }
-        let paths = raw.map(\.path)
-        var times: [String: Double] = [:]
         let moment = now.timeIntervalSince1970
-        func resolve(_ ledger: inout TrashLedger) -> Bool {
+        var ledger = loadTrashLedger()
+        let keys = raw.map { VaultPath.folded($0.path) }
+        var changed = false
+        for key in keys where ledger.markSeenIfNeeded(key, at: moment) { changed = true }
+        // A foreign (newer) ledger is not trusted and not written: everything is first seen `now`.
+        var times: [String: Double] = [:]
+        if ledger.isForeign {
+            for key in keys { times[key] = moment }
+        } else {
             let before = ledger
-            ledger.keep(only: paths)
-            for path in paths {
-                if let known = ledger.time(covering: path) {
-                    times[path] = known
-                } else {
-                    ledger.setUnknown(path, to: moment)
-                    times[path] = moment
-                }
-            }
-            return ledger != before
+            ledger.prune(keeping: TrashLedger.withAncestors(of: keys))
+            for key in keys { times[key] = ledger.time(for: key) ?? moment }
+            if locked && (changed || ledger != before || logExists()) { try? storeTrashLedger(ledger) }
         }
-        // Without the lock (or a place to write) the moment is only `now`, so nothing is emptied sooner.
-        if (try? updateTrashLedger({ resolve(&$0) })) == nil {
-            var ledger = readTrashLedger()
-            _ = resolve(&ledger)
-        }
-        return raw.map { item in
+        return zip(raw, keys).map { item, key in
             TrashEntry(
                 path: item.path, kind: item.kind, size: item.size, device: item.device, inode: item.inode,
-                trashedAt: Date(timeIntervalSince1970: times[item.path] ?? moment))
+                trashedAt: Date(timeIntervalSince1970: times[key] ?? moment))
         }.sorted { ($0.trashedAt, $1.path) > ($1.trashedAt, $0.path) }
     }
 
-    /// Deletes the entry for good, but only if it is still the one that was listed (same device, inode, kind and
-    /// size, and the ledger still gives the same moment). Returns `false` when it is not (it was restored,
-    /// replaced or deleted meanwhile) and nothing was deleted. A link is removed, never followed.
-    @discardableResult
-    public func deleteFromTrash(_ entry: TrashEntry) throws -> Bool {
-        guard let parts = try? VaultPath.validatedComponents(entry.path), parts.count >= 2,
-            VaultPath.folded(parts[0]) == Self.trashFolderName, !(parts.count == 2 && parts[1] == TrashLedger.fileName)
-        else { throw VaultError.invalidPath(entry.path) }
-        return try AtomicFile.withLock(at: trashLedgerLockPath) {
-            let ledger = readTrashLedger()
-            guard let recorded = ledger.time(covering: entry.path),
-                abs(recorded - entry.trashedAt.timeIntervalSince1970) < 0.001
-            else { return false }
-            let directory: Int32
-            do {
-                directory = try openDirectory(Array(parts.dropLast()), create: false, path: entry.path)
-            } catch VaultError.notFound, VaultError.symbolicLink, VaultError.invalidPath {
-                return false
-            }
-            defer { close(directory) }
-            var info = stat()
-            guard fstatat(directory, parts[parts.count - 1], &info, AT_SYMLINK_NOFOLLOW) == 0,
-                Self.identity(of: info)
-                    == Identity(kind: entry.kind, size: entry.size, device: entry.device, inode: entry.inode)
-            else { return false }
-            guard unlinkat(directory, parts[parts.count - 1], 0) == 0 else {
-                if errno == ENOENT { return false }
-                throw VaultError.io(entry.path, AtomicFile.posixError())
-            }
-            return true
-        }
+    private func logExists() -> Bool {
+        var info = stat()
+        return lstat(rootURL.path + "/" + Self.trashFolderName + "/" + TrashLedger.logName, &info) == 0
     }
 
-    /// Removes the folders of the trash that have nothing in them. Only `rmdir` (`unlinkat` with `AT_REMOVEDIR`) is
-    /// used, which fails on a folder that is not empty, so something that arrives meanwhile is never lost.
-    public func removeEmptyTrashFolders() {
-        guard let root = try? openDirectory([Self.trashFolderName], create: false, path: Self.trashFolderName) else {
-            return
+    /// Deletes the entry for good, but only if it is still the one that was listed. See
+    /// ``deleteFromTrash(_:shouldContinue:)``; returns whether it was deleted.
+    @discardableResult
+    public func deleteFromTrash(_ entry: TrashEntry) throws -> Bool {
+        let result = deleteFromTrash([entry])
+        if let failure = result.failure { throw failure }
+        return result.deleted == 1
+    }
+
+    /// Deletes the entries for good: one lock and one reading of the ledger for the whole batch, the identity of each
+    /// entry is checked one by one right before it is deleted: the same device, inode, kind and size, and the ledger
+    /// still gives the same moment. What is not that any more (restored, replaced, deleted meanwhile) is skipped. A
+    /// link is removed, never followed. Without the lock nothing is deleted. `shouldContinue` is asked before each
+    /// entry. A failure does not stop the others.
+    public func deleteFromTrash(_ entries: [TrashEntry], shouldContinue: () -> Bool = { true }) -> TrashDeletion {
+        var result = TrashDeletion()
+        do {
+            try AtomicFile.withLock(at: trashLedgerLockPath) {
+                let ledger = loadTrashLedger()
+                result.ledgerReads = 1
+                for entry in entries {
+                    guard shouldContinue() else { break }
+                    do {
+                        if try deleteIfUnchanged(entry, ledger: ledger) { result.deleted += 1 }
+                    } catch {
+                        result.failure = result.failure ?? error
+                    }
+                }
+                if let root = try? openDirectory([Self.trashFolderName], create: false, path: Self.trashFolderName) {
+                    pruneEmptyFolders(in: root)
+                    close(root)
+                }
+            }
+        } catch {
+            result.failure = result.failure ?? error
         }
-        defer { close(root) }
-        pruneEmptyFolders(in: root)
+        return result
+    }
+
+    private func deleteIfUnchanged(_ entry: TrashEntry, ledger: TrashLedger) throws -> Bool {
+        guard let parts = try? VaultPath.validatedComponents(entry.path), parts.count >= 2,
+            VaultPath.folded(parts[0]) == Self.trashFolderName, !(parts.count == 2 && TrashLedger.isReserved(parts[1]))
+        else { throw VaultError.invalidPath(entry.path) }
+        // A foreign ledger says nothing about the moment; the identity below is all there is to check.
+        if !ledger.isForeign {
+            guard let recorded = ledger.time(for: VaultPath.folded(entry.path)),
+                abs(recorded - entry.trashedAt.timeIntervalSince1970) < 0.001
+            else { return false }
+        }
+        let directory: Int32
+        do {
+            directory = try openDirectory(Array(parts.dropLast()), create: false, path: entry.path)
+        } catch VaultError.notFound, VaultError.symbolicLink, VaultError.invalidPath {
+            return false
+        }
+        defer { close(directory) }
+        var info = stat()
+        guard fstatat(directory, parts[parts.count - 1], &info, AT_SYMLINK_NOFOLLOW) == 0,
+            Self.identity(of: info)
+                == Identity(kind: entry.kind, size: entry.size, device: entry.device, inode: entry.inode)
+        else { return false }
+        guard unlinkat(directory, parts[parts.count - 1], 0) == 0 else {
+            if errno == ENOENT { return false }
+            throw VaultError.io(entry.path, AtomicFile.posixError())
+        }
+        return true
+    }
+
+    /// Removes the folders of the trash that have nothing in them, under the lock of the trash (which
+    /// ``moveToTrash(_:at:)`` holds while it prepares and makes its move, so a folder it is about to use is never
+    /// removed under it). Only `rmdir` (`unlinkat` with `AT_REMOVEDIR`) is used, which fails on a folder that is not
+    /// empty, so something that arrives meanwhile is never lost. Without the lock nothing is done.
+    public func removeEmptyTrashFolders() {
+        try? AtomicFile.withLock(at: trashLedgerLockPath) {
+            guard let root = try? openDirectory([Self.trashFolderName], create: false, path: Self.trashFolderName)
+            else { return }
+            defer { close(root) }
+            pruneEmptyFolders(in: root)
+        }
     }
 
     private func pruneEmptyFolders(in directory: Int32) {
@@ -150,7 +203,7 @@ extension Vault {
                 defer { close(child) }
                 try walkTrash(child, prefix: prefix + [name], into: &found)
             } else {
-                if prefix.isEmpty && name == TrashLedger.fileName { continue }
+                if prefix.isEmpty && TrashLedger.isReserved(name) { continue }
                 let entryIdentity = Self.identity(of: info)
                 found.append(
                     RawTrashEntry(

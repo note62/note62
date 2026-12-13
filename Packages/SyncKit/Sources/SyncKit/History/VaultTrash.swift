@@ -73,9 +73,7 @@ public struct VaultTrash: Sendable {
     /// whether it was deleted.
     @discardableResult
     public func deletePermanently(_ item: TrashItem) throws -> Bool {
-        let deleted = try vault.deleteFromTrash(item.entry)
-        vault.removeEmptyTrashFolders()
-        return deleted
+        try vault.deleteFromTrash(item.entry)
     }
 
     /// Deletes what has been in the trash for more than `retentionDays` (counted from `now`). Returns the number
@@ -94,20 +92,11 @@ public struct VaultTrash: Sendable {
         try delete(items, shouldContinue: { true })
     }
 
+    /// One lock and one reading of the ledger for the whole list; the identity is checked per item.
     private func delete(_ doomed: [TrashItem], shouldContinue: @Sendable () -> Bool) throws -> Int {
-        var removed = 0
-        var failure: Error?
-        for item in doomed {
-            guard shouldContinue() else { break }
-            do {
-                if try vault.deleteFromTrash(item.entry) { removed += 1 }
-            } catch {
-                failure = failure ?? error
-            }
-        }
-        vault.removeEmptyTrashFolders()
-        if let failure { throw failure }
-        return removed
+        let result = vault.deleteFromTrash(doomed.map(\.entry), shouldContinue: shouldContinue)
+        if let failure = result.failure { throw failure }
+        return result.deleted
     }
 
     private static func numbered(_ path: String, _ counter: Int) -> String {

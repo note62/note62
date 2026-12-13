@@ -8,25 +8,32 @@ import Testing
 
     private func at(_ days: Double) -> Date { Self.start.addingTimeInterval(days * 86400) }
 
-    private func ledgerKeys(_ folder: TempFolder) throws -> [String] {
+    private func snapshotKeys(_ folder: TempFolder, _ field: String) throws -> [String] {
         let data = try folder.read(".trash/\(TrashLedger.fileName)")
         let object = try #require(try JSONSerialization.jsonObject(with: data) as? [String: Any])
-        let items = try #require(object["items"] as? [String: Double])
+        let items = try #require(object[field] as? [String: Double])
         return items.keys.sorted()
+    }
+
+    private func logLines(_ folder: TempFolder) throws -> Int {
+        let data = try folder.read(".trash/\(TrashLedger.logName)")
+        return data.split(separator: UInt8(ascii: "\n")).count
     }
 
     // MARK: Time of the move
 
-    @Test func theMoveIsNotedAndTheNotesOfAFolderShareIt() throws {
+    @Test func aFolderOfOldNotesCountsFromTheMoveOnceTheTrashWasListed() throws {
         try withVault { vault, folder in
             try folder.write("Work/Deep/old.md", "old\n")
             try folder.write("Work/b.md", "b\n")
             let trashPath = try vault.moveToTrash("Work", at: at(0))
             #expect(trashPath == ".trash/Work")
-            // Notes that nobody touched for a year are not older than the move.
-            let entries = try vault.listTrash(now: at(40))
-            #expect(entries.count == 2)
-            #expect(entries.allSatisfy { $0.trashedAt == at(0) })
+            let first = try vault.listTrash(now: at(0))
+            #expect(first.count == 2)
+            #expect(first.allSatisfy { $0.trashedAt == at(0) })
+            // Listed later, they keep the moment they were first seen at.
+            let later = try vault.listTrash(now: at(40))
+            #expect(later.allSatisfy { $0.trashedAt == at(0) })
         }
     }
 
@@ -38,11 +45,54 @@ import Testing
             try vault.moveToTrash("Notes/b.md", at: at(20))
             let first = try vault.listTrash(now: at(25))
             let entry = try #require(first.first { $0.path == ".trash/Notes/a.md" })
-            try vault.deleteFromTrash(try #require(first.first { $0.path == ".trash/Notes/b.md" }))
+            let other = try #require(first.first { $0.path == ".trash/Notes/b.md" })
+            try vault.deleteFromTrash(other)
             let after = try vault.listTrash(now: at(26))
             #expect(after.count == 1)
             #expect(after.first?.trashedAt == entry.trashedAt)
             #expect(entry.trashedAt == at(0))
+        }
+    }
+
+    @Test func aFileThatCameIntoAnOldTrashedFolderLaterDoesNotInheritItsTime() throws {
+        try withVault { vault, folder in
+            try folder.write("Projekty/X/old.md", "old\n")
+            try vault.moveToTrash("Projekty/X", at: at(0))
+            _ = try vault.listTrash(now: at(0))
+            // The folder is made again and a note of it is trashed into the old trashed folder.
+            try folder.write("Projekty/X/new.md", "new\n")
+            let path = try vault.moveToTrash("Projekty/X/new.md", at: at(29))
+            #expect(path == ".trash/Projekty/X/new.md")
+            let entries = try vault.listTrash(now: at(29.5))
+            let new = try #require(entries.first { $0.path == path })
+            let old = try #require(entries.first { $0.path == ".trash/Projekty/X/old.md" })
+            #expect(new.trashedAt == at(29))
+            #expect(old.trashedAt == at(0))
+        }
+    }
+
+    @Test func aNoteThatCouldNotBeWrittenOnlyDelaysTheEmptying() throws {
+        try withVault { vault, folder in
+            try folder.write("Projekty/X/old.md", "old\n")
+            try vault.moveToTrash("Projekty/X", at: at(0))
+            _ = try vault.listTrash(now: at(0))
+            // The log cannot be appended to: a folder sits where the file would be.
+            try folder.mkdir(".trash/\(TrashLedger.logName)")
+            try folder.write("Projekty/X/new.md", "new\n")
+            let path = try vault.moveToTrash("Projekty/X/new.md", at: at(29))
+            let entries = try vault.listTrash(now: at(29.5))
+            let new = try #require(entries.first { $0.path == path })
+            // No note of its own, so it is first seen when listed, not the day the folder went.
+            #expect(new.trashedAt == at(29.5))
+        }
+    }
+
+    @Test func aNoteInAnotherLetterCaseStillCoversTheItem() throws {
+        try withVault { vault, folder in
+            try folder.write(".trash/Notes/a.md", "a\n")
+            vault.noteTrashed(".trash/NOTES/A.MD", at: at(5))
+            let entries = try vault.listTrash(now: at(100))
+            #expect(entries.first?.trashedAt == at(5))
         }
     }
 
@@ -61,11 +111,26 @@ import Testing
             try folder.write("a.md", "a\n")
             try vault.moveToTrash("a.md", at: at(0))
             try folder.write(".trash/\(TrashLedger.fileName)", "{ not json")
+            try folder.write(".trash/\(TrashLedger.logName)", "garbage\n{\n")
             let entries = try vault.listTrash(now: at(50))
             #expect(entries.first?.trashedAt == at(50))
-            // It was written again, readable now.
-            let keys = try ledgerKeys(folder)
+            let keys = try snapshotKeys(folder, "seen")
             #expect(keys == [".trash/a.md"])
+        }
+    }
+
+    @Test func aLedgerOfANewerVersionIsNotTrustedAndNotOverwritten() throws {
+        try withVault { vault, folder in
+            try folder.write("a.md", "a\n")
+            try vault.moveToTrash("a.md", at: at(0))
+            let newer = Data("{\"version\":2,\"moments\":{\".trash/a.md\":1}}".utf8)
+            try folder.writeData(".trash/\(TrashLedger.fileName)", newer)
+            let entries = try vault.listTrash(now: at(50))
+            #expect(entries.first?.trashedAt == at(50))
+            let again = try vault.listTrash(now: at(90))
+            #expect(again.first?.trashedAt == at(90))
+            let after = try folder.read(".trash/\(TrashLedger.fileName)")
+            #expect(after == newer)
         }
     }
 
@@ -78,8 +143,11 @@ import Testing
             _ = try vault.listTrash(now: at(2))
             try vault.restoreFromTrash(".trash/a.md", to: "a.md")
             _ = try vault.listTrash(now: at(3))
-            let keys = try ledgerKeys(folder)
-            #expect(keys == [".trash/b.md"])
+            let moved = try snapshotKeys(folder, "moved")
+            let seen = try snapshotKeys(folder, "seen")
+            #expect(moved == [".trash/b.md"])
+            #expect(seen == [".trash/b.md"])
+            #expect(!folder.exists(".trash/\(TrashLedger.logName)"))
         }
     }
 
@@ -89,9 +157,95 @@ import Testing
             try vault.moveToTrash("a.md", at: at(0))
             let entries = try vault.listTrash(now: at(1))
             #expect(entries.map(\.path) == [".trash/a.md"])
-            #expect(throws: VaultError.invalidPath(".trash/\(TrashLedger.fileName)")) {
-                try vault.restoreFromTrash(".trash/\(TrashLedger.fileName)", to: "x.json")
+            for name in [TrashLedger.fileName, TrashLedger.logName] {
+                #expect(throws: VaultError.invalidPath(".trash/\(name)")) {
+                    try vault.restoreFromTrash(".trash/\(name)", to: "x.json")
+                }
             }
+        }
+    }
+
+    @Test func aFileWithTheNameOfTheLedgerGetsAnotherNameInTheTrash() throws {
+        try withVault { vault, folder in
+            try folder.write(TrashLedger.fileName, "mine\n")
+            try folder.write(TrashLedger.logName, "mine too\n")
+            let first = try vault.moveToTrash(TrashLedger.fileName, at: at(0))
+            let second = try vault.moveToTrash(TrashLedger.logName, at: at(0))
+            #expect(first == ".trash/.trash-times 2.json")
+            #expect(second == ".trash/.trash-times 2.log")
+            let entries = try vault.listTrash(now: at(1))
+            #expect(entries.count == 2)
+            let kept = try folder.read(first)
+            #expect(kept == Data("mine\n".utf8))
+        }
+    }
+
+    // MARK: Many files
+
+    @Test func trashingManyFilesAppendsAndNeverRewritesTheSnapshot() throws {
+        try withVault { vault, folder in
+            let count = 300
+            for index in 0..<count {
+                try folder.write("Bulk/f\(index).md", "n\(index)\n")
+                try vault.moveToTrash("Bulk/f\(index).md", at: at(Double(index) / 100))
+            }
+            // One line each; there is no snapshot until the trash is listed.
+            let lines = try logLines(folder)
+            #expect(lines == count)
+            #expect(!folder.exists(".trash/\(TrashLedger.fileName)"))
+            let entries = try vault.listTrash(now: at(10))
+            #expect(entries.count == count)
+            #expect(folder.exists(".trash/\(TrashLedger.fileName)"))
+            #expect(!folder.exists(".trash/\(TrashLedger.logName)"))
+            // Emptying them all reads the ledger once and deletes every one.
+            let result = vault.deleteFromTrash(entries)
+            #expect(result.deleted == count)
+            #expect(result.ledgerReads == 1)
+            #expect(result.failure == nil)
+            #expect(!folder.exists(".trash/Bulk"))
+        }
+    }
+
+    @Test func trashingWhileTheEmptyFoldersAreBeingRemovedNeverFails() throws {
+        try withVault { vault, folder in
+            let count = 60
+            for index in 0..<count { try folder.write("Notes/f\(index).md", "n\n") }
+            let failures = Counter()
+            DispatchQueue.concurrentPerform(iterations: count + 20) { index in
+                if index < count {
+                    do { try vault.moveToTrash("Notes/f\(index).md", at: at(1)) } catch { failures.increment() }
+                } else {
+                    vault.removeEmptyTrashFolders()
+                }
+            }
+            #expect(failures.value == 0)
+            let entries = try vault.listTrash(now: at(2))
+            #expect(entries.count == count)
+        }
+    }
+
+    @Test func aFileTrashedWhileTheTrashIsListedNeverGetsTheOldTimeOfItsFolder() throws {
+        try withVault { vault, folder in
+            try folder.write("X/old.md", "old\n")
+            try vault.moveToTrash("X", at: at(0))
+            _ = try vault.listTrash(now: at(0))
+            let count = 40
+            for index in 0..<count { try folder.write("X/n\(index).md", "n\n") }
+            let tooOld = Counter()
+            DispatchQueue.concurrentPerform(iterations: count * 2) { index in
+                if index < count {
+                    _ = try? vault.moveToTrash("X/n\(index).md", at: at(29))
+                } else if let entries = try? vault.listTrash(now: at(29)) {
+                    for entry in entries where entry.path.contains("/n") && entry.trashedAt < at(29) {
+                        tooOld.increment()
+                    }
+                }
+            }
+            #expect(tooOld.value == 0)
+            let entries = try vault.listTrash(now: at(29))
+            let fresh = entries.filter { $0.path.contains("/n") }
+            #expect(fresh.count == count)
+            #expect(fresh.allSatisfy { $0.trashedAt == at(29) })
         }
     }
 
@@ -117,7 +271,9 @@ import Testing
             try folder.write("a.md", "a\n")
             try vault.moveToTrash("a.md", at: at(0))
             let listed = try #require(try vault.listTrash(now: at(1)).first)
-            _ = try vault.updateTrashLedger { $0.set(".trash/a.md", to: at(30).timeIntervalSince1970) }
+            var ledger = vault.loadTrashLedger()
+            ledger.note(".trash/a.md", at: at(30).timeIntervalSince1970)
+            try vault.storeTrashLedger(ledger)
             let deleted = try vault.deleteFromTrash(listed)
             #expect(!deleted)
             #expect(folder.exists(".trash/a.md"))
@@ -201,4 +357,13 @@ import Testing
             #expect(outside.exists("keep.md"))
         }
     }
+}
+
+private final class Counter: @unchecked Sendable {
+    private let lock = NSLock()
+    private var count = 0
+
+    func increment() { lock.withLock { count += 1 } }
+
+    var value: Int { lock.withLock { count } }
 }

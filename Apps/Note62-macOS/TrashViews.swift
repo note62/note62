@@ -141,9 +141,11 @@ private struct TrashRowView: View {
                 Text(detail).font(.caption).foregroundStyle(.secondary).lineLimit(1)
             }
             Spacer(minLength: 8)
-            Button("Restore") { Task { await model.restore(row) } }
-                .buttonStyle(AppButtonStyle(.secondary, palette: chrome))
-                .accessibilityLabel(Text("Restore “\(row.name)”"))
+            if row.canRestore {
+                Button("Restore") { Task { await model.restore(row) } }
+                    .buttonStyle(AppButtonStyle(.secondary, palette: chrome))
+                    .accessibilityLabel(Text("Restore “\(row.name)”"))
+            }
             Button("Delete Permanently") { model.requestDelete(row) }
                 .buttonStyle(AppButtonStyle(.secondary, palette: chrome))
                 .accessibilityLabel(Text("Delete “\(row.name)” permanently"))
