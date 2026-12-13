@@ -139,8 +139,10 @@ public final class TaskViewModel {
     /// Only the tasks with this tag, for the views that are not a view by tag (that one has its tag in ``kind``).
     public var tagFilter: String? { didSet { if tagFilter != oldValue { rebuild() } } }
     public var priority: TaskPriority? { didSet { if priority != oldValue { rebuild() } } }
+    /// The look back of the done view when it is opened (the sidebar counts the done tasks of it).
+    public static let defaultDoneDays = 7
     /// The look back of the done view: 7 or 30 days.
-    public var doneDays = 7 {
+    public var doneDays = TaskViewModel.defaultDoneDays {
         didSet { if doneDays != oldValue { needsReload = true } }
     }
     /// How the tasks are grouped: nil is the groups of the view itself (Overdue, Today, days). Remembered for each

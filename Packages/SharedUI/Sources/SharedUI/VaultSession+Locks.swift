@@ -469,7 +469,7 @@ extension VaultSession {
         if lockSession { locks.lock() }
         if let reopen {
             // The note that was open: its new file (or the old one when it failed) is shown again.
-            startOpening(renamed[VaultPath.normalized(reopen)] ?? reopen)
+            startOpening(renamed[VaultPath.normalized(reopen)] ?? reopen, continuing: true)
         }
         persistWorkspace()
         return result

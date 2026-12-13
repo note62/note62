@@ -13,6 +13,8 @@ struct ItemActions {
     /// Whether the rows offer Archive: not for what is in the archive already.
     var showsArchive: (String) -> Bool = { _ in false }
     var togglePin: (String) -> Void = { _ in }
+    /// Opens the dialog of the password protection (protect, remove the protection, unlock all).
+    var lock: (LockFlow) -> Void = { _ in }
 }
 
 extension EnvironmentValues {
@@ -26,6 +28,7 @@ struct ItemManagement: ViewModifier {
     @State private var refactor: RefactorModel?
     @State private var failure: String?
     @State private var deleting: DeletingFolder?
+    @State private var lockFlow: LockFlow?
 
     /// A folder asks before it goes to the trash: it takes all its notes along.
     struct DeletingFolder: Identifiable {
@@ -40,6 +43,9 @@ struct ItemManagement: ViewModifier {
             .environment(\.itemActions, actions)
             .sheet(item: $refactor) { model in
                 RefactorSheet(session: session, model: model) { refactor = nil }
+            }
+            .sheet(item: $lockFlow) { flow in
+                LockFlowSheet(session: session, flow: flow) { lockFlow = nil }
             }
             .overlay(alignment: .bottom) {
                 TrashUndoBar(session: session) { failure = $0 }
@@ -91,7 +97,8 @@ struct ItemManagement: ViewModifier {
                 }
             },
             showsArchive: { session.shouldOfferArchive($0) },
-            togglePin: { path in session.setPinned(path, !session.isPinned(path)) })
+            togglePin: { path in session.setPinned(path, !session.isPinned(path)) },
+            lock: { lockFlow = $0 })
     }
 
     private var confirmingDelete: Binding<Bool> {

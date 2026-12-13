@@ -1,6 +1,8 @@
 # ADR 0003: WebDAV – chování serverů a minimální požadavky
 
-- Stav: návrh (prototyp P3, issue #11)
+- Stav: realizováno, adaptér je hotový (`WebDAVAdapter` v `SyncKit`, F4-2, issue #40); prototyp P3, issue #11
+
+Poznámka o aktuálním stavu (#335): doporučení 10 (nahrávání ze souboru přes `URLSession.upload(fromFile:)`) se neuplatnilo, tělo `PUT` se drží v paměti. Soubor nad limit se nesynchronizuje (100 MiB, pevný). Stav testů v CI viz [06](../06-sync.md).
 - Datum: 2026-12-10
 
 ## Kontext
