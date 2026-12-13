@@ -26,9 +26,29 @@ flowchart LR
 
 Pravidla, která z kódu plynou:
 
-- **Vault je jediný zdroj pravdy.** Index, stav synchronizace a historie jsou mimo vault a jdou smazat; index se přestaví sám.
+- **Vault je jediný zdroj obsahu poznámek.** Data mimo vault ale nejsou rovnocenná: bezpečně přestavitelný je jen index. **Stav synchronizace není mezipaměť**, jeho smazání může vrátit smazané soubory. Co smazání které části opravdu způsobí, shrnuje tabulka [Co jde smazat](#co-jde-smazat).
 - **`.note62/` se nesynchronizuje.** Strom, index, sledování i synchronizace celou složku vynechávají (`Vault.isExcluded`, `Packages/VaultKit/Sources/VaultKit/Vault.swift`). To platí i pro klíče zamčených poznámek – viz [04](04-sifrovani.md#co-se-synchronizuje).
 - **`.trash/` je místní** pro zařízení a nesynchronizuje se (`Packages/VaultKit/Sources/VaultKit/TrashLedger.swift`).
+
+### Co jde smazat
+
+Ověřeno čtením kódu, ne spuštěním.
+
+| Data | Co smazání způsobí | Zdroj |
+| --- | --- | --- |
+| Index (`index/index.sqlite` a `-wal`, `-shm`) | Bezpečné. Aplikace ho při dalším otevření vaultu postaví znovu z vaultu, u velkého vaultu to chvíli trvá. Vektory sémantického hledání se počítají znovu na pozadí. Úkoly bez ID bloku dostanou nová UUID (párování starých a nových úkolů nemá s čím porovnat). Připomínky úkolů se plánují pod ID úkolu (`note62.task.<id>`), odložená připomínka takového úkolu se proto může ztratit (neověřeno spuštěním). | `IndexKit/VaultIndex.swift`, `IndexWriter.swift`, `SharedUI/UserNotificationsCenter.swift` |
+| **Stav synchronizace** (`sync/state-…/`: `state.json`, `base/`) | **Není bezpečné.** `SyncEngine.loadState()` začne s prázdným základem a `decideSync` bez základu soubor, který je jen na jedné straně, vždy nahraje nebo stáhne. Smazání, které se ještě nepřeneslo na druhou stranu, se tak vrátí: smazaná poznámka se znovu objeví. Soubory s různým obsahem na obou stranách skončí jako konflikt s kopií, protože pro třícestné sloučení chybí základ v `base/`. Ztratí se i seznam konfliktů, takže vyřešený konflikt už nejde vrátit. | `SyncKit/SyncEngine.swift`, `DecisionTable.swift`, `SyncEngine+Conflicts.swift` |
+| `sync/account.json` | Synchronizace se vypne a je potřeba ji nastavit znovu. Přihlašovací údaje v Keychainu zůstanou. | `SharedUI/Sync/SyncAccount.swift` |
+| Historie verzí (`history/`) | Ztratí se uložené starší verze, zpět je obnovit nejde. Synchronizace ani vrácení konfliktu na ní nezávisí (vrácení bere obsah ze základu ve stavu synchronizace). | `SyncKit/History/`, `SyncEngine+Conflicts.swift` |
+| Historie konverzací agenta (`agent-history.noindex/`) | Ztratí se uložené konverzace. | `SharedUI/AgentHistory/AgentHistoryStore.swift` |
+| Koš (`.trash/`) | Natrvalo smaže to, co v koši je. | `VaultKit/TrashLedger.swift` |
+| Rejstřík koše (`.trash/.trash-times.json`, `.trash-times.log`) | Bezpečné. Položka bez záznamu dostane „poprvé viděno teď“, takže se vysype nejdřív za 30 dní od teď, nikdy dřív. | `VaultKit/TrashLedger.swift` |
+| Žurnál zámků | Neexistuje (`.note62/lock-journal/` kód nevytváří). | – |
+| **Klíče zamčených poznámek** (`.note62/lock-keys/`, `.note62/locked.json`) | **Ztráta dat.** Soubor páru klíčů nese soukromý klíč zabalený heslem i klíčem pro obnovení. Bez něj zamčené poznámky neotevře ani heslo, ani klíč pro obnovení. `.note62/` se nesynchronizuje, kopie je jen v záloze. | `LockKit/LockKeys.swift`, `LockStorage.swift` |
+| Keychain `com.note62.lock-key` | Bezpečné. Je to jen mezipaměť odemčeného klíče pro Touch ID, příště se zadá heslo. | `SharedUI/VaultLockModel.swift`, `Apps/Note62-macOS/LockSupport.swift` |
+| Keychain `com.note62.sync.key` | Šifrovaná synchronizace se zastaví a nastavení si řekne o heslo vaultu (`needsPassword`). Hlavička na serveru klíč obnoví. | `SharedUI/Sync/SyncSettingsModel+Encryption.swift` |
+| Keychain `com.note62.sync` | Je potřeba znovu zadat přihlašovací údaje k serveru a hodnoty vlastních hlaviček. | `SharedUI/Sync/KeychainSyncCredentialStore.swift` |
+| Keychain `com.note62.mcp` | Při dalším zapnutí serveru MCP vznikne nový token. Klienti se starým tokenem přestanou fungovat. | `SharedUI/McpServerModel.swift` |
 
 ## Vault na disku
 
@@ -139,7 +159,7 @@ Co v ní na `main` vytváří kód:
 | --- | --- | --- |
 | `vault.json` | `Vault.open` (vytvoří, chybí-li), role složek (`FolderRoles.swift`) | JSON, viz níže |
 | `settings.json` | jen čte VaultKit (`VaultSettings.swift`); aplikace ho nezapisuje, upravuje se ručně | JSON, viz níže |
-| `lock-keys/<kid>.json` | LockKit při prvním zamčení | klíč zamčených poznámek ([04](04-sifrovani.md#soubory-klíčů)) |
+| `lock-keys/<kid>.json` | LockKit při prvním zamčení | pár klíčů zamčených poznámek; verze 1 klasický (X25519), verze 2 hybridní (X-Wing, pole `suite`) ([04](04-sifrovani.md#soubory-klíčů)) |
 | `locked.json` | LockKit | `{"version":1,"primaryKid":"<kid>"}` |
 | `locked.json.lock` | aplikace a `n62` při prvním nastavení zámků (`KeySetupLock`, `Packages/SharedUI/Sources/SharedUI/VaultLockModel.swift`) | dočasný soubor `flock` |
 | `locked-folders/<id>.json` | LockKit (`LockedFolders.swift`) | `{"version":1,"path":"<čitelná cesta>"}`, `id` = prvních 16 B SHA-256 normalizované cesty hexadecimálně |
@@ -287,7 +307,7 @@ Klíče úkolů v `orphan_tasks`, `pending_tasks` a `pending_hints` jsou jen oti
 
 `SyncConflict`: `id`, `path`, `copyPath`, `baseHash`, `localHash`, `remoteHash`, `createdAt`, `device`, `resolution`, `resolvedAt`, `resultHash`. Vyřešený konflikt se drží 30 dní (lze ho vrátit).
 
-Náhrobky smazaných souborů se nevedou: cesta, která chybí na obou stranách a nemá záznam, neznamená nic.
+Náhrobky smazaných souborů se nevedou: cesta, která chybí na obou stranách a nemá záznam, neznamená nic. Smazání pozná engine jen podle záznamu v `entries`. Proto stav synchronizace nemažte jako mezipaměť: bez něj se nepřenesená smazání vrátí (viz [Co jde smazat](#co-jde-smazat)).
 
 **`account.json`** (`SyncAccount`): `kind` (`webDAV`/`s3`), `isEnabled`, `webDAVURL`, `s3Endpoint`, `s3Region`, `s3Bucket`, `s3Prefix`, `s3PathStyle`, `webDAVProfile`, `s3Profile` (naměřené vlastnosti serveru), `protection` (`full`/`partial`/`none`), `testedAt`, `customHeaderNames`, `isEncrypted`, `recoveryKeyPending`. URL s přihlašovacími údaji se odmítne.
 
@@ -348,7 +368,7 @@ Textový soubor o třech řádcích (`Packages/LockKit/Sources/LockKit/LockForma
 
 ```
 N62LOCK 1
-{"alg":"AES-256-GCM","kid":"<kid>","wrap":"HPKE-X25519","encKey":"<base64>","nonce":"<base64>"}
+{"alg":"AES-256-GCM","kid":"<kid>","wrap":"HPKE-X25519|HPKE-XWING","encKey":"<base64>","nonce":"<base64>"}
 <base64(šifrový text || tag 16 B)>
 ```
 
@@ -392,7 +412,13 @@ TOML (`Tools/note62d/Sources/Note62dKit/ServerConfiguration*.swift`, vlastní pa
 | `[rate_limit] feed_requests_per_minute` | – | 60 | na kanál iCal |
 | `[rate_limit] failed_logins`, `failed_login_window_seconds`, `lockout_seconds` | `NOTE62D_FAILED_LOGINS` | 20, 600, 300 | zablokování klienta po chybných tajemstvích |
 | `[rate_limit] trusted_proxies` | `NOTE62D_TRUSTED_PROXIES` | `[]` | proxy, jejichž `X-Forwarded-For` se bere |
-| `[[tokens]]` | `NOTE62D_TOKENS` = `název[@v1+v2][#mcp+dav]:oprávnění:tajemství,…` | – | `name`, `token`, `permission` (`read`/`write`/`propose`, výchozí `read`), `vaults`, `scopes` (`mcp`/`dav`, výchozí `[mcp]`); `propose` s `dav` nejde |
+| `[[tokens]]` | `NOTE62D_TOKENS` = `název[@v1+v2][#mcp+dav+acp]:oprávnění:tajemství,…` | – | `name`, `token`, `permission` (`read`/`write`/`propose`, výchozí `read`), `vaults`, `scopes` (`mcp`/`dav`/`acp`, výchozí `[mcp]`); `propose` s `dav` ani s `acp` nejde |
+| `[acp] work_dir` | – | dočasná složka systému | kde vznikají pracovní kopie relací vzdálených agentů; nesmí ležet ve vaultu (`ACPHost.swift`) |
+| `[acp] connections`, `connections_per_token` | – | 4, 2 | souběžné relace celkem a na token |
+| `[acp] configure_timeout_seconds`, `terminate_grace_seconds` | – | 10, 5 | čekání na `configure`; doba mezi SIGTERM a SIGKILL skupiny procesů agenta |
+| `[acp] max_snapshot_files`, `max_snapshot_bytes`, `max_file_bytes` | – | 50 000, 512 MiB, 8 MiB | limity pracovní kopie (větší vault relaci odmítne, větší soubor se přeskočí) |
+| `[acp] max_changes_per_sync`, `max_changes_per_session`, `max_deletes_per_sync` | – | 500, 5000, 50 | limity zápisu zpět do vaultu |
+| `[[acp.agents]]` | – | – | `name`, `command`, `args` (`{cwd}` = pracovní složka), `env`, `pass_env` (bez `NOTE62D_*`), `vaults`, `default`, `isolated` (`false`; jen správce ručí za izolaci) – `ACPConfiguration.swift` |
 | `[[ical.feeds]]` | `NOTE62D_ICAL_FEEDS` = `název:tajemství,…` | – | `name`, `token`, `vault`, `folder`, `tag`, `event_minutes` (15), `alarm_minutes`, `completed_days`, `basic_auth` |
 
 Tajemství musí mít aspoň 20 znaků (nebo `sha256:<64 hex>`), nesmí začínat `change-me`, obsahovat `/` ani mezery a musí být unikátní napříč tokeny, kanály a tokenem monitoringu.

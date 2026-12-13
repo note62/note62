@@ -55,6 +55,7 @@ Zleva doprava:
 - **Nová poznámka:** ⌘N nebo tlačítko „Nová poznámka (⌘N)“ v postranním panelu; dostane název „Bez názvu“. Ze šablony: Soubor › „Nová poznámka ze šablony“. **Nová složka:** tlačítko „Nová složka“.
 - **Kontextová nabídka poznámky:** „Otevřít“, „Otevřít v nové kartě“, „Přejmenovat…“, „Přesunout…“, „Chránit heslem…“. U přílohy navíc „Otevřít v systémové aplikaci“ a „Zobrazit ve Finderu“.
 - **Přejmenování a přesun** (i přetažením ve stromu) přepíše odkazy v ostatních poznámkách. Dialog ukáže, kolik odkazů a poznámek se změní („Hledám odkazy…“, „Upravuji odkazy…“). Po dokončení se objeví lišta s tlačítkem „Zpět“, které vrátí vše do původního stavu; v postranním panelu funguje i ⌘Z. Odkazy uvnitř zamčených poznámek se nepřepíšou (dialog na to upozorní) a zamčené poznámky samy přejmenovat ani přesunout nejdou.
+- **Archivovat:** v nabídce „…“ v liště poznámky, v kontextové nabídce stromu a karty, v nabídce Soubor, v paletě příkazů nebo ⌃⌘A (vybraná položka ve stromu, jinak otevřená poznámka). Poznámka nebo složka se přesune do kořene složky s rolí Archiv (původní struktura složek se nezachová) stejným dialogem jako přesun („Archivovat „…““), včetně přepisu odkazů a vrácení tlačítkem „Zpět“. Když roli Archiv nemá žádná složka, aplikace nabídne „Otevřít nastavení“ (Nastavení › Vault › „Role složek“). Nejde archivovat zamčenou poznámku ani složku, která má roli nebo obsahuje složku s rolí. Co už v archivu je, akci nenabízí (`SharedUI/VaultSession+Archive.swift`, `Apps/Note62-macOS/NoteActions.swift`).
 - **Přesunout do koše:** v nabídce „…“ v liště poznámky, v kontextové nabídce stromu a karty, v nabídce Soubor nebo ⌘⌫ ve stromu souborů. Poznámka se přesune hned, u složky se aplikace nejdřív zeptá („Přesunout „…“ do koše?“). Neuložený text se před přesunem uloží. Dole se na chvíli ukáže „„…“ je v koši“ s tlačítkem „Zpět“; vrátit jde i ⌘Z ve stromu. Zamčené poznámky (a složky, které je obsahují) se do koše přesunout nedají. Natrvalo se maže jen v [koši](#koš).
 - **Přílohy:** obrázek nebo soubor vložte (⌘V) nebo přetáhněte do editoru. Uloží se do složky `attachments/` vedle poznámky jako `název-YYYY-MM-DD-HHMM.přípona` (nejvýš 256 MiB) a do textu se vloží `![[název]]`. Soubor přetažený na složku ve stromu se do ní zkopíruje. Obrázky a PDF se otevřou v prohlížeči přílohy („Zpět k poznámce“). Složky příloh jsou ve stromu skryté, dokud nezapnete „Zobrazit složky příloh“ v nabídce „Vaulty“.
 - **Zpětné odkazy** (pravý panel, ⌥⌘B): „Odkazy“ ukazuje poznámky, které sem odkazují, „Nepropojené zmínky“ místa, kde se název poznámky objevuje bez odkazu; tlačítko „Propojit“ z nich udělá odkaz.
@@ -173,6 +174,8 @@ Zamčená poznámka je na disku zašifrovaná (soubor `Název.md.n62lock`). Otev
 
 **Zapomenuté heslo:** „Zapomněli jste heslo?“ u odemknutí nebo Nastavení › Zabezpečení › „Obnovit heslo klíčem pro obnovení…“ – zadáte 24 slov a nové heslo. Klíč pro obnovení vytvoříte i dodatečně („Vytvořit klíč pro obnovení…“). Bez hesla i klíče pro obnovení se zamčené poznámky otevřít nedají.
 
+**Ochrana klíčů:** Nastavení › Zabezpečení › „Ochrana klíčů“ ukazuje, jak je chráněný klíč, kterým se zamykají nové poznámky. Když zamykáte poprvé, vznikne na macOS 26 a novějším pár klíčů s postkvantovou ochranou („Ochrana klíčů tohoto vaultu je postkvantová (X-Wing).“). Na starších systémech vznikne pár s klasickou ochranou X25519 a nastavení upozorní, že ji může prolomit budoucí kvantový počítač. Převod vaultu s klasickou ochranou na postkvantovou v aplikaci zatím není („Přechod na postkvantovou ochranu zatím není k dispozici.“). Vault s postkvantovou ochranou neotevře Mac se systémem starším než macOS 26 ani starší verze Note62: aplikace hlásí „Tento vault používá novější ochranu klíčů, kterou tento systém neumí…“ a nic nezmění.
+
 **Zrušení ochrany:** „Zrušit ochranu heslem…“ – poznámky se dešifrují a znovu uloží jako běžné soubory Markdown.
 
 **Co vědět:**
@@ -242,7 +245,7 @@ Do pole „Zeptejte se agenta…“ napište otázku; agent vidí otevřenou poz
 - **„Nastavení pro tento vault“:** „Výchozí“ nebo „Vlastní“ (vault dostane vlastní kopii nastavení).
 - **„Agent v panelu“:** lokální agenti přes protokol ACP – Claude Code, Codex, Gemini CLI, GitHub Copilot CLI nebo vlastní příkaz („Přidat příkaz“). Program musí být nainstalovaný („Nalezeno“ / „Nenalezeno“). Ve verzi z App Store: „V této verzi není k dispozici“. Pozor: Codex může spouštět příkazy bez ptaní.
 - **„Přímé API“:** Anthropic (Claude), OpenAI, Google Gemini, Ollama (jen na tomto počítači). Klíč API se ukládá do Klíčenky.
-- **„Vzdálení agenti“:** adresa `wss://…`, agent na serveru, token, „Otestovat spojení“. V panelu je zatím vybrat nejde (rozpracováno, #302, #303).
+- **„Vzdálení agenti“:** adresa `wss://…`, agent na serveru, token, „Otestovat spojení“. Server pro ně umí `note62d` (viz [provoz note62d](note62d.md#vzdálení-agenti)). V panelu je zatím vybrat nejde (rozpracováno, #302).
 - **„Základní pokyny“:** co se agent o Note62 dozví (do 4000 znaků; „Obnovit výchozí znění“).
 - **„Úroveň oprávnění“:** „Čtení“ (jen čte), „Koncepty“, „Zápis“ (navrhuje změny, každou potvrzujete). Koncepty a Zápis se zatím chovají stejně (#281).
 - **„Soukromí“:** složky vyloučené pro agenty – agent je nevidí ani přes server MCP.
@@ -255,7 +258,12 @@ V kontextové nabídce editoru „Akce AI“ (a v paletě příkazů): shrnout, 
 
 Nastavení › Agent › „Server MCP“: **„Zapnout server MCP“** zpřístupní vault z předního okna programům, které umí protokol MCP (např. agent v terminálu), na adrese `127.0.0.1:47262` (port lze změnit). Server je **jen pro čtení**: hledání, čtení poznámek, zpětné odkazy, úkoly, tagy; zamčené poznámky a vyloučené složky nevidí.
 
-„Klient“ „Claude Code“ nebo „Claude Desktop“ › „Kopírovat konfiguraci“ a vložte ji do souboru `.mcp.json` v projektu nebo do `~/.claude.json`. Konfigurace obsahuje token; „Nový token…“ vytvoří nový a starý přestane platit. Je-li server zapnutý, dostanou k němu přístup i lokální agenti v panelu, pokud MCP přes HTTP podporují.
+Když server běží, ukáže sekce „Konfigurace pro klienta“ hotovou konfiguraci. V přepínači „Klient“ vyberte program, „Kopírovat konfiguraci“ ji zkopíruje i s tokenem (v náhledu je token skrytý, „Zobrazit token“ ho ukáže). Postup se podle klienta liší (`Apps/Note62-macOS/McpSettingsView.swift`, `MCPServerDescription.clientConfiguration(for:)` v `Packages/MCPKit/Sources/MCPKit/LocalMCPServer.swift`):
+
+- **„Claude Code“:** konfigurace připojí server přímo přes HTTP (`"type": "http"`, adresa a hlavička `Authorization`). Vložte ji do souboru `.mcp.json` v projektu nebo do `~/.claude.json`.
+- **„Claude Desktop“:** Claude Desktop spouští servery MCP jen jako příkazy, proto konfigurace spouští most `mcp-remote` přes `npx` (`npx -y mcp-remote <adresa> --allow-http --header …`; token je v proměnné `N62_AUTH` v části `env`). Na Macu musí být nainstalovaný **Node.js** (`npx`); první spuštění stáhne balíček `mcp-remote` z registru npm. Vložte konfiguraci do `claude_desktop_config.json`, který otevřete v Claude Desktop přes Nastavení › Vývojář › Upravit konfiguraci, a Claude Desktop restartujte. Má-li soubor už sekci `mcpServers`, přidejte do ní jen položku `note62`.
+
+Jiné klienty aplikace nenabízí; program, který umí MCP přes HTTP s vlastní hlavičkou, lze nastavit podle konfigurace pro Claude Code. Konfigurace obsahuje token; „Nový token…“ › „Vytvořit“ vytvoří nový a klienti se starým tokenem přestanou fungovat, dokud jejich konfiguraci neupravíte. Je-li server zapnutý, dostanou k němu přístup i lokální agenti v panelu, pokud MCP přes HTTP podporují.
 
 ## Koš
 
@@ -271,7 +279,7 @@ Nastavení (⌘,) má karty „Obecné“, „Vzhled“, „Editor“, „Vault�
 - **Vzhled:** „Vzhled“ (systém, světlý, tmavý), „Téma ve světlém režimu“ a „Téma v tmavém režimu“ (Note62, Papír, Vysoký kontrast), „Použít Vysoký kontrast, když to systém požaduje (Zvýšit kontrast)“, „Akcentní barva“, volby tématu, „Vlastní témata“ („Zobrazit složku s tématy“, „Načíst témata znovu“), „Obnovit výchozí vzhled“. Vlastní téma je složka se souborem `theme.json` ve složce s tématy nebo v `.note62/themes` vaultu.
 - **Editor:** „Velikost textu“ (11–20 pt, výchozí 13; také ⌘+, ⌘− a ⌘0), „Čísla řádků“.
 - **Vault:** „Role složek“, „Vytvořit strukturu PARA“, „Hledat podle významu a v obrázcích a PDF“.
-- **Zabezpečení:** „Zamknout po nečinnosti“, „Klíč pro obnovení“.
+- **Zabezpečení:** „Zamknout po nečinnosti“, „Klíč pro obnovení“, „Ochrana klíčů“.
 - **Synchronizace:** viz [výše](#synchronizace-a-šifrování).
 - **Úkoly:** notifikace.
 - **Agent:** viz [výše](#nastavení--agent).

@@ -34,10 +34,22 @@ docker build -f Tools/note62d/Dockerfile -t note62d .
 | --- | --- | --- |
 | `/data/vault` | vault (vaše data) | ano |
 | `/data/index` | index `index.sqlite` – mezipaměť, přestaví se sám | ne |
-| `/data/state` | historie verzí zápisů agentů, `audit.log`, případně soubor tokenů a klíč šifrovaného přenosu | ano |
+| `/data/state` | historie verzí zápisů agentů, `audit.log`, případně soubor tokenů a klíč šifrovaného přenosu (`encryption/vault.key`) | ano |
 | `/etc/note62d/note62d.toml` | konfigurace s tokeny (připojit jen ke čtení) | ano, odděleně a chráněně |
 
-Složky na hostiteli musí být zapisovatelné pro uid 1000 (`chown -R 1000:1000 vault index state`; v rootless Podmanu přípona `:U` u svazku). Konfigurace s právy `600`.
+Kontejner běží jako uid 1000 (`USER ubuntu` v `Tools/note62d/Dockerfile`) a všechno, co čte nebo zapisuje, musí patřit jemu:
+
+```sh
+mkdir -p vault index state
+cp Tools/note62d/note62d.example.toml note62d.toml   # pak upravte, viz Konfigurace
+chmod 600 note62d.toml
+sudo chown -R 1000:1000 vault index state
+sudo chown 1000:1000 note62d.toml
+```
+
+- **Konfigurace** má práva `600`, takže ji kontejner přečte jen tehdy, když jí vlastní uid 1000. Jinak server hned skončí chybou `Cannot read the configuration file /etc/note62d/note62d.toml` (`Tools/note62d/Sources/note62d/main.swift`). Připojení `:ro` vlastníka nemění.
+- **Rootless Podman** mapuje uid kontejneru jinam, `chown` z hostitele tu nepomůže. Místo něj přidejte k svazkům příponu `U`, která vlastníka nastaví na uživatele kontejneru: `./vault:/data/vault:U`, `./index:/data/index:U`, `./state:/data/state:U` a u konfigurace `./note62d.toml:/etc/note62d/note62d.toml:ro,U`.
+- Soubory, které server zakládá sám (soubor tokenů, `first-token.txt`, `audit.log`, klíč šifrovaného přenosu), mají práva `0600` a patří uživateli kontejneru (`Note62dKit/SecretFile.swift`, `TokenStore.swift`, `AuditLog.swift`). Při obnově ze zálohy nebo přesunu na jiný stroj zachovejte vlastníka (`cp -a`, `rsync -a`, případně znovu `chown -R 1000:1000 state`).
 
 ### compose.yaml
 
@@ -48,6 +60,8 @@ services:
   note62d:
     image: ghcr.io/note62/note62d:0.1.0   # pevná verze
     restart: unless-stopped
+    init: true                            # sklízí procesy po vzdálených agentech (viz níže)
+    stop_grace_period: 3m                 # čas na dokončení zápisu zpět relací agentů
     ports:
       - "127.0.0.1:8062:8062"             # jen lokálně; ven jde reverzní proxy s TLS
     environment:
@@ -57,8 +71,10 @@ services:
       - ./vault:/data/vault
       - ./index:/data/index
       - ./state:/data/state
-      - ./note62d.toml:/etc/note62d/note62d.toml:ro
+      - ./note62d.toml:/etc/note62d/note62d.toml:ro   # rootless Podman: :ro,U
 ```
+
+(V rootless Podmanu doplňte `:U` i k ostatním svazkům, viz výše.)
 
 Image už nastavuje `NOTE62D_VAULT=/data/vault`, `NOTE62D_INDEX_DIR=/data/index`, `NOTE62D_STATE_DIR=/data/state`, `NOTE62D_HOST=0.0.0.0` a `NOTE62D_PORT=8062`; proměnné prostředí mají přednost před souborem.
 
@@ -75,7 +91,7 @@ curl -s http://127.0.0.1:8062/healthz             # {"status":"ok",…} až po z
 
 ## Konfigurace
 
-Začněte kopií `Tools/note62d/note62d.example.toml` jako `note62d.toml` (`chmod 600`). Neznámý klíč nebo zástupná hodnota `change-me…` zastaví start s chybou.
+Začněte kopií `Tools/note62d/note62d.example.toml` jako `note62d.toml` (práva `600` a vlastník uid 1000, viz [Složky](#složky)). Úpravy po `chown` dělejte přes `sudo`, nebo soubor upravte před ním. Neznámý klíč nebo zástupná hodnota `change-me…` zastaví start s chybou.
 
 ### Tokeny
 
@@ -84,10 +100,10 @@ Každý klient má vlastní token. Tajemství má aspoň 20 znaků a vytvoříte
 | Pole | Hodnoty |
 | --- | --- |
 | `permission` | `read` (čtení), `write` (čtení i zápis), `propose` (zápisové nástroje MCP jen vytvoří návrh s rozdílem ve složce `Inbox/`) |
-| `scopes` | `mcp` (výchozí), `dav` (WebDAV pro aplikaci) – `propose` s `dav` nejde |
+| `scopes` | `mcp` (výchozí), `dav` (WebDAV pro aplikaci), `acp` (vzdálený agent, viz níže) – `propose` s `dav` ani s `acp` nejde |
 | `vaults` | u víc vaultů v jedné instanci, které vaulty token otevírá |
 
-Pohodlnější je **soubor tokenů**: v `[server]` nastavte `token_store = "/data/state/tokens.json"` a tokeny spravujte příkazem (pod uživatelem kontejneru):
+Pohodlnější je **soubor tokenů**: v `[server]` nastavte `token_store = "/data/state/tokens.json"` (musí ležet mimo vault) a tokeny spravujte příkazem. `docker compose exec` spouští příkazy pod uživatelem kontejneru (uid 1000); nespouštějte je jako root, soubory by pak server nepřečetl.
 
 ```sh
 docker compose exec note62d note62d tokens add sync --permission write --scope dav
@@ -96,7 +112,7 @@ docker compose exec note62d note62d tokens list
 docker compose exec note62d note62d tokens revoke agent     # platí do sekundy, bez restartu
 ```
 
-`add` vypíše tajemství jen jednou; v souboru jsou jen otisky. Když při prvním startu nejsou žádné tokeny ani kanály, server vytvoří token `first` (čtení, MCP) a jeho tajemství uloží do `first-token.txt` vedle souboru tokenů – přečtěte ho, uložte a soubor smažte.
+`add` vypíše tajemství jen jednou; v souboru jsou jen otisky. Když při prvním startu nejsou žádné tokeny ani kanály, server vytvoří token `first` (čtení, MCP) a jeho tajemství uloží do `first-token.txt` vedle souboru tokenů. Přečtěte ho (`docker compose exec note62d cat /data/state/first-token.txt`), uložte a soubor smažte (`docker compose exec note62d rm /data/state/first-token.txt`).
 
 ### Připojení aplikace
 
@@ -144,17 +160,31 @@ Nejjednodušší je víc kontejnerů (každý vlastní vault, port, index a toke
 Použijte, když cesta mezi aplikací a serverem není důvěryhodná (TLS inspekce v síti, cizí reverzní proxy). Aplikace pak po síti posílá jen šifrovaná data ve formátu šifrování vaultu; server drží klíč a vault na disku zůstává čitelný, takže MCP, index a iCal fungují dál. Podrobnosti: [ADR 0008](../adr/0008-sifrovany-prenos-note62d.md) a [příručka](../prirucka/04-sifrovani.md#šifrovaný-přenos-note62d-adr-0008).
 
 ```sh
-docker compose exec note62d note62d encryption init      # heslo dvakrát (aspoň 12 znaků)
+docker compose exec note62d note62d encryption init      # heslo dvakrát na terminálu (aspoň 12 znaků)
 docker compose restart note62d
 docker compose exec note62d note62d encryption status
 ```
 
-- `init` vypíše **klíč pro obnovení (24 slov) jen jednou** – uložte ho. Klíč vaultu leží ve stavové složce v `encryption/vault.key` (v kontejneru `/data/state/encryption/vault.key`); chraňte ho jako vault.
+Heslo jde zadat i ze souboru (`--password-file`), který připojíte jen ke čtení a po `init` smažete; soubor musí přečíst uživatel kontejneru (vlastník uid 1000, v rootless Podmanu `:ro,U`). Celý postup je v [`docs/13-headless.md`](../13-headless.md) („Zapnutí na existujícím serveru v kontejneru“).
+
+- `init` vypíše **klíč pro obnovení (24 slov) jen jednou** – uložte ho. Klíč vaultu leží ve stavové složce v `encryption/vault.key` (v kontejneru `/data/state/encryption/vault.key`, práva `0600`, vlastník uživatel serveru). Číst ho musí jen proces serveru; chraňte ho jako vault a zálohujte se stavovou složkou. Jiné umístění nastaví `[encryption] key_file` (absolutní cesta mimo vault, čitelná pro uživatele serveru).
 - `init` zapíše do vaultu značku `.note62/encryption-required`: server pak bez klíče nebo hlavičky naběhne **zamčený** (`503`), nikdy tiše nešifrovaný. Totéž vynutí `[encryption] required = true`.
-- Heslo změníte `note62d encryption password`; vypnutí `note62d encryption disable`. Příkazy spouštějte pod uživatelem serveru.
+- Heslo změníte `note62d encryption password`; vypnutí `note62d encryption disable`. Příkazy spouštějte pod uživatelem serveru: příkaz spuštěný jiným uživatelem (typicky root) odmítne pracovat, protože by server soubory nepřečetl (`Note62dKit/TransportGuards.swift`).
 - V aplikaci se server nastaví jako běžný WebDAV a aplikace si řekne o heslo. **Nové zařízení musí o heslo požádat** – pokud nepožádá, server šifrování nemá.
 - Zařízení, která se se serverem už synchronizovala bez šifrování, po restartu serveru hlásí „Server teď vyžaduje šifrování“; po zadání hesla pokračují se stejným účtem a přenesou jen změny. Podrobný postup zapnutí na běžícím kontejneru (heslo ze souboru tajemství) je v [`docs/13-headless.md`](../13-headless.md) („Šifrovaný přenos“).
 - Chrání jen synchronizaci. MCP, iCal a vzdálení agenti jdou dál jen přes TLS – z nedůvěryhodné sítě je nepoužívejte.
+
+## Vzdálení agenti
+
+`note62d` umí spustit agenta ACP (program, který mluví protokolem ACP přes standardní vstup a výstup) a předávat mu zprávy přes WebSocket na `<adresa vaultu>/.note62d/acp` (`Note62dKit/NoteServer+ACP.swift`, `ACPConfiguration.swift`). Je to určené pro aplikaci na iOS. Panel agenta v aplikaci na `main` vzdáleného agenta zatím nenabízí, jen jeho nastavení a test spojení. Ve výchozím stavu je funkce vypnutá.
+
+- **Zapnutí:** sekce `[[acp.agents]]` v `note62d.toml` (`name`, `command`, `args`, `env`, `pass_env`, `vaults`, `default`, `isolated`) a token s rozsahem `acp`. Rozsah `acp` je samostatný: neotevře MCP ani WebDAV a tokeny `mcp` a `dav` neotevřou agenta. `propose` s `acp` je chyba konfigurace.
+- **Bezpečnost:** agent běží jako proces serveru pod jeho uživatelem. Bez obalu přečte všechno, co smí uživatel serveru: vault na disku, konfiguraci s tokeny, stavovou složku i prostředí serveru. `isolated = true` nastavte jen tehdy, když agenta spouštíte v obalu nebo odděleném kontejneru, který mu jinou cestu k těmto souborům nedá. Aplikace agenta bez `isolated` odmítne (`AgentKit/ACP/Remote/ACPRemoteDialer.swift`). Agent ve stejném kontejneru jako `note62d` bez obalu izolovaný není. Image `note62d` žádného agenta neobsahuje.
+- **Co agent vidí:** kopii vaultu v pracovní složce (`[acp] work_dir`, mimo vault, na rychlém disku) bez vyloučených složek, `.note62`, koše a zamčených poznámek. Změny poznámek se do vaultu promítají přes zápisovou cestu serveru s historií verzí a záznamem v `audit.log`, s limity počtu změn a smazání.
+- **Kontejner:** spouštějte ho s `init: true` (compose) nebo `--init` (`docker run`, `podman run`), jinak se hromadí zombie procesy po agentech. Dejte mu delší `stop_grace_period` (server při zastavení čeká až asi 125 s na dokončení zápisu zpět) a omezte procesor, paměť a počet procesů (`cpus`, `mem_limit`, `pids_limit`).
+- **Údaje k modelu** (klíč API) předejte proměnnou prostředí v `pass_env`, ne v konfiguraci ani v argumentech. Proměnné `NOTE62D_*` server agentovi nepředá.
+
+Podrobně v [`docs/13-headless.md`](../13-headless.md) („Vzdálení ACP agenti“).
 
 ## Reverzní proxy
 
@@ -188,7 +218,14 @@ Změňte verzi v `compose.yaml` a `docker compose pull && docker compose up -d`.
 
 ## Bez kontejneru (systemd)
 
-Šablona jednotky `Tools/note62d/note62d@.service`: binárka v `/usr/local/bin/note62d`, uživatel `note62d`, konfigurace `/etc/note62d/<instance>.toml`, stavová složka `/var/lib/note62d/<instance>`, zpevnění (`ProtectSystem=strict`, `ProtectHome`, `NoNewPrivileges` …). Spuštění `systemctl enable --now note62d@main`. Vault mimo stavovou složku přidejte do `ReadWritePaths=` v doplňku jednotky. Binárku lze vyjmout z image (`docker create` + `docker cp`); potřebuje glibc 2.39 a balíčky `libcurl4` a `libxml2`. Podrobný postup v [`docs/13-headless.md`](../13-headless.md) („Spuštění jako služba“).
+Šablona jednotky `Tools/note62d/note62d@.service`: binárka v `/usr/local/bin/note62d`, uživatel `note62d`, konfigurace `/etc/note62d/<instance>.toml`, stavová složka `/var/lib/note62d/<instance>` (`StateDirectory`), zpevnění (`ProtectSystem=strict`, `ProtectHome`, `NoNewPrivileges` …).
+
+- Uživatel: `useradd --system --home-dir /var/lib/note62d --shell /usr/sbin/nologin note62d`.
+- Konfigurace `/etc/note62d/main.toml` s právy `600` a vlastníkem `note62d` (`chown note62d:note62d`, `chmod 600`).
+- Zapisovat smí jednotka jen do `/var/lib/note62d/<instance>`. Proto v konfiguraci nastavte `index_dir` a `state_dir` pod tuto složku (třeba `/var/lib/note62d/main/index` a `/var/lib/note62d/main/state`). Výchozí složky indexu a stavu by ležely jinde a jednotka by do nich nezapsala.
+- Vault mimo stavovou složku přidejte do `ReadWritePaths=` v doplňku jednotky (`systemctl edit note62d@main`) a dejte ho uživateli `note62d`. Vault pod `/home` jednotka nevidí (`ProtectHome=true`).
+- Příkazy `tokens` a `encryption` spouštějte pod uživatelem `note62d` se stejnou konfigurací: `sudo -u note62d note62d encryption init --config /etc/note62d/main.toml`.
+- Spuštění `systemctl enable --now note62d@main`. Binárku lze vyjmout z image (`docker create` + `docker cp`); potřebuje glibc 2.39 a balíčky `libcurl4` a `libxml2`. Podrobný postup v [`docs/13-headless.md`](../13-headless.md) („Spuštění jako služba“).
 
 ## Zásady zabezpečení
 
