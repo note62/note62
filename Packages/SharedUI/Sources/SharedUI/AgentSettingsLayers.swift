@@ -60,17 +60,21 @@ extension AgentSettings {
     public func isAgentEnabled(_ key: String) -> Bool { !disabledAgents.contains(key) }
 }
 
-/// The settings of the agents are kept per device (not in the vault, so they are not synchronized): the global ones
-/// and, for a vault that asked for them, settings of its own (docs/09, "Nastavení > Agent"). A vault without its own
-/// settings uses the global ones.
+/// The settings of the agents are kept per device (not in the vault, so they are not synchronized) and every vault has
+/// settings of its own (docs/09, "Nastavení > Agent"). The global settings (`settings`) are what the app kept before
+/// that: the source of the copy a vault that existed then gets (`migrateLegacySettings(vaults:)`).
 extension AgentSettingsModel {
-    /// The settings that apply to a vault: its own when it has them, otherwise the global ones.
+    /// What a vault without settings of its own has: the global settings until the vaults that existed are converted,
+    /// then an empty start (`AgentSettings.forNewVault`).
+    var baseline: AgentSettings { legacyMigrated ? .forNewVault : settings }
+
+    /// The settings that apply to a vault (the global ones without a vault).
     public func settings(for vault: UUID?) -> AgentSettings {
-        guard let vault, let own = override(for: vault) else { return settings }
-        return own
+        guard let vault else { return settings }
+        return override(for: vault) ?? baseline
     }
 
-    /// The settings a vault has of its own, `nil` when it uses the global ones.
+    /// The settings a vault has of its own, `nil` while it has none yet (it then shows `baseline`).
     public func override(for vault: UUID) -> AgentSettings? {
         // The cache is not observed; the revision is, so a view that reads the settings of a vault is redrawn when
         // they change.
@@ -81,30 +85,39 @@ extension AgentSettingsModel {
         return loaded
     }
 
-    /// Whether the vault has settings of its own ("Pro tento vault: Vlastní").
+    /// Whether the vault has settings of its own stored.
     public func usesOwnSettings(_ vault: UUID) -> Bool { override(for: vault) != nil }
 
-    /// Switches a vault to settings of its own (they start as a copy of the global ones) or back to the global ones
-    /// (the settings of its own are dropped).
-    public func setUsesOwnSettings(_ own: Bool, for vault: UUID) {
-        guard own != usesOwnSettings(vault) else { return }
-        if own {
-            store.saveOverride(settings, for: vault)
-            overrideCache[vault] = .some(settings)
-        } else {
-            // The remote agents of the vault go with its settings, and so do their tokens (no scope uses them).
-            let gone = override(for: vault)?.remoteAgents.map(\.id) ?? []
-            let scope = remoteScope(for: vault)
-            store.removeOverride(for: vault)
-            overrideCache[vault] = .some(nil)
-            if !gone.isEmpty { purgeRemoteTokens(agents: gone, scope: scope) }
-        }
+    /// Gives a vault its settings when it has none: a copy of the global ones for a vault that existed before this
+    /// version, an empty start for a new vault. Any change of the settings of a vault does this first.
+    public func ensureOwnSettings(for vault: UUID) {
+        guard !usesOwnSettings(vault) else { return }
+        adopt(baseline, for: vault)
+    }
+
+    /// Converts the vaults that exist (once): each gets a copy of the global settings, and the remote tokens go with
+    /// it. A vault that appears later starts empty.
+    public func migrateLegacySettings(vaults: [UUID]) {
+        guard !legacyMigrated else { return }
+        for vault in vaults where !usesOwnSettings(vault) { adopt(settings, for: vault) }
+        store.markLegacyVaultsMigrated()
+        legacyMigrated = true
         overrideRevision += 1
     }
 
-    /// Changes the settings that apply to a vault: its own when it has them, otherwise the global ones.
+    private func adopt(_ start: AgentSettings, for vault: UUID) {
+        store.saveOverride(start, for: vault)
+        overrideCache[vault] = .some(start)
+        overrideRevision += 1
+        // The tokens of the remote agents live under the scope of the settings: the copy needs its own.
+        if !start.remoteAgents.isEmpty { copyRemoteTokens(agents: start.remoteAgents.map(\.id), to: vault) }
+    }
+
+    /// Changes the settings that apply to a vault (the global ones without a vault).
     public func updateSettings(for vault: UUID?, _ change: (inout AgentSettings) -> Void) {
-        guard let vault, var own = override(for: vault) else { return update(change) }
+        guard let vault else { return update(change) }
+        ensureOwnSettings(for: vault)
+        guard var own = override(for: vault) else { return }
         let before = own
         change(&own)
         guard own != before else { return }
@@ -176,16 +189,11 @@ extension AgentSettingsModel {
         return true
     }
 
-    /// Writes the address that a field shows, but only when it was edited and the scope is still the one the field
-    /// was loaded for. A field that goes away after Default / Custom was switched would otherwise write its text
-    /// (or an empty one) into the settings of the other scope. Returns nil when nothing was written, else the result
-    /// of `setOllamaURL(_:vault:)`.
+    /// Writes the address that a field shows, but only when it was edited. Returns nil when nothing was written, else
+    /// the result of `setOllamaURL(_:vault:)`.
     @discardableResult
-    public func commitOllamaURL(
-        _ text: String, loadedText: String, loadedOwnSettings: Bool, vault: UUID?
-    ) -> Bool? {
-        let ownNow = vault.map { usesOwnSettings($0) } ?? false
-        guard text != loadedText, ownNow == loadedOwnSettings else { return nil }
+    public func commitOllamaURL(_ text: String, loadedText: String, vault: UUID?) -> Bool? {
+        guard text != loadedText else { return nil }
         return setOllamaURL(text, vault: vault)
     }
 }

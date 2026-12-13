@@ -29,7 +29,10 @@ enum AgentSetup {
             return settings
         }
         #endif
-        return AgentSettingsModel(store: UserDefaultsAgentSettingsStore(), secrets: KeychainSecretStore())
+        let settings = AgentSettingsModel(store: UserDefaultsAgentSettingsStore(), secrets: KeychainSecretStore())
+        // The settings used to be shared by all vaults: each vault known now gets a copy (docs/09), later ones start empty.
+        settings.migrateLegacySettings(vaults: UserDefaultsVaultStore().recents.map(\.id))
+        return settings
     }
 }
 

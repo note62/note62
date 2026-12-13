@@ -73,19 +73,20 @@ extension AgentSettingsModel {
     /// Adds a remote agent with an ID of its own (a UUID, never reused, so no token can be inherited from an agent
     /// that was removed). An empty name becomes the host of the address.
     /// - Throws: `ACPRemoteAddressError` when the address or the name of the agent is not valid; nothing is added.
-    ///   `CancellationError` when the settings of the vault switched between Default and Custom meanwhile.
+    ///   `CancellationError` when the scope of the vault changed meanwhile (the vault got settings of its own).
     @discardableResult
     public func addRemoteAgent(
         name: String, address: String, agentID: String? = nil, for vault: UUID? = nil
     ) async throws -> String {
         let endpoint = try ACPRemoteEndpoint(address: address, agentID: agentID)
+        if let vault { ensureOwnSettings(for: vault) }
         let id = "remote-\(UUID().uuidString.lowercased())"
         let trimmed = name.trimmingCharacters(in: .whitespacesAndNewlines)
         let agent = RemoteACPAgentSetting(
             id: id, name: trimmed.isEmpty ? (endpoint.url.host ?? id) : trimmed, address: endpoint.url.absoluteString,
             agentID: endpoint.agentID)
-        // The scope and the account are fixed now (every operation here does so): the vault may switch between Default
-        // and Custom while the Keychain answers, and the agent must not land in the other scope.
+        // The scope and the account are fixed now (every operation here does so): the scope of the vault may change
+        // while the Keychain answers, and the agent must not land in the other scope.
         let scope = remoteScope(for: vault)
         let account = remoteTokenAccount(agent: id, for: vault)
         // Belt and braces: nothing may be left in the store under this account.
@@ -102,6 +103,7 @@ extension AgentSettingsModel {
         _ id: String, name: String, address: String, agentID: String?, for vault: UUID? = nil
     ) async throws {
         let endpoint = try ACPRemoteEndpoint(address: address, agentID: agentID)
+        if let vault { ensureOwnSettings(for: vault) }
         guard let old = remoteAgent(id, for: vault) else { return }
         let account = remoteTokenAccount(agent: id, for: vault)
         guard let position = settings(for: vault).remoteAgents.firstIndex(where: { $0.id == id }) else { return }
@@ -129,8 +131,9 @@ extension AgentSettingsModel {
     /// Removes the agent and its token. When the token cannot be deleted the agent stays (so that no token is left
     /// in the Keychain for nobody) and the error is shown (`remoteTokenError`); removing again tries again.
     public func removeRemoteAgent(_ id: String, for vault: UUID? = nil) async {
+        if let vault { ensureOwnSettings(for: vault) }
         guard remoteAgent(id, for: vault) != nil else { return }
-        // The scope is fixed now: the vault may switch between Default and Custom while the Keychain answers, and
+        // The scope is fixed now: the scope of the vault may change while the Keychain answers, and
         // the change must not land in the other scope (an agent with the same ID, a token left for nobody).
         let scope = remoteScope(for: vault)
         await deleteRemoteToken(account: remoteTokenAccount(agent: id, for: vault), unlessBoundTo: nil)
@@ -141,7 +144,6 @@ extension AgentSettingsModel {
         }
     }
 
-    /// Deletes the tokens of agents whose scope is gone (a vault went back to the global settings).
     /// Runs `body` when no other token operation runs (first come, first served).
     func withTokenLock<T>(_ body: () async -> T) async -> T {
         if tokenLockHeld {
@@ -158,24 +160,30 @@ extension AgentSettingsModel {
         return result
     }
 
-    func purgeRemoteTokens(agents ids: [String], scope: String) {
+    /// Copies the tokens of remote agents from the global scope to the scope of a vault that got a copy of those agents
+    /// (the global ones stay: other vaults may still be converted from them). A token the vault already has is kept.
+    func copyRemoteTokens(agents ids: [String], to vault: UUID) {
         // One after another, and every token operation waits for the one before (`settleTokens`).
         let before = pendingTokenWork
+        let scope = vault.uuidString.lowercased()
         pendingTokenWork = Task { [weak self] in
             await before?.value
-            await self?.withTokenLock { await self?.purgeNow(agents: ids, scope: scope) }
+            await self?.withTokenLock { await self?.copyNow(agents: ids, scope: scope) }
         }
     }
 
-    /// Waits until the cleaning of the tokens of a scope that was given up is done.
+    /// Waits until the copying of tokens to the scope of a vault is done.
     func settleTokens() async { await pendingTokenWork?.value }
 
-    private func purgeNow(agents ids: [String], scope: String) async {
+    private func copyNow(agents ids: [String], scope: String) async {
         for id in ids {
-            let account = "acp-remote.\(scope).\(id).token"
+            let target = "acp-remote.\(scope).\(id).token"
             do {
-                try await secrets.removeSecret(for: account)
-                remoteTokensStored.remove(account)
+                guard let value = try await secrets.secret(for: "acp-remote.global.\(id).token"),
+                    try await secrets.secret(for: target) == nil
+                else { continue }
+                try await secrets.setSecret(value, for: target)
+                remoteTokensStored.insert(target)
             } catch {
                 remoteTokenError = Self.describe(error)
             }
@@ -189,6 +197,7 @@ extension AgentSettingsModel {
     /// The value is not kept. Returns whether it was stored.
     @discardableResult
     public func saveRemoteToken(_ token: String, agent id: String, for vault: UUID? = nil) async -> Bool {
+        if let vault { ensureOwnSettings(for: vault) }
         // The account (the scope) is fixed before anything waits.
         let account = remoteTokenAccount(agent: id, for: vault)
         await settleTokens()
@@ -222,6 +231,7 @@ extension AgentSettingsModel {
 
     /// Deletes the token. A failure is shown in `remoteTokenError` and the token stays recorded as stored.
     public func removeRemoteToken(agent id: String, for vault: UUID? = nil) async {
+        if let vault { ensureOwnSettings(for: vault) }
         await deleteRemoteToken(account: remoteTokenAccount(agent: id, for: vault), unlessBoundTo: nil)
     }
 
@@ -280,7 +290,9 @@ extension AgentSettingsModel {
         let secrets = secrets
         let account = remoteTokenAccount(agent: id, for: vault)
         let origin = endpoint.origin
-        return {
+        return { [weak self] in
+            // A copy of the tokens made for a vault that was just converted may still be running.
+            await self?.settleTokens()
             guard let text = try await secrets.secret(for: account),
                 let record = try? JSONDecoder().decode(RemoteTokenRecord.self, from: Data(text.utf8)),
                 record.origin == origin
