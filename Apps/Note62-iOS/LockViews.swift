@@ -1,0 +1,277 @@
+import LockKit
+import SharedUI
+import SwiftUI
+import ThemeKit
+import VaultKit
+
+// Locked notes on the iPhone and iPad (docs/16): the screen of a locked note, the panel that unlocks with Face ID or
+// the password, and the dialog for protecting and unprotecting. The state and the actions are the models of SharedUI,
+// the same as on the Mac; these views only draw them.
+
+// MARK: - Locked note screen
+
+/// The note column for a locked note: the lock, the name, Face ID, the password and the recovery key.
+struct LockedNoteScreen: View {
+    let session: VaultSession
+    let path: String
+    @Environment(\.themePalette) private var palette
+
+    var body: some View {
+        ScrollView {
+            VStack(spacing: 14) {
+                Image(systemName: "lock.fill")
+                    .font(.system(size: 44))
+                    .foregroundStyle(palette.muted)
+                    .accessibilityHidden(true)
+                Text(verbatim: LockedNoteName.stem(VaultPath.name(of: path))).font(.title2.weight(.semibold))
+                Text("This note is locked.").foregroundStyle(palette.muted)
+                UnlockPanelView(session: session)
+            }
+            .padding(24)
+            .frame(maxWidth: 380)
+            .frame(maxWidth: .infinity)
+        }
+        .scrollBounceBehavior(.basedOnSize)
+        .background(palette.background)
+    }
+}
+
+/// Face ID, the password and the way back with the recovery key: the part of the locked note screen and of the dialog
+/// that unlocks all locked notes.
+struct UnlockPanelView: View {
+    let session: VaultSession
+    @State private var model: UnlockPanelModel
+    @State private var showsRecovery: Bool
+    @Environment(\.themePalette) private var palette
+
+    init(session: VaultSession, startsWithRecovery: Bool = false) {
+        self.session = session
+        _showsRecovery = State(initialValue: startsWithRecovery)
+        _model = State(initialValue: UnlockPanelModel(locks: session.locks))
+    }
+
+    private var locks: VaultLockModel { session.locks }
+    private var canUseBiometrics: Bool { locks.biometricsAvailable && !locks.deviceKeyStoreFailed }
+
+    var body: some View {
+        VStack(spacing: 14) {
+            content
+            if let error = model.error {
+                Text(error).font(.callout).foregroundStyle(.red).multilineTextAlignment(.center)
+            }
+            if let hint = model.hint {
+                Text(hint).font(.callout).foregroundStyle(palette.muted).multilineTextAlignment(.center)
+            }
+            if locks.deviceKeyStoreFailed { DeviceKeyNotice() }
+        }
+        .onAppear { locks.refresh() }
+        .task { await unlockWithBiometricsOnShow() }
+    }
+
+    /// Face ID is asked for at once when the screen comes up, as the system apps do. A failure only leaves the
+    /// password field, and the hint says why.
+    private func unlockWithBiometricsOnShow() async {
+        guard canUseBiometrics, locks.state == .locked else { return }
+        await model.unlockWithBiometrics()
+    }
+
+    @ViewBuilder private var content: some View {
+        @Bindable var model = model
+        if locks.state == .notConfigured {
+            Text("This vault has no keys for locked notes on this device. Sync the vault or check again.")
+                .font(.callout).foregroundStyle(palette.muted).multilineTextAlignment(.center)
+            ActionButton(title: "Check Again") { locks.refresh() }
+        } else if locks.problem != nil {
+            Text("The keys of this vault cannot be read.")
+                .font(.callout).foregroundStyle(palette.muted).multilineTextAlignment(.center)
+            ActionButton(title: "Check Again") { locks.refresh() }
+        } else {
+            if canUseBiometrics {
+                let kind = LocalBiometrics.kind
+                Button {
+                    Task { await model.unlockWithBiometrics() }
+                } label: {
+                    Label(kind.unlockTitle, systemImage: kind.symbol).frame(maxWidth: .infinity)
+                }
+                .buttonStyle(TouchButtonStyle(base: AppButtonStyle(.primary, palette: palette)))
+                .disabled(model.busy)
+            }
+            SecureField("Password", text: $model.password)
+                .textFieldStyle(.roundedBorder)
+                .submitLabel(.go)
+                .onSubmit { Task { await model.unlockWithPassword() } }
+                .disabled(model.busy)
+            ActionButton(title: "Unlock") { Task { await model.unlockWithPassword() } }
+                .disabled(!model.canUnlockWithPassword)
+            recoverySection
+        }
+    }
+
+    @ViewBuilder private var recoverySection: some View {
+        @Bindable var model = model
+        DisclosureGroup("Forgot the password?", isExpanded: $showsRecovery) {
+            if locks.hasRecoveryKey {
+                VStack(alignment: .leading, spacing: 8) {
+                    TextField("Recovery key (24 words)", text: $model.phrase, axis: .vertical)
+                        .textFieldStyle(.roundedBorder)
+                        .lineLimit(3...5)
+                        .textInputAutocapitalization(.never)
+                        .autocorrectionDisabled()
+                    SecureField("New password", text: $model.newPassword).textFieldStyle(.roundedBorder)
+                    ActionButton(title: "Reset Password and Unlock") { Task { await model.resetPassword() } }
+                        .disabled(!model.canReset)
+                }
+                .padding(.top, 6)
+            } else {
+                Text("No recovery key was created for this vault. Without the password the notes cannot be opened.")
+                    .font(.callout).foregroundStyle(palette.muted).padding(.top, 6)
+            }
+        }
+        .padding(.top, 8)
+    }
+}
+
+/// Why Face ID and Touch ID are not offered: the key could not be stored in the Keychain of the device. The password still unlocks.
+struct DeviceKeyNotice: View {
+    @Environment(\.themePalette) private var palette
+
+    var body: some View {
+        HStack(alignment: .top, spacing: 8) {
+            Image(systemName: "exclamationmark.triangle")
+                .foregroundStyle(palette.muted)
+                .accessibilityHidden(true)
+            Text(
+                """
+                Face ID and Touch ID are not available: the key could not be stored in the Keychain of this device. \
+                Unlock the notes with the password.
+                """
+            )
+            .font(.callout)
+            .foregroundStyle(palette.muted)
+            .fixedSize(horizontal: false, vertical: true)
+        }
+        .accessibilityElement(children: .combine)
+    }
+}
+
+// MARK: - Dialog
+
+/// Confirmation (and the first set-up of the password) for locking and unlocking for good, the unlocking of all notes
+/// and the recovery key.
+struct LockFlowSheet: View {
+    let session: VaultSession
+    let onClose: () -> Void
+    @State private var model: LockFlowModel
+    @Environment(\.themePalette) private var palette
+
+    init(session: VaultSession, flow: LockFlow, onClose: @escaping () -> Void) {
+        self.session = session
+        self.onClose = onClose
+        _model = State(initialValue: LockFlowModel(session: session, flow: flow))
+    }
+
+    private var locks: VaultLockModel { session.locks }
+
+    var body: some View {
+        NavigationStack {
+            ScrollView {
+                VStack(alignment: .leading, spacing: 14) {
+                    if model.isUnlockAll {
+                        unlockAll
+                    } else if let recovery = model.recovery {
+                        RecoveryKeyView(key: recovery, summary: model.summary, onDone: onClose)
+                    } else {
+                        form
+                    }
+                    if locks.deviceKeyStoreFailed, !model.isUnlockAll { DeviceKeyNotice() }
+                }
+                .padding(20)
+            }
+            .scrollBounceBehavior(.basedOnSize)
+            .background(palette.background)
+            .navigationTitle(model.isUnlockAll ? "Unlock Notes" : "Password Protection")
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar {
+                if model.recovery == nil {
+                    ToolbarItem(placement: .cancellationAction) {
+                        Button(model.isDone ? "Done" : "Cancel", role: .cancel) { onClose() }
+                    }
+                }
+            }
+        }
+        // The recovery key is shown once: a swipe does not dismiss it by mistake.
+        .interactiveDismissDisabled(model.recovery != nil)
+    }
+
+    @ViewBuilder private var unlockAll: some View {
+        Text(model.title).font(.headline)
+        Text(
+            "Face ID, Touch ID or the password unlocks all password protected notes of this vault until they lock again."
+        )
+        .fixedSize(horizontal: false, vertical: true)
+        UnlockPanelView(session: session, startsWithRecovery: model.startsWithRecovery)
+            .onChange(of: locks.state) { _, state in if state == .unlocked { onClose() } }
+    }
+
+    @ViewBuilder private var form: some View {
+        @Bindable var model = model
+        Text(model.title).font(.headline)
+        Text(model.message).fixedSize(horizontal: false, vertical: true)
+        if model.needsSetUp {
+            Text(
+                """
+                Choose a password for the locked notes of this vault. It is not stored anywhere. \
+                Without it and without the recovery key, locked notes are lost for good.
+                """
+            )
+            .font(.callout).foregroundStyle(palette.muted).fixedSize(horizontal: false, vertical: true)
+            SecureField("Password", text: $model.password).textFieldStyle(.roundedBorder)
+            SecureField("Repeat the password", text: $model.repeated).textFieldStyle(.roundedBorder)
+            Toggle("Create a recovery key (24 words)", isOn: $model.withRecovery)
+        }
+        if let summary = model.summary {
+            Text(summary).font(.callout).foregroundStyle(palette.muted).fixedSize(horizontal: false, vertical: true)
+        }
+        if let error = model.error {
+            Text(error).font(.callout).foregroundStyle(.red).fixedSize(horizontal: false, vertical: true)
+        }
+        if !model.isDone {
+            Button {
+                Task { if await model.perform() { onClose() } }
+            } label: {
+                Text(verbatim: model.actionTitle)
+            }
+            .buttonStyle(TouchButtonStyle(base: AppButtonStyle(.primary, palette: palette)))
+            .disabled(!model.canPerform)
+        }
+    }
+}
+
+/// The 24 words, shown once.
+private struct RecoveryKeyView: View {
+    let key: RecoveryKey
+    let summary: String?
+    let onDone: () -> Void
+    @Environment(\.themePalette) private var palette
+
+    var body: some View {
+        Text("Your recovery key").font(.headline)
+        Text("Write these 24 words down in this order and keep them safe. They are not shown again.")
+            .fixedSize(horizontal: false, vertical: true)
+        LazyVGrid(columns: Array(repeating: GridItem(.flexible(), alignment: .leading), count: 2), spacing: 6) {
+            ForEach(Array(key.words.enumerated()), id: \.offset) { index, word in
+                Text(verbatim: "\(index + 1). \(word)").font(.body.monospaced())
+            }
+        }
+        .padding(10)
+        .background(palette.control, in: RoundedRectangle(cornerRadius: 8))
+        if let summary {
+            Text(summary).font(.callout).foregroundStyle(palette.muted).fixedSize(horizontal: false, vertical: true)
+        }
+        HStack {
+            ActionButton(title: "Copy") { RecoveryKeySheet.copy(key.phrase) }
+            Spacer()
+            ActionButton(title: "I Have Saved It", kind: .primary, action: onDone)
+        }
+    }
+}

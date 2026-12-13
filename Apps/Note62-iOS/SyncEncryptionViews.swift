@@ -276,7 +276,7 @@ struct RecoveryKeySheet: View {
     }
 
     /// Only this device can paste it (no Universal Clipboard), and the pasteboard drops it after two minutes.
-    private static func copy(_ text: String) {
+    static func copy(_ text: String) {
         UIPasteboard.general.setItems(
             [[UTType.utf8PlainText.identifier: text]],
             options: [.localOnly: true, .expirationDate: Date().addingTimeInterval(120)])

@@ -65,11 +65,8 @@ struct NoteColumn: View {
                     description: Text("Pick a note in the list."))
             case .loading:
                 ProgressView().frame(maxWidth: .infinity, maxHeight: .infinity)
-            case .locked:
-                ContentUnavailableView(
-                    "This note is locked",
-                    systemImage: "lock",
-                    description: Text("Locked notes can be opened on the Mac for now."))
+            case .locked(let path):
+                LockedNoteScreen(session: session, path: path)
             case .failed(_, let failure):
                 ContentUnavailableView(
                     "The note cannot be shown",
