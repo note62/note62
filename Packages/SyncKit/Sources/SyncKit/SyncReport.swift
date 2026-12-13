@@ -37,8 +37,8 @@ public struct SyncReport: Sendable, Equatable {
     public var failed: [Failure] = []
     /// Paths still changing on the remote side while the run tried to write them; the next run decides again.
     public var deferred: [String] = []
-    /// What the remote listing of this run left out (see ``ListingIssue``). An incremental listing reports only what
-    /// it saw, so a caller that keeps the list between runs replaces it only when ``listingWasComplete``.
+    /// What the remote listings left out, as the state knows it after this run (see ``ListingIssue``): a complete
+    /// listing replaces it, an incremental one only adds to it.
     public var listingIssues: [ListingIssue] = []
     /// The listing of this run covered the whole remote tree.
     public var listingWasComplete = true

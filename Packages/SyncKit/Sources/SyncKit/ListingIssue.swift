@@ -1,8 +1,8 @@
 import Foundation
 
 /// Something on the remote side that a listing left out, so the engine neither reads, writes nor deletes it.
-public struct ListingIssue: Sendable, Equatable, Hashable {
-    public enum Kind: Sendable, Equatable, Hashable {
+public struct ListingIssue: Sendable, Equatable, Hashable, Codable {
+    public enum Kind: String, Sendable, Equatable, Hashable, Codable {
         /// The server stores the name in another normalization (NFD); it cannot be addressed by its NFC form.
         case nameNotNFC
         /// Two names became the same one after normalization; the first was kept.
@@ -21,6 +21,13 @@ public struct ListingIssue: Sendable, Equatable, Hashable {
     public init(kind: Kind, name: String) {
         self.kind = kind
         self.name = name
+    }
+
+    /// What to keep after a listing. A complete listing says everything that is wrong now; an incremental one only
+    /// what it saw, so what was known before stays until a complete listing says otherwise.
+    public static func updated(_ known: [ListingIssue], with seen: [ListingIssue], complete: Bool) -> [ListingIssue] {
+        guard !complete else { return seen }
+        return known + seen.filter { !known.contains($0) }
     }
 
     /// The text of ``SyncAdapter``'s `listingIssues()` for diagnostics (English, not for the user interface).

@@ -84,4 +84,96 @@ import VaultKit
         #expect(problems.contains { $0.kind == .unopenableName && $0.name == lost })
         #expect(problems.filter { $0.kind == .foreignName }.count == 150)
     }
+
+    // MARK: The issues live as long as the cursor
+
+    private func engine(
+        _ local: InMemoryLocalStore, server: InMemoryRemoteServer, storage: InMemoryStateStorage,
+        issues: [ListingIssue], clock: TestClock
+    ) -> SyncEngine {
+        let base = InMemorySyncAdapter(server: server, capabilities: [.conditionalWrite, .changeToken])
+        return SyncEngine(
+            local: local, adapter: ReportingAdapter(base: base, issues: issues), storage: storage,
+            options: SyncOptions(deviceName: "Mac"), clock: { [clock] in clock.now })
+    }
+
+    @Test func updatedKeepsWhatAnIncrementalListingDoesNotShowAndReplacesItOnACompleteOne() {
+        let old = [ListingIssue(kind: .nameNotNFC, name: "a")]
+        let new = [ListingIssue(kind: .duplicateName, name: "b")]
+        #expect(ListingIssue.updated(old, with: new, complete: true) == new)
+        #expect(ListingIssue.updated(old, with: new, complete: false) == old + new)
+        #expect(ListingIssue.updated(old, with: old, complete: false) == old)
+        #expect(ListingIssue.updated(old, with: [], complete: false) == old)
+        #expect(ListingIssue.updated(old, with: [], complete: true).isEmpty)
+    }
+
+    @Test func issueSurvivesARestartThatResumesTheSavedCursor() async throws {
+        let clock = TestClock()
+        let local = InMemoryLocalStore(clock: clock)
+        await local.put("a.md", "a\n")
+        let server = InMemoryRemoteServer()
+        let storage = InMemoryStateStorage()
+        let issue = ListingIssue(kind: .nameNotNFC, name: "cafe\u{301}.md")
+        clock.advance(by: 10)
+        let first = try await engine(local, server: server, storage: storage, issues: [issue], clock: clock).sync()
+        #expect(first.listingIssues == [issue])
+
+        // A new engine over the same state resumes the cursor: its listing is incremental and does not show the
+        // unchanged name again.
+        clock.advance(by: 10)
+        let second = try await engine(local, server: server, storage: storage, issues: [], clock: clock).sync()
+        #expect(!second.listingWasComplete)
+        #expect(second.listingIssues == [issue])
+    }
+
+    @Test func issueThatIsGoneFromACompleteListingDisappears() async throws {
+        let clock = TestClock()
+        let local = InMemoryLocalStore(clock: clock)
+        await local.put("a.md", "a\n")
+        let server = InMemoryRemoteServer()
+        let storage = InMemoryStateStorage()
+        let issue = ListingIssue(kind: .unopenableName, name: "x")
+        clock.advance(by: 10)
+        _ = try await engine(local, server: server, storage: storage, issues: [issue], clock: clock).sync()
+
+        // Without the cursor (it expired, the scope changed) everything is listed.
+        var state = try #require(await storage.loadState())
+        state.remoteToken = nil
+        state.remoteTokenScope = nil
+        try await storage.saveState(state)
+        clock.advance(by: 10)
+        let report = try await engine(local, server: server, storage: storage, issues: [], clock: clock).sync()
+        #expect(report.listingWasComplete)
+        #expect(report.listingIssues.isEmpty)
+    }
+
+    @Test func stateWithoutRecordedIssuesListsEverythingOnce() async throws {
+        let clock = TestClock()
+        let local = InMemoryLocalStore(clock: clock)
+        await local.put("a.md", "a\n")
+        let server = InMemoryRemoteServer()
+        let storage = InMemoryStateStorage()
+        clock.advance(by: 10)
+        _ = try await engine(local, server: server, storage: storage, issues: [], clock: clock).sync()
+        var state = try #require(await storage.loadState())
+        #expect(state.remoteToken != nil)
+        state.listingIssues = nil  // as written by a version that did not record them
+        try await storage.saveState(state)
+
+        clock.advance(by: 10)
+        let report = try await engine(local, server: server, storage: storage, issues: [], clock: clock).sync()
+        #expect(report.listingWasComplete)
+        let after = try #require(await storage.loadState())
+        #expect(after.listingIssues == [])
+    }
+
+    @Test func stateFormatKeepsIssuesAndReadsOldStateWithoutThem() throws {
+        let issue = ListingIssue(kind: .foreignName, name: "README.txt")
+        let state = SyncState(remoteToken: "7", entries: [:], listingIssues: [issue])
+        let decoded = try JSONDecoder().decode(SyncState.self, from: JSONEncoder().encode(state))
+        #expect(decoded.listingIssues == [issue])
+        let old = Data(#"{"formatVersion":1,"remoteToken":"7","entries":{}}"#.utf8)
+        let decodedOld = try JSONDecoder().decode(SyncState.self, from: old)
+        #expect(decodedOld.listingIssues == nil)
+    }
 }

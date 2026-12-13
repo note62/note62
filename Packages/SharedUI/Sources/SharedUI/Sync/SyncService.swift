@@ -370,8 +370,7 @@ public final class SyncService {
             if !report.madeNoChanges || !report.failed.isEmpty || lastReport == nil { lastReport = report }
             failedFiles = report.failed
             collisions = report.collisions
-            listingIssues = ListingIssueGroup.updated(
-                listingIssues, with: report.listingIssues, complete: report.listingWasComplete)
+            listingIssues = report.listingIssues
             lastRun = clock()
             syncedCursor = cursor
             failure = nil

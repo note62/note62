@@ -107,6 +107,8 @@ public actor SyncEngine {
             // The cursor of the store before the encryption layer says nothing about the one behind it.
             state.remoteToken = nil
             state.remoteTokenScope = nil
+            // What the store before the encryption layer left out says nothing about the one behind it.
+            state.listingIssues = nil
             stateCarriedOver = true
         } else {
             if loaded != nil { report.stateWasReset = true }
@@ -115,6 +117,12 @@ public actor SyncEngine {
         // A carried-over state keeps its old identifier until the listing confirms it: a run that fails before
         // that saves it as it was, and the next engine carries it over (and checks it) again.
         if !stateCarriedOver { state.remoteIdentifier = adapter.identifier }
+        // A cursor without the issues found up to it would make a name that was left out disappear from the report
+        // (an incremental listing does not show an unchanged name again): list everything once.
+        if state.listingIssues == nil {
+            state.remoteToken = nil
+            state.remoteTokenScope = nil
+        }
     }
 
     private func run() async throws {
@@ -185,7 +193,9 @@ public actor SyncEngine {
         // A token taken under another filter or size limit would skip changes that were left out then.
         if state.remoteToken != nil && state.remoteTokenScope != tokenScope { state.remoteToken = nil }
         let listing = try await adapter.list(since: useToken ? state.remoteToken : nil)
-        report.listingIssues = await adapter.listingProblems()
+        state.listingIssues = ListingIssue.updated(
+            state.listingIssues ?? [], with: await adapter.listingProblems(), complete: listing.isComplete)
+        report.listingIssues = state.listingIssues ?? []
         report.listingWasComplete = listing.isComplete
         var view = RemoteView()
         view.isComplete = listing.isComplete

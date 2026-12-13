@@ -36,13 +36,6 @@ public struct ListingIssueGroup: Identifiable, Equatable, Sendable {
             return ListingIssueGroup(kind: kind, count: names.count, names: Array(names.prefix(shownNames)))
         }
     }
-
-    /// What to keep after a run. A complete listing says everything that is wrong now; an incremental one only what
-    /// it saw, so what was known before stays until a complete listing says otherwise.
-    public static func updated(_ known: [ListingIssue], with seen: [ListingIssue], complete: Bool) -> [ListingIssue] {
-        guard !complete else { return seen }
-        return known + seen.filter { !known.contains($0) }
-    }
 }
 
 extension SyncService {
