@@ -4,6 +4,7 @@
 // Errors become a red block in place of the diagram, the rest of the preview keeps working.
 
 import DOMPurify from "dompurify";
+import { fixSvgTextContrast } from "./diagram-contrast.js";
 import { own } from "./util.js";
 
 const cache = new Map(); // key -> { html, error }
@@ -88,7 +89,9 @@ async function renderPlantUML(src, theme) {
     renderToString(src.split("\n"), resolve, (msg) => reject(new Error(String(msg))), { dark: theme === "dark" });
   });
   // the engine output is trusted code, but sanitise anyway: the diagram text is user input
-  return DOMPurify.sanitize(svg, { USE_PROFILES: { svg: true, svgFilters: true } });
+  const clean = DOMPurify.sanitize(svg, { USE_PROFILES: { svg: true, svgFilters: true } });
+  // text on a shape with a custom fill must stay readable in both themes
+  return fixSvgTextContrast(clean, theme);
 }
 
 /** The diagram source: kept as text of the placeholder (attributes cannot carry "-->" through DOMPurify). */

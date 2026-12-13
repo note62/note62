@@ -33,6 +33,7 @@ markdown-it s pluginy (přesné balíčky a verze se zafixují v `package.json`,
 
 - **Mermaid:** mermaid.js přibalený v bundlu, vykreslení na straně klienta. Téma světlé/tmavé podle systému.
 - **PlantUML:** @plantuml/core (TeaVM build PlantUML do JS) běží ve `WKWebView` na macOS i iOS bez `unsafe-eval` (ověřeno prototypem, [ADR 0002](adr/0002-nahled.md)); první diagram ~200 ms včetně načtení enginu. Mermaid (~5 MB) i PlantUML (~4 MB) se načítají líně. Záložní server PlantUML zatím není (`Web/src/diagrams.js` vykresluje jen v prohlížeči; návrh: volitelná záloha, vypnutá ve výchozím stavu kvůli soukromí); neověřeno `!include`, `!theme` a fyzický iPhone.
+- **Čitelnost textu v PlantUML:** engine barví veškerý text jednou barvou tématu (černá ve světlém, bílá v tmavém), i když autor dal prvku vlastní výplň (`participant "Web App" #navy`). Po vykreslení a sanitizaci (`Web/src/diagram-contrast.js`) se každý text s barvou tématu přiřadí k nejmenšímu vyplněnému tvaru, ve kterém leží; má-li proti jeho výplni kontrast pod 4,5 (WCAG AA), dostane černou nebo bílou podle vyššího kontrastu. Barva zadaná autorem (`<color:red>`) a text mimo tvary (popisky šipek, jména aktérů) se nemění. Mermaid tuto úpravu zatím nemá.
 - Výsledek diagramu (SVG) se cachuje podle hashe zdroje, takže při psaní jinde v poznámce se diagram nevykresluje znovu.
 - Chyba v diagramu se zobrazí místo diagramu jako červený blok s hláškou, zbytek náhledu funguje.
 
