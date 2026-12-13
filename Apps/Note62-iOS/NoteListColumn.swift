@@ -135,28 +135,38 @@ struct NoteListColumn: View {
             }
             .tint(palette.accent)
         }
-        .contextMenu {
+        .contextMenu { menu(note, pinned: pinned) }
+    }
+
+    /// The actions of a note (long press).
+    @ViewBuilder private func menu(_ note: TreeItem, pinned: Bool) -> some View {
+        if NoteWindows.isAvailable {
             Button {
-                actions.togglePin(note.id)
+                NoteWindows.open(SceneRestoration(vaultID: session.vault.id, notePath: note.id))
             } label: {
-                Label(pinned ? "Unpin" : "Pin", systemImage: pinned ? "pin.slash" : "pin")
+                Label("Open in New Window", systemImage: "macwindow.badge.plus")
             }
-            Button {
-                actions.rename(note.id)
-            } label: {
-                Label("Rename…", systemImage: "pencil")
-            }
-            Button {
-                actions.move(note.id)
-            } label: {
-                Label("Move…", systemImage: "folder")
-            }
-            Divider()
-            Button(role: .destructive) {
-                actions.trash(note.id)
-            } label: {
-                Label("Delete", systemImage: "trash")
-            }
+        }
+        Button {
+            actions.togglePin(note.id)
+        } label: {
+            Label(pinned ? "Unpin" : "Pin", systemImage: pinned ? "pin.slash" : "pin")
+        }
+        Button {
+            actions.rename(note.id)
+        } label: {
+            Label("Rename…", systemImage: "pencil")
+        }
+        Button {
+            actions.move(note.id)
+        } label: {
+            Label("Move…", systemImage: "folder")
+        }
+        Divider()
+        Button(role: .destructive) {
+            actions.trash(note.id)
+        } label: {
+            Label("Delete", systemImage: "trash")
         }
     }
 }
