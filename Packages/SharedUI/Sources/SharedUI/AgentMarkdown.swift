@@ -51,6 +51,8 @@ public enum AgentMarkdown {
         var indent: Int
         var isOrdered: Bool
         var number: Int
+        /// The bullet character or the delimiter of a number: a list ends when it changes.
+        var kind: Character
         var text: String
         /// What follows the text of the item (code, later paragraphs), in the order the agent sent it.
         var children: [Child] = []
@@ -74,6 +76,7 @@ public enum AgentMarkdown {
         var indent: Int
         var isOrdered: Bool
         var number: Int
+        var kind: Character
         var content: String
         /// The column where the content of the item starts (the indent of what belongs to it).
         var column: Int
@@ -137,7 +140,9 @@ public enum AgentMarkdown {
 
         private mutating func startItem(_ marker: Marker, text: String) {
             items.append(
-                FlatItem(indent: marker.indent, isOrdered: marker.isOrdered, number: marker.number, text: text))
+                FlatItem(
+                    indent: marker.indent, isOrdered: marker.isOrdered, number: marker.number, kind: marker.kind,
+                    text: text))
             open = .text(items.count - 1)
             blankBefore = false
         }
@@ -182,24 +187,29 @@ public enum AgentMarkdown {
         /// The next line of an item (also a lazy continuation without the indent). After a block of the item (code) it
         /// is a new paragraph of the item, so the order of the answer is kept.
         private mutating func continueItem(with text: String, indent: Int, afterBlank: Bool) {
-            let owner = items.lastIndex { $0.indent < indent } ?? items.count - 1
+            let owner = items.lastIndex { $0.indent < indent }
+            // After a blank line it is a new paragraph (of the item it is indented under).
             if afterBlank {
-                if case .text(let index) = open, index == owner {
-                    items[index].text += (items[index].text.isEmpty ? "" : "\n") + text
-                } else {
-                    addParagraph(text, to: owner)
-                }
+                addParagraph(text, to: owner ?? items.count - 1)
                 return
             }
             switch open {
             case .text(let index):
+                // A lazy continuation of the paragraph (also without the indent).
                 items[index].text += (items[index].text.isEmpty ? "" : "\n") + text
             case .child(let index, let child):
                 if case .paragraph(let before) = items[index].children[child].block {
                     items[index].children[child].block = .paragraph(before + "\n" + text)
                 }
             case .none:
-                addParagraph(text, to: owner)
+                // Right after a block (code, heading, rule) a line is no lazy continuation: indented under an item it is
+                // a new paragraph of the item, without the indent the list is over.
+                if let owner {
+                    addParagraph(text, to: owner)
+                } else {
+                    flushList()
+                    paragraph = [text]
+                }
             }
         }
 
@@ -239,6 +249,7 @@ public enum AgentMarkdown {
         private static func tree(_ flat: ArraySlice<FlatItem>) -> [AgentMarkdownBlock] {
             var result: [AgentMarkdownBlock] = []
             var current: AgentMarkdownList?
+            var currentKind: Character = " "
             var index = flat.startIndex
             while index < flat.endIndex {
                 let item = flat[index]
@@ -255,12 +266,13 @@ public enum AgentMarkdown {
                 }
                 children += tree(flat[cursor..<end])
                 let entry = AgentMarkdownList.Item(text: item.text, children: children)
-                if var list = current, list.isOrdered == item.isOrdered {
+                if var list = current, list.isOrdered == item.isOrdered, currentKind == item.kind {
                     list.items.append(entry)
                     current = list
                 } else {
                     if let list = current { result.append(.list(list)) }
                     current = AgentMarkdownList(isOrdered: item.isOrdered, start: item.number, items: [entry])
+                    currentKind = item.kind
                 }
                 index = end
             }
@@ -340,6 +352,7 @@ public enum AgentMarkdown {
             guard let first = rest.first else { return nil }
             var number = 0
             var isOrdered = false
+            var kind = first
             var afterMarker: Substring
             if "-*+".contains(first) {
                 afterMarker = rest.dropFirst()
@@ -349,6 +362,7 @@ public enum AgentMarkdown {
                 let after = rest.dropFirst(digits.count)
                 guard let separator = after.first, separator == "." || separator == ")" else { return nil }
                 number = value
+                kind = separator
                 isOrdered = true
                 afterMarker = after.dropFirst()
             } else {
@@ -361,7 +375,7 @@ public enum AgentMarkdown {
             let gap = content.isEmpty || spaces > 4 ? 1 : max(spaces, 1)
             let markerWidth = rest.count - afterMarker.count
             return Marker(
-                indent: width, isOrdered: isOrdered, number: number, content: content,
+                indent: width, isOrdered: isOrdered, number: number, kind: kind, content: content,
                 column: width + markerWidth + gap)
         }
     }

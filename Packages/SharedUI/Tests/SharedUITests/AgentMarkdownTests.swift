@@ -44,7 +44,7 @@ import Testing
     }
 
     @Test func numberedListsKeepTheirFirstNumber() {
-        let blocks = AgentMarkdown.blocks("1. one\n2. two\n3) three")
+        let blocks = AgentMarkdown.blocks("1. one\n2. two\n3. three")
         #expect(blocks == [.list(AgentMarkdownList(isOrdered: true, start: 1, items: items(["one", "two", "three"])))])
         let later = AgentMarkdown.blocks("3. three\n4. four")
         #expect(later == [.list(AgentMarkdownList(isOrdered: true, start: 3, items: items(["three", "four"])))])
