@@ -75,6 +75,8 @@ public enum AgentMarkdown {
         var isOrdered: Bool
         var number: Int
         var content: String
+        /// The column where the content of the item starts (the indent of what belongs to it).
+        var column: Int
     }
 
     private struct Parser {
@@ -89,7 +91,7 @@ public enum AgentMarkdown {
             while index < lines.count {
                 let line = lines[index]
                 index += 1
-                if let fence = Self.fence(of: line) {
+                if let fence = Self.fence(of: line) ?? openFenceOfItem(line) {
                     var body: [String] = []
                     var closed = false
                     while index < lines.count {
@@ -110,6 +112,24 @@ public enum AgentMarkdown {
             flushList()
         }
 
+        /// A fence right after the marker of an item (`- ```sh`) starts the code of that item.
+        private mutating func openFenceOfItem(_ line: String) -> Fence? {
+            guard let marker = Self.marker(of: line), var fence = Self.fence(of: marker.content),
+                canStartItem(marker)
+            else { return nil }
+            flushParagraph()
+            startItem(marker, text: "")
+            fence.indent = marker.column
+            return fence
+        }
+
+        private mutating func startItem(_ marker: Marker, text: String) {
+            items.append(
+                FlatItem(indent: marker.indent, isOrdered: marker.isOrdered, number: marker.number, text: text))
+            open = .text(items.count - 1)
+            blankBefore = false
+        }
+
         private mutating func add(_ line: String) {
             let trimmed = line.trimmingCharacters(in: .whitespaces)
             if trimmed.isEmpty {
@@ -127,19 +147,16 @@ public enum AgentMarkdown {
                 blocks.append(.rule)
             } else if let marker = Self.marker(of: line), canStartItem(marker) {
                 flushParagraph()
-                items.append(
-                    FlatItem(
-                        indent: marker.indent, isOrdered: marker.isOrdered, number: marker.number,
-                        text: marker.content))
-                open = .text(items.count - 1)
-                blankBefore = false
-            } else if let last = items.last {
+                startItem(marker, text: marker.content)
+            } else if !items.isEmpty {
                 let indent = Self.indent(of: line)
-                if blankBefore && indent <= last.indent {
+                // After a blank line the text belongs to the list only when it is indented under one of its items
+                // (not just under the last one).
+                if blankBefore && !items.contains(where: { $0.indent < indent }) {
                     flushList()
                     paragraph = [trimmed]
                 } else {
-                    continueItem(with: trimmed, indent: indent)
+                    continueItem(with: trimmed, indent: indent, afterBlank: blankBefore)
                 }
                 blankBefore = false
             } else {
@@ -154,7 +171,16 @@ public enum AgentMarkdown {
 
         /// The next line of an item (also a lazy continuation without the indent). After a block of the item (code) it
         /// is a new paragraph of the item, so the order of the answer is kept.
-        private mutating func continueItem(with text: String, indent: Int) {
+        private mutating func continueItem(with text: String, indent: Int, afterBlank: Bool) {
+            let owner = items.lastIndex { $0.indent < indent } ?? items.count - 1
+            if afterBlank {
+                if case .text(let index) = open, index == owner {
+                    items[index].text += (items[index].text.isEmpty ? "" : "\n") + text
+                } else {
+                    addParagraph(text, to: owner)
+                }
+                return
+            }
             switch open {
             case .text(let index):
                 items[index].text += (items[index].text.isEmpty ? "" : "\n") + text
@@ -163,10 +189,13 @@ public enum AgentMarkdown {
                     items[index].children[child].block = .paragraph(before + "\n" + text)
                 }
             case .none:
-                let owner = items.lastIndex { $0.indent < indent } ?? items.count - 1
-                items[owner].children.append(Child(after: items.count, block: .paragraph(text)))
-                open = .child(item: owner, index: items[owner].children.count - 1)
+                addParagraph(text, to: owner)
             }
+        }
+
+        private mutating func addParagraph(_ text: String, to owner: Int) {
+            items[owner].children.append(Child(after: items.count, block: .paragraph(text)))
+            open = .child(item: owner, index: items[owner].children.count - 1)
         }
 
         private mutating func addCode(_ fence: Fence, body: String, closed: Bool) {
@@ -314,9 +343,14 @@ public enum AgentMarkdown {
                 return nil
             }
             if let next = afterMarker.first, next != " ", next != "\t" { return nil }
+            let spaces = afterMarker.prefix { $0 == " " }.count
+            let content = afterMarker.trimmingCharacters(in: .whitespaces)
+            // Five or more spaces after the marker: the content starts one space after it.
+            let gap = content.isEmpty || spaces > 4 ? 1 : max(spaces, 1)
+            let markerWidth = rest.count - afterMarker.count
             return Marker(
-                indent: width, isOrdered: isOrdered, number: number,
-                content: afterMarker.trimmingCharacters(in: .whitespaces))
+                indent: width, isOrdered: isOrdered, number: number, content: content,
+                column: width + markerWidth + gap)
         }
     }
 }

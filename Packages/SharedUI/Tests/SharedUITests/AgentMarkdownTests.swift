@@ -250,4 +250,79 @@ import Testing
         #expect(AgentMarkdown.blocks("## Title ###   ") == [.heading(level: 2, text: "Title")])
         #expect(AgentMarkdown.blocks("### ###") == [.heading(level: 3, text: "")])
     }
+
+    @Test func aFenceRightAfterTheMarkerOfAnItemStartsItsCode() {
+        let blocks = AgentMarkdown.blocks("- ```sh\n  make test\n  ```\n- Next step\n\nThe end.")
+        let code = AgentMarkdownBlock.code(language: "sh", text: "make test", isClosed: true)
+        #expect(
+            blocks == [
+                .list(
+                    AgentMarkdownList(
+                        isOrdered: false, start: 0,
+                        items: [
+                            AgentMarkdownList.Item(text: "", children: [code]),
+                            AgentMarkdownList.Item(text: "Next step", children: []),
+                        ])),
+                .paragraph("The end."),
+            ])
+    }
+
+    @Test func aFenceAfterANumberedMarkerAndAnOpenOneAreCodeToo() {
+        let numbered = AgentMarkdown.blocks("1. ```\n   x\n   ```\n2. y")
+        let code = AgentMarkdownBlock.code(language: nil, text: "x", isClosed: true)
+        #expect(
+            numbered == [
+                .list(
+                    AgentMarkdownList(
+                        isOrdered: true, start: 1,
+                        items: [
+                            AgentMarkdownList.Item(text: "", children: [code]),
+                            AgentMarkdownList.Item(text: "y", children: []),
+                        ]))
+            ])
+        let open = AgentMarkdown.blocks("- ```sh\n  make")
+        #expect(
+            open == [
+                .list(
+                    AgentMarkdownList(
+                        isOrdered: false, start: 0,
+                        items: [
+                            AgentMarkdownList.Item(
+                                text: "", children: [.code(language: "sh", text: "make", isClosed: false)])
+                        ]))
+            ])
+    }
+
+    @Test func aParagraphAfterABlankLineBelongsToTheParentItemNotTheEndOfTheList() {
+        let blocks = AgentMarkdown.blocks("- Parent\n  - Child\n\n  Parent continues\n- Next")
+        let nested = AgentMarkdownBlock.list(AgentMarkdownList(isOrdered: false, start: 0, items: items(["Child"])))
+        #expect(
+            blocks == [
+                .list(
+                    AgentMarkdownList(
+                        isOrdered: false, start: 0,
+                        items: [
+                            AgentMarkdownList.Item(text: "Parent", children: [nested, .paragraph("Parent continues")]),
+                            AgentMarkdownList.Item(text: "Next", children: []),
+                        ]))
+            ])
+    }
+
+    @Test func aBlankLineThenTextAtTheLevelOfNoItemStillEndsTheList() {
+        let blocks = AgentMarkdown.blocks("1. One\n   - Child\n\nAfter")
+        #expect(blocks.count == 2)
+        #expect(blocks.last == .paragraph("After"))
+    }
+
+    @Test func aParagraphAfterABlankLineAndCodeIsAParagraphOfTheItemInOrder() {
+        let blocks = AgentMarkdown.blocks("1. Run\n   ```\n   x\n   ```\n\n   Then wait\n2. Done")
+        let code = AgentMarkdownBlock.code(language: nil, text: "x", isClosed: true)
+        guard case .list(let list)? = blocks.first else {
+            Issue.record("not a list")
+            return
+        }
+        #expect(blocks.count == 1)
+        #expect(list.items.map(\.text) == ["Run", "Done"])
+        #expect(list.items[0].children == [code, .paragraph("Then wait")])
+    }
 }

@@ -119,6 +119,20 @@ import VaultKit
         #expect(AgentPanelModel.inputDetail(of: card, root: AgentStepTests.root) == "Run git status")
     }
 
+    @Test func aCommandRecognisedAsAReadOrAListingStillShowsTheExitCode() {
+        let step = AgentStepDescriber.describe(command: "ls /nonexistent", visibility: visibility)
+        #expect(step.action != .runCommand)
+        var card = AgentToolCard(
+            id: "t", title: "ls /nonexistent", kind: .execute, status: .failed, detail: "listing", paths: [])
+        card.step = step
+        card.exitCode = 2
+        let item = AgentSteps.stepItem(AgentChatEntry(id: 1, kind: .toolCall(card)))
+        #expect(item?.output == "Exit code 2")
+        // A call that is not a command never shows a code.
+        card.kind = .read
+        #expect(AgentSteps.stepItem(AgentChatEntry(id: 1, kind: .toolCall(card)))?.output == nil)
+    }
+
     @MainActor @Test func aCommandWithArgumentsShowsTheCommand() {
         let card = AgentToolCard(
             id: "t", title: "x", kind: .execute, status: .completed, detail: nil, paths: [],

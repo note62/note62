@@ -296,8 +296,8 @@ public enum AgentSteps {
                 case .interrupted: .interrupted
                 }
             var output = step.showsOutput ? card.detail : nil
-            // A command shows how it ended, never what it printed.
-            if !step.showsOutput, step.action == .runCommand, let code = card.exitCode { output = exitCodeText(code) }
+            // A command (also one recognised as a read or a search) shows how it ended, never what it printed.
+            if !step.showsOutput, card.kind == .execute, let code = card.exitCode { output = exitCodeText(code) }
             return AgentStepItem(
                 id: entry.id, step: step, state: state, input: step.showsInput ? card.input : nil, output: output,
                 failure: state == .failed ? card.failure : nil)
