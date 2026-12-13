@@ -440,6 +440,7 @@ public final class VaultSession {
         guard let path, let item = root.item(at: path) else { return }
         switch item.kind {
         case .note: navigate(to: path)
+        case .attachment where item.isDiagram: navigate(to: path)
         case .attachment:
             if item.attachmentKind.hasPreview {
                 openView = nil
@@ -474,6 +475,9 @@ public final class VaultSession {
 
     /// Vault-relative path of the open note.
     public var openNotePath: String? { note.path }
+
+    /// The language of the file in the editor when it is a diagram source and not a note (docs/03).
+    public var openDiagram: DiagramFile? { openNote.flatMap { DiagramFile(fileName: $0.path) } }
 
     /// Folders above the open note and the note itself, for the breadcrumb: `(name, path)` pairs.
     public var breadcrumb: [(name: String, path: String)] {

@@ -251,6 +251,9 @@ extension VaultSession {
             for child in item.children {
                 if child.isFolder {
                     walk(child)
+                } else if child.isDiagram {
+                    // Found by its name (with the extension); a diagram has no title, aliases or tags.
+                    result.append(QuickOpenCandidate(path: child.id, title: child.displayName, aliases: []))
                 } else if child.kind == .note {
                     let match = known[VaultPath.normalized(child.id)]
                     result.append(
@@ -282,7 +285,7 @@ extension VaultSession {
     /// replaces the one in the active tab, or goes to a tab of its own with `inNewTab` (⌘Enter, ⌘-click); a
     /// note that a tab shows already is never opened twice, that tab is activated.
     public func open(_ path: String, line: Int? = nil, inNewTab: Bool = false) {
-        guard root.item(at: path)?.kind == .note else { return }
+        guard root.item(at: path)?.opensInEditor == true else { return }
         // A job of a tab of the phone that is not on screen any more: the tab keeps the note for its return.
         if let owner = OpenOwner.current, !owner.isActive() {
             owner.park(path, line)
