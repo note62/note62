@@ -35,6 +35,7 @@ markdown-it s pluginy (přesné balíčky a verze se zafixují v `package.json`,
 - **PlantUML:** @plantuml/core (TeaVM build PlantUML do JS) běží ve `WKWebView` na macOS i iOS bez `unsafe-eval` (ověřeno prototypem, [ADR 0002](adr/0002-nahled.md)); první diagram ~200 ms včetně načtení enginu. Mermaid (~5 MB) i PlantUML (~4 MB) se načítají líně. Záložní server PlantUML zatím není (`Web/src/diagrams.js` vykresluje jen v prohlížeči; návrh: volitelná záloha, vypnutá ve výchozím stavu kvůli soukromí); neověřeno `!include`, `!theme` a fyzický iPhone.
 - Výsledek diagramu (SVG) se cachuje podle hashe zdroje, takže při psaní jinde v poznámce se diagram nevykresluje znovu.
 - Chyba v diagramu se zobrazí místo diagramu jako červený blok s hláškou, zbytek náhledu funguje.
+- **Soubor diagramu** (`.mermaid`, `.mmd`, `.puml`, `.plantuml`, [05](05-prilohy.md)): náhled se vykreslí z celého souboru jako jeden diagram. Aplikace předá náhledu text souboru obalený do bloku ` ```mermaid ` nebo ` ```plantuml ` (`OpenNote.previewSource`; ohrada je delší než nejdelší řada zpětných apostrofů ve zdroji), takže diagram kreslí stejný vykreslovač včetně cache a chybové hlášky. Přepínač Editor / Vedle sebe / Náhled funguje jako u poznámky. Export do HTML a PDF a tisk jsou u souboru diagramu vypnuté (export diagramu do obrázku je samostatná práce).
 
 ## Aktualizace při psaní
 
