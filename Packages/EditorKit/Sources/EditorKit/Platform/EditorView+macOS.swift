@@ -270,6 +270,7 @@ final class EditorController: NSObject, NSTextViewDelegate, EditorBuffer {
             applyLineNumbers()
         }
         textView.isEditable = configuration.isEditable
+        core.session.find.isEditable = configuration.isEditable
     }
 
     /// Shows or hides the gutter (⌘ the setting of the editor) and gives it the colors of the theme.
@@ -449,7 +450,13 @@ final class EditorController: NSObject, NSTextViewDelegate, EditorBuffer {
 
     // MARK: Scrolling together with the preview
 
-    @objc private func textStorageChanged() { scrollIndex = nil }
+    @objc private func textStorageChanged() {
+        scrollIndex = nil
+        // Only when the characters changed (not the highlighting), and after the edit is done: the search reads the
+        // text and draws over it.
+        guard textView.textStorage?.editedMask.contains(.editedCharacters) == true else { return }
+        Task { @MainActor [weak self] in self?.core.session.find.textDidChange() }
+    }
 
     @objc private func clipDidScroll() {
         guard Date() >= scrollSuppressedUntil, core.session.onScroll != nil else { return }
@@ -527,6 +534,7 @@ public struct EditorView: NSViewRepresentable {
         context.coordinator.controller = controller
         controller.scheduleLinkDecoration()
         controller.textView.isEditable = configuration.isEditable
+        session.find.isEditable = configuration.isEditable
         return controller.scrollView
     }
 

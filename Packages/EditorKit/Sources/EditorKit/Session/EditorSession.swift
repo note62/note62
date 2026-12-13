@@ -64,6 +64,8 @@ public enum EditorEvent: Sendable, Equatable {
 public final class EditorSession {
     /// Called for every event. Set it before the editor shows.
     public var onEvent: ((EditorEvent) -> Void)?
+    /// The search in the text of the note (⌘F).
+    public let find = EditorFind()
     /// Called after every change of the text: an edit of the user, a change merged from disk, a conflict
     /// settled with the text from disk, another note opened. Read `text` to get it (for the preview).
     public var onTextChange: (() -> Void)?
@@ -141,6 +143,7 @@ public final class EditorSession {
         self.autosaveDelay = autosaveDelay
         self.maxDelay = maxDelay
         self.clock = clock
+        find.session = self
     }
 
     /// The text as it is now: the buffer's, or what the last buffer had when it went away.

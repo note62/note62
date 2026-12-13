@@ -45,24 +45,33 @@ public struct NoteWorkspace: View {
             let shown = Self.layout(mode, width: geometry.size.width, minimumSplitWidth: minimumSplitWidth)
             let split = shown == .split
             let half = geometry.size.width / 2
-            ZStack(alignment: .leading) {
-                EditorView(session: note.editor, configuration: configuration(theme))
-                    .frame(width: split ? half : geometry.size.width)
-                    .opacity(shown == .preview ? 0 : 1)
-                    .allowsHitTesting(shown != .preview)
-                    .accessibilityHidden(shown == .preview)
-                if shown != .editor {
-                    HStack(spacing: 0) {
-                        if split { Divider() }
-                        PreviewView(controller: host.controller)
-                    }
-                    .frame(width: split ? half : geometry.size.width)
-                    .frame(maxWidth: .infinity, alignment: .trailing)
+            VStack(spacing: 0) {
+                #if canImport(AppKit)
+                if let palette = findPalette, note.editor.find.isVisible {
+                    FindBar(find: note.editor.find, palette: palette)
                 }
-            }
-            .onChange(of: split, initial: true) {
-                host.editorScrollListenerDidChange = { [self] in installEditorScroll(sync: split) }
-                setScrollSync(split)
+                #endif
+                ZStack(alignment: .leading) {
+                    EditorView(session: note.editor, configuration: configuration(theme))
+                        .frame(width: split ? half : geometry.size.width)
+                        .opacity(shown == .preview ? 0 : 1)
+                        .allowsHitTesting(shown != .preview)
+                        .accessibilityHidden(shown == .preview)
+                    if shown != .editor {
+                        HStack(spacing: 0) {
+                            if split { Divider() }
+                            PreviewView(controller: host.controller)
+                        }
+                        .frame(width: split ? half : geometry.size.width)
+                        .frame(maxWidth: .infinity, alignment: .trailing)
+                    }
+                }
+                .frame(maxHeight: .infinity)
+                .onChange(of: split, initial: true) {
+                    host.editorScrollListenerDidChange = { [self] in installEditorScroll(sync: split) }
+                    setScrollSync(split)
+                }
+                .onChange(of: shown, initial: true) { connectFind(preview: shown == .preview) }
             }
         }
         .onDisappear { stopScrollSync() }
@@ -93,6 +102,22 @@ public struct NoteWorkspace: View {
             Text("The file was changed by another app while you had unsaved changes here.")
         }
     }
+
+    /// The search of the note (⌘F) looks in the editor, or in the preview when only that is on screen; the preview
+    /// is touched only when the search asks for it.
+    private func connectFind(preview: Bool) {
+        let find = note.editor.find
+        find.previewSearch = { [weak host] query, caseSensitive, backwards in
+            await host?.controller.find(query, caseSensitive: caseSensitive, backwards: backwards) ?? false
+        }
+        find.target = preview ? .preview : .editor
+    }
+
+    #if canImport(AppKit)
+    private var findPalette: DatePanelPalette? {
+        theme.theme.resolved(theme.appearance, accent: theme.accent).map { DatePanelPalette(tokens: $0) }
+    }
+    #endif
 
     /// What is on screen: "side by side" needs `minimumSplitWidth`, otherwise only the editor is shown.
     static func layout(_ mode: ViewMode, width: CGFloat, minimumSplitWidth: CGFloat) -> ViewMode {
