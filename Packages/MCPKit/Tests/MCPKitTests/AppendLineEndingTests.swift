@@ -13,4 +13,10 @@ import Testing
         let change = try appended("c", to: "a\rb", heading: nil)
         #expect(change.text == "a\rb\rc\r")
     }
+
+    @Test func aBlankLineAfterALoneCRAtTheEndOfAMixedNoteSurvives() throws {
+        let change = try appended("\nx", to: "a\nb\nc\r", heading: nil)
+        #expect(change.text == "a\nb\nc\r\rx\n")
+        #expect(change.text.replacingOccurrences(of: "\r", with: "\n") == "a\nb\nc\n\nx\n")
+    }
 }

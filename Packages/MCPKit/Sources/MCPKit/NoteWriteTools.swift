@@ -188,18 +188,31 @@ func appended(_ text: String, to current: String, heading: String?) throws -> No
         }
         result = ""
         for (offset, line) in lines.enumerated() {
-            if offset == insertAt { result += addition }
+            if offset == insertAt {
+                // The addition ends with a lone CR and an empty line with LF follows: the two would read as one CRLF.
+                if addition.hasSuffix("\r"), line.text.isEmpty, line.ending.hasPrefix("\n") {
+                    addition = String(addition.dropLast()) + "\n"
+                }
+                result += addEnsuringBlankLine(addition, after: result)
+            }
             result += line.text
             result += line.ending.isEmpty && offset < insertAt ? Substring(ending) : line.ending
         }
-        if insertAt >= lines.count { result += addition }
+        if insertAt >= lines.count { result += addEnsuringBlankLine(addition, after: result) }
         summary += " to a section"
     } else {
         result = current
         if let last = result.utf8.last, last != 10, last != 13 { result += ending }
-        result += addition
+        result += addEnsuringBlankLine(addition, after: result)
     }
     return NoteChange(text: result, summary: summary)
+}
+
+/// `addition` as it is joined to `before`. A text that ends with a lone CR and an addition that starts with an empty
+/// line (`\n`) would read as one CRLF and the blank line would vanish: that first line ends with CR as well.
+private func addEnsuringBlankLine(_ addition: String, after before: String) -> String {
+    guard before.utf8.last == 13, addition.utf8.first == 10 else { return addition }
+    return "\r" + addition.dropFirst()
 }
 
 // MARK: - edit_note
