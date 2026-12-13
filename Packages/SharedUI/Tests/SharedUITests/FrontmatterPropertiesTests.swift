@@ -261,6 +261,34 @@ private final class UserEditBuffer: EditorBuffer {
         #expect(FrontmatterEditing.setting(.number("2"), for: "a", in: text) == nil)
     }
 
+    @Test func aCommentAtTheEndOfThePropertyLineSurvivesAnEditOfItsValue() throws {
+        let text = "---\na: 1  # keep me\nb: \"x # y\" # and me\nc: it's # third\nd: 4\n---\n"
+        let first = try #require(FrontmatterEditing.setting(.number("2"), for: "a", in: text))
+        #expect(first.contains("a: 2  # keep me\n"))
+        let second = try #require(FrontmatterEditing.setting(.text("new"), for: "b", in: text))
+        #expect(second.contains("b: new # and me\n"))
+        let third = try #require(FrontmatterEditing.setting(.text("z"), for: "c", in: text))
+        #expect(third.contains("c: z # third\n"))
+        let plain = try #require(FrontmatterEditing.setting(.text("x"), for: "d", in: text))
+        #expect(plain.contains("d: x\n"))
+    }
+
+    @Test func aHashInsideAValueIsNotACommentAndCRLFIsKept() throws {
+        let text = "---\r\na: \"x # y\"\r\nb: v#w\r\nc: 1 # n\r\n---\r\n"
+        let first = try #require(FrontmatterEditing.setting(.number("5"), for: "a", in: text))
+        #expect(first.contains("a: 5\r\n"))
+        let second = try #require(FrontmatterEditing.setting(.number("5"), for: "b", in: text))
+        #expect(second.contains("b: 5\r\n"))
+        let third = try #require(FrontmatterEditing.setting(.number("6"), for: "c", in: text))
+        #expect(third.contains("c: 6 # n\r\n"))
+    }
+
+    @Test func aCommentAfterTheKeyOfABlockValueSurvives() throws {
+        let text = "---\ntags: # the tags\n  - a\n  - b\nz: 1\n---\n"
+        let edited = try #require(FrontmatterEditing.setting(.tags(["q"]), for: "tags", in: text))
+        #expect(edited == "---\ntags: [q] # the tags\nz: 1\n---\n")
+    }
+
     @Test func aFrontmatterWithAComplexKeyIsNotEdited() {
         let text = "---\n? [a, b]\n: 1\nc: 2\n---\n"
         #expect(FrontmatterEditing.setting(.number("3"), for: "c", in: text) == nil)

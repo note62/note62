@@ -133,8 +133,12 @@ public enum FrontmatterEditing {
         default: break
         }
         var lines = layout.lines
-        let new = yamlLines(key: key, value: value).map { $0 + layout.terminator }
+        var new = yamlLines(key: key, value: value).map { $0 + layout.terminator }
         if let range = layout.span(ofKey: key) {
+            // A comment at the end of the property's first line belongs to the file, not to the old value.
+            if let comment = trailingComment(of: lines[range.lowerBound]), !new.isEmpty {
+                new[0] = String(new[0].dropLast(layout.terminator.count)) + comment + layout.terminator
+            }
             lines.replaceSubrange(range, with: new)
         } else if let closing = layout.closing {
             lines.insert(contentsOf: new, at: closing)
@@ -143,6 +147,39 @@ public enum FrontmatterEditing {
             lines.insert(contentsOf: [fence] + new + [fence], at: 0)
         }
         return verified(lines.joined(), against: layout, changing: key)
+    }
+
+    /// The comment that ends `line` (the blank before the `#` included, the line terminator not), or nil. A `#`
+    /// only starts a comment after white space and outside quotes; a quote only opens at the start of a token.
+    static func trailingComment(of line: String) -> String? {
+        var quote: Character?
+        var previous: Character = " "
+        var escaped = false
+        var index = line.startIndex
+        while index < line.endIndex {
+            let character = line[index]
+            if let open = quote {
+                if escaped {
+                    escaped = false
+                } else if character == "\\" && open == "\"" {
+                    escaped = true
+                } else if character == open {
+                    quote = nil
+                }
+            } else if character == "\"" || character == "'", " :[{,".contains(previous) {
+                quote = character
+            } else if character == "#", previous == " " || previous == "\t" {
+                var start = index
+                while start > line.startIndex, " \t".contains(line[line.index(before: start)]) {
+                    start = line.index(before: start)
+                }
+                let comment = line[start...].trimmingCharacters(in: .newlines)
+                return start == line.startIndex ? nil : comment
+            }
+            previous = character
+            index = line.index(after: index)
+        }
+        return nil
     }
 
     /// The note without the property `key`; the last property takes the whole frontmatter with it (when nothing
