@@ -151,6 +151,13 @@ struct NoteListColumn: View {
 
     /// The actions of a note (long press).
     @ViewBuilder private func noteMenu(_ note: TreeItem, pinned: Bool) -> some View {
+        if NoteWindows.isAvailable {
+            Button {
+                NoteWindows.open(SceneRestoration(vaultID: session.vault.id, notePath: note.id))
+            } label: {
+                Label("Open in New Window", systemImage: "macwindow.badge.plus")
+            }
+        }
         Button {
             actions.togglePin(note.id)
         } label: {

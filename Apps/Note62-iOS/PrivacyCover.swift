@@ -4,12 +4,14 @@ import UIKit
 
 /// Hides what is on the screen of the app in the app switcher (docs/16): as soon as a scene is about to stop being
 /// active, a window above everything, sheets and alerts included, covers it, and it goes away when the scene is
-/// active again. It covers while the protected notes are unlocked, because then the text of one of them (or the
-/// recovery key) can be on the screen. A locked vault shows no text of its notes.
+/// active again. It covers whenever a vault is open (``PrivacyCoverPolicy``), not only while the notes are unlocked:
+/// the recovery key and a typed password are on the screen with the session locked.
 @MainActor
 final class PrivacyCover {
     static let shared = PrivacyCover()
 
+    private let policy = PrivacyCoverPolicy()
+    /// The sessions shown, to lock them before a scene is revealed again.
     private var sessions: [ObjectIdentifier: VaultSession] = [:]
     private var windows: [ObjectIdentifier: UIWindow] = [:]
     private var observers: [any NSObjectProtocol] = []
@@ -32,15 +34,16 @@ final class PrivacyCover {
 
     func register(for session: VaultSession) {
         sessions[ObjectIdentifier(session)] = session
+        policy.register(session)
         installObservers()
     }
 
     func unregister(for session: VaultSession) {
         sessions[ObjectIdentifier(session)] = nil
+        policy.unregister(session)
     }
 
-    /// Whether anything that must not be seen can be on a screen: the protected notes are unlocked in some vault.
-    var needsCover: Bool { sessions.values.contains { $0.locks.state == .unlocked } }
+    var needsCover: Bool { policy.needsCover }
 
     private func cover(_ scene: UIWindowScene) {
         guard needsCover, windows[ObjectIdentifier(scene)] == nil else { return }

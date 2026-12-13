@@ -22,6 +22,12 @@ struct VaultView: View {
     @State private var host = PreviewHost()
     @State private var search: VaultSearchModel
     @State private var phoneTab = PhoneTab.notes
+    @State private var overlay: TabletOverlay?
+    @State private var searchRequest = 0
+    @State private var windowCount = NoteWindows.count
+    @State private var metrics = NoteColumnMetrics()
+    @State private var window = WindowHandle()
+    @Environment(\.horizontalSizeClass) private var sizeClass
     /// The phone gets the tab bar, whatever its orientation; the tablet always the columns (they fold by themselves
     /// in a narrow window).
     private let isPhone = UIDevice.current.userInterfaceIdiom == .phone
@@ -41,10 +47,31 @@ struct VaultView: View {
             } else {
                 NotesSplitView(
                     session: session, model: model, host: host, mode: $mode, search: search, isPhone: false,
-                    showsNote: true, folder: $folder, section: $section, column: $column, visibility: $visibility)
+                    showsNote: true, folder: $folder, section: $section, column: $column, visibility: $visibility,
+                    searchRequest: searchRequest)
             }
         }
+        .environment(metrics)
+        .background(WindowSceneReader(handle: window))
+        // The shortcuts of the hardware keyboard and the menu that ⌘ shows (the iPad only).
+        .focusedSceneValue(\.tabletScene, isPhone ? nil : TabletScene(context: shortcutContext, perform: perform))
+        .sheet(item: $overlay) { _ in
+            QuickOpenSheet(session: session) { opened in
+                overlay = nil
+                if opened { column = .detail }
+            }
+        }
+        .onReceive(NotificationCenter.default.publisher(for: UIScene.didActivateNotification)) { _ in
+            windowCount = NoteWindows.count
+        }
+        .onReceive(NotificationCenter.default.publisher(for: UIScene.didDisconnectNotification)) { _ in
+            windowCount = NoteWindows.count
+        }
+        .onReceive(NotificationCenter.default.publisher(for: SceneOpenedNotes.notification)) { notification in
+            if notification.object as? VaultSession === session { showOpenedNote() }
+        }
         .onAppear {
+            showOpenedNote()
             host.showEditor = { mode = .editor }
             // Opening an attachment (a link in a note) comes with the attachments of F5.
             session.attachmentOpener = { _ in }
@@ -72,6 +99,69 @@ struct VaultView: View {
     }
 }
 
+/// The sheets of the window that a shortcut opens.
+enum TabletOverlay: String, Identifiable {
+    case quickOpen
+
+    var id: String { rawValue }
+}
+
+extension VaultView {
+    /// A note opened by the window itself shows in the note column (in a narrow window the columns are a stack).
+    private func showOpenedNote() {
+        guard SceneOpenedNotes.take(session), !isPhone || phoneTab == .notes else { return }
+        column = .detail
+    }
+
+    private var canSplit: Bool {
+        NoteLayoutPolicy.canSplit(isRegularWidth: sizeClass == .regular, columnWidth: metrics.width)
+    }
+
+    private var shortcutContext: TabletShortcutContext {
+        TabletShortcutContext(
+            hasNote: session.openNote != nil, canGoBack: session.canGoBack, canGoForward: session.canGoForward,
+            hasDailyNotes: !session.dailyNoteCommands.isEmpty, windowCount: windowCount, canSplit: canSplit)
+    }
+
+    /// What a shortcut does; the same things the Mac menu does, on the session of this window.
+    private func perform(_ shortcut: TabletShortcut) {
+        let shown = NoteLayoutPolicy.shown(mode, isRegularWidth: sizeClass == .regular, columnWidth: metrics.width)
+        switch shortcut {
+        case .newNote:
+            Task {
+                let name = String(localized: "Untitled")
+                if await session.createNote(named: name, in: folder) != nil { column = .detail }
+            }
+        case .newWindow:
+            NoteWindows.open(SceneRestoration(vaultID: session.vault.id, notePath: nil))
+        case .openNoteInNewWindow:
+            if let path = session.openNotePath {
+                NoteWindows.open(SceneRestoration(vaultID: session.vault.id, notePath: path))
+            }
+        case .quickOpen:
+            overlay = .quickOpen
+        case .search:
+            visibility = .all
+            column = .sidebar
+            searchRequest += 1
+        case .closeWindow:
+            NoteWindows.close(window)
+        case .editorPreview:
+            mode = NoteLayoutPolicy.toggledEditorPreview(from: shown)
+        case .sideBySide:
+            mode = NoteLayoutPolicy.toggledSplit(from: shown, canSplit: canSplit)
+        case .back:
+            session.goBack()
+            column = .detail
+        case .forward:
+            session.goForward()
+            column = .detail
+        case .today:
+            Task { if await session.openDailyNote() != nil { column = .detail } }
+        }
+    }
+}
+
 /// The three columns: folders, the notes of a folder (or the tasks) and the note. On the phone this is the Notes
 /// tab, where the same `NavigationSplitView` collapses into a stack (folders → notes → note).
 struct NotesSplitView: View {
@@ -87,12 +177,14 @@ struct NotesSplitView: View {
     @Binding var section: ContentSection
     @Binding var column: NavigationSplitViewColumn
     @Binding var visibility: NavigationSplitViewVisibility
+    /// Counts the requests (⌘K) to put the cursor in the search field of the first column.
+    var searchRequest = 0
 
     var body: some View {
         NavigationSplitView(columnVisibility: $visibility, preferredCompactColumn: $column) {
             FolderColumn(
                 session: session, model: model, search: search, isPhone: isPhone, folder: $folder,
-                section: $section, column: $column
+                section: $section, column: $column, searchRequest: searchRequest
             )
             .navigationSplitViewColumnWidth(min: 240, ideal: 280, max: 320)
         } content: {

@@ -36,6 +36,10 @@ final class EditorTextView: UITextView {
             }
             let command = UIKeyCommand(input: input, modifierFlags: flags, action: #selector(handleShortcut(_:)))
             command.wantsPriorityOverSystemBehavior = true
+            // The title is what the menu of the hardware keyboard (⌘ held) lists.
+            if let key = EditorKeyMap.discoverabilityKey(for: binding.command) {
+                command.discoverabilityTitle = NSLocalizedString(key, bundle: .module, comment: "")
+            }
             commands.append(command)
         }
         return commands

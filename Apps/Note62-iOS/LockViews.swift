@@ -41,13 +41,11 @@ struct LockedNoteScreen: View {
 struct UnlockPanelView: View {
     let session: VaultSession
     @State private var model: UnlockPanelModel
-    @State private var showsRecovery: Bool
     @Environment(\.themePalette) private var palette
 
     init(session: VaultSession, startsWithRecovery: Bool = false) {
         self.session = session
-        _showsRecovery = State(initialValue: startsWithRecovery)
-        _model = State(initialValue: UnlockPanelModel(locks: session.locks))
+        _model = State(initialValue: UnlockPanelModel(locks: session.locks, startsWithRecovery: startsWithRecovery))
     }
 
     private var locks: VaultLockModel { session.locks }
@@ -65,14 +63,9 @@ struct UnlockPanelView: View {
             if locks.deviceKeyStoreFailed { DeviceKeyNotice() }
         }
         .onAppear { locks.refresh() }
-        .task { await unlockWithBiometricsOnShow() }
-    }
-
-    /// Face ID is asked for at once when the screen comes up, as the system apps do. A failure only leaves the
-    /// password field, and the hint says why.
-    private func unlockWithBiometricsOnShow() async {
-        guard canUseBiometrics, locks.state == .locked else { return }
-        await model.unlockWithBiometrics()
+        // Face ID is asked for at once when the screen comes up, as the system apps do, but not in the flow of the
+        // recovery key. A failure only leaves the password field, and the hint says why.
+        .task { await model.unlockWithBiometricsOnShow() }
     }
 
     @ViewBuilder private var content: some View {
@@ -109,7 +102,7 @@ struct UnlockPanelView: View {
 
     @ViewBuilder private var recoverySection: some View {
         @Bindable var model = model
-        DisclosureGroup("Forgot the password?", isExpanded: $showsRecovery) {
+        DisclosureGroup("Forgot the password?", isExpanded: $model.showsRecovery) {
             if locks.hasRecoveryKey {
                 VStack(alignment: .leading, spacing: 8) {
                     TextField("Recovery key (24 words)", text: $model.phrase, axis: .vertical)

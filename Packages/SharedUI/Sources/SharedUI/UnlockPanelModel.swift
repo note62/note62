@@ -17,10 +17,27 @@ public final class UnlockPanelModel {
     /// A neutral hint, not an error: the biometry has nothing stored yet.
     public private(set) var hint: String?
 
+    /// The "Forgot the password?" part is open: the user chose the way back with the recovery key.
+    public var showsRecovery: Bool
+
     @ObservationIgnored private let locks: VaultLockModel
 
-    public init(locks: VaultLockModel) {
+    public init(locks: VaultLockModel, startsWithRecovery: Bool = false) {
         self.locks = locks
+        self.showsRecovery = startsWithRecovery
+    }
+
+    /// The biometry may be asked for without a tap, when the screen comes up: the notes are locked, the device can
+    /// do it, and the user did not choose the recovery key (an automatic unlock would close that flow).
+    public var unlocksWithBiometricsOnShow: Bool {
+        !showsRecovery && !busy && locks.state == .locked && locks.problem == nil && locks.biometricsAvailable
+            && !locks.deviceKeyStoreFailed
+    }
+
+    /// Asks for the biometry at once when ``unlocksWithBiometricsOnShow``; otherwise does nothing.
+    public func unlockWithBiometricsOnShow() async {
+        guard unlocksWithBiometricsOnShow else { return }
+        await unlockWithBiometrics()
     }
 
     public var canUnlockWithPassword: Bool { !busy && !password.isEmpty }

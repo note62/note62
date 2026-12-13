@@ -70,6 +70,7 @@ struct RootView: View {
             model.refreshRecents()
         }
         .task { await start() }
+        .sceneState(model: model)
     }
 
     private func start() async {

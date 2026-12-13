@@ -216,3 +216,82 @@ import VaultKit
         #expect(BiometryKind.faceID.unlockTitle != BiometryKind.touchID.unlockTitle)
     }
 }
+
+/// What the screens do on their own, and what hides them in the app switcher.
+@MainActor
+@Suite struct LockScreenPolicyTests {
+    private func lockedSession(_ folder: TempFolder, store: MemoryKeyStore?) async throws -> VaultSession {
+        let session = try await makeLockSession(folder, services: lockServices(store: store))
+        _ = try await session.locks.setUp(password: "pw", withRecovery: true)
+        session.lockNotes()
+        return session
+    }
+
+    @Test func theBiometryStartsByItselfOnlyOutsideTheRecoveryFlow() async throws {
+        let folder = try lockNotesFolder()
+        let session = try await lockedSession(folder, store: MemoryKeyStore())
+        defer { session.stop() }
+
+        let recovery = UnlockPanelModel(locks: session.locks, startsWithRecovery: true)
+        #expect(!recovery.unlocksWithBiometricsOnShow)
+        await recovery.unlockWithBiometricsOnShow()
+        #expect(session.locks.state == .locked, "the recovery flow is not closed by an automatic unlock")
+
+        let plain = UnlockPanelModel(locks: session.locks)
+        plain.showsRecovery = true
+        await plain.unlockWithBiometricsOnShow()
+        #expect(session.locks.state == .locked, "opening the recovery part turns the automatic unlock off")
+
+        plain.showsRecovery = false
+        #expect(plain.unlocksWithBiometricsOnShow)
+        await plain.unlockWithBiometricsOnShow()
+        #expect(session.locks.state == .unlocked)
+    }
+
+    @Test func theBiometryIsNotAskedForWithoutAStoreOrOnceUnlocked() async throws {
+        let folder = try lockNotesFolder()
+        let session = try await lockedSession(folder, store: nil)
+        defer { session.stop() }
+        let panel = UnlockPanelModel(locks: session.locks)
+        #expect(!panel.unlocksWithBiometricsOnShow)
+
+        try await session.locks.unlock(password: "pw")
+        #expect(!panel.unlocksWithBiometricsOnShow)
+    }
+
+    @Test func aVaultThatIsOpenIsCoveredWhateverTheLockState() async throws {
+        let folder = try lockNotesFolder()
+        let session = try await makeLockSession(folder, services: lockServices())
+        defer { session.stop() }
+        let policy = PrivacyCoverPolicy()
+        #expect(!policy.needsCover)
+
+        policy.register(session)
+        #expect(policy.needsCover, "no keys yet")
+        _ = try await session.locks.setUp(password: "pw", withRecovery: true)
+        session.lockNotes()
+        #expect(session.locks.state == .locked)
+        #expect(policy.needsCover, "locked: the recovery key and a typed password are still on the screen")
+        try await session.locks.unlock(password: "pw")
+        #expect(policy.needsCover)
+
+        policy.unregister(session)
+        #expect(!policy.needsCover)
+    }
+
+    @Test func eachSceneKeepsTheCoverUntilItsVaultIsGone() async throws {
+        let first = try await makeLockSession(try lockNotesFolder(), services: lockServices())
+        let second = try await makeLockSession(try lockNotesFolder(), services: lockServices())
+        defer {
+            first.stop()
+            second.stop()
+        }
+        let policy = PrivacyCoverPolicy()
+        policy.register(first)
+        policy.register(second)
+        policy.unregister(first)
+        #expect(policy.needsCover)
+        policy.unregister(second)
+        #expect(!policy.needsCover)
+    }
+}

@@ -36,12 +36,10 @@ struct UnlockPanel: View {
 
     init(session: VaultSession, startsWithRecovery: Bool = false) {
         self.session = session
-        _showsRecovery = State(initialValue: startsWithRecovery)
-        _model = State(initialValue: UnlockPanelModel(locks: session.locks))
+        _model = State(initialValue: UnlockPanelModel(locks: session.locks, startsWithRecovery: startsWithRecovery))
     }
 
     @State private var model: UnlockPanelModel
-    @State private var showsRecovery = false
     @Environment(\.chrome) private var chrome
 
     private var locks: VaultLockModel { session.locks }
@@ -93,7 +91,7 @@ struct UnlockPanel: View {
 
     @ViewBuilder private var recoverySection: some View {
         @Bindable var model = model
-        DisclosureGroup("Forgot the password?", isExpanded: $showsRecovery) {
+        DisclosureGroup("Forgot the password?", isExpanded: $model.showsRecovery) {
             if locks.hasRecoveryKey {
                 VStack(alignment: .leading, spacing: 8) {
                     TextField("Recovery key (24 words)", text: $model.phrase, axis: .vertical)
