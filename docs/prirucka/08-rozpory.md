@@ -42,7 +42,7 @@ Značení: **Z** = zastaralý text (kód je dál), **N** = popsané, ale neimple
 22. **Z** Tabulka stavu nezná `remoteRacy`, `remoteTokenScope`, `conflicts` a význam `modified = -1`.
 23. **Z** WebDAV: dotazování „každou minutu v popředí (nastavitelné)“ levným `PROPFIND Depth: 0` na kořen; kód má pevných 300 s bez nastavení a optimalizaci přeskakováním nezměněných podsložek (ETag složky do hloubky, každý 10. výpis úplný). Rozpor i s jiným místem dokumentu (5 min).
 24. **N** Omezený režim (server bez podmíněných zápisů) má zálohovat předchozí vzdálenou verzi do historie; engine jen zjistí stav (`stat`) před zápisem, do historie jde jen místní obsah.
-25. **Z** Dvě jména, která se po normalizaci NFC srazí, se mají hlásit jako konflikt; kód nechá první, druhé přeskočí a zapíše do `listingIssues()`, které aplikace nečte.
+25. ~~**Z** Dvě jména, která se po normalizaci NFC srazí, se mají hlásit jako konflikt; kód nechá první, druhé přeskočí a zapíše do `listingIssues()`, které aplikace nečte.~~ – opraveno v #304 (jen zobrazení; konflikt jako takový se nehlásí, název se přeskočí a uživatel to vidí v popoveru)
 26. **Z** „Přihlášení Basic nebo Bearer“: adaptér umí obojí, aplikace posílá jen Basic (token `note62d` je heslo).
 27. **Z** „Testy kompatibility proti Nextcloudu, Apache, nginx a rclone v CI“: CI testuje Apache a rclone.
 28. **N** Nastavitelný limit velikosti souboru, průběh, pozastavení a pokračování velkého prvního nahrávání: limit je pevných 100 MiB, API průběhu engine nemá.
