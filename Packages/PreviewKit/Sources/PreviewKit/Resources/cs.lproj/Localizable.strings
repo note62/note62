@@ -26,3 +26,12 @@
 "view.undated" = "Bez termínu";
 "due.today" = "Dnes";
 "due.tomorrow" = "Zítra";
+"menu.task.open" = "Otevřený";
+"menu.task.progress" = "Rozpracovaný";
+"menu.task.done" = "Hotový";
+"menu.task.cancelled" = "Zrušený";
+"menu.openLink" = "Otevřít odkaz";
+"menu.copyLink" = "Kopírovat odkaz";
+"menu.copyImage" = "Kopírovat obrázek";
+"menu.copy" = "Kopírovat";
+"menu.editNote" = "Upravit poznámku";
