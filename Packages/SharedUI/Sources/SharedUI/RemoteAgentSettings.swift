@@ -97,13 +97,17 @@ extension AgentSettingsModel {
     ) async throws {
         let endpoint = try ACPRemoteEndpoint(address: address, agentID: agentID)
         guard let old = remoteAgent(id, for: vault) else { return }
-        if old.endpoint?.origin != endpoint.origin { await removeRemoteToken(agent: id, for: vault) }
         guard let position = settings(for: vault).remoteAgents.firstIndex(where: { $0.id == id }) else { return }
         let trimmed = name.trimmingCharacters(in: .whitespacesAndNewlines)
+        // The address goes first and in one step: from then on a token of the old origin is not handed out and a
+        // token saved now is bound to the new origin. Only then is a token of another origin deleted.
         updateSettings(for: vault) {
             $0.remoteAgents[position].name = trimmed.isEmpty ? (endpoint.url.host ?? id) : trimmed
             $0.remoteAgents[position].address = endpoint.url.absoluteString
             $0.remoteAgents[position].agentID = endpoint.agentID
+        }
+        if old.endpoint?.origin != endpoint.origin {
+            await removeRemoteToken(agent: id, for: vault, unlessBoundTo: endpoint.origin)
         }
     }
 
@@ -115,11 +119,12 @@ extension AgentSettingsModel {
         updateSettings(for: vault) { $0.remoteAgents[position].name = trimmed }
     }
 
-    /// Removes the agent and its token. When the token cannot be deleted the agent goes anyway, the error is shown
-    /// (`remoteTokenError`) and the token stays recorded as stored.
+    /// Removes the agent and its token. When the token cannot be deleted the agent stays (so that no token is left
+    /// in the Keychain for nobody) and the error is shown (`remoteTokenError`); removing again tries again.
     public func removeRemoteAgent(_ id: String, for vault: UUID? = nil) async {
         guard remoteAgent(id, for: vault) != nil else { return }
         await removeRemoteToken(agent: id, for: vault)
+        guard remoteTokenError == nil else { return }
         updateSettings(for: vault) {
             $0.remoteAgents.removeAll { $0.id == id }
             $0.disabledAgents.removeAll { $0 == AgentChoiceKey.remote(id) }
@@ -127,7 +132,19 @@ extension AgentSettingsModel {
     }
 
     /// Deletes the tokens of agents whose scope is gone (a vault went back to the global settings).
-    func purgeRemoteTokens(agents ids: [String], scope: String) async {
+    func purgeRemoteTokens(agents ids: [String], scope: String) {
+        // One after another, and every token operation waits for the one before (`settleTokens`).
+        let before = pendingTokenWork
+        pendingTokenWork = Task { [weak self] in
+            await before?.value
+            await self?.purgeNow(agents: ids, scope: scope)
+        }
+    }
+
+    /// Waits until the cleaning of the tokens of a scope that was given up is done.
+    func settleTokens() async { await pendingTokenWork?.value }
+
+    private func purgeNow(agents ids: [String], scope: String) async {
         for id in ids {
             let account = "acp-remote.\(scope).\(id).token"
             do {
@@ -146,6 +163,7 @@ extension AgentSettingsModel {
     /// The value is not kept. Returns whether it was stored.
     @discardableResult
     public func saveRemoteToken(_ token: String, agent id: String, for vault: UUID? = nil) async -> Bool {
+        await settleTokens()
         let trimmed = token.trimmingCharacters(in: .whitespacesAndNewlines)
         guard ACPRemoteEndpoint.isValidToken(trimmed), let origin = remoteAgent(id, for: vault)?.endpoint?.origin
         else { return false }
@@ -171,7 +189,14 @@ extension AgentSettingsModel {
 
     /// Deletes the token. A failure is shown in `remoteTokenError` and the token stays recorded as stored.
     public func removeRemoteToken(agent id: String, for vault: UUID? = nil) async {
+        await removeRemoteToken(agent: id, for: vault, unlessBoundTo: nil)
+    }
+
+    /// Deletes the token, except one that was already entered for `origin` (saved while the address was changing).
+    func removeRemoteToken(agent id: String, for vault: UUID?, unlessBoundTo origin: String?) async {
+        await settleTokens()
         let account = remoteTokenAccount(agent: id, for: vault)
+        if let origin, await storedOrigin(of: account) == origin { return }
         do {
             try await secrets.removeSecret(for: account)
             remoteTokensStored.remove(account)
@@ -179,6 +204,12 @@ extension AgentSettingsModel {
         } catch {
             remoteTokenError = Self.describe(error)
         }
+    }
+
+    /// The origin a stored token was entered for, `nil` when there is none.
+    private func storedOrigin(of account: String) async -> String? {
+        guard let text = try? await secrets.secret(for: account) else { return nil }
+        return (try? JSONDecoder().decode(RemoteTokenRecord.self, from: Data(text.utf8)))?.origin
     }
 
     public func hasRemoteToken(agent id: String, for vault: UUID? = nil) -> Bool {
@@ -217,7 +248,7 @@ extension AgentSettingsModel {
     }
 
     /// What the server is told about the agent: the permission level and the excluded folders of the settings that
-    /// apply to the vault, at the moment the link is made (make a new link when they change).
+    /// apply to the vault, at the moment of the call (the link asks again at every connection).
     public func remotePolicy(for vault: UUID? = nil) -> ACPRemotePolicy {
         let current = settings(for: vault)
         return ACPRemotePolicy(
@@ -232,10 +263,11 @@ extension AgentSettingsModel {
         options: ACPRemoteOptions = ACPRemoteOptions()
     ) -> ACPRemoteLink? {
         guard let endpoint = remoteAgent(id, for: vault)?.endpoint else { return nil }
-        let policy = remotePolicy(for: vault)
+        // Asked for at every connection, so that a new connection after a drop carries the rules of now.
         return ACPRemoteLink(
             endpoint: endpoint, token: remoteTokenProvider(agent: id, for: vault, endpoint: endpoint),
-            policy: { policy }, connector: connector, options: options)
+            policy: { [weak self] in await self?.remotePolicy(for: vault) ?? ACPRemotePolicy() }, connector: connector,
+            options: options)
     }
 }
 

@@ -276,6 +276,55 @@ private func workingServer(version: Int = 1) -> ScriptedSocket {
         #expect(model.hasRemoteToken(agent: id))
     }
 
+    @Test func theRulesAreReadAtEveryConnectionNotWhenTheLinkIsMade() async throws {
+        let model = model()
+        let id = try await model.addRemoteAgent(name: "Home", address: address)
+        _ = await model.saveRemoteToken(token, agent: id)
+        model.update { $0.permission = .read }
+        let first = workingServer()
+        let second = workingServer()
+        let connector = ScriptedConnector([first, second])
+        let link = try #require(model.remoteLink(for: id, connector: connector))
+        let one = try await link.open()
+        model.update {
+            $0.permission = .write
+            $0.excludedFolders = ["Private"]
+        }
+        await one.close()
+        let two = try await link.open()
+        let before = try #require(first.sentMessages.first.flatMap { JSONValue.parse(Data($0.utf8)) })
+        let after = try #require(second.sentMessages.first.flatMap { JSONValue.parse(Data($0.utf8)) })
+        #expect(before["permission"]?.stringValue == "read")
+        #expect(after["permission"]?.stringValue == "write")
+        #expect(after["excludedFolders"] == ["Private"])
+        await two.close()
+        await link.close()
+    }
+
+    @Test func anAgentWhoseTokenCannotBeDeletedIsNotRemoved() async throws {
+        let secrets = FailingRemovalStore()
+        let model = model(secrets: secrets)
+        let id = try await model.addRemoteAgent(name: "Home", address: address)
+        _ = await model.saveRemoteToken(token, agent: id)
+        await secrets.failRemoval()
+        await model.removeRemoteAgent(id)
+        #expect(model.remoteAgent(id) != nil)
+        #expect(model.remoteTokenError != nil)
+    }
+
+    @Test func aTokenSavedForTheNewOriginSurvivesTheChangeOfTheAddress() async throws {
+        let model = model()
+        let id = try await model.addRemoteAgent(name: "A", address: "wss://a.example.com/acp")
+        _ = await model.saveRemoteToken(token, agent: id)
+        try await model.updateRemoteAgent(id, name: "A", address: "wss://b.example.com/acp", agentID: nil)
+        #expect(!model.hasRemoteToken(agent: id))
+        // The window of the change: the new address is already there, the old token is not yet deleted.
+        let saved = await model.saveRemoteToken("new-token", agent: id)
+        #expect(saved)
+        try await model.updateRemoteAgent(id, name: "A", address: "wss://b.example.com/other", agentID: nil)
+        #expect(model.hasRemoteToken(agent: id))
+    }
+
     @Test func aRecordForAnotherOriginIsNeverHandedOut() async throws {
         let secrets = InMemorySecretStore()
         let model = model(secrets: secrets)

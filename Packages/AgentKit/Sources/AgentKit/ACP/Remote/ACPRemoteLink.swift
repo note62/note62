@@ -24,7 +24,7 @@ public actor ACPRemoteLink {
 
     private let endpoint: ACPRemoteEndpoint
     private let token: @Sendable () async throws -> String?
-    private let policy: @Sendable () -> ACPRemotePolicy
+    private let policy: @Sendable () async -> ACPRemotePolicy
     private let connector: any ACPRemoteSocketConnector
     private let options: ACPRemoteOptions
     private let sleep: @Sendable (TimeInterval) async -> Void
@@ -32,6 +32,8 @@ public actor ACPRemoteLink {
     private let now: @Sendable () -> Date
     private let sink: AsyncStream<ACPRemoteState>.Continuation
     private var runner: Task<Void, Never>?
+    /// Every runner has its own number; a runner that was replaced or abandoned changes nothing any more.
+    private var generation = 0
     private typealias Waiter = CheckedContinuation<ACPRemoteTransport, any Error>
     private var waiters: [UUID: Waiter] = [:]
     private var order: [UUID] = []
@@ -44,7 +46,7 @@ public actor ACPRemoteLink {
     ///   - sleep: waits the given seconds and returns early when its task is cancelled.
     public init(
         endpoint: ACPRemoteEndpoint, token: @escaping @Sendable () async throws -> String?,
-        policy: @escaping @Sendable () -> ACPRemotePolicy = { ACPRemotePolicy() },
+        policy: @escaping @Sendable () async -> ACPRemotePolicy = { ACPRemotePolicy() },
         connector: any ACPRemoteSocketConnector, options: ACPRemoteOptions = ACPRemoteOptions(),
         sleep: @escaping @Sendable (TimeInterval) async -> Void = { try? await Task.sleep(for: .seconds($0)) },
         random: @escaping @Sendable () -> Double = { Double.random(in: 0..<1) },
@@ -75,12 +77,13 @@ public actor ACPRemoteLink {
     /// Waits for an open connection and hands it over. Starts connecting when the link is idle. Throws
     /// ``ACPRemoteLinkError/authenticationFailed(_:)`` when the server refuses the token, ``ACPRemoteLinkError/ended``
     /// after ``close()``, and `CancellationError` when the calling task is cancelled (the link then stops trying
-    /// when nobody else waits).
+    /// when nobody else waits). A second `open()` waits until the transport handed out before it has ended (the link
+    /// keeps one connection); the caller closes the transport when it is done with it.
     public func open() async throws -> ACPRemoteTransport {
         if closedForGood { throw ACPRemoteLinkError.ended }
         startRunnerIfNeeded()
         let id = UUID()
-        return try await withTaskCancellationHandler {
+        let transport = try await withTaskCancellationHandler {
             try await withCheckedThrowingContinuation { (continuation: Waiter) in
                 if closedForGood {
                     continuation.resume(throwing: ACPRemoteLinkError.ended)
@@ -94,6 +97,13 @@ public actor ACPRemoteLink {
         } onCancel: {
             Task { await self.abandon(id) }
         }
+        if Task.isCancelled {
+            // The caller is gone and will not close it: no agent is left running on the server for nobody.
+            if claimed === transport { claimed = nil }
+            await transport.close()
+            throw CancellationError()
+        }
+        return transport
     }
 
     /// Ends the link for good: the open connection is closed, the waiting `open()` calls throw and the states end
@@ -101,6 +111,7 @@ public actor ACPRemoteLink {
     public func close() async {
         guard !closedForGood else { return }
         closedForGood = true
+        generation += 1
         runner?.cancel()
         runner = nil
         failWaiters(ACPRemoteLinkError.ended)
@@ -118,7 +129,9 @@ public actor ACPRemoteLink {
 
     private func startRunnerIfNeeded() {
         guard runner == nil else { return }
-        runner = Task { await self.run() }
+        generation += 1
+        let mine = generation
+        runner = Task { await self.run(mine) }
     }
 
     private func setState(_ new: ACPRemoteState) {
@@ -133,6 +146,7 @@ public actor ACPRemoteLink {
         continuation.resume(throwing: CancellationError())
         // Nobody waits and nobody has a connection: stop trying.
         if waiters.isEmpty, claimed == nil, runner != nil {
+            generation += 1
             runner?.cancel()
             runner = nil
             setState(.idle)
@@ -155,13 +169,15 @@ public actor ACPRemoteLink {
         return true
     }
 
-    private func failed(_ reason: ACPRemoteFailure) {
+    private func failed(_ reason: ACPRemoteFailure, _ mine: Int) {
+        guard mine == generation else { return }
         runner = nil
         setState(.failed(reason))
         failWaiters(ACPRemoteLinkError.failed(reason))
     }
 
-    private func authenticationFailed(_ reason: ACPRemoteAuthFailure) {
+    private func authenticationFailed(_ reason: ACPRemoteAuthFailure, _ mine: Int) {
+        guard mine == generation else { return }
         runner = nil
         setState(.authenticationFailed(reason))
         failWaiters(ACPRemoteLinkError.authenticationFailed(reason))
@@ -175,10 +191,11 @@ public actor ACPRemoteLink {
 
     /// Waits for the end of a connection and says what the loop does next.
     private func afterConnection(
-        _ transport: ACPRemoteTransport, since: Date, failures: inout Int
+        _ transport: ACPRemoteTransport, since: Date, failures: inout Int, _ mine: Int
     ) async -> AfterConnection {
         let end = await transport.waitUntilEnded()
         if claimed === transport { claimed = nil }
+        guard mine == generation else { return .stop }
         let failure: ACPRemoteFailure
         switch end {
         case .closedLocally:
@@ -192,7 +209,7 @@ public actor ACPRemoteLink {
             failures = 0
             return .again
         case .authRevoked(let reason):
-            authenticationFailed(reason)
+            authenticationFailed(reason, mine)
             return .stop
         case .failed(let reason):
             failure = reason
@@ -206,20 +223,21 @@ public actor ACPRemoteLink {
         return .lost(failure)
     }
 
-    private func run() async {
+    private func run(_ mine: Int) async {
         var failures = 0
         while !Task.isCancelled {
+            guard mine == generation else { return }
             setState(.connecting(attempt: failures + 1))
             var failure = ACPRemoteFailure.unreachable
             do {
                 let secret = try? await token()
                 let transport = try await ACPRemoteDialer.dial(
-                    endpoint: endpoint, token: secret, policy: policy(),
+                    endpoint: endpoint, token: secret, policy: await policy(),
                     environment: .init(connector: connector, options: options, sleep: sleep))
-                if Task.isCancelled || closedForGood || !deliver(transport) {
+                if Task.isCancelled || mine != generation || closedForGood || !deliver(transport) {
                     // Nobody wants it any more: no agent is left running on the server for nobody.
                     await transport.close()
-                    if !closedForGood {
+                    if !closedForGood, mine == generation {
                         runner = nil
                         setState(.idle)
                     }
@@ -227,7 +245,7 @@ public actor ACPRemoteLink {
                 }
                 let since = now()
                 setState(.connected)
-                switch await afterConnection(transport, since: since, failures: &failures) {
+                switch await afterConnection(transport, since: since, failures: &failures, mine) {
                 case .stop: return
                 case .again: continue
                 case .lost(let reason): failure = reason
@@ -235,16 +253,17 @@ public actor ACPRemoteLink {
             } catch is CancellationError {
                 return
             } catch ACPRemoteLinkError.authenticationFailed(let reason) {
-                authenticationFailed(reason)
+                if Task.isCancelled { return }
+                authenticationFailed(reason, mine)
                 return
             } catch ACPRemoteLinkError.failed(let reason) {
                 failure = reason
             } catch {
                 failure = .unreachable
             }
-            if Task.isCancelled { return }
+            if Task.isCancelled || mine != generation { return }
             if failure.isPermanent {
-                failed(failure)
+                failed(failure, mine)
                 return
             }
             failures += 1

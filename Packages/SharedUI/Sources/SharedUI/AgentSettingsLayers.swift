@@ -97,7 +97,7 @@ extension AgentSettingsModel {
             let scope = remoteScope(for: vault)
             store.removeOverride(for: vault)
             overrideCache[vault] = .some(nil)
-            if !gone.isEmpty { Task { await purgeRemoteTokens(agents: gone, scope: scope) } }
+            if !gone.isEmpty { purgeRemoteTokens(agents: gone, scope: scope) }
         }
         overrideRevision += 1
     }

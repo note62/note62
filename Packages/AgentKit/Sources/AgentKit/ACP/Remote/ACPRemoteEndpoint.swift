@@ -72,8 +72,9 @@ public struct ACPRemoteEndpoint: Sendable, Equatable, CustomStringConvertible {
         guard components.query == nil else { throw ACPRemoteAddressError.hasQuery }
         guard components.fragment == nil else { throw ACPRemoteAddressError.hasFragment }
         guard let host = components.host, !host.isEmpty else { throw ACPRemoteAddressError.missingHost }
-        // A percent sign in the host (an encoded name, an IPv6 zone) hides where the token would go.
-        guard !host.contains("%"), components.percentEncodedHost?.contains("%") != true else {
+        // A percent sign in the host (an encoded name, an IPv6 zone) hides where the token would go, and a host
+        // outside ASCII (an IDN) has an origin that depends on how it is spelled.
+        guard Self.isPlainHost(host, encoded: components.percentEncodedHost) else {
             throw ACPRemoteAddressError.malformed
         }
         switch scheme {
@@ -94,6 +95,10 @@ public struct ACPRemoteEndpoint: Sendable, Equatable, CustomStringConvertible {
         } else {
             self.agentID = nil
         }
+    }
+
+    private static func isPlainHost(_ host: String, encoded: String?) -> Bool {
+        !host.contains("%") && encoded?.contains("%") != true && host.allSatisfy(\.isASCII)
     }
 
     public var description: String { "ACPRemoteEndpoint(\(url.absoluteString))" }
