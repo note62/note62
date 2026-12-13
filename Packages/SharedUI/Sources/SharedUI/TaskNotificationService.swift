@@ -30,8 +30,11 @@ public final class TaskNotificationService {
     public private(set) var authorization: NotificationAuthorization = .notDetermined
     /// The reminders that were handed to the system the last time.
     public private(set) var scheduled: [ScheduledReminder] = []
-    /// What went wrong with the last button of a notification (the task changed or the note cannot be written).
+    /// What went wrong with the last button of a notification (the task changed or the note cannot be written), as
+    /// a localized text. The window of the vault shows it until ``dismissActionFailure()``.
     public private(set) var lastActionFailure: String?
+    /// The vault whose notification action failed: only the window of that vault shows ``lastActionFailure``.
+    public private(set) var lastActionFailureVault: UUID?
 
     @ObservationIgnored private let center: any TaskNotificationCenter
     @ObservationIgnored private let defaults: UserDefaults
@@ -297,10 +300,24 @@ public final class TaskNotificationService {
         for response in queued { handle(response) }
     }
 
+    /// The failure of an action is remembered for the window of its vault.
+    private func fail(_ message: String, in vault: UUID) {
+        lastActionFailure = message
+        lastActionFailureVault = vault
+    }
+
+    /// The user has seen the failure of the last action.
+    public func dismissActionFailure() {
+        lastActionFailure = nil
+        lastActionFailureVault = nil
+    }
+
+    private static var taskGoneText: String { String(localized: "The task is no longer where the notification says.") }
+
     /// A note that is being encrypted is replaced by its locked file, so a change written now would be lost.
     private func refusesWhileLocking(_ path: String, in session: VaultSession) -> Bool {
         guard session.pathsBeingLocked.contains(VaultPath.normalized(path)) else { return false }
-        lastActionFailure = String(localized: "The note is being locked, so nothing was written.")
+        fail(String(localized: "The note is being locked, so nothing was written."), in: session.vault.id)
         return true
     }
 
@@ -320,7 +337,7 @@ public final class TaskNotificationService {
             // gone, so a task with the same text elsewhere must not be taken for it.
             let alive = found.task.state == .open || found.task.state == .inProgress
             if case .action = response.kind, !alive || found.task.source != source {
-                lastActionFailure = "The task is no longer where the notification says."
+                fail(Self.taskGoneText, in: session.vault.id)
                 return
             }
         }
@@ -328,7 +345,7 @@ public final class TaskNotificationService {
         case .open:
             session.open(path, line: line)
         case .action(let action):
-            lastActionFailure = nil
+            dismissActionFailure()
             guard !LockedNoteName.isLocked(VaultPath.name(of: path)), !refusesWhileLocking(path, in: session) else {
                 return
             }
@@ -337,7 +354,9 @@ public final class TaskNotificationService {
                 // cannot be written (a conflict nobody settled, a failed write) the file is not touched.
                 if open.conflict == nil { open.flushNow() }
                 guard open.conflict == nil, !open.isDirty else {
-                    lastActionFailure = "The note has unsaved changes that could not be written."
+                    fail(
+                        String(localized: "The note has unsaved changes that could not be written."),
+                        in: session.vault.id)
                     return
                 }
             }
@@ -368,13 +387,14 @@ public final class TaskNotificationService {
             }.value
             switch outcome {
             case .success(true): await session.handle([.changed(path)])
-            case .success(false): lastActionFailure = "The task is no longer where the notification says."
+            case .success(false): fail(Self.taskGoneText, in: vault.id)
             case .failure(is ActionConflict):
-                lastActionFailure = String(
-                    localized:
-                        "The note was changed by someone else while the task was being changed. Nothing was overwritten."
-                )
-            case .failure(let error): lastActionFailure = (error as NSError).localizedDescription
+                fail(
+                    String(
+                        localized:
+                            "The note was changed by someone else while the task was being changed. Nothing was overwritten."
+                    ), in: vault.id)
+            case .failure(let error): fail((error as NSError).localizedDescription, in: vault.id)
             }
         }
     }
