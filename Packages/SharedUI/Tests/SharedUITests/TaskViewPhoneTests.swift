@@ -18,7 +18,7 @@ private func day(_ offset: Int) throws -> TaskDate {
         try String(contentsOf: folder.url.appendingPathComponent(path), encoding: .utf8)
     }
 
-    @Test func aViewOutsideTheTabsReadsAndWritesTasks() async throws {
+    @Test func aViewOutsideTheTabsReadsTheIndexAndSwitchesViews() async throws {
         let folder = try TempFolder()
         try folder.write("A.md", "- [ ] one @\(try day(0))\n- [ ] two @\(try day(2))\n")
         let session = try await makeIndexedSession(folder)
@@ -53,6 +53,37 @@ private func day(_ offset: Int) throws -> TaskDate {
         let unchanged = try read(folder, "A.md")
         #expect(unchanged == completed)
         #expect(model.failure == nil)
+    }
+
+    @Test func completingARepeatingTaskLeavesItsNextOccurrence() async throws {
+        let folder = try TempFolder()
+        let today = try day(0)
+        try folder.write("A.md", "- [ ] water @\(today) every week\n")
+        let session = try await makeIndexedSession(folder)
+        defer { session.stop() }
+        let model = TaskViewModel(session: session, kind: .today)
+        await model.reload()
+        let row = try #require(model.sections.flatMap(\.rows).first)
+        model.complete(row)
+        let text = try read(folder, "A.md")
+        let next = try day(7)
+        #expect(text.contains("- [x] water"))
+        #expect(text.contains("- [ ] water @\(next) every week"))
+        #expect(model.failure == nil)
+    }
+
+    @Test func postponingATaskWithoutADateGivesItTomorrow() async throws {
+        let folder = try TempFolder()
+        try folder.write("A.md", "- [ ] someday\n")
+        let session = try await makeIndexedSession(folder)
+        defer { session.stop() }
+        let model = TaskViewModel(session: session, kind: .noDate)
+        await model.reload()
+        let row = try #require(model.sections.flatMap(\.rows).first)
+        model.postponeToTomorrow(row)
+        let tomorrow = try day(1)
+        let text = try read(folder, "A.md")
+        #expect(text == "- [ ] someday @\(tomorrow)\n")
     }
 
     @Test func postponingMovesTheTaskToTomorrowAndKeepsTheTime() async throws {
