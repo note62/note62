@@ -38,11 +38,16 @@ extension VaultSession {
     /// be told apart: while any of them is there the task counts as held (the view then hides the row, and the
     /// index shows the truth after its next pass).
     func noteHoldsTask(inNote path: String, source: String) -> Bool {
+        guard let text = currentText(ofNote: path) else { return true }
+        return TaskItem.parseAll(in: text).contains { $0.source == source }
+    }
+
+    /// The text of the note as the editor (the open note, or one kept after a failed write) or the file has it now;
+    /// nil when it cannot be read.
+    func currentText(ofNote path: String) -> String? {
         let key = VaultPath.normalized(path)
         let editors = ([openNote] + unsavedClosedNotes.map(Optional.some)).compactMap { $0 }
             .filter { VaultPath.normalized($0.path) == key }
-        let text = editors.first?.editor.text ?? (try? vault.readNote(at: path))
-        guard let text else { return true }
-        return TaskItem.parseAll(in: text).contains { $0.source == source }
+        return editors.first?.editor.text ?? (try? vault.readNote(at: path))
     }
 }

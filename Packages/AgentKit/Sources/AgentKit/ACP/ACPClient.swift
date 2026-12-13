@@ -204,8 +204,14 @@ public actor ACPClient {
         } catch is CancellationError {
             eventSink.yield(.turnEnded(sessionID: sessionID, .cancelled))
             return .cancelled
+        } catch {
+            // A failed prompt ends the turn too: this marks the end of its updates in the stream, so whoever reads
+            // `events` knows it has them all before it reports the failure.
+            eventSink.yield(.turnEnded(sessionID: sessionID, .other("error")))
+            throw error
         }
         guard let reason = result["stopReason"]?.stringValue else {
+            eventSink.yield(.turnEnded(sessionID: sessionID, .other("error")))
             throw ACPError.malformed("The response to session/prompt has no stop reason.")
         }
         let stop = ACPStopReason(wire: reason)
@@ -301,10 +307,23 @@ public actor ACPClient {
                 return
             }
             if sessions[sessionID]?.replaying == true { return }
-            eventSink.yield(.update(sessionID: sessionID, ACPSessionUpdate(update)))
+            let parsed = ACPSessionUpdate(update)
+            eventSink.yield(.update(sessionID: sessionID, parsed))
+            yieldLimits(of: parsed, update: update, params: params, sessionID: sessionID)
         default:
             // `$/…` notifications and extensions are optional for the receiver.
             if !method.hasPrefix("$/") { eventSink.yield(.diagnostic("Ignored notification \(method).")) }
+        }
+    }
+
+    /// A window of a subscription may ride on any update (or on the notification); `usage_update` carries its own.
+    private func yieldLimits(
+        of parsed: ACPSessionUpdate, update: JSONValue, params: JSONValue?, sessionID: ACPSessionID
+    ) {
+        var windows = AgentLimitWindow.windows(inMeta: params?["_meta"])
+        if case .usage = parsed {} else { windows += AgentLimitWindow.windows(inMeta: update["_meta"]) }
+        if !windows.isEmpty {
+            eventSink.yield(.quota(sessionID: sessionID, AgentQuotaUpdate(windows: windows)))
         }
     }
 
@@ -381,17 +400,7 @@ public actor ACPClient {
         eventSink.yield(.noteRead(sessionID: sessionID, path: relative))
         guard startLine != nil || limit != nil else { return ["content": .string(text)] }
 
-        // Swift reads "\r\n" as one character, so a plain split on "\n" would not see the lines of a CRLF note.
-        // The slice has "\n" line ends.
-        var lines = text.split(omittingEmptySubsequences: false) { $0 == "\n" || $0 == "\r\n" }
-        let endsWithNewline = lines.last == ""
-        if endsWithNewline { lines.removeLast() }
-        let from = min((startLine ?? 1) - 1, lines.count)
-        let to = limit.map { from + min($0, lines.count - from) } ?? lines.count
-        let slice = lines[from..<to]
-        var content = slice.joined(separator: "\n")
-        if !slice.isEmpty, endsWithNewline || to < lines.count { content += "\n" }
-        return ["content": .string(content)]
+        return ["content": .string(ACPTextSlice.lines(of: text, from: startLine, limit: limit))]
     }
 
     private func requireWritesAllowed() throws {

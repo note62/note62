@@ -90,7 +90,7 @@ MultiMarkdown rozšíření nad GFM tabulkou:
 | Prvek | Zápis |
 | --- | --- |
 | Obsah | `${toc}` na samostatném řádku |
-| Diagramy | bloky ` ```mermaid ` a ` ```plantuml ` |
+| Diagramy | bloky ` ```mermaid `, ` ```plantuml `, ` ```dot ` (nebo ` ```graphviz `, Graphviz) a ` ```markmap ` (osnova z nadpisů a odrážek se vykreslí jako myšlenková mapa) |
 | Matematika | `$x^2$` inline, `$$ … $$` blok (KaTeX) |
 | Poznámky pod čarou | `text[^1]` + `[^1]: poznámka` |
 | Zvýraznění | `==text==` |

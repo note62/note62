@@ -153,7 +153,7 @@ struct ACPPromptTests {
         #expect(call.id == "c1" && call.title == "Searching" && call.kind == .search && call.status == .pending)
         guard case .toolCallUpdate(let change) = updates[4] else { Issue.record("tool update expected"); return }
         #expect(change.status == .completed && change.title == nil && change.content == [.text("3 hits")])
-        #expect(updates[5] == .other(kind: "usage_update"))
+        #expect(updates[5] == .usage(AgentQuotaUpdate(context: AgentContextUsage(used: 1))))
         #expect(updates[6] == .other(kind: "from_the_future"))
 
         let prompt = try #require(await rig.agent.requests("session/prompt").first?["params"])

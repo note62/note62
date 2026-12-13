@@ -41,9 +41,12 @@ public struct EncryptedSyncAdapter: SyncAdapter {
         inner.capabilities.subtracting([.contentHash, .serverSideMove])
     }
 
-    /// Names on the server that were left out of listings since the adapter was created: not an encrypted name of
+    /// Names on the server that the latest listing left out: not an encrypted name of
     /// this vault (a file of another client, a folder moved by the server).
-    public func listingIssues() -> [String] { state.issues() }
+    public func listingIssues() -> [String] { state.issues().map(\.description) }
+
+    /// The same as ``listingIssues()``, with the kind of each, and what the store underneath left out.
+    public func listingProblems() async -> [ListingIssue] { await inner.listingProblems() + state.issues() }
 
     // MARK: SyncAdapter
 
@@ -53,6 +56,8 @@ public struct EncryptedSyncAdapter: SyncAdapter {
         // without it: the vault was reset, the other devices could no longer open what this one would upload. The
         // cursor must not move past it, so nothing is returned to the engine.
         if listing.deleted.contains(VaultHeader.fileName) { throw VaultEncryptionError.headerMissing }
+        // What is wrong is what this listing shows: a name that was repaired or removed must not stay reported.
+        state.beginListing()
         var sawHeader = false
         var lostNames = false
         var entries: [RemoteFileInfo] = []
@@ -63,8 +68,9 @@ public struct EncryptedSyncAdapter: SyncAdapter {
                 continue
             }
             guard let path = decrypted(entry.path) else {
-                state.noteIssue(entry.path)
-                if Self.looksLikeToken(entry.path) { lostNames = true }
+                let unopenable = Self.looksLikeToken(entry.path)
+                state.noteIssue(ListingIssue(kind: unopenable ? .unopenableName : .foreignName, name: entry.path))
+                if unopenable { lostNames = true }
                 continue
             }
             // A file too short to be an encrypted one is shown with size 0 and refused when it is read: hiding it
@@ -244,15 +250,27 @@ public struct EncryptedSyncAdapter: SyncAdapter {
     private final class State: @unchecked Sendable {
         private let lock = NSLock()
         private var version: String?
-        private var skipped: [String] = []
+        /// How many names of one kind are kept (the kinds are always all kept).
+        static let limitPerKind = 1000
+        private var skipped: [ListingIssue] = []
 
-        func noteIssue(_ name: String) {
+        func beginListing() {
             lock.lock()
             defer { lock.unlock() }
-            if skipped.count < 100, !skipped.contains(name) { skipped.append(name) }
+            skipped = []
         }
 
-        func issues() -> [String] {
+        func noteIssue(_ issue: ListingIssue) {
+            lock.lock()
+            defer { lock.unlock() }
+            // The limit is per kind: a flood of foreign files must not hide a name that stops deletions.
+            guard skipped.filter({ $0.kind == issue.kind }).count < Self.limitPerKind, !skipped.contains(issue) else {
+                return
+            }
+            skipped.append(issue)
+        }
+
+        func issues() -> [ListingIssue] {
             lock.lock()
             defer { lock.unlock() }
             return skipped
@@ -291,6 +309,7 @@ public struct PlaintextGuardAdapter: SyncAdapter {
     }
 
     public func stat(_ path: String) async throws -> RemoteFileInfo? { try await inner.stat(path) }
+    public func listingProblems() async -> [ListingIssue] { await inner.listingProblems() }
     public func read(_ path: String) async throws -> RemoteFile { try await inner.read(path) }
 
     public func write(_ path: String, data: Data, condition: WriteCondition) async throws -> RemoteFileInfo {

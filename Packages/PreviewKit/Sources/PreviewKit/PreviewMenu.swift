@@ -16,6 +16,50 @@ public enum PreviewTaskTarget: Equatable, Sendable {
     case viewTask(path: String, line: Int, source: String)
 }
 
+/// The priority of a task as the menu offers it (`!`, `!!`, `!!!`).
+public enum PreviewTaskPriority: String, Sendable, CaseIterable {
+    case none, low, medium, high
+}
+
+/// The repeat of a task as the menu offers it: no repeat, or one of the presets of `TaskRecurrence.presets`.
+public enum PreviewTaskRecurrence: String, Sendable, CaseIterable {
+    case none, day, week, month, year
+}
+
+/// The due date of a task as the menu offers it: a quick choice, or no date.
+public enum PreviewTaskDue: String, Sendable, CaseIterable {
+    case today, tomorrow, nextWeek, none
+}
+
+/// A change of a task that the menu makes besides its state.
+public enum PreviewTaskChange: Equatable, Sendable {
+    case priority(PreviewTaskPriority)
+    case recurrence(PreviewTaskRecurrence)
+    case due(PreviewTaskDue)
+}
+
+/// What a task has now, so that the menu checks the current choices. The host reads it from the line of the task
+/// (the page does not know the tokens of a line).
+public struct PreviewTaskDetails: Equatable, Sendable {
+    public var priority: PreviewTaskPriority
+    /// The preset the task repeats by; `.none` for no repeat and for a custom one (see `customRecurrence`).
+    public var recurrence: PreviewTaskRecurrence
+    /// The localized text of a repeat that is no preset (`Every 2 weeks`); the menu shows it as a checked entry.
+    public var customRecurrence: String?
+    /// The quick choice the due date equals today (`.none`: no date); nil when the date is none of them.
+    public var due: PreviewTaskDue?
+
+    public init(
+        priority: PreviewTaskPriority = .none, recurrence: PreviewTaskRecurrence = .none,
+        customRecurrence: String? = nil, due: PreviewTaskDue? = PreviewTaskDue.none
+    ) {
+        self.priority = priority
+        self.recurrence = recurrence
+        self.customRecurrence = customRecurrence
+        self.due = due
+    }
+}
+
 /// A link under the pointer.
 public enum PreviewMenuLink: Equatable, Sendable {
     /// A web or mail link.
@@ -37,10 +81,14 @@ public struct PreviewMenuContext: Equatable, Sendable {
     public struct Task: Equatable, Sendable {
         public var state: PreviewTaskState
         public var target: PreviewTaskTarget
+        /// What the task has now; set by the controller from the host (the page does not send it). Without it the
+        /// menu offers the states only.
+        public var details: PreviewTaskDetails?
 
-        public init(state: PreviewTaskState, target: PreviewTaskTarget) {
+        public init(state: PreviewTaskState, target: PreviewTaskTarget, details: PreviewTaskDetails? = nil) {
             self.state = state
             self.target = target
+            self.details = details
         }
     }
 
@@ -64,10 +112,31 @@ public struct PreviewMenuContext: Equatable, Sendable {
     }
 }
 
+/// Which property of a task a submenu changes.
+public enum PreviewTaskSubmenu: String, Equatable, Sendable, CaseIterable {
+    case priority, recurrence, due
+}
+
+/// One choice of a submenu: the change it makes, and whether it is the current value (shown with a check mark).
+/// `customTitle` is the text of a repeat that is no preset.
+public struct PreviewTaskChoice: Equatable, Sendable {
+    public var change: PreviewTaskChange
+    public var customTitle: String?
+    public var isCurrent: Bool
+
+    public init(_ change: PreviewTaskChange, isCurrent: Bool, customTitle: String? = nil) {
+        self.change = change
+        self.isCurrent = isCurrent
+        self.customTitle = customTitle
+    }
+}
+
 /// One entry of the context menu of the preview.
 public enum PreviewMenuItem: Equatable, Sendable {
     /// Set the task to this state; `isCurrent` is its state now (shown with a check mark).
     case taskState(PreviewTaskState, isCurrent: Bool)
+    /// A submenu of the task (priority, repeat, due date) with its choices.
+    case taskSubmenu(PreviewTaskSubmenu, [PreviewTaskChoice])
     case openLink
     case copyLink
     case copyImage
@@ -84,6 +153,7 @@ public enum PreviewMenu {
         var groups: [[PreviewMenuItem]] = []
         if let task = context.task {
             groups.append(PreviewTaskState.allCases.map { .taskState($0, isCurrent: $0 == task.state) })
+            if let details = task.details { groups.append(taskSubmenus(details)) }
         }
         if context.link != nil { groups.append([.openLink, .copyLink]) }
         var copies: [PreviewMenuItem] = []
@@ -97,5 +167,21 @@ public enum PreviewMenu {
             items += group
         }
         return items
+    }
+
+    /// Priority, repeat and due date. A repeat written by hand is one more choice, checked, after the presets.
+    private static func taskSubmenus(_ details: PreviewTaskDetails) -> [PreviewMenuItem] {
+        let priorities = PreviewTaskPriority.allCases.map {
+            PreviewTaskChoice(.priority($0), isCurrent: $0 == details.priority)
+        }
+        let custom = details.customRecurrence
+        var recurrences = PreviewTaskRecurrence.allCases.map {
+            PreviewTaskChoice(.recurrence($0), isCurrent: custom == nil && $0 == details.recurrence)
+        }
+        if let custom {
+            recurrences.append(PreviewTaskChoice(.recurrence(.none), isCurrent: true, customTitle: custom))
+        }
+        let dues = PreviewTaskDue.allCases.map { PreviewTaskChoice(.due($0), isCurrent: $0 == details.due) }
+        return [.taskSubmenu(.priority, priorities), .taskSubmenu(.recurrence, recurrences), .taskSubmenu(.due, dues)]
     }
 }
