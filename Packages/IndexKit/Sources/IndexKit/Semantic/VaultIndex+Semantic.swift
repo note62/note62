@@ -111,9 +111,12 @@ extension VaultIndex {
     /// query with every stored vector (brute force). Works with the vectors there are: notes that are not embedded
     /// yet are simply not found. Returns nothing when the stored vectors are of another model than `embedder`.
     ///
+    /// - Parameter allow: asked for the path of a note; one it refuses is skipped before `limit` counts, so hidden
+    ///   notes do not take the places of the others.
     /// - Throws: whatever `embedder` throws for the query.
     public func semanticSearch(
-        _ query: String, embedder: any TextEmbedder, limit: Int = 50, folder: String? = nil
+        _ query: String, embedder: any TextEmbedder, limit: Int = 50, folder: String? = nil,
+        allow: (@Sendable (String) -> Bool)? = nil
     ) async throws -> [SemanticHit] {
         let trimmed = query.trimmingCharacters(in: .whitespacesAndNewlines)
         guard limit > 0, !trimmed.isEmpty else { return [] }
@@ -127,15 +130,20 @@ extension VaultIndex {
             let (condition, arguments) = region.sqlCondition(column: "n.path_key")
             var scorer = VectorScorer(query: vector)
             var best: [Int64: (score: Float, chunk: Int64)] = [:]
+            var allowed: [Int64: Bool] = [:]
             let cursor = try Row.fetchCursor(
                 db,
                 sql: """
-                    SELECT c.note_id, c.id, v.vector FROM chunk_vectors v
+                    SELECT c.note_id, c.id, v.vector, n.path FROM chunk_vectors v
                     JOIN chunks c ON c.id = v.chunk_id JOIN notes n ON n.id = c.note_id WHERE \(condition)
                     """, arguments: arguments)
             while let row = try cursor.next() {
                 let noteID: Int64 = row[0]
                 let chunkID: Int64 = row[1]
+                if let allow {
+                    if allowed[noteID] == nil { allowed[noteID] = allow(row[3]) }
+                    if allowed[noteID] != true { continue }
+                }
                 let score = row.dataNoCopy(atIndex: 2).map { data in
                     data.withUnsafeBytes { scorer.score($0) }
                 }
@@ -260,21 +268,22 @@ extension VaultIndex {
         var attachments: [AttachmentHit] = []
         var semantic: [SemanticHit] = []
         if mode != .semantic {
-            fulltext = try await search(query, limit: depth, folder: folder, prefixLast: prefixLast)
+            fulltext = try await search(
+                query, limit: depth, folder: folder, prefixLast: prefixLast, allow: allowNote)
             attachments = try await searchAttachments(
                 query, limit: depth, folder: folder, prefixLast: prefixLast, allow: allowAttachment)
         }
         if mode != .exact, let embedder {
             do {
-                semantic = try await semanticSearch(query, embedder: embedder, limit: depth, folder: folder)
+                semantic = try await semanticSearch(
+                    query, embedder: embedder, limit: depth, folder: folder, allow: allowNote)
             } catch is EmbeddingError {
                 // A query the model cannot embed (arrows, emoji) has no meaning to search for; the words still
                 // count. Failures of the database and cancellation are not swallowed.
             }
         }
         if let allowNote {
-            fulltext = fulltext.filter { allowNote($0.note.path) }
-            semantic = semantic.filter { allowNote($0.note.path) }
+            // The lists of notes are filtered while they are read, so the refused notes do not use up their depth.
             attachments = attachments.compactMap { hit in
                 var hit = hit
                 hit.notes = hit.notes.filter { allowNote($0.path) }

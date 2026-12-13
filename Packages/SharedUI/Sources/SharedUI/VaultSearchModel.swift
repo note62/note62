@@ -104,6 +104,12 @@ public final class VaultSearchModel {
         if results.indices.contains(index) { selectedIndex = index }
     }
 
+    /// The search by meaning lost its model (it was switched off): a ranking that needs one is replaced by the
+    /// combined one, which works with the full text alone, so the open search does not fail with no way back.
+    public func resetRankingIfUnavailable() {
+        if session.embedder == nil, ranking == .semantic { ranking = .hybrid }
+    }
+
     /// Searches again now (the index changed).
     public func refresh() {
         scheduleSearch(debounced: false)

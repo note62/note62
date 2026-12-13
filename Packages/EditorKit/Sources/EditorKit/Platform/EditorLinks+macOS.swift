@@ -40,6 +40,11 @@ extension EditorController {
             hideCompletion()
             return
         }
+        // A `/` in a comment or in inline code is only a slash: Return and Tab keep their usual meaning there.
+        if found.context.stage == .slash, core.highlight.isInCommentOrInlineCode(before: selection.location) {
+            hideCompletion()
+            return
+        }
         completion = found.context
         show(found.suggestions, at: selection.location)
     }

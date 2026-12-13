@@ -37,16 +37,22 @@ enum NoteChunker {
         for heading in headings { headingAt[heading.line] = heading }
         var stack: [(level: Int, text: String)] = []
         var chunks: [NoteChunk] = []
-        var section: [(line: Int, text: String)] = []
+        // A paragraph of several source lines is one text; `starts` tells where each of its lines begins in it.
+        var section: [(text: String, starts: [(offset: Int, line: Int)])] = []
         var sectionHeading: String?
-        var paragraph: [String] = []
-        var paragraphLine = 0
+        var paragraph: [(line: Int, text: String)] = []
 
         func finishParagraph() {
             defer { paragraph = [] }
-            let joined = paragraph.joined(separator: " ").trimmingCharacters(in: .whitespaces)
+            let joined = paragraph.map(\.text).joined(separator: " ").trimmingCharacters(in: .whitespaces)
             if joined.contains(where: \.isLetter) || joined.contains(where: \.isNumber) {
-                section.append((paragraphLine, joined))
+                var offset = 0
+                var starts: [(offset: Int, line: Int)] = []
+                for line in paragraph {
+                    starts.append((offset, line.line))
+                    offset += line.text.count + 1
+                }
+                section.append((joined, starts))
             }
         }
         func finishSection() {
@@ -64,10 +70,17 @@ enum NoteChunker {
                 current = ""
             }
             for block in section {
+                // The pieces are cut at single spaces, so each starts where the one before it ended, plus a space.
+                var offset = 0
                 for piece in split(block.text) {
                     if !current.isEmpty && current.count + 1 + piece.count > maxCharacters { emit() }
-                    if current.isEmpty { currentLine = block.line } else { current += "\n" }
+                    if current.isEmpty {
+                        currentLine = block.starts.last { $0.offset <= offset }?.line ?? 0
+                    } else {
+                        current += "\n"
+                    }
                     current += piece
+                    offset += piece.count + 1
                 }
             }
             emit()
@@ -87,8 +100,7 @@ enum NoteChunker {
             if line.isEmpty {
                 finishParagraph()
             } else {
-                if paragraph.isEmpty { paragraphLine = number }
-                paragraph.append(line)
+                paragraph.append((number, line))
             }
         }
         finishSection()

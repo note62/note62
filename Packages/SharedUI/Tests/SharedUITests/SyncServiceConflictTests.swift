@@ -260,6 +260,43 @@ import VaultKit
         #expect(await environment.saveNote("Sub/A.md") == true)
         #expect(environment.noteState("Sub/A.md") != .dirty)
     }
+
+    /// Codex finding (PR 206): the same vault open in two windows has two sessions; the conflict window of one must
+    /// see the editor that the other keeps after a failed write.
+    @Test func aNoteKeptUnsavedByAnotherWindowOfTheVaultCountsForTheWindow() async throws {
+        let folder = try TempFolder()
+        try folder.write("Sub/A.md", "# A\n")
+        try folder.write("B.md", "# B\n")
+        let first = VaultSession(
+            vault: try Vault.open(at: folder.url), watcherBackend: .polling(interval: 0.1),
+            autosaveDelay: .milliseconds(60))
+        let second = VaultSession(
+            vault: try Vault.open(at: folder.url), watcherBackend: .polling(interval: 0.1),
+            autosaveDelay: .milliseconds(60))
+        await first.start()
+        await second.start()
+        defer {
+            first.stop()
+            second.stop()
+        }
+        first.select("Sub/A.md")
+        #expect(await eventually { first.openNote?.path == "Sub/A.md" })
+        let note = try #require(first.openNote)
+        let buffer = FakeBuffer()
+        note.editor.attach(buffer)
+        try folder.remove("Sub")
+        try folder.write("Sub", "in the way")
+        buffer.type(" edited", in: note)
+        first.select("B.md")
+        #expect(await eventually { first.openNote?.path == "B.md" })
+        #expect(first.unsavedClosedNotes.count == 1)
+        let environment = second.conflictEnvironment()
+        #expect(environment.noteState("Sub/A.md") == .dirty)
+        #expect(await environment.saveNote("Sub/A.md") == false)
+        // A window that is closed no longer counts.
+        first.stop()
+        #expect(environment.noteState("Sub/A.md") == .closed)
+    }
 }
 
 /// A value that a `@Sendable` closure of a test may change.

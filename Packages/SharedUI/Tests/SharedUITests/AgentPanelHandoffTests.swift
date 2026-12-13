@@ -79,7 +79,11 @@ extension AgentPanelACPTests {
         let setup = try await setup([[.text("See Personal/x.md for it."), .crash]])
         defer { finish(setup) }
         #expect(await ask(setup, "Where is it?"))
-        // The agent is gone, but its answer is still on screen.
+        // The agent is gone, but its answer is still on screen: the answer and the end of the turn arrive separately.
+        let answered = await eventually {
+            setup.panel.entries.contains { if case .assistant = $0.kind { true } else { false } }
+        }
+        #expect(answered)
         setup.settings.addExcludedFolder("Personal")
         setup.panel.applySettings()
         #expect(setup.panel.entries.map(\.kind) == [.notice(.foldersChanged)])

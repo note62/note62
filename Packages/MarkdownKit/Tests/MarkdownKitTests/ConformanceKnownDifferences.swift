@@ -9,7 +9,8 @@ import Foundation
 struct KnownDifferences: Codable {
     struct Category: Codable {
         /// `bug`: MarkdownKit differs from the reference and should be fixed; `intentional`: the difference is
-        /// wanted (Obsidian syntax and so on) and written down in docs/02-format.md.
+        /// wanted (Obsidian syntax and so on) and written down in docs/02-format.md; `limitation`: MarkdownKit
+        /// cannot do it yet and the cause is written down in docs/02-format.md.
         var kind: String
         var description: String
     }

@@ -96,6 +96,7 @@ public enum TaskEditFailureText {
                 localized:
                     "This change is not possible. A text cannot hold a date, priority or repeat; change them in their own fields."
             )
+        case .locking: String(localized: "The note is being locked, so nothing was written.")
         case .unavailable: String(localized: "The note cannot be written.")
         }
     }
