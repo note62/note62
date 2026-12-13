@@ -144,10 +144,18 @@ import Testing
         #expect(step(SceneRestoration(vaultID: vault, notePath: nil), open: vault) == .done)
     }
 
-    @Test func itWaitsWhileNoVaultIsOpen() {
+    @Test func itWaitsWhileAVaultIsBeingOpened() {
         let state = SceneRestoration(vaultID: vault, notePath: "A.md")
-        #expect(step(state, open: nil) == .wait)
+        #expect(step(state, open: nil, opening: true) == .wait)
         #expect(step(state, open: other, opening: true) == .wait)
+    }
+
+    @Test func aWindowWithoutAVaultOpensTheVaultOfItsState() {
+        // Another window closed its vault and cleared the shared last vault: nothing was restored here.
+        let state = SceneRestoration(vaultID: vault, notePath: "A.md")
+        #expect(step(state, open: nil) == .switchVault(vault))
+        #expect(step(state, open: nil, switched: true) == .done)
+        #expect(step(state, open: nil, known: [other]) == .done)
     }
 
     @Test func anotherKnownVaultIsSwitchedToOnce() {

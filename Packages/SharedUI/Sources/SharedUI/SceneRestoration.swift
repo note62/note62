@@ -39,7 +39,7 @@ public struct SceneRestoration: Equatable, Sendable {
 
     /// What the window does next to come back to the state.
     public enum Step: Equatable, Sendable {
-        /// The vault is being opened (or none is yet): ask again when that is done.
+        /// A vault is being opened: ask again when that is done.
         case wait
         /// Open the vault of the state first (a window of another vault is restored), then ask again.
         case switchVault(UUID)
@@ -60,12 +60,14 @@ public struct SceneRestoration: Equatable, Sendable {
         noteExists: (String) -> Bool
     ) -> Step {
         if isOpening { return .wait }
-        guard let openVault else { return .wait }
+        if openVault != vaultID, alreadySwitched || !knownVaults.contains(vaultID) { return .done }
+        // No vault is open (the shared "last vault" can be gone, because another window closed its vault): the window
+        // opens the vault of its state.
+        guard let openVault else { return .switchVault(vaultID) }
         if openVault == vaultID {
             guard let notePath, noteExists(notePath) else { return .done }
             return .openNote(notePath)
         }
-        if alreadySwitched || !knownVaults.contains(vaultID) { return .done }
         return .switchVault(vaultID)
     }
 }

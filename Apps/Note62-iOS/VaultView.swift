@@ -26,6 +26,7 @@ struct VaultView: View {
     @State private var searchRequest = 0
     @State private var windowCount = NoteWindows.count
     @State private var metrics = NoteColumnMetrics()
+    @State private var window = WindowHandle()
     @Environment(\.horizontalSizeClass) private var sizeClass
     /// The phone gets the tab bar, whatever its orientation; the tablet always the columns (they fold by themselves
     /// in a narrow window).
@@ -51,6 +52,7 @@ struct VaultView: View {
             }
         }
         .environment(metrics)
+        .background(WindowSceneReader(handle: window))
         // The shortcuts of the hardware keyboard and the menu that ⌘ shows (the iPad only).
         .focusedSceneValue(\.tabletScene, isPhone ? nil : TabletScene(context: shortcutContext, perform: perform))
         .sheet(item: $overlay) { _ in
@@ -131,7 +133,7 @@ extension VaultView {
             column = .sidebar
             searchRequest += 1
         case .closeWindow:
-            NoteWindows.closeCurrent()
+            NoteWindows.close(window)
         case .editorPreview:
             mode = NoteLayoutPolicy.toggledEditorPreview(from: shown)
         case .sideBySide:

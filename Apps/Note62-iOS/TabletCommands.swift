@@ -78,10 +78,39 @@ enum NoteWindows {
         UIApplication.shared.requestSceneSessionActivation(nil, userActivity: activity, options: nil) { _ in }
     }
 
-    /// Closes the window the user is in.
-    static func closeCurrent() {
-        let scenes = UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }
-        guard let scene = scenes.first(where: { $0.activationState == .foregroundActive }) else { return }
-        UIApplication.shared.requestSceneSessionDestruction(scene.session, options: nil, errorHandler: nil)
+    /// Closes the window `handle` belongs to: the one a command was given in, not just any active one (two windows
+    /// side by side are both active).
+    static func close(_ handle: WindowHandle) {
+        guard let session = handle.scene?.session else { return }
+        UIApplication.shared.requestSceneSessionDestruction(session, options: nil, errorHandler: nil)
+    }
+}
+
+/// The window scene of a window, found from its own view hierarchy (`WindowSceneReader`).
+@MainActor
+final class WindowHandle {
+    weak var scene: UIWindowScene?
+}
+
+/// Records the window scene that its view is in.
+struct WindowSceneReader: UIViewRepresentable {
+    let handle: WindowHandle
+
+    func makeUIView(context: Context) -> SceneView {
+        let view = SceneView()
+        view.isUserInteractionEnabled = false
+        view.handle = handle
+        return view
+    }
+
+    func updateUIView(_ view: SceneView, context: Context) { view.handle = handle }
+
+    final class SceneView: UIView {
+        var handle: WindowHandle?
+
+        override func didMoveToWindow() {
+            super.didMoveToWindow()
+            handle?.scene = window?.windowScene
+        }
     }
 }
