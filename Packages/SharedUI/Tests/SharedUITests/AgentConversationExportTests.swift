@@ -182,6 +182,30 @@ private let labels = AgentExportLabels(
         #expect(!panel.isCurrent(.provider(.anthropic)))
     }
 
+    @Test func aNewConversationDropsTheLimitsOfTheOldAgent() async throws {
+        let setup = try await setup(agents: ["one", "two"])
+        defer { finish(setup) }
+        let panel = setup.panel
+        panel.selectBackend(.acp("one"))
+        panel.append(.user(text: "Hello", note: nil, selectionCharacters: nil))
+        panel.quota = AgentQuota(context: AgentContextUsage(used: 10, size: 100), updatedAt: moment)
+        #expect(panel.quota != nil)
+        panel.startConversation(with: .acp("two"))
+        #expect(panel.quota == nil)
+    }
+
+    @Test func theMenuOffersAntigravityAndNoGeminiCLI() async throws {
+        let setup = try await setup(agents: [])
+        defer { finish(setup) }
+        #expect(ACPAgentCommand.presets.contains { $0.id == "antigravity" })
+        #expect(!ACPAgentCommand.presets.contains { $0.id == "gemini" })
+        let preset = try #require(ACPAgentCommand.presets.first { $0.id == "antigravity" })
+        setup.settings.addACPAgent(preset: preset)
+        let found = setup.panel.startChoices { _ in true }
+        #expect(found.contains(.acp("antigravity")))
+        #expect(!found.contains(.acp("gemini")))
+    }
+
     @Test func aNewConversationStartsEmptyWithTheChosenAgent() async throws {
         let setup = try await setup(agents: ["one", "two"])
         defer { finish(setup) }

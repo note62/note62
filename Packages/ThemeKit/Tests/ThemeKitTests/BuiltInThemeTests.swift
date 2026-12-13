@@ -11,6 +11,12 @@ import Testing
     }
 }
 
+@Test func everyBuiltInThemeOffersDimmedFolders() {
+    for theme in Theme.builtIn {
+        #expect(theme.options.contains { $0.id == "dimFolders" }, "\(theme.id)")
+    }
+}
+
 @Test func note62UsesTheLogoAccents() {
     #expect(Theme.note62.resolved(.light)?[.accent].hex == "#1F6FEB")
     #expect(Theme.note62.resolved(.dark)?[.accent].hex == "#3B82F6")

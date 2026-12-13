@@ -85,7 +85,7 @@ Klávesové zkratky editoru jsou v [přehledu zkratek](zkratky.md#editor). Čís
 
 Přepínač nahoře u poznámky nebo zkratky: ⌘E přepíná Editor / Náhled, ⇧⌘E Editor / Vedle sebe. Při zobrazení vedle sebe se náhled posouvá s editorem.
 
-Náhled vykreslí callouty (`> [!tip]`), zaškrtávací úkoly (kliknutím se přepnou i v souboru), tabulky, poznámky pod čarou, matematiku (KaTeX), diagramy Mermaid a PlantUML, vložené poznámky (`![[poznámka]]`), obsah (`${toc}`), bloky `tasks` a `view` („Otevřít jako pohled“) a vlastnosti z frontmatteru. Obrázky z internetu se nenačítají.
+Náhled vykreslí callouty (`> [!tip]`), zaškrtávací úkoly (kliknutím se přepnou i v souboru), tabulky, poznámky pod čarou, matematiku (KaTeX), diagramy Mermaid, PlantUML, Graphviz (blok `dot`) a myšlenkové mapy (blok `markmap`), vložené poznámky (`![[poznámka]]`), obsah (`${toc}`), bloky `tasks` a `view` („Otevřít jako pohled“) a vlastnosti z frontmatteru. Obrázky z internetu se nenačítají.
 
 **Export:** Soubor › „Exportovat do HTML…“, „Exportovat do PDF…“, „Tisk…“ (⌘P).
 
@@ -243,7 +243,7 @@ Do pole „Zeptejte se agenta…“ napište otázku; agent vidí otevřenou poz
 ### Nastavení › Agent
 
 - **„Nastavení pro tento vault“:** „Výchozí“ nebo „Vlastní“ (vault dostane vlastní kopii nastavení).
-- **„Agent v panelu“:** lokální agenti přes protokol ACP – Claude Code, Codex, Gemini CLI, GitHub Copilot CLI nebo vlastní příkaz („Přidat příkaz“). Program musí být nainstalovaný („Nalezeno“ / „Nenalezeno“). Ve verzi z App Store: „V této verzi není k dispozici“. Pozor: Codex může spouštět příkazy bez ptaní.
+- **„Agent v panelu“:** lokální agenti přes protokol ACP – Claude Code, Codex, Antigravity, GitHub Copilot CLI nebo vlastní příkaz („Přidat příkaz“). Program musí být nainstalovaný („Nalezeno“ / „Nenalezeno“). Ve verzi z App Store: „V této verzi není k dispozici“. Pozor: Codex může spouštět příkazy bez ptaní.
 - **„Přímé API“:** Anthropic (Claude), OpenAI, Google Gemini, Ollama (jen na tomto počítači). Klíč API se ukládá do Klíčenky.
 - **„Vzdálení agenti“:** adresa `wss://…`, agent na serveru, token, „Otestovat spojení“. Server pro ně umí `note62d` (viz [provoz note62d](note62d.md#vzdálení-agenti)). V panelu je zatím vybrat nejde (rozpracováno, #302).
 - **„Základní pokyny“:** co se agent o Note62 dozví (do 4000 znaků; „Obnovit výchozí znění“).

@@ -19,6 +19,27 @@ import VaultKit
         service.stop()
     }
 
+    @Test func namesTheServerHoldsThatAreLeftOutAreShownAndNotTakenForSynchronized() async throws {
+        let rig = try await Rig(listingIssues: [ListingIssue(kind: .nameNotNFC, name: "cafe\u{301}.md")])
+        let service = rig.service()
+        service.start()
+
+        #expect(await eventually { service.lastRun != nil })
+        #expect(service.listingIssueGroups.map(\.kind) == [.nameNotNFC])
+        #expect(service.indicator == .incomplete)
+        service.stop()
+    }
+
+    @Test func aForeignFileInAnEncryptedStoreIsListedButTheVaultStaysSynchronized() async throws {
+        let rig = try await Rig(listingIssues: [ListingIssue(kind: .foreignName, name: "README.txt")])
+        let service = rig.service()
+        service.start()
+
+        #expect(await eventually { service.indicator == .synced })
+        #expect(service.listingIssueGroups.map(\.kind) == [.foreignName])
+        service.stop()
+    }
+
     @Test func anOrdinaryVaultIsStillSynchronized() async throws {
         let rig = try await Rig()
         let service = rig.service()
@@ -26,6 +47,7 @@ import VaultKit
 
         #expect(await eventually { service.indicator == .synced })
         #expect(service.collisions.isEmpty)
+        #expect(service.listingIssues.isEmpty)
         service.stop()
     }
 }

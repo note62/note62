@@ -12,7 +12,7 @@ Stav k `main` po sloučení PR #322 (commit `acfc09ef`), otevřené PR a issue p
 | Okno | ribbon, postranní panel, karty, pravý panel (Agent, Zpětné odkazy, Osnova, Tagy, Vlastnosti, Informace), stavový pruh, paleta příkazů, rychlé otevření | `Apps/Note62-macOS/MainWindowView.swift` a sousední |
 | Poznámky | vytvoření, přejmenování a přesun s přepisem odkazů a vrácením, Archivovat (přesun do složky s rolí Archiv, ⌃⌘A), přílohy (vložení, přetažení), šablony, denní poznámky | `SharedUI/VaultSession+Refactor.swift`, `+Archive`, `+Attachments`, `+Daily`, `IndexKit/Links/` |
 | Editor | zvýraznění, chipy, našeptávání `[[`, `#`, `@`, `/`, `every`, klávesové příkazy, automatické ukládání, řešení změn na disku | `EditorKit` |
-| Náhled | markdown-it, callouty, úkoly, pohledy, KaTeX, Mermaid, PlantUML, vložení poznámek, synchronizace posunu, export HTML a PDF, tisk | `PreviewKit`, `Web/` |
+| Náhled | markdown-it, callouty, úkoly, pohledy, KaTeX, Mermaid, PlantUML, Graphviz, Markmap, vložení poznámek, synchronizace posunu, export HTML a PDF, tisk | `PreviewKit`, `Web/` |
 | Hledání | fulltext s operátory `tag:`, `path:`, frází; sémantické hledání a OCR obrázků a PDF v zařízení | `IndexKit`, `SharedUI/SearchQuery.swift` |
 | Úkoly | gramatika, pevné pohledy, bloky `tasks`, opakování, seskupení podle oblasti a projektu, notifikace s akcemi | `TasksKit`, `SharedUI/Task*.swift` |
 | Pohledy | tabulka, kanban, kalendář, uložené pohledy, vizuální editor definice, bloky `view` | `ViewsKit`, `Apps/Note62-macOS/View*.swift` |

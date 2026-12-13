@@ -189,7 +189,7 @@ Směrování `NoteServer.route` (`Tools/note62d/Sources/Note62dKit/NoteServer.sw
 
 - `DAV: 1`, bez `LOCK`. `OPTIONS` vrací `X-Note62-Server: note62d/0.1.0` a `X-Note62-Features: changes, notify`, u vaultu s nabízeným agentem navíc `acp` (`VaultService.swift`).
 - `PROPFIND` jen `Depth` 0 nebo 1 (chybějící = nekonečno → `403`); tělo požadavku se ignoruje.
-- ETag `"<velikost hex>-<mtime hex>-<inode hex>"` – silný, mění se při každém přepsání (nový inode). ETag složek je mělký.
+- ETag `"<velikost hex>-<mtime hex>-<inode hex>"` – silný, mění se při každém přepsání (nový inode). ETag složek je hluboký: mění se při změně kdekoli pod složkou (viz [13-headless](../13-headless.md)).
 - Zápis streamem do `.n62d-tmp-*`, `fsync`, `rename`; všechny změny v jedné frontě pod `write.lock`. `If-Match`, `If-None-Match: *` → `412`; `MOVE` respektuje `Overwrite` a `If-Match`.
 - Skryté: `.note62/`, vyloučené složky, `.note62d`, `.n62d-tmp-*`, symbolické odkazy.
 - Log změn je v paměti (kurzor `<epocha>:<n>`, nová epocha po každém startu, nejvýš 10 000 změn, ozvěny vlastních zápisů potlačené 5 s); `reset` při cizí epoše, starém kurzoru nebo přeskenování.
@@ -267,7 +267,7 @@ Klient ACP (Agent Client Protocol) verze **1** je v `Packages/AgentKit/Sources/A
 
 ### Lokální agent
 
-- **Spuštění** (`ACPAgentProcess.swift`, jen macOS): připravené volby (v kódu označené jako neověřené) `claude-code` → `claude-agent-acp`, `codex` → `codex-acp`, `gemini` → `gemini --experimental-acp`, `copilot` → `copilot --acp`, nebo vlastní příkaz. `PATH` se zjistí z přihlašovacího shellu (`$SHELL -l -i -c`, 5 s). Proces běží s pracovní složkou = kořen vaultu a rourami stdio. Z prostředí se odstraní proměnné, které vypadají jako tajemství (obsahují `TOKEN`, `SECRET`, `PASSWORD`, `API_KEY`, končí `_KEY`, začínají `AWS_`, `GITHUB_`, `ANTHROPIC_`, `OPENAI_` aj.).
+- **Spuštění** (`ACPAgentProcess.swift`, jen macOS): připravené volby (v kódu označené jako neověřené) `claude-code` → `claude-agent-acp`, `codex` → `codex-acp`, `antigravity` → `agy acp`, `copilot` → `copilot --acp`, nebo vlastní příkaz. `PATH` se zjistí z přihlašovacího shellu (`$SHELL -l -i -c`, 5 s). Proces běží s pracovní složkou = kořen vaultu a rourami stdio. Z prostředí se odstraní proměnné, které vypadají jako tajemství (obsahují `TOKEN`, `SECRET`, `PASSWORD`, `API_KEY`, končí `_KEY`, začínají `AWS_`, `GITHUB_`, `ANTHROPIC_`, `OPENAI_` aj.).
 - **Sandbox:** v App Store buildu (`APP_SANDBOX_CONTAINER_ID` je nastavené a nejde o přímou verzi) spuštění selže a panel nabídne jen přímé API. Lokální agenti fungují jen v `Note62-macOS-Direct`. Cesta přes `NSUserUnixTask` z ADR 0004 implementovaná není.
 - **Transport:** JSON po řádcích (max. 16 MiB), JSON-RPC 2.0.
 
