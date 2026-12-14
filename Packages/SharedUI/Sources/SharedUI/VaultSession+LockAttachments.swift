@@ -173,7 +173,7 @@ extension VaultSession {
             .init(from: $0, to: LockedAttachment.protectedName(for: $0), isAttachment: true)
         }
         if job.choice == .copy {
-            for shared in job.plan.shared {
+            for shared in job.plan.shared where !job.plan.included.contains(shared.path) {
                 guard let name = job.copyNames[shared.path] else { continue }
                 let target = VaultPath.join(VaultPath.parent(of: shared.path), name)
                 items.append(
@@ -190,7 +190,10 @@ extension VaultSession {
     nonisolated static func copySharedAttachments(_ job: LockJobInput, into report: inout AttachmentProtectionReport) {
         var renames: [String: [String: String]] = [:]  // note -> attachment -> the name of its encrypted copy
         for shared in job.plan.shared {
-            guard job.choice == .copy, let name = job.copyNames[shared.path] else {
+            // A file a diagram includes is read by its own name: a copy would change nothing, it stays readable.
+            guard job.choice == .copy, !job.plan.included.contains(shared.path),
+                let name = job.copyNames[shared.path]
+            else {
                 report.keptReadable.append(shared.path)
                 continue
             }
