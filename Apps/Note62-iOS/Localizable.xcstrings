@@ -637,6 +637,38 @@
         }
       }
     },
+    "Always Dark": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Vždy tmavá"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Always Dark"
+          }
+        }
+      }
+    },
+    "Always Light": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Vždy světlá"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Always Light"
+          }
+        }
+      }
+    },
     "and %lld more": {
       "localizations": {
         "cs": {
@@ -665,6 +697,38 @@
           "stringUnit": {
             "state": "translated",
             "value": "Another device changed the vault at the same time. Try again."
+          }
+        }
+      }
+    },
+    "Appearance": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Vzhled"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Appearance"
+          }
+        }
+      }
+    },
+    "Appearance…": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Vzhled…"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Appearance…"
           }
         }
       }
@@ -1321,6 +1385,22 @@
           "stringUnit": {
             "state": "translated",
             "value": "Daily notes are switched off in this vault."
+          }
+        }
+      }
+    },
+    "Dark": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Tmavý"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Dark"
           }
         }
       }
@@ -2509,6 +2589,22 @@
         }
       }
     },
+    "Light": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Světlý"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Light"
+          }
+        }
+      }
+    },
     "Links in locked notes are not changed (they are never decrypted for this) and may stop working.": {
       "localizations": {
         "cs": {
@@ -3529,6 +3625,22 @@
           "stringUnit": {
             "state": "translated",
             "value": "Note Name"
+          }
+        }
+      }
+    },
+    "Note Surface": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Plocha poznámky"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Note Surface"
           }
         }
       }
@@ -4925,6 +5037,22 @@
         }
       }
     },
+    "Same as App": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Jako aplikace"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Same as App"
+          }
+        }
+      }
+    },
     "Save": {
       "localizations": {
         "cs": {
@@ -5549,6 +5677,22 @@
         }
       }
     },
+    "System": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Systém"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "System"
+          }
+        }
+      }
+    },
     "Take Photo": {
       "localizations": {
         "cs": {
@@ -5945,6 +6089,22 @@
           "stringUnit": {
             "state": "translated",
             "value": "The data on the server are encrypted."
+          }
+        }
+      }
+    },
+    "The editor and the preview can be light in a dark app and the other way round.": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Editor a náhled mohou být světlé v tmavé aplikaci a naopak."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The editor and the preview can be light in a dark app and the other way round."
           }
         }
       }

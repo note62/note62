@@ -136,6 +136,13 @@ struct AppearanceSettingsView: View {
                         options: AppearanceMode.allCases.map { ($0, Text($0.title)) },
                         selection: Binding(get: { model.settings.mode }, set: { model.setMode($0) }))
                 }
+                LabeledContent("Note Surface") {
+                    AppSegmentedControl(
+                        options: NoteSurface.allCases.map { ($0, Text($0.title)) },
+                        selection: Binding(get: { model.settings.noteSurface }, set: { model.setNoteSurface($0) }))
+                }
+                Text("The editor and the preview can be light in a dark app and the other way round.")
+                    .font(.caption).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
                 themePicker("Light Theme", for: .light)
                 themePicker("Dark Theme", for: .dark)
                 Toggle(
