@@ -91,7 +91,7 @@ enum LinkParsing {
     private static let maxReferenceLength = 33
 
     /// The character reference (`&name;`, `&#123;`, `&#x1F;`) that starts at `start`, and where it ends.
-    private static func characterReference(
+    static func characterReference(
         in scalars: ArraySlice<Unicode.Scalar>, at start: Int
     ) -> (text: String, end: Int)? {
         // Only the window a reference can fit in is searched: an `&` with no `;` near it must not read to the end of

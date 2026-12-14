@@ -51,3 +51,12 @@ import Testing
         #expect(document.inlineDestinations.map(\.target) == ["note62://vault/attachments/photo.png"])
     }
 }
+
+@Suite struct HTMLReferenceTests {
+    @Test func anAttributeValueIsDecodedAsHTMLReadsIt() {
+        #expect(VaultURL.decodingHTMLReferences("a&amp;b&#38;c&#x26;d&ampe") == "a&b&c&d&ampe")
+        #expect(VaultURL.decodingHTMLReferences("x&amp.y&lt/z") == "x&.y</z")
+        #expect(VaultURL.decodingHTMLReferences("a&ampb&amp=c&unknown;d") == "a&ampb&amp=c&unknown;d")
+        #expect(VaultURL.decodingHTMLReferences("a\\&amp;b&quot;") == "a\\&b\"")
+    }
+}

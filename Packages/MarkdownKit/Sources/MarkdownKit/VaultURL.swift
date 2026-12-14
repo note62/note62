@@ -48,6 +48,51 @@ public enum VaultURL {
     }
 }
 
+extension VaultURL {
+    /// `text` as an HTML parser reads the value of an attribute: the character references (`&amp;`, `&#38;`,
+    /// `&#x26;`, any name of the table of the renderer) are decoded, and so are the four that HTML also accepts
+    /// without the `;` (`&amp`, `&lt`, `&gt`, `&quot`). Backslashes are not escapes there. A reference that is not
+    /// valid stays as written.
+    public static func decodingHTMLReferences(_ text: String) -> String {
+        let scalars = Array(text.unicodeScalars)[...]
+        var result = String.UnicodeScalarView()
+        var i = scalars.startIndex
+        while i < scalars.endIndex {
+            if scalars[i] == "&" {
+                if let reference = LinkParsing.characterReference(in: scalars, at: i) {
+                    result.append(contentsOf: reference.text.unicodeScalars)
+                    i = reference.end
+                    continue
+                }
+                if let legacy = legacyReference(in: scalars, at: i) {
+                    result.append(legacy.scalar)
+                    i += legacy.length
+                    continue
+                }
+            }
+            result.append(scalars[i])
+            i += 1
+        }
+        return String(result)
+    }
+
+    private static func legacyReference(
+        in scalars: ArraySlice<Unicode.Scalar>, at start: Int
+    ) -> (scalar: Unicode.Scalar, length: Int)? {
+        let names: [(String, Unicode.Scalar)] = [("amp", "&"), ("lt", "<"), ("gt", ">"), ("quot", "\"")]
+        for (name, scalar) in names {
+            let end = start + 1 + name.unicodeScalars.count
+            guard end <= scalars.endIndex, Array(scalars[(start + 1)..<end]).elementsEqual(name.unicodeScalars)
+            else { continue }
+            // In an attribute a name that goes on with a letter, a digit or `=` is not a reference (`&ampx`).
+            if end < scalars.endIndex, scalars[end].properties.isAlphabetic || scalars[end] == "=" { return nil }
+            if end < scalars.endIndex, ("0"..."9").contains(scalars[end]) { return nil }
+            return (scalar, end - start)
+        }
+        return nil
+    }
+}
+
 extension Character {
     fileprivate var isASCIIDigit: Bool { isASCII && isNumber }
 }

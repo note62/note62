@@ -166,7 +166,8 @@ enum AttachmentProtection {
             let range = match.range.location..<(match.range.location + match.range.length)
             guard !known.contains(where: { $0.contains(range.lowerBound) && $0.upperBound >= range.upperBound }),
                 !hidden.contains(where: { $0.lowerBound <= range.lowerBound && range.lowerBound < $0.upperBound }),
-                let found = link(target: source.substring(with: match.range), range: range)
+                let found = link(
+                    target: VaultURL.decodingHTMLReferences(source.substring(with: match.range)), range: range)
             else { continue }
             result.append(found)
         }
@@ -550,11 +551,14 @@ enum AttachmentProtection {
     /// query and the fragment as written. `nil` when the text is not a URL of the vault (it was read through
     /// escapes this rewrite does not repeat): the caller keeps the link and reports it.
     static func redirectedVaultURL(_ written: String, to name: String, from stored: String) -> String? {
-        guard let parts = VaultURL.parts(of: written) else { return nil }
+        // Read as the parser reads it: `&#38;` is not the `#` of a fragment. The query and the fragment are written
+        // back with `&` as `&amp;`, which HTML and a Markdown destination both read as `&`.
+        guard let parts = VaultURL.parts(of: VaultURL.decodingHTMLReferences(written)) else { return nil }
+        let suffix = parts.suffix.replacingOccurrences(of: "&", with: "&amp;")
         let folder = VaultPath.parent(of: LockedAttachment.plainPath(of: stored) ?? stored)
         let segments = (folder.isEmpty ? [] : folder.split(separator: "/").map(String.init)) + [name]
         return parts.prefix + "/" + segments.map { AttachmentLink.encodedSegment($0) }.joined(separator: "/")
-            + parts.suffix
+            + suffix
     }
 
     /// `attachments/photo.jpg#page=2` with `photo-2.jpg` gives `attachments/photo-2.jpg#page=2`.
