@@ -269,6 +269,38 @@
         }
       }
     },
+    "A message can hold up to %lld images.": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Zpráva může obsahovat nejvýše %lld obrázků."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "A message can hold up to %lld images."
+          }
+        }
+      }
+    },
+    "A protected or hidden file is never sent to the agent.": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Chráněný nebo skrytý soubor se agentovi nikdy neposílá."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "A protected or hidden file is never sent to the agent."
+          }
+        }
+      }
+    },
     "A remote agent runs on your own server over the copy of the vault there. Note62 connects over an encrypted WebSocket (wss://) with a token that stays in the Keychain of this device. The permission level and the folders excluded from agents are passed to the server, which has to enforce them; a server that cannot is not used.": {
       "localizations": {
         "cs": {
@@ -525,6 +557,38 @@
         }
       }
     },
+    "The image could not be read.": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Obrázek se nepodařilo přečíst."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The image could not be read."
+          }
+        }
+      }
+    },
+    "The image is too large, even after scaling it down. The limit is %@ per image.": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Obrázek je příliš velký, i po zmenšení. Limit je %@ na obrázek."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The image is too large, even after scaling it down. The limit is %@ per image."
+          }
+        }
+      }
+    },
     "The server could not start the agent.": {
       "localizations": {
         "cs": {
@@ -633,6 +697,38 @@
           "stringUnit": {
             "state": "translated",
             "value": "The file is larger than %@."
+          }
+        }
+      }
+    },
+    "This agent does not accept images. Choose an agent that does, or describe the image in words.": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Tento agent obrázky nepřijímá. Vyberte agenta, který je přijímá, nebo obrázek popište slovy."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "This agent does not accept images. Choose an agent that does, or describe the image in words."
+          }
+        }
+      }
+    },
+    "This agent does not accept images. Remove the image, choose an agent that does, or describe it in words.": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Tento agent obrázky nepřijímá. Obrázek odeberte, vyberte agenta, který je přijímá, nebo ho popište slovy."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "This agent does not accept images. Remove the image, choose an agent that does, or describe it in words."
           }
         }
       }
@@ -8353,6 +8449,22 @@
           "stringUnit": {
             "state": "translated",
             "value": "This header is set by the app itself and cannot be replaced."
+          }
+        }
+      }
+    },
+    "This is not an image the agent can receive.": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Tohle není obrázek, který by agent mohl přijmout."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "This is not an image the agent can receive."
           }
         }
       }

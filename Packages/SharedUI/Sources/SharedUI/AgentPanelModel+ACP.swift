@@ -106,6 +106,9 @@ extension AgentPanelModel {
         do {
             let run = try await ensureACPRun(turn: turn, context: context)
             started = run
+            // The agent turned out not to take images (it was not known before it started): nothing is sent.
+            learnedImageSupport[backend] = (run.acceptsImages, imageEndpoint)
+            if !context.images.isEmpty, !run.acceptsImages { throw ACPError.imagesNotSupported }
             // A change of the model or the effort the user just made is applied before the question is sent.
             // (Stop does not wait for the agent to answer it.)
             if let change = acp.configTask { _ = await valueUnlessCancelled { await change.value } }
@@ -114,7 +117,7 @@ extension AgentPanelModel {
                 await endTurnCancelledBeforePrompt()
                 return
             }
-            var prompt = run.client.promptBlocks(text: text, context: context)
+            var prompt = run.client.promptBlocks(text: text, context: context, acceptsImages: run.acceptsImages)
             // An agent that loaded its session has the conversation: it is sent as text only to a new session.
             if run.isRestored { handoff = [] }
             if let earlier = handoffPrompt {
@@ -285,7 +288,7 @@ extension AgentPanelModel {
             let run = ACPRun(
                 id: runID, client: client, launched: launched, sessionID: session, proposals: proposals,
                 excludedFolders: excluded, allowsWrites: allowsWrites, level: level,
-                isRestored: isRestored)
+                isRestored: isRestored, acceptsImages: capabilities.promptImage)
             conversation?.acpSessionID = session
             // Cards that were restored from the history belong to another session unless this one is that session: the
             // IDs of the tools of a new session are not theirs.
