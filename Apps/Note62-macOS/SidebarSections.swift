@@ -52,39 +52,96 @@ struct TaskViewsSection: View {
     }
 }
 
-/// The tags of the open tasks with their counts; a click shows the tasks with that tag. The "Tags" section of the
-/// ribbon.
+/// The tags of the vault with the number of notes and, where a tag has open tasks, their number: a click searches
+/// the notes with the tag, the number of tasks shows the tasks. The "Tags" section of the ribbon.
 struct TagsSection: View {
     let session: VaultSession
+    /// Shows the notes with a tag (a search of the vault).
+    let openTag: (String) -> Void
+    @State private var vaultTags: [VaultTag] = []
     @Environment(\.chrome) private var chrome
+
+    private var rows: [TagListRow] { TagListing.rows(vaultTags: vaultTags, taskTags: session.taskTags) }
 
     var body: some View {
         // The modifiers sit on a container that stays; the empty text and the list come and go inside it.
         VStack(spacing: 0) { content }
-            // The index counts the tags only while this panel is on screen.
+            // The index counts the tags of tasks only while this panel is on screen.
             .onAppear { session.taskTagsDidAppear() }
             .onDisappear { session.taskTagsDidDisappear() }
+            .task(id: session.indexRevision) { vaultTags = await session.vaultTags() }
     }
 
     @ViewBuilder private var content: some View {
-        if session.taskTags.isEmpty {
+        let rows = rows
+        if rows.isEmpty {
             SidebarEmptyText(
                 symbol: "tag", title: "No tags",
-                text: "Tags of open tasks, like #home, show up here.")
+                text: "Tags of notes and tasks, like #home, show up here.")
         } else {
             ScrollView {
-                VStack(alignment: .leading, spacing: 1) {
-                    ForEach(session.taskTags) { tag in
-                        TaskViewListRow(
-                            title: Text(verbatim: "#\(tag.name)"), count: tag.count, symbol: nil, tint: chrome.muted,
-                            alert: false,
-                            isSelected: session.taskView?.kind == .tag(tag.name)
-                        ) { session.showTaskView(.tag(tag.name)) }
+                LazyVStack(alignment: .leading, spacing: 1) {
+                    ForEach(rows) { row in
+                        TagListRowView(
+                            row: row, search: { openTag(row.name) },
+                            showTasks: { session.showTaskView(.tag(row.name)) })
                     }
                 }
                 .padding(.horizontal, 6)
                 .padding(.vertical, 8)
             }
+        }
+    }
+}
+
+/// A tag in the list: the name and the number of notes; a tag with open tasks has the number of tasks next to it
+/// with the icon of a task, which shows them.
+private struct TagListRowView: View {
+    let row: TagListRow
+    let search: () -> Void
+    let showTasks: () -> Void
+    @Environment(\.chrome) private var chrome
+    @State private var hovering = false
+
+    var body: some View {
+        HStack(spacing: 6) {
+            Button(action: search) {
+                HStack(spacing: 6) {
+                    Text(verbatim: "#\(row.name)").lineLimit(1)
+                    Spacer(minLength: 0)
+                    Text(verbatim: String(row.noteCount)).chromeFont(11.5).foregroundStyle(chrome.muted)
+                        .monospacedDigit()
+                }
+                .chromeFont(12.5)
+                .foregroundStyle(chrome.text)
+                .frame(maxWidth: .infinity, minHeight: 24, alignment: .leading)
+                .contentShape(Rectangle())
+            }
+            .buttonStyle(.plain)
+            .accessibilityLabel(Text(verbatim: "#\(row.name)"))
+            if row.openTaskCount > 0 {
+                Button(action: showTasks) {
+                    HStack(spacing: 3) {
+                        Image(systemName: "checkmark.circle").font(.system(size: 10.5))
+                        Text(verbatim: String(row.openTaskCount)).chromeFont(11.5).monospacedDigit()
+                    }
+                    .foregroundStyle(chrome.muted)
+                    .padding(.horizontal, 4)
+                    .frame(minHeight: 20)
+                    .contentShape(Rectangle())
+                }
+                .buttonStyle(.plain)
+                .help("Show Open Tasks")
+                .accessibilityLabel(Text("Show Open Tasks"))
+                .accessibilityValue(Text("\(row.openTaskCount) tasks"))
+            }
+        }
+        .padding(.horizontal, 8)
+        .background(RoundedRectangle(cornerRadius: 6).fill(hovering ? chrome.hover : .clear))
+        .onHover { hovering = $0 }
+        .contextMenu {
+            Button("Show Notes") { search() }
+            if row.openTaskCount > 0 { Button("Show Open Tasks") { showTasks() } }
         }
     }
 }

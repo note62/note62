@@ -1,0 +1,116 @@
+import EditorKit
+import Foundation
+import LockKit
+import TasksKit
+import VaultKit
+
+/// What the App Intents (Shortcuts, Siri) do in a vault (docs/10). A thin layer over the writes the session already
+/// has; the rules are in ``NoteIntentPlanner``.
+///
+/// Note for the merge with the quick capture (issue #339): `addToInbox` and `addTask` write the same things as
+/// `captureToInbox` and `captureTask` there (a note in the Inbox folder, a line in `Tasks.md` there). Once that is on
+/// `main`, these two should call it and this file keeps only `createNote`, `openDaily` and `openNote`.
+extension VaultSession {
+    /// The folder of the capture: the folder with the role Inbox, else a folder called `Inbox`.
+    var intentInboxFolder: String {
+        vault.folder(for: .inbox) ?? NoteIntentPlanner.fallbackInboxFolder
+    }
+
+    /// Makes a note called `title` with `text` in the Inbox folder and opens it ("New note").
+    /// - Returns: the path of the note.
+    @discardableResult
+    public func intentCreateNote(title: String, text: String) async throws -> String {
+        let name = NoteIntentPlanner.title(from: title, fallback: "")
+        let named = name.isEmpty ? NoteIntentPlanner.title(from: text, fallback: "") : name
+        guard !named.isEmpty else { throw NoteIntentFailure.empty }
+        let folder = intentInboxFolder
+        refreshLockedFolders()
+        guard keyForNewNote(in: folder) != nil else { throw NoteIntentFailure.locked }
+        guard
+            let path = await createNote(
+                named: named, in: folder, text: NoteIntentPlanner.noteText(title: named, text: text))
+        else { throw NoteIntentFailure.failed }
+        return path
+    }
+
+    /// Stores `text` as a new note in the Inbox folder, named after its first line. The note is not opened.
+    /// - Returns: the path of the note.
+    @discardableResult
+    public func intentAddToInbox(_ text: String) async throws -> String {
+        guard !text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else { throw NoteIntentFailure.empty }
+        let folder = intentInboxFolder
+        guard !isHeldByMove(folder) else { throw NoteIntentFailure.failed }
+        refreshLockedFolders()
+        // A locked Inbox: the note is encrypted, and never written as plain text when the keys cannot be read.
+        guard let key = keyForNewNote(in: folder) else { throw NoteIntentFailure.locked }
+        let title = NoteIntentPlanner.title(from: text, fallback: "Inbox")
+        let vault = vault
+        let path = await OffMain.job {
+            Self.writeNewNote(vault: vault, name: title, folder: folder, text: text, key: key)
+        }.value
+        guard let path else { throw NoteIntentFailure.failed }
+        await handle([.changed(path)])
+        return path
+    }
+
+    /// Adds one open task to `Tasks.md` in the Inbox folder (made when it is missing), as the last line. A note that is
+    /// open is changed through its editor, so nothing typed there is lost.
+    /// - Returns: the path of the note.
+    @discardableResult
+    public func intentAddTask(_ text: String, due: TaskDate? = nil) async throws -> String {
+        guard !text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else { throw NoteIntentFailure.empty }
+        guard let line = NoteIntentPlanner.taskLine(from: text, due: due) else { throw NoteIntentFailure.failed }
+        let folder = intentInboxFolder
+        let path = VaultPath.join(folder, NoteIntentPlanner.tasksNote)
+        refreshLockedFolders()
+        guard !isInLockedFolder(folder), !isLockedPath(path),
+            root.item(at: path + "." + LockedFile.pathExtension) == nil
+        else { throw NoteIntentFailure.locked }
+        guard !isHeldByMove(path), !isHeldByMove(folder) else { throw NoteIntentFailure.failed }
+        let key = VaultPath.normalized(path)
+        let editor = ([openNote] + unsavedClosedNotes.map(Optional.some)).compactMap { $0 }
+            .first { VaultPath.normalized($0.path) == key }
+        if let editor {
+            let updated = NoteIntentPlanner.appending(line, to: editor.editor.text)
+            guard editor.editor.applyTextChange(to: updated) else { throw NoteIntentFailure.failed }
+            return path
+        }
+        let vault = vault
+        do {
+            try await OffMain.job {
+                let current: String
+                do { current = try vault.readNote(at: path) } catch VaultError.notFound { current = "" }
+                try vault.writeNote(NoteIntentPlanner.appending(line, to: current), to: path, ifUnchangedFrom: current)
+            }.value
+        } catch {
+            throw NoteIntentFailure.failed
+        }
+        await handle([.changed(path)])
+        return path
+    }
+
+    /// Opens the daily note of today (made when it does not exist).
+    /// - Returns: the path of the note.
+    @discardableResult
+    public func intentOpenDaily() async throws -> String {
+        vault.refreshFolderRoles(replayingMoves: false)
+        guard !vault.folderRoles.isUnused(.journal) else { throw NoteIntentFailure.dailyNotesOff }
+        guard let path = await openDailyNote() else { throw NoteIntentFailure.failed }
+        return path
+    }
+
+    /// Opens the note that `name` means.
+    /// - Returns: the path of the note.
+    @discardableResult
+    public func intentOpenNote(named name: String) async throws -> String {
+        switch NoteIntentPlanner.resolve(name, in: await quickOpenCandidates()) {
+        case .found(let path):
+            open(path)
+            return path
+        case .ambiguous(let titles):
+            throw NoteIntentFailure.ambiguous(name, titles: titles)
+        case .none:
+            throw NoteIntentFailure.notFound(name)
+        }
+    }
+}

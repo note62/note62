@@ -68,8 +68,16 @@ struct RootView: View {
         }
         .onReceive(NotificationCenter.default.publisher(for: UserDefaults.didChangeNotification)) { _ in
             model.refreshRecents()
+            SpotlightService.settingsMayHaveChanged()
         }
-        .task { await start() }
+        // The notes in Spotlight follow the index of the vault (a change, a lock, a note that is gone).
+        .onChange(of: model.session?.indexRevision, initial: true) { SpotlightService.sync(model.session) }
+        .task {
+            NoteIntentHost.register(model)
+            model.vaultsDidBecomeUnavailable = { SpotlightService.remove($0) }
+            SpotlightService.reconcile(model)
+            await start()
+        }
         .sceneState(model: model)
     }
 
