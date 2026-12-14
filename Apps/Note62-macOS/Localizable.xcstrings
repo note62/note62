@@ -177,6 +177,38 @@
         }
       }
     },
+    "Hide the sidebar; the ribbon opens it over the note (⌃⌘S)": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Schovat postranní panel; ikony v ribbonu ho vysunou přes poznámku (⌃⌘S)"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Hide the sidebar; the ribbon opens it over the note (⌃⌘S)"
+          }
+        }
+      }
+    },
+    "Unpin Sidebar": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Odepnout postranní panel"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Unpin Sidebar"
+          }
+        }
+      }
+    },
     "Always Dark": {
       "localizations": {
         "cs": {
