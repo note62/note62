@@ -121,4 +121,12 @@ import Testing
         #expect(decoded(withEnd) == withEnd)
     }
     #endif
+
+    @Test(arguments: [
+        ("[intro] ![](\n#photo.png)", true), ("![a] [b](\nx)", false), ("![a [b] c](\nx)", true),
+        ("![a\\]](\nx)", true),
+    ])
+    func theBracketThatALabelClosesTellsAnImageFromALink(_ text: String, _ isImage: Bool) {
+        #expect(MarkdownDocument(text).inlineDestinations.map(\.isImage) == [isImage])
+    }
 }

@@ -526,7 +526,9 @@ enum AttachmentProtection {
         let index = NoteLinkIndex(root: tree)
         var edits: [(range: NSRange, replacement: String)] = []
         let source = text as NSString
-        for link in fileLinks(in: text) {
+        let links = fileLinks(in: text)
+        if hasUnrewritableReference(links, of: note, index: index, renames: renames) { return .invalid }
+        for link in links {
             guard
                 let target = index.resolveAttachment(linkTarget: link.target, isWikilink: link.isWikilink, from: note),
                 let newName = renames[target.path], let range = link.targetRange
@@ -535,8 +537,6 @@ enum AttachmentProtection {
             guard nsRange.location >= 0, NSMaxRange(nsRange) <= source.length else { return .invalid }
             // Two readings of one destination: rewritten once, an image as a whole (as the preview), a link to the `#`.
             if let earlier = edits.firstIndex(where: { $0.range == nsRange }) {
-                // Refused, not rewritten for one use and broken for the other.
-                if link.isMixedReference { return .invalid }
                 guard link.isWholeDestination, link.isImage else { continue }
                 edits.remove(at: earlier)
             }

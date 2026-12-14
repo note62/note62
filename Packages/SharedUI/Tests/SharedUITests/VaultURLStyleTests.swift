@@ -190,4 +190,18 @@ import Testing
         let links = "[b][pic]\n\n[pic]: attachments/photo.png#1.png\n"
         #expect(redirect(links, paths) == .rewritten("[b][pic]\n\n[pic]: attachments/copy.png#1.png\n"))
     }
+
+    @Test func aSharedDefinitionWithTwoReadingsIsRefusedWhenOnlyOneOfThemIsRenamed() {
+        let paths = ["attachments/photo.png#1.png", "attachments/photo.png"]
+        let shared = "![a][pic] and [b][pic]\n\n[pic]: attachments/photo.png#1.png\n"
+        func redirect(_ renames: [String]) -> AttachmentProtection.Redirect {
+            let tree = AttachmentLinkDestinationTests().tree(with: paths)
+            return AttachmentProtection.redirectedText(
+                shared, of: "Note.md", tree: tree, renames: Dictionary(uniqueKeysWithValues: renames.map { ($0, "copy.png") }))
+        }
+        #expect(redirect(["attachments/photo.png"]) == .invalid)
+        #expect(redirect(["attachments/photo.png#1.png"]) == .invalid)
+        #expect(redirect(paths) == .invalid)
+        #expect(redirect([]) == .unchanged)
+    }
 }

@@ -49,6 +49,24 @@ extension AttachmentProtection {
     }
 }
 
+extension AttachmentProtection {
+    /// A definition that images and links share has two readings (the whole destination and the part before the `#`).
+    /// When they name two different attachments and one of them is renamed, the text cannot be rewritten for both
+    /// uses: the lock is refused, not an image left pointing at a file that is gone.
+    static func hasUnrewritableReference(
+        _ links: [FileLink], of note: String, index: NoteLinkIndex, renames: [String: String]
+    ) -> Bool {
+        var named: [Range<Int>: Set<String>] = [:]
+        for link in links where link.isMixedReference {
+            guard let range = link.targetRange,
+                let target = index.resolveAttachment(linkTarget: link.target, isWikilink: false, from: note)
+            else { continue }
+            named[range, default: []].insert(target.path)
+        }
+        return named.values.contains { $0.count > 1 && $0.contains { renames[$0] != nil } }
+    }
+}
+
 extension String {
     /// The `#` characters not directly after `except` (the `#` of `&#38;` is a character reference) replaced.
     func replacingHashes(except: Character, with replacement: String) -> String {
