@@ -177,6 +177,22 @@
         }
       }
     },
+    "Frequency (most notes first)": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Četnost (nejvíc poznámek nahoře)"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Frequency (most notes first)"
+          }
+        }
+      }
+    },
     "and %lld more": {
       "localizations": {
         "cs": {

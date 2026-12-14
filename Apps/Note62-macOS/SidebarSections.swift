@@ -59,9 +59,14 @@ struct TagsSection: View {
     /// Shows the notes with a tag (a search of the vault).
     let openTag: (String) -> Void
     @State private var vaultTags: [VaultTag] = []
+    @AppStorage("tagsSort") private var sortRaw = TagSortOrder.frequency.rawValue
     @Environment(\.chrome) private var chrome
 
-    private var rows: [TagListRow] { TagListing.rows(vaultTags: vaultTags, taskTags: session.taskTags) }
+    private var rows: [TagListRow] {
+        TagListing.rows(
+            vaultTags: vaultTags, taskTags: session.taskTags,
+            order: TagSortOrder(rawValue: sortRaw) ?? .frequency)
+    }
 
     var body: some View {
         // The modifiers sit on a container that stays; the empty text and the list come and go inside it.
