@@ -81,22 +81,6 @@
         }
       }
     },
-    "A local agent (Claude Code, Codex, …) can read, change and delete files and run commands anywhere your user account has access, also outside the vault. You are responsible for what it does. Note62 shows what it changes in your vault with a diff you can undo (not for very large notes).": {
-      "localizations": {
-        "cs": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Místní agent (Claude Code, Codex, …) může číst, měnit a mazat soubory a spouštět příkazy kdekoli, kam má přístup váš uživatelský účet, i mimo vault. Za jeho kroky odpovídáte vy. Note62 ukáže, co agent ve vaultu změnil, s rozdílem, který můžete vrátit (ne u velmi velkých poznámek)."
-          }
-        },
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "A local agent (Claude Code, Codex, …) can read, change and delete files and run commands anywhere your user account has access, also outside the vault. You are responsible for what it does. Note62 shows what it changes in your vault with a diff you can undo (not for very large notes)."
-          }
-        }
-      }
-    },
     "A message is longer than %@.": {
       "localizations": {
         "cs": {
@@ -289,70 +273,6 @@
         }
       }
     },
-    "Agent Access": {
-      "localizations": {
-        "cs": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Přístup agenta"
-          }
-        },
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Agent Access"
-          }
-        }
-      }
-    },
-    "Ask": {
-      "localizations": {
-        "cs": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Ptát se"
-          }
-        },
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Ask"
-          }
-        }
-      }
-    },
-    "Before you start": {
-      "localizations": {
-        "cs": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Než začnete"
-          }
-        },
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Before you start"
-          }
-        }
-      }
-    },
-    "A remote agent runs on your server with the rights of the user the server runs as. It can read, change and delete files and run commands anywhere that user has access, also outside the vault, and the server does not limit it. You are responsible for what it does. After the synchronization Note62 lists the notes it changed in your vault.": {
-      "localizations": {
-        "cs": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Vzdálený agent běží na vašem serveru s právy uživatele, pod kterým server běží. Může číst, měnit a mazat soubory a spouštět příkazy kdekoli, kam tento uživatel dosáhne, i mimo vault, a server ho neomezuje. Za jeho kroky odpovídáte vy. Po synchronizaci Note62 vypíše poznámky, které ve vašem vaultu změnil."
-          }
-        },
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "A remote agent runs on your server with the rights of the user the server runs as. It can read, change and delete files and run commands anywhere that user has access, also outside the vault, and the server does not limit it. You are responsible for what it does. After the synchronization Note62 lists the notes it changed in your vault."
-          }
-        }
-      }
-    },
     "Bold Folders": {
       "localizations": {
         "cs": {
@@ -381,22 +301,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "Custom order"
-          }
-        }
-      }
-    },
-    "Every request of the agent shows a card with the choices it offered, and you decide.": {
-      "localizations": {
-        "cs": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Každá žádost agenta ukáže kartu s volbami, které agent nabídl, a rozhodujete vy."
-          }
-        },
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Every request of the agent shows a card with the choices it offered, and you decide."
           }
         }
       }
@@ -481,22 +385,6 @@
         }
       }
     },
-    "Full Access": {
-      "localizations": {
-        "cs": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Plný přístup"
-          }
-        },
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Full Access"
-          }
-        }
-      }
-    },
     "Hide the sidebar; the ribbon opens it over the note (⌃⌘S)": {
       "localizations": {
         "cs": {
@@ -509,22 +397,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "Hide the sidebar; the ribbon opens it over the note (⌃⌘S)"
-          }
-        }
-      }
-    },
-    "I Understand": {
-      "localizations": {
-        "cs": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Rozumím"
-          }
-        },
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "I Understand"
           }
         }
       }
@@ -657,54 +529,6 @@
         }
       }
     },
-    "The access of the agent changed, so a new conversation started.": {
-      "localizations": {
-        "cs": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Přístup agenta se změnil, proto začala nová konverzace."
-          }
-        },
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "The access of the agent changed, so a new conversation started."
-          }
-        }
-      }
-    },
-    "The agent never changes a note on its own: you approve each change.": {
-      "localizations": {
-        "cs": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Agent nikdy nezmění poznámku sám: každou změnu schvalujete vy."
-          }
-        },
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "The agent never changes a note on its own: you approve each change."
-          }
-        }
-      }
-    },
-    "The agent works as in a terminal: Note62 allows its requests itself and shows no card.": {
-      "localizations": {
-        "cs": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Agent pracuje jako v terminálu: Note62 jeho žádosti povoluje samo a neukazuje kartu."
-          }
-        },
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "The agent works as in a terminal: Note62 allows its requests itself and shows no card."
-          }
-        }
-      }
-    },
     "Sidebar Folders": {
       "localizations": {
         "cs": {
@@ -781,38 +605,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "The list of favorites of this vault is damaged or newer than this app. It was left as it is."
-          }
-        }
-      }
-    },
-    "This agent asks you about the requests of its own tools. Note62 shows what changed in your vault with a diff, and you can undo it.": {
-      "localizations": {
-        "cs": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Tento agent se ptá na žádosti svých vlastních nástrojů. Note62 ukáže, co se ve vaultu změnilo, s rozdílem, a můžete to vrátit."
-          }
-        },
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "This agent asks you about the requests of its own tools. Note62 shows what changed in your vault with a diff, and you can undo it."
-          }
-        }
-      }
-    },
-    "This agent works with full access: it may read, change and delete files without asking. Note62 shows what it changed in your vault with a diff, and you can undo it.": {
-      "localizations": {
-        "cs": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Tento agent pracuje s plným přístupem: může číst, měnit a mazat soubory bez ptaní. Note62 ukáže, co ve vaultu změnil, s rozdílem, a můžete to vrátit."
-          }
-        },
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "This agent works with full access: it may read, change and delete files without asking. Note62 shows what it changed in your vault with a diff, and you can undo it."
           }
         }
       }
@@ -11993,6 +11785,22 @@
         }
       }
     },
+    "Pick a date": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Vybrat datum"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Pick a date"
+          }
+        }
+      }
+    },
     "Pick a note in the sidebar.": {
       "localizations": {
         "cs": {
@@ -22561,22 +22369,6 @@
         }
       }
     },
-    "A remote agent runs on your own server over the copy of the vault there. Note62 connects over an encrypted WebSocket (wss://) with a token that stays in the Keychain of this Mac. The agent runs with the rights of the user of the server, which does not limit it. With Full Access the server answers the agent’s requests itself, with Ask they are shown here. The excluded folders are only not sent to the agent as context.": {
-      "localizations": {
-        "cs": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Vzdálený agent běží na vašem serveru nad tamní kopií vaultu. Note62 se připojuje šifrovaným WebSocketem (wss://) s tokenem, který zůstává v Klíčence tohoto Macu. Agent běží s právy uživatele serveru, který ho neomezuje. Při Plném přístupu jeho žádosti zodpoví server, při Ptát se se zobrazí tady. Vyloučené složky se agentovi jen neposílají jako kontext."
-          }
-        },
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "A remote agent runs on your own server over the copy of the vault there. Note62 connects over an encrypted WebSocket (wss://) with a token that stays in the Keychain of this Mac. The agent runs with the rights of the user of the server, which does not limit it. With Full Access the server answers the agent’s requests itself, with Ask they are shown here. The excluded folders are only not sent to the agent as context."
-          }
-        }
-      }
-    },
     "Encrypt the data on the server": {
       "localizations": {
         "cs": {
@@ -24573,6 +24365,390 @@
           "stringUnit": {
             "state": "translated",
             "value": "Same name as the synchronized file %@ in another Unicode form, so only that file is synchronized. Rename one of the two on the server."
+          }
+        }
+      }
+    },
+    "Home Page": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Úvodní stránka"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Home Page"
+          }
+        }
+      }
+    },
+    "None": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Žádná"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "None"
+          }
+        }
+      }
+    },
+    "Today’s Daily Note": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Dnešní denní poznámka"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Today’s Daily Note"
+          }
+        }
+      }
+    },
+    "Note…": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Poznámka…"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Note…"
+          }
+        }
+      }
+    },
+    "Note": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Poznámka"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Note"
+          }
+        }
+      }
+    },
+    "The home page note is gone, so no home page is shown. Choose another note or None.": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Poznámka úvodní stránky zmizela, proto se žádná úvodní stránka neukazuje. Vyberte jinou poznámku, nebo Žádná."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The home page note is gone, so no home page is shown. Choose another note or None."
+          }
+        }
+      }
+    },
+    "The home page could not be saved.": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Úvodní stránku se nepodařilo uložit."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The home page could not be saved."
+          }
+        }
+      }
+    },
+    "Choose Home Page Note": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Výběr poznámky úvodní stránky"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Choose Home Page Note"
+          }
+        }
+      }
+    },
+    "Search notes": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Hledat poznámky"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Search notes"
+          }
+        }
+      }
+    },
+    "Home page hint": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Úvodní stránka se otevře jako aktivní karta při otevření vaultu (ostatní karty zůstanou) a po zavření poslední karty. Je-li už otevřená, jen se aktivuje. Bez ní se po zavření poslední karty otevře naposledy upravená poznámka. Cesta k poznámce sleduje její přejmenování a přesun. Nastavení patří vaultu a platí pro všechna jeho okna."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The home page opens as the active tab when the vault is opened (the other tabs stay) and when the last tab is closed. If it is open already, it is only activated. Without one, the note changed last opens when the last tab is closed. The path follows a rename or a move of the note. The setting belongs to the vault and applies to all its windows."
+          }
+        }
+      }
+    },
+    "A local agent (Claude Code, Codex, …) can read, change and delete files and run commands anywhere your user account has access, also outside the vault. You are responsible for what it does. Note62 shows what it changes in your vault with a diff you can undo (not for very large notes).": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Místní agent (Claude Code, Codex, …) může číst, měnit a mazat soubory a spouštět příkazy kdekoli, kam má přístup váš uživatelský účet, i mimo vault. Za jeho kroky odpovídáte vy. Note62 ukáže, co agent ve vaultu změnil, s rozdílem, který můžete vrátit (ne u velmi velkých poznámek)."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "A local agent (Claude Code, Codex, …) can read, change and delete files and run commands anywhere your user account has access, also outside the vault. You are responsible for what it does. Note62 shows what it changes in your vault with a diff you can undo (not for very large notes)."
+          }
+        }
+      }
+    },
+    "Agent Access": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Přístup agenta"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Agent Access"
+          }
+        }
+      }
+    },
+    "Ask": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ptát se"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ask"
+          }
+        }
+      }
+    },
+    "Before you start": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Než začnete"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Before you start"
+          }
+        }
+      }
+    },
+    "A remote agent runs on your server with the rights of the user the server runs as. It can read, change and delete files and run commands anywhere that user has access, also outside the vault, and the server does not limit it. You are responsible for what it does. After the synchronization Note62 lists the notes it changed in your vault.": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Vzdálený agent běží na vašem serveru s právy uživatele, pod kterým server běží. Může číst, měnit a mazat soubory a spouštět příkazy kdekoli, kam tento uživatel dosáhne, i mimo vault, a server ho neomezuje. Za jeho kroky odpovídáte vy. Po synchronizaci Note62 vypíše poznámky, které ve vašem vaultu změnil."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "A remote agent runs on your server with the rights of the user the server runs as. It can read, change and delete files and run commands anywhere that user has access, also outside the vault, and the server does not limit it. You are responsible for what it does. After the synchronization Note62 lists the notes it changed in your vault."
+          }
+        }
+      }
+    },
+    "Every request of the agent shows a card with the choices it offered, and you decide.": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Každá žádost agenta ukáže kartu s volbami, které agent nabídl, a rozhodujete vy."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Every request of the agent shows a card with the choices it offered, and you decide."
+          }
+        }
+      }
+    },
+    "Full Access": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Plný přístup"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Full Access"
+          }
+        }
+      }
+    },
+    "I Understand": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Rozumím"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "I Understand"
+          }
+        }
+      }
+    },
+    "The access of the agent changed, so a new conversation started.": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Přístup agenta se změnil, proto začala nová konverzace."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The access of the agent changed, so a new conversation started."
+          }
+        }
+      }
+    },
+    "The agent never changes a note on its own: you approve each change.": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Agent nikdy nezmění poznámku sám: každou změnu schvalujete vy."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The agent never changes a note on its own: you approve each change."
+          }
+        }
+      }
+    },
+    "The agent works as in a terminal: Note62 allows its requests itself and shows no card.": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Agent pracuje jako v terminálu: Note62 jeho žádosti povoluje samo a neukazuje kartu."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The agent works as in a terminal: Note62 allows its requests itself and shows no card."
+          }
+        }
+      }
+    },
+    "This agent asks you about the requests of its own tools. Note62 shows what changed in your vault with a diff, and you can undo it.": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Tento agent se ptá na žádosti svých vlastních nástrojů. Note62 ukáže, co se ve vaultu změnilo, s rozdílem, a můžete to vrátit."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "This agent asks you about the requests of its own tools. Note62 shows what changed in your vault with a diff, and you can undo it."
+          }
+        }
+      }
+    },
+    "This agent works with full access: it may read, change and delete files without asking. Note62 shows what it changed in your vault with a diff, and you can undo it.": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Tento agent pracuje s plným přístupem: může číst, měnit a mazat soubory bez ptaní. Note62 ukáže, co ve vaultu změnil, s rozdílem, a můžete to vrátit."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "This agent works with full access: it may read, change and delete files without asking. Note62 shows what it changed in your vault with a diff, and you can undo it."
+          }
+        }
+      }
+    },
+    "A remote agent runs on your own server over the copy of the vault there. Note62 connects over an encrypted WebSocket (wss://) with a token that stays in the Keychain of this Mac. The agent runs with the rights of the user of the server, which does not limit it. With Full Access the server answers the agent’s requests itself, with Ask they are shown here. The excluded folders are only not sent to the agent as context.": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Vzdálený agent běží na vašem serveru nad tamní kopií vaultu. Note62 se připojuje šifrovaným WebSocketem (wss://) s tokenem, který zůstává v Klíčence tohoto Macu. Agent běží s právy uživatele serveru, který ho neomezuje. Při Plném přístupu jeho žádosti zodpoví server, při Ptát se se zobrazí tady. Vyloučené složky se agentovi jen neposílají jako kontext."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "A remote agent runs on your own server over the copy of the vault there. Note62 connects over an encrypted WebSocket (wss://) with a token that stays in the Keychain of this Mac. The agent runs with the rights of the user of the server, which does not limit it. With Full Access the server answers the agent’s requests itself, with Ask they are shown here. The excluded folders are only not sent to the agent as context."
           }
         }
       }
