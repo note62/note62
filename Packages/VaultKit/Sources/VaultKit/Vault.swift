@@ -179,7 +179,8 @@ public struct Vault: Sendable {
         guard let existing, var merged = (try? JSONSerialization.jsonObject(with: existing)) as? [String: Any],
             let known = (try? JSONSerialization.jsonObject(with: plain)) as? [String: Any]
         else { return plain }
-        for key in ["vaultID", "formatVersion", "name", "folderRoles", "unusedRoles", "homePage"] { merged[key] = known[key] }
+        let knownKeys = ["vaultID", "formatVersion", "name", "folderRoles", "unusedRoles", "homePage"]
+        for key in knownKeys { merged[key] = known[key] }
         for (key, value) in known { merged[key] = value }
         let options: JSONSerialization.WritingOptions = [.prettyPrinted, .sortedKeys, .withoutEscapingSlashes]
         guard let data = try? JSONSerialization.data(withJSONObject: merged, options: options) else { return plain }
