@@ -104,7 +104,9 @@ private func directory(themes: [String: String]) throws -> URL {
         let store = UserDefaultsAppearanceStore(defaults: defaults)
         var settings = AppearanceSettings()
         settings.mode = .light
-        settings.options["paper"] = ["boldFolders": .bool(true)]
+        settings.options["night"] = ["amount": .number(0.2)]
+        settings.boldFolders = false
+        settings.dimFolders = ["Areas"]
         store.save(settings)
         #expect(store.load() == settings)
         defaults.set(Data("not json".utf8), forKey: "appearanceSettings")
@@ -132,27 +134,36 @@ private func directory(themes: [String: String]) throws -> URL {
         #expect(model.active(system: .light).accent == nil)
     }
 
-    @Test func optionsKeepTheirValuesAndRejectInvalidOnes() {
+    @Test func optionsOfAUserThemeKeepTheirValuesAndRejectInvalidOnes() throws {
+        let root = try directory(themes: ["night": darkOnly])
+        defer { try? FileManager.default.removeItem(at: root) }
         let model = model()
-        let paper = Theme.paper
-        #expect(model.setOption("boldFolders", to: .bool(true), theme: paper))
-        #expect(model.options(of: paper)["boldFolders"] == .bool(true))
-        #expect(!model.setOption("boldFolders", to: .number(3), theme: paper))
-        #expect(!model.setOption("nope", to: .bool(true), theme: paper))
-        let note62 = Theme.note62
-        #expect(model.setOption("chromeAmount", to: .number(9), theme: note62))
-        #expect(model.options(of: note62)["chromeAmount"] == .number(0.3))
-        model.resetOptions(of: note62)
-        #expect(model.options(of: note62)["chromeAmount"] == .number(0.1))
-        // The values of another theme are untouched.
-        #expect(model.options(of: paper)["boldFolders"] == .bool(true))
+        model.reloadUserThemes(applicationSupport: root, vault: nil)
+        let night = try #require(model.theme(id: "night"))
+        #expect(model.options(of: night)["amount"] == .number(0.5))
+        #expect(model.setOption("amount", to: .number(9), theme: night))
+        #expect(model.options(of: night)["amount"] == .number(1))
+        #expect(!model.setOption("amount", to: .bool(true), theme: night))
+        #expect(!model.setOption("nope", to: .bool(true), theme: night))
+        model.resetOptions(of: night)
+        #expect(model.options(of: night)["amount"] == .number(0.5))
     }
 
-    @Test func optionsReachTheCSS() {
+    @Test func builtInThemesHaveNoOptionsToSet() {
         let model = model()
-        model.select(theme: "paper", for: .light)
-        model.setOption("headingRule", to: .bool(true), theme: Theme.paper)
-        #expect(model.active(system: .light).css?.contains("--n62-opt-heading-rule: 1;") == true)
+        for theme in Theme.builtIn {
+            #expect(model.options(of: theme).isEmpty, "\(theme.id)")
+            #expect(!model.setOption("tintedChrome", to: .bool(true), theme: theme), "\(theme.id)")
+            #expect(!model.setOption("boldFolders", to: .bool(true), theme: theme), "\(theme.id)")
+        }
+    }
+
+    @Test func theRuleUnderHeadingsIsFixedByTheTheme() {
+        let model = model()
+        for theme in Theme.builtIn {
+            model.selectEverywhere(theme: theme.id)
+            #expect(model.active(system: .light).css?.contains("--n62-opt-heading-rule: 1;") == true, "\(theme.id)")
+        }
     }
 
     @Test func increaseContrastSelectsHighContrastUnlessSwitchedOff() {

@@ -4,69 +4,62 @@ import ThemeKit
 
 @testable import SharedUI
 
-/// The dimmed folders are paths in the vault, not a look: one list for every theme and both palettes (docs/14).
+/// Bold and dimmed folders are settings of the app, not of a theme (docs/14). The dimmed folders are paths in the
+/// vault: one list for every theme and both palettes.
 @MainActor
 @Suite struct DimmedFoldersTests {
     private func model(_ settings: AppearanceSettings = AppearanceSettings()) -> AppearanceModel {
         AppearanceModel(store: MemoryAppearanceStore(settings))
     }
 
-    private func dimmed(_ model: AppearanceModel, _ system: Appearance, contrast: Bool = false) -> [String]? {
-        model.active(system: system, increaseContrast: contrast).options["dimFolders"]?.paths
-    }
-
     @Test func theListSurvivesSwitchingTheTheme() {
         let model = model()
         model.select(theme: "paper", for: .light)
-        model.setOption("dimFolders", to: .strings(["Areas", "Daily"]), theme: Theme.paper)
-        #expect(dimmed(model, .light) == ["Areas", "Daily"])
+        model.setDimFolders(["Areas", "Daily"])
+        #expect(model.settings.dimFolders == ["Areas", "Daily"])
         model.select(theme: "note62", for: .light)
-        #expect(dimmed(model, .light) == ["Areas", "Daily"])
         model.selectEverywhere(theme: "high-contrast")
-        #expect(dimmed(model, .light) == ["Areas", "Daily"])
-    }
-
-    @Test func theListIsTheSameInLightAndDarkAndWithHighContrast() {
-        let model = model()
-        model.select(theme: "paper", for: .light)
-        model.select(theme: "note62", for: .dark)
-        model.setOption("dimFolders", to: .strings(["Archive"]), theme: Theme.note62)
-        #expect(dimmed(model, .light) == ["Archive"])
-        #expect(dimmed(model, .dark) == ["Archive"])
-        #expect(dimmed(model, .light, contrast: true) == ["Archive"])
-        #expect(model.printing().options["dimFolders"]?.paths == ["Archive"])
-    }
-
-    @Test func settingsAndSidebarReadTheSameValue() {
-        // The Settings pane shows `options(of:)` of the shown theme, the sidebar `active(...).options`.
-        let model = model()
-        model.setOption("dimFolders", to: .strings(["A", "B"]), theme: Theme.note62)
-        for theme in Theme.builtIn {
-            #expect(model.options(of: theme)["dimFolders"] == .strings(["A", "B"]), "\(theme.id)")
-        }
+        #expect(model.settings.dimFolders == ["Areas", "Daily"])
     }
 
     @Test func theListIsCleanedLikeAnyFolderOption() {
         let model = model()
-        model.setOption("dimFolders", to: .strings(["A", "A", "", "B"]), theme: Theme.note62)
+        model.setDimFolders(["A", "A", "", "B"])
         #expect(model.settings.dimFolders == ["A", "B"])
-        #expect(!model.setOption("dimFolders", to: .bool(true), theme: Theme.note62))
     }
 
-    @Test func resettingTheOptionsOfAThemeKeepsTheFolders() {
+    @Test func boldFoldersAreOnByDefaultForEveryTheme() {
         let model = model()
-        model.setOption("dimFolders", to: .strings(["A"]), theme: Theme.note62)
-        model.setOption("boldFolders", to: .bool(false), theme: Theme.note62)
-        model.resetOptions(of: Theme.note62)
-        #expect(model.options(of: Theme.note62)["dimFolders"] == .strings(["A"]))
-        model.resetAll()
-        #expect(model.options(of: Theme.note62)["dimFolders"] == .strings([]))
+        #expect(model.settings.boldFolders)
+        for theme in Theme.builtIn {
+            model.selectEverywhere(theme: theme.id)
+            #expect(model.settings.boldFolders, "\(theme.id)")
+        }
+        model.setBoldFolders(false)
+        model.selectEverywhere(theme: "paper")
+        #expect(!model.settings.boldFolders)
     }
 
-    @Test func theListIsStoredAndLoadedAgain() {
+    @Test func resettingTheOptionsOfAThemeKeepsTheFolderSettings() {
+        let model = model()
+        model.setDimFolders(["A"])
+        model.setBoldFolders(false)
+        model.resetOptions(of: Theme.note62)
+        #expect(model.settings.dimFolders == ["A"])
+        #expect(!model.settings.boldFolders)
+        model.resetAll()
+        #expect(model.settings.dimFolders.isEmpty)
+        #expect(model.settings.boldFolders)
+    }
+
+    @Test func theSettingsAreStoredAndLoadedAgain() {
         let store = MemoryAppearanceStore()
-        AppearanceModel(store: store).setOption("dimFolders", to: .strings(["A"]), theme: Theme.paper)
-        #expect(AppearanceModel(store: store).options(of: Theme.note62)["dimFolders"] == .strings(["A"]))
+        let first = AppearanceModel(store: store)
+        first.setDimFolders(["A"])
+        first.setBoldFolders(false)
+        let second = AppearanceModel(store: store)
+        #expect(second.settings.dimFolders == ["A"])
+        #expect(!second.settings.boldFolders)
     }
 
     // MARK: Migration of the values stored per theme
@@ -84,8 +77,9 @@ import ThemeKit
               "paper": {"dimFolders": ["Areas", "B"]}}}
             """)
         #expect(settings.dimFolders == ["Areas", "B", "A", "Z"])
-        // The rest of the options stays with its theme.
-        #expect(settings.options["note62"] == ["boldFolders": .bool(false)])
+        // The bold folders of the theme in use are taken over, nothing of it stays with the themes.
+        #expect(!settings.boldFolders)
+        #expect(settings.options["note62"] == nil)
         #expect(settings.options["paper"] == nil)
         #expect(settings.options["high-contrast"] == nil)
     }
@@ -94,9 +88,9 @@ import ThemeKit
         // What the owner had: the list typed under "paper", the sidebar then showed "note62".
         let settings = try old(#"{"lightTheme": "note62", "options": {"paper": {"dimFolders": ["Areas"]}}}"#)
         let model = model(settings)
-        #expect(dimmed(model, .light) == ["Areas"])
+        #expect(model.settings.dimFolders == ["Areas"])
         model.select(theme: "paper", for: .light)
-        #expect(dimmed(model, .light) == ["Areas"])
+        #expect(model.settings.dimFolders == ["Areas"])
     }
 
     @Test func aStoredNewListWinsOverOldValuesAndRoundTrips() throws {
@@ -110,8 +104,23 @@ import ThemeKit
         #expect(try old(#"{"mode": "dark"}"#).dimFolders == [])
         #expect(try old(#"{"dimFolders": 5, "options": {"x": {"dimFolders": "no"}}}"#).dimFolders == [])
     }
-}
 
-extension OptionValue {
-    fileprivate var paths: [String]? { if case .strings(let value) = self { value } else { nil } }
+    // MARK: Bold folders stored per theme
+
+    @Test func boldFoldersTakeTheStoredValueOfAnyTheme() throws {
+        #expect(try old(#"{"mode": "dark"}"#).boldFolders)
+        #expect(try old(#"{"options": {"high-contrast": {"boldFolders": false}}}"#).boldFolders == false)
+        // A theme in use wins over the others.
+        let settings = try old(
+            #"{"lightTheme": "paper", "options": {"note62": {"boldFolders": false}, "paper": {"boldFolders": true}}}"#)
+        #expect(settings.boldFolders)
+        #expect(settings.options.isEmpty)
+    }
+
+    @Test func aStoredBoldValueWinsOverOldOnes() throws {
+        let settings = try old(#"{"boldFolders": false, "options": {"paper": {"boldFolders": true}}}"#)
+        #expect(!settings.boldFolders)
+        #expect(settings.options["paper"] != nil)  // left alone, nothing reads it
+        #expect(try old(#"{"boldFolders": 5}"#).boldFolders)
+    }
 }

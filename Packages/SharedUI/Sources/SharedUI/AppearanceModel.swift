@@ -57,11 +57,13 @@ public struct AppearanceSettings: Sendable, Codable, Equatable {
     /// Values of the options of the themes: theme id -> option id -> value.
     public var options: [String: [String: OptionValue]] = [:]
     /// The dimmed folders (paths from the vault root). Paths in the vault, not a look, so one list for every
-    /// theme and both palettes (the `dimFolders` option of the themes reads and writes this).
+    /// theme and both palettes.
     public var dimFolders: [String] = []
+    /// Folder names in bold in the sidebar. A setting of the app, the same for every theme.
+    public var boldFolders = true
 
-    /// The id of the option of the themes that is stored in `dimFolders`.
-    public static let dimFoldersOption = "dimFolders"
+    private static let dimFoldersKey = "dimFolders"
+    private static let boldFoldersKey = "boldFolders"
 
     public init() {}
 
@@ -83,6 +85,27 @@ public struct AppearanceSettings: Sendable, Codable, Equatable {
         } else {
             migrateDimFolders()
         }
+        if let stored = try? container.decodeIfPresent(Bool.self, forKey: .boldFolders) {
+            boldFolders = stored
+        } else {
+            migrateBoldFolders()
+        }
+    }
+
+    /// Settings of the versions that kept bold folders per theme: the value stored for a theme in use wins
+    /// (the light one, the dark one, then the others by id), otherwise the default stays. The per-theme copies
+    /// are removed.
+    private mutating func migrateBoldFolders() {
+        let key = Self.boldFoldersKey
+        let used = [lightTheme, darkTheme]
+        let order = used + options.keys.filter { !used.contains($0) }.sorted()
+        var found: Bool?
+        for id in order {
+            if found == nil, case .bool(let flag)? = options[id]?[key] { found = flag }
+            options[id]?[key] = nil
+            if options[id]?.isEmpty == true { options[id] = nil }
+        }
+        if let found { boldFolders = found }
     }
 
     /// Settings of the versions that kept the dimmed folders per theme: the lists of all themes are united (the
@@ -90,7 +113,7 @@ public struct AppearanceSettings: Sendable, Codable, Equatable {
     /// nothing. Dimming a folder more is harmless and easy to undo; the choice of one theme would drop the
     /// lists typed under the others. The per-theme copies are removed.
     private mutating func migrateDimFolders() {
-        let key = Self.dimFoldersOption
+        let key = Self.dimFoldersKey
         let used = [lightTheme, darkTheme]
         let order = used + options.keys.filter { !used.contains($0) }.sorted()
         var united: [String] = []
@@ -295,29 +318,31 @@ public final class AppearanceModel {
         update { $0.highContrastAutomatic = enabled }
     }
 
+    /// Bold folder names in the sidebar, for every theme.
+    public func setBoldFolders(_ enabled: Bool) {
+        update { $0.boldFolders = enabled }
+    }
+
+    /// The dimmed folders (paths from the vault root), for every theme; the list is cleaned.
+    public func setDimFolders(_ folders: [String]) {
+        update { $0.dimFolders = AppearanceSettings.cleaned(folders) }
+    }
+
     /// Stores the value of an option of a theme; a value the option does not accept is refused.
     @discardableResult
     public func setOption(_ optionID: String, to value: OptionValue, theme: Theme) -> Bool {
         guard let option = theme.options.first(where: { $0.id == optionID }), let valid = option.validated(value)
         else { return false }
-        if optionID == AppearanceSettings.dimFoldersOption, case .strings(let folders) = valid {
-            update { $0.dimFolders = folders }
-        } else {
-            update { $0.options[theme.id, default: [:]][optionID] = valid }
-        }
+        update { $0.options[theme.id, default: [:]][optionID] = valid }
         return true
     }
 
-    /// The options of a theme with the stored values over the defaults. The dimmed folders are the same for
-    /// every theme.
+    /// The options of a theme with the stored values over the defaults.
     public func options(of theme: Theme) -> [String: OptionValue] {
-        var values = theme.effectiveOptions(stored: settings.options[theme.id] ?? [:])
-        let key = AppearanceSettings.dimFoldersOption
-        if theme.options.contains(where: { $0.id == key }) { values[key] = .strings(settings.dimFolders) }
-        return values
+        theme.effectiveOptions(stored: settings.options[theme.id] ?? [:])
     }
 
-    /// Forgets the stored values of the options of a theme (not the dimmed folders, which belong to the vault).
+    /// Forgets the stored values of the options of a theme (not the settings of the app).
     public func resetOptions(of theme: Theme) {
         update { $0.options[theme.id] = nil }
     }
