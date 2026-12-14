@@ -204,8 +204,8 @@ import Testing
         let shared = "![a][pic] and [b][pic]\n\n[pic]: attachments/photo.png#1.png\n"
         func redirect(_ renames: [String]) -> AttachmentProtection.Redirect {
             let tree = AttachmentLinkDestinationTests().tree(with: paths)
-            return AttachmentProtection.redirectedText(
-                shared, of: "Note.md", tree: tree, renames: Dictionary(uniqueKeysWithValues: renames.map { ($0, "copy.png") }))
+            let moves = Dictionary(uniqueKeysWithValues: renames.map { ($0, "copy.png") })
+            return AttachmentProtection.redirectedText(shared, of: "Note.md", tree: tree, renames: moves)
         }
         #expect(redirect(["attachments/photo.png"]) == .invalid)
         #expect(redirect(["attachments/photo.png#1.png"]) == .invalid)

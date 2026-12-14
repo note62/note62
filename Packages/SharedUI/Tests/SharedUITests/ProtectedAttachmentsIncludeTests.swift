@@ -72,7 +72,8 @@ import VaultKit
     }
 
     @Test func theLibraryAnAddressAndTextOutsideADiagramAreNotFilesOfTheVault() async throws {
-        let text = block("!include <C4/C4_Container>\n!include https://example.com/common.puml")
+        let text =
+            block("!include <C4/C4_Container>\n!include https://example.com/common.puml")
             + "\nA paragraph with !include common.puml in it.\n"
         let setup = try await plan(other: text)
         defer { setup.session.stop() }
