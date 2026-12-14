@@ -251,6 +251,9 @@ extension VaultSession {
             for child in item.children {
                 if child.isFolder {
                     walk(child)
+                } else if child.kind == .attachment, child.opensInEditor {
+                    // Found by its name (with the extension); a diagram has no title, aliases or tags.
+                    result.append(QuickOpenCandidate(path: child.id, title: child.displayName, aliases: []))
                 } else if child.kind == .note {
                     let match = known[VaultPath.normalized(child.id)]
                     result.append(
@@ -282,7 +285,7 @@ extension VaultSession {
     /// replaces the one in the active tab, or goes to a tab of its own with `inNewTab` (⌘Enter, ⌘-click); a
     /// note that a tab shows already is never opened twice, that tab is activated.
     public func open(_ path: String, line: Int? = nil, inNewTab: Bool = false) {
-        guard root.item(at: path)?.kind == .note else { return }
+        guard root.item(at: path)?.opensInEditor == true else { return }
         // A job of a tab of the phone that is not on screen any more: the tab keeps the note for its return.
         if let owner = OpenOwner.current, !owner.isActive() {
             owner.park(path, line)
@@ -340,6 +343,45 @@ extension VaultSession {
         await handle([.changed(path)])
         open(path)
         return path
+    }
+
+    /// Writes a new diagram file (`Name.mermaid` or `Name.puml`, a number is added when the name is taken) with the
+    /// skeleton of the language into `folder` and opens it (docs/05). Returns its path, or `nil` when it could not be
+    /// written. A diagram file is not encrypted in a locked folder, like any other attachment (docs/16).
+    @discardableResult
+    public func createDiagram(_ language: DiagramFile, named name: String, in folder: String = "") async -> String? {
+        guard !isHeldByMove(folder) else { return nil }
+        let vault = vault
+        let path = await OffMain.job {
+            Self.writeNewDiagram(vault: vault, language: language, name: name, folder: folder)
+        }.value
+        guard let path else { return nil }
+        await handle([.changed(path)])
+        open(path)
+        return path
+    }
+
+    /// Creates the file under the first free name. It is created exclusively, so a file that is there already is
+    /// never replaced: the next number is tried.
+    nonisolated static func writeNewDiagram(
+        vault: Vault, language: DiagramFile, name: String, folder: String
+    ) -> String? {
+        let base = fileName(forTitle: name)
+        guard !base.isEmpty else { return nil }
+        let data = Data(language.skeleton.utf8)
+        for number in 1..<1000 {
+            let file = (number == 1 ? base : "\(base) \(number)") + "." + language.defaultExtension
+            let path = VaultPath.join(folder, file)
+            do {
+                try vault.createFile(data, at: path)
+                return path
+            } catch VaultError.alreadyExists {
+                continue
+            } catch {
+                return nil
+            }
+        }
+        return nil
     }
 
     /// Creates a folder called `name` (a number is added when the name is taken) in `folder`, expands the folders

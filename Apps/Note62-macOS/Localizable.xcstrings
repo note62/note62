@@ -769,6 +769,22 @@
         }
       }
     },
+    "New Task": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Nový úkol"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "New Task"
+          }
+        }
+      }
+    },
     "New Vault": {
       "localizations": {
         "cs": {
@@ -1137,6 +1153,22 @@
         }
       }
     },
+    "Return adds the task to today's note.": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Return přidá úkol do dnešní poznámky."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Return adds the task to today's note."
+          }
+        }
+      }
+    },
     "Show what was moved to the trash": {
       "localizations": {
         "cs": {
@@ -1469,6 +1501,38 @@
           "stringUnit": {
             "state": "translated",
             "value": "The note is being protected with a password. Try again in a moment."
+          }
+        }
+      }
+    },
+    "The note is protected, so nothing is written to it from here.": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Poznámka je chráněná, proto se do ní odsud nic nezapisuje."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The note is protected, so nothing is written to it from here."
+          }
+        }
+      }
+    },
+    "The task could not be written to the vault.": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Úkol se nepodařilo zapsat do vaultu."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The task could not be written to the vault."
           }
         }
       }
@@ -8897,6 +8961,86 @@
           "stringUnit": {
             "state": "translated",
             "value": "New Note from Template"
+          }
+        }
+      }
+    },
+    "New Diagram": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Nový diagram"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "New Diagram"
+          }
+        }
+      }
+    },
+    "Mermaid Diagram": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Diagram Mermaid"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Mermaid Diagram"
+          }
+        }
+      }
+    },
+    "PlantUML Diagram": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Diagram PlantUML"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "PlantUML Diagram"
+          }
+        }
+      }
+    },
+    "New Mermaid Diagram": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Nový diagram Mermaid"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "New Mermaid Diagram"
+          }
+        }
+      }
+    },
+    "New PlantUML Diagram": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Nový diagram PlantUML"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "New PlantUML Diagram"
           }
         }
       }
@@ -19837,18 +19981,18 @@
         }
       }
     },
-    "This card describes a note. A view, a list of tasks or an attachment has none.": {
+    "This card describes a note. A view, a list of tasks, an attachment or a diagram file has none.": {
       "localizations": {
         "cs": {
           "stringUnit": {
             "state": "translated",
-            "value": "Tato karta popisuje poznámku. Pohled, seznam úkolů ani příloha žádnou nemá."
+            "value": "Tato karta popisuje poznámku. Pohled, seznam úkolů, příloha ani soubor diagramu žádnou nemá."
           }
         },
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "This card describes a note. A view, a list of tasks or an attachment has none."
+            "value": "This card describes a note. A view, a list of tasks, an attachment or a diagram file has none."
           }
         }
       }

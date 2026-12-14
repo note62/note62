@@ -163,6 +163,8 @@ final class EditorController: NSObject, NSTextViewDelegate, EditorBuffer {
     let textView: EditorTextView
     let core: EditorCore
     var isApplying = false
+    /// The text is not Markdown: no suggestions, chips, links or attachments (``EditorConfiguration/isPlainText``).
+    var isPlainText: Bool { core.configuration.isPlainText }
     private var isProgrammatic = false
     var popup: CompletionPopupView?
     var completion: LinkCompletionContext?
@@ -337,7 +339,8 @@ final class EditorController: NSObject, NSTextViewDelegate, EditorBuffer {
 
     /// Pasted or dropped files and images become attachments of the note; the link replaces `range`.
     private func insertAttachment(_ attachment: EditorAttachment, replacing range: NSRange) -> Bool {
-        guard !textView.hasMarkedText(), let edit = core.session.attachmentEdit(for: attachment, replacing: range)
+        guard !textView.hasMarkedText(), !isPlainText,
+            let edit = core.session.attachmentEdit(for: attachment, replacing: range)
         else { return false }
         apply(edit)
         return true

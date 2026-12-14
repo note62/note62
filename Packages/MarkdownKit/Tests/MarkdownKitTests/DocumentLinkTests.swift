@@ -157,6 +157,23 @@ private func one(_ text: String) throws -> Link {
     #expect(try one("![[A.PNG]]").targetKind == .image)
 }
 
+@Test(arguments: ["a.puml", "a.plantuml", "a.mermaid", "a.mmd", "Docs/tok.MERMAID", "a.b.plantuml", "A.PlantUML"])
+func diagramSourcesAreDiagrams(name: String) throws {
+    let embed = try one("![[\(name)]]")
+    let wikilink = try one("[[\(name)]]")
+    #expect(embed.targetKind == .diagram)
+    #expect(wikilink.targetKind == .diagram)
+}
+
+@Test(arguments: [
+    "Verze 1.2", "Poznámka", "Poznámka.md", "a.mermaidx", "a. mermaid", "mermaid", "Návrh plantuml",
+    "v1.2.3 plantuml",
+])
+func namesThatAreNotDiagramFilesKeepTheirKind(name: String) throws {
+    let link = try one("![[\(name)]]")
+    #expect(link.targetKind == .note)
+}
+
 // MARK: Markdown links
 
 @Test func markdownLinkForms() throws {

@@ -118,23 +118,27 @@ extension VaultSession {
 
     /// Opens the daily note of `date` (today by default) and creates it when it does not exist yet: from the
     /// template of the daily notes (`dailyTemplate` in the settings), else with the date as a heading. Returns
-    /// the path of the note, or `nil` when it cannot be created.
+    /// the path of the note, or `nil` when it cannot be created. With `reveal` off the note is only made sure of,
+    /// not opened.
     @discardableResult
-    public func openDailyNote(for date: Date? = nil) async -> String? {
+    public func openDailyNote(for date: Date? = nil, reveal: Bool = true) async -> String? {
         vault.refreshFolderRoles(replayingMoves: false)
         applyFolderRoles(to: loadedSettings)
         guard dailyNotesEnabled else { return nil }
+        let show: (String, Int?) -> Void = { [self] path, line in
+            if reveal { open(path, line: line) }
+        }
         let moment = now()
         let day = date ?? moment
         let path = DailyNote.path(for: day, settings: settings)
         if root.item(at: path)?.kind == .note {
-            open(path)
+            show(path, nil)
             return path
         }
         // A locked daily note lives in `<path>.n62lock`: it is the note of the day, not a reason to create a plain one.
         let lockedPath = path + "." + LockedFile.pathExtension
         if root.item(at: lockedPath)?.kind == .note {
-            open(lockedPath)
+            show(lockedPath, nil)
             return lockedPath
         }
         guard !isHeldByMove(path) else { return nil }
@@ -168,17 +172,17 @@ extension VaultSession {
         switch outcome {
         case .created(let line):
             await handle([.changed(path)])
-            open(path, line: line)
+            show(path, line)
         case .createdLocked(let line):
             await handle([.changed(lockedPath)])
-            open(lockedPath, line: line)
+            show(lockedPath, line)
             return lockedPath
         case .existed:
             await handle([.changed(path)])
-            open(path)
+            show(path, nil)
         case .existedLocked:
             await handle([.changed(lockedPath)])
-            open(lockedPath)
+            show(lockedPath, nil)
             return lockedPath
         case .failed:
             return nil
