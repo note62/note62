@@ -405,3 +405,18 @@ func aReferenceWithAMultilineLabelMakesItsDefinitionAnImage(_ text: String) {
     let mixed = MarkdownDocument("![a\nb][pic] [c\nd][pic]\n\n[pic]: p.png\n").links.first { $0.targetRange != nil }
     #expect(mixed?.kind == .markdown && mixed?.isUsedByImage == true)
 }
+
+/// Nested brackets over line breaks make no label each: only a bracket pair with nothing bracketed inside is read,
+/// so the number of labels decoded stays linear (no timing involved).
+@Test func nestedBracketsAcrossLinesAreNotDecodedAsLabels() {
+    let pairs = 8000
+    let nested = String(repeating: "[\n", count: pairs) + "x" + String(repeating: "]", count: pairs)
+    let uses = DocumentBuilder.multilineReferenceUses(in: Array(nested.utf16))
+    #expect(uses.count == 1, "only the innermost pair is a label")
+    // A label of more than 999 characters is none; one of 999 is.
+    func count(label length: Int) -> Int {
+        let text = "![\n" + String(repeating: "a", count: length - 1) + "][]\n"
+        return DocumentBuilder.multilineReferenceUses(in: Array(text.utf16)).count
+    }
+    #expect(count(label: 999) == 1 && count(label: 1001) == 0)
+}

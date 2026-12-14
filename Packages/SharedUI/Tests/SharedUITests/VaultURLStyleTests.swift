@@ -233,4 +233,15 @@ import Testing
             in: markdown, of: "Note.md", index: NoteLinkIndex(root: tree), tree: tree)
         #expect(found == ["#photo.png"])
     }
+
+    /// A definition that an image and a link share is read as the image reads it: the file `#photo.png`.
+    @Test func aSharedDefinitionToAFileStartingWithAHashIsFound() {
+        let tree = AttachmentLinkDestinationTests().tree(with: ["#photo.png"])
+        let markdown = "![a][pic] and [b][pic]\n\n[pic]: #photo.png\n"
+        let found = AttachmentProtection.attachments(
+            in: markdown, of: "Note.md", index: NoteLinkIndex(root: tree), tree: tree)
+        #expect(found == ["#photo.png"])
+        let links = AttachmentProtection.fileLinks(in: markdown)
+        #expect(links.contains { $0.isWholeDestination && $0.isMixedReference })
+    }
 }

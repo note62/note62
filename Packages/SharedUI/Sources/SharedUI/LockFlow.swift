@@ -43,6 +43,10 @@ public final class LockFlowModel {
     public private(set) var finished = false
     /// What protecting would do to the attachments of the notes (docs/16), read when the dialog opens.
     public private(set) var plan = AttachmentProtectionPlan()
+    /// The plan is being read: protecting waits for it, or a shared attachment would be copied with no word about it.
+    public private(set) var isPlanning = false
+    /// Runs while the plan is read (a test looks at the dialog meanwhile).
+    @ObservationIgnored var whilePlanning: (@MainActor () async -> Void)?
     /// What happens to an attachment that other notes link to as well.
     public var sharedChoice = SharedAttachmentChoice.copy
     /// The number of saved conversations that cannot be encrypted: the dialog asks whether to delete them and protect
@@ -61,6 +65,9 @@ public final class LockFlowModel {
     /// Reads what protecting would do to the attachments (only for locking).
     public func loadPlan() async {
         guard case .lock(let path, let isFolder) = flow else { return }
+        isPlanning = true
+        defer { isPlanning = false }
+        await whilePlanning?()
         plan =
             isFolder
             ? await session.attachmentPlan(forLockingFolder: path) : await session.attachmentPlan(forLocking: [path])
@@ -88,7 +95,7 @@ public final class LockFlowModel {
     public var isDone: Bool { summary != nil || finished }
 
     public var canPerform: Bool {
-        !busy && !(needsSetUp && (password.isEmpty || password != repeated))
+        !busy && !isPlanning && !(needsSetUp && (password.isEmpty || password != repeated))
     }
 
     public var title: String {

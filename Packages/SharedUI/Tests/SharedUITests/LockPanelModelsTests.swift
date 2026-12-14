@@ -136,6 +136,20 @@ import VaultKit
         #expect(folder.exists("Secret.md.n62lock") && !folder.exists("Secret.md"))
     }
 
+    @Test func protectingWaitsUntilThePlanOfTheAttachmentsIsRead() async throws {
+        let folder = try lockNotesFolder()
+        let session = try await makeLockSession(folder, services: lockServices())
+        defer { session.stop() }
+        _ = try await session.locks.setUp(password: "pw", withRecovery: false)
+        let dialog = LockFlowModel(session: session, flow: .lock(path: "Secret.md", isFolder: false))
+        var duringPlanning: (Bool, Bool)?
+        dialog.whilePlanning = { duringPlanning = (dialog.isPlanning, dialog.canPerform) }
+
+        await dialog.loadPlan()
+        #expect(duringPlanning?.0 == true && duringPlanning?.1 == false, "no protecting before the plan is known")
+        #expect(!dialog.isPlanning && dialog.canPerform)
+    }
+
     @Test func protectingWithKeysAlreadySetUpClosesTheDialog() async throws {
         let folder = try lockNotesFolder()
         let session = try await makeLockSession(folder, services: lockServices())

@@ -14,13 +14,16 @@ extension AttachmentProtection {
     }
 
     /// The images whose destination starts with `#` (`![](#photo.png)`): the model reads an empty target, the preview
-    /// shows the file `#photo.png`. A `#x` of a link is an anchor and is not one of these.
+    /// shows the file `#photo.png`; so does a definition that an image uses, with or without a link using it too (a
+    /// mixed one). A `#x` of a link alone is an anchor and is not one of these.
     static func emptyImages(in document: MarkdownDocument) -> [FileLink] {
-        document.links.filter { $0.kind == .image && $0.target.isEmpty && $0.targetRange != nil }.map {
-            var file = FileLink(target: "", targetRange: $0.targetRange, percentEncoded: true)
-            file.isImage = true
-            return file
-        }
+        document.links.filter { ($0.kind == .image || $0.isUsedByImage) && $0.target.isEmpty && $0.targetRange != nil }
+            .map {
+                var file = FileLink(target: "", targetRange: $0.targetRange, percentEncoded: true)
+                file.isImage = $0.kind == .image
+                file.isMixedReference = $0.kind != .image
+                return file
+            }
     }
 
     /// The renderer resolves the destination of an image as a whole path (`![](attachments/photo#1.png)` shows
@@ -36,7 +39,9 @@ extension AttachmentProtection {
             }
             let written = VaultURL.unescapingMarkdown(
                 source.substring(with: NSRange(location: range.lowerBound, length: range.count)))
-            guard written.contains("#"), link.isImage || !written.hasPrefix("#") else { continue }
+            guard written.contains("#"), link.isImage || link.isMixedReference || !written.hasPrefix("#") else {
+                continue
+            }
             let target = written.removingPercentEncoding ?? written
             guard target != link.target, !isVaultURL(target) else { continue }
             var whole = FileLink(target: target, targetRange: range, percentEncoded: true)
