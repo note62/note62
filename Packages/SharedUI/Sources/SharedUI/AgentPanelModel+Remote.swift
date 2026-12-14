@@ -21,6 +21,8 @@ final class RemotePanelState {
     var tracker = RemoteChangeTracker()
     /// Listens to the synchronization runs of the vault.
     var feedTask: Task<Void, Never>?
+    /// Listens to the conflicts the server reports on the open connection.
+    var conflictTask: Task<Void, Never>?
     /// Asks for a synchronization run (when the agent's turn ended, so its changes come without waiting).
     var requestSync: (@MainActor () -> Void)?
     /// Runs synchronization and returns when it ended (before a connection: the server's copy has to hold the notes).
@@ -142,6 +144,7 @@ extension AgentPanelModel {
             acp.remote.target = RemoteTarget(
                 id: id, address: agent.address, agentID: agent.agentID, policy: recorder.policy)
             acp.remote.freshness.copyMade()
+            listenForConflicts(on: transport)
             return ACPLaunchedAgent(transport: transport, isRemote: true, terminate: { await transport.close() })
         } catch {
             if acp.remote.link === link { acp.remote.link = nil }
@@ -218,6 +221,8 @@ extension AgentPanelModel {
 
     /// The conversation ended or another agent was chosen: the link is closed and nothing of it is shown any more.
     func endRemoteConversation() {
+        acp.remote.conflictTask?.cancel()
+        acp.remote.conflictTask = nil
         acp.remote.tracker.reset()
         acp.remote.paths.reset()
         acp.remote.freshness.reset()
@@ -243,6 +248,40 @@ extension AgentPanelModel {
     func endRemoteTurn() {
         acp.remote.tracker.turnEnded()
         acp.remote.requestSync?()
+    }
+
+    /// Shows what the server says about the writes of the agent that ended in a conflict, as it comes (at the end of the
+    /// turn, before the response that ends it): the card does not wait for the synchronization. The stream ends with the
+    /// connection; a new connection listens anew.
+    func listenForConflicts(on transport: ACPRemoteTransport) {
+        acp.remote.conflictTask?.cancel()
+        acp.remote.conflictTask = Task { [weak self] in
+            for await conflict in transport.conflicts {
+                guard let self, !isShutDown, !Task.isCancelled else { return }
+                noteRemoteConflict(conflict)
+            }
+        }
+    }
+
+    /// The card "Not applied: the note changed meanwhile" of the turn. What the agent may not see is not shown (the
+    /// server did not give it to the agent, so a path like that says nothing true), and a note named twice is shown once.
+    func noteRemoteConflict(_ conflict: ACPRemoteConflict) {
+        let access = AgentNoteAccess(vault: vault, excludedFolders: effective.excludedFolders)
+        guard access.canUse(conflict.path) else { return }
+        // The copy is a note next to the original; where it is not usable the name is left out.
+        let copy = conflict.copy.flatMap { access.canUse($0) ? $0 : nil }
+        let item = AgentRemoteConflict(path: conflict.path, copy: copy, deleted: conflict.deleted)
+        flushText()
+        let turnStart = entries.lastIndex { if case .user = $0.kind { true } else { false } } ?? -1
+        let existing = entries.indices.last { index in
+            index > turnStart && { if case .remoteConflicts = entries[index].kind { true } else { false } }()
+        }
+        if let existing, case .remoteConflicts(let known) = entries[existing].kind {
+            guard !known.contains(where: { $0.path == item.path }) else { return }
+            entries[existing].kind = .remoteConflicts(known + [item])
+        } else {
+            append(.remoteConflicts([item]))
+        }
     }
 
     /// Listens to the synchronization runs of the vault: what they bring from the server while a remote agent works (or

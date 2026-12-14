@@ -18,6 +18,10 @@ enum ACPRemoteEnd: Sendable, Equatable {
 public final class ACPRemoteTransport: ACPTransport, @unchecked Sendable {
     public let messages: AsyncThrowingStream<Data, any Error>
     private let continuation: AsyncThrowingStream<Data, any Error>.Continuation
+    /// The conflicts of writes of the agent that the server reports (they are not messages of the agent and do not
+    /// go into ``messages``). Ends with the connection; only the newest ``maxQueuedConflicts`` wait to be read.
+    public let conflicts: AsyncStream<ACPRemoteConflict>
+    private let conflictSink: AsyncStream<ACPRemoteConflict>.Continuation
     private let socket: any ACPRemoteSocket
     /// What the server said in its hello.
     public let serverInfo: ACPRemoteServerInfo
@@ -30,6 +34,7 @@ public final class ACPRemoteTransport: ACPTransport, @unchecked Sendable {
     /// More messages than this waiting to be read end the connection (a peer that sends faster than the client
     /// reads must not fill the memory).
     static let maxQueuedMessages = 4_096
+    static let maxQueuedConflicts = 256
 
     init(
         socket: any ACPRemoteSocket, info: ACPRemoteServerInfo, options: ACPRemoteOptions,
@@ -42,6 +47,10 @@ public final class ACPRemoteTransport: ACPTransport, @unchecked Sendable {
             bufferingPolicy: .bufferingOldest(Self.maxQueuedMessages))
         messages = stream
         self.continuation = continuation
+        let (conflictStream, conflictSink) = AsyncStream<ACPRemoteConflict>.makeStream(
+            bufferingPolicy: .bufferingNewest(Self.maxQueuedConflicts))
+        conflicts = conflictStream
+        self.conflictSink = conflictSink
         let limit = options.maxMessageBytes
         let maxIgnored = options.maxIgnoredFrames
         let reader = Task { [weak self] in
@@ -57,6 +66,14 @@ public final class ACPRemoteTransport: ACPTransport, @unchecked Sendable {
                         }
                         if data.isEmpty {
                             ignored += 1
+                        } else if ACPRemoteConflict.isEvent(data) {
+                            // Not a message of the agent: a conflict is kept for the panel, any other event is skipped
+                            // (and counts as a frame that carries no message).
+                            if let conflict = ACPRemoteConflict.parse(data) {
+                                conflictSink.yield(conflict)
+                            } else {
+                                ignored += 1
+                            }
                         } else if case .dropped = continuation.yield(data) {
                             self?.finish(
                                 .failed(.protocolViolation), code: ACPRemoteCloseCode.policyViolation,
@@ -135,6 +152,7 @@ public final class ACPRemoteTransport: ACPTransport, @unchecked Sendable {
         guard first else { return }
         for task in running { task.cancel() }
         socket.close(code: code)
+        conflictSink.finish()
         switch end {
         case .closedLocally:
             continuation.finish()

@@ -71,6 +71,8 @@ public struct ACPConfiguration: Sendable, Equatable {
     public var workDirectory: String?
     /// The largest message of either direction (docs/08, the protocol: 16 MiB).
     public static let maxMessageBytes = 16 * 1_048_576
+    /// The most `conflict` events the client is told after one turn (the rest is in the audit log).
+    static let maxConflictEvents = 100
 
     public init() {}
 

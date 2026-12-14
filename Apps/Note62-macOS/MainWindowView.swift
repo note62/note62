@@ -93,7 +93,9 @@ struct MainWindowView: View {
                     .frame(width: clampedAgentWidth)
                 }
             }
-            WindowStatusBar(session: session, agent: agent, mode: viewMode) { card in
+            WindowStatusBar(
+                session: session, agent: agent, mode: viewMode, section: sidebarSection, openTag: showTag
+            ) { card in
                 inspectorTab = card
                 agentPanelVisible = true
             }

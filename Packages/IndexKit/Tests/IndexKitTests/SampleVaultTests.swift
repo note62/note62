@@ -197,6 +197,12 @@ struct SampleVaultTests {
         #expect(try await index.notes(taggedWith: "oblast", includeSubtags: false).isEmpty)
     }
 
+    @Test func taggedNoteCountCountsEachNoteOnce() async throws {
+        let paths = Set(try await index.tagUses().map(\.path))
+        #expect(!paths.isEmpty)
+        #expect(try await index.taggedNoteCount() == paths.count)
+    }
+
     @Test func frontmatterTagsCount() async throws {
         let notes = try await index.notes(taggedWith: "servis")
         #expect(notes.contains { $0.path == "format/Frontmatter.md" })

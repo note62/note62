@@ -24,7 +24,7 @@ struct TagListingTests {
             ])
     }
 
-    @Test("the most used come first, then open tasks, then the name")
+    @Test("the most used come first, the name decides a tie whatever the open tasks")
     func sorting() {
         let rows = TagListing.rows(
             vaultTags: [
@@ -32,7 +32,27 @@ struct TagListingTests {
                 VaultTag(name: "c", noteCount: 2), VaultTag(name: "top", noteCount: 9),
             ],
             taskTags: [TaskTagCount(name: "c", count: 5)])
-        #expect(rows.map(\.name) == ["top", "c", "a", "b"])
+        #expect(rows.map(\.name) == ["top", "a", "b", "c"])
+    }
+
+    @Test("by name the order is A to Z whatever the counts")
+    func sortingByName() {
+        let tags = [
+            VaultTag(name: "b", noteCount: 9), VaultTag(name: "a", noteCount: 1),
+            VaultTag(name: "c", noteCount: 5),
+        ]
+        let rows = TagListing.rows(vaultTags: tags, taskTags: [], order: .name)
+        #expect(rows.map(\.name) == ["a", "b", "c"])
+    }
+
+    @Test("by frequency the count is descending and equal counts go by name")
+    func sortingByFrequencyWithTies() {
+        let tags = [
+            VaultTag(name: "b", noteCount: 2), VaultTag(name: "z", noteCount: 7),
+            VaultTag(name: "a", noteCount: 2), VaultTag(name: "m", noteCount: 7),
+        ]
+        let rows = TagListing.rows(vaultTags: tags, taskTags: [], order: .frequency)
+        #expect(rows.map(\.name) == ["m", "z", "a", "b"])
     }
 
     @Test("without any tag the list is empty")

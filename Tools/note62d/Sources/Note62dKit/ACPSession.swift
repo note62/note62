@@ -120,7 +120,11 @@ struct ACPSession: Sendable {
         else { return }
         let interval = request.recheckInterval
         let ending = await withTaskGroup(of: Ending.self) { group in
-            group.addTask { await pumpAgent(process, relay, outbound, resources, writes: permission == .write) }
+            group.addTask {
+                await pumpAgent(
+                    process, relay, outbound, resources,
+                    PumpRules(writes: permission == .write, tellsConflicts: configure.wantsConflictEvents))
+            }
             group.addTask { await watchToken(every: interval, outbound, resources, process) }
             let mine = await pumpClient(&iterator, relay, process)
             group.cancelAll()
@@ -300,19 +304,38 @@ struct ACPSession: Sendable {
         return .clientGone
     }
 
+    /// What the pump of the agent's messages does besides passing them on.
+    private struct PumpRules {
+        /// The changes of a turn are applied to the vault.
+        var writes: Bool
+        /// The client asked for the `conflict` events.
+        var tellsConflicts: Bool
+    }
+
     private func pumpAgent(
         _ process: AgentProcess, _ relay: ACPRelay, _ outbound: WebSocketOutboundWriter, _ resources: Resources,
-        writes: Bool
+        _ rules: PumpRules
     ) async -> Ending {
         for await line in process.lines {
             process.consumed(line)
             // Whatever is not a JSON object (a stray line of output) is not a message.
             guard line.first(where: { $0 != 0x20 && $0 != 0x09 && $0 != 0x0D }) == UInt8(ascii: "{") else { continue }
             // The changes of a turn are applied before the client is told the turn is over.
-            if relay.endsTurn(line), writes, !resources.discardChanges, let copy = resources.copy {
+            if relay.endsTurn(line), rules.writes, !resources.discardChanges, let copy = resources.copy {
                 if let writeBack = resources.writeBack {
                     let report = await writeBack.apply(copy, final: false)
                     if report.changedAnything { host.log(Self.summary(report, final: false)) }
+                    // The client hears of a conflict before it hears that the turn is over.
+                    if rules.tellsConflicts {
+                        do {
+                            for notice in report.conflictNotices.prefix(ACPConfiguration.maxConflictEvents) {
+                                try await outbound.write(.text(notice.event))
+                            }
+                        } catch {
+                            process.closeInput()
+                            return .clientGone
+                        }
+                    }
                 }
             }
             // A line that is not valid UTF-8 is not a message of the protocol either.
