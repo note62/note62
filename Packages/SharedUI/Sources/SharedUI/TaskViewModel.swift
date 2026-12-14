@@ -175,6 +175,9 @@ public final class TaskViewModel {
     public private(set) var tags: [String] = []
     /// False until the first evaluation.
     public private(set) var isLoaded = false
+    /// Why the last evaluation failed (the index could not be read); the view shows it instead of waiting forever.
+    /// Cleared by the next evaluation that succeeds.
+    public private(set) var loadFailure: String?
     /// The last change that was not written; the view shows it once and clears it with ``dismissFailure()``.
     public private(set) var failure: TaskEditFailure?
     /// Set when something that the query depends on changed and the owner has to call ``reload(now:)``.
@@ -255,6 +258,8 @@ public final class TaskViewModel {
     /// Evaluates the view over the index again (after a change of the index, of the day, or of ``doneDays``).
     public func reload(now: Date? = nil) async {
         let date = now ?? clock()
+        // An index whose file was replaced on disk is opened again; the session reloads the view when it is ready.
+        if session.recoverIndexIfReplaced() { return }
         guard let index = session.index, let context = TaskViewContext(now: date, timeZone: .current) else { return }
         var query = TaskQuery(view: kind.view)
         if case .tag(let name) = kind { query.tag = name }
@@ -262,16 +267,27 @@ public final class TaskViewModel {
         needsReload = false
         let requested = kind
         let groups: [(kind: TaskGroupKind, tasks: [IndexedTask])]
-        if kind == .byArea {
-            guard let all = await Self.openTasks(index, context: context), requested == kind else { return }
-            groups = [(.all, all)]
-        } else if kind == .byPriority {
-            guard let all = await Self.openTasks(index, context: context), requested == kind else { return }
-            groups = Self.priorityGroups(all)
-        } else {
-            guard let found = try? await index.tasks(query, context: context), requested == kind else { return }
-            groups = found.map { ($0.kind, $0.tasks) }
+        do {
+            if kind == .byArea {
+                let all = try await Self.openTasks(index, context: context)
+                guard requested == kind else { return }
+                groups = [(.all, all)]
+            } else if kind == .byPriority {
+                let all = try await Self.openTasks(index, context: context)
+                guard requested == kind else { return }
+                groups = Self.priorityGroups(all)
+            } else {
+                let found = try await index.tasks(query, context: context)
+                guard requested == kind else { return }
+                groups = found.map { ($0.kind, $0.tasks) }
+            }
+        } catch {
+            guard requested == kind else { return }
+            if session.recoverIndexIfReplaced() { return }
+            loadFailure = (error as NSError).localizedDescription
+            return
         }
+        loadFailure = nil
         let areas = await session.taskAreaProperties()
         guard requested == kind else { return }
         taskAreas = areas

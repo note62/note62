@@ -40,6 +40,10 @@ extension VaultSession {
                 // Events that arrive during the first run wait in the stream and are applied after it.
                 indexFollowTask = Task { [weak session = self] in
                     await indexer.follow(stream) { [weak session] result in
+                        if case .failure = result {
+                            Task { @MainActor in session?.recoverIndexIfReplaced() }
+                            return
+                        }
                         guard case .success(let report) = result, report.changedAnything else { return }
                         Task { @MainActor in
                             if report.removed > 0 { session?.scrubAfterRemoval() }
@@ -59,10 +63,33 @@ extension VaultSession {
                 } catch is CancellationError {
                     return
                 } catch {
+                    if recoverIndexIfReplaced() { return }
                     indexState = .failed((error as NSError).localizedDescription)
                 }
             }
         }
+    }
+
+    /// When the database file of the index was deleted or created again under the open index (a rebuild by another
+    /// instance, a tool), the index is closed and opened again, which also brings it up to date: its connections
+    /// would read a file that is gone. Returns true when it started that (the caller has nothing to read now; the
+    /// change of ``indexRevision`` when the new index is ready makes the views read again).
+    @discardableResult
+    func recoverIndexIfReplaced() -> Bool {
+        guard !isStopped, indexLocation != .none, let old = index, old.isReplacedOnDisk else { return false }
+        indexTask?.cancel()
+        indexTask = nil
+        indexFollowTask?.cancel()
+        indexFollowTask = nil
+        indexEvents?.finish()
+        indexEvents = nil
+        stopEnrichment()
+        index = nil
+        indexer = nil
+        taskCountsFailure = nil
+        Task.detached { try? old.close() }
+        startIndexing()
+        return true
     }
 
     /// The embedding model of the semantic search (nil until it is loaded, where there is none and while the search by

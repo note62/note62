@@ -82,7 +82,16 @@ struct TaskViewPanel: View {
     }
 
     @ViewBuilder private var content: some View {
-        if !model.isLoaded {
+        if let failure = model.loadFailure {
+            ContentUnavailableView {
+                Label("The tasks can’t be loaded", systemImage: "exclamationmark.triangle")
+            } description: {
+                Text(failure)
+            } actions: {
+                Button("Try Again") { Task { await model.reload() } }
+            }
+            .frame(maxWidth: .infinity, maxHeight: .infinity)
+        } else if !model.isLoaded {
             ProgressView().frame(maxWidth: .infinity, maxHeight: .infinity)
         } else if model.sections.isEmpty {
             // Without the frame the empty state hugs its text and the header slides to the middle.

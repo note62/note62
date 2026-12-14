@@ -39,8 +39,13 @@ public final class VaultIndex: Sendable {
     /// Why the database was rebuilt (for the log).
     public let rebuildReason: String?
 
+    /// Device and inode of the database file when it was opened (nil when it could not be read).
+    private let fileIdentity: FileIdentity?
+    private let closedFlag = ClosedFlag()
+
     init(pool: DatabasePool, vaultID: UUID, databaseURL: URL, rebuildReason: String?) {
         self.pool = pool
+        self.fileIdentity = FileIdentity(path: databaseURL.path)
         self.vaultID = vaultID
         self.databaseURL = databaseURL
         self.wasRebuilt = rebuildReason != nil
@@ -71,19 +76,33 @@ public final class VaultIndex: Sendable {
         try checkCapabilities()
         let folder = try directory ?? defaultDirectory(for: vault.id)
         let file = folder.appendingPathComponent(databaseFileName)
-        if mode == .readOnly {
-            guard FileManager.default.fileExists(atPath: file.path) else {
-                throw IndexError.unavailable("the index does not exist yet")
-            }
-            do {
-                let pool = try attempt(file: file, vaultID: vault.id, mode: .readOnly)
-                return VaultIndex(pool: pool, vaultID: vault.id, databaseURL: file, rebuildReason: nil)
-            } catch let error as IndexError {
-                throw error
-            } catch {
-                throw IndexError.unavailable("\(error)")
-            }
+        guard mode == .readWrite else { return try openReadOnly(vault: vault, file: file) }
+        // One instance per database file in the process: a second `open` that found the file unusable would delete
+        // it under the first one (which then reads a file that is gone). Opens are serialised for the same reason.
+        return try openIndexes.withLock { shared in
+            let key = file.resolvingSymlinksInPath().standardizedFileURL.path
+            if let live = shared[key]?.index, !live.isReplacedOnDisk, !live.closedFlag.isSet { return live }
+            let opened = try openReadWrite(vault: vault, folder: folder, file: file)
+            shared[key] = WeakIndex(index: opened)
+            return opened
         }
+    }
+
+    private static func openReadOnly(vault: Vault, file: URL) throws -> VaultIndex {
+        guard FileManager.default.fileExists(atPath: file.path) else {
+            throw IndexError.unavailable("the index does not exist yet")
+        }
+        do {
+            let pool = try attempt(file: file, vaultID: vault.id, mode: .readOnly)
+            return VaultIndex(pool: pool, vaultID: vault.id, databaseURL: file, rebuildReason: nil)
+        } catch let error as IndexError {
+            throw error
+        } catch {
+            throw IndexError.unavailable("\(error)")
+        }
+    }
+
+    private static func openReadWrite(vault: Vault, folder: URL, file: URL) throws -> VaultIndex {
         do {
             try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
         } catch {
@@ -103,6 +122,20 @@ public final class VaultIndex: Sendable {
                 throw map(error)
             }
         }
+    }
+
+    /// True when the database file is gone or is another file than the one this index opened (it was deleted and
+    /// created again, by another process or a rebuild): the connections of this instance then work on a file nobody
+    /// else sees, or fail (`SQLITE_READONLY_DBMOVED`). Close it and ``open(vault:directory:mode:)`` again.
+    public var isReplacedOnDisk: Bool {
+        guard let fileIdentity else { return false }
+        return FileIdentity(path: databaseURL.path) != fileIdentity
+    }
+
+    /// Closes the connections. Reads and writes after it fail.
+    public func close() throws {
+        closedFlag.set()
+        do { try pool.close() } catch { throw Self.map(error) }
     }
 
     /// Deletes every row (notes, links, tasks, identities, ...) in one transaction, keeping the schema. The next
@@ -186,11 +219,13 @@ public final class VaultIndex: Sendable {
     }
 
     /// Whether the failure means "this file is no good" (as opposed to a full disk or a missing permission).
+    /// A generic `SQLITE_ERROR` or a transient `SQLITE_SCHEMA` (another connection changed the schema meanwhile) is
+    /// not damage: deleting the file for it would take it from under every other connection.
     private static func isDamage(_ error: Error) -> Bool {
         if error is Incompatible { return true }
         guard let error = error as? DatabaseError else { return false }
         switch error.resultCode.primaryResultCode {
-        case .SQLITE_CORRUPT, .SQLITE_NOTADB, .SQLITE_ERROR, .SQLITE_MISMATCH, .SQLITE_SCHEMA, .SQLITE_FORMAT:
+        case .SQLITE_CORRUPT, .SQLITE_NOTADB, .SQLITE_MISMATCH, .SQLITE_FORMAT:
             return true
         default:
             return false
@@ -281,4 +316,43 @@ extension Database {
     func run(_ sql: String, _ arguments: StatementArguments = StatementArguments()) throws {
         try cachedStatement(sql: sql).execute(arguments: arguments)
     }
+}
+
+/// Device and inode of a file.
+struct FileIdentity: Equatable, Sendable {
+    let device: UInt64
+    let inode: UInt64
+
+    init?(path: String) {
+        var info = stat()
+        guard stat(path, &info) == 0 else { return nil }
+        device = UInt64(info.st_dev)
+        inode = UInt64(info.st_ino)
+    }
+}
+
+struct WeakIndex {
+    weak var index: VaultIndex?
+}
+
+/// The indexes that are open in this process, by database file (see ``VaultIndex/open(vault:directory:mode:)``).
+final class OpenIndexes: @unchecked Sendable {
+    private let lock = NSRecursiveLock()
+    private var indexes: [String: WeakIndex] = [:]
+
+    func withLock<T>(_ body: (inout [String: WeakIndex]) throws -> T) rethrows -> T {
+        lock.lock()
+        defer { lock.unlock() }
+        indexes = indexes.filter { $0.value.index != nil }
+        return try body(&indexes)
+    }
+}
+
+let openIndexes = OpenIndexes()
+
+final class ClosedFlag: @unchecked Sendable {
+    private let lock = NSLock()
+    private var value = false
+    var isSet: Bool { lock.withLock { value } }
+    func set() { lock.withLock { value = true } }
 }

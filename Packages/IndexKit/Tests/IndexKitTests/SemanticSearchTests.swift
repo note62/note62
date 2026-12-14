@@ -305,7 +305,7 @@ import VaultKit
             try db.execute(sql: "DROP INDEX links_attachment")
             try db.execute(sql: "DELETE FROM grdb_migrations WHERE identifier = 'v2'")
         }
-        try index.pool.close()
+        try index.close()
 
         let reopened = try env.openIndex()
         #expect(!reopened.wasRebuilt)
