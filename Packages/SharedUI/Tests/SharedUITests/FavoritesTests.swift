@@ -1,0 +1,240 @@
+import Foundation
+import Testing
+import VaultKit
+
+@testable import SharedUI
+
+@Suite struct FavoritesListTests {
+    @Test func addsAtTheEndOnceAndRemoves() {
+        var list = FavoritesList()
+        list.add("A.md")
+        list.add("Work/B.md")
+        list.add("A.md")
+        #expect(list.paths == ["A.md", "Work/B.md"])
+        list.remove("A.md")
+        #expect(list.paths == ["Work/B.md"] && !list.contains("A.md") && list.contains("Work/B.md"))
+    }
+
+    @Test func comparesPathsByNFC() {
+        var list = FavoritesList(paths: ["Caf\u{65}\u{301}.md"])
+        #expect(list.paths == ["Caf\u{E9}.md"])
+        #expect(list.contains("Caf\u{E9}.md"))
+        list.add("Caf\u{E9}.md")
+        #expect(list.paths.count == 1)
+    }
+
+    @Test func reordersByMovingBeforeAnotherOrToTheEnd() {
+        var list = FavoritesList(paths: ["A.md", "B.md", "C.md"])
+        list.move("C.md", before: "A.md")
+        #expect(list.paths == ["C.md", "A.md", "B.md"])
+        list.move("C.md", before: nil)
+        #expect(list.paths == ["A.md", "B.md", "C.md"])
+        list.move("A.md", before: "C.md")
+        #expect(list.paths == ["B.md", "A.md", "C.md"])
+        // Unknown paths and a move onto itself change nothing.
+        list.move("X.md", before: "A.md")
+        list.move("A.md", before: "X.md")
+        list.move("A.md", before: "A.md")
+        #expect(list.paths == ["B.md", "A.md", "C.md"])
+    }
+
+    @Test func sortsByNameAndByTheLastChange() {
+        let list = FavoritesList(paths: ["z/Beta.md", "Alpha.md", "Work/note 10.md", "Work/note 2.md"])
+        #expect(list.sorted(by: .custom) == list.paths)
+        #expect(list.sorted(by: .name) == ["Alpha.md", "z/Beta.md", "Work/note 2.md", "Work/note 10.md"])
+        let old = Date(timeIntervalSince1970: 1000)
+        let new = Date(timeIntervalSince1970: 2000)
+        // The newest first, a path without a time last, equal times keep the order of the list.
+        let modified = ["Alpha.md": old, "Work/note 2.md": new, "Work/note 10.md": old]
+        #expect(list.sorted(by: .modified, modified: modified) == [
+            "Work/note 2.md", "Alpha.md", "Work/note 10.md", "z/Beta.md",
+        ])
+    }
+
+    @Test func followsARenameAndAMoveOfANote() {
+        var list = FavoritesList(paths: ["A.md", "Work/B.md"])
+        list.apply(moves: [(from: "A.md", to: "Archive/A2.md")])
+        #expect(list.paths == ["Archive/A2.md", "Work/B.md"])
+    }
+
+    @Test func followsARenameAndAMoveOfAFolder() {
+        var list = FavoritesList(paths: ["Work/B.md", "Work/Deep/C.md", "Workshop/D.md", "Other.md"])
+        list.apply(moves: [(from: "Work", to: "Projects/Work2")])
+        #expect(list.paths == ["Projects/Work2/B.md", "Projects/Work2/Deep/C.md", "Workshop/D.md", "Other.md"])
+    }
+
+    @Test func aMoveOntoAnotherFavoriteKeepsOne() {
+        var list = FavoritesList(paths: ["A.md", "B.md"])
+        list.apply(moves: [(from: "A.md", to: "B.md")])
+        #expect(list.paths == ["B.md"])
+    }
+
+    @Test func removesAnItemAndWhatLiesInIt() {
+        var list = FavoritesList(paths: ["Work/B.md", "Work/Deep/C.md", "Workshop/D.md"])
+        list.remove(under: "Work")
+        #expect(list.paths == ["Workshop/D.md"])
+    }
+}
+
+@Suite struct FavoritesStoreTests {
+    private func store() throws -> (FavoritesStore, TempFolder) {
+        let folder = try TempFolder()
+        return (FavoritesStore(vault: try Vault.open(at: folder.url)), folder)
+    }
+
+    private func file(_ folder: TempFolder) -> URL {
+        folder.url.appendingPathComponent(".note62/favorites.json")
+    }
+
+    @Test func aVaultWithoutTheFileHasNoFavorites() throws {
+        let (store, _) = try store()
+        #expect(store.read() == .missing)
+    }
+
+    @Test func writesTheVersionAndThePathsInOrderAndReadsThemBack() throws {
+        let (store, folder) = try store()
+        try store.write(FavoritesList(paths: ["B.md", "Work/A.md"]))
+        let text = try String(contentsOf: file(folder), encoding: .utf8)
+        #expect(text.contains("\"version\" : 1") && text.hasSuffix("\n"))
+        #expect(store.read() == .list(FavoritesList(paths: ["B.md", "Work/A.md"])))
+        // Written again, the file is replaced and no temporary file stays beside it.
+        try store.write(FavoritesList(paths: ["Work/A.md"]))
+        #expect(store.read() == .list(FavoritesList(paths: ["Work/A.md"])))
+        let names = try FileManager.default.contentsOfDirectory(atPath: file(folder).deletingLastPathComponent().path)
+        #expect(names.filter { $0.hasPrefix("favorites") } == ["favorites.json"])
+    }
+
+    @Test func aFileThatIsNotValidIsReportedAndNeverReplaced() throws {
+        let (store, folder) = try store()
+        try FileManager.default.createDirectory(
+            at: file(folder).deletingLastPathComponent(), withIntermediateDirectories: true)
+        for text in ["not json", "{\"version\": 2, \"paths\": [\"A.md\"]}", "{\"paths\": [\"A.md\"]}", "[]"] {
+            try text.write(to: file(folder), atomically: true, encoding: .utf8)
+            guard case .invalid = store.read() else {
+                Issue.record("\(text) was read")
+                continue
+            }
+            #expect(throws: FavoritesError.self) { try store.write(FavoritesList(paths: ["B.md"])) }
+            #expect(try String(contentsOf: file(folder), encoding: .utf8) == text)
+        }
+    }
+}
+
+@MainActor
+@Suite struct FavoritesSessionTests {
+    private func session(_ folder: TempFolder) async throws -> VaultSession {
+        try await makeIndexedSession(folder)
+    }
+
+    private func vaultFolder() throws -> TempFolder {
+        let folder = try TempFolder()
+        try folder.write("Inbox.md", "# Inbox\n\nSee [[Garden]].\n")
+        try folder.write("Garden.md", "# Garden\n")
+        try folder.write("Work/Todo.md", "Todo\n")
+        try folder.write("Work/Flow.mermaid", "graph TD; A-->B\n")
+        try folder.write("Work/Photo.png", "png")
+        return folder
+    }
+
+    private func saved(_ folder: TempFolder) throws -> FavoritesFileState {
+        FavoritesStore(vault: try Vault.open(at: folder.url)).read()
+    }
+
+    @Test func addsRemovesAndWritesTheFile() async throws {
+        let folder = try vaultFolder()
+        let session = try await session(folder)
+        defer { session.stop() }
+        session.setFavorite("Garden.md", true)
+        session.toggleFavorite("Work/Todo.md")
+        session.setFavorite("Work/Flow.mermaid", true)
+        // A folder and an attachment cannot be favorites.
+        session.setFavorite("Work", true)
+        session.setFavorite("Work/Photo.png", true)
+        await session.waitForFavoritesWrite()
+        #expect(session.favoritePaths == ["Garden.md", "Work/Todo.md", "Work/Flow.mermaid"])
+        #expect(try saved(folder) == .list(FavoritesList(paths: session.favoritePaths)))
+        session.toggleFavorite("Garden.md")
+        #expect(!session.isFavorite("Garden.md"))
+        await session.waitForFavoritesWrite()
+        #expect(try saved(folder) == .list(FavoritesList(paths: ["Work/Todo.md", "Work/Flow.mermaid"])))
+    }
+
+    @Test func theListIsReadWhenTheVaultOpens() async throws {
+        let folder = try vaultFolder()
+        try FavoritesStore(vault: Vault.open(at: folder.url)).write(FavoritesList(paths: ["Work/Todo.md", "Gone.md"]))
+        let session = try await session(folder)
+        defer { session.stop() }
+        // A path that is not in the tree is not shown.
+        #expect(session.favoritePaths == ["Work/Todo.md"])
+        #expect(session.favoritesProblem == nil)
+    }
+
+    @Test func movesAndSortsTheFavorites() async throws {
+        let folder = try vaultFolder()
+        let session = try await session(folder)
+        defer { session.stop() }
+        for path in ["Work/Todo.md", "Inbox.md", "Garden.md"] { session.setFavorite(path, true) }
+        session.moveFavorite("Garden.md", before: "Work/Todo.md")
+        #expect(session.favoritePaths == ["Garden.md", "Work/Todo.md", "Inbox.md"])
+        #expect(session.sortedFavorites(by: .name) == ["Garden.md", "Inbox.md", "Work/Todo.md"])
+        let dates = await session.modifiedDates(of: session.favoritePaths)
+        #expect(dates.count == 3)
+        await session.waitForFavoritesWrite()
+        #expect(try saved(folder) == .list(FavoritesList(paths: ["Garden.md", "Work/Todo.md", "Inbox.md"])))
+    }
+
+    @Test func aRenameAndAMoveOfANoteAndOfAFolderRewriteThePaths() async throws {
+        let folder = try vaultFolder()
+        let session = try await session(folder)
+        defer { session.stop() }
+        for path in ["Garden.md", "Work/Todo.md"] { session.setFavorite(path, true) }
+        let rename = try #require(session.renameModel(for: "Garden.md"))
+        rename.name = "Orchard"
+        await rename.submit()
+        if case .preview = rename.phase { await rename.confirm() }
+        #expect(session.favoritePaths == ["Orchard.md", "Work/Todo.md"])
+        let folderRename = try #require(session.renameModel(for: "Work"))
+        folderRename.name = "Job"
+        await folderRename.submit()
+        if case .preview = folderRename.phase { await folderRename.confirm() }
+        #expect(session.favoritePaths == ["Orchard.md", "Job/Todo.md"])
+        let move = try #require(session.moveModel(for: "Orchard.md", into: "Job"))
+        await move.submit()
+        if case .preview = move.phase { await move.confirm() }
+        #expect(session.favoritePaths == ["Job/Orchard.md", "Job/Todo.md"])
+        await session.waitForFavoritesWrite()
+        #expect(try saved(folder) == .list(FavoritesList(paths: ["Job/Orchard.md", "Job/Todo.md"])))
+    }
+
+    @Test func theTrashTakesAFavoriteAwayAndTheRestoreDoesNotBringItBack() async throws {
+        let folder = try vaultFolder()
+        let session = try await session(folder)
+        defer { session.stop() }
+        for path in ["Garden.md", "Work/Todo.md", "Work/Flow.mermaid"] { session.setFavorite(path, true) }
+        _ = try await session.moveToTrash("Garden.md")
+        #expect(session.favoritePaths == ["Work/Todo.md", "Work/Flow.mermaid"])
+        _ = try await session.moveToTrash("Work")
+        #expect(session.favoritePaths.isEmpty)
+        try await session.restoreLastTrashed()
+        #expect(session.favoritePaths.isEmpty && !session.isFavorite("Work/Todo.md"))
+        await session.waitForFavoritesWrite()
+        #expect(try saved(folder) == .missing || saved(folder) == .list(FavoritesList()))
+    }
+
+    @Test func anInvalidFileIsLeftAloneAndTheSessionRefusesChanges() async throws {
+        let folder = try vaultFolder()
+        try folder.write(".note62/favorites.json", "{\"version\": 9, \"paths\": [\"Garden.md\"]}")
+        let session = try await session(folder)
+        defer { session.stop() }
+        guard case .unreadable? = session.favoritesProblem else {
+            Issue.record("no problem: \(String(describing: session.favoritesProblem))")
+            return
+        }
+        #expect(!session.canChangeFavorites && session.favoritePaths.isEmpty)
+        session.setFavorite("Inbox.md", true)
+        await session.waitForFavoritesWrite()
+        #expect(!session.isFavorite("Inbox.md"))
+        let text = try String(contentsOf: folder.url.appendingPathComponent(".note62/favorites.json"), encoding: .utf8)
+        #expect(text == "{\"version\": 9, \"paths\": [\"Garden.md\"]}")
+    }
+}

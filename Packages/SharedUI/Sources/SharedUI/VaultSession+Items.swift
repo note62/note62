@@ -381,6 +381,7 @@ extension VaultSession {
         let below = { (other: String) in VaultPath.isDescendant(other, of: path) }
         let showing = tabs.filter { tab in tab.path.map(below) ?? false }.map(\.id)
         items.pinned.removeAll(where: below)
+        forgetFavorites(under: path)
         expanded = expanded.filter { !below($0) }
         recentPaths.removeAll(where: below)
         recentsStore?.save(recentPaths, vault: vault.id)
