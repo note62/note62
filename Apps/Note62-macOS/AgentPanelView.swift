@@ -309,12 +309,7 @@ private struct EntryView: View {
             // The tool calls are lines (`AgentStepRowView`), not entries.
             EmptyView()
         case .assistant(let text):
-            Text(Self.markdown(text))
-                .chromeFont(12.5)
-                .foregroundStyle(chrome.text)
-                .lineSpacing(3)
-                .textSelection(.enabled)
-                .frame(maxWidth: .infinity, alignment: .leading)
+            AgentMessageView(text: text)
         case .proposal(let proposal, let problem, let isBusy):
             ProposalCard(proposal: proposal, problem: problem, isBusy: isBusy, model: model, session: session)
         case .skipped(let path):
@@ -335,12 +330,6 @@ private struct EntryView: View {
         case .fileChange(let change):
             AgentFileChangeCard(change: change, model: model, session: session)
         }
-    }
-
-    /// Inline Markdown (bold, code, links) with the line breaks of the answer.
-    private static func markdown(_ text: String) -> AttributedString {
-        let options = AttributedString.MarkdownParsingOptions(interpretedSyntax: .inlineOnlyPreservingWhitespace)
-        return (try? AttributedString(markdown: text, options: options)) ?? AttributedString(text)
     }
 
     private static func text(of notice: AgentNotice) -> String {

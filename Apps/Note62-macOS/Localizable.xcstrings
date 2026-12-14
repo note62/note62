@@ -385,6 +385,38 @@
         }
       }
     },
+    "%@ – declined by the app": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ – odmítnuto aplikací"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ – declined by the app"
+          }
+        }
+      }
+    },
+    "Create the daily note": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Vytvořit denní poznámku"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Create the daily note"
+          }
+        }
+      }
+    },
     "Conversation with %@": {
       "localizations": {
         "cs": {
@@ -541,6 +573,38 @@
           "stringUnit": {
             "state": "translated",
             "value": "Empty Trash"
+          }
+        }
+      }
+    },
+    "%@ – error of the agent's tool": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ – chyba nástroje agenta"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ – error of the agent's tool"
+          }
+        }
+      }
+    },
+    "Exit code %lld": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Návratový kód %lld"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Exit code %lld"
           }
         }
       }
@@ -801,6 +865,22 @@
         }
       }
     },
+    "%@ – not found": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ – nenalezeno"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ – not found"
+          }
+        }
+      }
+    },
     "No Repeat": {
       "localizations": {
         "cs": {
@@ -1005,6 +1085,70 @@
           "stringUnit": {
             "state": "translated",
             "value": "Restore “%@”"
+          }
+        }
+      }
+    },
+    "Searched for “%@” outside the vault": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Hledal „%@“ mimo vault"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Searched for “%@” outside the vault"
+          }
+        }
+      }
+    },
+    "Searched outside the vault": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Hledal mimo vault"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Searched outside the vault"
+          }
+        }
+      }
+    },
+    "Searching for “%@” outside the vault": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Hledám „%@“ mimo vault"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Searching for “%@” outside the vault"
+          }
+        }
+      }
+    },
+    "Searching outside the vault": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Hledám mimo vault"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Searching outside the vault"
           }
         }
       }

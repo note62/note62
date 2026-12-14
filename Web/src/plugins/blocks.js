@@ -56,6 +56,34 @@ export function blockIdPlugin(md) {
   });
 }
 
+// `!include` lines of a PlantUML diagram. The engine has neither a file system nor a network, so Swift answers
+// them (env.diagramIncludes, by the note path, then the block and the trimmed line, see `includeKey`): the line is
+// replaced by the text of the file, nested includes already expanded. An answer belongs to its block, because the
+// same line can be a comment (or part of a procedure that is never called) in one block and a real include in another. Same line shape as PlantUMLIncludeDirective in PreviewKit.
+const INCLUDE_LINE = /^\s*!include(?:url|_once|_many|sub)?[ \t]+\S/;
+
+/** The key of an answer: the block without leading white space and trailing empty lines, a NUL, the line (Swift: `answerKey`). */
+export function includeKey(src, line) {
+  const lines = src.replace(/\r/g, "").split("\n");
+  while (lines.length && /^[ \t]*$/.test(lines[lines.length - 1])) lines.pop();
+  return lines.map((l) => l.replace(/^[ \t]+/, "")).join("\n") + "\0" + line.trim();
+}
+
+/** `{ src }` with the includes expanded, `{ error }` with Swift's message, `{ pending }` while Swift has not answered. */
+export function expandIncludes(src, includes) {
+  if (!src.includes("!include")) return { src };
+  const lines = src.split("\n");
+  for (let i = 0; i < lines.length; i++) {
+    if (!INCLUDE_LINE.test(lines[i])) continue;
+    const entry = includes && typeof includes === "object" ? own(includes, includeKey(src, lines[i])) : undefined;
+    if (!entry || typeof entry !== "object") return { pending: true };
+    if (typeof entry.error === "string") return { error: entry.error };
+    if (typeof entry.text !== "string") return { pending: true };
+    lines[i] = entry.text;
+  }
+  return { src: lines.join("\n") };
+}
+
 export function fencesPlugin(md) {
   md.renderer.rules.fence = (tokens, idx, _opts, env, self) => {
     const tok = tokens[idx];
@@ -64,12 +92,31 @@ export function fencesPlugin(md) {
     const lineAttr = line === null ? "" : ` data-line="${line}" data-line-end="${tok.attrGet("data-line-end")}"`;
     const kind = own(DIAGRAM_KINDS, lang);
     if (kind) {
-      const src = tok.content;
+      let src = tok.content;
       // a map's links resolve against the note it is in, so the note is part of what the picture depends on
       const noteKey = kind === "markmap" ? ((env && env.notePath) || "") + "\n" : undefined;
       const noteAttr = noteKey === undefined ? "" : ` data-note="${esc(noteKey.slice(0, -1))}"`;
+      const hashOf = (text) => ` data-hash="${hashString(kind + "\n" + (noteKey ?? "") + text)}"`;
+      let hash = hashOf(src);
+      if (kind === "plantuml") {
+        // the answers are by the file the text comes from: the same line includes another file in another folder
+        const expanded = expandIncludes(src, own(env && env.diagramIncludes, (env && env.notePath) || ""));
+        if (expanded.error !== undefined) {
+          const title = esc(own(env && env.labels, "diagramError") || "Diagram error");
+          return (
+            `<div class="diagram has-error" data-kind="${kind}"${lineAttr}><div class="diagram-body">` +
+            `<div class="diagram-error"><strong>${title}</strong><pre>${esc(expanded.error)}</pre></div></div></div>\n`
+          );
+        }
+        // without data-hash the placeholder is never rendered: it waits until Swift has answered
+        if (expanded.pending) hash = "";
+        else {
+          src = expanded.src;
+          hash = hashOf(src);
+        }
+      }
       return (
-        `<div class="diagram" data-kind="${kind}" data-hash="${hashString(kind + "\n" + (noteKey ?? "") + src)}"${noteAttr}${lineAttr}>` +
+        `<div class="diagram" data-kind="${kind}"${hash}${noteAttr}${lineAttr}>` +
         `<div class="diagram-body"><pre class="diagram-pending"><code>${esc(src)}</code></pre></div></div>\n`
       );
     }

@@ -90,6 +90,12 @@ const morphOptions = {
     if (from.isEqualNode(to)) return false;
     // diagrams: keep the rendered SVG while the same (or a re-rendering) source is shown
     if (from.classList.contains("diagram") && to.classList.contains("diagram")) {
+      // a diagram without data-hash (waiting for an `!include`, or its error) is never hydrated: its markup is
+      // the content, so it is updated like any element, and a stale SVG goes
+      if (!from.dataset.hash || !to.dataset.hash) {
+        delete from._src;
+        return true;
+      }
       if (from.dataset.hash === to.dataset.hash && from.dataset.done === from.dataset.hash) {
         copyAttrs(from, to, ["data-line", "data-line-end"]);
         return false;
@@ -156,7 +162,7 @@ async function update(payload) {
   if (payload.environment && typeof payload.environment === "object") {
     const e = payload.environment;
     labels = e.labels && typeof e.labels === "object" ? e.labels : {};
-    current.env = { links: e.links || {}, notes: e.notes || {}, noteLinks: e.noteLinks || {}, taskViews: e.taskViews, viewBlocks: e.viewBlocks };
+    current.env = { links: e.links || {}, notes: e.notes || {}, noteLinks: e.noteLinks || {}, taskViews: e.taskViews, viewBlocks: e.viewBlocks, diagramIncludes: e.diagramIncludes };
     envChanged = true;
   }
   if (!current.env) {

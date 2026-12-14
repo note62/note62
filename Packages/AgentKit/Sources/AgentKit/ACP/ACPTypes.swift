@@ -219,6 +219,8 @@ public struct ACPToolCall: Sendable, Equatable {
     public var locations: [ACPToolLocation]?
     /// The arguments the agent called the tool with (`rawInput`); not part of every message.
     public var rawInput: JSONValue?
+    /// What the tool returned (`rawOutput`), as the agent sent it; not part of every message.
+    public var rawOutput: JSONValue?
 
     /// A call as the agent wrote it (the object `toolCall` of a request or the body of `tool_call`).
     public init?(json value: JSONValue) { self.init(Optional(value)) }
@@ -236,6 +238,7 @@ public struct ACPToolCall: Sendable, Equatable {
             return ACPToolLocation(path: path, line: $0["line"]?.intValue)
         }
         rawInput = value?["rawInput"]
+        rawOutput = value?["rawOutput"]
     }
 }
 

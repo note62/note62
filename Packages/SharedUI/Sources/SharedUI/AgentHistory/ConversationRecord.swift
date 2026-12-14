@@ -134,6 +134,24 @@ struct StoredToolCall: Codable, Equatable, Sendable {
     var input: String?
     var detail: String?
     var paths: [String]
+    /// Why the call failed (the category only) and the exit code of a command; absent in older records.
+    var failure: AgentStepFailure?
+    var exitCode: Int?
+
+    init(
+        id: String, kind: AgentToolCard.Kind, status: AgentToolCard.Status, step: AgentStep?, input: String?,
+        detail: String?, paths: [String], failure: AgentStepFailure? = nil, exitCode: Int? = nil
+    ) {
+        self.id = id
+        self.kind = kind
+        self.status = status
+        self.step = step
+        self.input = input
+        self.detail = detail
+        self.paths = paths
+        self.failure = failure
+        self.exitCode = exitCode
+    }
 }
 
 struct StoredProposal: Codable, Equatable, Sendable {
@@ -189,7 +207,8 @@ extension StoredEntry {
                     id: card.id, kind: card.kind, status: card.status, step: step,
                     input: (step?.showsInput ?? false) ? card.input : nil,
                     detail: (step?.showsOutput ?? false) ? card.detail : nil,
-                    paths: (step?.isProtected ?? false) ? [] : card.paths))
+                    paths: (step?.isProtected ?? false) ? [] : card.paths,
+                    failure: card.status == .failed ? card.failure : nil, exitCode: card.exitCode))
         case .externalChanges(let paths, let rescan):
             self = .externalChanges(paths: paths, rescan: rescan)
         case .failure, .permission, .fileChange:
@@ -312,6 +331,8 @@ extension AgentChatEntry.Kind {
             if card.status == .pending || card.status == .running { card.status = .interrupted }
             card.step = call.step
             card.input = call.input
+            card.failure = call.failure
+            card.exitCode = call.exitCode
             return RestoredEntry(kind: .toolCall(card))
         case .externalChanges(let paths, let rescan):
             return RestoredEntry(kind: .externalChanges(paths: paths, rescan: rescan))
