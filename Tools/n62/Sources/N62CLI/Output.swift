@@ -211,9 +211,11 @@ struct TaskJSON: Encodable {
 }
 
 struct TaskGroupJSON: Encodable {
-    /// `overdue`, `today`, `day` (with `date`) or `all`.
+    /// `overdue`, `today`, `day` (with `date`), `all` or `priority` (with `priority`).
     var kind: String
     var date: String?
+    /// The priority token (`!`, `!!`, `!!!`) of a `priority` group.
+    var priority: String?
     var tasks: [TaskJSON]
 
     init(_ group: IndexedTaskGroup) {
@@ -224,6 +226,9 @@ struct TaskGroupJSON: Encodable {
             kind = "day"
             date = day.description
         case .all: kind = "all"
+        case .priority(let level):
+            kind = "priority"
+            priority = level.token
         }
         tasks = group.tasks.map(TaskJSON.init)
     }

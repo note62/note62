@@ -17,9 +17,9 @@ import WebKit
         #expect((await harness.js(policy) as? String)?.contains("https:") == false)
         harness.controller.scroll(toLine: 250)
         await harness.sleep(0.4)
-        harness.controller.allowsRemoteImages = true
-        await harness.sleep(0.2)
-        await harness.controller.waitUntilReady()
+        // The reload starts a moment after the change (the line at the top is read first), and a call made into the
+        // page that is replaced ends with `networkConnectionLost`: so the new page is waited for, not a time.
+        await harness.afterReload { harness.controller.allowsRemoteImages = true }
         // The document is shown again and the scroll position restored: how long that takes depends on the
         // machine, so the state is waited for, not a fixed time.
         var line = Double.nan
@@ -32,9 +32,7 @@ import WebKit
         #expect((await harness.js(policy) as? String)?.contains("img-src note62: data: https:") == true)
         #expect(harness.number(await harness.js("return document.querySelectorAll('h1').length")) == 2)
         #expect(abs(line - 250) <= 3, "scroll position kept: \(line)")
-        harness.controller.allowsRemoteImages = false
-        await harness.sleep(0.2)
-        await harness.controller.waitUntilReady()
+        await harness.afterReload { harness.controller.allowsRemoteImages = false }
         #expect((await harness.js(policy) as? String)?.contains("https:") == false)
     }
 

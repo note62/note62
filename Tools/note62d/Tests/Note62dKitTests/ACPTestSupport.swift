@@ -225,6 +225,41 @@ func connectAgent(
     return frame.map { UInt16(webSocketErrorCode: $0.closeCode) }
 }
 
+/// `connectAgent` for a connection that the server is expected to close at once (a refusal): returns the close code.
+///
+/// The WebSocket client library can lose a frame that arrives in the same read as the response to the upgrade and then
+/// waits for a close that never comes. How often the two arrive together depends on how busy the machine is, so a
+/// connection that stays silent for `attemptTimeout` is dropped and made again; only the retries fail the test. The
+/// timeout is not a bound on the server: it is the time after which a lost frame is told from a slow one.
+@discardableResult
+func connectRefused(
+    port: Int, token: String? = acpWriteSecret, agent: String? = nil, path: String = "/.note62d/acp",
+    version: String? = "1", attempts: Int = 4, attemptTimeout: Duration = .seconds(5),
+    _ body: @escaping @Sendable (AgentLink) async throws -> Void = { try await drain($0) }
+) async throws -> UInt16? {
+    enum Outcome: Sendable {
+        case closed(UInt16?)
+        case silent
+    }
+    for _ in 0..<attempts {
+        let outcome = try await withThrowingTaskGroup(of: Outcome.self) { group in
+            group.addTask {
+                .closed(
+                    try await connectAgent(
+                        port: port, token: token, agent: agent, path: path, version: version, body))
+            }
+            group.addTask {
+                try await Task.sleep(for: attemptTimeout)
+                return .silent
+            }
+            defer { group.cancelAll() }
+            return try await group.next() ?? .silent
+        }
+        if case .closed(let code) = outcome { return code }
+    }
+    throw TestFailure("the server did not close the refused connection in \(attempts) attempts")
+}
+
 /// Every file of the vault but its metadata, by path.
 func vaultFiles(_ root: URL) -> [String: Data] {
     var found: [String: Data] = [:]

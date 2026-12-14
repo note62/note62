@@ -54,9 +54,9 @@ struct MainWindowView: View {
     /// The colors of the window around the editor, from the theme.
     private var chrome: ChromePalette { ChromePalette(appearance.active(colorScheme, contrast)) }
 
-    /// The theme of this window and the one for paper.
+    /// The theme of the note surface of this window (export) and the one for paper.
     private var themes: NoteThemes {
-        NoteThemes(window: appearance.active(colorScheme, contrast), printing: appearance.printing())
+        NoteThemes(surface: appearance.surface(colorScheme, contrast), printing: appearance.printing())
     }
 
     var body: some View {
@@ -92,7 +92,7 @@ struct MainWindowView: View {
                     .frame(width: clampedAgentWidth)
                 }
             }
-            WindowStatusBar(session: session, model: model, agent: agent, mode: viewMode) { card in
+            WindowStatusBar(session: session, agent: agent, mode: viewMode) { card in
                 inspectorTab = card
                 agentPanelVisible = true
             }
@@ -237,7 +237,7 @@ struct MainWindowView: View {
         do {
             guard
                 let exporter = host.makeExporter(
-                    session: session, note: note.path, text: note.text, theme: themes.window)
+                    session: session, note: note.path, text: note.text, theme: themes.surface)
             else {
                 throw PreviewExportError.noContent
             }

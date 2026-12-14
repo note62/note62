@@ -300,6 +300,8 @@ final class EditorController: NSObject, NSTextViewDelegate, EditorBuffer {
         if textView.textStorage?.length == 0 { textView.font = style.baseFont }
         textView.backgroundColor = style.backgroundColor
         scrollView.backgroundColor = style.backgroundColor
+        // The scrollers, the menus and the popovers of the editor follow the surface, not the window.
+        scrollView.appearance = NSAppearance(named: style.appearance == .dark ? .darkAqua : .aqua)
         textView.insertionPointColor = style.cursorColor
         textView.selectedTextAttributes = [.backgroundColor: style.selectionColor]
         textView.typingAttributes = style.baseAttributes
@@ -538,11 +540,14 @@ public struct EditorView: NSViewRepresentable {
         self.configuration = configuration
     }
 
+    /// The surface of the note can differ from the window (`EditorConfiguration.appearance`).
+    private var resolvedAppearance: Appearance { configuration.appearance ?? (colorScheme == .dark ? .dark : .light) }
+
     public func makeCoordinator() -> Coordinator { Coordinator() }
 
     public func makeNSView(context: Context) -> NSScrollView {
         let controller = EditorController(
-            session: session, configuration: configuration, appearance: colorScheme == .dark ? .dark : .light)
+            session: session, configuration: configuration, appearance: resolvedAppearance)
         context.coordinator.controller = controller
         controller.scheduleLinkDecoration()
         controller.textView.isEditable = configuration.isEditable
@@ -554,7 +559,7 @@ public struct EditorView: NSViewRepresentable {
         view.isHidden = isObscured
         context.coordinator.controller?.use(session)
         context.coordinator.controller?.update(
-            configuration: configuration, appearance: colorScheme == .dark ? .dark : .light)
+            configuration: configuration, appearance: resolvedAppearance)
     }
 
     public static func dismantleNSView(_ view: NSScrollView, coordinator: Coordinator) {

@@ -243,11 +243,12 @@ struct RootView: View {
                 model.session?.open(path, line: nil)
             }
         }
-        // `-N62TaskView today|overdue|upcoming|in-progress|no-date|done|tag:<name>` shows a view of tasks.
+        // `-N62TaskView today|overdue|upcoming|in-progress|no-date|done|by-area|by-priority|tag:<name>` shows a view of tasks.
         if let name = UserDefaults.standard.string(forKey: "N62TaskView") {
             let kinds: [String: TaskViewKind] = [
                 "today": .today, "overdue": .overdue, "upcoming": .upcoming, "in-progress": .inProgress,
                 "no-date": .noDate, "done": .done, "by-area": .byArea,
+                "by-priority": .byPriority,
             ]
             if let kind = kinds[name] ?? (name.hasPrefix("tag:") ? .tag(String(name.dropFirst(4))) : nil) {
                 model.session?.showTaskView(kind)
