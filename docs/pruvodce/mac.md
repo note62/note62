@@ -248,7 +248,7 @@ Do pole „Zeptejte se agenta…“ napište otázku; agent vidí otevřenou poz
 - **„Přímé API“:** Anthropic (Claude), OpenAI, Google Gemini, Ollama (jen na tomto počítači). Klíč API se ukládá do Klíčenky.
 - **„Vzdálení agenti“:** adresa `wss://…`, agent na serveru, token, „Otestovat spojení“. Server pro ně umí `note62d` (viz [provoz note62d](note62d.md#vzdálení-agenti)). V panelu je zatím vybrat nejde (rozpracováno, #302).
 - **„Základní pokyny“:** co se agent o Note62 dozví (do 4000 znaků; „Obnovit výchozí znění“).
-- **„Úroveň oprávnění“:** „Čtení“ (jen čte), „Koncepty“, „Zápis“ (navrhuje změny, každou potvrzujete). Koncepty a Zápis se zatím chovají stejně (#281).
+- **„Přístup agenta“:** „Plný přístup“ (výchozí): místní agent pracuje jako v terminálu, může číst, měnit a mazat soubory a spouštět příkazy kdekoli, kam má přístup váš účet, i mimo vault, a za jeho kroky odpovídáte vy; Note62 ukáže, co změnil ve vaultu, a změnu můžete vrátit. „Ptát se“: každou žádost agenta potvrzujete na kartě.
 - **„Soukromí“:** složky vyloučené pro agenty – agent je nevidí ani přes server MCP.
 
 ### Rychlé akce AI

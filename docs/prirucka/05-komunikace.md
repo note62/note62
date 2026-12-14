@@ -307,7 +307,7 @@ sequenceDiagram
 - Od agenta: `session/request_permission` (vrátí jen nabídnutou volbu, jinak `cancelled`), `fs/read_text_file` (absolutní cesta uvnitř vaultu, bez `.` a `..`, do 4 MiB), `fs/write_text_file` (jen `.md`, do 500 000 znaků; vytvoří návrh a **čeká na rozhodnutí**: schváleno → `{}`, zamítnuto → `-32603` „The user rejected the change.“, souběžná změna → `-32603`), `terminal/*` → metoda nenalezena.
 - `session/update`: text, myšlenky, volání nástrojů a jejich aktualizace, plán. Změny ve vaultu, které agent udělal vlastními nástroji mimo schválení, panel ukáže jako „Změněno bez vašeho schválení“.
 
-**Úrovně oprávnění** (`AgentPermissionLevel`, `AgentSettingsLayers.swift`): `read` (Čtení), `drafts` (Koncepty), `write` (Zápis). U lokálního agenta se `drafts` a `write` chovají stejně – obojí jen vytváří návrhy ke schválení. Rozlišení je rozpracované (#281, issue #180).
+**Přístup agenta** (`AgentAccess`, `AgentSettingsLayers.swift`, #497): `full` (Plný přístup, výchozí) a `ask` (Ptát se). Plný přístup: Note62 povoluje žádosti ACP agenta samo a `fs/*` jde přímo na disk; Ptát se: karta a návrhy ke schválení. Dřívější úrovně Čtení / Koncepty / Zápis (#180) jsou zrušené, uložené hodnoty se převádějí.
 
 ### Vzdálený agent
 
