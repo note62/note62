@@ -140,6 +140,8 @@ public final class AgentPanelModel {
     /// Text that arrived and is not in `entries` yet: the answer is shown at most every `flushInterval`, not for
     /// every piece the stream delivers (each change redraws the transcript).
     @ObservationIgnored var pendingText = ""
+    /// The agent started another message: the next text is an entry of its own, not a continuation of the last one.
+    @ObservationIgnored var startsNewMessage = false
     @ObservationIgnored var flushTask: Task<Void, Never>?
     /// How many times streamed text was written to `entries` (tests check that the pieces are batched).
     @ObservationIgnored private(set) var textUpdates = 0
@@ -479,10 +481,22 @@ public final class AgentPanelModel {
         pendingText = ""
         textUpdates += 1
         scheduleHistorySave()
-        if let last = entries.indices.last, case .assistant(let text) = entries[last].kind {
+        let startsNew = startsNewMessage
+        startsNewMessage = false
+        if !startsNew, let last = entries.indices.last, case .assistant(let text) = entries[last].kind {
             entries[last].kind = .assistant(text: text + delta)
         } else {
             append(.assistant(text: delta))
+        }
+    }
+
+    /// A message of the agent outside of a turn: chunks that follow each other are one note.
+    func appendAgentNote(_ text: String) {
+        flushText()
+        if let last = entries.indices.last, case .agentNote(let known) = entries[last].kind {
+            entries[last].kind = .agentNote(text: known + text)
+        } else if !text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
+            append(.agentNote(text: text))
         }
     }
 

@@ -460,6 +460,11 @@ extension AgentPanelModel {
         switch update {
         case .agentMessageChunk(let content):
             if case .text(let text) = content { enqueueText(text) }
+        case .agentMessageBreak:
+            flushText()
+            startsNewMessage = true
+        case .agentNote(let content):
+            if case .text(let text) = content { appendAgentNote(text) }
         case .toolCall(let call), .toolCallUpdate(let call):
             flushText()
             upsertToolCard(mappedToolCall(call))

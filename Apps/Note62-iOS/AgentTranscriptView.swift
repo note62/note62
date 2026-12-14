@@ -158,6 +158,9 @@ private struct AgentEntryView: View {
         case .assistant(let text):
             Text(Self.markdown(text)).lineSpacing(3).textSelection(.enabled)
                 .frame(maxWidth: .infinity, alignment: .leading)
+        case .agentNote(let text):
+            Text(text).font(.footnote).foregroundStyle(.secondary).textSelection(.enabled)
+                .frame(maxWidth: .infinity, alignment: .leading)
         case .proposal(let proposal, let problem, let isBusy):
             AgentProposalCard(proposal: proposal, problem: problem, isBusy: isBusy, model: model)
         case .skipped(let path):

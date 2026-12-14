@@ -137,6 +137,9 @@ public struct AgentChatEntry: Identifiable, Equatable, Sendable {
         case user(text: String, note: String?, selectionCharacters: Int?)
         /// The streamed answer; it grows while the turn runs.
         case assistant(text: String)
+        /// A message of an ACP agent outside of a turn (a warning of the agent about itself, for instance): shown
+        /// muted, apart from the answer. It is not part of the answer, not kept in the history and not handed over.
+        case agentNote(text: String)
         /// A tool the agent used (`read_note`, `search_notes`, ...).
         case tool(name: String, isFinished: Bool, isError: Bool)
         case proposal(EditProposal, problem: ProposalProblem?, isBusy: Bool)
