@@ -217,4 +217,45 @@ extension AgentPanelHistoryTests {
         // Once the person has chosen, a single provider has nothing left to choose.
         #expect(setup.panel.providerMenuChoices(.iOS).isEmpty || offered.count > 1)
     }
+
+    /// A save of the open conversation that nobody asked for (a renamed note makes it dirty).
+    private func saveAfterARename(_ setup: Setup, id: UUID) throws -> StoredAgent {
+        setup.panel.followMoves([(from: "a.md", to: "b.md")])
+        setup.panel.saveHistoryNow()
+        return try store(setup).readPlain(id).agent
+    }
+
+    @Test(arguments: [
+        StoredAgent(backend: "api", provider: "removed-provider", acpID: nil, name: "Removed"),
+        StoredAgent(backend: "acp", provider: nil, acpID: "deleted-agent", name: "Deleted Agent"),
+        StoredAgent(backend: "remote", provider: nil, acpID: "deleted-remote", name: "Server Agent"),
+    ])
+    func aSaveWithoutAChoiceKeepsTheStoredRecipient(agent: StoredAgent) async throws {
+        let setup = try await setup([[.text("Fine.")]])
+        defer { finish(setup) }
+        let id = UUID()
+        try open(record(id, agent: agent), in: setup)
+        #expect(setup.panel.recipientGone)
+        #expect(setup.panel.currentAgentName == agent.name)
+
+        #expect(try saveAfterARename(setup, id: id) == agent)
+        // Opened again, it still has no recipient.
+        setup.panel.newConversation()
+        #expect(setup.panel.openConversation(id) == .opened)
+        #expect(setup.panel.recipientGone)
+        // The exported text names the agent it was held with.
+        #expect(setup.panel.conversationExport(at: Date(timeIntervalSince1970: 0))?.text.contains(agent.name) == true)
+    }
+
+    @Test func theChoiceOfAnAgentChangesWhatIsSaved() async throws {
+        let setup = try await setup([[.text("Fine.")]])
+        defer { finish(setup) }
+        let id = UUID()
+        let agent = StoredAgent(backend: "acp", provider: nil, acpID: "deleted-agent", name: "Deleted Agent")
+        try open(record(id, agent: agent), in: setup)
+        setup.panel.continueConversation(with: .provider(.anthropic))
+        let saved = try saveAfterARename(setup, id: id)
+        #expect(saved.backend == "api")
+        #expect(saved.provider == "anthropic")
+    }
 }

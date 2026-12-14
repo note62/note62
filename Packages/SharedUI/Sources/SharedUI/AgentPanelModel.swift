@@ -50,6 +50,9 @@ public final class AgentPanelModel {
     /// is shown for reading, nothing goes out, and its text is handed to another agent only after the person chooses
     /// one (`selectBackend`, `selectProvider`).
     public internal(set) var recipientGone = false
+    /// The recipient the shown conversation was saved with while `recipientGone`: what is saved, exported and shown as
+    /// its agent until the person chooses one, whatever the panel itself has selected.
+    @ObservationIgnored var goneRecipient: StoredAgent?
 
     @ObservationIgnored let vault: Vault
     @ObservationIgnored let indexProvider: @MainActor () -> VaultIndex?

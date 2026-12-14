@@ -98,15 +98,18 @@ extension AgentPanelModel {
     }
 
     private var storedAgent: StoredAgent {
+        // A conversation without its recipient is saved with the one it was held with, not with what the panel shows
+        // (a rename of a note saves it too); only the person's choice (`handOver`) changes it.
+        if recipientGone, let gone = goneRecipient { return gone }
         switch backend {
         case .api:
-            StoredAgent(backend: "api", provider: provider.rawValue, acpID: nil, name: currentAgentName)
+            return StoredAgent(backend: "api", provider: provider.rawValue, acpID: nil, name: currentAgentName)
         case .onDevice:
-            StoredAgent(backend: "device", provider: nil, acpID: nil, name: currentAgentName)
+            return StoredAgent(backend: "device", provider: nil, acpID: nil, name: currentAgentName)
         case .acp(let id):
-            StoredAgent(backend: "acp", provider: nil, acpID: id, name: currentAgentName)
+            return StoredAgent(backend: "acp", provider: nil, acpID: id, name: currentAgentName)
         case .remote(let id):
-            StoredAgent(backend: "remote", provider: nil, acpID: id, name: currentAgentName)
+            return StoredAgent(backend: "remote", provider: nil, acpID: id, name: currentAgentName)
         }
     }
 
@@ -365,6 +368,7 @@ extension AgentPanelModel {
     }
 
     private func restoreRecipient(of record: ConversationRecord) {
+        defer { goneRecipient = recipientGone ? record.agent : nil }
         // The conversation keeps the recipient it was held with, also when that one is gone from the settings: it is
         // shown, nothing is sent, and the earlier text goes to another agent only after the person chooses one.
         recipientGone = false

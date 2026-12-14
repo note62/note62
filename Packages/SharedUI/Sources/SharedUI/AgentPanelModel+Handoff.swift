@@ -217,13 +217,14 @@ extension AgentPanelModel {
 
     /// The name of the agent the header shows.
     public var currentAgentName: String {
+        if recipientGone, let gone = goneRecipient { return gone.name }
         switch backend {
         case .api:
-            provider == .anthropic
+            return provider == .anthropic
                 ? AgentSettingsModel.displayName(ofModel: effective.model) : provider.displayName
-        case .onDevice: QuickActionText.onDeviceName
-        case .acp(let id): acpAgent(id)?.name ?? id
-        case .remote(let id): remoteAgent(id)?.name ?? id
+        case .onDevice: return QuickActionText.onDeviceName
+        case .acp(let id): return acpAgent(id)?.name ?? id
+        case .remote(let id): return remoteAgent(id)?.name ?? id
         }
     }
 }
