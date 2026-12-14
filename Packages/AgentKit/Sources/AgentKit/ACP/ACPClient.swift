@@ -43,12 +43,12 @@ public struct ACPClientConfiguration: Sendable {
 ///   answers the agent only when the user approves it (success) or rejects it (an error).
 /// - A permission request without a valid choice of the user is answered as cancelled, never as approval.
 public actor ACPClient {
-    private struct PermissionWait {
+    struct PermissionWait {
         let resolver: OneShot<ACPPermissionDecision>
         let task: Task<Void, Never>
     }
 
-    private struct SessionState {
+    struct SessionState {
         var promptActive = false
         /// Set by `cancel` during a turn: writes asked for after it are refused.
         var cancelling = false
@@ -56,22 +56,24 @@ public actor ACPClient {
         var permissions: [UUID: PermissionWait] = [:]
         /// `session/load` is running: the agent replays the conversation as updates, which the panel already has.
         var replaying = false
+        /// The options the agent announced (`ACPConfigOption`).
+        var configOptions: [ACPConfigOption] = []
     }
 
     /// Updates, proposals, outside changes and the end of the connection. Has one consumer.
     public nonisolated let events: AsyncStream<ACPEvent>
 
-    private let connection: ACPConnection
-    private let eventSink: AsyncStream<ACPEvent>.Continuation
+    let connection: ACPConnection
+    let eventSink: AsyncStream<ACPEvent>.Continuation
     private let access: AgentNoteAccess
     private let proposals: ProposalStore
     private let permissionHandler: any ACPPermissionHandler
     let configuration: ACPClientConfiguration
     let rootPath: String
     private let rootPaths: [[String]]
-    private var initializeResult: ACPInitializeResult?
+    var initializeResult: ACPInitializeResult?
     private var initializing = false
-    private var sessions: [ACPSessionID: SessionState] = [:]
+    var sessions: [ACPSessionID: SessionState] = [:]
     private var appliedTexts: [String: String] = [:]
     private var ownProposals: [UUID: String] = [:]
     private var closed = false
@@ -170,7 +172,9 @@ public actor ACPClient {
         guard let id = result["sessionId"]?.stringValue, !id.isEmpty else {
             throw ACPError.malformed("The response to session/new has no session id.")
         }
-        sessions[id] = SessionState()
+        var state = SessionState()
+        state.configOptions = ACPConfigOption.list(response: result)
+        sessions[id] = state
         return id
     }
 
@@ -204,8 +208,14 @@ public actor ACPClient {
         } catch is CancellationError {
             eventSink.yield(.turnEnded(sessionID: sessionID, .cancelled))
             return .cancelled
+        } catch {
+            // A failed prompt ends the turn too: this marks the end of its updates in the stream, so whoever reads
+            // `events` knows it has them all before it reports the failure.
+            eventSink.yield(.turnEnded(sessionID: sessionID, .other("error")))
+            throw error
         }
         guard let reason = result["stopReason"]?.stringValue else {
+            eventSink.yield(.turnEnded(sessionID: sessionID, .other("error")))
             throw ACPError.malformed("The response to session/prompt has no stop reason.")
         }
         let stop = ACPStopReason(wire: reason)
@@ -302,6 +312,7 @@ public actor ACPClient {
             }
             if sessions[sessionID]?.replaying == true { return }
             let parsed = ACPSessionUpdate(update)
+            if handleConfigOptionsUpdate(parsed, sessionID: sessionID) { return }
             eventSink.yield(.update(sessionID: sessionID, parsed))
             yieldLimits(of: parsed, update: update, params: params, sessionID: sessionID)
         default:
@@ -394,17 +405,7 @@ public actor ACPClient {
         eventSink.yield(.noteRead(sessionID: sessionID, path: relative))
         guard startLine != nil || limit != nil else { return ["content": .string(text)] }
 
-        // Swift reads "\r\n" as one character, so a plain split on "\n" would not see the lines of a CRLF note.
-        // The slice has "\n" line ends.
-        var lines = text.split(omittingEmptySubsequences: false) { $0 == "\n" || $0 == "\r\n" }
-        let endsWithNewline = lines.last == ""
-        if endsWithNewline { lines.removeLast() }
-        let from = min((startLine ?? 1) - 1, lines.count)
-        let to = limit.map { from + min($0, lines.count - from) } ?? lines.count
-        let slice = lines[from..<to]
-        var content = slice.joined(separator: "\n")
-        if !slice.isEmpty, endsWithNewline || to < lines.count { content += "\n" }
-        return ["content": .string(content)]
+        return ["content": .string(ACPTextSlice.lines(of: text, from: startLine, limit: limit))]
     }
 
     private func requireWritesAllowed() throws {
@@ -586,11 +587,13 @@ extension ACPClient {
         do {
             // The notifications of the replay are handled before this response (the connection dispatches the
             // messages in the order they came), so the flag is still set for all of them.
-            _ = try await connection.request("session/load", .object(parameters))
+            let result = try await connection.request("session/load", .object(parameters))
+            state.configOptions = ACPConfigOption.list(response: result)
         } catch {
             sessions[id] = nil
             throw error
         }
         sessions[id]?.replaying = false
+        sessions[id]?.configOptions = state.configOptions
     }
 }

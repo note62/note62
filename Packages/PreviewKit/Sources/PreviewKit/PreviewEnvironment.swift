@@ -196,6 +196,7 @@ public enum PreviewLabels {
         labels["today"] = string("due.today")
         labels["tomorrow"] = string("due.tomorrow")
         labels["diagramError"] = string("diagram.error")
+        labels["markmapEmpty"] = string("diagram.markmapEmpty")
         labels["properties"] = string("frontmatter.properties")
         labels["transclusionLimit"] = string("transclusion.limit")
         labels["tasksPlaceholder"] = string("tasks.placeholder")

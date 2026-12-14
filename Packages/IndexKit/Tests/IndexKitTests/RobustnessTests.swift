@@ -72,6 +72,15 @@ struct RobustnessTests {
         #expect(try env.openIndex().wasRebuilt)
     }
 
+    /// Links to `.mermaid` and `.plantuml` files were stored as links to notes by the version 9 of the contents.
+    @Test func anIndexWithTheLinksOfTheVersionBeforeDiagramsIsRebuilt() async throws {
+        let env = try TestVault()
+        var index: VaultIndex? = try env.openIndex()
+        try await index!.write { db in try db.execute(sql: "UPDATE meta SET value = '9' WHERE key = 'contentVersion'") }
+        index = nil
+        #expect(try env.openIndex().wasRebuilt)
+    }
+
     @Test func rebuildingNeverTouchesTheHistory() async throws {
         let env = try TestVault()
         let history = env.indexDirectory.deletingLastPathComponent().appendingPathComponent(

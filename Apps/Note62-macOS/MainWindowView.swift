@@ -27,7 +27,7 @@ struct MainWindowView: View {
     @State private var searchSeed = ""
     @AppStorage(EditorSetting.lineNumbersKey) private var lineNumbers = true
     @AppStorage("sidebarVisible") private var sidebarVisible = true
-    @AppStorage("sidebarSection") private var sidebarSection = SidebarSection.files
+    @AppStorage(SidebarSection.storageKey) private var sidebarSection = SidebarSection.files
     @AppStorage("sidebarWidth") private var sidebarWidth = PanelWidth.sidebarDefault
     @AppStorage("agentPanelWidth") private var agentPanelWidth = PanelWidth.agentDefault
     @State private var isFullScreen = false
@@ -66,7 +66,7 @@ struct MainWindowView: View {
                 if sidebarVisible {
                     SidebarView(
                         session: session, model: model, section: sidebarSection, width: clampedSidebarWidth,
-                        lockFlow: $lockFlow, refactor: $refactor)
+                        lockFlow: $lockFlow, refactor: $refactor, openTag: showTag)
                     PanelDivider(
                         width: $sidebarWidth, side: .leading, range: PanelWidth.sidebarRange,
                         defaultWidth: PanelWidth.sidebarDefault, label: "Resize Sidebar")
@@ -83,12 +83,12 @@ struct MainWindowView: View {
                         defaultWidth: PanelWidth.agentDefault, label: "Resize Agent Panel")
                     InspectorPanel(
                         session: session, agent: agent, tab: $inspectorTab, mode: viewMode, host: host,
-                        openTag: showTag, hide: { agentPanelVisible = false }
+                        hide: { agentPanelVisible = false }
                     )
                     .frame(width: clampedAgentWidth)
                 }
             }
-            WindowStatusBar(session: session, model: model, agent: agent) { card in
+            WindowStatusBar(session: session, model: model, agent: agent, mode: viewMode) { card in
                 inspectorTab = card
                 agentPanelVisible = true
             }
@@ -130,6 +130,7 @@ struct MainWindowView: View {
         .task { await debugExport() }
         #endif
         .focusedSceneValue(\.noteActions, NoteExport.actions(session: session, host: host, themes: themes))
+        .environment(\.windowNoteActions, NoteExport.actions(session: session, host: host, themes: themes))
         .focusedSceneValue(\.lockFlow, $lockFlow)
         .lockDialogs(session: session, flow: $lockFlow)
         .environment(\.lockFlowBinding, $lockFlow)
@@ -448,7 +449,7 @@ struct MainWindowView: View {
 }
 
 extension MainWindowView {
-    /// A tag clicked in the right panel: the search of the vault for the notes with it.
+    /// A tag clicked in the list of tags: the search of the vault for the notes with it.
     fileprivate func showTag(_ name: String) {
         searchSeed = "tag:\(name)"
         overlay = .search
@@ -485,7 +486,7 @@ extension MainWindowView {
 /// the only one that shows the tree).
 struct BreadcrumbView: View {
     let session: VaultSession
-    @AppStorage("sidebarSection") private var sidebarSection = SidebarSection.files
+    @AppStorage(SidebarSection.storageKey) private var sidebarSection = SidebarSection.files
     @Environment(\.chrome) private var chrome
 
     var body: some View {

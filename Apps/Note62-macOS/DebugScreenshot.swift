@@ -140,7 +140,7 @@ enum DebugScreenshot {
         let settings = NSApp.windows.first { $0.identifier?.rawValue.contains("Settings") == true }
         if wantsSettings, let settings {
             // The pane scrolls; the picture shows all of it.
-            if settings.frame.height < 800 { settings.setContentSize(NSSize(width: 520, height: 820)) }
+            if settings.frame.height < 800 { settings.setContentSize(NSSize(width: SettingsView.width, height: 820)) }
             return settings
         }
         return NSApp.windows.first(where: { $0.contentView != nil && $0.frame.width > 300 })

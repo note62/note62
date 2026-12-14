@@ -91,20 +91,6 @@ extension AgentPanelModel {
 
     // MARK: Sending
 
-    func sendACP(_ text: String, attached: AgentContext) {
-        draft = ""
-        cancelRequested = false
-        append(
-            .user(
-                text: text, note: attached.currentNote, selectionCharacters: attached.selection?.text.count))
-        recordContext(attached)
-        isRunning = true
-        let turn = generation
-        runTask = Task { [weak self] in
-            await self?.runACP(text, context: attached, generation: turn)
-        }
-    }
-
     /// Cancels the turn of the agent: the questions waiting for the user are answered as cancelled and the writes
     /// waiting for approval are rejected (the client does it, the agent ends the turn).
     func cancelACPTurn() {
@@ -112,12 +98,16 @@ extension AgentPanelModel {
         Task { await run.client.cancel(session: run.sessionID) }
     }
 
-    private func runACP(_ text: String, context: AgentContext, generation turn: Int) async {
+    func runACP(_ text: String, context: AgentContext, generation turn: Int) async {
         var started: ACPRun?
         var sentHandoff: [HandoffTurn] = []
+        var turnsBeforePrompt: Int?
         do {
             let run = try await ensureACPRun(turn: turn)
             started = run
+            // A change of the model or the effort the user just made is applied before the question is sent.
+            // (Stop does not wait for the agent to answer it.)
+            if let change = acp.configTask { _ = await valueUnlessCancelled { await change.value } }
             guard turn == generation else { return }
             if Task.isCancelled {
                 // Stopped while the agent was starting: nothing was sent.
@@ -139,6 +129,7 @@ extension AgentPanelModel {
             }
             for path in prompt.skipped { append(.skipped(path: path)) }
             let before = run.endedTurns
+            turnsBeforePrompt = before
             let reason = try await run.client.prompt(session: run.sessionID, prompt.blocks)
             await waitForTurnEnd(run, after: before, generation: turn)
             guard turn == generation else { return }
@@ -147,8 +138,15 @@ extension AgentPanelModel {
         } catch {
             guard turn == generation else { return }
             if handoff.isEmpty { handoff = sentHandoff }  // the prompt failed: a retry sends the earlier talk again
+            // The updates the agent sent before the error may still be on their way: they belong above the failure, so
+            // the failure waits for the end of the turn that the client puts after them.
+            if let started, let before = turnsBeforePrompt {
+                await waitForTurnEnd(started, after: before, generation: turn)
+            }
+            guard turn == generation else { return }
             flushText()
             failACP(error, run: started)
+            noteTurnFailure()
         }
         guard turn == generation else { return }
         await syncProposals()
@@ -259,6 +257,15 @@ extension AgentPanelModel {
                 }
             }
             acp.run = run
+            if case .acp(let agent) = backend {
+                // Stop does not wait for the agent to answer the remembered choices: the run is dropped.
+                let options = await valueUnlessCancelled {
+                    await self.prepareACPOptions(
+                        client: client, session: session, agent: agent, isRestored: isRestored)
+                }
+                await acp.optionsGate?()
+                try announce(options ?? [], of: run, turn: turn)
+            }
             return run
         } catch {
             await client.shutdown()
@@ -266,6 +273,22 @@ extension AgentPanelModel {
             if restart, turn == generation, !isShutDown { return try await ensureACPRun(turn: turn) }
             throw error
         }
+    }
+
+    /// Announces the options prepared for a run, unless the run is no longer the one of the panel.
+    ///
+    /// Setting the remembered choices can take a while: the conversation may have been reset or another agent chosen
+    /// meanwhile. The options of this session are then nobody's, and announcing them would also save them as the
+    /// offer of the agent that is selected now.
+    private func announce(_ options: [ACPConfigOption], of run: ACPRun, turn: Int) throws {
+        guard turn == generation, !isShutDown, !Task.isCancelled, acp.run === run else {
+            if acp.run === run {
+                acp.run = nil
+                run.eventTask?.cancel()
+            }
+            throw CancellationError()
+        }
+        announceACPOptions(options)
     }
 
     private func newACPSession(client: ACPClient, capabilities: ACPAgentCapabilities) async throws -> ACPSessionID {
@@ -284,6 +307,8 @@ extension AgentPanelModel {
         acp.earlyCancelled = []
         acp.agentWrites = []
         acp.lastProposals = nil
+        resetACPOptions()
+        acp.configTask = nil
         guard let run = acp.run else { return }
         acp.run = nil
         run.eventTask?.cancel()
@@ -354,6 +379,7 @@ extension AgentPanelModel {
             break
         case .disconnected(let error):
             acp.run = nil
+            resetACPOptions()
             acp.lastProposals = run.proposals
             Task { await run.launched.terminate() }
             let reason = (error as ACPError).description
@@ -373,6 +399,8 @@ extension AgentPanelModel {
         case .plan(let entries):
             flushText()
             setPlan(entries)
+        case .configOptions(let options):
+            announceACPOptions(options)
         case .usage(let update):
             recordQuota(update)
         case .userMessageChunk, .agentThoughtChunk, .other:

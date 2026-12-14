@@ -29,7 +29,7 @@ Návod odpovídá stavu na větvi `main`. Požadavky: macOS 15 nebo novější; 
 Při prvním spuštění se ukáže obrazovka **„Vítejte v Note62“** s textem „Poznámky jsou obyčejné soubory Markdown ve složce, kterou si vyberete.“:
 
 - **„Otevřít existující složku…“** – vyberete složku, kde už poznámky máte (dialog „Vyberte složku s poznámkami“). Note62 v ní založí skrytou složku `.note62` se souborem `vault.json` (identita vaultu) a nic dalšího nemění.
-- **„Vytvořit nový vault…“** – vyberete nebo vytvoříte prázdnou složku („Vyberte nebo vytvořte složku pro nový vault“, tlačítko „Vytvořit vault“). Zaškrtnutím **„Vytvořit strukturu PARA“** vzniknou složky Inbox, Projekty, Oblasti, Zdroje, Archiv a Deník s přiřazenými rolemi. Do prázdného vaultu se přidá uvítací poznámka.
+- **„Vytvořit nový vault…“** – otevře dialog „Nový vault“: zadáte název, umístění (tlačítko „Vybrat…“) a případně zaškrtnete **„Vytvořit strukturu PARA“** (složky Inbox, Projekty, Oblasti, Zdroje, Archiv a Deník s přiřazenými rolemi). Tlačítko „Vytvořit“ je vypnuté, dokud je název neplatný (prázdný, s „/“ nebo „:“, začíná tečkou, je příliš dlouhý); dialog napíše proč. Do nového vaultu se přidá uvítací poznámka. Když složka s tímto názvem v umístění už je, Note62 nabídne „Otevřít jako vault“ (složka se otevře beze změny, bez struktury PARA) nebo „Zvolit jiný název“; nic se nepřepisuje ani nemaže.
 - **„Poslední vaulty“** – seznam naposledy otevřených; položku odeberete z kontextové nabídky „Odebrat ze seznamu“.
 
 Note62 si složku pamatuje (záložka s oprávněním) a při dalším spuštění otevře poslední vault. Když k ní přístup ztratí (složka se přesunula), ohlásí to a nechá vás ji vybrat znovu.
@@ -43,9 +43,9 @@ Index pro hledání se vytvoří na pozadí; u velkého vaultu chvíli trvá (�
 Zleva doprava:
 
 1. **Lišta ikon** (ribbon): „Soubory“, „Hledání“, „Úkoly“, „Pohledy“, „Denní poznámka“, „Tagy“; dole zámek („Zamknout vše“ / „Odemknout vše…“, jen když vault má zamčené poznámky) a „Nastavení“.
-2. **Postranní panel** – obsah podle ikony: strom složek, seznam pohledů úkolů, uložené pohledy nebo tagy. Skryjete ho ⌃⌘S.
+2. **Postranní panel** – obsah podle ikony: strom složek, seznam pohledů úkolů, uložené pohledy nebo tagy (všechny tagy vaultu s počtem poznámek; číslo s ikonou úkolu u tagu s otevřenými úkoly otevře jejich výpis). Skryjete ho ⌃⌘S.
 3. **Poznámka** – nahoře karty (nová karta ⌘T), pod nimi lišta poznámky s cestou, zámkem a přepínačem zobrazení Editor / Vedle sebe / Náhled.
-4. **Pravý panel** (⇧⌘A) se záložkami „Agent“, „Zpětné odkazy“, „Osnova“, „Tagy“, „Vlastnosti“ a „Informace“.
+4. **Pravý panel** (⇧⌘A) se záložkami „Agent“, „Zpětné odkazy“, „Osnova“, „Vlastnosti“ a „Informace“.
 5. **Stavový pruh** dole: vaulty, stav synchronizace, stav uložení („Uloženo“ / „Ukládání…“ / „Neuloženo“), indexace, počet zpětných odkazů, slova a znaky, pozice kurzoru, stav agenta a přepínač světlého a tmavého vzhledu.
 
 **Paleta příkazů** (⇧⌘P, „Zadejte příkaz…“) nabízí všechny příkazy z nabídek a další (přepnutí zobrazení, vzhled, téma, čísla řádků, rychlé akce AI). **Rychlé otevření** (⌘O, „Otevřít poznámku podle názvu…“) hledá poznámky podle názvu a aliasu; ⌘↩ otevře v nové kartě. Když nic nevyhovuje, Enter poznámku s tím názvem vytvoří.
@@ -86,7 +86,7 @@ Klávesové zkratky editoru jsou v [přehledu zkratek](zkratky.md#editor). Čís
 
 Přepínač nahoře u poznámky nebo zkratky: ⌘E přepíná Editor / Náhled, ⇧⌘E Editor / Vedle sebe. Při zobrazení vedle sebe se náhled posouvá s editorem.
 
-Náhled vykreslí callouty (`> [!tip]`), zaškrtávací úkoly (kliknutím se přepnou i v souboru), tabulky, poznámky pod čarou, matematiku (KaTeX), diagramy Mermaid a PlantUML, vložené poznámky (`![[poznámka]]`), obsah (`${toc}`), bloky `tasks` a `view` („Otevřít jako pohled“) a vlastnosti z frontmatteru. Obrázky z internetu se nenačítají.
+Náhled vykreslí callouty (`> [!tip]`), zaškrtávací úkoly (kliknutím se přepnou i v souboru), tabulky, poznámky pod čarou, matematiku (KaTeX), diagramy Mermaid, PlantUML, Graphviz (blok `dot`) a myšlenkové mapy (blok `markmap`), vložené poznámky (`![[poznámka]]`), obsah (`${toc}`), bloky `tasks` a `view` („Otevřít jako pohled“) a vlastnosti z frontmatteru. Obrázky z internetu se nenačítají.
 
 **Export:** Soubor › „Exportovat do HTML…“, „Exportovat do PDF…“, „Tisk…“ (⌘P).
 
@@ -103,7 +103,7 @@ Náhled vykreslí callouty (`> [!tip]`), zaškrtávací úkoly (kliknutím se p�
 
 Je-li zapnuté hledání podle významu (Nastavení › Vault › „Hledat podle významu a v obrázcích a PDF“, výchozí zapnuto), objeví se přepínač „Kombinovaně“ / „Přesně“ / „Podle významu“ a hledá se i v textu obrázků (OCR) a PDF. Vše se počítá v tomto Macu. Enter otevře poznámku na místě výskytu.
 
-Kliknutí na tag v panelu Tagy hledá `tag:název`.
+Kliknutí na tag v seznamu Tagy (ikona „Tagy“ v liště) hledá `tag:název`; číslo s ikonou úkolu vedle něj ukáže otevřené úkoly s tagem. Tagy otevřené poznámky jsou v záložce „Vlastnosti“.
 
 ## Úkoly
 
@@ -244,7 +244,7 @@ Do pole „Zeptejte se agenta…“ napište otázku; agent vidí otevřenou poz
 ### Nastavení › Agent
 
 - **„Nastavení pro tento vault“:** „Výchozí“ nebo „Vlastní“ (vault dostane vlastní kopii nastavení).
-- **„Agent v panelu“:** lokální agenti přes protokol ACP – Claude Code, Codex, Gemini CLI, GitHub Copilot CLI nebo vlastní příkaz („Přidat příkaz“). Program musí být nainstalovaný („Nalezeno“ / „Nenalezeno“). Ve verzi z App Store: „V této verzi není k dispozici“. Pozor: Codex může spouštět příkazy bez ptaní.
+- **„Agent v panelu“:** lokální agenti přes protokol ACP – Claude Code, Codex, Antigravity, GitHub Copilot CLI nebo vlastní příkaz („Přidat příkaz“). Program musí být nainstalovaný („Nalezeno“ / „Nenalezeno“). Ve verzi z App Store: „V této verzi není k dispozici“. Pozor: Codex může spouštět příkazy bez ptaní.
 - **„Přímé API“:** Anthropic (Claude), OpenAI, Google Gemini, Ollama (jen na tomto počítači). Klíč API se ukládá do Klíčenky.
 - **„Vzdálení agenti“:** adresa `wss://…`, agent na serveru, token, „Otestovat spojení“. Server pro ně umí `note62d` (viz [provoz note62d](note62d.md#vzdálení-agenti)). V panelu je zatím vybrat nejde (rozpracováno, #302).
 - **„Základní pokyny“:** co se agent o Note62 dozví (do 4000 znaků; „Obnovit výchozí znění“).

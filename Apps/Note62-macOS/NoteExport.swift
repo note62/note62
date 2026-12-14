@@ -23,6 +23,11 @@ extension FocusedValues {
     @Entry var noteActions: NoteActions?
 }
 
+extension EnvironmentValues {
+    /// The export and print of the open note of this window, for the views of the window itself (the menu "…").
+    @Entry var windowNoteActions: NoteActions?
+}
+
 /// Export of the open note to HTML and PDF and printing. All three render the note in a page of their own
 /// (`PreviewExporter`), with the theme of the preview and the images of the vault, so they do not depend on
 /// what the window shows.

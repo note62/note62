@@ -143,7 +143,11 @@ public final class TaskViewModel {
     public static let defaultDoneDays = 7
     /// The look back of the done view: 7 or 30 days.
     public var doneDays = TaskViewModel.defaultDoneDays {
-        didSet { if doneDays != oldValue { needsReload = true } }
+        didSet {
+            guard doneDays != oldValue else { return }
+            needsReload = true
+            session.setTaskDoneDays(doneDays)
+        }
     }
     /// How the tasks are grouped: nil is the groups of the view itself (Overdue, Today, days). Remembered for each
     /// kind of view; the view by area starts grouped by area.
@@ -188,6 +192,8 @@ public final class TaskViewModel {
     public init(session: VaultSession, kind: TaskViewKind) {
         self.session = session
         self.kind = kind
+        // A view opened later starts with the look back chosen before, the one the sidebar counts.
+        doneDays = session.taskDoneDays
         grouping = Self.storedGrouping(for: kind)
     }
 
@@ -275,17 +281,17 @@ public final class TaskViewModel {
 
     func rebuild() {
         var folderSet: Set<String> = []
-        var tagSet: Set<String> = []
+        var tagSet: [String: String] = [:]
         for task in loaded {
             var parent = VaultPath.parent(of: task.notePath)
             while !parent.isEmpty {
                 folderSet.insert(parent)
                 parent = VaultPath.parent(of: parent)
             }
-            tagSet.formUnion(task.task.tags)
+            for name in task.task.tags where tagSet[TagKey.of(name)] == nil { tagSet[TagKey.of(name)] = name }
         }
         folders = folderSet.sorted { $0.localizedStandardCompare($1) == .orderedAscending }
-        tags = tagSet.sorted { $0.localizedStandardCompare($1) == .orderedAscending }
+        tags = tagSet.values.sorted { $0.localizedStandardCompare($1) == .orderedAscending }
 
         guard let context else {
             sections = []
@@ -303,7 +309,7 @@ public final class TaskViewModel {
     }
 
     /// The tasks that pass the filters, in their order. A folder holds its subfolders (a path from the root of the
-    /// vault, compared case-sensitively and in NFC, like the folder of a `tasks` block), a tag is compared exactly,
+    /// vault, compared case-sensitively and in NFC, like the folder of a `tasks` block), a tag is compared by ``TagKey`` (without regard to case),
     /// a priority is an exact match.
     static func filter(
         _ tasks: [IndexedTask], folder: String?, tag: String?, priority: TaskPriority?
@@ -320,10 +326,10 @@ public final class TaskViewModel {
             let trimmed = folder.split(separator: "/", omittingEmptySubsequences: true).joined(separator: "/")
             return trimmed.isEmpty ? nil : trimmed.precomposedStringWithCanonicalMapping + "/"
         }
-        let wanted = tag.map { ($0.hasPrefix("#") ? String($0.dropFirst()) : $0).precomposedStringWithCanonicalMapping }
+        let wanted = tag.map(TagKey.of)
         return { path, task in
             if let prefix, !path.precomposedStringWithCanonicalMapping.hasPrefix(prefix) { return false }
-            if let wanted, !task.tags.contains(wanted) { return false }
+            if let wanted, !task.tags.contains(where: { TagKey.of($0) == wanted }) { return false }
             if let priority, task.priority != priority { return false }
             return true
         }
@@ -397,6 +403,11 @@ public final class TaskViewModel {
     public func setDue(_ due: TaskDue?, of row: TaskViewRow) { apply(.setDue(due), to: row) }
 
     public func setPriority(_ priority: TaskPriority?, of row: TaskViewRow) { apply(.setPriority(priority), to: row) }
+
+    /// Sets, changes or (nil) removes the repeat of the task (`every week`).
+    public func setRecurrence(_ recurrence: TaskRecurrence?, of row: TaskViewRow) {
+        apply(.setRecurrence(recurrence), to: row)
+    }
 
     /// Replaces the text of the task (its tags stay, a `#tag` in the new text adds one).
     public func setText(_ text: String, of row: TaskViewRow) { apply(.setText(text), to: row) }

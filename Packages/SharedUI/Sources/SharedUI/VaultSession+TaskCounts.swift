@@ -38,11 +38,11 @@ extension VaultSession {
         // already (a newer one that failed does not take the older valid answer with it).
         enrichmentJob.taskCountsGeneration += 1
         let generation = enrichmentJob.taskCountsGeneration
+        let doneDays = taskDoneDays
         Task { [weak self] in
-            // One query counts all the numbers in SQL; no task is read or parsed. The done view starts with its
-            // default look back, as a view opened from the sidebar does.
-            guard let found = try? await index.taskCounts(context: context, doneDays: TaskViewModel.defaultDoneDays)
-            else { return }
+            // One query counts all the numbers in SQL; no task is read or parsed. The done view counts the look back
+            // that the view shows (``taskDoneDays``).
+            guard let found = try? await index.taskCounts(context: context, doneDays: doneDays) else { return }
             // `today` counts the tasks due today only; the overdue ones have their own number.
             let counts = TaskViewCounts(
                 today: found.today, overdue: found.overdue, inProgress: found.inProgress, upcoming: found.upcoming,
@@ -53,6 +53,15 @@ extension VaultSession {
             guard counts != taskCounts else { return }
             taskCounts = counts
         }
+    }
+}
+
+extension VaultSession {
+    /// The done view got another look back: the "Done" number follows it, so it is the number of the view header.
+    public func setTaskDoneDays(_ days: Int, now: Date = Date()) {
+        guard days != taskDoneDays else { return }
+        taskDoneDays = days
+        refreshTaskCounts(now: now)
     }
 }
 

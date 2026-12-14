@@ -1,11 +1,12 @@
 import AppKit
+import EditorKit
 import SharedUI
 import SwiftUI
 import ThemeKit
 import VaultKit
 
-/// Folder pickers for opening and creating vaults. A folder chosen in `NSOpenPanel` comes with
-/// security-scoped access, which the app turns into a bookmark.
+/// Folder picker for opening vaults and the entry to the dialog for creating one. A folder chosen in
+/// `NSOpenPanel` comes with security-scoped access, which the app turns into a bookmark.
 @MainActor
 enum VaultActions {
     static func openExistingFolder(in model: AppModel) {
@@ -20,28 +21,9 @@ enum VaultActions {
         Task { await model.open(folder: url) }
     }
 
+    /// Shows the "New Vault" dialog of the window (`NewVaultSheet`).
     static func createNewVault(in model: AppModel) {
-        let panel = NSOpenPanel()
-        panel.message = String(localized: "Choose or create a folder for the new vault")
-        panel.prompt = String(localized: "Create Vault")
-        panel.canChooseFiles = false
-        panel.canChooseDirectories = true
-        panel.canCreateDirectories = true
-        panel.allowsMultipleSelection = false
-        // Off by default: the structure is a suggestion, not a rule (docs/01, "Role složek").
-        let paraBox = NSButton(
-            checkboxWithTitle: String(localized: "Create PARA structure"), target: nil, action: nil)
-        paraBox.state = .off
-        let accessory = NSView(frame: NSRect(x: 0, y: 0, width: 320, height: 36))
-        paraBox.frame = NSRect(x: 12, y: 8, width: 296, height: 20)
-        accessory.addSubview(paraBox)
-        panel.accessoryView = accessory
-        guard panel.runModal() == .OK, let url = panel.url else { return }
-        let withPara = paraBox.state == .on
-        Task {
-            await model.open(folder: url, createWelcomeNote: true)
-            if withPara { try? model.session?.vault.applyParaTemplate(names: .forApp) }
-        }
+        model.isCreatingVault = true
     }
 }
 
@@ -51,6 +33,8 @@ extension FocusedValues {
     @Entry var agentPanelVisible: Binding<Bool>?
     /// Opens the browser of the trash of the vault of the window.
     @Entry var showTrash: Binding<Bool>?
+    /// The search in the text of the open note (⌘F).
+    @Entry var editorFind: EditorFind?
 }
 
 struct Note62Commands: Commands {
@@ -60,6 +44,7 @@ struct Note62Commands: Commands {
     @FocusedValue(\.agentPanelVisible) private var agentPanelVisible
     @FocusedValue(\.sidebarVisible) private var sidebarVisible
     @FocusedValue(\.showTrash) private var showTrash
+    @FocusedValue(\.editorFind) private var editorFind
     @FocusedValue(\.viewMode) private var viewMode
     @FocusedValue(\.overlay) private var overlay
     @FocusedValue(\.inspectorTab) private var inspectorTab
@@ -205,6 +190,20 @@ struct Note62Commands: Commands {
             Button("Unlock All…") { lockFlow?.wrappedValue = .unlockAll }
                 .disabled(model?.session?.locks.state != .locked)
         }
+        CommandGroup(after: .textEditing) {
+            Menu("Find") {
+                Button("Find…") { editorFind?.open() }
+                    .keyboardShortcut("f")
+                Button("Find and Replace…") { editorFind?.open(replace: true) }
+                    .keyboardShortcut("f", modifiers: [.command, .option])
+                    .disabled(editorFind?.canReplace != true)
+                Button("Find Next") { editorFind?.next() }
+                    .keyboardShortcut("g")
+                Button("Find Previous") { editorFind?.previous() }
+                    .keyboardShortcut("g", modifiers: [.command, .shift])
+            }
+            .disabled(editorFind == nil)
+        }
         CommandGroup(replacing: .printItem) {
             Button("Print…") { noteActions?.printNote() }
                 .keyboardShortcut("p")
@@ -280,17 +279,23 @@ struct Note62Commands: Commands {
             // Without daily notes (the role Journal is "Don't use") the commands and their shortcuts are gone.
             if model?.session?.dailyNoteCommands.isEmpty != true {
                 Button("Today") {
-                    if let session = model?.session { Task { await session.openDailyNote() } }
+                    if let session = model?.session {
+                        Task { await DailyNoteCommand.today.performAndReveal(in: session) }
+                    }
                 }
                 .keyboardShortcut("d")
                 .disabled(model?.session == nil)
                 Button("Previous Day") {
-                    if let session = model?.session { Task { await session.openAdjacentDailyNote(-1) } }
+                    if let session = model?.session {
+                        Task { await DailyNoteCommand.previousDay.performAndReveal(in: session) }
+                    }
                 }
                 .keyboardShortcut(.leftArrow, modifiers: [.command, .option])
                 .disabled(model?.session == nil)
                 Button("Next Day") {
-                    if let session = model?.session { Task { await session.openAdjacentDailyNote(1) } }
+                    if let session = model?.session {
+                        Task { await DailyNoteCommand.nextDay.performAndReveal(in: session) }
+                    }
                 }
                 .keyboardShortcut(.rightArrow, modifiers: [.command, .option])
                 .disabled(model?.session == nil)

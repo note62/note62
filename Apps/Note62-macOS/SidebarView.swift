@@ -15,6 +15,8 @@ struct SidebarView: View {
     let width: CGFloat
     @Binding var lockFlow: LockFlow?
     @Binding var refactor: RefactorModel?
+    /// Shows the notes with a tag (a search of the vault).
+    let openTag: (String) -> Void
     @Environment(\.chrome) private var chrome
 
     var body: some View {
@@ -26,7 +28,7 @@ struct SidebarView: View {
                 case .tasks: TaskViewsSection(session: session)
                 case .views: SavedViewsSection(session: session)
                 // Another session is another view, so that it counts as a panel that appeared.
-                case .tags: TagsSection(session: session).id(ObjectIdentifier(session))
+                case .tags: TagsSection(session: session, openTag: openTag).id(ObjectIdentifier(session))
                 }
             }
             .frame(maxHeight: .infinity)
@@ -172,7 +174,13 @@ private struct FilesSidebar: View {
                 .onChange(of: session.selection) { _, path in
                     if let path { proxy.scrollTo(path) }
                 }
+                // The tree may come on screen with a selection already made (a daily note opened from another
+                // section of the sidebar): that row is brought into view too.
+                .onAppear {
+                    if let path = session.selection { proxy.scrollTo(path) }
+                }
             }
+            SidebarTrashRow()
             status
         }
         .overlay {

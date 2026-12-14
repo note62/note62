@@ -71,6 +71,8 @@ struct NoteDetailView: View {
                     isPlainText: note.diagram != nil)
             }
             .id(note.path)
+            .focusedSceneValue(
+                \.editorFind, NoteWorkspace.searchable(note.editor.find, covered: session.taskView != nil))
         } else {
             switch session.note {
             case .none, .loaded:

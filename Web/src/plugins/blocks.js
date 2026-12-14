@@ -9,6 +9,9 @@ const TAG = tokenRegExp("tag", "");
 
 const esc = (s) => String(s).replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
 
+/** Info string -> diagram kind (`dot` and `graphviz` are the same engine). */
+const DIAGRAM_KINDS = { mermaid: "mermaid", plantuml: "plantuml", dot: "graphviz", graphviz: "graphviz", markmap: "markmap" };
+
 const BADGE_COLORS = ["gray", "blue", "green", "yellow", "orange", "red", "purple"];
 
 export function dataLinePlugin(md) {
@@ -79,16 +82,21 @@ export function fencesPlugin(md) {
     const lang = tok.info.trim().split(/\s+/)[0].toLowerCase();
     const line = tok.attrGet("data-line");
     const lineAttr = line === null ? "" : ` data-line="${line}" data-line-end="${tok.attrGet("data-line-end")}"`;
-    if (lang === "mermaid" || lang === "plantuml") {
+    const kind = own(DIAGRAM_KINDS, lang);
+    if (kind) {
       let src = tok.content;
-      let hash = ` data-hash="${hashString(lang + "\n" + src)}"`;
-      if (lang === "plantuml") {
+      // a map's links resolve against the note it is in, so the note is part of what the picture depends on
+      const noteKey = kind === "markmap" ? ((env && env.notePath) || "") + "\n" : undefined;
+      const noteAttr = noteKey === undefined ? "" : ` data-note="${esc(noteKey.slice(0, -1))}"`;
+      const hashOf = (text) => ` data-hash="${hashString(kind + "\n" + (noteKey ?? "") + text)}"`;
+      let hash = hashOf(src);
+      if (kind === "plantuml") {
         // the answers are by the file the text comes from: the same line includes another file in another folder
         const expanded = expandIncludes(src, own(env && env.diagramIncludes, (env && env.notePath) || ""));
         if (expanded.error !== undefined) {
           const title = esc(own(env && env.labels, "diagramError") || "Diagram error");
           return (
-            `<div class="diagram has-error" data-kind="${lang}"${lineAttr}><div class="diagram-body">` +
+            `<div class="diagram has-error" data-kind="${kind}"${lineAttr}><div class="diagram-body">` +
             `<div class="diagram-error"><strong>${title}</strong><pre>${esc(expanded.error)}</pre></div></div></div>\n`
           );
         }
@@ -96,11 +104,11 @@ export function fencesPlugin(md) {
         if (expanded.pending) hash = "";
         else {
           src = expanded.src;
-          hash = ` data-hash="${hashString(lang + "\n" + src)}"`;
+          hash = hashOf(src);
         }
       }
       return (
-        `<div class="diagram" data-kind="${lang}"${hash}${lineAttr}>` +
+        `<div class="diagram" data-kind="${kind}"${hash}${noteAttr}${lineAttr}>` +
         `<div class="diagram-body"><pre class="diagram-pending"><code>${esc(src)}</code></pre></div></div>\n`
       );
     }

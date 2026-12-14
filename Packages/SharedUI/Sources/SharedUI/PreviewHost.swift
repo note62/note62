@@ -68,6 +68,9 @@ public final class PreviewHost: PreviewControllerDelegate {
     /// The note the page shows (the path), to resolve what it embeds and what its `!include` lines are relative to.
     var shownPath = ""
     var diagramTask: Task<Void, Never>?
+    /// The link map of the vault, and the entries for the diagram files that the shown note embeds by a written path.
+    var baseLinks: [String: PreviewLinkTarget] = [:]
+    var diagramLinks: [String: PreviewLinkTarget] = [:]
     private var taskViewsTask: Task<Void, Never>?
     /// Where each ```` ```view ```` block of the shown note comes from, to open it in the window.
     private var viewBlockSources: [String: ViewBlockSource] = [:]
@@ -132,6 +135,8 @@ public final class PreviewHost: PreviewControllerDelegate {
         if !controller.environment.embeddedNotes.isEmpty {
             var environment = controller.environment
             environment.embeddedNotes = [:]
+            diagramLinks = [:]
+            environment.links = baseLinks
             controller.environment = environment
         }
         viewBlockSources = [:]
@@ -143,7 +148,8 @@ public final class PreviewHost: PreviewControllerDelegate {
         let index = NoteLinkIndex(root: root)
         linkIndex = index
         var environment = controller.environment
-        environment.links = Self.links(of: index, from: note)
+        baseLinks = Self.links(of: index, from: note)
+        environment.links = baseLinks.merging(diagramLinks) { _, diagram in diagram }
         controller.environment = environment
         refreshDiagramEmbeds()
     }
@@ -166,8 +172,9 @@ public final class PreviewHost: PreviewControllerDelegate {
         guard let css = theme.css else { return nil }
         var environment = PreviewEnvironment()
         let index = NoteLinkIndex(root: session.root)
-        environment.links = Self.links(of: index, from: note)
-        environment.embeddedNotes = DiagramEmbeds.texts(in: text, from: note, index: index, vault: session.vault)
+        let files = DiagramEmbeds.files(in: text, from: note, index: index)
+        environment.links = Self.links(of: index, from: note).merging(DiagramEmbeds.links(of: files)) { _, new in new }
+        environment.embeddedNotes = DiagramEmbeds.texts(of: files, vault: session.vault)
         // The blocks the preview shows now (a block that was never evaluated is exported as a placeholder, like
         // a ```tasks block).
         environment.viewBlocks = hasContent ? controller.environment.viewBlocks : [:]

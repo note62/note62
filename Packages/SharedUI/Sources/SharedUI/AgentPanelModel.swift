@@ -37,7 +37,7 @@ public final class AgentPanelModel {
     /// until it reports any. They belong to this agent and conversation, so they end with them.
     public internal(set) var quota: AgentQuota?
     /// The open note and its selection as last read.
-    public private(set) var context = AgentComposerContext()
+    public internal(set) var context = AgentComposerContext()
 
     /// The conversations of the history (the open one is not in it), newest first; `refreshHistory()` reads them.
     public internal(set) var historyItems: [AgentHistoryItem] = []
@@ -49,7 +49,7 @@ public final class AgentPanelModel {
 
     @ObservationIgnored let vault: Vault
     @ObservationIgnored let indexProvider: @MainActor () -> VaultIndex?
-    @ObservationIgnored private let contextSource: @MainActor () -> AgentComposerContext
+    @ObservationIgnored let contextSource: @MainActor () -> AgentComposerContext
     @ObservationIgnored let willSend: @MainActor (_ path: String?) -> Bool
     /// The notes and folders protected by a password now (the session's `protectedPaths`).
     @ObservationIgnored let protectedPaths: @MainActor () -> Set<String>
@@ -116,6 +116,8 @@ public final class AgentPanelModel {
     /// quoted) before, so the conversation ends (docs/16).
     @ObservationIgnored var transcriptProtected: Set<String>?
     @ObservationIgnored var runTask: Task<Void, Never>?
+    /// The last message sent and who got it, for "Try Again" after a failure (see `AgentPanelModel+Retry`).
+    var retryableTurn: RetryableTurn?
     /// Changes with every new conversation; a turn of an older one does not touch the entries any more.
     @ObservationIgnored var generation = 0
     @ObservationIgnored var cancelRequested = false
@@ -132,6 +134,7 @@ public final class AgentPanelModel {
     static let flushInterval: Duration = .milliseconds(60)
     /// What the user took off the chips (the note, or the text of the selection), until it changes.
     var dismissedNote: String?
+    var dismissedNoteToken: ObjectIdentifier?
     var dismissedSelection: AgentContext.Selection?
 
     struct Built {
@@ -241,32 +244,6 @@ public final class AgentPanelModel {
         !isRunning && availability == .ready && !draft.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
     }
 
-    /// The note and the selection the next message carries, as the chips show them: only what the agent may see
-    /// (a locked or excluded note is not attached, so it has no chip) and what the user did not take off.
-    public var attachedContext: AgentContext {
-        let access = AgentNoteAccess(vault: vault, excludedFolders: effective.excludedFolders)
-        var attached = AgentContext()
-        if let note = context.note, access.canUse(note), note != dismissedNote { attached.currentNote = note }
-        if let selection = context.selection, selection != dismissedSelection {
-            if !selection.text.isEmpty && access.canUse(selection.path) { attached.selection = selection }
-        }
-        return attached
-    }
-
-    /// Reads the open note and its selection (the view calls it a few times a second: the editor does not report
-    /// a changed selection).
-    public func refreshContext() {
-        let fresh = contextSource()
-        // A dismissal lasts until the note (or the selection) changes: coming back to the same note or selecting
-        // the same text again attaches it again.
-        if fresh.note != dismissedNote { dismissedNote = nil }
-        if fresh.selection != dismissedSelection { dismissedSelection = nil }
-        if fresh != context { context = fresh }
-    }
-
-    public func dismissNoteChip() { dismissedNote = context.note }
-    public func dismissSelectionChip() { dismissedSelection = context.selection }
-
     // MARK: Sending
 
     /// Sends the draft with the context. Does nothing while a turn runs, without a key or an index, or with an
@@ -281,28 +258,7 @@ public final class AgentPanelModel {
             append(.notice(.noteNotSaved))
             return
         }
-        let attached = attachedContext
-        if case .acp = backend {
-            sendACP(text, attached: attached)
-            return
-        }
-        let session: AgentSession
-        do {
-            session = try prepareSession()
-        } catch {
-            return
-        }
-        draft = ""
-        cancelRequested = false
-        append(
-            .user(
-                text: text, note: attached.currentNote, selectionCharacters: attached.selection?.text.count))
-        recordContext(attached)
-        isRunning = true
-        let turn = generation
-        runTask = Task { [weak self] in
-            await self?.run(text, context: attached, session: session, generation: turn)
-        }
+        _ = beginTurn(text, attached: attachedContext, retrying: nil)
     }
 
     /// Cancels the running turn. What had arrived stays on screen, the history of the conversation is as it was
@@ -400,6 +356,7 @@ public final class AgentPanelModel {
         transcriptExcluded = nil
         transcriptProtected = nil
         dismissedNote = nil
+        dismissedNoteToken = nil
         dismissedSelection = nil
         entries = []
         stepCache = StepCache()
@@ -407,7 +364,7 @@ public final class AgentPanelModel {
         if let notice { append(.notice(notice)) }
     }
 
-    private func run(_ text: String, context: AgentContext, session: AgentSession, generation turn: Int) async {
+    func run(_ text: String, context: AgentContext, session: AgentSession, generation turn: Int) async {
         do {
             let stream = await session.send(text, context: context)
             for try await event in stream {
@@ -421,6 +378,7 @@ public final class AgentPanelModel {
             guard turn == generation else { return }
             flushText()
             fail(error)
+            noteTurnFailure()
         }
         // A cancelled turn ends its stream at once, but the session is busy until the turn itself has exited (a
         // tool may still wait for the index): another message is refused until then.

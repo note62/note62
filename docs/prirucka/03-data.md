@@ -103,7 +103,7 @@ Podporovaná syntaxe podle `TokenKind` (`Packages/MarkdownKit/Sources/MarkdownKi
 - **Inline:** zdůraznění (`*`, `_`), `~~přeškrtnutí~~`, `==zvýraznění==`, kód, wikiodkazy `[[cíl#nadpis|text]]` a `[[cíl#^blok]]`, vložení `![[…]]` (u obrázků a PDF velikost `|300` nebo `|300x200`, u PDF `#page=N`), odkazy a obrázky Markdownu, referenční odkazy (jen s definicí), poznámky pod čarou `[^x]`, holé URL a autolinky GFM, `$matematika$`, tagy, data `@YYYY-MM-DD[ H:MM]`, priority `!`/`!!`/`!!!` (jen v úkolech), štítky `[text]{.badge …}`, ID bloků `^id`.
 - **Tagy:** `#`, písmeno, pak písmena, číslice, kombinující znaky, `-`, `_`, `/`. Ne uvnitř kódu, odkazů, URL a matematiky. `#` + 3, 4, 6 nebo 8 hexadecimálních znaků s aspoň jednou číslicí je barva, ne tag. Klíč tagu jsou malá písmena.
 - **Callouty:** typy `note info tip success question warning danger bug example quote` a aliasy (`abstract`/`summary`/`tldr`/`todo` → info, `hint` → tip, `check`/`done` → success, `help`/`faq` → question, `caution`/`attention` → warning, `error`/`fail`/`failure`/`missing` → danger, `cite` → quote); neznámý typ je `note` (`DocumentModel.swift`).
-- **Zvláštní kódové bloky:** `tasks`, `view`, `mermaid`, `plantuml`.
+- **Zvláštní kódové bloky:** `tasks`, `view`, `mermaid`, `plantuml`, `dot` / `graphviz`, `markmap`.
 - **Nepodporováno:** bloky HTML a víceřádkové `<!-- -->` (`MarkdownTokenizer.swift`). Inline prvky nepřecházejí přes řádek; řádky delší než 10 000 znaků se na inline prvky neprohledávají.
 
 ### Rozlišení odkazů
@@ -234,9 +234,9 @@ Pravidla: okamžik vyhození = max(`moved` nejbližšího předka nebo sebe, `se
 
 **Umístění.** `Application Support/Note62/<vaultID>/index/index.sqlite` (+ `-wal`, `-shm`) – `VaultIndex.defaultDirectory(for:)` (`Packages/IndexKit/Sources/IndexKit/VaultIndex.swift`). Přestavění maže jen tyto tři soubory. `note62d` a `note62-mcp` mohou adresář změnit (`index_dir`, `--index-dir`).
 
-**Otevření.** WAL přes `DatabasePool`, čekání na zámek 10 s, na zapisovacích spojeních `PRAGMA synchronous = NORMAL` a `PRAGMA secure_delete = ON`. Sonda ověří FTS5 s `unicode61 remove_diacritics 2` (jinak `missingCapability`). Kontrola: `PRAGMA quick_check(1)`, migrace, tabulka `meta` musí mít `format = "note62-index"`, `contentVersion = "9"` a `vaultID`. Jakákoli neshoda nebo poškození databázi smaže a vytvoří znovu; v režimu jen pro čtení se nepřestavuje (`unavailable`).
+**Otevření.** WAL přes `DatabasePool`, čekání na zámek 10 s, na zapisovacích spojeních `PRAGMA synchronous = NORMAL` a `PRAGMA secure_delete = ON`. Sonda ověří FTS5 s `unicode61 remove_diacritics 2` (jinak `missingCapability`). Kontrola: `PRAGMA quick_check(1)`, migrace, tabulka `meta` musí mít `format = "note62-index"`, `contentVersion = "10"` a `vaultID`. Jakákoli neshoda nebo poškození databázi smaže a vytvoří znovu; v režimu jen pro čtení se nepřestavuje (`unavailable`).
 
-**Migrace** (`Packages/IndexKit/Sources/IndexKit/Schema.swift`): `v1` (základ) a `v2` (sémantické hledání a text příloh). `Schema.contentVersion = 9` se zvyšuje, když se mění, co se z poznámek vytahuje.
+**Migrace** (`Packages/IndexKit/Sources/IndexKit/Schema.swift`): `v1` (základ) a `v2` (sémantické hledání a text příloh). `Schema.contentVersion = 10` se zvyšuje, když se mění, co se z poznámek vytahuje.
 
 ### Tabulky
 

@@ -26,6 +26,10 @@ public protocol PreviewControllerDelegate: AnyObject {
     /// The reader chose a state of a task in the context menu. The host writes it like a click on the circle does
     /// (one edit of the user, which can be undone); the preview then updates.
     func preview(_ preview: PreviewController, setTask state: PreviewTaskState, of task: PreviewTaskTarget)
+    /// The menu opens over a task: what it has now (to check the current choices); nil offers the states only.
+    func preview(_ preview: PreviewController, detailsOf task: PreviewTaskTarget) -> PreviewTaskDetails?
+    /// The reader chose a priority, repeat or due date in the menu; the host writes it like a state.
+    func preview(_ preview: PreviewController, change: PreviewTaskChange, of task: PreviewTaskTarget)
 }
 
 extension PreviewControllerDelegate {
@@ -38,32 +42,6 @@ extension PreviewControllerDelegate {
     public func preview(_ preview: PreviewController, editLine line: Int) {}
     public func preview(_ preview: PreviewController, didScrollToLine line: Double) {}
     public func preview(_ preview: PreviewController, setTask state: PreviewTaskState, of task: PreviewTaskTarget) {}
-}
-
-/// Timings of one update (for the benchmark and diagnostics).
-public struct PreviewRenderReport: Sendable, Equatable {
-    public enum Transport: Sendable, Equatable {
-        /// The whole text was sent.
-        case text
-        /// Only the change against the text the page held.
-        case patch
-    }
-
-    /// `incremental` (a few blocks), `full` (all blocks), `whole` (one piece, raw HTML is not self-contained),
-    /// `none` (nothing changed).
-    public var mode: String
-    public var transport: Transport
-    /// From the call in Swift to the result of the page, in milliseconds.
-    public var totalMs: Double
-    /// Time spent in the page: text to DOM (`pageMs` = prepare + render + hydrate).
-    public var pageMs: Double
-    public var prepareMs: Double
-    public var renderMs: Double
-    public var hydrateMs: Double
-    public var blocks: Int
-    public var elements: Int
-    /// Size of the re-parsed window in characters (incremental updates).
-    public var windowCharacters: Int
 }
 
 /// The result of a script run in the page. JSON values, handed from the bridge to the one awaiting task on the
@@ -142,11 +120,12 @@ public final class PreviewController {
     private var readyWaiters: [CheckedContinuation<Void, Never>] = []
 
     private var lastText: String?
-    private var pendingText: String?
+    var pendingText: String?
     private var pendingNote = ""
     private var pendingRevision = 0
-    private var debounce: Task<Void, Never>?
-    private var isUpdating = false
+    var debounce: Task<Void, Never>?
+    var isUpdating = false
+    var renderWaiters: [CheckedContinuation<Void, Never>] = []
 
     /// What the page holds: the text (UTF-16) and the revision it was rendered at.
     private var page: (units: [UInt16], revision: Int)?
@@ -278,7 +257,7 @@ public final class PreviewController {
         setDocument(text: text, notePath: documentNote)
     }
 
-    private func flush() {
+    func flush() {
         guard !isUpdating, let text = pendingText else { return }
         pendingText = nil
         isUpdating = true
@@ -293,7 +272,7 @@ public final class PreviewController {
                 self.reveal()
             }
             self.isUpdating = false
-            if self.pendingText != nil { self.flush() }  // typed more while rendering
+            if self.pendingText != nil { self.flush() } else { self.resumeRenderWaiters() }  // or typed more
         }
     }
 
@@ -523,7 +502,7 @@ public final class PreviewController {
         case .diagramsDone(let stats):
             diagramStats = stats
         case .contextMenu(let context, let stamp):
-            if isCurrent(stamp) { showContextMenu(for: context, stamp: stamp) }
+            if isCurrent(stamp) { presentContextMenu(for: context, stamp: stamp) }
         default:
             deliverToDelegate(message)
         }
@@ -583,9 +562,7 @@ public final class PreviewController {
     }
 
     /// A line-bound message is valid only for the revision and note the editor holds right now.
-    func isCurrent(_ stamp: DocumentStamp) -> Bool {
-        stamp.revision == documentRevision && stamp.note == documentNote
-    }
+    func isCurrent(_ stamp: DocumentStamp) -> Bool { stamp.revision == documentRevision && stamp.note == documentNote }
 
     func clearConsole() { consoleMessages.removeAll() }
 

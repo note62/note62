@@ -138,6 +138,9 @@ public protocol SyncAdapter: Sendable {
     func move(from source: String, to destination: String) async throws -> RemoteFileInfo
     /// Deletes a file, only when it still has `version` (if given). A missing file is not an error.
     func delete(_ path: String, ifVersion version: String?) async throws
+    /// What the latest listings left out (names the store cannot address, collisions); the engine reports it in
+    /// ``SyncReport/listingIssues``. Adapters that leave nothing out keep the default (none).
+    func listingProblems() async -> [ListingIssue]
 }
 
 enum RemoteVersion {
