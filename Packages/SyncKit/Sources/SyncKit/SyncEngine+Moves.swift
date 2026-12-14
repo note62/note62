@@ -48,7 +48,7 @@ extension SyncEngine {
             try await countOperation()
             handled.insert(source)
             handled.insert(path)
-            report.moved.append(.init(from: source, to: path))
+            report.moved.append(.init(from: source, to: path, wasUploaded: true))
         }
     }
 

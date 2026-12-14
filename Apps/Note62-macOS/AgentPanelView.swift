@@ -20,6 +20,7 @@ struct AgentPanelView: View {
             } else {
                 AgentTranscript(model: model, session: session) { openSettings() }
             }
+            AgentRemoteStatusStrip(model: model) { openSettings() }
             AgentComposer(model: model)
         }
         .task(id: ObjectIdentifier(model)) {
@@ -137,7 +138,7 @@ private struct AgentEmptyState: View {
     }
 
     private var readyTitle: String {
-        if let name = model.acpAgentName { return String(localized: "Ask \(name)") }
+        if let name = model.acpAgentName ?? model.remoteAgentName { return String(localized: "Ask \(name)") }
         if model.backend == .onDevice { return String(localized: "Ask Apple Intelligence") }
         return String(localized: "Ask about your notes")
     }
@@ -382,6 +383,10 @@ private struct FailureView: View {
             if failure == .missingAPIKey {
                 Button("Open Settings…", action: openSettings).controlSize(.small)
             }
+            if case .remoteLink(let issue) = failure, issue.needsSettings {
+                Button("Open Settings…", action: openSettings)
+                    .buttonStyle(AppButtonStyle(.secondary, palette: chrome)).controlSize(.small)
+            }
             if let retry {
                 Button("Try Again", action: retry)
                     .buttonStyle(AppButtonStyle(.secondary, palette: chrome))
@@ -406,6 +411,7 @@ private struct FailureView: View {
         case .acpAgentMissing: String(localized: "This agent is no longer in the settings.")
         case .acpLaunch(let detail): String(localized: "The agent could not be started: \(detail)")
         case .acpDisconnected(let detail): String(localized: "The agent stopped: \(detail)")
+        case .remoteLink(let issue): RemoteAgentText.issue(issue)
         case .quickAction(let error): QuickActionText.failure(error)
         case .onDevice(let error): QuickActionText.failure(error)
         case .noteNotAvailable: String(localized: "This note is locked or excluded from the agent.")
