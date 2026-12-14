@@ -92,6 +92,14 @@ extension LockJournalStorage {
         return carried
     }
 
+    /// The records that some note's progress counts as applied to the file with hash `hash` (any path, any device):
+    /// a copy made from the text of that file has them too.
+    public func rewritesApplied(toFileWithHash hash: String) -> [String] {
+        rewriteProgress().compactMap { record, notes in
+            notes.values.contains { $0.contains { $0.vouches(forFileWithHash: hash) } } ? record : nil
+        }
+    }
+
     /// Writes `carriedRewriteProgress`. Called before the new file replaces the old one.
     public func carryRewriteProgress(from old: String, to new: String, device: String) throws {
         let carried = carriedRewriteProgress(from: old, to: new)

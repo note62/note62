@@ -77,6 +77,7 @@ extension VaultSession {
         let key = unlocked.encryptionKey
         let sessions = locks.sessionHolder
         let carry = rewriteProgressCarrier()
+        let markCopy = rewriteProgressCopier()
         noteTask = Task { [weak self] in
             // When the read began: a read that began before an own write finished can show the older file.
             let started = Date()
@@ -87,7 +88,7 @@ extension VaultSession {
                     guard let text = NoteText.decode(plain) else { return .failure(.notUTF8) }
                     let access = Self.lockedAccess(
                         vault: vault, path: path, key: key, sessions: sessions,
-                        state: LockedFileState(data, plain: plain), carryProgress: carry)
+                        state: LockedFileState(data, plain: plain), carryProgress: carry, markCopy: markCopy)
                     return .success((text, access))
                 } catch let error as LockError {
                     return .failure(.other(String(describing: error)))
@@ -114,7 +115,8 @@ extension VaultSession {
     /// time of one write (docs/16).
     nonisolated static func lockedAccess(
         vault: Vault, path: String, key: LockPublicKey, sessions: LockSessionHolder, state: LockedFileState,
-        carryProgress: (@Sendable (_ old: Data, _ new: Data) -> Void)? = nil
+        carryProgress: (@Sendable (_ old: Data, _ new: Data) -> Void)? = nil,
+        markCopy: (@Sendable (_ source: String, _ copy: Data, _ copyPath: String) -> Void)? = nil
     ) -> OpenNote.Access {
         let writer: OpenNote.GuardedWriter = { text, _ in
             let url = try vault.url(for: path)
@@ -166,6 +168,8 @@ extension VaultSession {
         // The copy of a note that is closed with a conflict is encrypted too, never a readable file.
         let copy: OpenNote.CopyWriter = { text, copyPath in
             let encrypted = try LockedFile.encrypt(Data(text.utf8), to: key)
+            // The copy has the rewrites that the editor's version had: they are not replayed on it again (docs/16).
+            markCopy?(state.stampHash, encrypted, copyPath)
             try vault.createFile(encrypted, at: copyPath)
         }
         return OpenNote.Access(writer: writer, reader: reader, copy: copy)

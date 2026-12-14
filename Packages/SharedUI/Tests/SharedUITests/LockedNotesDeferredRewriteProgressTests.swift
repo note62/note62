@@ -241,4 +241,30 @@ import VaultKit
         _ = await session.applyDeferredRewrites()
         #expect(try plainText(session, folder, "Secret.md.n62lock") == "Edited.\n")
     }
+
+    @Test func aConflictCopyKeepsTheRecordsItsVersionHadApplied() async throws {
+        let folder = try TempFolder()
+        let session = try await lockedVault(folder, notes: ["Secret.md": "See [[A]].\n", "Bad.md": "Nothing.\n"])
+        defer { session.stop() }
+        try await renameAToB(session)
+        let badBytes = try fileBytes(folder, "Bad.md.n62lock")
+        let badURL = folder.url.appendingPathComponent("Bad.md.n62lock")
+        try Data("not a locked note".utf8).write(to: badURL)
+        try await session.locks.unlock(password: "pw")
+        #expect(await !session.applyDeferredRewrites())
+        #expect(try plainText(session, folder, "Secret.md.n62lock") == "See [[B]].\n")
+
+        // The editor closes Secret with a conflict: its version goes to an encrypted copy.
+        let data = try Data(contentsOf: folder.url.appendingPathComponent("Secret.md.n62lock"))
+        let access = VaultSession.lockedAccess(
+            vault: session.vault, path: "Secret.md.n62lock", key: try session.locks.publicKey(),
+            sessions: session.locks.sessionHolder, state: LockedFileState(data, plain: nil),
+            markCopy: session.rewriteProgressCopier())
+        let writeCopy = try #require(access.copy)
+        try writeCopy("See [[B]].\n", "Secret (copy).md.n62lock")
+
+        try badBytes.write(to: badURL)
+        #expect(await session.applyDeferredRewrites())
+        #expect(try plainText(session, folder, "Secret (copy).md.n62lock") == "See [[B]].\n")
+    }
 }

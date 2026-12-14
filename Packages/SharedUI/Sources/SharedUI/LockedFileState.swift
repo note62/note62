@@ -1,15 +1,25 @@
 import CryptoKit
 import Foundation
+import LockKit
 
 /// The bytes of a locked note that were read or written last, as a hash.
 final class LockedFileState: @unchecked Sendable {
     private let lock = NSLock()
     private var hash: SHA256.Digest
     private var storedPlain: Data?
+    private var storedStampHash: String
 
     init(_ data: Data, plain: Data?) {
         hash = SHA256.hash(data: data)
         storedPlain = Self.worthKeeping(plain)
+        storedStampHash = LockRewriteStamp.hash(of: data)
+    }
+
+    /// The version that was read or written last, as the deferred rewrites' progress names a file (docs/16).
+    var stampHash: String {
+        lock.lock()
+        defer { lock.unlock() }
+        return storedStampHash
     }
 
     /// Only a note that has something to keep (a BOM, a CR, no final line ending) needs its bytes remembered.
@@ -30,9 +40,11 @@ final class LockedFileState: @unchecked Sendable {
     func set(_ data: Data, plain: Data?) {
         let value = SHA256.hash(data: data)
         let kept = Self.worthKeeping(plain)
+        let stamp = LockRewriteStamp.hash(of: data)
         lock.lock()
         hash = value
         storedPlain = kept
+        storedStampHash = stamp
         lock.unlock()
     }
 
