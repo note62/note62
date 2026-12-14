@@ -61,6 +61,8 @@ extension ACPClient {
         let relative = try relativePath(params?["path"]?.stringValue)
         guard let content = params?["content"]?.stringValue else { throw invalid("Missing content.") }
         guard !access.isHidden(relative), !AgentNoteAccess.isLocked(relative) else { throw invalid(Self.unavailable) }
+        // A locked payload saved under a plain name (or a note with a `.n62lock` twin) is never overwritten.
+        if access.isPresent(relative), !access.isPlainNote(relative) { throw invalid(Self.unavailable) }
         do {
             try access.vault.writeNote(content, to: relative)
         } catch {
