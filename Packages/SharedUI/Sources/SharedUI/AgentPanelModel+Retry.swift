@@ -95,6 +95,7 @@ extension AgentPanelModel {
         if let retrying {
             dropFailedAttempt(of: retrying)
             userEntryID = retrying.userEntryID
+            rebuildRemoteHandoff(before: retrying.userEntryID)
         } else {
             draft = ""
             append(
@@ -115,6 +116,19 @@ extension AgentPanelModel {
             }
         }
         return true
+    }
+
+    /// A remote agent that has no connection now gets the conversation as context when it cannot load the session. What
+    /// was kept when the connection broke holds the question of the failed attempt and the part of the answer that came,
+    /// and the retry sends that question as the prompt and discards the part: the context is made again from the
+    /// transcript as it stands, up to (not including) the question.
+    private func rebuildRemoteHandoff(before userEntryID: Int) {
+        guard case .remote = backend, acp.run == nil, !viewingOnly,
+            let end = entries.firstIndex(where: { $0.id == userEntryID })
+        else { return }
+        handoff = Self.handoffTurns(
+            of: Array(entries[min(freshContextStart, end)..<end]),
+            limit: Self.handoffLimit(backend: backend, provider: provider))
     }
 
     /// Takes the failure and the answer that arrived before it out of the transcript (the attempt starts again).
