@@ -48,5 +48,17 @@ import Testing
         american.choose(.noTime)
         #expect(american.timeText.isEmpty)
     }
+
+    @Test func aModelWithoutTimeNeverReturnsOne() {
+        let model = DatePopupModel(
+            value: DatePickerValue(date: today, time: TaskTime(hour: 9, minute: 30)), allowsTime: false, today: today)
+        #expect(model.timeText.isEmpty)
+        #expect(model.isTimeValid)
+        var accepted: DatePickerValue?
+        model.onAccept = { accepted = $0 }
+        model.timeText = "garbage"
+        model.accept()
+        #expect(accepted == DatePickerValue(date: today))
+    }
 }
 #endif
