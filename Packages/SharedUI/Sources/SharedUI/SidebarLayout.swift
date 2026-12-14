@@ -24,12 +24,12 @@ public struct SidebarLayout<Section: Hashable & Sendable>: Equatable, Sendable {
     /// The section that is on screen now (docked or in the layer), `nil` when only the ribbon shows.
     public var shownSection: Section? { isDocked || layerOpen ? section : nil }
 
-    /// A click on the icon of a section in the ribbon. Docked: the shown section hides the panel, another one
-    /// replaces it. Hidden: the icon opens the layer with the section; the same icon again closes it, another one
-    /// switches it.
+    /// A click on the icon of a section in the ribbon. Docked: another section replaces the shown one, the shown
+    /// one changes nothing (the panel is hidden by the unpin button in its header). Hidden: the icon opens the
+    /// layer with the section; the same icon again closes it, another one switches it.
     public mutating func tapSection(_ tapped: Section) {
         if isDocked {
-            if tapped == section { isDocked = false } else { section = tapped }
+            section = tapped
         } else if layerOpen && tapped == section {
             layerOpen = false
         } else {
@@ -47,6 +47,12 @@ public struct SidebarLayout<Section: Hashable & Sendable>: Equatable, Sendable {
     /// The pin in the header of the layer: the panel stays docked.
     public mutating func pin() {
         isDocked = true
+        layerOpen = false
+    }
+
+    /// The unpin button in the header of the docked panel: the panel hides; the ribbon opens it as a layer.
+    public mutating func unpin() {
+        isDocked = false
         layerOpen = false
     }
 

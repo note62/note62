@@ -17,12 +17,23 @@ import Testing
         #expect(!layout.layerOpen)
     }
 
-    @Test func dockedTapOnTheShownSectionHidesThePanel() {
+    @Test func dockedTapOnTheShownSectionKeepsThePanel() {
         var layout = docked()
         layout.tapSection("files")
+        #expect(layout.isDocked)
+        #expect(!layout.layerOpen)
+        #expect(layout.shownSection == "files")
+    }
+
+    @Test func unpinHidesTheDockedPanelWithoutALayer() {
+        var layout = docked()
+        layout.unpin()
         #expect(!layout.isDocked)
         #expect(!layout.layerOpen)
         #expect(layout.shownSection == nil)
+        layout.tapSection("files")
+        #expect(layout.layerOpen)
+        #expect(!layout.isDocked)
     }
 
     @Test func dockedTapOnAnotherSectionSwitchesIt() {
