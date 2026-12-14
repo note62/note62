@@ -42,4 +42,14 @@ import Testing
     @Test func cssUnescapingReadsHexAndCharacterEscapes() {
         #expect(HTMLVaultURLs.cssUnescaped(#"a\(b\29 c\0"#) == "a(b)c\u{FFFD}")
     }
+
+    @Test(arguments: [#"url(note62\3a //vault/attachments/photo.png)"#, #"url( "note\36 2://vault/attachments/photo.png")"#])
+    func anEscapedSchemeInAStyleIsFound(_ style: String) {
+        let markdown = "<div style='background-image:\(style)'>photo</div>\n"
+        let path = "attachments/photo.png"
+        let tree = AttachmentLinkDestinationTests().tree(with: [path])
+        let found = AttachmentProtection.attachments(
+            in: markdown, of: "Note.md", index: NoteLinkIndex(root: tree), tree: tree)
+        #expect(found == [path])
+    }
 }

@@ -187,12 +187,14 @@ struct HTMLVaultURLs {
 
     /// Every `note62://` of a style value: in quotes up to the same quote, otherwise (`url(…)`) up to a quote, the
     /// closing parenthesis or white space. Commas and semicolons are part of an unquoted CSS URL, not its end, and a
-    /// character after a backslash is escaped: `\)` is a parenthesis of the name.
+    /// character after a backslash is escaped: `\)` is a parenthesis of the name. A URL may start where the scheme is
+    /// written, after an opening parenthesis or after a quote; its scheme is read with the escapes of CSS
+    /// (`note62\3a //…`).
     private func collectStyle(_ value: Value, into urls: inout [Found]) {
         let u = value.units
         var p = 0
         while p < u.count {
-            guard matchesScheme(in: u, at: p) else {
+            guard mayStartStyleURL(u, at: p) else {
                 p += 1
                 continue
             }
@@ -207,11 +209,27 @@ struct HTMLVaultURLs {
                     e += 1
                 }
             }
-            let before = urls.count
-            add(value, p..<e, into: &urls)
-            if escaped, urls.count > before { urls[before].cssEscaped = true }
+            let text = String(decoding: u[p..<e], as: UTF16.self)
+            let read = escaped ? Self.cssUnescaped(text) : text
+            guard read.utf16.count > Self.scheme.count, matchesScheme(in: Array(read.utf16), at: 0) else {
+                p += 1
+                continue
+            }
+            var url = found(value.source(p..<e))
+            url.cssEscaped = escaped
+            urls.append(url)
             p = max(e, p + 1)
         }
+    }
+
+    /// A literal scheme, or the first character after an opening parenthesis (and white space) or a quote.
+    private func mayStartStyleURL(_ u: [UInt16], at p: Int) -> Bool {
+        if matchesScheme(in: u, at: p) { return true }
+        guard p > 0, !isSpace(u[p]) else { return false }
+        var b = p - 1
+        if u[b] == 0x22 || u[b] == 0x27 { return true }
+        while b > 0, isSpace(u[b]) { b -= 1 }
+        return u[b] == 0x28
     }
 
     private func isNewline(_ unit: UInt16) -> Bool { unit == 0x0A || unit == 0x0C || unit == 0x0D }
@@ -294,8 +312,10 @@ extension AttachmentProtection {
     /// listed twice.
     static func vaultURLs(in document: MarkdownDocument, besides known: [Range<Int>]) -> [FileLink] {
         let text = document.text
-        // A character reference may spell any character of the scheme: a text with none of them has no such URL.
-        guard text.localizedCaseInsensitiveContains("note62://") || text.contains("&") else { return [] }
+        // A character reference or an escape of CSS may spell any character of the scheme: a text with none of
+        // them has no such URL.
+        guard text.localizedCaseInsensitiveContains("note62://") || text.contains("&") || text.contains("\\")
+        else { return [] }
         let hidden = (document.codeBlocks.map(\.location.range) + document.comments.map(\.location.range))
             .sorted { $0.lowerBound < $1.lowerBound }
         let scanned = HTMLVaultURLs(text, hidden: hidden).scan()
