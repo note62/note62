@@ -118,6 +118,8 @@ enum AttachmentProtection {
         var isWholeDestination = false
         /// The destination of an image (`![](…)`): where both readings name a file, the preview shows the whole one.
         var isImage = false
+        /// A definition that images and links share: read two ways, it cannot be rewritten for both.
+        var isMixedReference = false
     }
 
     /// The links of `text` that may point to a file that is not a note: wikilinks, embeds, inline links and images, and
@@ -135,16 +137,16 @@ enum AttachmentProtection {
                     percentEncoded: $0.kind == .markdown || $0.kind == .image,
                     isWikilink: $0.kind == .wikilink || $0.kind == .embed)
             file.isImage = $0.kind == .image
+            file.isMixedReference = $0.kind != .image && $0.isUsedByImage
             return file
         }
         // The model lists the first definition of a label itself; a repeated one (ignored by CommonMark) is still read.
         let known = Set(result.compactMap(\.targetRange))
         result += definitionLinks(in: document).filter { link in link.targetRange.map { !known.contains($0) } ?? true }
-        // A link whose parentheses span lines (`![photo](`, the path, `)`) is shown by the renderer but not reported
-        // by the line-based model: read apart, so that no attachment a note shows escapes the protection.
+        // A link whose parentheses span lines is shown by the renderer but not reported by the line-based model.
         let seen = Set(result.compactMap(\.targetRange))
         result += multilineLinks(in: document, besides: seen)
-        result += wholeDestinations(of: result, in: document.text)
+        result += wholeDestinations(of: result + emptyImages(in: document), in: document.text)
         result += vaultURLs(in: document, besides: result.compactMap(\.targetRange))
         return result
     }
@@ -534,6 +536,8 @@ enum AttachmentProtection {
             guard nsRange.location >= 0, NSMaxRange(nsRange) <= source.length else { return .invalid }
             // Two readings of one destination: rewritten once, an image as a whole (as the preview), a link to the `#`.
             if let earlier = edits.firstIndex(where: { $0.range == nsRange }) {
+                // Refused, not rewritten for one use and broken for the other.
+                if link.isMixedReference { return .invalid }
                 guard link.isWholeDestination, link.isImage else { continue }
                 edits.remove(at: earlier)
             }

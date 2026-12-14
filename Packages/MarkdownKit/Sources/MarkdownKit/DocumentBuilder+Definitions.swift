@@ -13,8 +13,10 @@ extension DocumentBuilder {
         var added: [Link] = []
         for token in definitionTokens {
             guard let definition = definitionParts(of: token), seen.insert(definition.key).inserted else { continue }
-            added.append(
-                markdownLink(kind: kinds[definition.key] == .image ? .image : .markdown, parts: definition.parts))
+            let use = kinds[definition.key]
+            var link = markdownLink(kind: use?.link == false ? .image : .markdown, parts: definition.parts)
+            link.isUsedByImage = use?.image == true
+            added.append(link)
         }
         guard !added.isEmpty else { return }
         // The links are in the order of the text.
@@ -24,13 +26,15 @@ extension DocumentBuilder {
         }.map(\.element)
     }
 
-    /// How each label is used: `.image` when only images (`![a][b]`) use it, `.markdown` when a link does.
-    private func referenceKinds() -> [String: Link.Kind] {
-        var kinds: [String: Link.Kind] = [:]
+    /// How each label is used: by an image (`![a][b]`), by a link, or both.
+    private func referenceKinds() -> [String: (image: Bool, link: Bool)] {
+        var kinds: [String: (image: Bool, link: Bool)] = [:]
         for (position, token) in tokens.enumerated() {
             let isLink = token.kind == .linkReference
             guard isLink || token.kind == .imageReference, let key = referenceKey(at: position) else { continue }
-            if isLink || kinds[key] == nil { kinds[key] = isLink ? .markdown : .image }
+            var use = kinds[key] ?? (image: false, link: false)
+            if isLink { use.link = true } else { use.image = true }
+            kinds[key] = use
         }
         return kinds
     }

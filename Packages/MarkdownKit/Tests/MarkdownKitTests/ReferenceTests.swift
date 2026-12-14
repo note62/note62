@@ -379,3 +379,12 @@ private func tokenizer(_ text: String, applying edits: [(Range<Int>, String)]) -
     #expect(texts("[^a] [a]\n\n[a]: /u\n", .footnoteReference).isEmpty)
     #expect(texts("[a] [^a]\n\n[a]: /u\n", .linkReference) == ["[a]"])
 }
+
+@Test func aDefinitionKnowsWhetherAnImageUsesIt() {
+    let note = MarkdownDocument("![a][i] [b][l] ![c][m] [d][m]\n\n[i]: i.png\n[l]: l.png\n[m]: m.png\n")
+    let definitions = note.links.filter {
+        $0.targetRange != nil && $0.text != nil && ["i", "l", "m"].contains($0.text!)
+    }
+    #expect(definitions.map(\.kind) == [.image, .markdown, .markdown])
+    #expect(definitions.map(\.isUsedByImage) == [true, false, true])
+}

@@ -160,4 +160,34 @@ import Testing
             in: markdown, of: "Note.md", index: NoteLinkIndex(root: tree), tree: tree)
         #expect(found == [path])
     }
+
+    /// An image whose destination starts with `#` shows the file `#photo.png`; for a link it is an anchor.
+    @Test func anImageWhoseDestinationStartsWithAHashIsAFile() {
+        let path = "attachments/#photo.png"
+        let tree = AttachmentLinkDestinationTests().tree(with: [path, "#photo.png"])
+        func found(_ markdown: String) -> [String] {
+            AttachmentProtection.attachments(
+                in: markdown, of: "Note.md", index: NoteLinkIndex(root: tree), tree: tree)
+        }
+        #expect(found("![](#photo.png)\n") == ["#photo.png"])
+        #expect(found("[x](#photo.png)\n").isEmpty)
+    }
+
+    private func redirect(_ markdown: String, _ paths: [String]) -> AttachmentProtection.Redirect {
+        let tree = AttachmentLinkDestinationTests().tree(with: paths)
+        return AttachmentProtection.redirectedText(
+            markdown, of: "Note.md", tree: tree,
+            renames: Dictionary(uniqueKeysWithValues: paths.map { ($0, "copy.png") }))
+    }
+
+    @Test func aDefinitionSharedByAnImageAndALinkIsNotRewrittenForOneOfThem() {
+        let paths = ["attachments/photo.png#1.png", "attachments/photo.png"]
+        let shared = "![a][pic] and [b][pic]\n\n[pic]: attachments/photo.png#1.png\n"
+        #expect(redirect(shared, paths) == .invalid)
+        // Used by images only: the whole destination is the file. By links only: the file before the `#`.
+        let images = "![a][pic]\n\n[pic]: attachments/photo.png#1.png\n"
+        #expect(redirect(images, paths) == .rewritten("![a][pic]\n\n[pic]: attachments/copy.png\n"))
+        let links = "[b][pic]\n\n[pic]: attachments/photo.png#1.png\n"
+        #expect(redirect(links, paths) == .rewritten("[b][pic]\n\n[pic]: attachments/copy.png#1.png\n"))
+    }
 }
