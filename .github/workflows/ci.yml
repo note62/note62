@@ -12,11 +12,13 @@ on:
     branches: [main]
   workflow_dispatch:
 
-# A new push to a pull request cancels the run of the previous one. Every run on main has its own group (the commit),
-# so none of them is cancelled or replaced while it waits in the queue (a shared group keeps only one waiting run).
+# The macOS runners are few, so no run that decides nothing any more may hold one. A new push to a pull request
+# cancels the run of the previous one, and a new manual run (the full CI before a merge) cancels the older one of the
+# same branch. Runs on main share one group: the running one finishes, and only the newest commit waits in the queue
+# (a commit in between already passed the full CI as a pull request).
 concurrency:
-  group: ci-${{ github.workflow }}-${{ github.event_name == 'pull_request' && format('pr-{0}', github.event.pull_request.number) || github.sha }}
-  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+  group: ci-${{ github.workflow }}-${{ github.event_name == 'pull_request' && format('pr-{0}', github.event.pull_request.number) || format('{0}-{1}', github.event_name, github.ref) }}
+  cancel-in-progress: ${{ github.event_name != 'push' }}
 
 permissions:
   contents: read

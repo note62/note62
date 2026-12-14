@@ -53,6 +53,7 @@ Před PR musí projít build dotčených targetů, testy dotčených balíčků 
 - Nepřidávej závislosti mimo ty v návrhu (`docs/11-distribuce.md`) bez zmínky v PR. Neměň pravidla repa.
 - Nevíš-li (nejasné zadání, rozpor s návrhem), skonči a popiš otázku místo hádání.
 - Kontejnery přes Podman (příkazy kompatibilní s Dockerem).
+- Ikony jen z Lucide přes výčet `AppIcon` (`IconKit`), žádné SF Symbols ani jiné sady (viz `docs/adr/0011-ikony-lucide.md`).
 
 ## Větve a PR
 
