@@ -32,6 +32,38 @@ import Testing
         #expect(!harness.controller.isRevealed)
     }
 
+    /// A render that began before the resources were discarded (the vault was locked) ends after the page was hidden:
+    /// it must not show the page again.
+    @Test func aRenderInFlightDoesNotRevealThePageAfterDiscarding() async throws {
+        let harness = try await PageHarness.make()
+        defer { harness.cleanup() }
+        _ = try await harness.render("# Title\n", note: "a.md")
+        for _ in 0..<500 where !harness.controller.resultWaiters.isEmpty { await harness.sleep(0.01) }
+        let render = Task { @MainActor in
+            try? await harness.controller.renderNow(text: "# Title\n\nMore\n", notePath: "a.md")
+        }
+        // the render is on its way to the page
+        await Task.yield()
+        harness.controller.discardRenderedResources()
+        _ = await render.value
+        #expect(!harness.controller.isRevealed)
+    }
+
+    /// The same for a render of the queue (`setDocument`) that ends in an error, because the page is loaded again.
+    @Test func aFailedUpdateInFlightDoesNotRevealThePageAfterDiscarding() async throws {
+        let harness = try await PageHarness.make()
+        defer { harness.cleanup() }
+        _ = try await harness.render("# Title\n", note: "a.md")
+        for _ in 0..<500 where !harness.controller.resultWaiters.isEmpty { await harness.sleep(0.01) }
+        harness.controller.setDocument(text: "# Other\n", notePath: "b.md")
+        await Task.yield()
+        harness.controller.discardRenderedResources()
+        harness.controller.failPendingCalls()
+        for _ in 0..<500 where harness.controller.isUpdating { await harness.sleep(0.01) }
+        #expect(!harness.controller.isUpdating)
+        #expect(!harness.controller.isRevealed)
+    }
+
     @Test func aCallWaitingWhenThePageIsLoadedAgainFails() async throws {
         let harness = try await PageHarness.make()
         defer { harness.cleanup() }

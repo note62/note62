@@ -91,6 +91,17 @@ import Testing
         #expect(redirect == .rewritten("![](attachments/copy.png)\n"))
     }
 
+    /// A character reference that stands for `#` in an image destination is part of the file name, as the literal `#` is.
+    @Test func aHashReferenceInAnImageDestinationDoesNotStartAFragment() {
+        let path = "attachments/a#1.png"
+        let tree = AttachmentLinkDestinationTests().tree(with: [path])
+        for written in ["a&#35;1.png", "a&num;1.png", "a&#x23;1.png"] {
+            let redirect = AttachmentProtection.redirectedText(
+                "![](attachments/\(written))\n", of: "Note.md", tree: tree, renames: [path: "a#1-2.png"])
+            #expect(redirect == .rewritten("![](attachments/a%231-2.png)\n"), "\(written)")
+        }
+    }
+
     /// A decoded Markdown path keeps its spaces at the ends (`%20photo.png` is ` photo.png`), as the preview reads it.
     @Test func aSpaceAtTheStartOfAnImageNameIsPartOfIt() {
         let tree = AttachmentLinkDestinationTests().tree(with: [" photo.png"], decoys: ["photo.png"])

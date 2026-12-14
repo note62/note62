@@ -548,16 +548,7 @@ enum AttachmentProtection {
     static func replacingFileName(
         in written: String, with name: String, percentEncoded: Bool, decoded: String? = nil
     ) -> String {
-        // The `#` of a numeric character reference (`&#38;`) is not the start of the fragment.
-        var fragmentStart = written.endIndex
-        var previous: Character?
-        for index in written.indices {
-            if written[index] == "#", previous != "&" {
-                fragmentStart = index
-                break
-            }
-            previous = written[index]
-        }
+        let fragmentStart = fragmentSeparator(in: written)
         let path = written[..<fragmentStart]
         let fragment = written[fragmentStart...]
         var parts = path.split(separator: "/", omittingEmptySubsequences: false).map(String.init)
@@ -574,6 +565,35 @@ enum AttachmentProtection {
         }
         parts[parts.count - 1] = percentEncoded ? AttachmentLink.encodedSegment(name) : name
         return parts.joined(separator: "/") + fragment
+    }
+
+    /// Where the fragment of a written destination starts, as the renderer reads it: a `#`, `\#`, or a character
+    /// reference that stands for `#` (`&#35;`, `&num;`). The `#` inside another reference (`&#38;`) is not it.
+    static func fragmentSeparator(in written: String) -> String.Index {
+        var index = written.startIndex
+        while index < written.endIndex {
+            let character = written[index]
+            let next = written.index(after: index)
+            if character == "#" { return index }
+            if character == "\\", next < written.endIndex {
+                if written[next] == "#" { return index }
+                if written[next].isASCII, written[next].isPunctuation || written[next].isSymbol {
+                    index = written.index(after: next)
+                    continue
+                }
+            }
+            if character == "&", let end = written[next...].prefix(32).firstIndex(of: ";") {
+                let reference = written[index...end]
+                let decoded = VaultURL.unescapingMarkdown(String(reference))
+                if decoded == "#" { return index }
+                if decoded != reference {
+                    index = written.index(after: end)
+                    continue
+                }
+            }
+            index = next
+        }
+        return written.endIndex
     }
 }
 

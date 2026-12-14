@@ -94,8 +94,7 @@ public final class VaultSession {
     public internal(set) var openAttachmentPath: String? {
         didSet { if openAttachmentPath != nil { taskView = nil } }
     }
-    /// Counts the changes of the file of ``openAttachmentPath`` (a synchronization or another app replaced it): a view
-    /// that holds the content of the attachment (decrypted in memory for a protected one) loads it again when it moves.
+    /// Counts the changes of the file of ``openAttachmentPath``: a view that holds its content loads it again.
     public internal(set) var attachmentGeneration = 0
     /// The view (table, kanban, calendar; docs/18) shown in the middle column instead of the note.
     public internal(set) var openView: ViewPanelModel?
@@ -118,6 +117,8 @@ public final class VaultSession {
     /// False when the user chose "Don't use" for the role Journal: the daily notes are off (no ribbon icon, menu
     /// items, palette commands), the existing files stay as they are.
     public internal(set) var dailyNotesEnabled = true
+    /// What the window shows when the vault is opened and when its last tab is closed (``VaultSession/homePage``).
+    public internal(set) var homePage = HomePage.none
     /// The lock keys of the vault and the unlocked state of its locked notes (docs/16).
     public let locks: VaultLockModel
     /// The folders marked as locked (docs/16): notes created in or moved into them are locked right away.
@@ -202,6 +203,8 @@ public final class VaultSession {
     @ObservationIgnored var noteTask: Task<Void, Never>?
     /// Opens what the window shows when its last tab was closed (``VaultSession/openEmptyWindowTarget()``).
     @ObservationIgnored var emptyWindowTask: Task<Void, Never>?
+    /// Opens the home page when the vault was opened (``VaultSession/openHomePageOnStart()``).
+    @ObservationIgnored var homeStartTask: Task<Void, Never>?
     /// Whether a window without a tab opens ``VaultSession/emptyWindowTarget()``: the window of the Mac does; the
     /// phone follows a deleted note with its own navigation and must not get a note it did not ask for.
     @ObservationIgnored var fillsEmptyWindow = VaultSession.platformFillsEmptyWindow
@@ -299,6 +302,7 @@ public final class VaultSession {
         let loaded = VaultSettings.load(from: vault)
         vault.adoptJournalRole(from: loaded)
         applyFolderRoles(to: loaded)
+        homePage = vault.loadHomePage()
         var stream: AsyncStream<[VaultChange]>?
         let watcher = vault.makeWatcher(backend: backend)
         do {
@@ -316,7 +320,14 @@ public final class VaultSession {
         }
         await reloadAfterRecovery()
         guard !stopped else { return }  // closed during the scan: nothing may be attached now
-        if scanFailure == nil { restoreWorkspace() }
+        if scanFailure == nil {
+            restoreWorkspace()
+            openHomePageOnStart()
+            // The home page is open when the start ends: a link that opens a note right after it (a closed vault
+            // opened by `note62://open`) is not replaced by a daily note created in the meantime.
+            await homeStartTask?.value
+            guard !stopped else { return }
+        }
         isLoading = false
         startIndexing()
         startTrashSweep()
@@ -342,6 +353,7 @@ public final class VaultSession {
         stopped = true
         isStopped = true
         emptyWindowTask?.cancel()
+        homeStartTask?.cancel()
         recordCaret()
         persistWorkspace()
         openNote?.close(finally: true)
@@ -545,14 +557,6 @@ public final class VaultSession {
 
     // MARK: - Watcher events
 
-    /// A change of a diagram file, of a folder (it may hold one) or lost events.
-    nonisolated static func mayTouchDiagram(_ change: VaultChange) -> Bool {
-        switch change {
-        case .changed(let path): DiagramFile.isDiagram(path)
-        case .subtreeChanged, .rescan: true
-        }
-    }
-
     func handle(_ batch: [VaultChange]) async {
         indexEvents?.yield(batch)
         broadcast(batch)
@@ -585,12 +589,6 @@ public final class VaultSession {
             }
         }
         if let selected = selection, root.item(at: selected) == nil { selection = nil }
-        if let shown = openAttachmentPath {
-            if root.item(at: shown) == nil {
-                openAttachmentPath = nil
-            } else if outcome.changes(file: shown) {
-                attachmentGeneration &+= 1
-            }
-        }
+        refreshOpenAttachment(after: outcome)
     }
 }

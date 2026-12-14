@@ -12,14 +12,14 @@ import VaultKit
     let clock = TestClock()
 
     /// A real container of a throw-away key: the engine checks the header and the key id of what it is told is a
-    /// locked file.
+    /// locked file. The classical suite, so the tests also run where X-Wing is missing (Linux).
     struct ThrowAwayKey: Sendable {
         let kid: String
         let cipher: Data
 
         init() throws {
             let created = try LockKeyFile.create(
-                password: "pw", withRecovery: false,
+                password: "pw", suite: .classical, withRecovery: false,
                 kdf: KDFParameters(iterations: 1, salt: Data(repeating: 7, count: 16)), policy: .testing,
                 random: SystemLockRandom())
             kid = created.file.kid

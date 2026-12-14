@@ -128,6 +128,8 @@ public final class PreviewController {
     private var pendingRevision = 0
     var debounce: Task<Void, Never>?
     var isUpdating = false
+    /// Bumped when the rendered resources are discarded: a render that began before it must not reveal the page.
+    var discardGeneration = 0
     var renderWaiters: [CheckedContinuation<Void, Never>] = []
 
     /// What the page holds: the text (UTF-16) and the revision it was rendered at.
@@ -270,13 +272,14 @@ public final class PreviewController {
         isUpdating = true
         let note = pendingNote
         let revision = pendingRevision
+        let generation = discardGeneration
         Task { [weak self] in
             guard let self else { return }
             do {
                 _ = try await self.perform(text: text, notePath: note, revision: revision)
             } catch {
                 self.log.error("preview update failed: \(String(describing: error), privacy: .public)")
-                self.reveal()
+                if generation == self.discardGeneration { self.reveal() }
             }
             self.isUpdating = false
             if self.pendingText != nil { self.flush() } else { self.resumeRenderWaiters() }  // or typed more
@@ -300,11 +303,15 @@ public final class PreviewController {
         let units: [UInt16]
         let notePath: String
         let revision: Int
+        /// `discardGeneration` when the render began.
+        let generation: Int
     }
 
     private func perform(text: String, notePath: String, revision: Int) async throws -> PreviewRenderReport {
+        let generation = discardGeneration
         await waitUntilReady()
-        let update = Update(text: text, units: Array(text.utf16), notePath: notePath, revision: revision)
+        let update = Update(
+            text: text, units: Array(text.utf16), notePath: notePath, revision: revision, generation: generation)
         do {
             return try await send(update, allowPatch: true)
         } catch let error as NSError {
@@ -353,7 +360,7 @@ public final class PreviewController {
         reportNoteChangeTiming(update.notePath)
         // a render of another note (the note changed while it was drawn) must not show the page: the newer one
         // follows; a newer render of the same note (the environment changed) only refines this one
-        if update.notePath == documentNote { reveal() }
+        if update.notePath == documentNote, update.generation == discardGeneration { reveal() }
         sentEnvironmentVersion = version
         // Only the render of the document that is shown now uses what was queued while it was on its way: a line
         // queued for the next note stays for the render of that note. It is newer than the line to restore.
