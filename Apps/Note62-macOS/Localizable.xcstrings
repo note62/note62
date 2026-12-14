@@ -49,6 +49,22 @@
         }
       }
     },
+    "A file with this name exists already in this folder.": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Soubor s tímto názvem už v této složce je."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "A file with this name exists already in this folder."
+          }
+        }
+      }
+    },
     "A diamond among note-taking apps": {
       "localizations": {
         "cs": {
