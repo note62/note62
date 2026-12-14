@@ -228,6 +228,35 @@ extension LockJournalSyncTests {
         #expect(await mac.storage.state?.lockRetry == [])
     }
 
+    @Test func aQueuedRecordWhoseStatFailsStaysQueued() async throws {
+        let hooks = AdapterHooks()
+        let refusal = RefusalSwitch()
+        let capabilities: SyncCapabilities = [.conditionalWrite, .changeToken]
+        let refusing = PathReadRefusingAdapter(
+            base: InMemorySyncAdapter(server: server, capabilities: capabilities, hooks: hooks), refusal: refusal
+        ) { $0.hasPrefix(".note62/lock-journal/") && !$0.contains("/acks/") }
+        let mac = TestDevice("Mac", clock: clock, adapter: refusing, hooks: hooks, lock: support("mac"))
+        await mac.local.put("a.md", "one\n")
+        try await mac.sync()
+        try await mac.sync()
+        let entry = try record("x.md", "x.md.n62lock", by: "phone")
+        await server.put(entry.path, entry.data)
+        try await mac.sync()
+        #expect(await mac.storage.state?.lockRetry == [entry.path])
+
+        // The next run cannot even ask for the record: it is not forgotten.
+        refusal.refusesStat = true
+        let second = try await mac.sync()
+        #expect(second.lockJournalFailures.map(\.path) == [entry.path])
+        #expect(await mac.storage.state?.lockRetry == [entry.path])
+
+        refusal.refusesStat = false
+        refusal.refuses = false
+        try await mac.sync()
+        #expect(await mac.local.data(entry.path) != nil)
+        #expect(await mac.storage.state?.lockRetry == [])
+    }
+
     @Test func aQueuedRecordThatIsGoneFromTheServerLeavesTheQueue() async throws {
         let hooks = AdapterHooks()
         let refusal = RefusalSwitch()
@@ -291,7 +320,10 @@ struct PathReadRefusingAdapter: SyncAdapter {
     var capabilities: SyncCapabilities { base.capabilities }
 
     func list(since token: String?) async throws -> RemoteListing { try await base.list(since: token) }
-    func stat(_ path: String) async throws -> RemoteFileInfo? { try await base.stat(path) }
+    func stat(_ path: String) async throws -> RemoteFileInfo? {
+        if refusal.refusesStat && matches(path) { throw SyncAdapterError.rejected(path) }
+        return try await base.stat(path)
+    }
     func read(_ path: String) async throws -> RemoteFile {
         if refusal.refuses && matches(path) { throw SyncAdapterError.rejected(path) }
         return try await base.read(path)

@@ -278,10 +278,13 @@ extension SyncEngine {
                 remoteRacy[path] = info.isRacy
             } catch let error as SyncAdapterError {
                 if error.abortsRun { throw error }
+                // Not known yet: it stays queued (the cursor is past its listing, nothing else would ask for it).
+                unfetchedLockFiles.insert(path)
                 report.lockJournalFailures.append(.init(path: path, message: "\(error)"))
             } catch is CancellationError {
                 throw CancellationError()
             } catch {
+                unfetchedLockFiles.insert(path)
                 report.lockJournalFailures.append(.init(path: path, message: "\(error)"))
             }
         }

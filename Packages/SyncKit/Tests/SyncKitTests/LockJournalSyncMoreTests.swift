@@ -350,9 +350,15 @@ struct LockConflictSetup {
 final class RefusalSwitch: @unchecked Sendable {
     private let lock = NSLock()
     private var on = true
+    private var statOn = false
     var refuses: Bool {
         get { lock.withLock { on } }
         set { lock.withLock { on = newValue } }
+    }
+    /// Also `stat` of a matching path fails (off by default).
+    var refusesStat: Bool {
+        get { lock.withLock { statOn } }
+        set { lock.withLock { statOn = newValue } }
     }
 }
 
