@@ -335,4 +335,35 @@ import VaultKit
         let otherStore = FavoritesStore(vault: try Vault.open(at: other.url))
         #expect(try otherStore.update(applying: [.add("C.md")]).revision == 1)
     }
+
+    @Test func aFileChangedOutsideTheSessionStillFollowsARenameAndTheTrash() async throws {
+        let folder = try vaultFolder()
+        let session = try await session(folder)
+        defer { session.stop() }
+        // Another program (or a synchronization) wrote the file; this window has not read it.
+        let store = FavoritesStore(vault: try Vault.open(at: folder.url))
+        try store.write(FavoritesList(paths: ["Garden.md", "Work/Todo.md"]))
+        let rename = try #require(session.renameModel(for: "Garden.md"))
+        rename.name = "Orchard"
+        await rename.submit()
+        if case .preview = rename.phase { await rename.confirm() }
+        await session.waitForFavoritesWrite()
+        #expect(try saved(folder) == .list(FavoritesList(paths: ["Orchard.md", "Work/Todo.md"])))
+        try store.write(FavoritesList(paths: ["Orchard.md", "Work/Todo.md", "Inbox.md"]))
+        _ = try await session.moveToTrash("Inbox.md")
+        await session.waitForFavoritesWrite()
+        #expect(try saved(folder) == .list(FavoritesList(paths: ["Orchard.md", "Work/Todo.md"])))
+    }
+
+    @Test func aRenameInAVaultWithoutFavoritesWritesNothing() async throws {
+        let folder = try vaultFolder()
+        let session = try await session(folder)
+        defer { session.stop() }
+        let rename = try #require(session.renameModel(for: "Garden.md"))
+        rename.name = "Orchard"
+        await rename.submit()
+        if case .preview = rename.phase { await rename.confirm() }
+        await session.waitForFavoritesWrite()
+        #expect(try saved(folder) == .missing)
+    }
 }

@@ -37,12 +37,21 @@ struct FavoritesSection: View {
     }
 
     var body: some View {
-        VStack(spacing: 0) { content }
-            // Another window or a program may have written the file since the section was last shown.
-            .task { await session.refreshFavorites() }
-            .task(id: ModifiedKey(paths: session.favoritePaths, revision: session.indexRevision, order: order)) {
-                modified = order == .modified ? await session.modifiedDates(of: session.favoritePaths) : [:]
+        VStack(spacing: 0) {
+            content
+            // Also when the list is empty: the removal of the last favorite may be the change that failed.
+            if case .writeFailed? = session.favoritesProblem {
+                Label("The favorites could not be saved.", systemImage: "exclamationmark.triangle")
+                    .font(.caption)
+                    .foregroundStyle(chrome.muted)
+                    .padding(6)
             }
+        }
+        // Another window or a program may have written the file since the section was last shown.
+        .task { await session.refreshFavorites() }
+        .task(id: ModifiedKey(paths: session.favoritePaths, revision: session.indexRevision, order: order)) {
+            modified = order == .modified ? await session.modifiedDates(of: session.favoritePaths) : [:]
+        }
     }
 
     @ViewBuilder private var content: some View {
@@ -88,12 +97,6 @@ struct FavoritesSection: View {
                 }
                 .padding(.horizontal, 6)
                 .padding(.vertical, 8)
-            }
-            if case .writeFailed? = session.favoritesProblem {
-                Label("The favorites could not be saved.", systemImage: "exclamationmark.triangle")
-                    .font(.caption)
-                    .foregroundStyle(chrome.muted)
-                    .padding(6)
             }
         }
     }

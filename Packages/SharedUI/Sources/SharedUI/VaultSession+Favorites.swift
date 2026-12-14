@@ -176,20 +176,16 @@ extension VaultSession {
 
     // MARK: - Paths follow the items
 
-    /// The notes were renamed or moved (or a folder with them): the list follows.
+    /// The notes were renamed or moved (or a folder with them): the list follows. The change always goes to the
+    /// store, even when this window's copy does not hold the path: the file may have been changed by another
+    /// program or a synchronization, and it is applied to the file as it is (no file, nothing is written).
     func remapFavorites(_ moves: [(from: String, to: String)]) {
-        var list = favorites.list
-        list.apply(moves: moves)
-        guard list != favorites.list else { return }
         change(.follow(moves.map { FavoriteMove(from: $0.from, to: $0.to) }))
     }
 
     /// The item went to the trash (or was deleted): it is not a favorite any more, and it does not come back when
-    /// the trash gives it back.
+    /// the trash gives it back. Goes to the store always, like ``remapFavorites(_:)``.
     func forgetFavorites(under path: String) {
-        var list = favorites.list
-        list.remove(under: path)
-        guard list != favorites.list else { return }
         change(.removeUnder(path))
     }
 
