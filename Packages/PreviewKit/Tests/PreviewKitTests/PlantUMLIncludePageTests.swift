@@ -53,7 +53,9 @@ import WebKit
             """
         harness.controller.environment = PreviewEnvironment(diagramIncludes: scoped(note))
         try await harness.render(note, note: "N.md")
-        await harness.diagramsIdle()
+        // Both diagrams are drawn by the engine of the page; the first one loads the library, which a loaded runner
+        // needs far longer for than the 20 s that `diagramsIdle` gives.
+        #expect(await harness.waitForDiagrams(svgs: 2))
         #expect(
             harness.number(
                 await harness.js("return document.querySelectorAll('.diagram[data-kind=plantuml] svg').length")) == 2)

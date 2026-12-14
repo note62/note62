@@ -21,6 +21,7 @@ struct FolderColumn: View {
     @State private var trashBrowser: TrashModel?
     @State private var showsProtection = false
     @State private var showsSpotlight = false
+    @State private var showsAppearance = false
     @Environment(\.itemActions) private var actions
 
     var body: some View {
@@ -46,6 +47,7 @@ struct FolderColumn: View {
         }
         .sheet(isPresented: $showsProtection) { ProtectedNotesSheet(session: session) }
         .sheet(isPresented: $showsSpotlight) { SpotlightSettingsSheet(session: session) }
+        .sheet(isPresented: $showsAppearance) { AppearanceSettingsSheet() }
     }
 
     /// Switch between the remembered vaults, open a folder, create a vault.
@@ -67,6 +69,7 @@ struct FolderColumn: View {
         Divider()
         Button("Trash…") { trashBrowser = session.makeTrashModel() }
         protectionItems
+        Button("Appearance…") { showsAppearance = true }
         Button("Spotlight…") { showsSpotlight = true }
         Button("Close Vault") { model.closeVault() }
     }

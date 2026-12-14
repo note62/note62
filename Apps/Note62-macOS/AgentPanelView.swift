@@ -462,13 +462,14 @@ private struct AgentComposer: View {
                 .focused($focused)
                 .onSubmit { model.send() }
                 .accessibilityLabel(Text("Message to the agent"))
-            // The row under the field: what the conversation costs on the left, Send on the right.
+            // The row under the field: what the conversation costs on the left, the model and Send on the right.
             HStack(spacing: 8) {
                 if model.usage.totalTokens > 0 {
                     Text("\(model.usage.totalTokens) tokens in this conversation")
                         .chromeFont(10.5).foregroundStyle(chrome.muted).lineLimit(1)
                 }
                 Spacer(minLength: 0)
+                AgentModelBar(model: model)
                 Button {
                     if model.isRunning { model.cancel() } else { model.send() }
                 } label: {
