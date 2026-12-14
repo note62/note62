@@ -33,6 +33,12 @@ public struct AppearanceSettings: Sendable, Codable, Equatable {
     public var highContrastAutomatic = true
     /// Values of the options of the themes: theme id -> option id -> value.
     public var options: [String: [String: OptionValue]] = [:]
+    /// The dimmed folders (paths from the vault root). Paths in the vault, not a look, so one list for every
+    /// theme and both palettes (the `dimFolders` option of the themes reads and writes this).
+    public var dimFolders: [String] = []
+
+    /// The id of the option of the themes that is stored in `dimFolders`.
+    public static let dimFoldersOption = "dimFolders"
 
     public init() {}
 
@@ -47,7 +53,39 @@ public struct AppearanceSettings: Sendable, Codable, Equatable {
             (try? container.decodeIfPresent(Bool.self, forKey: .highContrastAutomatic))
             ?? defaults.highContrastAutomatic
         options = (try? container.decodeIfPresent([String: [String: OptionValue]].self, forKey: .options)) ?? [:]
+        if let stored = try? container.decodeIfPresent([String].self, forKey: .dimFolders) {
+            dimFolders = Self.cleaned(stored)
+        } else {
+            migrateDimFolders()
+        }
     }
+
+    /// Settings of the versions that kept the dimmed folders per theme: the lists of all themes are united (the
+    /// themes in use first, the rest by id), so nothing the user typed is lost and a theme switch changes
+    /// nothing. Dimming a folder more is harmless and easy to undo; the choice of one theme would drop the
+    /// lists typed under the others. The per-theme copies are removed.
+    private mutating func migrateDimFolders() {
+        let key = Self.dimFoldersOption
+        let used = [lightTheme, darkTheme]
+        let order = used + options.keys.filter { !used.contains($0) }.sorted()
+        var united: [String] = []
+        for id in order {
+            if let folders = options[id]?[key]?.foldersValue { united += folders }
+            options[id]?[key] = nil
+            if options[id]?.isEmpty == true { options[id] = nil }
+        }
+        dimFolders = Self.cleaned(united)
+    }
+
+    /// Without empty entries and duplicates, at most `ThemeOption.maxFolders` of them.
+    static func cleaned(_ paths: [String]) -> [String] {
+        var seen = Set<String>()
+        return Array(paths.filter { !$0.isEmpty && seen.insert($0).inserted }.prefix(ThemeOption.maxFolders))
+    }
+}
+
+extension OptionValue {
+    fileprivate var foldersValue: [String]? { if case .strings(let value) = self { value } else { nil } }
 }
 
 /// Where the settings live.
@@ -233,16 +271,24 @@ public final class AppearanceModel {
     public func setOption(_ optionID: String, to value: OptionValue, theme: Theme) -> Bool {
         guard let option = theme.options.first(where: { $0.id == optionID }), let valid = option.validated(value)
         else { return false }
-        update { $0.options[theme.id, default: [:]][optionID] = valid }
+        if optionID == AppearanceSettings.dimFoldersOption, case .strings(let folders) = valid {
+            update { $0.dimFolders = folders }
+        } else {
+            update { $0.options[theme.id, default: [:]][optionID] = valid }
+        }
         return true
     }
 
-    /// The options of a theme with the stored values over the defaults.
+    /// The options of a theme with the stored values over the defaults. The dimmed folders are the same for
+    /// every theme.
     public func options(of theme: Theme) -> [String: OptionValue] {
-        theme.effectiveOptions(stored: settings.options[theme.id] ?? [:])
+        var values = theme.effectiveOptions(stored: settings.options[theme.id] ?? [:])
+        let key = AppearanceSettings.dimFoldersOption
+        if theme.options.contains(where: { $0.id == key }) { values[key] = .strings(settings.dimFolders) }
+        return values
     }
 
-    /// Forgets the stored values of the options of a theme.
+    /// Forgets the stored values of the options of a theme (not the dimmed folders, which belong to the vault).
     public func resetOptions(of theme: Theme) {
         update { $0.options[theme.id] = nil }
     }
