@@ -4,7 +4,7 @@ import SwiftUI
 import TasksKit
 
 /// The views of tasks with the number of tasks, from the index of the vault (docs/07): Today, By Area, By Priority,
-/// Overdue, In Progress, Upcoming, No Date and Done, and under them the board and the calendar of tasks. A click
+/// Overdue, In Progress, Upcoming, No Date, Postponed and Done, and under them the board and the calendar of tasks. A click
 /// shows the view in the middle column. The "Tasks" section of the ribbon.
 struct TaskViewsSection: View {
     let session: VaultSession
@@ -23,6 +23,7 @@ struct TaskViewsSection: View {
                 row("In Progress", .inProgress, count: counts.inProgress, tint: chrome.accent)
                 row("Upcoming", .upcoming, count: counts.upcoming, tint: chrome.muted)
                 row("No Date", .noDate, count: counts.noDate, tint: chrome.muted)
+                row("Postponed", .postponed, count: counts.postponed, tint: chrome.muted)
                 row("Done", .done, count: counts.done, tint: chrome.muted)
                 chrome.hairline.frame(height: 1).padding(.horizontal, 8).padding(.vertical, 6)
                 fixedRow("Kanban", .taskBoard, symbol: "rectangle.split.3x1")

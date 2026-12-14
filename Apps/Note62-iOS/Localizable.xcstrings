@@ -6389,6 +6389,22 @@
         }
       }
     },
+    "Task postponed": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Úkol odložený"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Task postponed"
+          }
+        }
+      }
+    },
     "Tasks": {
       "localizations": {
         "cs": {
@@ -11897,6 +11913,22 @@
           "stringUnit": {
             "state": "translated",
             "value": "Creating %@"
+          }
+        }
+      }
+    },
+    "Postponed": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Odložené"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Postponed"
           }
         }
       }

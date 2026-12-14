@@ -121,7 +121,7 @@ func updateTaskTool(_ writer: NoteWriter) -> MCPTool {
             "path": pathProperty,
             "line": ["type": "integer", "minimum": 1, "description": "1-based line of the task in the note."],
             "expected_text": ["type": "string", "description": "The text of the task, as list_tasks shows it."],
-            "state": ["type": "string", "enum": ["open", "in-progress", "done", "cancelled"]],
+            "state": ["type": "string", "enum": ["open", "in-progress", "done", "cancelled", "postponed"]],
             "due": [
                 "type": "string", "description": "New due date 'YYYY-MM-DD' or 'YYYY-MM-DD HH:MM'; 'none' removes it.",
             ],
@@ -186,7 +186,9 @@ private struct TaskChange {
             case "in-progress": state = .inProgress
             case "done": state = .done
             case "cancelled": state = .cancelled
-            default: throw ToolError("'state' must be open, in-progress, done or cancelled.")
+            case "postponed": state = .postponed
+            default:
+                throw ToolError("'state' must be open, in-progress, done, cancelled or postponed.")
             }
         }
         if let text = try arguments.string("due") { due = .some(text == "none" ? nil : try parseDue(text)) }
@@ -271,6 +273,7 @@ private struct TaskChange {
         case .inProgress: "in-progress"
         case .done: "done"
         case .cancelled: "cancelled"
+        case .postponed: "postponed"
         }
     }
 }

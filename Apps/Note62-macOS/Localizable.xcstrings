@@ -11817,6 +11817,22 @@
         }
       }
     },
+    "Postponed": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Odložené"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Postponed"
+          }
+        }
+      }
+    },
     "Prepared %@": {
       "localizations": {
         "cs": {
@@ -15337,6 +15353,22 @@
           "stringUnit": {
             "state": "translated",
             "value": "Task open"
+          }
+        }
+      }
+    },
+    "Task postponed": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Úkol odložený"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Task postponed"
           }
         }
       }
@@ -20217,6 +20249,22 @@
           "stringUnit": {
             "state": "translated",
             "value": "Extra High"
+          }
+        }
+      }
+    },
+    "Mark as Postponed": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Označit jako odložený"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Mark as Postponed"
           }
         }
       }
