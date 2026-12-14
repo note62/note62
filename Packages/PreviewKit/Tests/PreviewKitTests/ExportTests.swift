@@ -162,6 +162,23 @@ import PDFKit
         #expect(shown.contains("data:image/png;base64,"))
     }
 
+    /// A diagram file that the note embeds is exported like a block of code with a diagram: as the SVG it was drawn as.
+    @Test func htmlHasAnEmbeddedDiagramFileAsSVG() async throws {
+        let theme = PreviewTheme(css: ":root { --n62-background: #ffffff; --n62-text: #111111; }")
+        let path = "tok.mmd.n62diagram.md"
+        let shown = PreviewExporter(
+            vaultRoot: nil,
+            environment: PreviewEnvironment(
+                links: ["tok.mmd": PreviewLinkTarget(path: path)],
+                embeddedNotes: [path: "```mermaid\nflowchart LR\n  A --> B\n```\n"]),
+            theme: theme, colorScheme: .light)
+        try await shown.load(text: "![[tok.mmd]]\n", notePath: "N.md")
+        let html = try await shown.html(title: "t")
+        #expect(html.contains("<svg"), "\(html.prefix(1500))")
+        #expect(!html.contains("<script"))
+        #expect(!html.contains("class=\"wikilink unresolved"))
+    }
+
     @Test func htmlHasAViewBlockAsStaticTextOrAPlaceholder() async throws {
         let body = "type: table"
         let table = PreviewViewBlock.Table(

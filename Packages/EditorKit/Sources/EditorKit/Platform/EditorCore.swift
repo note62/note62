@@ -57,12 +57,16 @@ public struct EditorConfiguration {
     public var taskToggle: (@MainActor (NSString, Int) -> TextEdit?)?
     /// An extra submenu of the context menu (macOS), made when the menu opens; `nil` adds nothing.
     public var contextMenu: (@MainActor () -> EditorContextMenu?)?
+    /// Shows the text as it is: no Markdown highlighting, no commands, suggestions, chips or checkboxes, the keys
+    /// only type. For the files that are not Markdown (a diagram source, docs/03).
+    public var isPlainText: Bool
 
     public init(
         theme: Theme = .note62, fontSize: CGFloat? = nil, lineWidth: Int? = 72, accent: RGBA? = nil,
         isEditable: Bool = true, taskToggle: (@MainActor (NSString, Int) -> TextEdit?)? = nil,
         horizontalMargin: CGFloat? = nil, verticalMargin: CGFloat? = nil, lineHeight: CGFloat? = nil,
-        contextMenu: (@MainActor () -> EditorContextMenu?)? = nil, showsLineNumbers: Bool = false
+        contextMenu: (@MainActor () -> EditorContextMenu?)? = nil, showsLineNumbers: Bool = false,
+        isPlainText: Bool = false
     ) {
         self.contextMenu = contextMenu
         self.theme = theme
@@ -75,6 +79,7 @@ public struct EditorConfiguration {
         self.accent = accent
         self.isEditable = isEditable
         self.taskToggle = taskToggle
+        self.isPlainText = isPlainText
     }
 }
 
@@ -99,6 +104,7 @@ final class EditorCore {
         chrome = EditorChrome(style: style)
         highlight = HighlightController(storage: storage, style: style)
         fragmentFactory = FragmentFactory(chrome: chrome)
+        highlight.isPlainText = configuration.isPlainText
     }
 
     private static func makeStyle(_ configuration: EditorConfiguration, _ appearance: Appearance) -> EditorStyle {
@@ -125,6 +131,7 @@ final class EditorCore {
             || newConfiguration.showsLineNumbers != configuration.showsLineNumbers
         configuration = newConfiguration
         appearance = newAppearance
+        highlight.isPlainText = newConfiguration.isPlainText
         // A new line width only moves the insets; the view recomputes them in the same place as for a style.
         guard restyle else { return widthChanged }
         let style = EditorCore.makeStyle(newConfiguration, newAppearance)
@@ -136,6 +143,8 @@ final class EditorCore {
     // MARK: Commands
 
     func edit(for command: EditorCommand, selection: NSRange) -> TextEdit? {
+        // Plain text has no commands: Return, Tab and the other keys do what the text view does.
+        guard !configuration.isPlainText else { return nil }
         let text = highlight.storage.string as NSString
         if command == .toggleTask, let custom = customToggle(text, at: selection.location) { return custom }
         let context = EditorContext(
@@ -148,6 +157,7 @@ final class EditorCore {
     /// pasteboard (a link always makes an edit) and never forces the pending tokenization of a long note: when
     /// the context is not settled yet the answer is yes, and the button works as always when it is tapped.
     func isAvailable(_ command: EditorCommand, selection: NSRange) -> Bool {
+        if configuration.isPlainText { return false }
         if command == .link { return true }
         guard let kind = highlight.settledLineKind(at: selection.location) else { return true }
         // The code block is checked with the tokenizer on the whole note when it is made; here it is a guess by

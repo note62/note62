@@ -325,7 +325,7 @@ enum AttachmentProtection {
         return linked
     }
 
-    private static func size(of path: String, in vault: Vault) -> Int? {
+    static func size(of path: String, in vault: Vault) -> Int? {
         guard let url = try? vault.url(for: path),
             let attributes = try? FileManager.default.attributesOfItem(atPath: url.path)
         else { return nil }

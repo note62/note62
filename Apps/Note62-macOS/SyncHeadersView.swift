@@ -13,7 +13,7 @@ struct SyncHeadersSection: View {
         Section {
             ForEach($model.headers) { $row in
                 HStack {
-                    TextField("Header name", text: $row.name, prompt: Text(verbatim: "X-Proxy-Token"))
+                    TextField("Header name", text: $row.name, prompt: Text(verbatim: ""))
                         .labelsHidden()
                     SecureField(
                         "Header value", text: $row.value,

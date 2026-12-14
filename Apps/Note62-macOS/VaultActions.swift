@@ -5,8 +5,8 @@ import SwiftUI
 import ThemeKit
 import VaultKit
 
-/// Folder pickers for opening and creating vaults. A folder chosen in `NSOpenPanel` comes with
-/// security-scoped access, which the app turns into a bookmark.
+/// Folder picker for opening vaults and the entry to the dialog for creating one. A folder chosen in
+/// `NSOpenPanel` comes with security-scoped access, which the app turns into a bookmark.
 @MainActor
 enum VaultActions {
     static func openExistingFolder(in model: AppModel) {
@@ -21,28 +21,9 @@ enum VaultActions {
         Task { await model.open(folder: url) }
     }
 
+    /// Shows the "New Vault" dialog of the window (`NewVaultSheet`).
     static func createNewVault(in model: AppModel) {
-        let panel = NSOpenPanel()
-        panel.message = String(localized: "Choose or create a folder for the new vault")
-        panel.prompt = String(localized: "Create Vault")
-        panel.canChooseFiles = false
-        panel.canChooseDirectories = true
-        panel.canCreateDirectories = true
-        panel.allowsMultipleSelection = false
-        // Off by default: the structure is a suggestion, not a rule (docs/01, "Role složek").
-        let paraBox = NSButton(
-            checkboxWithTitle: String(localized: "Create PARA structure"), target: nil, action: nil)
-        paraBox.state = .off
-        let accessory = NSView(frame: NSRect(x: 0, y: 0, width: 320, height: 36))
-        paraBox.frame = NSRect(x: 12, y: 8, width: 296, height: 20)
-        accessory.addSubview(paraBox)
-        panel.accessoryView = accessory
-        guard panel.runModal() == .OK, let url = panel.url else { return }
-        let withPara = paraBox.state == .on
-        Task {
-            await model.open(folder: url, createWelcomeNote: true)
-            if withPara { try? model.session?.vault.applyParaTemplate(names: .forApp) }
-        }
+        model.isCreatingVault = true
     }
 }
 
@@ -112,6 +93,10 @@ struct Note62Commands: Commands {
                     }
                 }
                 if templates.isEmpty { Text("No templates in the Templates folder") }
+            }
+            .disabled(model?.session == nil)
+            Menu("New Diagram") {
+                if let session = model?.session { NewDiagramButtons(session: session) { session.newNoteFolder } }
             }
             .disabled(model?.session == nil)
             Button("New Window") { openWindow(id: WindowID.main) }
@@ -294,17 +279,23 @@ struct Note62Commands: Commands {
             // Without daily notes (the role Journal is "Don't use") the commands and their shortcuts are gone.
             if model?.session?.dailyNoteCommands.isEmpty != true {
                 Button("Today") {
-                    if let session = model?.session { Task { await session.openDailyNote() } }
+                    if let session = model?.session {
+                        Task { await DailyNoteCommand.today.performAndReveal(in: session) }
+                    }
                 }
                 .keyboardShortcut("d")
                 .disabled(model?.session == nil)
                 Button("Previous Day") {
-                    if let session = model?.session { Task { await session.openAdjacentDailyNote(-1) } }
+                    if let session = model?.session {
+                        Task { await DailyNoteCommand.previousDay.performAndReveal(in: session) }
+                    }
                 }
                 .keyboardShortcut(.leftArrow, modifiers: [.command, .option])
                 .disabled(model?.session == nil)
                 Button("Next Day") {
-                    if let session = model?.session { Task { await session.openAdjacentDailyNote(1) } }
+                    if let session = model?.session {
+                        Task { await DailyNoteCommand.nextDay.performAndReveal(in: session) }
+                    }
                 }
                 .keyboardShortcut(.rightArrow, modifiers: [.command, .option])
                 .disabled(model?.session == nil)

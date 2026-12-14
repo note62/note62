@@ -378,7 +378,7 @@ struct SyncSettingsView: View {
                 Text("Open a vault to set up its synchronization.").foregroundStyle(.secondary)
             }
             .formStyle(.grouped)
-            .frame(height: 600)
+            .frame(maxHeight: .infinity)
         }
     }
 }
@@ -437,14 +437,14 @@ private struct SyncSettingsForm: View {
         }
         .formStyle(.grouped)
         .padding(.vertical, 4)
-        .frame(height: 600)
+        .frame(maxHeight: .infinity)
         .task { await model.load() }
     }
 
     @ViewBuilder private var webDAVFields: some View {
         @Bindable var model = model
         TextField(
-            "Address", text: $model.webDAVURL, prompt: Text(verbatim: "https://cloud.example.org/dav/Notes/"))
+            "Address", text: $model.webDAVURL, prompt: Text(verbatim: ""))
         TextField("User", text: $model.user)
         SecureField(
             "Password", text: $model.password,
@@ -453,10 +453,10 @@ private struct SyncSettingsForm: View {
 
     @ViewBuilder private var s3Fields: some View {
         @Bindable var model = model
-        TextField("Endpoint", text: $model.s3Endpoint, prompt: Text(verbatim: "https://s3.example.org"))
-        TextField("Region", text: $model.s3Region, prompt: Text(verbatim: "eu-central-1"))
+        TextField("Endpoint", text: $model.s3Endpoint, prompt: Text(verbatim: ""))
+        TextField("Region", text: $model.s3Region, prompt: Text(verbatim: ""))
         TextField("Bucket", text: $model.s3Bucket)
-        TextField("Folder in the Bucket", text: $model.s3Prefix, prompt: Text(verbatim: "notes"))
+        TextField("Folder in the Bucket", text: $model.s3Prefix, prompt: Text(verbatim: ""))
         Toggle("Path-style addressing", isOn: $model.s3PathStyle)
         TextField("Access Key ID", text: $model.accessKeyID)
         SecureField(

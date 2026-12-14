@@ -68,6 +68,49 @@ import Testing
         }
     }
 
+    /// The "Done" number follows the look back chosen in the view, and so does a view opened later.
+    @Test func theDoneCountFollowsTheLookBackOfTheView() async throws {
+        let folder = try TempFolder()
+        let now = try #require(Calendar.current.date(from: DateComponents(year: 2026, month: 3, day: 20, hour: 12)))
+        let today = try #require(TaskDate(now, in: .current))
+        func day(_ offset: Int) throws -> TaskDate { try #require(today.adding(days: offset)) }
+        try folder.write(
+            "Tasks.md",
+            """
+            - [x] today done:\(try day(0))
+            - [x] last week done:\(try day(-7))
+            - [x] three weeks ago done:\(try day(-21))
+            - [x] two months ago done:\(try day(-60))
+            """)
+        let session = try await makeIndexedSession(folder)
+        defer { session.stop() }
+        session.refreshTaskCounts(now: now)
+        #expect(await eventually { session.taskCounts.done == 1 })
+
+        let model = TaskViewModel(session: session, kind: .done)
+        await model.reload(now: now)
+        #expect(model.count == 1)
+        #expect(model.headerCount == session.taskCounts.done)
+
+        model.doneDays = 30
+        #expect(session.taskDoneDays == 30)
+        session.refreshTaskCounts(now: now)
+        #expect(await eventually { session.taskCounts.done == 3 })
+        await model.reload(now: now)
+        #expect(model.headerCount == 3)
+        #expect(model.headerCount == session.taskCounts.done)
+
+        // A view opened later starts with the look back the sidebar counts.
+        let reopened = TaskViewModel(session: session, kind: .done)
+        #expect(reopened.doneDays == 30)
+        await reopened.reload(now: now)
+        #expect(reopened.headerCount == session.taskCounts.done)
+
+        reopened.doneDays = 7
+        session.refreshTaskCounts(now: now)
+        #expect(await eventually { session.taskCounts.done == 1 })
+    }
+
     @Test func theCountsFollowTheDay() async throws {
         let folder = try TempFolder()
         let today = try #require(TaskDate(Date(), in: .current))

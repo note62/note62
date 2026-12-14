@@ -27,7 +27,7 @@ struct MainWindowView: View {
     @State private var searchSeed = ""
     @AppStorage(EditorSetting.lineNumbersKey) private var lineNumbers = true
     @AppStorage("sidebarVisible") private var sidebarVisible = true
-    @AppStorage("sidebarSection") private var sidebarSection = SidebarSection.files
+    @AppStorage(SidebarSection.storageKey) private var sidebarSection = SidebarSection.files
     @AppStorage("sidebarWidth") private var sidebarWidth = PanelWidth.sidebarDefault
     @AppStorage("agentPanelWidth") private var agentPanelWidth = PanelWidth.agentDefault
     @State private var isFullScreen = false
@@ -227,7 +227,10 @@ struct MainWindowView: View {
         guard let note = session.openNote else { return }
         let url = URL(fileURLWithPath: target)
         do {
-            guard let exporter = host.makeExporter(session: session, note: note.path, theme: themes.window) else {
+            guard
+                let exporter = host.makeExporter(
+                    session: session, note: note.path, text: note.text, theme: themes.window)
+            else {
                 throw PreviewExportError.noContent
             }
             try await NoteExport.write(url.pathExtension == "html" ? .html : .pdf, of: note, to: url, using: exporter)
@@ -329,6 +332,8 @@ struct MainWindowView: View {
                 Task { await session.createNote(named: String(localized: "Untitled"), in: session.newNoteFolder) }
             },
             insertBadgeCommand,
+            newDiagramCommand(.mermaid),
+            newDiagramCommand(.plantuml),
             PaletteCommand(id: "newWindow", title: String(localized: "New Window"), shortcut: "⇧⌘N") {
                 openWindow(id: WindowID.main)
             },
@@ -481,7 +486,7 @@ extension MainWindowView {
 /// the only one that shows the tree).
 struct BreadcrumbView: View {
     let session: VaultSession
-    @AppStorage("sidebarSection") private var sidebarSection = SidebarSection.files
+    @AppStorage(SidebarSection.storageKey) private var sidebarSection = SidebarSection.files
     @Environment(\.chrome) private var chrome
 
     var body: some View {

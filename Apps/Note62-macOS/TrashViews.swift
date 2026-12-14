@@ -22,6 +22,50 @@ private struct TrashBrowser: ViewModifier {
                 TrashHost(session: session) { isShown = false }
             }
             .focusedSceneValue(\.showTrash, $isShown)
+            .environment(\.openTrash) { isShown = true }
+    }
+}
+
+extension EnvironmentValues {
+    /// Opens the trash of the window (the row at the bottom of the tree of files).
+    @Entry var openTrash: (() -> Void)?
+}
+
+/// The trash at the very bottom of the tree of files (docs/09): it stays in place while the tree scrolls and opens
+/// the sheet of the trash.
+struct SidebarTrashRow: View {
+    @Environment(\.chrome) private var chrome
+    @Environment(\.openTrash) private var openTrash
+    @State private var hovering = false
+
+    var body: some View {
+        if let openTrash {
+            VStack(spacing: 0) {
+                chrome.hairline.frame(height: 1)
+                Button(action: openTrash) {
+                    HStack(spacing: 4) {
+                        Color.clear.frame(width: 14, height: 20)
+                        Image(systemName: "trash")
+                            .font(.system(size: 12, weight: .regular))
+                            .foregroundStyle(chrome.muted)
+                            .frame(width: 15)
+                        Text("Trash").lineLimit(1)
+                    }
+                    .chromeFont(12.5)
+                    .foregroundStyle(chrome.text)
+                    .padding(.leading, 2)
+                    .padding(.trailing, 6)
+                    .frame(maxWidth: .infinity, minHeight: 24, maxHeight: 24, alignment: .leading)
+                    .background(RoundedRectangle(cornerRadius: 6).fill(hovering ? chrome.hover : .clear))
+                    .contentShape(Rectangle())
+                }
+                .buttonStyle(.plain)
+                .onHover { hovering = $0 }
+                .help("Show what was moved to the trash")
+                .padding(.horizontal, 6)
+                .padding(.vertical, 4)
+            }
+        }
     }
 }
 

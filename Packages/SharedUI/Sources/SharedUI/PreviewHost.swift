@@ -18,7 +18,7 @@ import UIKit
 @MainActor
 public final class PreviewHost: PreviewControllerDelegate {
     weak var session: VaultSession?
-    private var linkIndex: NoteLinkIndex?
+    var linkIndex: NoteLinkIndex?
     /// Switches the window to the editor (double click in the preview).
     public var showEditor: () -> Void = {}
     /// The source line at the top of the preview after the user scrolled it (the outline follows it).
@@ -73,13 +73,21 @@ public final class PreviewHost: PreviewControllerDelegate {
     private func reloadProtectedResources() {
         guard isControllerCreated, hasContent else { return }
         controller.discardRenderedResources()
+        // A protected diagram file is embedded from its decrypted text, which exists only in an unlocked session.
+        refreshDiagramEmbeds()
     }
 
     /// Whether the page has shown a note (so that clearing does not create the web view for nothing).
-    private var hasContent = false
+    var hasContent = false
 
     /// The text the page shows, to find its ```` ```tasks ```` blocks again when the index changes.
-    private var shownText = ""
+    var shownText = ""
+    /// The note the page shows (the path), to resolve what it embeds.
+    var shownPath = ""
+    var diagramTask: Task<Void, Never>?
+    /// The link map of the vault, and the entries for the diagram files that the shown note embeds by a written path.
+    var baseLinks: [String: PreviewLinkTarget] = [:]
+    var diagramLinks: [String: PreviewLinkTarget] = [:]
     private var taskViewsTask: Task<Void, Never>?
     /// Where each ```` ```view ```` block of the shown note comes from, to open it in the window.
     private var viewBlockSources: [String: ViewBlockSource] = [:]
@@ -88,8 +96,10 @@ public final class PreviewHost: PreviewControllerDelegate {
     public func show(text: String, path: String) {
         hasContent = true
         shownText = text
+        shownPath = path
         controller.setDocument(text: text, notePath: path)
         refreshTaskViews()
+        refreshDiagramEmbeds()
     }
 
     /// Evaluates the ```` ```tasks ```` and ```` ```view ```` blocks of the shown note over the index (again after
@@ -125,7 +135,16 @@ public final class PreviewHost: PreviewControllerDelegate {
         guard hasContent else { return }
         hasContent = false
         shownText = ""
+        shownPath = ""
         taskViewsTask?.cancel()
+        diagramTask?.cancel()
+        if !controller.environment.embeddedNotes.isEmpty {
+            var environment = controller.environment
+            environment.embeddedNotes = [:]
+            diagramLinks = [:]
+            environment.links = baseLinks
+            controller.environment = environment
+        }
         viewBlockSources = [:]
         controller.setDocument(text: "", notePath: "")
     }
@@ -135,24 +154,36 @@ public final class PreviewHost: PreviewControllerDelegate {
         let index = NoteLinkIndex(root: root)
         linkIndex = index
         var environment = controller.environment
-        environment.links = Self.links(of: index, from: note)
+        baseLinks = Self.links(of: index, from: note)
+        environment.links = baseLinks.merging(diagramLinks) { _, diagram in diagram }
         controller.environment = environment
+        refreshDiagramEmbeds()
     }
 
     private static func links(of index: NoteLinkIndex, from note: String) -> [String: PreviewLinkTarget] {
         var links: [String: PreviewLinkTarget] = [:]
         for (key, target) in index.targets(from: note) {
-            links[key] = PreviewLinkTarget(path: target.path, isAmbiguous: target.isAmbiguous)
+            // A diagram file is embedded as a note whose text is its diagram (``DiagramEmbeds``).
+            let path =
+                DiagramEmbeds.isDiagram(target.path)
+                ? DiagramFile.embedPath(for: DiagramEmbeds.shownPath(target.path)) : target.path
+            links[key] = PreviewLinkTarget(path: path, isAmbiguous: target.isAmbiguous)
         }
         return links
     }
 
     /// An exporter for the open note: its own page with the given theme and the links of the
     /// vault, whatever the window shows (the preview may not even have been opened).
-    public func makeExporter(session: VaultSession, note: String, theme: ActiveTheme) -> PreviewExporter? {
+    public func makeExporter(
+        session: VaultSession, note: String, text: String, theme: ActiveTheme
+    ) -> PreviewExporter? {
         guard let css = theme.css else { return nil }
         var environment = PreviewEnvironment()
-        environment.links = Self.links(of: NoteLinkIndex(root: session.root), from: note)
+        let index = NoteLinkIndex(root: session.root)
+        let files = DiagramEmbeds.files(in: text, from: note, index: index)
+        environment.links = Self.links(of: index, from: note).merging(DiagramEmbeds.links(of: files)) { _, new in new }
+        environment.embeddedNotes = DiagramEmbeds.texts(
+            of: files, vault: session.vault, session: session.locks.currentSession)
         // The blocks the preview shows now (a block that was never evaluated is exported as a placeholder, like
         // a ```tasks block).
         environment.viewBlocks = hasContent ? controller.environment.viewBlocks : [:]
@@ -205,6 +236,8 @@ public final class PreviewHost: PreviewControllerDelegate {
 
     public func preview(_ preview: PreviewController, openNote path: String?, target: String, fragment: String) {
         guard let session else { return }
+        // The page knows a diagram file under the path of its embed (see ``DiagramFile/embedPath(for:)``).
+        let path = path.map { DiagramFile.filePath(fromEmbedPath: $0) ?? $0 }
         if let path, let attachment = Self.attachmentPath(path, in: session.root) {
             openAttachment(attachment, in: session)
         } else if let path, session.root.item(at: path)?.kind == .note {

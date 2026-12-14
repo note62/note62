@@ -174,7 +174,13 @@ private struct FilesSidebar: View {
                 .onChange(of: session.selection) { _, path in
                     if let path { proxy.scrollTo(path) }
                 }
+                // The tree may come on screen with a selection already made (a daily note opened from another
+                // section of the sidebar): that row is brought into view too.
+                .onAppear {
+                    if let path = session.selection { proxy.scrollTo(path) }
+                }
             }
+            SidebarTrashRow()
             status
         }
         .overlay {
@@ -226,11 +232,13 @@ private struct FilesSidebar: View {
             Divider()
         case .attachment:
             Button("Open") { AttachmentOpener.open(row.id, in: session) }
+            if row.item.isDiagram { Button("Open in New Tab") { session.open(row.id, inNewTab: true) } }
             Button("Open in Default App") { AttachmentOpener.openInSystem(row.id, in: session) }
             Button("Show in Finder") { AttachmentOpener.showInFinder(row.id, in: session) }
             Divider()
         case .folder:
-            EmptyView()
+            Menu("New Diagram") { NewDiagramButtons(session: session) { row.id } }
+            Divider()
         }
         let list = NoteActionList(session: session, items: itemActions, lockFlow: $lockFlow)
         NoteActionButtons(actions: list.actions(for: row.id), place: .contextMenu)
@@ -262,7 +270,7 @@ private struct FilesSidebar: View {
     /// is shown in the window, or opened by the system when it has no preview.
     private func choose(_ path: String?) {
         if NSEvent.modifierFlags.contains(.command) {
-            if let path, session.root.item(at: path)?.kind == .note { session.open(path, inNewTab: true) }
+            if let path, session.root.item(at: path)?.opensInEditor == true { session.open(path, inNewTab: true) }
             return
         }
         if let path, session.root.item(at: path)?.isAttachment == true {
@@ -313,7 +321,7 @@ private struct SidebarRow: View {
             switch item.attachmentKind {
             case .image: "photo"
             case .pdf: "doc.richtext"
-            case .other: "doc"
+            case .other: item.isDiagram ? "point.3.connected.trianglepath.dotted" : "doc"
             }
         }
     }

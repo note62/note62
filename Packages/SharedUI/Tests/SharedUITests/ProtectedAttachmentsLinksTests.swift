@@ -250,7 +250,8 @@ extension ProtectedAttachmentsTests {
         let host = PreviewHost()
         host.attach(session)
         let theme = ActiveTheme(theme: .note62, appearance: .light, accent: nil, options: [:])
-        let exporter = try #require(host.makeExporter(session: session, note: "Other.md", theme: theme))
+        let exporter = try #require(
+            host.makeExporter(session: session, note: "Other.md", text: "![](attachments/pic.png)\n", theme: theme))
         let loader = try #require(exporter.controller.protectedResourceLoader)
         guard case .data = await loader("attachments/pic.png.n62lock") else {
             Issue.record("the unlocked session gives the image")
