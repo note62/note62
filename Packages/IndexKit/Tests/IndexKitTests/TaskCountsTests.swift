@@ -42,7 +42,7 @@ struct TaskCountsTests {
                 guard seen.insert("\(entry.notePath):\(entry.task.lineNumber)").inserted else { continue }
                 union += 1
                 guard !lockedPaths.contains(entry.notePath) else { continue }
-                for tag in Set(entry.task.tags) { result.tags[tag, default: 0] += 1 }
+                for tag in Set(entry.task.tags.map(TagKey.of)) { result.tags[tag, default: 0] += 1 }
             }
         }
         // The view by area is that union.
@@ -149,7 +149,7 @@ struct TaskCountsTests {
             }
 
             let tags = try await index.taskTagCounts(excludingPathSuffix: Self.lockedSuffix)
-            let byName = Dictionary(tags.map { ($0.name, $0.count) }, uniquingKeysWith: +)
+            let byName = Dictionary(tags.map { (TagKey.of($0.name), $0.count) }, uniquingKeysWith: +)
             #expect(byName.count == tags.count, "a tag listed twice, seed \(seed)")
             #expect(byName == expected.tags, "seed \(seed), \(context)")
             #expect(expected.tags.count > 5)
@@ -215,6 +215,29 @@ struct TaskCountsTests {
             let tasks = try await index.tasks(query, context: context).flatMap(\.tasks)
             let found = try await index.taskCounts(context: context, doneDays: days)
             #expect(found.done == tasks.count, "\(days) days")
+        }
+    }
+
+    @Test func tagsOfTasksInAnyCaseAreOneTagAndItsCountIsWhatTheViewShows() async throws {
+        let env = try TestVault()
+        try env.write("A.md", "- [ ] a #Home\n- [ ] b #home #HOME\n- [@] c #home/kitchen\n- [ ] d #Čaj\n")
+        try env.write("B.md", "- [ ] e #home\n- [x] f #home\n- [ ] g #čaj\n- [ ] h #cafe\u{0301}\n")
+        let index = try env.openIndex()
+        try await VaultIndexer(vault: env.vault, index: index).sync()
+        let counts = try await index.taskTagCounts()
+        let byKey = Dictionary(counts.map { (TagKey.of($0.name), $0.count) }, uniquingKeysWith: +)
+        #expect(byKey.count == counts.count, "a tag listed twice")
+        #expect(byKey == ["home": 3, "home/kitchen": 1, "čaj": 2, "café": 1])
+        // The count is the number of tasks of the view of the same tag.
+        var entries: [TaskEntry] = []
+        for note in try await index.notes() {
+            let text = try env.vault.readNote(at: note.path)
+            entries += TaskItem.parseAll(in: text).map { TaskEntry(notePath: note.path, task: $0) }
+        }
+        let context = TaskViewContext(today: try #require(TaskDate(year: 2026, month: 12, day: 10)))
+        for tag in counts {
+            let shown = TaskQuery(view: .tag, tag: tag.name).evaluate(entries, context: context).flatMap(\.entries)
+            #expect(shown.count == tag.count, "\(tag.name)")
         }
     }
 

@@ -110,7 +110,7 @@ public enum ICalExport {
 
     private static func select(_ tasks: [ICalTask], configuration: ICalConfiguration, today: TaskDate?) -> [ICalTask] {
         let folderPrefix = configuration.folder.flatMap(normalizedFolder).map { $0 + "/" }
-        let wantedTag = configuration.tag.flatMap(normalizedTag)
+        let wantedTag = configuration.tag.flatMap(normalizedTag).map(TagKey.of)
         var doneStart: TaskDate?
         if let days = configuration.includeCompletedDays, days >= 1, let today {
             doneStart = today.adding(days: 1 - days) ?? TaskDate.earliest
@@ -127,7 +127,7 @@ public enum ICalExport {
             if let folderPrefix, !item.entry.notePath.precomposedStringWithCanonicalMapping.hasPrefix(folderPrefix) {
                 return false
             }
-            if let wantedTag, !task.tags.map({ $0.precomposedStringWithCanonicalMapping }).contains(wantedTag) {
+            if let wantedTag, !task.tags.contains(where: { TagKey.of($0) == wantedTag }) {
                 return false
             }
             return true
