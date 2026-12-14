@@ -366,4 +366,64 @@ import VaultKit
         await session.waitForFavoritesWrite()
         #expect(try saved(folder) == .missing)
     }
+
+    /// A window whose write failed keeps `.add(path)` waiting; the other window then renames or trashes the item.
+    private func windowWithAFailedAdd(
+        _ folder: TempFolder, path: String
+    ) async throws -> (VaultSession, () throws -> Void) {
+        let window = try await session(folder)
+        let metadata = folder.url.appendingPathComponent(".note62")
+        try FileManager.default.createDirectory(at: metadata, withIntermediateDirectories: true)
+        try FileManager.default.setAttributes([.posixPermissions: 0o555], ofItemAtPath: metadata.path)
+        window.setFavorite(path, true)
+        await window.waitForFavoritesWrite()
+        guard case .writeFailed? = window.favoritesProblem else {
+            Issue.record("the write did not fail")
+            return (window, {})
+        }
+        return (
+            window, { try FileManager.default.setAttributes([.posixPermissions: 0o755], ofItemAtPath: metadata.path) }
+        )
+    }
+
+    @Test func aWaitingChangeOfAnotherWindowFollowsARenameAndAFolderMove() async throws {
+        let folder = try vaultFolder()
+        let (other, allowWriting) = try await windowWithAFailedAdd(folder, path: "Garden.md")
+        let (third, _) = try await windowWithAFailedAdd(folder, path: "Work/Todo.md")
+        defer {
+            other.stop()
+            third.stop()
+        }
+        let acting = try await session(folder)
+        defer { acting.stop() }
+        try allowWriting()
+        let rename = try #require(acting.renameModel(for: "Garden.md"))
+        rename.name = "Orchard"
+        await rename.submit()
+        if case .preview = rename.phase { await rename.confirm() }
+        let move = try #require(acting.renameModel(for: "Work"))
+        move.name = "Job"
+        await move.submit()
+        if case .preview = move.phase { await move.confirm() }
+        for window in [acting, other, third] { await window.waitForFavoritesWrite() }
+        guard case .list(let list) = try saved(folder) else {
+            Issue.record("no list on disk")
+            return
+        }
+        #expect(Set(list.paths) == ["Orchard.md", "Job/Todo.md"])
+    }
+
+    @Test func aWaitingChangeOfAnotherWindowIsDroppedWhenTheFolderGoesToTheTrash() async throws {
+        let folder = try vaultFolder()
+        let (other, allowWriting) = try await windowWithAFailedAdd(folder, path: "Work/Todo.md")
+        defer { other.stop() }
+        let acting = try await session(folder)
+        defer { acting.stop() }
+        try allowWriting()
+        _ = try await acting.moveToTrash("Work")
+        await other.waitForFavoritesWrite()
+        await acting.waitForFavoritesWrite()
+        #expect(try saved(folder) == .missing || saved(folder) == .list(FavoritesList()))
+        #expect(!other.isFavorite("Work/Todo.md"))
+    }
 }

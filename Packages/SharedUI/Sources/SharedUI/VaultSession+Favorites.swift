@@ -179,12 +179,18 @@ extension VaultSession {
     /// The notes were renamed or moved (or a folder with them): the list follows. The change always goes to the
     /// store, even when this window's copy does not hold the path: the file may have been changed by another
     /// program or a synchronization, and it is applied to the file as it is (no file, nothing is written).
+    ///
+    /// The other windows of the vault do not see the move themselves. One that has changes waiting (a write that
+    /// failed, or one on its way) gets the same change behind them, so that it does not save the old path later.
     func remapFavorites(_ moves: [(from: String, to: String)]) {
-        change(.follow(moves.map { FavoriteMove(from: $0.from, to: $0.to) }))
+        let follow = FavoritesChange.follow(moves.map { FavoriteMove(from: $0.from, to: $0.to) })
+        change(follow)
+        for window in siblingSessions() where !window.favorites.pending.isEmpty { window.change(follow) }
     }
 
     /// The item went to the trash (or was deleted): it is not a favorite any more, and it does not come back when
-    /// the trash gives it back. Goes to the store always, like ``remapFavorites(_:)``.
+    /// the trash gives it back. Goes to the store always, like ``remapFavorites(_:)``. The other windows of the
+    /// vault learn of the trash themselves (`itemWasTrashed`), and put the same change behind their waiting ones.
     func forgetFavorites(under path: String) {
         change(.removeUnder(path))
     }
