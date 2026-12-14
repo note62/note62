@@ -91,8 +91,8 @@ struct EncryptedTransportMarkerTests {
         // WebDAV and the log of changes: the store does not know the path and never lists it.
         let store = DAVStore(root: root)
         #expect(!store.isVisible(".note62/\(EncryptionMarker.fileName)"))
-        let top = try await store.children(of: "")
-        #expect(!top.contains { $0.path.hasPrefix(".note62") })
+        let top = try await store.children(of: ".note62")
+        #expect(!top.contains { $0.path.contains(EncryptionMarker.fileName) })
         #expect(DAVStore.components(of: ".note62d/\(EncryptionMarker.fileName)") == nil)
 
         try await setup.env.run { client in

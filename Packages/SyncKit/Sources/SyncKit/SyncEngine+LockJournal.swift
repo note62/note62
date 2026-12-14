@@ -10,9 +10,9 @@ public struct SyncLockSupport: Sendable {
     /// Encrypts content for the locked notes of the vault (needs only the public key), `nil` when the keys cannot
     /// be read.
     public var encrypt: @Sendable (Data) -> Data?
-    /// Whether this device has the key file of `kid` (the key that locked a file). A readable file is removed only
-    /// when its encrypted twin is one this device can open: the key files are not synchronized yet, so a device
-    /// without them would lose the content for good.
+    /// Whether this device has the key file of `kid` (the key that locked a file), asked every time (the key files
+    /// are synchronized first, so a file that arrived in this run counts). A readable file is removed only when its
+    /// encrypted twin is one this device can open: a device without the key would lose the content for good.
     public var hasKey: @Sendable (_ kid: String) -> Bool
 
     public init(
@@ -29,11 +29,22 @@ extension SyncEngine {
     /// Transferred and applied before any other path is compared, so a lock on another device is not taken for a
     /// deletion of `X.md` and a new file `X.md.n62lock`: the readable file would go to the vault trash and the
     /// history, and a change made meanwhile would turn into a readable conflict copy.
+    ///
+    /// The order of the steps (docs/16): (1) the lock state, that is `locked.json`, `lock-keys/` and
+    /// `locked-folders/`, so the keys are here before a transition needs one; (2) the journal records and the
+    /// acknowledgements; (3) the transitions of the other devices; the ordinary comparison of the other paths comes
+    /// after that. A step that fails is reported and does not stop the run, but nothing is removed or uploaded
+    /// readable without a key (`SyncLockSupport.hasKey`), and what a missing record could describe waits.
     func processLockJournal() async throws {
         guard let lock else { return }
+        for path in order where LockStatePaths.isStateFile(path) { try await processJournalFile(path) }
         let journal = order.filter { LockJournalPaths.isJournalFile($0) }
         for path in journal { try await processJournalFile(path) }
-        if journalFetchFailed { holdTransitionCandidates() }
+        // What could not be downloaded this run stays queued; what arrived (or is gone from the server) leaves.
+        state.lockRetry = state.lockRetry.filter { unfetchedLockFiles.contains($0) }.sorted()
+        if unfetchedLockFiles.contains(where: { LockJournalPaths.isJournalFile($0) && !LockJournalPaths.isAck($0) }) {
+            holdTransitionCandidates()
+        }
         // The backups of files erased earlier are kept for a limited time only.
         try? await local.removeErasedCopies(olderThan: Date(timeIntervalSince1970: clock() - Self.erasedCopyRetention))
 
@@ -233,12 +244,47 @@ extension SyncEngine {
         }
     }
 
-    /// A journal file that failed is reported, not a failure of the run (notes must sync all the same). When it is
-    /// a record that was listed and could not be downloaded, the change token does not move: the next incremental
-    /// listing would not name an unchanged record again, and it would be lost.
+    /// A journal file that failed is reported, not a failure of the run (notes must sync all the same). A file that
+    /// was listed and could not be downloaded goes to the persistent retry queue (`SyncState.lockRetry`): the change
+    /// token moves on (the next incremental listing would not name an unchanged file again), and every run asks the
+    /// server for the queued paths until they arrive or are gone, so one record that never downloads holds nothing.
     private func noteJournalFailure(_ path: String, _ message: String) {
         report.lockJournalFailures.append(.init(path: path, message: message))
-        if localInfos[path] == nil && remoteView.entries[path] != nil { journalFetchFailed = true }
+        guard localInfos[path] == nil, remoteView.entries[path] != nil else { return }
+        unfetchedLockFiles.insert(path)
+        if !state.lockRetry.contains(path) { state.lockRetry.append(path) }
+    }
+
+    /// The queued lock files (see ``SyncState/lockRetry``) that the listing of this run did not name: an incremental
+    /// listing names a changed file once. They are asked for by path and join the listing, so the run tries them
+    /// again. A path that the server no longer has (or that this run does not synchronize) leaves the queue; one
+    /// that cannot be asked about stays.
+    func addQueuedLockFiles() async throws {
+        guard lock != nil else { return }
+        for path in state.lockRetry where remoteView.entries[path] == nil && state.entries[path] == nil {
+            let gone = remoteView.deleted.contains(path) || remoteView.isComplete
+            guard inScope(path), !skippedPaths.contains(path), !gone else {
+                state.lockRetry.removeAll { $0 == path }
+                continue
+            }
+            do {
+                guard let info = try await adapter.stat(path), info.size <= options.maximumFileSize else {
+                    state.lockRetry.removeAll { $0 == path }
+                    continue
+                }
+                var named = info
+                named.path = path
+                remoteView.entries[path] = named
+                remoteRacy[path] = info.isRacy
+            } catch let error as SyncAdapterError {
+                if error.abortsRun { throw error }
+                report.lockJournalFailures.append(.init(path: path, message: "\(error)"))
+            } catch is CancellationError {
+                throw CancellationError()
+            } catch {
+                report.lockJournalFailures.append(.init(path: path, message: "\(error)"))
+            }
+        }
     }
 
     /// A record of the journal that was listed could not be downloaded, so the lock transitions it describes are not
@@ -248,7 +294,7 @@ extension SyncEngine {
     /// undo either. They wait, like a lock that is under way, until the records can be fetched.
     private func holdTransitionCandidates() {
         let suffix = "." + LockedFile.pathExtension
-        for path in order where !path.hasSuffix(suffix) && !LockJournalPaths.isJournalFile(path) {
+        for path in order where !path.hasSuffix(suffix) && !LockStatePaths.isSynced(path) {
             let twin = path + suffix
             if remoteView.entries[twin] != nil || localInfos[twin] != nil { holdLocalFile(path) }
         }

@@ -114,7 +114,8 @@ struct DAVStoreCleanupTests {
         try put(root, DAVStore.temporaryPrefix + "old", "x")
         try put(root, "Folder/" + DAVStore.temporaryPrefix + "old", "x")
         try put(root, ".n62tmp-vaultkit", "somebody else's")
-        try put(root, ".note62/" + DAVStore.temporaryPrefix + "inside", "x")
+        try put(root, ".note62/lock-erased/" + DAVStore.temporaryPrefix + "inside", "x")
+        try put(root, ".note62/lock-keys/" + DAVStore.temporaryPrefix + "old", "x")
         try put(root, "Private/" + DAVStore.temporaryPrefix + "inside", "x")
         let store = DAVStore(root: root, excludedFolders: ["Private"])
         // Fresh files may belong to an upload that is running: kept.
@@ -125,7 +126,9 @@ struct DAVStoreCleanupTests {
         #expect(text(root, DAVStore.temporaryPrefix + "old") == nil)
         #expect(text(root, "Folder/" + DAVStore.temporaryPrefix + "old") == nil)
         #expect(text(root, ".n62tmp-vaultkit") == "somebody else's")
-        #expect(text(root, ".note62/" + DAVStore.temporaryPrefix + "inside") == "x")
+        // Of `.note62/` only the folders of the lock state are visible: the rest is not touched.
+        #expect(text(root, ".note62/lock-erased/" + DAVStore.temporaryPrefix + "inside") == "x")
+        #expect(text(root, ".note62/lock-keys/" + DAVStore.temporaryPrefix + "old") == nil)
         #expect(text(root, "Private/" + DAVStore.temporaryPrefix + "inside") == "x")
     }
 

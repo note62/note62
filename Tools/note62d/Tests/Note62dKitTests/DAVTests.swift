@@ -189,7 +189,8 @@ struct DAVMethodTests {
                 #expect(list.first == "/dav/")
                 #expect(list.contains("/dav/Plán.md"), "\(list)")
                 #expect(list.contains("/dav/Složka.md"))
-                #expect(!list.contains { $0.contains("Private") || $0.contains(".note62") })
+                // `.note62/` is there for the files of the lock state only (LockMetadataTests).
+                #expect(!list.contains { $0.contains("Private") || $0.contains(".note62/") && $0 != "/dav/.note62/" })
                 #expect(body(response).contains("<d:getetag>"))
                 #expect(body(response).contains("<d:collection/>"))
             }

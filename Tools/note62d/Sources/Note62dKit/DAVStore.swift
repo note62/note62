@@ -62,6 +62,9 @@ final class DAVStore: Sendable {
     /// The folders that do not exist for the clients, as components (the exclusions and `.note62`).
     private let hidden: [[String]]
     private let hiddenKeys: [[String]]
+    /// The exclusions alone (no `.note62`): they also hide what the lock state of `.note62` lets through.
+    private let excluded: [[String]]
+    private let excludedKeys: [[String]]
     private let identity: @Sendable (URL) -> FileID?
     /// The folder the vault was opened as (device and inode); checked before every operation.
     private let rootIdentity: FileID?
@@ -94,6 +97,8 @@ final class DAVStore: Sendable {
         self.root = root.standardizedFileURL
         rootIdentity = Self.followedIdentity(root.standardizedFileURL)
         let parts = excludedFolders.map { $0.split(separator: "/").map(String.init) }.filter { !$0.isEmpty }
+        excluded = parts
+        excludedKeys = parts.map { $0.map(Self.key) }
         hidden = parts + [[Self.metadataName]]
         hiddenKeys = hidden.map { $0.map(Self.key) }
     }
@@ -154,9 +159,15 @@ final class DAVStore: Sendable {
     }
 
     /// Is the path (or a folder above it) hidden: by its name, or because a folder on the way is the very folder
-    /// of an exclusion (found through another spelling of its name)?
+    /// of an exclusion (found through another spelling of its name)? `.note62/` is hidden except for the files and
+    /// folders of the lock state (``LockMetadata``, spelled exactly so).
     func isHidden(_ parts: [String]) -> Bool {
         guard !parts.isEmpty else { return false }
+        if LockMetadata.isAllowed(parts) { return isHidden(parts, among: excluded, keys: excludedKeys) }
+        return isHidden(parts, among: hidden, keys: hiddenKeys)
+    }
+
+    private func isHidden(_ parts: [String], among hidden: [[String]], keys hiddenKeys: [[String]]) -> Bool {
         let keys = parts.map(Self.key)
         if hiddenKeys.contains(where: { keys.starts(with: $0) }) { return true }
         let identities = Set(hidden.compactMap { fileID(url(of: $0)) })
@@ -325,9 +336,9 @@ final class DAVStore: Sendable {
     /// way, a missing parent folder), before any byte of the body is read.
     func beginUpload(_ path: String) async throws -> Upload {
         try await run(on: reads) { [self] in
-            guard let parts = Self.components(of: path), !parts.isEmpty, !isHidden(parts) else {
-                throw Failure.forbidden
-            }
+            guard let parts = Self.components(of: path), !parts.isEmpty, !isHidden(parts),
+                !LockMetadata.isFolder(parts)
+            else { throw Failure.forbidden }
             let url = try resolve(parts)
             let parent = try resolve(Array(parts.dropLast()))
             guard let folder = try attributes(parent, path: ""), folder.isDirectory else { throw Failure.conflict }
@@ -349,7 +360,7 @@ final class DAVStore: Sendable {
     ) async throws -> (entry: Entry, created: Bool) {
         do {
             return try await run(on: changes) { [self] in
-                guard !isHidden(upload.path) else { throw Failure.forbidden }
+                guard !isHidden(upload.path), !LockMetadata.isFolder(upload.path) else { throw Failure.forbidden }
                 if let allowed, !allowed() { throw Failure.forbidden }
                 let url = try resolve(upload.path)
                 let existing = try attributes(url, path: upload.path.joined(separator: "/"))
@@ -410,6 +421,7 @@ final class DAVStore: Sendable {
         try await run(on: changes) { [self] in
             guard let parts = Self.components(of: path), !parts.isEmpty else { throw Failure.forbidden }
             if isHidden(parts) { throw Failure.notFound }
+            if LockMetadata.isFolder(parts) { throw Failure.forbidden }
             if let allowed, !allowed() { throw Failure.forbidden }
             let url = try resolve(parts)
             guard let existing = try attributes(url, path: parts.joined(separator: "/")).map({ versioned($0, parts) })
@@ -443,6 +455,10 @@ final class DAVStore: Sendable {
             else { throw Failure.forbidden }
             if isHidden(to) { throw Failure.forbidden }
             if isHidden(from) { throw Failure.notFound }
+            // Nothing is moved into, out of or inside `.note62/`: the files of the lock state are only written.
+            if LockMetadata.isInside(from.map(Self.key)) || LockMetadata.isInside(to.map(Self.key)) {
+                throw Failure.forbidden
+            }
             if from == to { throw Failure.forbidden }
             let fromKeys = from.map(Self.key)
             let toKeys = to.map(Self.key)

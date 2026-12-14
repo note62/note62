@@ -1,0 +1,150 @@
+import Foundation
+import HTTPTypes
+import Hummingbird
+import HummingbirdTesting
+import Testing
+
+@testable import Note62dKit
+
+/// The lock state below `.note62/` (docs/13, docs/16): the journal, the key files, `locked.json` and the markers of
+/// the locked folders are served to the clients, everything else below `.note62/` stays hidden.
+struct LockMetadataTests {
+    private func put(
+        _ client: any TestClientProtocol, _ path: String, _ text: String = "{}"
+    ) async throws -> HTTPResponse.Status {
+        try await client.execute(
+            uri: "/dav/" + path, method: .put, headers: headers(writeSecret), body: ByteBuffer(string: text)
+        ) { $0.status }
+    }
+
+    private func status(
+        _ client: any TestClientProtocol, _ method: HTTPRequest.Method, _ path: String,
+        extra: [(HTTPField.Name, String)] = []
+    ) async throws -> HTTPResponse.Status {
+        try await client.execute(uri: "/dav/" + path, method: method, headers: headers(writeSecret, extra)) {
+            $0.status
+        }
+    }
+
+    private func listing(_ client: any TestClientProtocol, _ path: String) async throws -> [String] {
+        try await client.execute(
+            uri: "/dav/" + path, method: propfind, headers: headers(readSecret, [(.depth, "1")])
+        ) { hrefs($0) }
+    }
+
+    private func prepareFolders(_ client: any TestClientProtocol) async throws {
+        for folder in [
+            ".note62/lock-journal", ".note62/lock-journal/acks", ".note62/lock-keys", ".note62/locked-folders",
+        ] {
+            #expect(try await status(client, mkcol, folder).code < 300, "\(folder)")
+        }
+    }
+
+    @Test func theFilesOfTheLockStateAreWrittenReadAndDeleted() async throws {
+        let env = try await Env()
+        try await env.run { client in
+            try await prepareFolders(client)
+            let files = [
+                ".note62/locked.json", ".note62/lock-journal/2026-1-dev-uuid.json",
+                ".note62/lock-journal/acks/dev.json", ".note62/lock-keys/abc123.json",
+                ".note62/locked-folders/0123456789abcdef.json",
+            ]
+            for file in files {
+                #expect(try await put(client, file, "{\"a\":1}") == .created, "\(file)")
+                try await client.execute(uri: "/dav/" + file, method: .get, headers: basic(readSecret)) {
+                    #expect($0.status == .ok && body($0) == "{\"a\":1}", "\(file)")
+                }
+            }
+            #expect(try await put(client, ".note62/locked.json", "{\"a\":2}") == .noContent)
+            #expect(try await status(client, .delete, ".note62/lock-keys/abc123.json").code < 300)
+            #expect(try await status(client, .get, ".note62/lock-keys/abc123.json") == .notFound)
+        }
+    }
+
+    @Test func listingsShowOnlyTheLockState() async throws {
+        let env = try await Env()
+        try await env.run { client in
+            try await prepareFolders(client)
+            _ = try await put(client, ".note62/lock-keys/abc.json")
+            _ = try await put(client, ".note62/locked.json")
+            try Env.write(env.root, ".note62/settings.json", "{}")
+            try Env.write(env.root, ".note62/lock-erased/x.n62lock", "x")
+            try Env.write(env.root, ".note62/lock-pending/x.json", "{}")
+            try Env.write(env.root, ".note62/lock-keys/not a name.json", "x")
+            try Env.write(env.root, ".note62/lock-keys/.hidden.json", "x")
+
+            let root = try await listing(client, "")
+            #expect(root.contains("/dav/.note62/") || root.contains("/dav/.note62"), "\(root)")
+            let metadata = try await listing(client, ".note62/")
+            let names = Set(metadata.map { $0.replacingOccurrences(of: "/dav/.note62/", with: "") })
+            #expect(names.contains("locked.json") && names.contains("lock-keys/"), "\(metadata)")
+            #expect(!names.contains("settings.json") && !names.contains("vault.json"))
+            #expect(!names.contains { $0.hasPrefix("lock-erased") || $0.hasPrefix("lock-pending") })
+            let keys = try await listing(client, ".note62/lock-keys/")
+            #expect(keys.contains("/dav/.note62/lock-keys/abc.json"))
+            #expect(!keys.contains { $0.contains("not a name") || $0.contains(".hidden") })
+        }
+    }
+
+    @Test func everythingElseBelowTheMetadataFolderStaysRejected() async throws {
+        let env = try await Env()
+        try await env.run { client in
+            try await prepareFolders(client)
+            try Env.write(env.root, ".note62/lock-erased/x.n62lock", "x")
+            let refused = [
+                ".note62/vault.json", ".note62/settings.json", ".note62/x.json", ".note62/lock-erased/x.json",
+                ".note62/lock-pending/x.json", ".note62/lock-journal/x.txt", ".note62/lock-journal/x",
+                ".note62/lock-journal/sub/x.json", ".note62/lock-journal/acks/sub/x.json",
+                ".note62/lock-keys/.x.json", ".note62/lock-keys/a b.json", ".note62/lock-keys/a/b.json",
+                ".note62/locked.json/x.json", ".note62/locked-folders/x.json.tmp", ".note62/.json",
+                ".Note62/lock-keys/x.json", ".note62/Lock-Keys/x.json", ".note62/LOCKED.json",
+            ]
+            for path in refused {
+                #expect(try await put(client, path) == .forbidden, "\(path)")
+            }
+            for path in [".note62/vault.json", ".note62/settings.json", ".note62/lock-erased/x.n62lock"] {
+                #expect(try await status(client, .get, path) == .notFound, "\(path)")
+                #expect(try await status(client, .delete, path) == .notFound, "\(path)")
+            }
+            #expect(FileManager.default.fileExists(atPath: env.root.appendingPathComponent(".note62/vault.json").path))
+            #expect(try await status(client, mkcol, ".note62/lock-erased") == .forbidden)
+            #expect(try await status(client, mkcol, ".note62/lock-journal/sub") == .forbidden)
+        }
+    }
+
+    @Test func theFoldersOfTheLockStateCannotBeDeletedMovedOrReplaced() async throws {
+        let env = try await Env()
+        try await env.run { client in
+            try await prepareFolders(client)
+            _ = try await put(client, ".note62/lock-keys/abc.json")
+            for folder in [".note62", ".note62/", ".note62/lock-keys", ".note62/lock-journal/acks"] {
+                #expect(try await status(client, .delete, folder) == .forbidden, "\(folder)")
+            }
+            // A file over a folder, a note into the metadata, a file out of it, a folder onto it: all refused.
+            #expect(try await put(client, ".note62/lock-keys") == .forbidden)
+            #expect(try await put(client, ".note62") == .forbidden)
+            for (from, to) in [
+                ("Ostatn%C3%AD.md", ".note62/lock-keys/x.json"), ("Ostatn%C3%AD.md", ".note62/locked.json"),
+                (".note62/lock-keys/abc.json", "x.md"), (".note62/lock-keys/abc.json", ".note62/lock-keys/y.json"),
+                ("Ostatn%C3%AD.md", ".note62/lock-keys"),
+            ] {
+                let response = try await status(
+                    client, move, from, extra: [(.destination, "/dav/" + to), (.overwrite, "T")])
+                #expect(response == .forbidden || response == .notFound, "\(from) -> \(to)")
+            }
+            #expect(try await status(client, .get, ".note62/lock-keys/abc.json") == .ok)
+            #expect(try await status(client, .get, "Ostatn%C3%AD.md") == .ok)
+        }
+    }
+
+    @Test func aConfiguredExclusionStillHidesTheLockState() async throws {
+        let env = try await Env(adjust: { $0.excludedFolders.append(".note62/lock-keys") })
+        try await env.run { client in
+            let journal = try await status(client, mkcol, ".note62/lock-journal")
+            let keys = try await status(client, mkcol, ".note62/lock-keys")
+            #expect(journal.code < 300 && keys == .forbidden)
+            #expect(try await put(client, ".note62/lock-keys/abc.json") == .forbidden)
+            #expect(try await put(client, ".note62/lock-journal/a.json") == .created)
+        }
+    }
+}

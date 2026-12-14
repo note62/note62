@@ -137,12 +137,17 @@ public struct SyncState: Codable, Sendable, Equatable {
     /// after a restart does not show an unchanged name again. `nil` in a state that was written before this was
     /// recorded or that never listed: the engine then drops the cursor and lists everything once.
     public var listingIssues: [ListingIssue]?
+    /// Paths of the lock journal and of the lock state (`.note62/lock-journal/…`, `lock-keys/…`) that were listed and
+    /// could not be downloaded yet (docs/16). The change token moves on without them: an incremental listing would
+    /// not name them again, so every run asks the server for these paths itself until they arrive or are gone.
+    public var lockRetry: [String]
 
     public init(
         formatVersion: Int = SyncState.currentFormatVersion, remoteIdentifier: String? = nil,
         remoteToken: String? = nil, remoteTokenScope: String? = nil, entries: [String: SyncBaseEntry] = [:],
-        conflicts: [SyncConflict] = [], listingIssues: [ListingIssue]? = nil
+        conflicts: [SyncConflict] = [], listingIssues: [ListingIssue]? = nil, lockRetry: [String] = []
     ) {
+        self.lockRetry = lockRetry
         self.listingIssues = listingIssues
         self.formatVersion = formatVersion
         self.remoteIdentifier = remoteIdentifier
@@ -154,6 +159,7 @@ public struct SyncState: Codable, Sendable, Equatable {
 
     private enum CodingKeys: String, CodingKey {
         case formatVersion, remoteIdentifier, remoteToken, remoteTokenScope, entries, conflicts, listingIssues
+        case lockRetry
     }
 
     public init(from decoder: any Decoder) throws {
@@ -165,6 +171,20 @@ public struct SyncState: Codable, Sendable, Equatable {
         entries = try container.decode([String: SyncBaseEntry].self, forKey: .entries)
         conflicts = try container.decodeIfPresent([SyncConflict].self, forKey: .conflicts) ?? []
         listingIssues = try container.decodeIfPresent([ListingIssue].self, forKey: .listingIssues)
+        lockRetry = try container.decodeIfPresent([String].self, forKey: .lockRetry) ?? []
+    }
+
+    public func encode(to encoder: any Encoder) throws {
+        var container = encoder.container(keyedBy: CodingKeys.self)
+        try container.encode(formatVersion, forKey: .formatVersion)
+        try container.encodeIfPresent(remoteIdentifier, forKey: .remoteIdentifier)
+        try container.encodeIfPresent(remoteToken, forKey: .remoteToken)
+        try container.encodeIfPresent(remoteTokenScope, forKey: .remoteTokenScope)
+        try container.encode(entries, forKey: .entries)
+        try container.encode(conflicts, forKey: .conflicts)
+        try container.encodeIfPresent(listingIssues, forKey: .listingIssues)
+        // Only when something waits: a state without a queue keeps the format it always had.
+        if !lockRetry.isEmpty { try container.encode(lockRetry, forKey: .lockRetry) }
     }
 }
 

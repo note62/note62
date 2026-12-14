@@ -41,6 +41,12 @@ extension SyncEngine {
                 report.deferred.append(path)
                 return
             }
+            // A deletion never removes a key file, on either side: retired pairs must stay (docs/16). The base is
+            // forgotten, and the next round brings the file back (down from the server, or up from here).
+            if LockStatePaths.isKeyFile(path), decision == .deleteLocal || decision == .deleteRemote {
+                state.entries[path] = nil
+                continue
+            }
             let result: StepResult
             switch decision {
             case .nothing:
@@ -144,7 +150,10 @@ extension SyncEngine {
             guard let old = try? await local.read(localName(path)), ContentHash.sha256Hex(old) == hash else {
                 return .retry
             }
-            try await history.preserve(path: path, data: old, reason: .replacedByRemote)
+            // The lock state is no content of the user: its old versions (wrapped keys) are not kept anywhere.
+            if !LockStatePaths.isSynced(path) {
+                try await history.preserve(path: path, data: old, reason: .replacedByRemote)
+            }
             expected = hash
         }
         guard try await local.write(file.data, to: localName(path), expectedHash: expected) else { return .retry }
@@ -208,13 +217,15 @@ extension SyncEngine {
         guard let data = try? await local.read(localName(path)), ContentHash.sha256Hex(data) == hash else {
             return .retry
         }
-        try await history.preserve(path: path, data: data, reason: .deletedByRemote)
+        let isLockState = LockStatePaths.isSynced(path)
+        if !isLockState { try await history.preserve(path: path, data: data, reason: .deletedByRemote) }
         // The history may take a while: a save in the meantime is a change, and a change beats a deletion.
         guard let again = try? await local.read(localName(path)), ContentHash.sha256Hex(again) == hash else {
             return .retry
         }
         do {
-            try await local.trash(localName(path))
+            // The lock state goes nowhere (no trash): a removed marker or journal file is no note.
+            if isLockState { try await local.erase(localName(path)) } else { try await local.trash(localName(path)) }
         } catch {
             if try await local.stat(localName(path)) == nil { return .retry }  // it vanished meanwhile
             throw error
@@ -249,6 +260,11 @@ extension SyncEngine {
                 remoteRacy: file.info.isRacy)
             return .done
         }
+        // The lock state is never merged and never copied (a copy of a key file would be a stray key): the version
+        // on the server stands, as a password changed on two devices leaves the second one with the first one's file.
+        if LockStatePaths.isSynced(path) {
+            return try await takeRemoteLockState(path, file: file, hash: remoteHash, replacing: localHash)
+        }
         if let merged = try await mergedText(path, local: localData, remote: file.data) {
             if merged != localData {
                 try await history.preserve(path: path, data: localData, reason: .replacedByMerge)
@@ -274,6 +290,20 @@ extension SyncEngine {
         try await adoptRemoteAsBase(path, file: file, hash: remoteHash)
         report.conflicts.append(.init(path: path, copyPath: copyPath))
         return .retry  // the local version stays: the next round uploads it over the remote one
+    }
+
+    /// Replaces the local file of the lock state with the one on the server (nothing goes to the history).
+    private func takeRemoteLockState(
+        _ path: String, file: RemoteFile, hash: String, replacing localHash: String
+    ) async throws -> StepResult {
+        guard try await local.write(file.data, to: localName(path), expectedHash: localHash) else { return .retry }
+        try await record(
+            path, data: file.data, hash: hash, modified: Self.untrustedTime, remoteVersion: file.info.version,
+            remoteRacy: file.info.isRacy)
+        localInfos[path] = try await local.stat(localName(path))
+        localHashes[path] = nil
+        report.downloaded.append(path)
+        return .done
     }
 
     /// Records the remote version as the base. The size and time of the entry are made unmatchable, so the local

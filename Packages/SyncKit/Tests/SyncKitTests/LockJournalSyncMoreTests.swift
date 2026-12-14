@@ -7,38 +7,6 @@ import VaultKit
 
 // Lock journal: a transition of another device that is not finished, conflicts and failed downloads.
 extension LockJournalSyncTests {
-    @Test func theChangeTokenStaysWhereItIsWhenARecordCannotBeDownloaded() async throws {
-        let hooks = AdapterHooks()
-        let refusal = RefusalSwitch()
-        let refusing = JournalReadRefusingAdapter(
-            base: InMemorySyncAdapter(server: server, capabilities: [.conditionalWrite, .changeToken], hooks: hooks),
-            refusal: refusal)
-        let mac = TestDevice("Mac", clock: clock, adapter: refusing, hooks: hooks, lock: support("mac"))
-        await mac.local.put("a.md", "one\n")
-        try await mac.sync()
-        try await mac.sync()
-        let before = await mac.storage.state?.remoteToken
-        #expect(before != nil)
-        // A record of another device (of a note that is not here) appears; it cannot be downloaded.
-        let entry = try record("x.md", "x.md.n62lock", by: "phone")
-        await server.put(entry.path, entry.data)
-        await server.put("b.md", "other\n")
-
-        let report = try await mac.sync()
-        #expect(report.failed.isEmpty && !report.lockJournalFailures.isEmpty)
-        let after = await mac.storage.state?.remoteToken
-        #expect(after == before, "the record would not be listed again")
-
-        // The download works again: the record arrives and the token moves.
-        refusal.refuses = false
-        let later = try await mac.sync()
-        #expect(later.lockJournalFailures.isEmpty)
-        let record = await mac.local.data(entry.path)
-        #expect(record != nil)
-        let moved = await mac.storage.state?.remoteToken
-        #expect(moved != before)
-    }
-
     @Test func aReadableNoteWaitsWhenTheRecordOfItsLockCannotBeDownloaded() async throws {
         let hooks = AdapterHooks()
         let refusal = RefusalSwitch()

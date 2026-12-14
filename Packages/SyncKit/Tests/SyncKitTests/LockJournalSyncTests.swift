@@ -186,7 +186,7 @@ import VaultKit
         #expect(again.lockErased.isEmpty && again.lockJournalFailures.isEmpty)
     }
 
-    @Test func theVaultStoreHandsOverOnlyTheJournalFilesAndOnlyOnRequest() async throws {
+    @Test func theVaultStoreHandsOverOnlyTheLockStateAndOnlyOnRequest() async throws {
         let directory = FileManager.default.temporaryDirectory.appendingPathComponent("journal-\(UUID().uuidString)")
         try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
         defer { try? FileManager.default.removeItem(at: directory) }
@@ -198,21 +198,38 @@ import VaultKit
         #expect(try await on.write(Data("{}".utf8), to: record, expectedHash: nil))
         #expect(try await on.write(Data("{}".utf8), to: ".note62/lock-journal/acks/mac.json", expectedHash: nil))
         #expect(try await on.write(Data("x".utf8), to: "a.md", expectedHash: nil))
-        await #expect(throws: (any Error).self) {
-            _ = try await on.write(Data("x".utf8), to: ".note62/lock-keys/secret.json", expectedHash: nil)
+        // The lock state is handed over as well (the keys, the index and the markers of the locked folders)...
+        let state = [".note62/locked.json", ".note62/lock-keys/key1.json", ".note62/locked-folders/0123.json"]
+        for path in state { #expect(try await on.write(Data("{}".utf8), to: path, expectedHash: nil)) }
+        // ...and nothing else of `.note62/`, however it is spelled.
+        for path in [
+            ".note62/vault.json", ".note62/settings.json", ".note62/lock-keys/sub/x.json", ".note62/lock-keys/x.txt",
+            ".note62/lock-keys/.x.json", ".note62/lock-erased/x.n62lock", ".note62/locked.json.bak",
+            ".note62/lock-journal/../key.json",
+        ] {
+            await #expect(throws: (any Error).self, "\(path)") {
+                _ = try await on.write(Data("x".utf8), to: path, expectedHash: nil)
+            }
         }
-        await #expect(throws: (any Error).self) {
-            _ = try await on.write(Data("x".utf8), to: ".note62/lock-journal/../key.json", expectedHash: nil)
-        }
+        // A file that is there but not of the lock state (the vault itself keeps `vault.json` and the like there)
+        // is not scanned.
+        try Data("{}".utf8).write(to: directory.appendingPathComponent(".note62/extra.json"))
+        try FileManager.default.createDirectory(
+            at: directory.appendingPathComponent(".note62/lock-erased"), withIntermediateDirectories: true)
+        try Data("x".utf8).write(to: directory.appendingPathComponent(".note62/lock-erased/x.n62lock"))
         #expect(
-            try await on.scan().map(\.path).sorted() == [".note62/lock-journal/acks/mac.json", record, "a.md"].sorted())
+            try await on.scan().map(\.path).sorted()
+                == ([".note62/lock-journal/acks/mac.json", record, "a.md"] + state).sorted())
         #expect(try await off.scan().map(\.path) == ["a.md"])
         #expect(on.isIgnored(record) == false && off.isIgnored(record))
         #expect(try await on.read(record) == Data("{}".utf8))
         // Removing a journal file leaves no copy in the vault trash; a readable file is erased the same way.
         try await on.trash(record)
         try await on.erase("a.md")
-        #expect(try await on.scan().map(\.path) == [".note62/lock-journal/acks/mac.json"])
+        try await on.trash(".note62/locked-folders/0123.json")
+        #expect(
+            try await on.scan().map(\.path).sorted()
+                == [".note62/lock-journal/acks/mac.json", ".note62/lock-keys/key1.json", ".note62/locked.json"])
         #expect(!FileManager.default.fileExists(atPath: directory.appendingPathComponent(".trash").path))
     }
 
