@@ -21,6 +21,8 @@ let package = Package(
         .package(path: "../../Packages/TasksKit"),
         // The version history of the writes of agents (docs/13) and, in the tests, the sync client of the app.
         .package(path: "../../Packages/SyncKit"),
+        // The remote agent client of the app, in the tests only (the integration test of the client against the server).
+        .package(path: "../../Packages/AgentKit"),
     ],
     targets: [
         // Everything but `main`, so the tests can drive the server without a socket.
@@ -39,7 +41,7 @@ let package = Package(
         .testTarget(
             name: "Note62dKitTests",
             dependencies: [
-                "Note62dKit", "MCPKit", "VaultKit", "IndexKit", "TasksKit", "SyncKit",
+                "Note62dKit", "MCPKit", "VaultKit", "IndexKit", "TasksKit", "SyncKit", "AgentKit",
                 .product(name: "HummingbirdTesting", package: "hummingbird"),
                 .product(name: "HummingbirdWSClient", package: "hummingbird-websocket"),
             ]),

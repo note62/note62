@@ -102,6 +102,9 @@ final class ACPWorkingCopy: @unchecked Sendable {
     private var entries: [String: ACPBaseEntry] = [:]
     /// The paths whose last change could not be applied because the vault changed meanwhile.
     private var conflicted: Set<String> = []
+    /// The name the agent's version of a conflicting note will be saved under, as the client was told (kept, so that
+    /// the end of the session uses it when it is still free).
+    private var plannedNames: [String: String] = [:]
     /// Files that were looked at and are not applied (not notes, refused): not looked at again until they change.
     private var settled: [String: ACPCopyFile] = [:]
     private(set) var skipped = 0
@@ -242,6 +245,13 @@ final class ACPWorkingCopy: @unchecked Sendable {
     func isSettled(_ path: String, _ file: ACPCopyFile) -> Bool { lock.withLock { settled[path] == file } }
 
     func markConflict(_ path: String) { lock.withLock { _ = conflicted.insert(path) } }
-    func clearConflict(_ path: String) { lock.withLock { _ = conflicted.remove(path) } }
+    func clearConflict(_ path: String) {
+        lock.withLock {
+            conflicted.remove(path)
+            plannedNames[path] = nil
+        }
+    }
+    func plannedConflictName(_ path: String) -> String? { lock.withLock { plannedNames[path] } }
+    func planConflictName(_ name: String, for path: String) { lock.withLock { plannedNames[path] = name } }
     var conflicts: [String] { lock.withLock { conflicted.sorted() } }
 }

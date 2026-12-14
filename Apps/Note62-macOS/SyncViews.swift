@@ -33,8 +33,8 @@ enum SettingsTab {
 
 // MARK: - Sync status
 
-/// The state of synchronization (docs/09): a small icon at the bottom of the sidebar until the status bar takes it
-/// over. It opens the popover with the last run, the error and the button.
+/// The state of synchronization (docs/09): the last item at the right end of the status bar, an icon followed by the
+/// state in words. It opens the popover with the last run, the error and the button.
 struct SyncPill: View {
     let session: VaultSession
     @State private var showsPopover = false
@@ -51,15 +51,20 @@ struct SyncPill: View {
         Button {
             showsPopover.toggle()
         } label: {
-            Group {
-                if indicator == .syncing {
-                    ProgressView().controlSize(.mini).scaleEffect(0.8)
-                } else {
-                    Image(systemName: symbol).font(.system(size: 13, weight: .regular))
+            HStack(spacing: 4) {
+                Group {
+                    if indicator == .syncing {
+                        ProgressView().controlSize(.mini).scaleEffect(0.7)
+                    } else {
+                        Image(systemName: symbol).font(.system(size: 12, weight: .regular))
+                    }
                 }
+                .foregroundStyle(style.dot)
+                .frame(width: 16)
+                Text(title).lineLimit(1)
             }
-            .foregroundStyle(style.dot)
-            .frame(width: 26, height: 26)
+            .padding(.horizontal, 5)
+            .frame(height: 20)
             .background(RoundedRectangle(cornerRadius: 6).fill(hovering ? chrome.hover : .clear))
             .contentShape(Rectangle())
         }

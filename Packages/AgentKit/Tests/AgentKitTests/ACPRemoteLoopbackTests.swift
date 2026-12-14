@@ -35,9 +35,12 @@ private final class RemoteLoopbackServer: @unchecked Sendable {
     private let lock = NSLock()
     private var headerLists: [[String: String]] = []
     private var kept: [NWConnection] = []
+    private var receivedTexts: [String] = []
     private(set) var port: UInt16 = 0
 
     var upgradeHeaders: [[String: String]] { lock.withLock { headerLists } }
+    /// The text messages the client sent, in order.
+    var received: [String] { lock.withLock { receivedTexts } }
 
     init(_ behavior: Behavior) async throws {
         let options = NWProtocolWebSocket.Options()
@@ -112,6 +115,7 @@ private final class RemoteLoopbackServer: @unchecked Sendable {
             guard let self, error == nil else { return }
             let metadata = context?.protocolMetadata(definition: NWProtocolWebSocket.definition)
             if let data, !data.isEmpty, (metadata as? NWProtocolWebSocket.Metadata)?.opcode == .text {
+                self.lock.withLock { self.receivedTexts.append(String(bytes: data, encoding: .utf8) ?? "") }
                 self.send((String(bytes: data, encoding: .utf8) ?? ""), on: connection)
             }
             self.receiveLoop(connection)
@@ -182,18 +186,21 @@ struct ACPRemoteLoopbackTests {
             sleep: sleeper.sleeper(), random: { 0 })
     }
 
-    @Test func sendsTheTokenInTheHeaderAndExchangesMessages() async throws {
+    @Test(.timeLimit(.minutes(1))) func sendsTheTokenInTheHeaderAndExchangesMessages() async throws {
         let server = try await RemoteLoopbackServer(.echo)
         defer { server.stop() }
         let link = try link(port: server.port)
         let transport = try await link.open()
         try await transport.send(Data("{\"jsonrpc\":\"2.0\",\"method\":\"ping\"}".utf8))
         var iterator = transport.messages.makeAsyncIterator()
-        // The server echoes everything: first the configuration the client sends after the hello.
-        let configuration = try await iterator.next()
+        // The server echoes everything. It echoes the configuration the client sends after the hello too, but that is
+        // an event of the protocol, not a message of the agent, so the client does not pass it on: the first message
+        // is the echo of the ping. What the server got first is the configuration.
         let echoed = try await iterator.next()
-        #expect(configuration.map(utf8)?.contains("\"event\":\"configure\"") == true)
         #expect(echoed.map(utf8) == "{\"jsonrpc\":\"2.0\",\"method\":\"ping\"}")
+        let configuration = try #require(server.received.first)
+        #expect(configuration.contains("\"event\":\"configure\""))
+        #expect(configuration.contains("\"events\":[\"conflict\"]"))
 
         let headers = try #require(server.upgradeHeaders.first)
         #expect(headers["authorization"] == "Bearer \(remoteToken)")

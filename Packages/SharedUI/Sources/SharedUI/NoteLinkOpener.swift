@@ -1,0 +1,159 @@
+import Foundation
+import Observation
+import VaultKit
+
+/// Why a link `note62://open?…` did not open a note (docs/10). The window of the app shows it as an alert; nothing
+/// else is opened.
+public enum NoteLinkFailure: Error, Equatable, Identifiable, Sendable {
+    /// The text is not a valid open link (wrong host, missing or unsafe parameters).
+    case invalidLink
+    /// No remembered vault has this name.
+    case unknownVault(String)
+    /// More remembered vaults have this name, so the link does not say which one it means.
+    case ambiguousVault(String)
+    /// The vault is open but has no note at this path.
+    case noteNotFound(vault: String, path: String)
+
+    public var id: String {
+        switch self {
+        case .invalidLink: "invalid"
+        case .unknownVault(let name): "unknown:\(name)"
+        case .ambiguousVault(let name): "ambiguous:\(name)"
+        case .noteNotFound(let vault, let path): "note:\(vault):\(path)"
+        }
+    }
+}
+
+/// Texts of ``NoteLinkFailure``, from the string catalog of the app.
+public enum NoteLinkFailureText {
+    public static var title: String { String(localized: "Cannot open the link") }
+
+    public static func message(_ failure: NoteLinkFailure) -> String {
+        switch failure {
+        case .invalidLink:
+            String(localized: "This link to a note is not valid.")
+        case .unknownVault(let name):
+            String(
+                localized:
+                    "Note62 does not know a vault called “\(name)”. Open it once with Open Vault and try the link again."
+            )
+        case .ambiguousVault(let name):
+            String(localized: "More vaults are called “\(name)”, so the link does not say which one it means.")
+        case .noteNotFound(let vault, let path):
+            String(localized: "There is no note “\(path)” in the vault “\(vault)”.")
+        }
+    }
+}
+
+/// Opens the notes that links `note62://open?vault=…&path=…` point to (docs/10): finds the vault by name among the
+/// vaults the windows have open and the remembered ones, and opens the note the way a click in the tree does.
+///
+/// Windows report themselves with ``register(_:)`` once they have restored their vault, so a link that starts the
+/// app waits for that. Only the host `open` is acted on; the other `note62://` URLs (the preview of the app uses
+/// `app` and `vault` inside its web view) are ignored.
+@MainActor
+public final class NoteLinkOpener {
+    public static let shared = NoteLinkOpener()
+
+    private struct Window {
+        weak var model: AppModel?
+    }
+
+    private var windows: [Window] = []
+    private weak var lastActive: AppModel?
+    private var queue: [URL] = []
+    private var isDraining = false
+    /// Called after a link was handled, so the host can bring the app to the front.
+    public var didHandle: @MainActor () -> Void = {}
+
+    public init() {}
+
+    /// The window has restored its vault (or has none) and can take a link.
+    public func register(_ model: AppModel) {
+        compact()
+        if !windows.contains(where: { $0.model === model }) { windows.append(Window(model: model)) }
+        drain()
+    }
+
+    public func unregister(_ model: AppModel) {
+        windows.removeAll { $0.model === model || $0.model == nil }
+        if lastActive === model { lastActive = nil }
+    }
+
+    /// The window is the one the user works in; a link that does not name an open vault goes there.
+    public func markActive(_ model: AppModel) {
+        lastActive = model
+    }
+
+    /// Takes a URL the system handed to the app. Anything but a `note62://open` URL is ignored; a URL that is one
+    /// but not a valid link gives an alert.
+    public func handle(_ urls: [URL]) {
+        let own = urls.filter {
+            $0.scheme?.lowercased() == NoteLink.scheme && $0.host?.lowercased() == NoteLink.openHost
+        }
+        guard !own.isEmpty else { return }
+        queue.append(contentsOf: own)
+        drain()
+    }
+
+    private func compact() {
+        windows.removeAll { $0.model == nil }
+    }
+
+    private func drain() {
+        guard !isDraining, !queue.isEmpty else { return }
+        compact()
+        guard !windows.isEmpty else { return }
+        isDraining = true
+        Task { @MainActor in
+            while !queue.isEmpty {
+                compact()
+                guard !windows.isEmpty else { break }
+                await open(url: queue.removeFirst())
+            }
+            isDraining = false
+            didHandle()
+        }
+    }
+
+    /// Opens the note of one link, or sets the alert of a window. Returns the failure for tests.
+    @discardableResult
+    func open(url: URL) async -> NoteLinkFailure? {
+        guard let link = NoteLink(url: url) else { return report(.invalidLink, on: nil) }
+        let target: AppModel
+        switch await window(for: link) {
+        case .failure(let failure): return report(failure, on: nil)
+        case .success(nil): return nil  // the vault did not open: that window shows why
+        case .success(let model?): target = model
+        }
+        guard let session = target.session, let item = session.root.item(at: link.path), item.opensInEditor,
+            (try? session.vault.url(for: link.path)) != nil
+        else { return report(.noteNotFound(vault: link.vault, path: link.path), on: target) }
+        session.open(link.path)
+        return nil
+    }
+
+    /// The window whose vault is the one of the link: an open one, else the one that opens it. `nil` for a vault
+    /// that failed to open.
+    private func window(for link: NoteLink) async -> Result<AppModel?, NoteLinkFailure> {
+        let live = windows.compactMap(\.model)
+        let matching = live.filter { $0.session.map { link.names(vault: $0.vault.name) } ?? false }
+        if let model = matching.first(where: { $0 === lastActive }) ?? matching.first { return .success(model) }
+        guard let source = lastActive ?? live.first else { return .failure(.invalidLink) }
+        source.refreshRecents()
+        let candidates = source.recents.filter { link.names(vault: $0.name) }
+        guard let recent = candidates.first else { return .failure(.unknownVault(link.vault)) }
+        guard Set(candidates.map(\.id)).count == 1 else { return .failure(.ambiguousVault(link.vault)) }
+        // A window without a vault takes it; else the window the user works in (it swaps its vault, as the menu does).
+        let free = live.first { $0.session == nil && !$0.isOpening }
+        let model = free ?? lastActive ?? live[0]
+        await model.open(recent: recent)
+        return .success(model.session?.vault.id == recent.id ? model : nil)
+    }
+
+    private func report(_ failure: NoteLinkFailure, on model: AppModel?) -> NoteLinkFailure {
+        let shown = model ?? lastActive ?? windows.compactMap(\.model).first
+        shown?.linkFailure = failure
+        return failure
+    }
+}

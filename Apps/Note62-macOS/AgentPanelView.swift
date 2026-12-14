@@ -11,16 +11,22 @@ struct AgentPanelView: View {
     @Environment(\.openSettings) private var openSettings
     @Environment(\.chrome) private var chrome
 
+    /// Opens the settings window on the Agent tab, not on the tab it showed last.
+    private func openAgentSettings() {
+        UserDefaults.standard.set(SettingsTab.agent, forKey: SettingsTab.storageKey)
+        openSettings()
+    }
+
     var body: some View {
         VStack(spacing: 0) {
-            AgentHeader(model: model, session: session) { openSettings() }
+            AgentHeader(model: model, session: session) { openAgentSettings() }
             chrome.hairline.frame(height: 1)
             if model.entries.isEmpty {
-                AgentEmptyState(model: model) { openSettings() }
+                AgentEmptyState(model: model) { openAgentSettings() }
             } else {
-                AgentTranscript(model: model, session: session) { openSettings() }
+                AgentTranscript(model: model, session: session) { openAgentSettings() }
             }
-            AgentRemoteStatusStrip(model: model) { openSettings() }
+            AgentRemoteStatusStrip(model: model) { openAgentSettings() }
             AgentComposer(model: model)
         }
         .task(id: ObjectIdentifier(model)) {
@@ -327,6 +333,8 @@ private struct EntryView: View {
             AgentPermissionCardView(card: card, model: model)
         case .externalChanges(let paths, let rescan):
             AgentExternalChangesCard(paths: paths, rescan: rescan, session: session)
+        case .remoteConflicts(let conflicts):
+            AgentRemoteConflictsCard(conflicts: conflicts, session: session)
         case .fileChange(let change):
             AgentFileChangeCard(change: change, model: model, session: session)
         }

@@ -166,4 +166,45 @@ struct ACPRemoteInputTests {
         await #expect(throws: ACPError.self) { try await transport.send(Data("{}".utf8)) }
         await rig.link.close()
     }
+
+    @Test func aConflictEventIsNotAMessageOfTheAgentAndComesOutOfTheConflictStream() async throws {
+        let rig = try LinkRig.make()
+        let (socket, transport) = try await connected(rig)
+        socket.push(#"{"copy":"Plán (konflikt fake 2026-12-14 1000).md","event":"conflict","path":"Plán.md"}"#)
+        socket.push(#"{"deleted":true,"event":"conflict","path":"Smazaná.md"}"#)
+        socket.push(#"{"jsonrpc":"2.0","method":"after"}"#)
+        var conflicts = transport.conflicts.makeAsyncIterator()
+        let first = await conflicts.next()
+        let second = await conflicts.next()
+        #expect(first == ACPRemoteConflict(path: "Plán.md", copy: "Plán (konflikt fake 2026-12-14 1000).md"))
+        #expect(second == ACPRemoteConflict(path: "Smazaná.md", copy: nil, deleted: true))
+        // The agent connection sees only the message of the agent.
+        var messages = transport.messages.makeAsyncIterator()
+        let message = try await messages.next()
+        #expect(message.map(utf8)?.contains("\"after\"") == true)
+        await rig.link.close()
+    }
+
+    @Test func eventsThatAreNotConflictsAreSkippedAndAFloodOfThemEndsTheConnection() async throws {
+        let rig = try LinkRig.make(options: options(maxIgnored: 3))
+        let (socket, _) = try await connected(rig)
+        // An unknown event and a conflict without a path say nothing; they are not passed on as messages.
+        for _ in 0..<2 { socket.push(#"{"event":"later"}"#) }
+        socket.push(#"{"event":"conflict"}"#)
+        socket.push(#"{"event":"later"}"#)
+        let down = await rig.states.wait(isDisconnected)
+        #expect(down == .disconnected(.protocolViolation))
+        await rig.link.close()
+    }
+
+    @Test func aMessageOfTheAgentThatMentionsAnEventIsStillAMessage() async throws {
+        let rig = try LinkRig.make()
+        let (socket, transport) = try await connected(rig)
+        let text = #"{"jsonrpc":"2.0","method":"session/update","params":{"text":"\"event\":\"conflict\""}}"#
+        socket.push(text)
+        var messages = transport.messages.makeAsyncIterator()
+        let message = try await messages.next()
+        #expect(message.map(utf8) == text)
+        await rig.link.close()
+    }
 }

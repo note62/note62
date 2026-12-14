@@ -17,6 +17,8 @@ struct SidebarView: View {
     @Binding var refactor: RefactorModel?
     /// Set for the floating layer: the pin in the header docks the panel.
     var pin: (() -> Void)?
+    /// Set for the docked panel: the unpin button in the header hides it.
+    var unpin: (() -> Void)?
     /// The files tree takes the keyboard focus when it appears (the layer has just opened).
     var takesFocus = false
     /// Shows the notes with a tag (a search of the vault).
@@ -25,7 +27,7 @@ struct SidebarView: View {
 
     var body: some View {
         VStack(spacing: 0) {
-            SidebarHeader(session: session, section: section, pin: pin)
+            SidebarHeader(session: session, section: section, pin: pin, unpin: unpin)
             Group {
                 switch section {
                 case .files:
@@ -37,6 +39,7 @@ struct SidebarView: View {
                 }
             }
             .frame(maxHeight: .infinity)
+            SidebarFooter(session: session, model: model)
         }
         .frame(width: width)
         .frame(maxHeight: .infinity)
@@ -46,12 +49,30 @@ struct SidebarView: View {
     }
 }
 
+/// The bottom of the panel under every section: the vault switcher.
+private struct SidebarFooter: View {
+    let session: VaultSession
+    let model: AppModel
+    @Environment(\.chrome) private var chrome
+
+    var body: some View {
+        HStack(spacing: 0) {
+            VaultPicker(session: session, model: model)
+            Spacer(minLength: 0)
+        }
+        .padding(.horizontal, 8)
+        .frame(height: 34)
+        .overlay(alignment: .top) { chrome.hairline.frame(height: 1) }
+    }
+}
+
 /// The top of the panel, 44 pt like the top bar. The traffic lights hang over its left end, so the title of a
 /// section starts after them; the icons of the files sit at the right end.
 private struct SidebarHeader: View {
     let session: VaultSession
     let section: SidebarSection
     let pin: (() -> Void)?
+    let unpin: (() -> Void)?
     @Environment(\.chrome) private var chrome
     @AppStorage("sidebarSort") private var sortRaw = TreeSortOrder.nameAscending.rawValue
     @AppStorage("tagsSort") private var tagSortRaw = TagSortOrder.frequency.rawValue
@@ -60,6 +81,10 @@ private struct SidebarHeader: View {
 
     var body: some View {
         HStack(spacing: 2) {
+            // The pin sits apart at the left end, after the traffic lights, with a line between it and the rest.
+            pinButton
+                .padding(.leading, 30)
+            Rectangle().fill(chrome.border).frame(width: 1, height: 16).padding(.horizontal, 6)
             if section == .files {
                 Spacer(minLength: 0)
                 HeaderIconButton(symbol: "square.and.pencil", label: "New Note", help: "New Note (⌘N)") {
@@ -73,18 +98,15 @@ private struct SidebarHeader: View {
                 HeaderIconButton(symbol: "chevron.up.chevron.down", label: "Collapse All") {
                     session.collapseAll()
                 }
-                pinButton
             } else {
                 Text(section.title)
                     .chromeFont(13, .semibold)
                     .foregroundStyle(chrome.text)
-                    .padding(.leading, 38)
                     .accessibilityAddTraits(.isHeader)
                 Spacer(minLength: 0)
                 if section == .views { NewViewMenu(session: session) }
                 if section == .tasks { NewTaskButton(session: session) }
                 if section == .tags { tagSortMenu }
-                pinButton
             }
         }
         .padding(.horizontal, 8)
@@ -93,11 +115,15 @@ private struct SidebarHeader: View {
         .overlay(alignment: .bottom) { chrome.hairline.frame(height: 1) }
     }
 
-    /// Only in the floating layer: docks the panel again.
+    /// The floating layer docks the panel again; the docked panel hides (unpins) itself.
     @ViewBuilder private var pinButton: some View {
         if let pin {
             HeaderIconButton(
                 symbol: "pin", label: "Pin Sidebar", help: "Keep the sidebar next to the note (⌃⌘S)", action: pin)
+        } else if let unpin {
+            HeaderIconButton(
+                symbol: "pin.slash", label: "Unpin Sidebar",
+                help: "Hide the sidebar; the ribbon opens it over the note (⌃⌘S)", action: unpin)
         }
     }
 
