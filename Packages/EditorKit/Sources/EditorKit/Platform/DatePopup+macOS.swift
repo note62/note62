@@ -19,6 +19,9 @@ public final class DatePopupModel {
     public var value: DatePickerValue
     public var timeText: String
     public var allowsRecurrence: Bool
+    /// False for a date without a time of the day (a date property of a note): the time row is hidden and the
+    /// result never has a time.
+    public var allowsTime: Bool
     public var mode: Mode
     var focusTime = false
     @ObservationIgnored public var today: TaskDate
@@ -32,15 +35,16 @@ public final class DatePopupModel {
     @ObservationIgnored public var onRefocus: () -> Void = {}
 
     public init(
-        value: DatePickerValue, allowsRecurrence: Bool = false, today: TaskDate, mode: Mode = .insert,
-        locale: Locale = .current
+        value: DatePickerValue, allowsRecurrence: Bool = false, allowsTime: Bool = true, today: TaskDate,
+        mode: Mode = .insert, locale: Locale = .current
     ) {
         self.value = value
         self.allowsRecurrence = allowsRecurrence
+        self.allowsTime = allowsTime
         self.today = today
         self.mode = mode
         self.locale = locale
-        timeText = value.time?.formatted(locale: locale) ?? ""
+        timeText = allowsTime ? value.time?.formatted(locale: locale) ?? "" : ""
     }
 
     /// The time in the field as a time of the day; nil for an empty field and for text that is not a time.
@@ -51,7 +55,7 @@ public final class DatePopupModel {
 
     /// An empty field is "no time"; text that is not a time blocks the insertion.
     public var isTimeValid: Bool {
-        timeText.trimmingCharacters(in: .whitespaces).isEmpty || typedTime != nil
+        !allowsTime || timeText.trimmingCharacters(in: .whitespaces).isEmpty || typedTime != nil
     }
 
     public func move(days: Int) {
@@ -86,7 +90,7 @@ public final class DatePopupModel {
 
     private var currentValue: DatePickerValue {
         var current = value
-        current.time = typedTime
+        current.time = allowsTime ? typedTime : nil
         return current
     }
 
@@ -272,8 +276,10 @@ public struct DatePickerPanel: View {
         VStack(alignment: .leading, spacing: 10) {
             quickChoices
             MonthGridView(model: model, palette: palette)
-            palette.border.frame(height: 1)
-            form
+            if model.allowsTime || model.allowsRecurrence {
+                palette.border.frame(height: 1)
+                form
+            }
             footer
         }
         .padding(12)
@@ -334,17 +340,19 @@ public struct DatePickerPanel: View {
     /// The labels in one column, the controls next to them, all as high as a button.
     private var form: some View {
         Grid(alignment: .leading, horizontalSpacing: 8, verticalSpacing: 8) {
-            GridRow {
-                label("date.time")
-                HStack(spacing: 6) {
-                    timeField
-                    Button {
-                        model.choose(.noTime)
-                    } label: {
-                        Text("date.noTime", bundle: .module)
+            if model.allowsTime {
+                GridRow {
+                    label("date.time")
+                    HStack(spacing: 6) {
+                        timeField
+                        Button {
+                            model.choose(.noTime)
+                        } label: {
+                            Text("date.noTime", bundle: .module)
+                        }
+                        .buttonStyle(buttonStyle)
+                        .disabled(model.timeText.trimmingCharacters(in: .whitespaces).isEmpty)
                     }
-                    .buttonStyle(buttonStyle)
-                    .disabled(model.timeText.trimmingCharacters(in: .whitespaces).isEmpty)
                 }
             }
             if model.allowsRecurrence {
