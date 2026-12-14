@@ -145,6 +145,7 @@ enum AttachmentProtection {
         result += definitionLinks(in: document).filter { link in link.targetRange.map { !known.contains($0) } ?? true }
         // A link whose parentheses span lines is shown by the renderer but not reported by the line-based model.
         result += multilineLinks(in: document, besides: Set(result.compactMap(\.targetRange)))
+        result += protocolRelativeImages(in: document)
         result += wholeDestinations(of: result + emptyImages(in: document), in: document.text)
         result += vaultURLs(in: document, besides: result.compactMap(\.targetRange))
         return result
@@ -156,43 +157,6 @@ enum AttachmentProtection {
     static func link(target: String, range: Range<Int>?) -> FileLink? {
         guard let parts = VaultURL.parts(of: target) else { return nil }
         return FileLink(target: "/" + parts.path, targetRange: range, percentEncoded: true, isVaultURL: true)
-    }
-
-    /// The destinations of the link definitions of `document` that are files of the vault.
-    private static func definitionLinks(in document: MarkdownDocument) -> [FileLink] {
-        let source = document.text as NSString
-        var result: [FileLink] = []
-        let tokens = document.tokens
-        for (position, token) in tokens.enumerated() where token.kind == .linkDefinition {
-            guard position + 1 < tokens.count else { continue }
-            let destination = tokens[position + 1]
-            guard destination.kind == .linkTarget, destination.range.lowerBound >= token.range.upperBound,
-                destination.range.upperBound <= source.length
-            else { continue }
-            // Only a space, a line break (one) or the `<` of `<destination>` may lie between: a footnote definition
-            // is not followed by a destination.
-            let gap = source.substring(
-                with: NSRange(
-                    location: token.range.upperBound, length: destination.range.lowerBound - token.range.upperBound))
-            guard gap.allSatisfy({ $0 == " " || $0 == "\t" || $0 == "\n" || $0 == "\r" || $0 == "<" }) else { continue }
-            let written = source.substring(
-                with: NSRange(location: destination.range.lowerBound, length: destination.range.count))
-            let path = String(written[..<(written.firstIndex(of: "#") ?? written.endIndex)])
-            let target = path.removingPercentEncoding ?? path
-            let name = target.split(separator: "/", omittingEmptySubsequences: false).last.map(String.init) ?? ""
-            let fileExtension = (name as NSString).pathExtension.lowercased()
-            if let vault = link(target: VaultURL.unescapingMarkdown(written), range: destination.range) {
-                result.append(vault)
-                continue
-            }
-            let external =
-                target.hasPrefix("//")
-                || target.range(of: "^[A-Za-z][A-Za-z0-9+.-]+:", options: .regularExpression) != nil
-            guard !target.isEmpty, !external, !fileExtension.isEmpty, fileExtension != "md", fileExtension != "markdown"
-            else { continue }
-            result.append(FileLink(target: target, targetRange: destination.range, percentEncoded: true))
-        }
-        return result
     }
 
     /// The attachments `text` (the text of `note`) links to, as stored (a protected one has `.n62lock`), once each.

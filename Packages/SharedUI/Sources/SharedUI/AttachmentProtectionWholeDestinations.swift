@@ -2,6 +2,21 @@ import Foundation
 import MarkdownKit
 
 extension AttachmentProtection {
+    /// An image written `![](//images/photo.png)` is no external URL for the preview: its renderer reads the whole
+    /// destination as a path from the root of the vault (`resolveRelative` and `vaultURL` of `blocks.js` skip every
+    /// empty segment, so `//a`, `///a` and `/a` are all `a`, and `#` is part of the name).
+    static func protocolRelativeImages(in document: MarkdownDocument) -> [FileLink] {
+        document.links.filter { $0.kind == .image && $0.isExternal && $0.target.hasPrefix("//") }.compactMap {
+            let decoded = $0.target.removingPercentEncoding ?? $0.target
+            let path = decoded.split(separator: "/").joined(separator: "/")
+            guard !path.isEmpty, let range = $0.targetRange else { return nil }
+            var file = FileLink(target: path, targetRange: range, percentEncoded: true)
+            file.isImage = true
+            file.isWholeDestination = true
+            return file
+        }
+    }
+
     /// The destinations of the links and images that span lines, those not at a range in `seen`.
     static func multilineLinks(in document: MarkdownDocument, besides seen: Set<Range<Int>>) -> [FileLink] {
         document.inlineDestinations.filter { !seen.contains($0.range) }.map {
@@ -95,6 +110,45 @@ extension String {
         for character in self {
             result += character == "#" && previous != except ? replacement : String(character)
             previous = character
+        }
+        return result
+    }
+}
+
+extension AttachmentProtection {
+    /// The destinations of the link definitions of `document` that are files of the vault.
+    static func definitionLinks(in document: MarkdownDocument) -> [FileLink] {
+        let source = document.text as NSString
+        var result: [FileLink] = []
+        let tokens = document.tokens
+        for (position, token) in tokens.enumerated() where token.kind == .linkDefinition {
+            guard position + 1 < tokens.count else { continue }
+            let destination = tokens[position + 1]
+            guard destination.kind == .linkTarget, destination.range.lowerBound >= token.range.upperBound,
+                destination.range.upperBound <= source.length
+            else { continue }
+            // Only a space, a line break (one) or the `<` of `<destination>` may lie between: a footnote definition
+            // is not followed by a destination.
+            let gap = source.substring(
+                with: NSRange(
+                    location: token.range.upperBound, length: destination.range.lowerBound - token.range.upperBound))
+            guard gap.allSatisfy({ $0 == " " || $0 == "\t" || $0 == "\n" || $0 == "\r" || $0 == "<" }) else { continue }
+            let written = source.substring(
+                with: NSRange(location: destination.range.lowerBound, length: destination.range.count))
+            let path = String(written[..<(written.firstIndex(of: "#") ?? written.endIndex)])
+            let target = path.removingPercentEncoding ?? path
+            let name = target.split(separator: "/", omittingEmptySubsequences: false).last.map(String.init) ?? ""
+            let fileExtension = (name as NSString).pathExtension.lowercased()
+            if let vault = link(target: VaultURL.unescapingMarkdown(written), range: destination.range) {
+                result.append(vault)
+                continue
+            }
+            let external =
+                target.hasPrefix("//")
+                || target.range(of: "^[A-Za-z][A-Za-z0-9+.-]+:", options: .regularExpression) != nil
+            guard !target.isEmpty, !external, !fileExtension.isEmpty, fileExtension != "md", fileExtension != "markdown"
+            else { continue }
+            result.append(FileLink(target: target, targetRange: destination.range, percentEncoded: true))
         }
         return result
     }

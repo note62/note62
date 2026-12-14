@@ -420,3 +420,18 @@ func aReferenceWithAMultilineLabelMakesItsDefinitionAnImage(_ text: String) {
     }
     #expect(count(label: 999) == 1 && count(label: 1001) == 0)
 }
+
+/// The tokens that lie in the label of a multiline reference are found by a search, not by a pass over all of them.
+@Test func claimedPositionsAreFoundInTheOrderedRanges() {
+    let ranges = (0..<5000).map { ($0 * 10 + 2)..<($0 * 10 + 6) }
+    for position in stride(from: 0, to: 50_000, by: 7) {
+        #expect(DocumentBuilder.isClaimed(position, by: ranges) == ranges.contains { $0.contains(position) })
+    }
+    #expect(!DocumentBuilder.isClaimed(0, by: []))
+    // Many references with the same label: each is one use and one claimed range, and all of them are read.
+    let text = String(repeating: "![multi\nline][pic]\n\n", count: 3000) + "[pic]: #p.png\n"
+    let uses = DocumentBuilder.multilineReferenceUses(in: Array(text.utf16))
+    #expect(uses.count == 3000 && uses.allSatisfy { $0.claimed != nil })
+    let definition = MarkdownDocument(text).links.first { $0.targetRange != nil }
+    #expect(definition?.kind == .image)
+}

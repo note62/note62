@@ -194,7 +194,7 @@ extension VaultSession {
                 report.keptReadable.append(shared.path)
                 continue
             }
-            let copy = AttachmentProtection.encryptCopy(
+            let copy = AttachmentProtection.encryptFreshCopy(
                 vault: job.vault, path: shared.path, copyName: name, key: job.key, session: job.session)
             switch copy {
             case .success(let copyPath):

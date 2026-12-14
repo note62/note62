@@ -119,18 +119,48 @@ import VaultKit
         #expect(folder.exists(secretNote + ".n62lock"))
     }
 
-    @Test func aHalfWrittenCopyIsWrittenAgain() async throws {
+    /// A copy that does not parse is written again only when it is the file the interrupted run left (its stamp is
+    /// the recorded one); any other may be a newer version of someone else.
+    @Test func aHalfWrittenCopyIsWrittenAgainOnlyWhenItIsTheFileTheRunLeft() async throws {
         let (folder, session) = try await vault()
         defer { session.stop() }
         try folder.writeBytes(copy, Array("N62LOCK".utf8))  // the run stopped in the middle of the write
-        _ = try begin(session, items: sharedLock)
+        let record = try begin(session, items: sharedLock)
         let result = try recover(session)
-        #expect(result.readable.isEmpty)
-        let bytes = try fileBytes(folder, copy)
+        #expect(result.readable == [pic], "reported, and the file is not touched")
+        #expect(try fileBytes(folder, copy) == Data("N62LOCK".utf8))
+
+        let (other, witnessed) = try await vault()
+        defer { witnessed.stop() }
+        try other.writeBytes(copy, Array("N62LOCK".utf8))
+        let mark = try begin(witnessed, items: sharedLock)
+        witnessed.lockJournal.recordPublished(
+            id: mark.id, path: copy, file: other.url.appendingPathComponent(copy))
+        let done = try recover(witnessed)
+        #expect(done.readable.isEmpty)
+        let bytes = try fileBytes(other, copy)
         #expect(bytes.count > 20, "a whole container, not the stub")
         #expect(
-            try session.locks.currentSession?.decrypt(bytes) == fileBytesOrEmpty(folder, pic),
+            try witnessed.locks.currentSession?.decrypt(bytes) == fileBytesOrEmpty(other, pic),
             "the copy holds the image")
+        _ = record
+    }
+
+    /// An encrypted target of a lock that does not parse and is not the recorded file stays, and is reported.
+    @Test func anUnparsableTargetThatIsNotTheRecordedFileIsKept() async throws {
+        let (folder, session) = try await vault()
+        defer { session.stop() }
+        try FileManager.default.removeItem(at: folder.url.appendingPathComponent("Other.md"))  // pic is not shared
+        let items: [LockJournalRecord.Item] = [
+            .init(from: pic, to: pic + ".n62lock", isAttachment: true),
+            .init(from: secretNote, to: secretNote + ".n62lock"),
+        ]
+        _ = try begin(session, items: items)
+        try folder.writeBytes(pic + ".n62lock", Array("N62LOCK 1\nnewer".utf8))
+        let result = try recover(session)
+        #expect(result.kept == [pic + ".n62lock"])
+        #expect(try fileBytes(folder, pic + ".n62lock") == Data("N62LOCK 1\nnewer".utf8))
+        #expect(folder.exists(pic))
     }
 
     /// After a restart the notes are locked: a copy of the right key that the journal did not see written may have

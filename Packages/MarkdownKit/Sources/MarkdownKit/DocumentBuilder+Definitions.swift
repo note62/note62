@@ -34,7 +34,7 @@ extension DocumentBuilder {
         for (position, token) in tokens.enumerated() {
             let isLink = token.kind == .linkReference
             guard isLink || token.kind == .imageReference, let key = referenceKey(at: position),
-                !claimed.contains(where: { $0.contains(token.range.lowerBound) })
+                !Self.isClaimed(token.range.lowerBound, by: claimed)
             else { continue }
             var use = kinds[key] ?? (image: false, link: false)
             if isLink { use.link = true } else { use.image = true }
@@ -46,6 +46,18 @@ extension DocumentBuilder {
             kinds[found.key] = use
         }
         return kinds
+    }
+
+    /// Whether `position` lies in one of `ranges`, which are in the order of the text and do not overlap: a binary
+    /// search, so that a text full of such references is not read in quadratic time.
+    static func isClaimed(_ position: Int, by ranges: [Range<Int>]) -> Bool {
+        var low = 0
+        var high = ranges.count
+        while low < high {
+            let middle = (low + high) / 2
+            if ranges[middle].lowerBound <= position { low = middle + 1 } else { high = middle }
+        }
+        return low > 0 && ranges[low - 1].upperBound > position
     }
 
     /// The key of the label that the reference at `position` points to: the second label of `[text][label]`, else

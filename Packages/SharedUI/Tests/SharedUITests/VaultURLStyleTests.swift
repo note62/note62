@@ -244,4 +244,22 @@ import Testing
         let links = AttachmentProtection.fileLinks(in: markdown)
         #expect(links.contains { $0.isWholeDestination && $0.isMixedReference })
     }
+
+    /// The preview reads an image `//images/photo.png` as a path from the root of the vault (every empty segment of
+    /// the path is dropped, `blocks.js` `resolveRelative`), not as a URL of another host.
+    @Test(arguments: [
+        ("![](//images/photo.png)\n", "images/photo.png"), ("![](///images/photo.png)\n", "images/photo.png"),
+        ("![](//vault/attachments/photo.png)\n", "vault/attachments/photo.png"),
+        ("![](//images//photo%231.png)\n", "images/photo#1.png"),
+    ])
+    func aProtocolRelativeImageIsAPathInTheVault(_ markdown: String, _ path: String) {
+        let tree = AttachmentLinkDestinationTests().tree(with: [path])
+        let found = AttachmentProtection.attachments(
+            in: markdown, of: "Note.md", index: NoteLinkIndex(root: tree), tree: tree)
+        #expect(found == [path])
+        // A link to such an address is still an address.
+        let link = AttachmentProtection.attachments(
+            in: "[x](//images/photo.png)\n", of: "Note.md", index: NoteLinkIndex(root: tree), tree: tree)
+        #expect(link.isEmpty)
+    }
 }

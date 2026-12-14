@@ -343,14 +343,19 @@ public struct VaultLocalStore: SyncLocalStore {
 
     private var erasedFolder: URL { vault.rootURL.appendingPathComponent(ErasedCopyNames.folder, isDirectory: true) }
 
-    public func keepErasedCopy(_ data: Data, of path: String, at date: Date) async throws {
-        let manager = FileManager.default
-        // A symbolic link in `.note62` would send the backup somewhere else.
+    /// A symbolic link in `.note62` or in the folder of the backups would send what is written, or removed, somewhere
+    /// else.
+    private func refuseSymbolicLinksOnErasedPath() throws {
         for component in [".note62", ErasedCopyNames.folder] {
             let link = vault.rootURL.appendingPathComponent(component, isDirectory: true)
-            let type = try? manager.attributesOfItem(atPath: link.path)[.type] as? FileAttributeType
+            let type = try? FileManager.default.attributesOfItem(atPath: link.path)[.type] as? FileAttributeType
             if type == .typeSymbolicLink { throw VaultError.symbolicLink(component) }
         }
+    }
+
+    public func keepErasedCopy(_ data: Data, of path: String, at date: Date) async throws {
+        let manager = FileManager.default
+        try refuseSymbolicLinksOnErasedPath()
         do { try manager.createDirectory(at: erasedFolder, withIntermediateDirectories: true) } catch {
             throw VaultError.io(path: ErasedCopyNames.folder, message: error.localizedDescription)
         }
@@ -375,6 +380,7 @@ public struct VaultLocalStore: SyncLocalStore {
     }
 
     public func removeErasedCopies(olderThan cutoff: Date) async throws {
+        try refuseSymbolicLinksOnErasedPath()
         let names = (try? FileManager.default.contentsOfDirectory(atPath: erasedFolder.path)) ?? []
         for name in names {
             guard let made = ErasedCopyNames.date(of: name), made < cutoff else { continue }

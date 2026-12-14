@@ -37,11 +37,11 @@ extension VaultSession {
             // It is ours and the plain file is still here, so it is dropped and written again, but only when it
             // still looks as the transition left it: a file that was changed since (another device, a synchronization)
             // is not removed on a guess.
-            // A half-written container (it does not even parse) holds no data of anyone and is dropped as well.
-            // A file that cannot be read says nothing about itself: the decision waits, it is not dropped.
-            guard let bytes = RecoveryIO.read(to) else { return .unresolved }
-            let truncated = (try? LockedFile.keyID(of: bytes)) == nil
-            guard standing.unchanged || truncated else { return key == nil ? .unresolved : .kept(item.to) }
+            // A file that cannot be read says nothing about itself: the decision waits, it is not dropped. One that does
+            // not parse is dropped too, but only when its stamp is the recorded one: otherwise it may be a newer
+            // version (an editor, a synchronization), and it stays and is reported.
+            guard RecoveryIO.read(to) != nil else { return .unresolved }
+            guard standing.unchanged else { return key == nil ? .unresolved : .kept(item.to) }
             guard key != nil, removeFile(to) else { return .unresolved }
         }
         guard let key else { return .unresolved }

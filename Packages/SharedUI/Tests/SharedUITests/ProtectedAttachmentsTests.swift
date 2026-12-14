@@ -371,6 +371,10 @@ extension ProtectedAttachmentsTests {
         try Data("N62LOCK 1\ntruncated".utf8).write(
             to: folder.url.appendingPathComponent("attachments/pic.png.n62lock"))
         _ = key
+        // The stub is the file the interrupted run wrote: its stamp was recorded.
+        journal.recordPublished(
+            id: record.id, path: "attachments/pic.png.n62lock",
+            file: folder.url.appendingPathComponent("attachments/pic.png.n62lock"))
 
         let session = try await makeLockSession(folder, services: lockServices())
         defer { session.stop() }

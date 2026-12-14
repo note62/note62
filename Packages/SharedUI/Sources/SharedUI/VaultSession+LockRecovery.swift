@@ -297,13 +297,14 @@ extension VaultSession {
                 outcome.readable.insert(item.from)
                 return false
             }
-            // Half written: it holds no data of anyone and is written again.
-            guard removeFile(existing) else {
+            // Half written: written again, but only when it is the file the interrupted run left (its stamp is the
+            // recorded one); another file may be a newer version of someone else, it stays and is reported.
+            guard witnessed, removeFile(existing) else {
                 outcome.readable.insert(item.from)
                 return false
             }
         }
-        let made = AttachmentProtection.encryptCopy(
+        let made = AttachmentProtection.encryptFreshCopy(
             vault: vault, path: item.from, copyName: copyName, key: key, session: session)
         switch made {
         case .success:

@@ -196,6 +196,25 @@ extension ProtectedAttachmentsTests {
         #expect(journal.pending().isEmpty)
     }
 
+    /// The name of a copy was chosen from a snapshot of the tree: a readable file of that name that appeared since is
+    /// not the copy, and nothing is written (so no link is redirected to it).
+    @Test func aCopyIsRefusedWhenAReadableFileTookItsNameMeanwhile() async throws {
+        let folder = try folder(shared: true)
+        let session = try await start(folder)
+        defer { session.stop() }
+        try folder.writeBytes("attachments/chart-2.png", imageBytes("other"))
+        let key = try session.locks.publicKey()
+        let refused = AttachmentProtection.encryptFreshCopy(
+            vault: session.vault, path: "attachments/chart.png", copyName: "chart-2.png", key: key,
+            session: session.locks.currentSession)
+        #expect(refused == .failure(.destinationExists))
+        #expect(!folder.exists("attachments/chart-2.png.n62lock"))
+        let free = AttachmentProtection.encryptFreshCopy(
+            vault: session.vault, path: "attachments/chart.png", copyName: "chart-3.png", key: key,
+            session: session.locks.currentSession)
+        #expect(free == .success("attachments/chart-3.png.n62lock"))
+    }
+
     @Test func nothingIsReleasedWhenANoteOfTheBatchCannotBeRead() async throws {
         let folder = try TempFolder()
         try folder.write("Private/One.md", "# One\n\n![[pic.png]]\n")
