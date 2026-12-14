@@ -14,7 +14,9 @@ enum PreviewRecurrenceLabels {
     ]
 
     static func labels() -> [String: String] {
-        var labels: [String: String] = [:]
+        // The templates are in the language of the app, which may not be the locale of the dates (`labels["locale"]`):
+        // the page picks the plural form by this one.
+        var labels: [String: String] = ["repeatLocale": RecurrenceLabel.language]
         for unit in TaskRecurrence.Unit.allCases {
             labels["repeat.\(unit.rawValue)"] = RecurrenceLabel.text(for: .interval(count: 1, unit: unit))
             for (form, count) in samples {

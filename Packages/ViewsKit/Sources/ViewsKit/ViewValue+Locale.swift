@@ -30,12 +30,14 @@ extension ViewDate {
     public static func parse(localized text: String, locale: Locale = .current) -> ViewDate? {
         let trimmed = text.trimmingCharacters(in: .whitespacesAndNewlines)
         if let written = parse(trimmed) { return written }
-        // The date is the first three runs of digits; what follows is the time (the separators and a comma between).
+        // The digits of any script as ASCII first (`٢٠٢٦/١٢/١٠`), so the runs are found in what the locale writes.
+        let normalized = asciiDigits(trimmed)
+        // The date is the first three runs of digits; what follows is the time.
         var runs = 0
         var inRun = false
-        var dateEnd = trimmed.endIndex
-        for index in trimmed.indices {
-            let isDigit = trimmed[index].isASCII && trimmed[index].isNumber
+        var dateEnd = normalized.endIndex
+        for index in normalized.indices {
+            let isDigit = normalized[index].isASCII && normalized[index].isNumber
             if inRun, !isDigit {
                 inRun = false
                 if runs == 3 {
@@ -47,20 +49,33 @@ extension ViewDate {
                 runs += 1
             }
         }
-        guard runs == 3, let day = TaskDate.parse(localized: String(trimmed[..<dateEnd]), locale: locale) else {
+        guard runs == 3, let day = TaskDate.parse(localized: String(normalized[..<dateEnd]), locale: locale) else {
             return nil
         }
-        var rest = trimmed[dateEnd...].trimmingCharacters(in: CharacterSet(charactersIn: ",;").union(.whitespaces))
-        if rest.isEmpty { return ViewDate(day: day) }
+        // What the locale writes after the date (a full stop `2026. 12. 10.`, a comma, `klo`, `um`, `à`) is skipped up
+        // to the first digit; no digit left means a date without a time.
+        let tail = normalized[dateEnd...]
+        guard let timeStart = tail.firstIndex(where: { $0.isASCII && $0.isNumber }) else {
+            // Only punctuation and spaces may follow a day alone: a word there is not a date (`24/12/2026 x`).
+            return tail.allSatisfy({ $0.isPunctuation || $0.isWhitespace }) ? ViewDate(day: day) : nil
+        }
+        let marker = tail[..<timeStart].trimmingCharacters(in: .punctuationCharacters.union(.whitespacesAndNewlines))
+        var rest = String(tail[timeStart...])
         var seconds = 0
-        if let range = rest.range(of: #"(?<=\d{1,2}:\d{2}):\d{2}"#, options: .regularExpression) {
+        if let range = rest.range(of: #"(?<=\d{1,2}[:.]\d{2})[:.]\d{2}"#, options: .regularExpression) {
             guard let value = Int(rest[rest.index(after: range.lowerBound)..<range.upperBound]), value < 60 else {
                 return nil
             }
             seconds = value
             rest.removeSubrange(range)
         }
-        guard let time = TaskTime.parse(localized: rest, locale: locale) else { return nil }
+        // A 12-hour marker before the time (`오후 3:05`) belongs to it; a joining word (`klo`) does not.
+        let time =
+            marker.isEmpty
+            ? TaskTime.parse(localized: rest, locale: locale)
+            : TaskTime.parse(localized: marker + " " + rest, locale: locale)
+                ?? TaskTime.parse(localized: rest, locale: locale)
+        guard let time else { return nil }
         return ViewDate(day: day, secondOfDay: time.hour * 3600 + time.minute * 60 + seconds)
     }
 }
@@ -118,14 +133,20 @@ extension ViewValue {
     /// is read as the decimal one, so `1,5` is one and a half everywhere.
     static func parseNumber(localized text: String, locale: Locale) -> Double? {
         let spaces: Set<Character> = [" ", "\u{00A0}", "\u{202F}", "\u{2009}", "'", "\u{2019}"]
-        var body = text.filter { !spaces.contains($0) }
+        let decimal = locale.decimalSeparator ?? "."
+        let group = locale.groupingSeparator ?? ","
+        // Digits of any script and the marks of direction, the Arabic separators (read as those of the locale) and
+        // the Unicode minus, as a formatter of such a locale writes them.
+        let plain = asciiDigits(text)
+            .replacingOccurrences(of: "\u{066B}", with: decimal)
+            .replacingOccurrences(of: "\u{066C}", with: group)
+            .replacingOccurrences(of: "\u{2212}", with: "-")
+        var body = plain.filter { !spaces.contains($0) }
         var sign = ""
         if let first = body.first, first == "-" || first == "+" {
             sign = String(first)
             body.removeFirst()
         }
-        let decimal = locale.decimalSeparator ?? "."
-        let group = locale.groupingSeparator ?? ","
         let isGrouped = group.first.map { !spaces.contains($0) } == true && body.contains(group)
         if isGrouped {
             let halves = body.components(separatedBy: decimal)

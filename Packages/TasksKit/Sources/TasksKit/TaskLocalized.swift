@@ -136,7 +136,7 @@ extension TaskTime {
 
 /// `text` with the decimal digits of any script (`٣:٠٥`, what a formatter writes in such a locale) as ASCII digits, and
 /// without the marks of direction around them, so the parsers read what the formatters write.
-func asciiDigits(_ text: String) -> String {
+public func asciiDigits(_ text: String) -> String {
     var result = String.UnicodeScalarView()
     for scalar in text.unicodeScalars {
         if scalar.properties.generalCategory == .format { continue }

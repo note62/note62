@@ -136,6 +136,12 @@ describe("time and day in the locale", () => {
     expect(repeatText("every mon,fri", labels)).toBeNull();
     expect(repeatText("every month", labels)).toBeNull();
     expect(repeatText("every week", {})).toBeNull();
+    // The plural form follows the language of the texts (`repeatLocale`), not the locale of the dates.
+    const mixed = { ...labels, locale: "en-US", repeatLocale: "cs" };
+    expect(repeatText("every 2 weeks", mixed)).toBe("Každé 2 týdny");
+    expect(repeatText("every 5 weeks", mixed)).toBe("Každých 5 týdnů");
+    // without `repeatLocale` the locale of the dates decides (English has no "few")
+    expect(repeatText("every 2 weeks", { ...labels, locale: "en-US" })).toBe("Každých 2 týdnů");
     const html = render("- [x] a every 2 weeks every mon,thu done:2026-12-10\n");
     const root = document.createElement("div");
     root.innerHTML = html;

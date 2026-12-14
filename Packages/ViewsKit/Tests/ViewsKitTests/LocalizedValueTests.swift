@@ -104,4 +104,52 @@ private func plain(_ text: String) -> String {
         let typed = ViewValue.parse("10. 12. 2026 15:05", as: .date, locale: czech)
         #expect(typed?.displayText == "2026-12-10T15:05:00")
     }
+
+    private static let identifiers = ["ar_EG", "fa_IR", "ko_KR", "fi_FI", "cs_CZ", "en_US", "en_GB"]
+
+    @Test(arguments: LocalizedValueTests.identifiers)
+    func whatTheLocaleWritesIsReadBackAsTheSameDate(identifier: String) {
+        let locale = Locale(identifier: identifier)
+        let dates = ["2026-12-10", "2026-01-05", "2026-12-10T15:05:00", "2026-12-10T09:30:00", "2026-12-10T15:05:09"]
+        for text in dates {
+            let date = ViewDate.parse(text)!
+            let written = date.formatted(locale: locale)
+            #expect(ViewDate.parse(localized: written, locale: locale) == date, "\(identifier): \(written)")
+            #expect(
+                ViewValue.parse(written, as: .date, locale: locale) == .date(date), "\(identifier): \(written)")
+        }
+    }
+
+    @Test(arguments: LocalizedValueTests.identifiers)
+    func whatTheLocaleWritesIsReadBackAsTheSameNumber(identifier: String) {
+        let locale = Locale(identifier: identifier)
+        for number in [0, 5, -5, 1234.5, -1234.5, 0.25, -0.25, 1_234_567.125, -1_000_000, 0.0000000000000001] {
+            for written in [
+                ViewValue.number(number).localizedText(locale: locale),
+                ViewValue.number(number).editText(locale: locale),
+            ] {
+                #expect(
+                    ViewValue.parse(written, as: .number, locale: locale) == .number(number),
+                    "\(identifier): \(written)")
+            }
+        }
+    }
+
+    @Test func dateAndTimeAreSplitAtTheirDigitsNotAtAPunctuation() {
+        let korean = Locale(identifier: "ko_KR")
+        let expected = ViewDate.parse("2026-12-10T15:05:00")
+        #expect(ViewDate.parse(localized: "2026. 12. 10. 오후 3:05", locale: korean) == expected)
+        #expect(ViewDate.parse(localized: "2026. 12. 10.", locale: korean) == ViewDate.parse("2026-12-10"))
+        #expect(ViewDate.parse(localized: "10.12.2026 klo 15.05", locale: Locale(identifier: "fi_FI")) == expected)
+        #expect(ViewDate.parse(localized: "10.12.2026 um 15:05", locale: Locale(identifier: "de_DE")) == expected)
+        #expect(ViewDate.parse(localized: "۲۰۲۶/۱۲/۱۰", locale: Locale(identifier: "fa_IR")) == ViewDate.parse("2026-12-10"))
+    }
+
+    @Test func aNumberWithArabicSeparatorsAndTheUnicodeMinusIsRead() {
+        let arabic = Locale(identifier: "ar_EG")
+        #expect(ViewValue.parseNumber(localized: "\u{200F}-١٬٢٣٤٫٥", locale: arabic) == -1234.5)
+        #expect(ViewValue.parseNumber(localized: "١٬٢٣٤٫٥", locale: american) == 1234.5)
+        #expect(ViewValue.parseNumber(localized: "\u{2212}1\u{00A0}234,5", locale: Locale(identifier: "fi_FI")) == -1234.5)
+        #expect(ViewValue.parseNumber(localized: "\u{2212}2,5", locale: czech) == -2.5)
+    }
 }

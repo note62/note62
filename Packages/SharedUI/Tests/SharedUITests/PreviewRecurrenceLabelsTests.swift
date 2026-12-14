@@ -19,6 +19,12 @@ import Testing
         }
     }
 
+    @Test func thePageGetsTheLanguageOfTheTextsForThePluralForms() {
+        // The templates are in the language of the app, which the person can change: it is not the locale of the dates.
+        let language = PreviewRecurrenceLabels.labels()["repeatLocale"] ?? ""
+        #expect(!language.isEmpty && !language.contains("_"))
+    }
+
     @Test func theDaysOfTheWeekAreNamedAndHaveTheFormatOfTheList() {
         let labels = PreviewRecurrenceLabels.labels()
         for day in ["mon", "tue", "wed", "thu", "fri", "sat", "sun"] {

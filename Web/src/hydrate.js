@@ -49,7 +49,9 @@ export function repeatText(token, labels) {
     if (count === 1) return own(labels, `repeat.${unit}`) ?? null;
     let category = "other";
     try {
-      category = new Intl.PluralRules((labels && labels.locale) || undefined).select(count);
+      // The templates are in the language of the app (`repeatLocale`), which can differ from the locale of dates.
+      const language = (labels && (own(labels, "repeatLocale") ? labels.repeatLocale : labels.locale)) || undefined;
+      category = new Intl.PluralRules(language).select(count);
     } catch {
       // a locale the page does not know: the general form
     }
