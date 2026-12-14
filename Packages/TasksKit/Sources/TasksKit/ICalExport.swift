@@ -190,7 +190,7 @@ private struct ItemContext {
             writer.add("CATEGORIES", task.tags.map { ICalWriter.escapeText($0) }.joined(separator: ","))
         }
         let link =
-            "note62://open?vault=\(ICalWriter.percentEncode(configuration.vaultName))"
+            "note62://open?vault=\(ICalWriter.percentEncode(configuration.vaultName, keepingSlash: false))"
             + "&path=\(ICalWriter.percentEncode(item.entry.notePath))"
         writer.add("DESCRIPTION", ICalWriter.escapeText(item.entry.notePath + "\n" + link))
         writer.add("URL", link)

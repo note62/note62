@@ -76,8 +76,13 @@ Z libovolné aplikace přes Sdílet → Note62.
 
 ## URL schéma a Handoff
 
-- `note62://open?vault=<název>&path=<cesta>` – otevře poznámku (použité v Připomínkách, Kalendáři, z jiných aplikací).
-- `note62://new?vault=…&folder=…&text=…`, `note62://daily`, `note62://search?q=…`.
+- `note62://open?vault=<název>&path=<cesta>` – otevře poznámku (použité v Připomínkách, Kalendáři, z jiných aplikací). **Mac: hotovo** (App Store i přímá verze), iOS zatím ne.
+  - Schéma `note62` je registrované v `Info.plist` (`CFBundleURLTypes`; App Store `Config/Note62-macOS-Info.plist`, přímá verze `Apps/Note62-macOS-Direct/Info.plist`). Stejné schéma používá náhled uvnitř `WKWebView` (`note62://app/…`, `note62://vault/…`); to systém nevidí a aplikace z venku přijímá **jen host `open`**, ostatní adresy ignoruje a žádnou jinou akci neprovede.
+  - Odkaz čte čistá funkce `NoteLink` (`VaultKit`): `vault` a `path` jsou povinné a neprázdné, hodnoty jsou kódované v procentech (UTF-8; mezera `%20`, `+` zůstává plusem, `/` v cestě zůstává nebo je `%2F`, ve jménu vaultu `%2F`), cesta se převádí na NFC. Odmítne se cesta absolutní, s komponentou `.` nebo `..` (i zakódovanou), s prázdnou komponentou (`a//b`, koncové `/`), se zpětným lomítkem a s řídicími znaky, dále host jiný než `open`, uživatel, port, cesta za hostitelem, opakovaný `vault` nebo `path` a neplatné kódování. Další parametry se ignorují.
+  - Obsluha (`NoteLinkOpener`, `SharedUI`) najde vault podle názvu (bez ohledu na velikost písmen a NFC/NFD) nejdřív mezi vaulty otevřenými v oknech, pak mezi zapamatovanými; vault, který není otevřený, otevře okno bez vaultu, jinak okno, ve kterém uživatel pracuje. Poznámku pak otevře stejnou cestou jako klik ve stromu (`VaultSession.open`). Cesta, která ve stromu vaultu není (neexistuje, je to složka, symbolický odkaz se nenásleduje), poznámku neotevře. Odkaz, který aplikaci spustí, počká, až okno obnoví poslední vault.
+  - Neplatný odkaz, neznámý nebo nejednoznačný vault (víc zapamatovaných vaultů se stejným názvem) a neexistující poznámka ukážou v okně srozumitelné upozornění a nic jiného se neotevře. Skok na řádek úkolu zatím není: odkaz identitu ani řádek úkolu nenese.
+  - Omezení: když jsou všechna okna zavřená, odkaz nové okno neotevře (otevře se přes Dock).
+- `note62://new?vault=…&folder=…&text=…`, `note62://daily`, `note62://search?q=…` – zatím nejsou (aplikace je ignoruje).
 - Handoff (`NSUserActivity`): poznámka rozepsaná na Macu se nabídne na iPhonu na stejném řádku a naopak.
 
 ## Ostatní (pozdější verze)
