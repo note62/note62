@@ -221,6 +221,7 @@ extension AgentPanelModel {
                 ? AgentSettingsModel.displayName(ofModel: effective.model) : provider.displayName
         case .onDevice: QuickActionText.onDeviceName
         case .acp(let id): acpAgent(id)?.name ?? id
+        case .remote(let id): remoteAgent(id)?.name ?? id
         }
     }
 }

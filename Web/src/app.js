@@ -13,6 +13,7 @@ import { LineIndex } from "./lineindex.js";
 import { markOverdue, markOverdueIn } from "./hydrate.js";
 import { applyPatch, validTheme } from "./bridge.js";
 import { describeContext, sourceLine, viewTaskRef } from "./context-menu.js";
+import { close as closeDiagramZoom, initDiagramZoom } from "./diagram-zoom.js";
 import "./preview.css";
 
 const content = document.getElementById("content");
@@ -33,6 +34,8 @@ function systemTheme() {
 }
 
 let labels = {};
+// a shrunk diagram opens at full size on click
+initDiagramZoom(content, () => labels);
 let shown = { rev: null, note: "" };
 
 /** Messages that refer to source lines say which revision of which note the page was rendered from. */
@@ -87,6 +90,12 @@ const morphOptions = {
     if (from.isEqualNode(to)) return false;
     // diagrams: keep the rendered SVG while the same (or a re-rendering) source is shown
     if (from.classList.contains("diagram") && to.classList.contains("diagram")) {
+      // a diagram without data-hash (waiting for an `!include`, or its error) is never hydrated: its markup is
+      // the content, so it is updated like any element, and a stale SVG goes
+      if (!from.dataset.hash || !to.dataset.hash) {
+        delete from._src;
+        return true;
+      }
       if (from.dataset.hash === to.dataset.hash && from.dataset.done === from.dataset.hash) {
         copyAttrs(from, to, ["data-line", "data-line-end"]);
         return false;
@@ -153,13 +162,14 @@ async function update(payload) {
   if (payload.environment && typeof payload.environment === "object") {
     const e = payload.environment;
     labels = e.labels && typeof e.labels === "object" ? e.labels : {};
-    current.env = { links: e.links || {}, notes: e.notes || {}, noteLinks: e.noteLinks || {}, taskViews: e.taskViews, viewBlocks: e.viewBlocks };
+    current.env = { links: e.links || {}, notes: e.notes || {}, noteLinks: e.noteLinks || {}, taskViews: e.taskViews, viewBlocks: e.viewBlocks, diagramIncludes: e.diagramIncludes };
     envChanged = true;
   }
   if (!current.env) {
     current.env = { links: {}, notes: {}, noteLinks: {} };
     envChanged = true;
   }
+  if (note !== current.note) closeDiagramZoom(); // the full-size view belongs to the note it was opened in
   if (note !== current.note) envChanged = true; // links in the note resolve relative to its path
   // which document revision (and note) this DOM shows: line-bound messages carry it so Swift can drop stale ones
   shown = { rev: Number.isInteger(payload.rev) ? payload.rev : null, note };

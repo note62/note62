@@ -20,6 +20,7 @@ struct AgentPanelView: View {
             } else {
                 AgentTranscript(model: model, session: session) { openSettings() }
             }
+            AgentRemoteStatusStrip(model: model) { openSettings() }
             AgentComposer(model: model)
         }
         .task(id: ObjectIdentifier(model)) {
@@ -137,7 +138,7 @@ private struct AgentEmptyState: View {
     }
 
     private var readyTitle: String {
-        if let name = model.acpAgentName { return String(localized: "Ask \(name)") }
+        if let name = model.acpAgentName ?? model.remoteAgentName { return String(localized: "Ask \(name)") }
         if model.backend == .onDevice { return String(localized: "Ask Apple Intelligence") }
         return String(localized: "Ask about your notes")
     }
@@ -301,12 +302,7 @@ private struct EntryView: View {
             // The tool calls are lines (`AgentStepRowView`), not entries.
             EmptyView()
         case .assistant(let text):
-            Text(Self.markdown(text))
-                .chromeFont(12.5)
-                .foregroundStyle(chrome.text)
-                .lineSpacing(3)
-                .textSelection(.enabled)
-                .frame(maxWidth: .infinity, alignment: .leading)
+            AgentMessageView(text: text)
         case .proposal(let proposal, let problem, let isBusy):
             ProposalCard(proposal: proposal, problem: problem, isBusy: isBusy, model: model, session: session)
         case .skipped(let path):
@@ -325,12 +321,6 @@ private struct EntryView: View {
         case .externalChanges(let paths, let rescan):
             AgentExternalChangesCard(paths: paths, rescan: rescan, session: session)
         }
-    }
-
-    /// Inline Markdown (bold, code, links) with the line breaks of the answer.
-    private static func markdown(_ text: String) -> AttributedString {
-        let options = AttributedString.MarkdownParsingOptions(interpretedSyntax: .inlineOnlyPreservingWhitespace)
-        return (try? AttributedString(markdown: text, options: options)) ?? AttributedString(text)
     }
 
     private static func text(of notice: AgentNotice) -> String {
@@ -382,6 +372,10 @@ private struct FailureView: View {
             if failure == .missingAPIKey {
                 Button("Open Settings…", action: openSettings).controlSize(.small)
             }
+            if case .remoteLink(let issue) = failure, issue.needsSettings {
+                Button("Open Settings…", action: openSettings)
+                    .buttonStyle(AppButtonStyle(.secondary, palette: chrome)).controlSize(.small)
+            }
             if let retry {
                 Button("Try Again", action: retry)
                     .buttonStyle(AppButtonStyle(.secondary, palette: chrome))
@@ -406,6 +400,7 @@ private struct FailureView: View {
         case .acpAgentMissing: String(localized: "This agent is no longer in the settings.")
         case .acpLaunch(let detail): String(localized: "The agent could not be started: \(detail)")
         case .acpDisconnected(let detail): String(localized: "The agent stopped: \(detail)")
+        case .remoteLink(let issue): RemoteAgentText.issue(issue)
         case .quickAction(let error): QuickActionText.failure(error)
         case .onDevice(let error): QuickActionText.failure(error)
         case .noteNotAvailable: String(localized: "This note is locked or excluded from the agent.")

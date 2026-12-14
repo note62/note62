@@ -54,6 +54,27 @@ extension AgentPanelModel {
         }
     }
 
+    /// What the update says about the end of the call: why it failed (the category only) and the exit code of a command.
+    /// An agent may report the error while the call is still "in progress" and then only send `failed` without any
+    /// field (the omitted fields are unchanged), so the category of an earlier message is kept until the call fails.
+    static func recordOutcome(of call: ACPToolCall, on card: inout AgentToolCard, step: AgentStep) {
+        if let code = AgentStepFailure.exitCode(of: call.rawOutput) { card.exitCode = code }
+        if let message = AgentStepFailure.message(content: call.content, rawOutput: call.rawOutput) {
+            let category = AgentStepFailure.classify(message, step: step)
+            // A later message that only says "error" does not take back a more precise earlier one.
+            if category != .toolError || card.reportedFailure == nil { card.reportedFailure = category }
+        }
+        guard card.status == .failed else {
+            card.failure = nil
+            return
+        }
+        if step.isProtected {
+            card.failure = .declinedByApp
+        } else {
+            card.failure = card.reportedFailure ?? AgentStepFailure.classify(nil, step: step)
+        }
+    }
+
     /// The command of a shell call, the arguments of a tool of Note62, or the words of the agent for the other calls
     /// that have no file to name (the detail of the line).
     static func inputDetail(of card: AgentToolCard, root: URL) -> String? {
@@ -62,7 +83,10 @@ extension AgentPanelModel {
         }
         switch card.kind {
         case .execute:
-            guard let command = AgentStepDescriber.commandString(card.rawInput) else { return nil }
+            guard let command = AgentStepDescriber.commandString(card.rawInput) else {
+                // The agent sent no command: what it sent (its title) is shown, not nothing.
+                return card.title.isEmpty ? nil : AgentStepText.shortened(card.title, limit: 400)
+            }
             return AgentStepText.shortened(display(command, root: root), limit: 400)
         case .search, .fetch, .other:
             return card.title.isEmpty ? nil : AgentStepText.shortened(card.title, limit: 200)
