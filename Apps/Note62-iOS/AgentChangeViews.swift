@@ -32,7 +32,7 @@ struct AgentFileChangeView: View {
 
     private var detail: LocalizedStringKey {
         guard change.isRevertible else { return unknownReason }
-        switch change.state {
+        return switch change.state {
         case .pending: "You can undo this change on a Mac."
         case .undone: "Change undone"
         case .conflict: "The note changed again since. Nothing was undone."
