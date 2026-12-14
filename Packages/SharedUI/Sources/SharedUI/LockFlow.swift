@@ -43,7 +43,8 @@ public final class LockFlowModel {
     public private(set) var finished = false
     /// What protecting would do to the attachments of the notes (docs/16), read when the dialog opens.
     public private(set) var plan = AttachmentProtectionPlan()
-    /// The plan is being read: protecting waits for it, or a shared attachment would be copied with no word about it.
+    /// The plan is not read yet (a flow that locks starts so, and `loadPlan` ends it whatever comes of it): protecting
+    /// waits for it, or a shared attachment would be copied with no word about it.
     public private(set) var isPlanning = false
     /// Runs while the plan is read (a test looks at the dialog meanwhile).
     @ObservationIgnored var whilePlanning: (@MainActor () async -> Void)?
@@ -60,6 +61,7 @@ public final class LockFlowModel {
     public init(session: VaultSession, flow: LockFlow) {
         self.session = session
         self.flow = flow
+        if case .lock = flow { isPlanning = true }
     }
 
     /// Reads what protecting would do to the attachments (only for locking).

@@ -194,6 +194,7 @@ struct LockFlowSheet: View {
         }
         // The recovery key is shown once: a swipe does not dismiss it by mistake.
         .interactiveDismissDisabled(model.recovery != nil || model.historyLoss != nil)
+        .task { await model.loadPlan() }
         .onDisappear { model.answerHistoryLoss(.cancel) }
     }
 
