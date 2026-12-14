@@ -11541,6 +11541,22 @@
         }
       }
     },
+    "Part of the vault cannot be read, so it is not certain which notes use the attachments. Nothing was changed. Make the folders readable and try again.": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Část vaultu nejde přečíst, takže není jisté, které poznámky přílohy používají. Nic se nezměnilo. Zpřístupněte složky a zkuste to znovu."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Part of the vault cannot be read, so it is not certain which notes use the attachments. Nothing was changed. Make the folders readable and try again."
+          }
+        }
+      }
+    },
     "Protection was cancelled. Nothing was changed.": {
       "localizations": {
         "cs": {

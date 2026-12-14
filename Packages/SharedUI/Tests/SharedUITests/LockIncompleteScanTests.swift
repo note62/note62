@@ -67,3 +67,54 @@ import VaultKit
         #expect(folder.exists("Private/attachments/pic.png.n62lock"))
     }
 }
+
+/// Locking decides who uses an attachment from a complete look at the vault: with a folder that cannot be listed,
+/// nothing is encrypted away from a note that may use it, and the person is told why.
+@MainActor
+@Suite struct LockIncompleteInventoryTests {
+    private func vault() async throws -> (TempFolder, VaultSession) {
+        let folder = try TempFolder()
+        try folder.write("Secret.md", "# Secret\n\n\(secret)\n\n![[pic.png]]\n")
+        try folder.write("Hidden/Other.md", "# Other\n\n![[pic.png]]\n")
+        try folder.write("Plain.md", "# Plain\n\nno attachment\n")
+        try folder.writeBytes("attachments/pic.png", imageBytes("a"))
+        let session = try await makeLockSession(folder, services: lockServices())
+        session.lockDeviceID = "mac-test"
+        _ = try await session.locks.setUp(password: "pw", withRecovery: false)
+        return (folder, session)
+    }
+
+    @Test func anAttachmentIsNotEncryptedAwayFromANoteThatMayUseIt() async throws {
+        let (folder, session) = try await vault()
+        defer { session.stop() }
+        VaultSession.ScanIO.setUnreadable(["Hidden"], in: session.vault)
+        defer { VaultSession.ScanIO.setUnreadable([], in: session.vault) }
+        await session.reload()
+        // The plan was made from the tree without the folder: the attachment looks exclusive to the note.
+        #expect(await session.attachmentPlan(forLocking: ["Secret.md"]).exclusive == ["attachments/pic.png"])
+        await #expect(throws: NoteLockFailure.vaultNotFullyRead) { try await session.lockNote("Secret.md") }
+        #expect(folder.exists("attachments/pic.png") && !folder.exists("attachments/pic.png.n62lock"))
+        #expect(folder.exists("Secret.md") && !folder.exists("Secret.md.n62lock"))
+        #expect(LockJournalStorage(vaultRoot: folder.url).records().isEmpty)
+        #expect(LockText.message(NoteLockFailure.vaultNotFullyRead).contains("Nothing was changed"))
+    }
+
+    @Test func aNoteWithoutAttachmentsIsLockedAsAlways() async throws {
+        let (folder, session) = try await vault()
+        defer { session.stop() }
+        VaultSession.ScanIO.setUnreadable(["Hidden"], in: session.vault)
+        defer { VaultSession.ScanIO.setUnreadable([], in: session.vault) }
+        await session.reload()
+        try await session.lockNote("Plain.md")
+        #expect(folder.exists("Plain.md.n62lock") && !folder.exists("Plain.md"))
+    }
+
+    @Test func theSameNoteIsLockedOnceTheWholeVaultIsSeen() async throws {
+        let (folder, session) = try await vault()
+        defer { session.stop() }
+        let plan = await session.attachmentPlan(forLocking: ["Secret.md"])
+        #expect(plan.shared.map(\.path) == ["attachments/pic.png"])
+        try await session.lockNote("Secret.md")
+        #expect(folder.exists("Secret.md.n62lock"))
+    }
+}

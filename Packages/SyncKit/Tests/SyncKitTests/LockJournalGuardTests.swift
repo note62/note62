@@ -204,6 +204,37 @@ extension LockJournalSyncTests {
         for name in names { #expect(await mac.local.text(name) == "plain \(name)\n") }
     }
 
+    @Test func anUnlockThatIsUnderWayIsNotTakenForALateUploadOfTheLock() async throws {
+        let mac = device("Mac")
+        let phone = device("Phone")
+        await mac.local.put("Secret.md", "one\n")
+        try await mac.sync()
+        try await phone.sync()
+        try await lock(mac, "Secret.md", as: "mac")
+        try await mac.sync()
+        try await phone.sync()
+        // The phone unlocks for good: the record and the readable replacement are on the server, the encrypted source
+        // is not removed yet.
+        let unlocking = try LockJournalRecord.transition(
+            .unlock, items: [.init(from: "Secret.md.n62lock", to: "Secret.md", mode: .inPlace)], device: "phone",
+            time: Date(timeIntervalSince1970: clock.now + 100))
+        await server.put(unlocking.relativePath, try encoded(unlocking))
+        await server.put("Secret.md", "one\n")
+        let report = try await mac.sync()
+        #expect(report.lockDeferred.contains("Secret.md"))
+        #expect(await server.data("Secret.md") == Data("one\n".utf8), "the replacement is not deleted from the server")
+        #expect(await server.data("Secret.md.n62lock") != nil)
+        #expect(await mac.local.text("Secret.md") == nil, "not downloaded before the unlock is settled")
+        #expect(
+            await mac.local.paths().filter { $0.contains("konflikt") }.isEmpty, "no conflict copy of the replacement")
+        #expect(report.conflicts.isEmpty)
+        // The phone finishes: the encrypted source goes, and the readable note arrives here.
+        await server.remove("Secret.md.n62lock")
+        try await mac.sync()
+        #expect(await mac.local.text("Secret.md") == "one\n")
+        #expect(await mac.local.data("Secret.md.n62lock") == nil)
+    }
+
     @Test func aLockStartedHereWaitsWhenTheServerCannotRefuseADeletionOfAChangedSource() async throws {
         let hooks = AdapterHooks()
         let adapter = InMemorySyncAdapter(server: server, capabilities: [.changeToken], hooks: hooks)

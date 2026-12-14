@@ -31,6 +31,9 @@ public enum NoteLockFailure: Error, Equatable, Sendable {
     /// The person chose not to protect the notes when asked what to do with the conversations that cannot be encrypted
     /// (`VaultSession.confirmHistoryLoss`). Nothing was changed.
     case cancelled
+    /// Part of the vault cannot be read, so it is not certain which notes use the attachments of these notes. Nothing
+    /// was changed: the notes stay as they are until the whole vault can be read.
+    case vaultNotFullyRead
     case failed(String)
 }
 

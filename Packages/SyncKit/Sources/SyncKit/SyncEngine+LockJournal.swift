@@ -48,7 +48,7 @@ extension SyncEngine {
         records.sort { ($0.time, $0.id) < ($1.time, $1.id) }
         let known = Set(records.map(\.id))
         let cancelled = Self.cancelledItems(in: records)
-        let unlocks = Self.latestUnlocks(in: records, cancelled: cancelled)
+        let unlocks = Self.latestUnlocks(in: records, cancelled: cancelled, seenAt: seenAt, now: clock())
 
         let ackPath = LockJournalAcks.path(device: lock.deviceID)
         var seen = Set<String>()
@@ -70,18 +70,38 @@ extension SyncEngine {
             let recent = clock() - counted < Self.lockWaitWindow
             var complete = true
             if record.direction == .lock {
-                for item in record.items where item.mode == .inPlace {
-                    guard !cancelled.contains(Self.cancelKey(record.id, item.from)) else { continue }
-                    // A later unlock of the same note that has finished makes this lock history: it must not hold
-                    // the (ordinary, readable again) note.
-                    if isSuperseded(item, by: unlocks[VaultPath.normalized(item.to)], after: record) { continue }
-                    if try await applyLock(item, recent: recent, support: lock) == false { complete = false }
-                }
+                complete = try await applyLockItems(
+                    of: record, cancelled: cancelled, unlocks: unlocks, recent: recent, support: lock)
             }
             // An unlock needs nothing here: the encrypted file that goes away holds no readable content.
             if complete { processed.insert(record.id) }
         }
         try await acknowledge(processed, known: known, support: lock)
+    }
+
+    /// The items of a lock of another device, applied here. `false` when one has to wait (the record stays
+    /// unacknowledged).
+    private func applyLockItems(
+        of record: LockJournalRecord, cancelled: Set<String>, unlocks: [String: UnlockMark], recent: Bool,
+        support: SyncLockSupport
+    ) async throws -> Bool {
+        var complete = true
+        for item in record.items where item.mode == .inPlace {
+            guard !cancelled.contains(Self.cancelKey(record.id, item.from)) else { continue }
+            // A later unlock of the same note that has finished makes this lock history: it must not hold the
+            // (ordinary, readable again) note.
+            let unlock = unlocks[VaultPath.normalized(item.to)]
+            if isSuperseded(item, by: unlock, after: record) { continue }
+            // A newer unlock that is under way (the readable replacement may already be on the server, the
+            // encrypted file not yet gone): nothing is applied or removed until it is settled.
+            if isUnlockUnderWay(item, by: unlock, after: record) {
+                holdLocalFile(VaultPath.normalized(item.from))
+                complete = false
+                continue
+            }
+            if try await applyLock(item, recent: recent, support: support) == false { complete = false }
+        }
+        return complete
     }
 
     /// The items (`record id` and `from`) that a `cancel` record withdraws.
@@ -98,7 +118,7 @@ extension SyncEngine {
     /// readable next to the encrypted file. A later unlock of the note ends the lock; a file that exists here again
     /// is never touched (`applyOwnLock` needs the readable file to be absent).
     private func applyLockedSources(
-        in records: [LockJournalRecord], cancelled: Set<String>, unlocks: [String: (time: Date, id: String)],
+        in records: [LockJournalRecord], cancelled: Set<String>, unlocks: [String: UnlockMark],
         support: SyncLockSupport
     ) async throws {
         for record in records where record.kind == .transition && record.direction == .lock {
@@ -107,23 +127,38 @@ extension SyncEngine {
                 // A newer unlock ends the lock only when it has finished (the readable file is on the server and
                 // the encrypted one is gone): a failed or interrupted one leaves the note protected, and the record
                 // alone proves nothing.
-                if isSuperseded(item, by: unlocks[VaultPath.normalized(item.to)], after: record) { continue }
+                let unlock = unlocks[VaultPath.normalized(item.to)]
+                if isSuperseded(item, by: unlock, after: record) { continue }
+                // An unlock that is under way: the readable file on the server is its replacement, not a late upload
+                // of the lock. It is neither downloaded, nor kept as a conflict, nor deleted from the server.
+                if isUnlockUnderWay(item, by: unlock, after: record) {
+                    holdLocalFile(VaultPath.normalized(item.from))
+                    continue
+                }
                 try await applyOwnLock(item, support: support)
             }
         }
     }
 
-    /// The newest in-place unlock per encrypted path (`X.n62lock`), not withdrawn: `(time, id)` of its record.
+    /// The newest in-place unlock of a path: when and by which record, and since when this device has the record.
+    struct UnlockMark {
+        var time: Date
+        var id: String
+        /// Seconds since 1970 at which this device first had the record file (or now).
+        var seen: Double
+    }
+
+    /// The newest in-place unlock per encrypted path (`X.n62lock`), not withdrawn.
     private static func latestUnlocks(
-        in records: [LockJournalRecord], cancelled: Set<String>
-    ) -> [String: (time: Date, id: String)] {
-        var result: [String: (time: Date, id: String)] = [:]
+        in records: [LockJournalRecord], cancelled: Set<String>, seenAt: [String: Double], now: Double
+    ) -> [String: UnlockMark] {
+        var result: [String: UnlockMark] = [:]
         for record in records where record.kind == .transition && record.direction == .unlock {
             for item in record.items where item.mode == .inPlace {
                 guard !cancelled.contains(cancelKey(record.id, item.from)) else { continue }
                 let key = VaultPath.normalized(item.from)
                 if let known = result[key], (known.time, known.id) >= (record.time, record.id) { continue }
-                result[key] = (record.time, record.id)
+                result[key] = UnlockMark(time: record.time, id: record.id, seen: seenAt[record.id] ?? now)
             }
         }
         return result
@@ -132,7 +167,7 @@ extension SyncEngine {
     /// A lock followed by a finished unlock of the same note (the readable file is on the server, the encrypted
     /// twin is gone): nothing is left to apply, and nothing to hold.
     private func isSuperseded(
-        _ item: LockJournalRecord.Item, by unlock: (time: Date, id: String)?, after record: LockJournalRecord
+        _ item: LockJournalRecord.Item, by unlock: UnlockMark?, after record: LockJournalRecord
     ) -> Bool {
         guard let unlock, (unlock.time, unlock.id) > (record.time, record.id) else { return false }
         let from = VaultPath.normalized(item.from)
@@ -140,6 +175,17 @@ extension SyncEngine {
             return false
         }
         return true
+    }
+
+    /// A newer unlock of the note that has not finished (the readable file is not alone on the server, or the encrypted
+    /// one is still there) and is young enough to be going on: a time that is far away counts from the moment this
+    /// device first had the record, and after the wait window the unlock is taken for abandoned (the lock stands).
+    private func isUnlockUnderWay(
+        _ item: LockJournalRecord.Item, by unlock: UnlockMark?, after record: LockJournalRecord
+    ) -> Bool {
+        guard let unlock, (unlock.time, unlock.id) > (record.time, record.id) else { return false }
+        let counted = min(unlock.time.timeIntervalSince1970, unlock.seen)
+        return clock() - counted < Self.lockWaitWindow
     }
 
     private static func cancelKey(_ record: String?, _ path: String) -> String { "\(record ?? "")\u{0}\(path)" }

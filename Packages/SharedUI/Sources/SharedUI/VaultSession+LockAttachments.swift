@@ -222,7 +222,10 @@ extension VaultSession {
         let journal = LockJournalStorage(vaultRoot: job.vault.rootURL)
         // A note that changed since the plan (a new attachment link) is not locked on the old plan: nothing is
         // touched, the user starts again with a fresh plan.
-        let before = freshTree(job)
+        // Nor on an inventory that is not complete: an attachment may be used by a note in a folder that cannot be read.
+        guard let before = freshTree(job) else {
+            return .done(job.paths.map { ($0, .failure(.vaultNotFullyRead)) }, AttachmentProtectionReport())
+        }
         // Nor on a classification that is out of date: an attachment that another note links to now is not
         // exclusive any more (it would be taken away from that note without the offer of a copy).
         let stale = !AttachmentProtection.sharedNow(
@@ -252,9 +255,18 @@ extension VaultSession {
         for path in job.plan.tooLarge { report.issues.append(AttachmentIssue(path: path, reason: .tooLarge)) }
         // Looked at again right before the files go (the copies and the redirects took a while): an attachment that
         // another note links to meanwhile stays readable and is reported, never encrypted away from that note.
-        let sharedMeanwhile = AttachmentProtection.sharedNow(
-            paths: job.plan.exclusive, vault: job.vault, tree: freshTree(job), locking: job.paths)
+        let fresh = freshTree(job)
+        let sharedMeanwhile = fresh.map {
+            AttachmentProtection.sharedNow(paths: job.plan.exclusive, vault: job.vault, tree: $0, locking: job.paths)
+        }
         for path in job.plan.exclusive {
+            guard let sharedMeanwhile else {
+                // The vault cannot be read completely any more: no attachment is taken away from a note that may use it.
+                report.keptReadable.append(path)
+                report.issues.append(AttachmentIssue(path: path, reason: .incompleteInventory))
+                failed.insert(path)
+                continue
+            }
             if sharedMeanwhile.contains(path) {
                 report.keptReadable.append(path)
                 // Reported, so that the dialog does not say everything is protected.
@@ -274,6 +286,7 @@ extension VaultSession {
         // The same check right before the note goes: a link that appeared during the attachment work.
         let after = freshTree(job)
         let outcomes: [(String, NoteLockOutcome)] = job.paths.map { path in
+            guard let after else { return (path, .failure(.vaultNotFullyRead)) }
             guard isCovered(path, by: job, tree: after) else { return (path, .failure(.sourceChanged(path))) }
             return (path, encryptInPlace(vault: job.vault, path: path, key: job.key))
         }
@@ -284,11 +297,12 @@ extension VaultSession {
         return .done(outcomes, report)
     }
 
-    /// The vault as it is now: a file that appeared after the plan (and its link) is known to the check. When the
-    /// scan fails the tree of the plan is all there is.
-    private nonisolated static func freshTree(_ job: LockJobInput) -> TreeItem {
+    /// The vault as it is now: a file that appeared after the plan (and its link) is known to the check. `nil` when it
+    /// cannot be read completely and the plan has attachments to decide about: who uses them cannot be told, so
+    /// nothing is decided on the tree of the plan. A plan without attachments has nothing to decide.
+    private nonisolated static func freshTree(_ job: LockJobInput) -> TreeItem? {
         if case .success(let tree) = scanInventory(job.vault) { return tree }
-        return job.tree
+        return job.plan.isEmpty && job.plan.links.values.allSatisfy(\.isEmpty) ? job.tree : nil
     }
 
     private nonisolated static func isCovered(_ path: String, by job: LockJobInput, tree: TreeItem) -> Bool {

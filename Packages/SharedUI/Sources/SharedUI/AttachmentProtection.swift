@@ -41,6 +41,7 @@ public struct AttachmentIssue: Sendable, Equatable {
         case noteUnreadable
         /// Another note started to link to it while the lock ran: it stays readable for that note and is not protected.
         case sharedMeanwhile
+        case incompleteInventory  // part of the vault cannot be read: who else uses it is unknown, it stays readable
         case failed
     }
 
