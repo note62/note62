@@ -7,8 +7,20 @@ import ViewsKit
 public struct SavedViewItem: Identifiable, Hashable, Sendable {
     public let name: String
     public let isReadable: Bool
+    /// The layout of the definition; nil when the file cannot be read.
+    public let layout: ViewLayout?
 
     public var id: String { name }
+
+    /// Whether the view shows tasks (a board of tasks, a calendar): it is listed in the Tasks section too.
+    /// A view that cannot be read is not.
+    public var isTaskView: Bool { layout?.showsTasks ?? false }
+
+    public init(name: String, isReadable: Bool, layout: ViewLayout? = nil) {
+        self.name = name
+        self.isReadable = isReadable
+        self.layout = layout
+    }
 }
 
 public enum ViewSaveError: Error, Sendable, Hashable {
@@ -75,9 +87,11 @@ extension VaultSession {
             let listed = await Task.detached(priority: .utility) { () -> [SavedViewItem] in
                 let entries = (try? SavedViewStore(vault: vault).list()) ?? []
                 return entries.map { entry in
-                    var readable = false
-                    if case .success(let view) = entry.view, case .success = view.parsedDefinition() { readable = true }
-                    return SavedViewItem(name: entry.name, isReadable: readable)
+                    var layout: ViewLayout?
+                    if case .success(let view) = entry.view, case .success(let definition) = view.parsedDefinition() {
+                        layout = definition.layout
+                    }
+                    return SavedViewItem(name: entry.name, isReadable: layout != nil, layout: layout)
                 }
             }.value
             guard let self, mine == savedViewsWatch.refreshes else { return }
@@ -126,6 +140,9 @@ extension VaultSession {
             return "\(file.lastPathComponent)|\(values?.fileSize ?? 0)|\(time)"
         }.sorted()
     }
+
+    /// The saved views over tasks, in the order of the list: what the Tasks section of the sidebar shows.
+    public var savedTaskViews: [SavedViewItem] { savedViews.filter(\.isTaskView) }
 
     // MARK: Opening
 

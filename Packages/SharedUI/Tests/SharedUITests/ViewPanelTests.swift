@@ -185,7 +185,7 @@ private func openView(_ session: VaultSession, _ text: String) async throws -> V
         try session.saveOpenView(as: "Projekty")
         #expect(model.name == "Projekty")
         #expect(!model.hasUnsavedChanges)
-        #expect(await eventually { session.savedViews == [SavedViewItem(name: "Projekty", isReadable: true)] })
+        #expect(await eventually { session.savedViews.map(\.name) == ["Projekty"] })
         #expect(
             FileManager.default.fileExists(
                 atPath: folder.url.appendingPathComponent(".note62/views/Projekty.json").path))
@@ -196,6 +196,39 @@ private func openView(_ session: VaultSession, _ text: String) async throws -> V
 
         try session.deleteSavedView("Projekty")
         #expect(await eventually { session.savedViews.isEmpty })
+    }
+
+    @Test func savedTaskViewsFollowAddingRenamingAndDeleting() async throws {
+        let (session, _) = try await viewsSession()
+        let store = SavedViewStore(vault: session.vault)
+        func save(_ name: String, _ text: String) throws {
+            try store.save(SavedView(name: name, definitionText: text))
+        }
+        try save("Tabulka", "type: table")
+        try save("Poznamky", "type: kanban\nitems: notes\nby: status")
+        try save("Rozhrani", "type: kanban\nitems: tasks")
+        try save("Kalendar", "type: calendar")
+        try save("Novy", "type: hologram")
+        session.refreshSavedViews()
+        #expect(await eventually { session.savedViews.count == 5 })
+        #expect(session.savedTaskViews.map(\.name).sorted() == ["Kalendar", "Rozhrani"])
+        #expect(session.savedTaskViews.map(\.isReadable) == [true, true])
+
+        // Saving a new board of tasks, renaming one and deleting one show in the list.
+        session.openNewView(.taskBoard)
+        try session.saveOpenView(as: "Sprint")
+        #expect(await eventually { session.savedTaskViews.map(\.name).contains("Sprint") })
+        try session.renameSavedView("Rozhrani", to: "Hotovo")
+        #expect(
+            await eventually {
+                let names = session.savedTaskViews.map(\.name)
+                return names.contains("Hotovo") && !names.contains("Rozhrani")
+            })
+        try session.deleteSavedView("Kalendar")
+        #expect(await eventually { !session.savedTaskViews.map(\.name).contains("Kalendar") })
+        #expect(session.savedTaskViews.map(\.name).sorted() == ["Hotovo", "Sprint"])
+        // The list of the views keeps all of them.
+        #expect(session.savedViews.count == 5)
     }
 
     @Test func aViewSavedByAnotherWindowAppearsInTheList() async throws {
