@@ -81,6 +81,23 @@ import VaultKit
         #expect(folder.exists(pic + ".n62lock"), "the attachment waits for the note")
     }
 
+    /// A note whose lock an earlier recovery withdrew is not locked by a later one, even when what refused it is
+    /// gone: the other devices ignore the withdrawn transition and would keep its readable copy.
+    @Test func aWithdrawnItemIsNotLockedByALaterRecovery() async throws {
+        let (folder, session) = try await vault()
+        defer { session.stop() }
+        let item = LockJournalRecord.Item(from: secretNote, to: secretNote + ".n62lock")
+        let record = try begin(session, items: [item])
+        let cancel = try LockJournalRecord.cancel(
+            [item], of: record.id, device: "mac-test", time: session.lockJournal.causalTime())
+        try session.lockJournal.append(cancel)
+        try folder.write(secretNote, "# Secret\n\n\(secret)\n")  // what refused it is gone
+
+        _ = try recover(session)
+        #expect(folder.exists(secretNote), "the withdrawn note stays as it is")
+        #expect(!folder.exists(secretNote + ".n62lock"))
+    }
+
     @Test func aCopyThatCannotBeMadeIsReportedAndTheOriginalStaysReadable() async throws {
         let (folder, session) = try await vault()
         defer { session.stop() }

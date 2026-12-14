@@ -101,7 +101,10 @@ extension VaultSession {
             }
             var unresolved = false
             var refused = Set<String>()  // the sources the checks of the regular lock refused
-            for item in record.items where item.mode == .inPlace {
+            // An item withdrawn by an earlier run stays as it is: the other devices ignore its transition, so locking
+            // it now would leave them its readable copy.
+            let withdrawn = withdrawnSources(of: record)
+            for item in record.items where item.mode == .inPlace && !withdrawn.contains(item.from) {
                 recover(item, of: mark, operation: operation, unresolved: &unresolved, refused: &refused)
             }
             // What was refused is withdrawn, so that the other devices do not remove their readable copy.
@@ -114,6 +117,13 @@ extension VaultSession {
             } else {
                 completed.append((record.id, operationID))
             }
+        }
+
+        /// The sources of `record` that a cancellation in the journal withdrew.
+        private func withdrawnSources(of record: LockJournalRecord) -> Set<String> {
+            guard record.direction == .lock else { return [] }
+            let cancels = journal.records().filter { $0.kind == .cancel && $0.cancels == record.id }
+            return Set(cancels.flatMap { $0.items.map(\.from) })
         }
 
         /// Marks the parts of the operations that are decided as a whole.
