@@ -403,4 +403,40 @@ extension AgentHistoryStore {
         #expect(proposalBack.proposedText == "b\n")
         #expect(restored[4].kind == .notice(.switchedTo("Codex")))
     }
+
+    @Test func theFailureAndTheExitCodeComeBackWithTheCard() throws {
+        var card = AgentToolCard(id: "t", title: "", kind: .execute, status: .failed, detail: nil, paths: [])
+        card.step = AgentStep(.runCommand, [.program("ls")])
+        card.failure = .notFound
+        card.exitCode = 2
+        let data = try JSONEncoder().encode(StoredEntry(AgentChatEntry(id: 1, kind: .toolCall(card))))
+        let back = try JSONDecoder().decode(StoredEntry.self, from: data)
+        guard case .toolCall(let restored) = AgentChatEntry.Kind.restored(back).kind else {
+            Issue.record("expected a tool call")
+            return
+        }
+        #expect(restored.failure == .notFound)
+        #expect(restored.exitCode == 2)
+        // A call that did not fail keeps no category; the exit code stays.
+        card.status = .completed
+        let completed = StoredEntry(AgentChatEntry(id: 2, kind: .toolCall(card)))
+        guard case .toolCall(let call)? = completed else {
+            Issue.record("expected a tool call")
+            return
+        }
+        #expect(call.failure == nil)
+        #expect(call.exitCode == 2)
+    }
+
+    @Test func aRecordWithoutTheNewFieldsStillReads() throws {
+        let json = """
+            {"toolCall":{"_0":{"id":"t","kind":"read","status":"failed","paths":[]}}}
+            """
+        let stored = try JSONDecoder().decode(StoredEntry.self, from: Data(json.utf8))
+        guard case .toolCall(let call) = stored else {
+            Issue.record("expected a tool call")
+            return
+        }
+        #expect(call.failure == nil && call.exitCode == nil)
+    }
 }

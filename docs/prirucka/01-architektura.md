@@ -151,6 +151,7 @@ Verze jsou přesně připnuté v `Web/package.json` (a shodují se s `Web/packag
 | `@vscode/markdown-it-katex` + `katex` | 1.1.2 + 0.19.1 | matematika |
 | `mermaid` | 12.4.1 | diagramy |
 | `@plantuml/core` | 1.2026.10 | diagramy PlantUML v prohlížeči (bez serveru) |
+| C4-PlantUML (přibalené soubory, ne npm, MIT) | v2.14.0 | `!include <C4/…>` v diagramech PlantUML offline (`PreviewKit/Resources/plantuml-c4`, [11](../11-distribuce.md)) |
 | `@viz-js/viz` | 3.32.0 | diagramy Graphviz (DOT), WebAssembly, líný chunk |
 | `markmap-view`, `markmap-common` | 0.18.13, 0.18.9 | myšlenkové mapy (d3), líný chunk |
 | `dompurify`, `morphdom` | 3.5.1, 2.7.8 | sanitizace HTML, inkrementální aktualizace DOM |

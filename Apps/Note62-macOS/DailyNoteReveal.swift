@@ -7,8 +7,7 @@ extension DailyNoteCommand {
     /// The note is a file: the sidebar goes to the files and shows where it is, so that the ribbon does not keep
     /// marking the section the user has just left. The section is the stored one of the main window.
     ///
-    /// Returns whether a note was opened. A sidebar the user has hidden stays hidden: only the ribbon, whose
-    /// buttons always show it, brings it back.
+    /// Returns whether a note was opened. A sidebar the user has hidden stays hidden.
     @MainActor @discardableResult func performAndReveal(in session: VaultSession) async -> Bool {
         let path: String? =
             switch self {

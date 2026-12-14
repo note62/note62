@@ -7,7 +7,7 @@ import ThemeKit
 struct NoteDetailView: View {
     let session: VaultSession
     @Binding var mode: ViewMode
-    @Binding var sidebarVisible: Bool
+    let sidebarVisible: Bool
     @Binding var agentPanelVisible: Bool
     let isFullScreen: Bool
     let host: PreviewHost
@@ -19,7 +19,7 @@ struct NoteDetailView: View {
     var body: some View {
         VStack(spacing: 0) {
             TabBarView(
-                session: session, sidebarVisible: $sidebarVisible, agentPanelVisible: $agentPanelVisible,
+                session: session, sidebarVisible: sidebarVisible, agentPanelVisible: $agentPanelVisible,
                 isFullScreen: isFullScreen)
             // The tasks and the views have neither a path nor modes: no empty bar above them.
             if session.taskView == nil && session.openView == nil { NoteBarView(session: session, mode: $mode) }

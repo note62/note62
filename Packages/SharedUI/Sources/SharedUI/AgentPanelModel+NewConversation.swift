@@ -5,10 +5,11 @@ import Foundation
 // conversation into a note.
 
 /// An agent a new conversation can start with: a provider of the direct API (the model of the device is one) or an
-/// ACP agent of the settings.
+/// ACP agent of the settings, or a remote agent (it needs the network, not a program on this device).
 public enum AgentStartChoice: Hashable, Sendable {
     case provider(ProviderChoice)
     case acp(String)
+    case remote(String)
 }
 
 /// What the "+" of the header does, by how many agents are offered.
@@ -31,14 +32,18 @@ public enum NewConversationPlan: Equatable, Sendable {
 
 extension AgentPanelModel {
     /// The agents a new conversation can start with: the providers that are on and set up, and the ACP agents that
-    /// are on and that `isFound` says the Mac has (the view knows the search path of programs).
+    /// are on and that `isFound` says the Mac has (the view knows the search path of programs), and the remote agents
+    /// that are on.
     public func startChoices(isFound: (String) -> Bool) -> [AgentStartChoice] {
         let providers = providerChoices.map(AgentStartChoice.provider)
         let agents = acpChoices.compactMap { choice -> AgentStartChoice? in
             guard case .acp(let id) = choice, isFound(id) else { return nil }
             return .acp(id)
         }
-        return providers + agents
+        let remote = remoteChoices.compactMap { choice -> AgentStartChoice? in
+            if case .remote(let id) = choice { .remote(id) } else { nil }
+        }
+        return providers + agents + remote
     }
 
     /// Ends the conversation and starts a new one with `choice`. A conversation never goes on with another agent or
@@ -48,6 +53,7 @@ extension AgentPanelModel {
         switch choice {
         case .provider(let provider): selectProvider(provider)
         case .acp(let id): selectBackend(.acp(id))
+        case .remote(let id): selectBackend(.remote(id))
         }
     }
 
@@ -56,6 +62,7 @@ extension AgentPanelModel {
         switch choice {
         case .provider(let provider): isSelected(provider)
         case .acp(let id): backend == .acp(id)
+        case .remote(let id): backend == .remote(id)
         }
     }
 

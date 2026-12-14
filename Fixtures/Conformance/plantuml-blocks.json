@@ -1,0 +1,169 @@
+[
+ {
+  "name": "a plain block",
+  "markdown": "```plantuml\n@startuml\nA -> B\n@enduml\n```\n",
+  "blocks": [
+   "@startuml\nA -> B\n@enduml"
+  ]
+ },
+ {
+  "name": "two blocks and a block of another language",
+  "markdown": "```plantuml\nA\n```\n\n```swift\nlet x = 1\n```\n\n```plantuml\nB\n```\n",
+  "blocks": [
+   "A",
+   "B"
+  ]
+ },
+ {
+  "name": "unclosed fence in a quote ends with the quote",
+  "markdown": "> ```text\n> a\n\n```plantuml\n!include x.puml\n```\n",
+  "blocks": [
+   "!include x.puml"
+  ]
+ },
+ {
+  "name": "unclosed plantuml fence in a quote ends with the quote",
+  "markdown": "> ```plantuml\n> !include q.puml\n\n```plantuml\n!include x.puml\n```\n",
+  "blocks": [
+   "!include q.puml",
+   "!include x.puml"
+  ]
+ },
+ {
+  "name": "unclosed fence in a list item ends with the item",
+  "markdown": "- ```text\n  a\n\n```plantuml\n!include x.puml\n```\n",
+  "blocks": [
+   "!include x.puml"
+  ]
+ },
+ {
+  "name": "unclosed fence in a list item, the next item",
+  "markdown": "- ```text\n  a\n- ```plantuml\n  !include y.puml\n  ```\n",
+  "blocks": [
+   "!include y.puml"
+  ]
+ },
+ {
+  "name": "nested quotes",
+  "markdown": "> > ```plantuml\n> > !include n.puml\n> > ```\n",
+  "blocks": [
+   "!include n.puml"
+  ]
+ },
+ {
+  "name": "a quote that ends before its fence is closed: the line after it opens a block of its own",
+  "markdown": "> ```plantuml\n> A\n```\n\n```plantuml\nB\n```\n",
+  "blocks": [
+   "A"
+  ]
+ },
+ {
+  "name": "a quoted block in a callout",
+  "markdown": "> [!note] Title\n> ```plantuml\n> !include c.puml\n> ```\n",
+  "blocks": [
+   "!include c.puml"
+  ]
+ },
+ {
+  "name": "a block in a list item and in an ordered list",
+  "markdown": "- ```plantuml\n  A\n  ```\n\n1. ```plantuml\n   B\n   ```\n",
+  "blocks": [
+   "A",
+   "B"
+  ]
+ },
+ {
+  "name": "a fence longer than the opening one closes it",
+  "markdown": "```plantuml\nA\n````\n\n```plantuml\nB\n```\n",
+  "blocks": [
+   "A",
+   "B"
+  ]
+ },
+ {
+  "name": "a shorter fence does not close a longer one",
+  "markdown": "````plantuml\nA\n```\nB\n````\n",
+  "blocks": [
+   "A\n```\nB"
+  ]
+ },
+ {
+  "name": "tildes and backticks do not close each other",
+  "markdown": "~~~plantuml\nA\n```\nB\n~~~\n```plantuml\nC\n~~~\nD\n```\n",
+  "blocks": [
+   "A\n```\nB",
+   "C\n~~~\nD"
+  ]
+ },
+ {
+  "name": "indented code is not a block",
+  "markdown": "    ```plantuml\n    A\n    ```\n",
+  "blocks": []
+ },
+ {
+  "name": "a fence indented by three spaces",
+  "markdown": "   ```plantuml\n   A\n   ```\n",
+  "blocks": [
+   "A"
+  ]
+ },
+ {
+  "name": "a closing fence indented by four spaces does not close",
+  "markdown": "```plantuml\nA\n    ```\nB\n```\n",
+  "blocks": [
+   "A\n    ```\nB"
+  ]
+ },
+ {
+  "name": "a fence inside an HTML block is not a fence",
+  "markdown": "<div>\n```plantuml\nA\n```\n</div>\n",
+  "blocks": [],
+  "markdownKit": [
+   "A"
+  ],
+  "markdownKitNote": "MarkdownKit has no HTML blocks and reports the fence too; an answer for a block that the page does not draw is never used"
+ },
+ {
+  "name": "info string with attributes",
+  "markdown": "```plantuml {title=\"x\" width=3}\nA\n```\n",
+  "blocks": [
+   "A"
+  ]
+ },
+ {
+  "name": "the language is case insensitive",
+  "markdown": "```PlantUML\nA\n```\n",
+  "blocks": [
+   "A"
+  ]
+ },
+ {
+  "name": "another language that starts with plantuml",
+  "markdown": "```plantuml-extra\nA\n```\n\n```plantumlx\nB\n```\n",
+  "blocks": []
+ },
+ {
+  "name": "a backtick in the info string of a backtick fence makes it no fence",
+  "markdown": "```plantuml `x`\nA\n```\n",
+  "blocks": []
+ },
+ {
+  "name": "an empty block",
+  "markdown": "```plantuml\n```\n",
+  "blocks": [
+   ""
+  ]
+ },
+ {
+  "name": "a block that is never closed runs to the end",
+  "markdown": "```plantuml\nA\nB\n",
+  "blocks": [
+   "A\nB"
+  ]
+ },
+ {
+  "name": "a block inside a code block of another language",
+  "markdown": "````md\n```plantuml\nA\n```\n````\n",
+  "blocks": []
+ }
+]

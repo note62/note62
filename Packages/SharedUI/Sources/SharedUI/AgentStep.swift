@@ -197,13 +197,14 @@ enum AgentStepDescriber {
     // MARK: What the detail may show
 
     /// Sets what the detail of a step may show. Everything is closed by default: the command or the arguments only when
-    /// nothing in them is protected or outside the vault, and the result only for a read or a change of notes or files
+    /// nothing in them is protected (a path outside the vault is the agent's own business and the person may see it:
+    /// it is the only way to see what the agent ran), and the result only for a read or a change of notes or files
     /// that are all inside the vault and visible. A search, a listing or a command never shows its result: it lists
     /// names and lines of files the agent may not see. When the input is not safe, the query and the program name go
     /// too: what was searched in a folder the agent may not see is not told either.
     static func finalize(_ step: AgentStep, inputSafe: Bool) -> AgentStep {
         var result = step
-        let visible = !step.targets.contains { $0 == .protected || $0 == .outsideVault }
+        let visible = !step.targets.contains(.protected)
         let open = inputSafe && visible
         if !open {
             result.targets.removeAll {
@@ -259,7 +260,7 @@ enum AgentStepDescriber {
             }
             for word in command.words {
                 checked += 1
-                if checked > 300 || word.contains(where: { "$*?[]{}~`".contains($0) }) { return false }
+                if checked > 300 || hasExpansion(word) { return false }
                 if namesProtected(word, visibility: visibility) { return false }
                 for candidate in candidates(of: word) where !pathIsVisible(candidate, folder: folder, visibility) {
                     return false
@@ -267,6 +268,12 @@ enum AgentStepDescriber {
             }
         }
         return true
+    }
+
+    /// Whether the shell would expand the word (`$`, a glob, a backtick, `~user`); `~/` at its start is the home folder.
+    private static func hasExpansion(_ word: String) -> Bool {
+        let rest = word.hasPrefix("~/") ? word.dropFirst(2) : Substring(word)
+        return rest.contains { "$*?[]{}~`".contains($0) }
     }
 
     /// The words of a word that may be a path: the word itself and what follows an option letter, `=`, `@`, `:` or `,`.
@@ -284,10 +291,8 @@ enum AgentStepDescriber {
 
     private static func pathIsVisible(_ word: String, folder: String, _ visibility: AgentStepVisibility) -> Bool {
         let path = word.hasPrefix("/") || word.hasPrefix("~") || folder.isEmpty ? word : join(folder, word)
-        switch target(path: path, folder: false, visibility) {
-        case .protected, .outsideVault: return false
-        default: return true
-        }
+        if case .protected = target(path: path, folder: false, visibility) { return false }
+        return true
     }
 
     /// Whether the arguments of a call name nothing the agent may not see. The arguments whose meaning is known are
@@ -310,10 +315,8 @@ enum AgentStepDescriber {
                 if queryKeys.contains(key) { return !namesProtected(text, visibility: visibility) }
                 if pathKeys.contains(key) {
                     if namesProtected(text, visibility: visibility) { return false }
-                    switch target(path: text, folder: true, visibility) {
-                    case .protected, .outsideVault: return false
-                    default: return true
-                    }
+                    if case .protected = target(path: text, folder: true, visibility) { return false }
+                    return true
                 }
                 if text.count > 400 { return true }
                 return isSafeText(text, visibility: visibility)
@@ -381,22 +384,7 @@ enum AgentStepDescriber {
         case .edit: return finalize(AgentStep(.editNote, files()), inputSafe: safe)
         case .delete: return finalize(AgentStep(.deleteNote, files()), inputSafe: safe)
         case .move: return finalize(AgentStep(.moveNote, files()), inputSafe: safe)
-        case .search:
-            var targets: [AgentStep.Target] = []
-            for key in ["pattern", "query", "q"] {
-                if let value = call.input?[key]?.stringValue {
-                    targets = query(value)
-                    break
-                }
-            }
-            for key in ["path", "directory", "dir", "folder"] {
-                if let value = call.input?[key]?.stringValue, !value.isEmpty {
-                    targets.append(target(path: value, folder: true, visibility))
-                }
-            }
-            targets += call.paths.map { target(path: $0, folder: true, visibility) }
-            let titleSafe = titleIsSafe(call.title, visibility)
-            return finalize(AgentStep(.searchNotes, targets), inputSafe: safe && titleSafe)
+        case .search: return describeSearch(call, safe: safe, visibility: visibility)
         case .execute:
             if let command = commandString(call.input) {
                 return describe(command: command, visibility: visibility, safe: safe)
@@ -406,7 +394,8 @@ enum AgentStepDescriber {
             if let step = recognized(command: title, visibility: visibility) {
                 return finalize(step, inputSafe: safe && titleIsSafe(title, visibility))
             }
-            return AgentStep(.runCommand)
+            // The agent sent no command: what it sent (its title) is what the detail shows.
+            return finalize(AgentStep(.runCommand), inputSafe: safe && titleIsSafe(call.title, visibility))
         case .fetch, .think, .other:
             let action: AgentStep.Action = call.kind == .fetch ? .fetch : call.kind == .think ? .think : .other
             let titleSafe = titleIsSafe(call.title, visibility)
@@ -414,10 +403,57 @@ enum AgentStepDescriber {
         }
     }
 
+    /// A search: what was searched for and where (the arguments, the locations and the paths named in the title).
+    private static func describeSearch(
+        _ call: AgentStepCall, safe: Bool, visibility: AgentStepVisibility
+    ) -> AgentStep {
+        var targets: [AgentStep.Target] = []
+        for key in ["pattern", "query", "q"] {
+            if let value = call.input?[key]?.stringValue {
+                targets = query(value)
+                break
+            }
+        }
+        for key in ["path", "directory", "dir", "folder"] {
+            if let value = call.input?[key]?.stringValue, !value.isEmpty {
+                targets.append(target(path: value, folder: true, visibility))
+            }
+        }
+        targets += call.paths.map { target(path: $0, folder: true, visibility) }
+        // A path in the title (`Search for 'x' in ~/notes.md`): the app shows the vault as relative paths, so an
+        // absolute one is not in it.
+        // Not the searched text itself (`Search for '/api/login' in Garden.md`), and not when the arguments or the
+        // locations already name where it is searched.
+        let searched = ["pattern", "query", "q"].compactMap { call.input?[$0]?.stringValue }
+        let placeIsKnown = targets.contains { if case .query = $0 { false } else { true } }
+        for path in absolutePaths(in: call.title) where !placeIsKnown {
+            if searched.contains(where: { $0.contains(path) }) { continue }
+            if ["'", "\"", "“", "‘", "`"].contains(where: { (call.title ?? "").contains("for \($0)\(path)") }) {
+                continue
+            }
+            let found = target(path: path, folder: false, visibility)
+            if !targets.contains(found) { targets.append(found) }
+        }
+        let titleSafe = titleIsSafe(call.title, visibility)
+        return finalize(AgentStep(.searchNotes, targets), inputSafe: safe && titleSafe)
+    }
+
     /// The title the agent gave a call is a sentence, not a command: it is only checked for protected names.
     private static func titleIsSafe(_ title: String?, _ visibility: AgentStepVisibility) -> Bool {
         guard let title else { return true }
         return title.count <= textLimit && !namesProtected(title, visibility: visibility)
+    }
+
+    /// The words of a title that are absolute paths (`/…` or `~/…`) after the quotes and the punctuation are taken off.
+    static func absolutePaths(in title: String?) -> [String] {
+        guard let title else { return [] }
+        return title.split(whereSeparator: \.isWhitespace).compactMap { word in
+            let plain = word.trimmingCharacters(in: CharacterSet(charactersIn: "`'\"“”‘’()[]<>,;:"))
+            guard plain.hasPrefix("/") || plain.hasPrefix("~/"), plain.count > 2,
+                plain.contains(where: { $0.isLetter || $0.isNumber })
+            else { return nil }
+            return plain
+        }
     }
 
     private static func query(_ text: String?) -> [AgentStep.Target] {

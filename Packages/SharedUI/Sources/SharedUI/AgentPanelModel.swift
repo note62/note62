@@ -50,6 +50,9 @@ public final class AgentPanelModel {
     @ObservationIgnored let vault: Vault
     @ObservationIgnored let indexProvider: @MainActor () -> VaultIndex?
     @ObservationIgnored let contextSource: @MainActor () -> AgentComposerContext
+    /// Whether the open note holds text that is not written yet. `willSend` writes it at once, before the watcher of the
+    /// vault could tell about the file, so a remote agent's copy of the vault is out of date even if nothing else says so.
+    @ObservationIgnored var hasUnsavedEdits: @MainActor () -> Bool = { false }
     @ObservationIgnored let willSend: @MainActor (_ path: String?) -> Bool
     /// The notes and folders protected by a password now (the session's `protectedPaths`).
     @ObservationIgnored let protectedPaths: @MainActor () -> Set<String>
@@ -254,10 +257,12 @@ public final class AgentPanelModel {
         applySettings()
         leaveConversationThatCannotGoOn()
         refreshContext()
+        let unsaved = hasUnsavedEdits()
         guard willSend(nil) else {
             append(.notice(.noteNotSaved))
             return
         }
+        if unsaved { noteVaultChange() }
         _ = beginTurn(text, attached: attachedContext, retrying: nil)
     }
 
@@ -291,7 +296,7 @@ public final class AgentPanelModel {
             backend = provider == .appleOnDevice ? .onDevice : .api
         }
         selectionBox.value = settings.selection(for: provider, vault: vault.id)
-        if case .acp(let id) = backend, acpAgent(id) == nil {
+        if isMissingAgent(backend) {
             // The agent was removed: its conversation is gone with it, the panel is back at the direct provider
             // (the model of the device is its own backend).
             backend = provider == .appleOnDevice ? .onDevice : .api
@@ -306,6 +311,7 @@ public final class AgentPanelModel {
             resetConversation(notice: entries.isEmpty ? nil : .permissionChanged)
             return
         }
+        if endRemoteConversationIfRulesChanged() || endRemoteRunIfTargetChanged() { return }
         if quickProposals != nil, quickExcludedFolders != effective.excludedFolders {
             resetConversation(notice: entries.isEmpty ? nil : .foldersChanged)
             return

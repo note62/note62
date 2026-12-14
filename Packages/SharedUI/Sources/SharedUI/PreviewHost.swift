@@ -75,6 +75,8 @@ public final class PreviewHost: PreviewControllerDelegate {
         controller.discardRenderedResources()
         // A protected diagram file is embedded from its decrypted text, which exists only in an unlocked session.
         refreshDiagramEmbeds()
+        // What a PlantUML `!include` reads of a protected file depends on the same state.
+        refreshTaskViews()
     }
 
     /// Whether the page has shown a note (so that clearing does not create the web view for nothing).
@@ -82,7 +84,7 @@ public final class PreviewHost: PreviewControllerDelegate {
 
     /// The text the page shows, to find its ```` ```tasks ```` blocks again when the index changes.
     var shownText = ""
-    /// The note the page shows (the path), to resolve what it embeds.
+    /// The note the page shows (the path), to resolve what it embeds and what its `!include` lines are relative to.
     var shownPath = ""
     var diagramTask: Task<Void, Never>?
     /// The link map of the vault, and the entries for the diagram files that the shown note embeds by a written path.
@@ -96,6 +98,10 @@ public final class PreviewHost: PreviewControllerDelegate {
     public func show(text: String, path: String) {
         hasContent = true
         shownText = text
+        // What the `!include lines of the previous note stood for says nothing about the lines of this one.
+        if path != shownPath, controller.environment.diagramIncludes != nil {
+            controller.environment.diagramIncludes = nil
+        }
         shownPath = path
         controller.setDocument(text: text, notePath: path)
         refreshTaskViews()
@@ -108,16 +114,23 @@ public final class PreviewHost: PreviewControllerDelegate {
         taskViewsTask?.cancel()
         guard hasContent, let session else { return }
         let text = shownText
+        let path = shownPath
+        let embedded = controller.environment.embeddedNotes
         taskViewsTask = Task { [weak self] in
             let views = await session.taskBlockViews(in: text)
             let blocks = await session.viewBlocks(in: text)
+            // `nil` for a text without `!include`: the page then has nothing to wait for (and nothing to render again)
+            let includes = await session.diagramIncludeAnswers(text: text, path: path, embedded: embedded)
             guard let self, !Task.isCancelled else { return }
             viewBlockSources = blocks.sources
-            guard views != controller.environment.taskViews || blocks.views != controller.environment.viewBlocks
+            guard
+                views != controller.environment.taskViews || blocks.views != controller.environment.viewBlocks
+                    || includes != controller.environment.diagramIncludes
             else { return }
             var environment = controller.environment
             environment.taskViews = views
             environment.viewBlocks = blocks.views
+            environment.diagramIncludes = includes
             controller.environment = environment
         }
     }
@@ -187,6 +200,9 @@ public final class PreviewHost: PreviewControllerDelegate {
         // The blocks the preview shows now (a block that was never evaluated is exported as a placeholder, like
         // a ```tasks block).
         environment.viewBlocks = hasContent ? controller.environment.viewBlocks : [:]
+        // Answered from the text that is exported, whatever the preview has shown (it may never have been opened).
+        environment.diagramIncludes = session.diagramIncludeAnswersNow(
+            text: text, path: note, embedded: environment.embeddedNotes)
         let exporter = PreviewExporter(
             vaultRoot: session.vault.rootURL, environment: environment, theme: PreviewTheme(css: css),
             colorScheme: theme.appearance == .dark ? .dark : .light)

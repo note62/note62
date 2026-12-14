@@ -107,6 +107,8 @@ extension PreviewHost {
             environment.embeddedNotes = texts
             environment.links = base.merging(links) { _, diagram in diagram }
             controller.environment = environment
+            // what the embedded diagrams include is answered together with the shown text
+            if texts.values.contains(where: PlantUMLIncludeResolver.mayContainInclude) { refreshTaskViews() }
         }
     }
 }
