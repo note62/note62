@@ -9,6 +9,10 @@ import Foundation
 /// of what the bundled engine does, checked in `Web/test`): a block comment starts on a line that begins with `/'`
 /// and runs to a line that ends with `'/`. A `/'` or a `'/` anywhere else (in a string, after code, before text) is
 /// nothing, so a quote never has to be tracked. A line that begins with `/'` and holds `'/` too is closed at once.
+///
+/// The body of a `!procedure` or a `!function` is stored by the engine and runs only when it is called, so an
+/// `!include` in it is conditional like one in a branch: the first `!endprocedure` or `!endfunction` ends the body
+/// (definitions do not nest), a `!function` with its `!return` on the line has no body.
 struct PlantUMLLineScanner {
     enum Kind {
         /// Inside a block comment.
@@ -19,6 +23,7 @@ struct PlantUMLLineScanner {
 
     private var isInComment = false
     private var depth = 0
+    private var isInDefinition = false
 
     mutating func scan(_ line: Substring) -> Kind {
         let trimmed = PlantUMLIncludeDirective.key(of: line)
@@ -32,7 +37,17 @@ struct PlantUMLLineScanner {
             isInComment = true
             return .comment
         }
-        if trimmed.hasPrefix("!endif") {
+        if isInDefinition {
+            if trimmed.hasPrefix("!endprocedure") || trimmed.hasPrefix("!endfunction") {
+                isInDefinition = false
+            } else if let directive = PlantUMLIncludeDirective.parse(line) {
+                return .include(directive, isConditional: true)
+            }
+            return .other
+        }
+        if Self.opensDefinition(trimmed) {
+            isInDefinition = true
+        } else if trimmed.hasPrefix("!endif") {
             depth = max(0, depth - 1)
         } else if Self.opensBranch(trimmed) {
             depth += 1
@@ -40,6 +55,21 @@ struct PlantUMLLineScanner {
             return .include(directive, isConditional: depth > 0)
         }
         return .other
+    }
+
+    private static func opensDefinition(_ line: String) -> Bool {
+        var rest = Substring(line)
+        guard rest.hasPrefix("!") else { return false }
+        rest = rest.dropFirst()
+        if rest.hasPrefix("unquoted") {
+            rest = rest.dropFirst("unquoted".count).drop { $0 == " " || $0 == "\t" }
+        }
+        for keyword in ["procedure", "function"] where rest.hasPrefix(keyword) {
+            let next = rest.dropFirst(keyword.count).first
+            guard next == nil || next == " " || next == "\t" else { return false }
+            return keyword == "procedure" || !rest.contains("!return")
+        }
+        return false
     }
 
     private static func opensBranch(_ line: String) -> Bool {

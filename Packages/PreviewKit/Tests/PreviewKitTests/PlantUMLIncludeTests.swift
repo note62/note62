@@ -332,6 +332,32 @@ struct PlantUMLIncludeTests {
         #expect(result("!include lines.puml", in: files).text == "skinparam w 4", "nested includes still expand")
     }
 
+    @Test func aMissingFileInAProcedureOrFunctionFailsOnlyWhenTheBodyRuns() {
+        // the engine stores the body and asks for the file only when the procedure is called
+        let sources = [
+            "!procedure foo()\n!include missing.puml\n!endprocedure",
+            "!unquoted procedure foo()\n!include missing.puml\n!endprocedure",
+            "!function $f()\n!include missing.puml\n!return 1\n!endfunction",
+            "!procedure outer()\n!procedure inner()\n!include missing.puml\n!endprocedure",
+        ]
+        for source in sources {
+            let found = text([:]).resolve(diagramSource: source, from: "N.md")["!include missing.puml"]
+            #expect(found?.error == nil, Comment(rawValue: source))
+            #expect(found?.text?.hasPrefix("!assert 1 == 2 : \"") == true, Comment(rawValue: source))
+        }
+        // a one line function has no body, the first end of a definition ends it, a comment is not a definition
+        let outside = [
+            "!function $f() !return 1\n!include missing.puml",
+            "!procedure foo()\n!endprocedure\n!include missing.puml",
+            "!procedure outer()\n!procedure inner()\n!endprocedure\n!include missing.puml\n!endprocedure",
+            "/'\n!procedure foo()\n'/\n!include missing.puml",
+        ]
+        for source in outside {
+            let found = text([:]).resolve(diagramSource: source, from: "N.md")["!include missing.puml"]
+            #expect(found?.error != nil, Comment(rawValue: source))
+        }
+    }
+
     // MARK: blocks of a note
 
     @Test func eachBlockIsReadOnItsOwnAndProseBeforeItSaysNothing() {

@@ -525,5 +525,194 @@
   "includes": [
    "!include style.puml"
   ]
+ },
+ {
+  "name": "unused procedure",
+  "source": "@startuml\n!procedure foo()\n!include a.puml\n!endprocedure\n!include b.puml\nA -> B\n@enduml",
+  "includes": [
+   "!include b.puml"
+  ],
+  "conditional": [
+   "!include a.puml"
+  ]
+ },
+ {
+  "name": "called procedure",
+  "source": "@startuml\n!procedure foo()\n!include a.puml\n!endprocedure\nfoo()\n!include b.puml\nA -> B\n@enduml",
+  "includes": [
+   "!include a.puml",
+   "!include b.puml"
+  ],
+  "conditional": [
+   "!include a.puml"
+  ]
+ },
+ {
+  "name": "called twice",
+  "source": "@startuml\n!procedure foo()\n!include a.puml\n!endprocedure\nfoo()\nfoo()\nA -> B\n@enduml",
+  "includes": [
+   "!include a.puml"
+  ],
+  "conditional": [
+   "!include a.puml"
+  ]
+ },
+ {
+  "name": "unquoted procedure unused",
+  "source": "@startuml\n!unquoted procedure foo()\n!include a.puml\n!endprocedure\n!include b.puml\nA -> B\n@enduml",
+  "includes": [
+   "!include b.puml"
+  ],
+  "conditional": [
+   "!include a.puml"
+  ]
+ },
+ {
+  "name": "procedure with arguments called",
+  "source": "@startuml\n!procedure foo($x)\n!include a.puml\n!endprocedure\nfoo(1)\nA -> B\n@enduml",
+  "includes": [
+   "!include a.puml"
+  ],
+  "conditional": [
+   "!include a.puml"
+  ]
+ },
+ {
+  "name": "function unused",
+  "source": "@startuml\n!function $f()\n!include a.puml\n!return 1\n!endfunction\n!include b.puml\nA -> B\n@enduml",
+  "includes": [
+   "!include b.puml"
+  ],
+  "conditional": [
+   "!include a.puml"
+  ]
+ },
+ {
+  "name": "function called",
+  "source": "@startuml\n!function $f()\n!include a.puml\n!return 1\n!endfunction\n!$x = $f()\ntitle $x\nA -> B\n@enduml",
+  "includes": [
+   "!include a.puml"
+  ],
+  "conditional": [
+   "!include a.puml"
+  ]
+ },
+ {
+  "name": "one line function",
+  "source": "@startuml\n!function $f() !return 1\n!include a.puml\nA -> B\n@enduml",
+  "includes": [
+   "!include a.puml"
+  ]
+ },
+ {
+  "name": "one line function then procedure",
+  "source": "@startuml\n!function $f() !return 1\n!procedure p()\n!include a.puml\n!endprocedure\n!include b.puml\nA -> B\n@enduml",
+  "includes": [
+   "!include b.puml"
+  ],
+  "conditional": [
+   "!include a.puml"
+  ]
+ },
+ {
+  "name": "unquoted function unused",
+  "source": "@startuml\n!unquoted function $f()\n!include a.puml\n!return 1\n!endfunction\n!include b.puml\nA -> B\n@enduml",
+  "includes": [
+   "!include b.puml"
+  ],
+  "conditional": [
+   "!include a.puml"
+  ]
+ },
+ {
+  "name": "nested procedure definition",
+  "source": "@startuml\n!procedure outer()\n!procedure inner()\n!include a.puml\n!endprocedure\n!include b.puml\n!endprocedure\n!include c.puml\nA -> B\n@enduml",
+  "includes": [
+   "!include b.puml",
+   "!include c.puml"
+  ],
+  "conditional": [
+   "!include a.puml"
+  ]
+ },
+ {
+  "name": "nested definitions called",
+  "source": "@startuml\n!procedure outer()\n!procedure inner()\n!include a.puml\n!endprocedure\n!include b.puml\n!endprocedure\nouter()\nA -> B\n@enduml",
+  "includes": [
+   "!include b.puml"
+  ],
+  "conditional": [
+   "!include a.puml"
+  ]
+ },
+ {
+  "name": "procedure in inactive branch",
+  "source": "@startuml\n!if (1==0)\n!procedure foo()\n!include a.puml\n!endprocedure\n!endif\n!include b.puml\nA -> B\n@enduml",
+  "includes": [
+   "!include b.puml"
+  ],
+  "conditional": [
+   "!include a.puml"
+  ]
+ },
+ {
+  "name": "procedure in active branch unused",
+  "source": "@startuml\n!if (1==1)\n!procedure foo()\n!include a.puml\n!endprocedure\n!endif\n!include b.puml\nA -> B\n@enduml",
+  "includes": [
+   "!include b.puml"
+  ],
+  "conditional": [
+   "!include a.puml"
+  ]
+ },
+ {
+  "name": "conditional inside a procedure",
+  "source": "@startuml\n!procedure foo()\n!if (1==1)\n!include a.puml\n!endif\n!endprocedure\nfoo()\n!include b.puml\nA -> B\n@enduml",
+  "includes": [
+   "!include a.puml",
+   "!include b.puml"
+  ],
+  "conditional": [
+   "!include a.puml"
+  ]
+ },
+ {
+  "name": "include after endprocedure with spaces",
+  "source": "@startuml\n   !procedure foo()\n   !include a.puml\n   !endprocedure   \n!include b.puml\nA -> B\n@enduml",
+  "includes": [
+   "!include b.puml"
+  ],
+  "conditional": [
+   "!include a.puml"
+  ]
+ },
+ {
+  "name": "procedure keyword inside a comment",
+  "source": "@startuml\n/'\n!procedure foo()\n'/\n!include a.puml\nA -> B\n@enduml",
+  "includes": [
+   "!include a.puml"
+  ]
+ },
+ {
+  "name": "procedure inside a line comment",
+  "source": "@startuml\n' !procedure foo()\n!include a.puml\nA -> B\n@enduml",
+  "includes": [
+   "!include a.puml"
+  ]
+ },
+ {
+  "name": "endprocedure without procedure",
+  "source": "@startuml\n!endprocedure\n!include a.puml\nA -> B\n@enduml",
+  "includes": [
+   "!include a.puml"
+  ]
+ },
+ {
+  "name": "procedure never closed",
+  "source": "@startuml\n!procedure foo()\n!include a.puml\nA -> B\n@enduml",
+  "includes": [],
+  "conditional": [
+   "!include a.puml"
+  ]
  }
 ]
