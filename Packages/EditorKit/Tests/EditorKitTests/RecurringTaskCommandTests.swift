@@ -35,6 +35,36 @@ import Testing
         #expect(result == "- [ ] a @2026-12-11 every week|")
     }
 
+    @Test func reopeningACompletedRecurringTaskRemovesTheNextOccurrence() {
+        let completed = "- [ ] a @2026-12-18 every week\n- [x] a @2026-12-11 every week done:2026-12-11|\n"
+        #expect(run(.toggleTask, completed, today: "2026-12-11") == "- [ ] a @2026-12-11 every week|\n")
+        #expect(run(.setTask(.inProgress), completed, today: "2026-12-11") == "- [@] a @2026-12-11 every week|\n")
+        // the occurrence was edited: nothing is removed
+        let edited = completed.replacingOccurrences(of: "- [ ] a @2026-12-18", with: "- [ ] a b @2026-12-18")
+        #expect(
+            run(.toggleTask, edited, today: "2026-12-11")
+                == "- [ ] a b @2026-12-18 every week\n- [ ] a @2026-12-11 every week|\n")
+    }
+
+    @Test func reopeningKeepsTheCaretOnTheTaskWhateverItsPlace() {
+        let tail = "- [x] a @2026-12-11 every week done:2026-12-11\n"
+        let head = "x\n- [ ] a @2026-12-18 every week\n"
+        #expect(
+            run(.toggleTask, head + "- [x] |a @2026-12-11 every week done:2026-12-11\n")
+                == "x\n- [ ] |a @2026-12-11 every week\n")
+        #expect(
+            run(.toggleTask, head + "- [x] a @2026-12-11 every week|" + " done:2026-12-11\n")
+                == "x\n- [ ] a @2026-12-11 every week|\n")
+        #expect(
+            run(.toggleTask, head + tail.replacingOccurrences(of: "\n", with: "|\n"))
+                == "x\n- [ ] a @2026-12-11 every week|\n")
+    }
+
+    @Test func reopeningKeepsTheCaretInAQuoteWithCRLF() {
+        let note = "> - [ ] a @2026-12-18 every week\r\n> - [x] a @2026-12-11 every week| done:2026-12-11\r\n> b\r\n"
+        #expect(run(.toggleTask, note) == "> - [ ] a @2026-12-11 every week|\r\n> b\r\n")
+    }
+
     @Test func aPlainTaskIsNotRecurring() {
         #expect(run(.toggleTask, "- [ ] a @2026-12-11|") == "- [x] a @2026-12-11 done:2026-12-11|")
     }
