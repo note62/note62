@@ -37,6 +37,10 @@
   --n62-syntax-frontmatter-key: #8FB4FF;
   --n62-syntax-priority: #FFB070;
   --n62-syntax-block-id: #93A1B8;
+  --n62-syntax-keyword: #D6A8FF;
+  --n62-syntax-operator: #FFB070;
+  --n62-syntax-string: #8EE0A0;
+  --n62-syntax-number: #8FD0FF;
   --n62-highlight-weight: 700;
   --n62-font-ui: system-ui, -apple-system, sans-serif;
   --n62-font-editor: ui-monospace, SFMono-Regular, Menlo, monospace;

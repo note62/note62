@@ -69,6 +69,7 @@ public struct ContrastPair: Sendable, Hashable {
         + [
             ColorToken.syntaxEmphasis, .syntaxStrong, .syntaxLink, .syntaxLinkTarget, .syntaxQuote, .syntaxCallout,
             .syntaxMath, .syntaxComment, .syntaxFrontmatter, .syntaxFrontmatterKey, .syntaxPriority, .syntaxBlockId,
+            .syntaxKeyword, .syntaxOperator, .syntaxString, .syntaxNumber,
         ].map { ContrastPair($0, on: .background) }
         // Markdown markers and the text of finished tasks are deliberately quiet (the design mutes them, docs/09):
         // they only have to stay visible, the text around them carries the meaning.

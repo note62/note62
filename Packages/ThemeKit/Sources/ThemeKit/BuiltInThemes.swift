@@ -94,7 +94,11 @@ enum BuiltInThemeSources {
                 "frontmatter": "#6B7280",
                 "frontmatterKey": "#7A4FC9",
                 "priority": "#C2410C",
-                "blockId": "textMuted"
+                "blockId": "textMuted",
+                "keyword": "#9A2F8F",
+                "operator": "#A34700",
+                "string": "#116329",
+                "number": "#0A6B8A"
               }
             },
             "dark": {
@@ -130,7 +134,11 @@ enum BuiltInThemeSources {
                 "frontmatter": "#8B949E",
                 "frontmatterKey": "#B79CF2",
                 "priority": "#FB923C",
-                "blockId": "textMuted"
+                "blockId": "textMuted",
+                "keyword": "#FF7EC8",
+                "operator": "#F0A35E",
+                "string": "#7EE787",
+                "number": "#79C0FF"
               }
             }
           },
@@ -169,7 +177,11 @@ enum BuiltInThemeSources {
                 "code": "#9B1C1C",
                 "math": "#6B3FA0",
                 "frontmatterKey": "#5B4A8A",
-                "priority": "#A04000"
+                "priority": "#A04000",
+                "keyword": "#8A2E6B",
+                "operator": "#8A4B00",
+                "string": "#2E6B1F",
+                "number": "#1F5F7A"
               }
             },
             "dark": {
@@ -188,7 +200,11 @@ enum BuiltInThemeSources {
                 "code": "#F0928A",
                 "math": "#C9A8F0",
                 "frontmatterKey": "#B8A8E0",
-                "priority": "#F0B070"
+                "priority": "#F0B070",
+                "keyword": "#E59BC8",
+                "operator": "#E0A06A",
+                "string": "#A8D08D",
+                "number": "#8FC1D8"
               }
             }
           },
@@ -233,7 +249,11 @@ enum BuiltInThemeSources {
                 "code": "#8A0000",
                 "math": "#4B0099",
                 "frontmatterKey": "#00227A",
-                "priority": "#7A2E00"
+                "priority": "#7A2E00",
+                "keyword": "#7A0070",
+                "operator": "#7A2E00",
+                "string": "#00400F",
+                "number": "#00507A"
               }
             },
             "dark": {
@@ -260,7 +280,11 @@ enum BuiltInThemeSources {
                 "code": "#FF9E96",
                 "math": "#E0C4FF",
                 "frontmatterKey": "#B8DAFF",
-                "priority": "#FFC27A"
+                "priority": "#FFC27A",
+                "keyword": "#FFA0E8",
+                "operator": "#FFC27A",
+                "string": "#8CF0A0",
+                "number": "#9AD7FF"
               }
             }
           },
@@ -298,7 +322,11 @@ enum BuiltInThemeSources {
                 "code": "#A3212B",
                 "math": "#6A3BB5",
                 "frontmatterKey": "accent",
-                "priority": "#A8430A"
+                "priority": "#A8430A",
+                "keyword": "#7A2E9E",
+                "operator": "#A8430A",
+                "string": "#1B6B3A",
+                "number": "#0B6280"
               }
             },
             "dark": {
@@ -320,7 +348,11 @@ enum BuiltInThemeSources {
                 "code": "#FF9D8A",
                 "math": "#C8B0FF",
                 "frontmatterKey": "#8FB4FF",
-                "priority": "#FFB070"
+                "priority": "#FFB070",
+                "keyword": "#D6A8FF",
+                "operator": "#FFB070",
+                "string": "#8EE0A0",
+                "number": "#8FD0FF"
               }
             }
           },
