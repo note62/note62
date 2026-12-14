@@ -46,6 +46,16 @@ import VaultKit
         #expect(plan.shared == [SharedAttachment(path: "lib/common.puml", notes: ["docs/Other.md"])])
     }
 
+    @Test func aFileADiagramFileEmbeddedByAnotherNoteIncludesIsShared() async throws {
+        // The include of an embedded diagram file is relative to the file, as the preview reads it.
+        let setup = try await plan(
+            other: "# Other\n\n![[diagrams/wrapper.puml]]\n",
+            extra: ["diagrams/wrapper.puml": "@startuml\n!include ../common.puml\nX -> Y\n@enduml\n"])
+        defer { setup.session.stop() }
+        #expect(setup.plan.exclusive.isEmpty)
+        #expect(setup.plan.shared == [SharedAttachment(path: "common.puml", notes: ["Other.md"])])
+    }
+
     @Test func aNestedIncludeCounts() async throws {
         let setup = try await plan(
             other: block("!include wrap.puml"), extra: ["wrap.puml": "!include common.puml\nC -> D\n"])

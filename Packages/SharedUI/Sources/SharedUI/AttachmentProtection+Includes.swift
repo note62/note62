@@ -22,8 +22,15 @@ extension AttachmentProtection {
     static func includedFiles(
         in text: String, of note: String, tree: TreeItem, vault: Vault, session: LockSession?
     ) -> [String] {
-        let blocks = VaultSession.plantUMLBlocks(in: text)
-        guard !blocks.isEmpty else { return [] }
+        includedFiles(of: [(text, note)], tree: tree, vault: vault, session: session)
+    }
+
+    /// The same for several texts, each with the path its includes are relative to (a note, or a diagram file).
+    private static func includedFiles(
+        of sources: [(text: String, path: String)], tree: TreeItem, vault: Vault, session: LockSession?
+    ) -> [String] {
+        let blocks = sources.map { (blocks: VaultSession.plantUMLBlocks(in: $0.text), path: $0.path) }
+        guard blocks.contains(where: { !$0.blocks.isEmpty }) else { return [] }
         let recorder = IncludeRecorder()
         let resolver = PlantUMLIncludeResolver { path in
             let file = VaultSession.includedFile(path, vault: vault, session: session)
@@ -32,16 +39,24 @@ extension AttachmentProtection {
             }
             return file
         }
-        _ = resolver.resolve(blocks: blocks, from: note)
+        for source in blocks where !source.blocks.isEmpty {
+            _ = resolver.resolve(blocks: source.blocks, from: source.path)
+        }
         return recorder.paths
     }
 
     /// The files `text` (the text of `note`, a note that is not being protected) uses: the attachments it links to and
-    /// the files its diagrams include. The latter are only looked for when the text can hold an `!include`.
+    /// the files its diagrams include, also the diagrams of the diagram files it embeds (`![[flow.puml]]`, relative to
+    /// the file, as the preview reads them). The includes are only looked for when a text can hold an `!include`.
     static func filesUsed(by text: String, of note: String, in context: UsageContext) -> [String] {
-        attachments(in: text, of: note, index: context.index, tree: context.tree)
-            + includedFiles(
-                in: text, of: note, tree: context.tree, vault: context.vault, session: context.session)
+        var sources = [(text: text, path: note)]
+        let embedded = DiagramEmbeds.texts(
+            in: text, from: note, index: context.index, vault: context.vault, session: context.session)
+        for (embedPath, source) in embedded where PlantUMLIncludeResolver.mayContainInclude(source) {
+            sources.append((source, DiagramFile.filePath(fromEmbedPath: embedPath) ?? embedPath))
+        }
+        return attachments(in: text, of: note, index: context.index, tree: context.tree)
+            + includedFiles(of: sources, tree: context.tree, vault: context.vault, session: context.session)
     }
 
     /// Collects the files an `!include` read; the resolver may call its reader from another thread.
