@@ -22485,6 +22485,134 @@
         }
       }
     },
+    "The server does not offer an agent at this address. Check the address, and that the server has an agent set up.": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Server na této adrese žádného agenta nenabízí. Zkontrolujte adresu a že má server agenta nastaveného."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The server does not offer an agent at this address. Check the address, and that the server has an agent set up."
+          }
+        }
+      }
+    },
+    "The agent on the server is not isolated, so the server cannot enforce the permission level and the excluded folders. Note62 does not use it. Ask whoever runs the server.": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Agent na serveru není izolovaný, takže server nemůže vynutit úroveň oprávnění a vyloučené složky. Note62 ho nepoužije. Obraťte se na toho, kdo server provozuje."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The agent on the server is not isolated, so the server cannot enforce the permission level and the excluded folders. Note62 does not use it. Ask whoever runs the server."
+          }
+        }
+      }
+    },
+    "The server could not start the agent.": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Server nemohl agenta spustit."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The server could not start the agent."
+          }
+        }
+      }
+    },
+    "The connection to the agent was lost. Send a message to connect again: the conversation goes on, and the agent gets it as context if it cannot take up the old session.": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Spojení s agentem se přerušilo. Pošlete zprávu a spojí se znovu: konverzace pokračuje a agent ji dostane jako kontext, pokud nemůže navázat na původní relaci."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The connection to the agent was lost. Send a message to connect again: the conversation goes on, and the agent gets it as context if it cannot take up the old session."
+          }
+        }
+      }
+    },
+    "%@ Send a message to connect again.": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ Pošlete zprávu a spojí se znovu."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ Send a message to connect again."
+          }
+        }
+      }
+    },
+    "%@ · ACP · remote": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ · ACP · vzdáleně"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ · ACP · remote"
+          }
+        }
+      }
+    },
+    "The address or the agent of the server changed. Send a message to connect to the new one: the conversation goes on, and the agent gets it as context.": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Adresa nebo agent serveru se změnily. Pošlete zprávu a připojí se k novému: konverzace pokračuje a agent ji dostane jako kontext."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The address or the agent of the server changed. Send a message to connect to the new one: the conversation goes on, and the agent gets it as context."
+          }
+        }
+      }
+    },
+    "Your latest changes could not be synchronized, so the agent on the server would work with an older copy of the notes. Check the synchronization and send the message again.": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Vaše poslední změny se nepodařilo synchronizovat, agent na serveru by tedy pracoval se starší kopií poznámek. Zkontrolujte synchronizaci a pošlete zprávu znovu."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Your latest changes could not be synchronized, so the agent on the server would work with an older copy of the notes. Check the synchronization and send the message again."
+          }
+        }
+      }
+    },
     "Context %@": {
       "localizations": {
         "cs": {
