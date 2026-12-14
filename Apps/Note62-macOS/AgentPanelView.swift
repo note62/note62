@@ -340,6 +340,12 @@ private struct EntryView: View {
         case .readOnlyHistory:
             String(
                 localized: "This conversation was saved with other excluded folders, so it is shown for reading only.")
+        case .recipientGone(let name):
+            String(
+                localized: """
+                    This conversation was held with \(name), which is no longer in the settings. It is shown for \
+                    reading. Choose an agent to continue: only then does it get the earlier messages.
+                    """)
         case .freshAgentContext:
             String(
                 localized: """

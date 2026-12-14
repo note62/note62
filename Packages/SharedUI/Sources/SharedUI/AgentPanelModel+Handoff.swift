@@ -25,6 +25,8 @@ extension AgentPanelModel {
     /// Switches to another agent: what runs ends and the sessions are dropped, but the conversation stays on screen
     /// with a divider, and the new agent gets it as context with its first message.
     func handOver() {
+        // The person chose who the conversation goes on with: from here its text may be handed over.
+        recipientGone = false
         // A conversation that is only shown (the excluded folders changed since it was saved) is not handed on.
         if viewingOnly {
             resetConversation(notice: nil)

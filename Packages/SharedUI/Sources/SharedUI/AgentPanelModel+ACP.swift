@@ -53,7 +53,7 @@ extension AgentPanelModel {
     public func selectProvider(_ choice: ProviderChoice) {
         providerChosenHere = true
         let target: AgentBackend = choice == .appleOnDevice ? .onDevice : .api
-        guard choice != provider || backend != target else { return }
+        guard choice != provider || backend != target || recipientGone else { return }
         backend = target
         provider = choice
         handOver()
@@ -64,7 +64,7 @@ extension AgentPanelModel {
     /// Switches to another agent. The conversation ends (the agents do not share it) and the next message starts a
     /// new one with the chosen agent.
     public func selectBackend(_ new: AgentBackend) {
-        guard new != backend else { return }
+        guard new != backend || recipientGone else { return }
         if isMissingAgent(new) { return }
         backend = new
         // The provider of the panel follows the backend: the device model is its own backend.

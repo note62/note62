@@ -153,7 +153,7 @@ extension AgentPanelModel {
     /// deleted is left; the message starts a new conversation.
     func leaveConversationThatCannotGoOn() {
         endConversationDeletedElsewhere()
-        if viewingOnly { resetConversation(notice: nil) }
+        if viewingOnly || recipientGone { resetConversation(notice: nil) }
     }
 
     /// The open conversation was deleted in another window: the panel starts a new one before the next message, so the
@@ -364,24 +364,43 @@ extension AgentPanelModel {
         return LegacyGeminiPreset.newID
     }
 
-    private func restore(_ record: ConversationRecord, evidence: ConversationEvidence, sealed: Bool) {
+    private func restoreRecipient(of record: ConversationRecord) {
+        // The conversation keeps the recipient it was held with, also when that one is gone from the settings: it is
+        // shown, nothing is sent, and the earlier text goes to another agent only after the person chooses one.
+        recipientGone = false
         switch record.agent.backend {
         case "acp":
-            if let id = record.agent.acpID.map(restoredACPID), acpAgent(id) != nil {
+            if let id = record.agent.acpID.map(restoredACPID) {
                 backend = .acp(id)
+                recipientGone = acpAgent(id) == nil
             } else {
                 backend = .api
+                recipientGone = true
             }
         case "remote":
-            if let id = record.agent.acpID, remoteAgent(id) != nil { backend = .remote(id) } else { backend = .api }
+            if let id = record.agent.acpID {
+                backend = .remote(id)
+                recipientGone = remoteAgent(id) == nil
+            } else {
+                backend = .api
+                recipientGone = true
+            }
         case "device":
             backend = .onDevice
             provider = .appleOnDevice
         default:
             backend = .api
-            let saved = record.agent.provider.flatMap { ProviderChoice(rawValue: $0) } ?? provider
-            provider = saved == .appleOnDevice ? .anthropic : saved
+            if let saved = record.agent.provider.flatMap({ ProviderChoice(rawValue: $0) }) {
+                provider = saved == .appleOnDevice ? .anthropic : saved
+            } else {
+                // A provider this version does not know: it is not guessed, the panel's own is not the recipient.
+                recipientGone = true
+            }
         }
+    }
+
+    private func restore(_ record: ConversationRecord, evidence: ConversationEvidence, sealed: Bool) {
+        restoreRecipient(of: record)
         if backend == .api, provider == .appleOnDevice { provider = .anthropic }
         providerChosenHere = true
         selectionBox.value = settings.selection(for: provider, vault: vault.id)
@@ -394,6 +413,7 @@ extension AgentPanelModel {
             entry.isInterrupted = restored.interrupted
             entries.append(entry)
         }
+        if recipientGone { appendRestoredNotice(.recipientGone(record.agent.name)) }
         let state = ConversationState(
             id: record.id, createdAt: record.createdAt, updatedAt: record.updatedAt, evidence: evidence,
             started: ProtectionDigest.set(protectedPaths()), acpSessionID: record.acpSessionID, isSealed: sealed)
@@ -418,10 +438,16 @@ extension AgentPanelModel {
             handoff = []
             return
         }
-        if case .acp(let id) = backend, record.agent.acpID == id { state.acpResume = record.acpSessionID }
-        if case .remote(let id) = backend, record.agent.acpID == id { state.acpResume = record.acpSessionID }
-        handoff = Self.handoffTurns(
-            of: entries, limit: Self.handoffLimit(backend: backend, provider: provider))
+        if !recipientGone {
+            if case .acp(let id) = backend, record.agent.acpID == id { state.acpResume = record.acpSessionID }
+            if case .remote(let id) = backend, record.agent.acpID == id { state.acpResume = record.acpSessionID }
+        }
+        // Nothing is handed over before the person chooses who gets it.
+        if recipientGone {
+            handoff = []
+        } else {
+            handoff = Self.handoffTurns(of: entries, limit: Self.handoffLimit(backend: backend, provider: provider))
+        }
     }
 
     private func appendRestoredNotice(_ notice: AgentNotice) {

@@ -273,7 +273,7 @@ extension StoredNotice {
         case .readOnlyHistory: self = .readOnlyHistory
         case .freshAgentContext: self = .freshAgentContext
         // Not saved: it would hang at the top of the new conversation when it is opened from the history.
-        case .conversationDeleted, .onDeviceFallback: return nil
+        case .conversationDeleted, .onDeviceFallback, .recipientGone: return nil
         }
     }
 

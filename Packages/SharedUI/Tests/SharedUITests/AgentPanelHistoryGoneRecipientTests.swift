@@ -1,0 +1,160 @@
+import AgentKit
+import Foundation
+import Testing
+
+@testable import SharedUI
+
+/// A conversation of the history whose agent or provider is gone is shown for reading and never goes on by itself with
+/// whatever the panel has selected: its text is handed over only after the person chooses who gets it (#386).
+extension AgentPanelHistoryTests {
+    private func record(_ id: UUID, agent: StoredAgent) -> ConversationRecord {
+        let date = Date(timeIntervalSince1970: 1_000_000)
+        return ConversationRecord(
+            id: id, createdAt: date, updatedAt: date, title: "Old chat", agent: agent, excludedFolders: [],
+            acpSessionID: "old-session",
+            entries: [
+                Lossy(.user(text: "Private question", note: nil, selectionCharacters: nil)),
+                Lossy(.assistant(text: "Private answer")),
+            ])
+    }
+
+    private func open(_ record: ConversationRecord, in setup: Setup) throws {
+        try setup.panel.historyQueue.sync {
+            try store(setup).writePlain(record, evidence: ConversationEvidence(), started: [])
+        }
+        #expect(setup.panel.openConversation(record.id) == .opened)
+    }
+
+    private func recipientNotices(_ setup: Setup) -> [String] {
+        setup.panel.entries.compactMap { if case .notice(.recipientGone(let name)) = $0.kind { name } else { nil } }
+    }
+
+    /// Everything the earlier text could have gone out with: a request of the provider.
+    private func assertNothingWasSent(_ setup: Setup, entriesBefore: Int) {
+        #expect(setup.provider.requests.isEmpty)
+        #expect(setup.panel.entries.count == entriesBefore)
+        #expect(setup.panel.handoff.isEmpty)
+    }
+
+    private func earlierTextWentOut(_ setup: Setup) -> Bool {
+        let texts = setup.provider.requests.flatMap { $0.messages.map(\.text) }
+        return texts.contains { $0.contains("Private question") } && texts.contains { $0.contains("Private answer") }
+    }
+
+    @Test func aConversationWithADeletedACPAgentIsReadOnlyUntilTheFirstChoice() async throws {
+        let setup = try await setup([[.text("Fine.")]])
+        defer { finish(setup) }
+        let agent = StoredAgent(backend: "acp", provider: nil, acpID: "deleted-agent", name: "Deleted Agent")
+        try open(record(UUID(), agent: agent), in: setup)
+
+        // It is not moved to the provider the panel has selected, and it says who it was held with.
+        #expect(setup.panel.backend == .acp("deleted-agent"))
+        #expect(setup.panel.recipientGone)
+        #expect(setup.panel.availability == .acpAgentMissing)
+        #expect(recipientNotices(setup) == ["Deleted Agent"])
+        #expect(setup.panel.conversation?.acpResume == nil)
+        let shown = setup.panel.entries.count
+
+        setup.panel.draft = "Next question"
+        setup.panel.send()
+        assertNothingWasSent(setup, entriesBefore: shown)
+        // A change of the settings does not close it either.
+        setup.panel.applySettings()
+        #expect(setup.panel.entries.count == shown)
+        #expect(setup.panel.backend == .acp("deleted-agent"))
+
+        // The choice of the provider is what hands the text over.
+        setup.panel.selectBackend(.api)
+        #expect(!setup.panel.recipientGone)
+        #expect(await ask(setup, "Next question"))
+        #expect(earlierTextWentOut(setup))
+    }
+
+    @Test func aQuickActionDoesNotCarryTheTextOfAConversationWithoutARecipient() async throws {
+        let setup = try await setup([[.text("Fine.")]])
+        defer { finish(setup) }
+        let agent = StoredAgent(backend: "acp", provider: nil, acpID: "deleted-agent", name: "Deleted Agent")
+        try open(record(UUID(), agent: agent), in: setup)
+        setup.panel.leaveConversationThatCannotGoOn()
+        // The conversation is left, not continued: the panel starts again with nothing of it.
+        #expect(!setup.panel.recipientGone)
+        #expect(setup.panel.entries.isEmpty)
+        #expect(setup.panel.handoff.isEmpty)
+        #expect(setup.provider.requests.isEmpty)
+    }
+
+    @Test func aConversationWithADeletedRemoteAgentIsReadOnlyUntilTheFirstChoice() async throws {
+        let setup = try await setup([[.text("Fine.")]])
+        defer { finish(setup) }
+        let agent = StoredAgent(backend: "remote", provider: nil, acpID: "deleted-remote", name: "Server Agent")
+        try open(record(UUID(), agent: agent), in: setup)
+
+        #expect(setup.panel.backend == .remote("deleted-remote"))
+        #expect(setup.panel.recipientGone)
+        #expect(setup.panel.availability == .acpAgentMissing)
+        #expect(recipientNotices(setup) == ["Server Agent"])
+        let shown = setup.panel.entries.count
+
+        setup.panel.draft = "Next question"
+        setup.panel.send()
+        assertNothingWasSent(setup, entriesBefore: shown)
+
+        setup.panel.selectProvider(.anthropic)
+        #expect(!setup.panel.recipientGone)
+        #expect(await ask(setup, "Next question"))
+        #expect(earlierTextWentOut(setup))
+    }
+
+    @Test func aProviderThatIsNotKnownIsNotReplacedByTheOneOfThePanel() async throws {
+        let setup = try await setup([[.text("Fine.")]])
+        defer { finish(setup) }
+        let agent = StoredAgent(backend: "api", provider: "removed-provider", acpID: nil, name: "Removed")
+        try open(record(UUID(), agent: agent), in: setup)
+
+        #expect(setup.panel.recipientGone)
+        #expect(recipientNotices(setup) == ["Removed"])
+        let shown = setup.panel.entries.count
+        setup.panel.draft = "Next question"
+        setup.panel.send()
+        assertNothingWasSent(setup, entriesBefore: shown)
+
+        // Choosing the very provider the panel shows is an explicit choice too.
+        setup.panel.selectProvider(setup.panel.provider)
+        #expect(!setup.panel.recipientGone)
+        #expect(await ask(setup, "Next question"))
+        #expect(earlierTextWentOut(setup))
+    }
+
+    @Test func aProviderWithoutAKeyKeepsTheConversationAndSendsNothingToAnotherOne() async throws {
+        let setup = try await setup([[.text("Fine.")]])
+        defer { finish(setup) }
+        await setup.settings.refreshKey(for: .openAI)
+        let agent = StoredAgent(backend: "api", provider: "openai", acpID: nil, name: "OpenAI")
+        try open(record(UUID(), agent: agent), in: setup)
+
+        // The provider is the one of the conversation, not the one of the panel, and without its key nothing goes out.
+        #expect(setup.panel.backend == .api)
+        #expect(setup.panel.provider == .openAI)
+        #expect(setup.panel.availability == .needsAPIKey)
+        let shown = setup.panel.entries.count
+        setup.panel.draft = "Next question"
+        setup.panel.send()
+        #expect(setup.provider.requests.isEmpty)
+        #expect(setup.panel.entries.count == shown)
+
+        setup.panel.selectProvider(.anthropic)
+        #expect(await ask(setup, "Next question"))
+        #expect(earlierTextWentOut(setup))
+    }
+
+    @Test func anExistingAgentStillContinuesWithoutAChoice() async throws {
+        let setup = try await setup([[.text("Fine.")]])
+        defer { finish(setup) }
+        let agent = StoredAgent(backend: "api", provider: "anthropic", acpID: nil, name: "Claude")
+        try open(record(UUID(), agent: agent), in: setup)
+        #expect(!setup.panel.recipientGone)
+        #expect(recipientNotices(setup).isEmpty)
+        #expect(await ask(setup, "Next question"))
+        #expect(earlierTextWentOut(setup))
+    }
+}
