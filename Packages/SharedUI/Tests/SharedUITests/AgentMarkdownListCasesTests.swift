@@ -133,6 +133,36 @@ import Testing
         Case(
             name: "code under the sibling after a nested item", text: "- a\n  - b\n- c\n  ```\n  x\n  ```",
             expected: "UL[a {UL[b]}, c {C(|x)}]"),
+        // The closing fence: at most three spaces more than the opening one, as long as the opening one, the same
+        // character, nothing after it
+        Case(
+            name: "a more indented fence inside the code is code",
+            text: "```markdown\n    ```swift\n    let x = 1\n    ```\n```\nThe end.",
+            expected: "C(markdown|    ```swift\n    let x = 1\n    ```) | P(The end.)"),
+        Case(
+            name: "a closing fence indented by three spaces closes", text: "```\nx\n   ```\nafter",
+            expected: "C(|x) | P(after)"),
+        Case(
+            name: "a tab before the fence is four spaces and does not close", text: "```\nx\n\t```\n```\nafter",
+            expected: "C(|x\n\t```) | P(after)"),
+        Case(
+            name: "a shorter closing fence does not close", text: "````\nx\n```\n````\nafter",
+            expected: "C(|x\n```) | P(after)"),
+        Case(
+            name: "a longer closing fence closes", text: "```\nx\n`````\nafter", expected: "C(|x) | P(after)"),
+        Case(
+            name: "another character does not close", text: "~~~\nx\n```\n~~~\nafter",
+            expected: "C(|x\n```) | P(after)"),
+        Case(
+            name: "text after the closing fence does not close", text: "```\nx\n``` sh\n```\nafter",
+            expected: "C(|x\n``` sh) | P(after)"),
+        Case(
+            name: "a fence of an example inside the code of an item",
+            text: "- a\n  ```markdown\n      ```swift\n      x\n      ```\n  ```\n- b",
+            expected: "UL[a {C(markdown|    ```swift\n    x\n    ```)}, b]"),
+        Case(
+            name: "a closing fence of an item indented by three more spaces closes",
+            text: "- a\n  ```\n  x\n     ```\n- b", expected: "UL[a {C(|x)}, b]"),
     ]
 
     @Test(arguments: cases) func theBlocksOfTheCase(_ item: Case) {

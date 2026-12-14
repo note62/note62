@@ -325,6 +325,9 @@ public enum AgentMarkdown {
         }
 
         static func closes(_ line: String, _ fence: Fence) -> Bool {
+            // The closing fence is indented by at most three spaces more than the opening one (a tab counts as four): a
+            // more indented line is a line of the code, for example a fence of a Markdown example.
+            guard indent(of: line) <= fence.indent + 3 else { return false }
             let trimmed = line.trimmingCharacters(in: .whitespaces)
             return trimmed.count >= fence.length && trimmed.allSatisfy { $0 == fence.character }
         }
