@@ -10,8 +10,9 @@ extension AgentPanelModel {
     /// and vault (another conversation, a restart), with the remembered choice as the current value. Empty until the
     /// agent announced something for the first time.
     public var acpOptions: [ACPConfigOption] {
-        if acp.announced { return acp.options }
+        // A remote agent's session options are not offered (docs/08): the model of the server agent is its own.
         guard case .acp(let agent) = backend else { return [] }
+        if acp.announced { return acp.options }
         let settings = effective
         let chosen = settings.acpChoices[agent] ?? [:]
         return (settings.acpOffers[agent] ?? []).map { option in
@@ -25,9 +26,9 @@ extension AgentPanelModel {
 
     /// A session announced its options: they are shown and replace the remembered ones.
     func announceACPOptions(_ options: [ACPConfigOption]) {
+        guard case .acp(let agent) = backend else { return }
         acp.options = options
         acp.announced = true
-        guard case .acp(let agent) = backend else { return }
         // Nothing new to remember: the vault does not need settings of its own for it.
         let offer = options.isEmpty ? nil : options
         guard effective.acpOffers[agent] != offer else { return }
