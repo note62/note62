@@ -289,6 +289,22 @@
         }
       }
     },
+    "By Priority": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Podle priority"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "By Priority"
+          }
+        }
+      }
+    },
     "Cards": {
       "localizations": {
         "cs": {
@@ -673,6 +689,22 @@
         }
       }
     },
+    "High Priority": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Vysoká priorita"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "High Priority"
+          }
+        }
+      }
+    },
     "It is removed from the history. Notes you saved from it stay.": {
       "localizations": {
         "cs": {
@@ -749,6 +781,38 @@
           "stringUnit": {
             "state": "translated",
             "value": "Locked notes cannot be moved to the trash from here."
+          }
+        }
+      }
+    },
+    "Low Priority": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Nízká priorita"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Low Priority"
+          }
+        }
+      }
+    },
+    "Medium Priority": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Střední priorita"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Medium Priority"
           }
         }
       }
