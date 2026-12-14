@@ -145,10 +145,14 @@ private struct AgentEntryView: View {
 
     var body: some View {
         switch entry.kind {
-        case .user, .tool, .toolCall, .plan, .permission, .externalChanges:
-            // The tool calls are lines (`AgentStepLineView`); plans, permission cards and changes made by the
-            // agent's own tools only exist for ACP agents, which iOS does not offer.
+        case .user, .tool, .toolCall, .plan, .permission:
+            // The tool calls are lines (`AgentStepLineView`); plans and permission cards only exist for ACP agents,
+            // which run on a Mac (their requests are answered there).
             EmptyView()
+        case .externalChanges(let paths, let rescan):
+            AgentExternalChangesView(paths: paths, rescan: rescan)
+        case .fileChange(let change):
+            AgentFileChangeView(change: change)
         case .assistant(let text):
             Text(Self.markdown(text)).lineSpacing(3).textSelection(.enabled)
                 .frame(maxWidth: .infinity, alignment: .leading)
@@ -225,6 +229,8 @@ enum AgentTexts {
             String(localized: "The open note could not be saved, so the message was not sent.")
         case .readOnlyHistory, .freshAgentContext, .turnLimit, .conversationDeleted, .onDeviceFallback:
             String(localized: "A new conversation started.")
+        case .agentWriteRefused, .agentChangesUnknown, .agentModeLeft, .agentModeLoop, .agentNotRestricted:
+            AgentSafetyNoticeText.text(of: notice)
         }
     }
 }
