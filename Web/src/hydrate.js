@@ -16,6 +16,20 @@ function dateFormat(labels, options) {
   }
 }
 
+/**
+ * A whole number or a count as the locale writes it (`1,000` for en-US, `1 000` with a no-break space for cs-CZ), in the
+ * locale the app hands over (`labels.locale`). Not a number: the text itself.
+ */
+export function formatNumber(value, labels) {
+  const number = Number(value);
+  if (value === null || value === undefined || value === "" || !Number.isFinite(number)) return String(value ?? "");
+  try {
+    return new Intl.NumberFormat((labels && labels.locale) || undefined).format(number);
+  } catch {
+    return new Intl.NumberFormat(undefined).format(number);
+  }
+}
+
 /** A time of the day `H:MM` or `HH:MM` as the locale writes it (`3:05 PM`, `15:05`); the text itself when it is not one. */
 export function formatTime(time, labels) {
   const m = /^(\d{1,2}):(\d{2})$/.exec(String(time || ""));
