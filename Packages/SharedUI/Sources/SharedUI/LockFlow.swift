@@ -217,7 +217,9 @@ public final class LockFlowModel {
             var result = FolderLockResult()
             result.attachments = try await session.releaseOrphanedAttachments()
             orphans = []
-            summary = Self.summary(result)
+            // What the first step reported (notes that failed) stays; the flow is done either way.
+            summary = [summary, Self.summary(result)].compactMap { $0 }.joined(separator: "\n").nilIfEmpty
+            finished = true
         } catch {
             self.error = LockText.message(error)
         }
@@ -284,4 +286,8 @@ public final class LockFlowModel {
         }
         return lines.isEmpty ? nil : lines.joined(separator: "\n")
     }
+}
+
+extension String {
+    fileprivate var nilIfEmpty: String? { isEmpty ? nil : self }
 }

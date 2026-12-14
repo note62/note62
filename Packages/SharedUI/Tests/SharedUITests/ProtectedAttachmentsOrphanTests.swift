@@ -76,4 +76,19 @@ import VaultKit
         #expect(report.released.isEmpty)
         #expect(folder.exists(pic) && !folder.exists("Private/attachments/pic.png"))
     }
+
+    @Test func theDialogStaysDoneAfterTheOrphansAreReleased() async throws {
+        let (folder, session) = try await unlockedBatch()
+        defer { session.stop() }
+        try await writeTwo("# Two\n", folder, session)
+        let flow = LockFlowModel(
+            session: session, flow: .unlockForGood(path: "Private/Two.md.n62lock", isFolder: false))
+        #expect(await flow.perform() == false, "the orphan is offered, the dialog stays open")
+        #expect(flow.orphans == [pic])
+        await flow.releaseOrphans()
+        #expect(flow.error == nil)
+        #expect(flow.orphans.isEmpty)
+        #expect(flow.isDone, "the dialog shows Done, not the first action again")
+        #expect(folder.exists("Private/attachments/pic.png"))
+    }
 }
