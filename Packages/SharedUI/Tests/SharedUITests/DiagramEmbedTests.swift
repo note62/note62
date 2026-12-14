@@ -103,6 +103,70 @@ import VaultKit
         #expect(DiagramEmbeds.texts(of: files, vault: vault).isEmpty, "a locked session shows the embed as missing")
     }
 
+    /// The limit of a diagram file is a limit of its content: the encrypted container is a third bigger (Base64).
+    private struct LockedDiagram {
+        let session: VaultSession
+        let unlocked: LockSession
+        let folder: TempFolder
+    }
+
+    private func lockedDiagram(_ content: String) async throws -> LockedDiagram {
+        let folder = try TempFolder()
+        try folder.write("Docs/big.puml", content)
+        let session = try await makeLockSession(folder, services: lockServices())
+        _ = try await session.locks.setUp(password: "pw", withRecovery: false)
+        let unlocked = try #require(session.locks.currentSession)
+        _ = try AttachmentProtection.encryptInPlace(
+            vault: session.vault, path: "Docs/big.puml", key: try session.locks.publicKey(), session: unlocked
+        ).get()
+        return LockedDiagram(session: session, unlocked: unlocked, folder: folder)
+    }
+
+    @Test func aLockedIncludeIsLimitedByItsContentNotByItsContainer() async throws {
+        let limit = PlantUMLIncludeResolver.maxFileBytes
+        for (size, tooLarge) in [(220_000, false), (limit, false), (limit + 1, true)] {
+            let sessionBox = try await lockedDiagram(String(repeating: "a", count: size))
+            let (session, unlocked, folder) = (sessionBox.session, sessionBox.unlocked, sessionBox.folder)
+            defer { session.stop() }
+            let vault = session.vault
+            #expect(folder.exists("Docs/big.puml.n62lock"))
+            let container = try #require(AttachmentProtection.size(of: "Docs/big.puml.n62lock", in: vault))
+            #expect(container > size, "the container is bigger than the content")
+            let answer = VaultSession.includedFile("Docs/big.puml", vault: vault, session: unlocked)
+            #expect(answer == (tooLarge ? .tooLarge : .text(String(repeating: "a", count: size))), "\(size) bytes")
+        }
+    }
+
+    @Test func aLockedEmbedIsLimitedByItsContentNotByItsContainer() async throws {
+        let box = try await lockedDiagram("@startuml\n" + String(repeating: "a", count: 900_000))
+        let (session, unlocked, folder) = (box.session, box.unlocked, box.folder)
+        defer { session.stop() }
+        let vault = session.vault
+        #expect(folder.exists("Docs/big.puml.n62lock"))
+        let container = try #require(AttachmentProtection.size(of: "Docs/big.puml.n62lock", in: vault))
+        #expect(container > DiagramEmbeds.maxBytes, "the container is over the limit, the content is not")
+        let files = ["big.puml": "Docs/big.puml.n62lock"]
+        #expect(DiagramEmbeds.texts(of: files, vault: vault, session: unlocked).count == 1)
+
+        let otherBox = try await lockedDiagram(String(repeating: "a", count: 1_000_001))
+        let (other, otherUnlocked, otherFolder) = (otherBox.session, otherBox.unlocked, otherBox.folder)
+        defer { other.stop() }
+        #expect(otherFolder.exists("Docs/big.puml.n62lock"))
+        let otherVault = other.vault
+        #expect(DiagramEmbeds.texts(of: files, vault: otherVault, session: otherUnlocked).isEmpty, "content over limit")
+    }
+
+    @Test func theConflictLimitOfALockedNoteIsForItsContent() async throws {
+        let sessionBox = try await lockedDiagram(String(repeating: "a", count: ConflictsModel.maxTextBytes))
+        let (session, _, folder) = (sessionBox.session, sessionBox.unlocked, sessionBox.folder)
+        defer { session.stop() }
+        #expect(folder.exists("Docs/big.puml.n62lock"))
+        let container = try #require(AttachmentProtection.size(of: "Docs/big.puml.n62lock", in: session.vault))
+        #expect(container > ConflictsModel.maxTextBytes)
+        #expect(container <= ConflictsModel.fileSizeLimit(locked: true))
+        #expect(ConflictsModel.fileSizeLimit(locked: false) == ConflictsModel.maxTextBytes)
+    }
+
     @Test func aNoteWithoutDiagramsReadsNothing() throws {
         let folder = try vaultFolder()
         let vault = try Vault.open(at: folder.url)

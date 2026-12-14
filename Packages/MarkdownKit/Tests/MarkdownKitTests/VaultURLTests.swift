@@ -60,3 +60,20 @@ import Testing
         #expect(VaultURL.decodingHTMLReferences("a\\&amp;b&quot;") == "a\\&b\"")
     }
 }
+
+@Suite struct HTMLReferenceOffsetsTests {
+    @Test func aDecodedUnitKnowsWhereItWasWritten() {
+        let text = "a&#58;//b&colon;c&#x3a"
+        let decoded = VaultURL.decodingHTMLReferences(Array(text.utf16))
+        #expect(String(decoding: decoded.units, as: UTF16.self) == "a://b:c:")
+        #expect(decoded.sources[0] == 0..<1)
+        #expect(decoded.sources[1] == 1..<6, "the whole reference")
+        #expect(decoded.sources.last == 17..<22)
+    }
+
+    @Test func numbersAreDecodedWithoutTheSemicolonAndNamesAreNot() {
+        #expect(VaultURL.decodingHTMLReferences("note62&#58//vault") == "note62://vault")
+        #expect(VaultURL.decodingHTMLReferences("a&colon b") == "a&colon b")
+        #expect(VaultURL.decodingHTMLReferences("&#0;&#xD800;") == "\u{FFFD}\u{FFFD}")
+    }
+}

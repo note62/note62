@@ -31,11 +31,12 @@ extension VaultSession {
             let protected = LockedAttachment.protectedName(for: path)
             guard AttachmentProtection.regularFile(vault, protected) != nil else { return .notFound }
             guard let session else { return .locked }
-            guard
-                AttachmentProtection.size(of: protected, in: vault).map({ $0 <= PlantUMLIncludeResolver.maxFileBytes })
-                    ?? false
-            else { return .tooLarge }
-            return AttachmentProtection.lockedText(vault, protected, session: session).map { .text($0) } ?? .unreadable
+            let limit = PlantUMLIncludeResolver.maxFileBytes
+            switch AttachmentProtection.lockedText(vault, protected, session: session, maxBytes: limit) {
+            case .text(let text): return .text(text)
+            case .tooLarge: return .tooLarge
+            case .unreadable: return .unreadable
+            }
         } catch VaultError.fileTooLarge {
             return .tooLarge
         } catch {

@@ -175,7 +175,7 @@ enum AttachmentProtection {
             let target = path.removingPercentEncoding ?? path
             let name = target.split(separator: "/", omittingEmptySubsequences: false).last.map(String.init) ?? ""
             let fileExtension = (name as NSString).pathExtension.lowercased()
-            if let vault = link(target: written, range: destination.range) {
+            if let vault = link(target: VaultURL.unescapingMarkdown(written), range: destination.range) {
                 result.append(vault)
                 continue
             }
@@ -215,6 +215,25 @@ enum AttachmentProtection {
             let plain = try? session.decrypt(data)
         else { return nil }
         return NoteText.decode(plain)
+    }
+
+    /// What reading a locked text with a limit on its content gives.
+    enum LockedRead: Equatable {
+        case text(String)
+        case tooLarge
+        case unreadable
+    }
+
+    /// The text of the locked file `path`, at most `maxBytes` of content. The limit is for the content: the container is
+    /// bigger (Base64, tag, header), so before reading it is only bounded roughly and the decrypted bytes decide.
+    static func lockedText(_ vault: Vault, _ path: String, session: LockSession, maxBytes: Int) -> LockedRead {
+        guard let size = size(of: path, in: vault) else { return .unreadable }
+        guard size <= LockedFile.maximumContainerSize(forPlainSize: maxBytes) else { return .tooLarge }
+        guard let url = try? vault.url(for: path), let data = try? Data(contentsOf: url),
+            let plain = try? session.decrypt(data)
+        else { return .unreadable }
+        guard plain.count <= maxBytes else { return .tooLarge }
+        return NoteText.decode(plain).map { .text($0) } ?? .unreadable
     }
 
     static func notes(in tree: TreeItem, where matches: (TreeItem) -> Bool) -> [TreeItem] {
@@ -531,7 +550,10 @@ enum AttachmentProtection {
     static func redirectedVaultURL(_ written: String, to name: String, from stored: String) -> String? {
         // Read as the parser reads it: `&#38;` is not the `#` of a fragment. The query and the fragment are written
         // back with `&` as `&amp;`, which HTML and a Markdown destination both read as `&`.
-        guard let parts = VaultURL.parts(of: VaultURL.decodingHTMLReferences(written)) else { return nil }
+        guard
+            let parts = VaultURL.parts(of: VaultURL.decodingHTMLReferences(written))
+                ?? VaultURL.parts(of: VaultURL.unescapingMarkdown(written))
+        else { return nil }
         let suffix = parts.suffix.replacingOccurrences(of: "&", with: "&amp;")
         let folder = VaultPath.parent(of: LockedAttachment.plainPath(of: stored) ?? stored)
         let segments = (folder.isEmpty ? [] : folder.split(separator: "/").map(String.init)) + [name]

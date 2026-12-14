@@ -78,10 +78,11 @@ enum DiagramEmbeds {
 
     private static func source(_ path: String, _ vault: Vault, _ session: LockSession?) -> String? {
         guard LockedAttachment.isProtected(path) else { return try? vault.readNote(at: path, maxBytes: maxBytes) }
-        guard let session, AttachmentProtection.size(of: path, in: vault).map({ $0 <= maxBytes }) ?? false else {
-            return nil
+        guard let session else { return nil }
+        if case .text(let text) = AttachmentProtection.lockedText(vault, path, session: session, maxBytes: maxBytes) {
+            return text
         }
-        return AttachmentProtection.lockedText(vault, path, session: session)
+        return nil
     }
 }
 

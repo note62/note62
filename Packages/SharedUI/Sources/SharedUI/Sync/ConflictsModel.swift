@@ -1,4 +1,5 @@
 import Foundation
+import LockKit
 import Observation
 import SyncKit
 import VaultKit
@@ -190,6 +191,12 @@ public final class ConflictsModel {
     /// The largest file (bytes) whose versions are read and compared in the window; a bigger one shows only its
     /// size, time and the choice.
     nonisolated public static let maxTextBytes = 1_000_000
+
+    /// The biggest file that is read for the comparison. The limit is for the text: the file of a locked note is bigger
+    /// than its content (Base64, tag, header), and the decrypted bytes are checked against ``maxTextBytes`` later.
+    nonisolated static func fileSizeLimit(locked: Bool) -> Int {
+        locked ? LockedFile.maximumContainerSize(forPlainSize: maxTextBytes) : maxTextBytes
+    }
     /// The most lines of a text that are compared (the comparison is quadratic).
     nonisolated public static let maxTextLines = 20_000
 
@@ -341,7 +348,7 @@ public final class ConflictsModel {
             return
         }
         do {
-            let limit = Self.maxTextBytes
+            let limit = Self.fileSizeLimit(locked: row.isLocked)
             let isText = Self.isText(row.path)
             // The files on the disk count too (the engine reads the current local file and the copy in `detail`).
             let mineTooBig = [mineInfo, copyInfo].contains(where: { ($0?.size ?? 0) > limit })

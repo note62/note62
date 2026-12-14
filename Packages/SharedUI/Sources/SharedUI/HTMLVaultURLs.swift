@@ -118,42 +118,62 @@ struct HTMLVaultURLs {
         return (name, k..<e)
     }
 
-    private func collect(name: String, value: Range<Int>, into urls: inout [Found]) {
+    /// An attribute value as the parser reads it (character references decoded, `note62&#58;//` is `note62://`), and
+    /// where each unit of it stands in the text as written.
+    private struct Value {
+        var units: [UInt16]
+        var sources: [Range<Int>]
+
+        /// The range in the text that the decoded `range` was read from.
+        func source(_ range: Range<Int>) -> Range<Int> {
+            sources[range.lowerBound].lowerBound..<sources[range.upperBound - 1].upperBound
+        }
+    }
+
+    private func collect(name: String, value range: Range<Int>, into urls: inout [Found]) {
+        guard name == "srcset" || name == "style" || Self.urlAttributes.contains(name) else { return }
+        let decoded = VaultURL.decodingHTMLReferences(Array(units[range]))
+        let value = Value(
+            units: decoded.units,
+            sources: decoded.sources.map { ($0.lowerBound + range.lowerBound)..<($0.upperBound + range.lowerBound) })
         switch name {
         case "srcset": collectSrcset(value, into: &urls)
         case "style": collectStyle(value, into: &urls)
-        case _ where !Self.urlAttributes.contains(name): return
         default:
-            var range = value
-            while range.lowerBound < range.upperBound, isSpace(units[range.lowerBound]) {
-                range = (range.lowerBound + 1)..<range.upperBound
-            }
-            while range.lowerBound < range.upperBound, isSpace(units[range.upperBound - 1]) {
-                range = range.lowerBound..<(range.upperBound - 1)
-            }
-            if matchesScheme(at: range.lowerBound), range.count > Self.scheme.count { urls.append(found(range)) }
+            var lower = 0
+            var upper = value.units.count
+            while lower < upper, isSpace(value.units[lower]) { lower += 1 }
+            while lower < upper, isSpace(value.units[upper - 1]) { upper -= 1 }
+            add(value, lower..<upper, into: &urls)
         }
+    }
+
+    /// Adds the decoded `range` of `value` when it is a URL of the scheme of the preview.
+    private func add(_ value: Value, _ range: Range<Int>, into urls: inout [Found]) {
+        guard range.count > Self.scheme.count, matchesScheme(in: value.units, at: range.lowerBound) else { return }
+        urls.append(found(value.source(range)))
     }
 
     // MARK: srcset
 
     /// The candidates of a `srcset`: a URL ends at white space (commas after it end the candidate), then come the
     /// descriptors up to the next comma outside parentheses.
-    private func collectSrcset(_ value: Range<Int>, into urls: inout [Found]) {
-        var p = value.lowerBound
-        while p < value.upperBound {
-            while p < value.upperBound, isSpace(units[p]) || units[p] == 0x2C { p += 1 }
-            guard p < value.upperBound else { return }
+    private func collectSrcset(_ value: Value, into urls: inout [Found]) {
+        let u = value.units
+        var p = 0
+        while p < u.count {
+            while p < u.count, isSpace(u[p]) || u[p] == 0x2C { p += 1 }
+            guard p < u.count else { return }
             let start = p
-            while p < value.upperBound, !isSpace(units[p]) { p += 1 }
+            while p < u.count, !isSpace(u[p]) { p += 1 }
             var end = p
-            while end > start, units[end - 1] == 0x2C { end -= 1 }
-            if matchesScheme(at: start), end - start > Self.scheme.count { urls.append(found(start..<end)) }
+            while end > start, u[end - 1] == 0x2C { end -= 1 }
+            add(value, start..<end, into: &urls)
             guard end == p else { continue }  // commas after the URL: no descriptors
             var depth = 0
-            while p < value.upperBound {
-                if units[p] == 0x28 { depth += 1 } else if units[p] == 0x29, depth > 0 { depth -= 1 }
-                if units[p] == 0x2C, depth == 0 { break }
+            while p < u.count {
+                if u[p] == 0x28 { depth += 1 } else if u[p] == 0x29, depth > 0 { depth -= 1 }
+                if u[p] == 0x2C, depth == 0 { break }
                 p += 1
             }
         }
@@ -161,34 +181,27 @@ struct HTMLVaultURLs {
 
     // MARK: style
 
-    private static let doubleQuotes = ["\"", "&quot;", "&#34;", "&#x22;"].map { Array($0.utf16) }
-    private static let singleQuotes = ["'", "&#39;", "&apos;", "&#x27;"].map { Array($0.utf16) }
-
-    /// Every `note62://` of a style value: in quotes (as a character, or as a reference to one) up to the same
-    /// quote, otherwise (`url(…)`) up to a quote, a parenthesis, `;`, a comma or white space.
-    private func collectStyle(_ value: Range<Int>, into urls: inout [Found]) {
-        var p = value.lowerBound
-        while p < value.upperBound {
-            guard matchesScheme(at: p) else {
+    /// Every `note62://` of a style value: in quotes up to the same quote, otherwise (`url(…)`) up to a quote, a
+    /// parenthesis, `;`, a comma or white space.
+    private func collectStyle(_ value: Value, into urls: inout [Found]) {
+        let u = value.units
+        var p = 0
+        while p < u.count {
+            guard matchesScheme(in: u, at: p) else {
                 p += 1
                 continue
             }
-            let quote = [Self.doubleQuotes, Self.singleQuotes].first { quotes in
-                quotes.contains(where: { endsWith($0, before: p, from: value.lowerBound) })
-            }
+            let quote = p > 0 && (u[p - 1] == 0x22 || u[p - 1] == 0x27) ? u[p - 1] : nil
             var e = p
-            while e < value.upperBound, !endsStyleURL(at: e, quote: quote) { e += 1 }
-            if e - p > Self.scheme.count { urls.append(found(p..<e)) }
+            while e < u.count, !endsStyleURL(u[e], quote: quote) { e += 1 }
+            add(value, p..<e, into: &urls)
             p = max(e, p + 1)
         }
     }
 
-    /// Where the URL of a style ends: at the closing quote it was opened with, or, without one, at a quote, a
-    /// parenthesis, `;`, a comma or white space.
-    private func endsStyleURL(at e: Int, quote: [[UInt16]]?) -> Bool {
-        if let quote { return quote.contains(where: { starts($0, at: e) }) }
-        if isSpace(units[e]) || [0x22, 0x27, 0x29, 0x3B, 0x2C].contains(units[e]) { return true }
-        return starts(Array("&quot;".utf16), at: e)
+    private func endsStyleURL(_ unit: UInt16, quote: UInt16?) -> Bool {
+        if let quote { return unit == quote }
+        return isSpace(unit) || [0x22, 0x27, 0x29, 0x3B, 0x2C].contains(unit)
     }
 
     // MARK: Helpers
@@ -197,18 +210,12 @@ struct HTMLVaultURLs {
         Found(range: range, text: String(decoding: units[range], as: UTF16.self))
     }
 
-    private func matchesScheme(at p: Int) -> Bool {
-        guard p >= 0, p + Self.scheme.count <= units.count else { return false }
-        for (offset, unit) in Self.scheme.enumerated() where lower(units[p + offset]) != unit { return false }
+    private func matchesScheme(at p: Int) -> Bool { matchesScheme(in: units, at: p) }
+
+    private func matchesScheme(in text: [UInt16], at p: Int) -> Bool {
+        guard p >= 0, p + Self.scheme.count <= text.count else { return false }
+        for (offset, unit) in Self.scheme.enumerated() where lower(text[p + offset]) != unit { return false }
         return true
-    }
-
-    private func starts(_ token: [UInt16], at p: Int) -> Bool {
-        p + token.count <= units.count && units[p..<(p + token.count)].elementsEqual(token)
-    }
-
-    private func endsWith(_ token: [UInt16], before p: Int, from lowerBound: Int) -> Bool {
-        p - token.count >= lowerBound && units[(p - token.count)..<p].elementsEqual(token)
     }
 
     private func lower(_ unit: UInt16) -> UInt16 { unit >= 0x41 && unit <= 0x5A ? unit + 32 : unit }
@@ -228,7 +235,8 @@ extension AttachmentProtection {
     /// listed twice.
     static func vaultURLs(in document: MarkdownDocument, besides known: [Range<Int>]) -> [FileLink] {
         let text = document.text
-        guard text.localizedCaseInsensitiveContains("note62://") else { return [] }
+        // A character reference may spell any character of the scheme: a text with none of them has no such URL.
+        guard text.localizedCaseInsensitiveContains("note62://") || text.contains("&") else { return [] }
         let hidden = (document.codeBlocks.map(\.location.range) + document.comments.map(\.location.range))
             .sorted { $0.lowerBound < $1.lowerBound }
         let scanned = HTMLVaultURLs(text, hidden: hidden).scan()
