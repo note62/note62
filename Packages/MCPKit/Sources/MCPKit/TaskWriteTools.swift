@@ -215,7 +215,9 @@ private struct TaskChange {
         var parts: [String] = []
         var extra: [String: JSONValue] = [:]
         // A repeating task that is completed is not just ticked: the next occurrence appears (docs/07).
-        let completes = state == .done && item.recurrence != nil && (item.state == .open || item.state == .inProgress)
+        let completes =
+            state == .done && item.recurrence != nil
+            && (item.state == .open || item.state == .inProgress || item.state == .postponed)
         if completes && (due != nil || priority != nil) {
             throw ToolError(
                 "A repeating task cannot be completed and given a new 'due' or 'priority' in one call: the next"

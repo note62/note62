@@ -100,6 +100,12 @@ import Testing
         #expect(run(.setTask(state), input) == expected)
     }
 
+    @Test func completingAPostponedRepeatingTaskAddsTheNextOccurrence() throws {
+        let result = try #require(run(.setTask(.done), "- [~] a @2026-12-11 every week|"))
+        #expect(result.contains("- [ ] a @2026-12-18 every week"))
+        #expect(result.contains("- [x] a @2026-12-11 every week"))
+    }
+
     @Test func stateOfALine() {
         #expect(EditorCommands.taskState(in: "- [@] a" as NSString, at: 3) == .inProgress)
         #expect(EditorCommands.taskState(in: "- [X] a" as NSString, at: 0) == .done)
