@@ -12,6 +12,13 @@ vi.mock("mermaid", () => ({
       const theme = this.theme;
       await new Promise((r) => setTimeout(r, 5)); // a render takes time: themes can change meanwhile
       calls.push({ src, theme });
+      if (src.includes("FILLED")) {
+        return {
+          svg:
+            `<svg id="${id}"><g class="node"><rect style="fill:#000080" x="0" y="0" width="60" height="30"/>` +
+            `<g class="label"><foreignObject width="40" height="20"><div xmlns="http://www.w3.org/1999/xhtml"><span style="color:#131300">navy</span></div></foreignObject></g></g></svg>`,
+        };
+      }
       return { svg: `<svg data-theme="${theme}" data-src="${src.length}"></svg>` };
     },
   },
@@ -28,6 +35,22 @@ function placeholder(hash, src) {
   el.querySelector("code").textContent = src;
   return el;
 }
+
+describe("Mermaid text contrast in the pipeline", () => {
+  it("a node with a custom fill gets a readable label colour from the theme variables", async () => {
+    document.documentElement.style.setProperty("--n62-background", "#fafafa");
+    setTheme("light", {});
+    const root = document.createElement("div");
+    const el = placeholder("fill-1", "FILLED");
+    root.append(el);
+    document.body.append(root);
+    await hydrateDiagrams(root);
+    await whenIdle();
+    expect(el.querySelector("span").style.color).toBe("rgb(250, 250, 250)");
+    document.documentElement.style.removeProperty("--n62-background");
+    root.remove();
+  });
+});
 
 describe("diagram hydration", () => {
   beforeEach(() => {
