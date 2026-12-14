@@ -128,6 +128,13 @@ extension VaultSession {
     /// The biggest file that is stored as an attachment (bytes).
     nonisolated static let maxAttachmentSize = 256 * 1024 * 1024
 
+    /// The refusal of a file over `maxAttachmentSize`; the limit is written by the formatter in the language of the
+    /// user (it is 256 MiB, which the binary style shows as "256 MB"), never typed into the text.
+    nonisolated static func tooLargeMessage(limit: Int = maxAttachmentSize) -> String {
+        let size = Int64(limit).formatted(.byteCount(style: .binary))
+        return String(localized: "The file is larger than \(size).")
+    }
+
     /// The contents of a file the user handed over; a folder or an unreadable file is a failure.
     private func read(_ url: URL) -> Data? {
         let didStart = url.startAccessingSecurityScopedResource()
@@ -142,7 +149,7 @@ extension VaultSession {
             if let size = try url.resourceValues(forKeys: [.fileSizeKey]).fileSize, size > Self.maxAttachmentSize {
                 throw CocoaError(
                     .fileReadTooLarge,
-                    userInfo: [NSLocalizedDescriptionKey: "The file is larger than 256 MB."])
+                    userInfo: [NSLocalizedDescriptionKey: Self.tooLargeMessage()])
             }
             return try Data(contentsOf: url, options: .mappedIfSafe)
         } catch {
