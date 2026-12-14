@@ -75,6 +75,7 @@
 "shortcut.toggleTask" = "Toggle Task Done";
 "shortcut.taskInProgress" = "Task In Progress";
 "shortcut.taskCancelled" = "Task Cancelled";
+"shortcut.taskPostponed" = "Task Postponed";
 "shortcut.bold" = "Bold";
 "shortcut.italic" = "Italic";
 "shortcut.strikethrough" = "Strikethrough";

@@ -1,11 +1,12 @@
 import Foundation
 
-/// State of a task checkbox (`[ ]`, `[@]`, `[x]`, `[-]`), see docs/07.
+/// State of a task checkbox (`[ ]`, `[@]`, `[x]`, `[-]`, `[~]`), see docs/07.
 public enum TaskMarkerState: Sendable, Hashable {
     case open
     case inProgress
     case done
     case cancelled
+    case postponed
 }
 
 /// What a `Token` is. Block tokens that say "line" cover the whole line from the start of its content (after

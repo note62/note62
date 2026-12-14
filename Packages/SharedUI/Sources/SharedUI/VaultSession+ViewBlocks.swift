@@ -15,6 +15,7 @@ public struct ViewBlockTexts: Sendable {
     public var stateInProgress = "In Progress"
     public var stateDone = "Done"
     public var stateCancelled = "Cancelled"
+    public var statePostponed = "Postponed"
 
     /// The explanation of an error of a definition, without its position.
     public var definitionError: @Sendable (ViewDefinitionError.Kind) -> String = {
@@ -253,6 +254,7 @@ struct ViewBlockRenderer {
             case "in-progress": return texts.stateInProgress
             case "done": return texts.stateDone
             case "cancelled": return texts.stateCancelled
+            case "postponed": return texts.statePostponed
             default: break
             }
         }
@@ -302,6 +304,7 @@ struct ViewBlockRenderer {
         case .inProgress: "progress"
         case .done: "done"
         case .cancelled: "cancelled"
+        case .postponed: "postponed"
         }
     }
 }

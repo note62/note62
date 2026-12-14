@@ -49,6 +49,22 @@
         }
       }
     },
+    "A file with this name exists already in this folder.": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Soubor s tímto názvem už v této složce je."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "A file with this name exists already in this folder."
+          }
+        }
+      }
+    },
     "A diamond among note-taking apps": {
       "localizations": {
         "cs": {
@@ -157,6 +173,38 @@
           "stringUnit": {
             "state": "translated",
             "value": "Add Filter"
+          }
+        }
+      }
+    },
+    "Add link": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Vytvořit odkaz"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Add link"
+          }
+        }
+      }
+    },
+    "Add link to the mention in %@": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Vytvořit odkaz ze zmínky v poznámce %@"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Add link to the mention in %@"
           }
         }
       }
@@ -481,6 +529,38 @@
         }
       }
     },
+    "Links to this note": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Odkazují sem"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Links to this note"
+          }
+        }
+      }
+    },
+    "Mention the name": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Zmiňují název"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Mention the name"
+          }
+        }
+      }
+    },
     "No favorites": {
       "localizations": {
         "cs": {
@@ -493,6 +573,38 @@
           "stringUnit": {
             "state": "translated",
             "value": "No favorites"
+          }
+        }
+      }
+    },
+    "Notes that have the name or an alias of this note as plain text, without a link.": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Poznámky, které mají název nebo alias této poznámky jen jako text, bez odkazu."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Notes that have the name or an alias of this note as plain text, without a link."
+          }
+        }
+      }
+    },
+    "Notes that link to this note with [[…]] or embed it.": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Poznámky, které na tuto poznámku odkazují přes [[…]] nebo ji vkládají."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Notes that link to this note with [[…]] or embed it."
           }
         }
       }
@@ -685,6 +797,22 @@
           "stringUnit": {
             "state": "translated",
             "value": "This agent works with full access: it may read, change and delete files without asking. Note62 shows what it changed in your vault with a diff, and you can undo it."
+          }
+        }
+      }
+    },
+    "Turns the first mention in this note into a link [[Name]]": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Udělá z první zmínky v této poznámce odkaz [[Název]]"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Turns the first mention in this note into a link [[Name]]"
           }
         }
       }
@@ -8873,54 +9001,6 @@
         }
       }
     },
-    "Link": {
-      "localizations": {
-        "cs": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Propojit"
-          }
-        },
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Link"
-          }
-        }
-      }
-    },
-    "Link the mention in %@": {
-      "localizations": {
-        "cs": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Propojit zmínku v poznámce %@"
-          }
-        },
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Link the mention in %@"
-          }
-        }
-      }
-    },
-    "Linked Mentions": {
-      "localizations": {
-        "cs": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Odkazy"
-          }
-        },
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Linked Mentions"
-          }
-        }
-      }
-    },
     "Links fixed: %lld, in notes: %lld.": {
       "localizations": {
         "cs": {
@@ -10601,22 +10681,6 @@
         }
       }
     },
-    "No note links here yet.": {
-      "localizations": {
-        "cs": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Zatím sem žádná poznámka neodkazuje."
-          }
-        },
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "No note links here yet."
-          }
-        }
-      }
-    },
     "No note matches. Press Return to create “%@”.": {
       "localizations": {
         "cs": {
@@ -10709,22 +10773,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "No other note has to change."
-          }
-        }
-      }
-    },
-    "No other note mentions the name.": {
-      "localizations": {
-        "cs": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Žádná jiná poznámka tento název nezmiňuje."
-          }
-        },
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "No other note mentions the name."
           }
         }
       }
@@ -11989,6 +12037,22 @@
           "stringUnit": {
             "state": "translated",
             "value": "Port"
+          }
+        }
+      }
+    },
+    "Postponed": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Odložené"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Postponed"
           }
         }
       }
@@ -15501,6 +15565,22 @@
         }
       }
     },
+    "Task postponed": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Úkol odložený"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Task postponed"
+          }
+        }
+      }
+    },
     "Tasks": {
       "localizations": {
         "cs": {
@@ -18861,22 +18941,6 @@
         }
       }
     },
-    "Unlinked Mentions": {
-      "localizations": {
-        "cs": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Nepropojené zmínky"
-          }
-        },
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Unlinked Mentions"
-          }
-        }
-      }
-    },
     "Unlock": {
       "localizations": {
         "cs": {
@@ -20297,6 +20361,22 @@
           "stringUnit": {
             "state": "translated",
             "value": "Extra High"
+          }
+        }
+      }
+    },
+    "Mark as Postponed": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Označit jako odložený"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Mark as Postponed"
           }
         }
       }

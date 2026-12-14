@@ -18,6 +18,7 @@ import Testing
             items == [
                 .taskState(.open, isCurrent: false), .taskState(.progress, isCurrent: true),
                 .taskState(.done, isCurrent: false), .taskState(.cancelled, isCurrent: false),
+                .taskState(.postponed, isCurrent: false),
                 .separator, .editNote,
             ])
     }
@@ -34,8 +35,8 @@ import Testing
     @Test func aTaskWithDetailsOffersThreeSubmenusAfterTheStates() {
         let context = PreviewMenuContext(task: .init(state: .open, target: .line(1), details: PreviewTaskDetails()))
         let items = PreviewMenu.items(for: context)
-        #expect(items.count == 10)  // 4 states, 3 submenus, "Edit Note" and 2 separators
-        #expect(items[4] == .separator && items[8] == .separator && items[9] == .editNote)
+        #expect(items.count == 11)  // 5 states, 3 submenus, "Edit Note" and 2 separators
+        #expect(items[5] == .separator && items[9] == .separator && items[10] == .editNote)
         let kinds = items.compactMap { item -> PreviewTaskSubmenu? in
             if case .taskSubmenu(let kind, _) = item { kind } else { nil }
         }
@@ -100,7 +101,7 @@ import Testing
         let context = PreviewMenuContext(
             task: task, link: web, image: URL(string: "https://e.com/i.png"), hasSelection: true)
         let items = PreviewMenu.items(for: context)
-        #expect(items.count == 12)  // 4 states, 2 for the link, 2 copies, "Edit Note" and 3 separators
+        #expect(items.count == 13)  // 5 states, 2 for the link, 2 copies, "Edit Note" and 3 separators
         #expect(items.first != .separator && items.last == .editNote)
         for (before, after) in zip(items, items.dropFirst()) { #expect(!(before == .separator && after == .separator)) }
         #expect(items.filter { $0 == .separator }.count == 3)

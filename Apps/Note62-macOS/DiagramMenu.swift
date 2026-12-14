@@ -19,18 +19,19 @@ extension DiagramFile {
     }
 }
 
-/// The items of "New Diagram": one for each language. A new file gets the name "Untitled", a skeleton and opens in
-/// the editor (docs/05).
+/// The items of "New Diagram": one for each language. The dialog asks for the name (suggesting "Untitled"); the new
+/// file gets a skeleton and opens in the editor (docs/05).
 struct NewDiagramButtons: View {
     let session: VaultSession
+    /// The dialog of the window the item belongs to.
+    let newItem: Binding<NewItemModel?>?
     /// The folder of the new file, asked when an item is chosen.
     let folder: () -> String
 
     var body: some View {
         ForEach(DiagramFile.allCases, id: \.self) { language in
             Button(language.menuTitle) {
-                let target = folder()
-                Task { await session.createDiagram(language, named: String(localized: "Untitled"), in: target) }
+                newItem?.wrappedValue = session.newItemModel(.diagram(language), in: folder())
             }
         }
     }

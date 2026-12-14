@@ -12,6 +12,8 @@ public struct IndexedTaskCounts: Sendable, Equatable {
     public var inProgress = 0
     /// Open and in-progress tasks due after today and within ``TaskQuery/upcomingDays``.
     public var upcoming = 0
+    /// Tasks in state `[~]`, whatever their due date.
+    public var postponed = 0
     /// Open tasks (state `[ ]`) without a due date.
     public var noDate = 0
     /// Tasks in state `[x]` whose `done:` date lies in the look back of the done view (`doneDays`).
@@ -27,7 +29,8 @@ public struct IndexedTaskCounts: Sendable, Equatable {
 
     public init(
         today: Int = 0, overdue: Int = 0, inProgress: Int = 0, upcoming: Int = 0, noDate: Int = 0, done: Int = 0,
-        byArea: Int = 0, byPriority: Int = 0, highPriority: Int = 0, dueTimesToday: [TaskTime] = []
+        byArea: Int = 0, byPriority: Int = 0, highPriority: Int = 0, dueTimesToday: [TaskTime] = [],
+        postponed: Int = 0
     ) {
         self.today = today
         self.overdue = overdue
@@ -39,6 +42,7 @@ public struct IndexedTaskCounts: Sendable, Equatable {
         self.byPriority = byPriority
         self.highPriority = highPriority
         self.dueTimesToday = dueTimesToday
+        self.postponed = postponed
     }
 }
 
@@ -54,7 +58,7 @@ public struct IndexedTaskTagCount: Sendable, Hashable {
 }
 
 extension VaultIndex {
-    /// Counts what the views `today`, `overdue`, `in-progress`, `upcoming`, `no-date` and `done` of
+    /// Counts what the views `today`, `overdue`, `in-progress`, `upcoming`, `no-date`, `postponed` and `done` of
     /// ``tasks(_:context:)`` would hold, and the open tasks of the view by area, in SQL, without reading and parsing
     /// the tasks. The result is the same as evaluating those views with `TaskQuery.evaluate` (tested): `today`
     /// counts only the group of today, not the overdue ones. `doneDays` is the look back of the done view (the
@@ -80,13 +84,14 @@ extension VaultIndex {
               coalesce(sum(status = '@'), 0) AS in_progress,
               coalesce(sum(status IN (' ', '@') AND :upcomingDays >= 1 AND due IS NOT NULL
                 AND substr(due, 1, 10) > :today AND (:end IS NULL OR substr(due, 1, 10) <= :end)), 0) AS upcoming,
+              coalesce(sum(status = '~'), 0) AS postponed,
               coalesce(sum(status = ' ' AND due IS NULL), 0) AS no_date,
               coalesce(sum(status = 'x' AND :doneDays >= 1 AND done_date IS NOT NULL
                 AND (:doneStart IS NULL OR done_date >= :doneStart)), 0) AS done,
               coalesce(sum(status IN (' ', '@')), 0) AS by_area,
               coalesce(sum(status IN (' ', '@') AND priority IS NOT NULL), 0) AS by_priority,
               coalesce(sum(status IN (' ', '@') AND priority = \(TaskPriority.high.rawValue)), 0) AS high_priority
-            FROM tasks WHERE status IN (' ', '@', 'x')
+            FROM tasks WHERE status IN (' ', '@', 'x', '~')
             """
         let timesSQL = """
             SELECT DISTINCT substr(due, 12, 5) FROM tasks
@@ -104,7 +109,7 @@ extension VaultIndex {
                 today: row["today"], overdue: row["overdue"], inProgress: row["in_progress"],
                 upcoming: row["upcoming"], noDate: row["no_date"], done: row["done"], byArea: row["by_area"],
                 byPriority: row["by_priority"], highPriority: row["high_priority"],
-                dueTimesToday: times.sorted())
+                dueTimesToday: times.sorted(), postponed: row["postponed"])
         }
     }
 
