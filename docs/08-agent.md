@@ -124,6 +124,16 @@ Logika je v `AgentPanelModel` (SharedUI) nad `ACPClient`, aplikace kreslí jen k
 
 Snímky s falešným agentem (`-N62AgentDemoACP permission|write|changes|steps`, jen Debug; `-N62AgentStepsOpen YES` rozbalí detaily řádků): `docs/screenshots/f7-6-acp-povoleni-svetly.png`, `f7-6-acp-navrh-zapisu-tmavy.png`, `f7-6-acp-zmeny-mimo-acp.png`.
 
+### Zprávy agenta mimo odpověď (#487)
+
+Klient i panel řídí zobrazení jen tím, co říká protokol, nikdy obsahem textu (výstup agenta se neparsuje, žádné „Warning:“ ani podobná heuristika):
+
+- Text zprávy (`agent_message_chunk`), který přijde mimo tah (při otevírání relace, před prvním promptem, po konci tahu), je poznámka agenta, ne odpověď. Panel ji vykreslí ztlumeně jako samostatný záznam nad odpovědí a nespojí ji s textem odpovědi. Navazující kousky téže poznámky tvoří jednu. Poznámka se neukládá do historie a nepřenáší se do dalšího agenta.
+- Pošle-li agent v tahu zprávu s jiným `messageId` než předchozí, je to nová zpráva: klient před ni vloží hranici a panel začne nový záznam místo připojení k předchozímu textu.
+- Souvislý text téže zprávy v tahu (stejné nebo chybějící `messageId`) je odpověď a zachová se tak, jak ho agent poslal.
+
+Neověřeno s reálným agentem: kterou z těchto cest GitHub Copilot CLI pro varování o vlastní konfiguraci použije. Pokud ho pošle jako první `agent_message_chunk` už uvnitř tahu a bez `messageId`, je pro protokol součástí odpovědi a panel ho od ní neodliší.
+
 ### Zaseknutí agenta (#498)
 
 Agent, který zahltí aplikaci, přestane číst nebo odpovídat, ji nesmí zablokovat; panel jde vždy zastavit.
