@@ -130,7 +130,7 @@ import Testing
         #expect(start.remoteAgents.isEmpty)
         #expect(start.defaultAgentID == nil)
         #expect(start.excludedFolders.isEmpty)
-        #expect(start.permission == .write)
+        #expect(start.permission == AgentPermissionLevel.standard)
         #expect(start.model == ClaudeConfiguration.defaultModel)
         // Every provider and the model of the device are off in the panel.
         for choice in ProviderChoice.allCases {
@@ -172,7 +172,7 @@ import Testing
         second.migrateLegacySettings(vaults: [vaultB])
         #expect(!second.usesOwnSettings(vaultB))
         #expect(second.settings(for: vaultB).acpAgents.isEmpty)
-        #expect(second.settings(for: vaultB).permission == .write)
+        #expect(second.settings(for: vaultB).permission == AgentPermissionLevel.standard)
     }
 
     @Test func aCopyOfTokensThatFailedIsStoredAndFinishedLater() async throws {

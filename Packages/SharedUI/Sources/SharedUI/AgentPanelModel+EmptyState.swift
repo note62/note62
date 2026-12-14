@@ -16,8 +16,12 @@ public enum AgentEmptyNote: Sendable, Equatable {
     case readOnly
     /// Each change the agent proposes is approved by the person.
     case approval
-    /// An ACP agent may also write with its own tools; Note62 records such changes.
+    /// An ACP agent may also write with its own tools; the person allows it request by request, and Note62 shows what
+    /// changed with a diff and a way back (the permission level "Write").
     case ownTools
+    /// An ACP agent's own requests to write are refused (the levels "Read" and "Drafts"), and what it changes
+    /// regardless is shown with a diff and a way back.
+    case ownToolsRefused
     /// The model only answers.
     case answersOnly
 }
@@ -38,7 +42,7 @@ extension AgentPanelModel {
     }
 
     public var emptyNote: AgentEmptyNote {
-        if backend.usesACP { return .ownTools }
+        if backend.usesACP { return effective.permission == .write ? .ownTools : .ownToolsRefused }
         if backend == .onDevice { return .answersOnly }
         return effective.permission.allowsProposals ? .approval : .readOnly
     }

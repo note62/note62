@@ -125,7 +125,14 @@ private struct AgentEmptyState: View {
         case .ownTools:
             String(
                 localized:
-                    "This agent may also change notes with its own tools. Note62 lists such changes, and you can review them."
+                    // swiftlint:disable:next line_length
+                    "This agent may write with its own tools if you allow it. Note62 shows every such change with a diff, and you can undo it."
+            )
+        case .ownToolsRefused:
+            String(
+                localized:
+                    // swiftlint:disable:next line_length
+                    "Note62 refuses this agent’s own requests to write, so it has to propose changes. An agent that writes without asking cannot be stopped: Note62 then shows the change with a diff, and you can undo it."
             )
         case .approval:
             String(
@@ -320,6 +327,8 @@ private struct EntryView: View {
             AgentPermissionCardView(card: card, model: model)
         case .externalChanges(let paths, let rescan):
             AgentExternalChangesCard(paths: paths, rescan: rescan, session: session)
+        case .fileChange(let change):
+            AgentFileChangeCard(change: change, model: model, session: session)
         }
     }
 
@@ -350,6 +359,8 @@ private struct EntryView: View {
         case .conversationDeleted:
             String(localized: "The conversation was deleted in another window, so a new one started.")
         case .onDeviceFallback(let fallback): QuickActionText.fallback(fallback)
+        case .agentWriteRefused, .agentChangesUnknown, .agentModeLeft, .agentModeLoop, .agentNotRestricted:
+            AgentSafetyNoticeText.text(of: notice)
         }
     }
 }

@@ -141,8 +141,11 @@ import VaultKit
     @Test func theEmptyPanelPromisesWhatTheBackendCanDo() async throws {
         let setup = try await setup()
         defer { finish(setup) }
-        // An ACP agent writes with its own tools, whatever the level says.
+        // An ACP agent may write with its own tools: they are refused below the level "Write".
+        #expect(setup.panel.emptyNote == .ownToolsRefused)
+        setup.settings.setPermission(.write)
         #expect(setup.panel.emptyNote == .ownTools)
+        setup.settings.setPermission(.drafts)
         #expect(setup.panel.emptySuggestions.count == 3)
         setup.panel.selectBackend(.api)
         #expect(setup.panel.emptyIntro == .askSearchDraft)

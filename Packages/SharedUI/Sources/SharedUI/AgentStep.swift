@@ -360,6 +360,28 @@ enum AgentStepDescriber {
 
     // MARK: Tools of ACP agents
 
+    /// The paths a call names: `locations` and every argument that is a path, each once. The policy and the card of a
+    /// request use the same list, so what is checked is what the person sees.
+    static func targetPaths(paths given: [String], input: JSONValue?) -> [String] {
+        var paths = given
+        let keys = [
+            "file_path", "filePath", "path", "notebook_path", "source", "from", "to", "dest", "destination", "target",
+            "new_path", "old_path", "directory", "dir", "folder",
+        ]
+        for key in keys {
+            if let value = input?[key]?.stringValue, !value.isEmpty, !paths.contains(value) { paths.append(value) }
+        }
+        for key in ["paths", "files"] {
+            let listed = input?[key]?.arrayValue?.compactMap(\.stringValue) ?? []
+            for value in listed where !paths.contains(value) { paths.append(value) }
+        }
+        return paths
+    }
+
+    static func targetPaths(of call: ACPToolCall) -> [String] {
+        targetPaths(paths: (call.locations ?? []).map(\.path), input: call.rawInput)
+    }
+
     static func describe(_ call: AgentStepCall, visibility: AgentStepVisibility) -> AgentStep {
         if let tool = note62Tool([call.name, call.title]) {
             var step = describe(note62: tool, input: call.input, visibility: visibility)
@@ -368,15 +390,9 @@ enum AgentStepDescriber {
         }
         let safe = !call.unsafeInput
         func files() -> [AgentStep.Target] {
-            var paths = call.paths
-            if paths.isEmpty {
-                for key in ["file_path", "filePath", "path", "notebook_path", "source", "from"] {
-                    if let value = call.input?[key]?.stringValue, !value.isEmpty {
-                        paths = [value]
-                        break
-                    }
-                }
-            }
+            // The paths of the call are all the places it names (`locations` and every argument that is a path), each
+            // looked at on its own: one innocent path does not vouch for another.
+            let paths = targetPaths(paths: call.paths, input: call.input)
             return paths.map { target(path: $0, folder: false, visibility) }
         }
         switch call.kind {
@@ -470,7 +486,8 @@ enum AgentStepDescriber {
                 if words.count >= 3, shells.contains(basename(words[0])), isShellFlag(words[1]) {
                     return words[2]
                 }
-                return words.map { $0.contains(" ") ? "'\($0)'" : $0 }.joined(separator: " ")
+                // Every word is quoted, so that a `#`, a `;` or a space in one stays part of it.
+                return words.map { "'" + $0.replacingOccurrences(of: "'", with: "'\\''") + "'" }.joined(separator: " ")
             }
         }
         return nil
