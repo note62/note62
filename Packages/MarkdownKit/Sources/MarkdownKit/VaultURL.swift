@@ -14,12 +14,18 @@ public enum VaultURL {
         public var suffix: String
     }
 
-    /// The parts of `destination` when it names a file of the vault (also written without the scheme, `//vault/…`,
+    /// The parts of `written` when it names a file of the vault (also written without the scheme, `//vault/…`,
     /// as the page of the preview reads it), `nil` for anything else (another scheme or
     /// host, no path, a path the preview refuses: a backslash or a NUL character). The scheme and the host are read
     /// without regard to case, a user name and a port in the authority are ignored: reading more than the preview
     /// serves only protects more.
-    public static func parts(of destination: String) -> Parts? {
+    public static func parts(of written: String) -> Parts? {
+        // As the URL parser of the browser: the C0 controls and spaces around it go, a tab or a line break in it
+        // is dropped (a percent-encoded one stays).
+        var scalars = String.UnicodeScalarView(written.unicodeScalars.filter { !["\t", "\n", "\r"].contains($0) })
+        while let first = scalars.first, first.value <= 0x20 { scalars.removeFirst() }
+        while let last = scalars.last, last.value <= 0x20 { scalars.removeLast() }
+        let destination = String(scalars)
         // A scheme-relative destination (`//vault/…`) is read against the page of the preview (`note62://app/…`).
         let schemeLength =
             destination.lowercased().hasPrefix("note62://") ? 9 : destination.hasPrefix("//") ? 2 : 0

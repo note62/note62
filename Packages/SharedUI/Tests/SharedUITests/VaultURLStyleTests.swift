@@ -90,4 +90,13 @@ import Testing
             in: markdown, of: "Note.md", index: NoteLinkIndex(root: tree), tree: tree)
         #expect(found.isEmpty)
     }
+
+    @Test func aLineBreakInAnAttributeURLIsDroppedAsTheBrowserDoes() {
+        let markdown = "<img src=\"note62://vault/attachments/pho&#10;to.png\">\n"
+        let path = "attachments/photo.png"
+        let tree = AttachmentLinkDestinationTests().tree(with: [path])
+        let found = AttachmentProtection.attachments(
+            in: markdown, of: "Note.md", index: NoteLinkIndex(root: tree), tree: tree)
+        #expect(found == [path])
+    }
 }

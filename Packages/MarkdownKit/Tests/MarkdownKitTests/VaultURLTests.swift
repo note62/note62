@@ -47,6 +47,13 @@ import Testing
         #expect(VaultURL.parts(of: "/vault/a.png") == nil)
     }
 
+    /// The browser drops a tab or a line break inside a URL and the controls and spaces around it.
+    @Test func tabsAndLineBreaksAreDroppedAsTheBrowserDoes() {
+        #expect(VaultURL.parts(of: "note62://vault/attachments/pho\nto.png")?.path == "attachments/photo.png")
+        #expect(VaultURL.parts(of: " \u{01}note62://va\tult/a\r.png\n ")?.path == "a.png")
+        #expect(VaultURL.parts(of: "note62://vault/a%0Ab.png")?.path == "a\nb.png", "an encoded one stays")
+    }
+
     @Test func otherDestinationsAreNotFilesOfTheVault() {
         for text in [
             "note62://app/a.png", "note62://vaultx/a.png", "note62://vault.example/a.png", "https://vault/a.png",
