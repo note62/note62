@@ -5,7 +5,7 @@ import SwiftUI
 
 /// The status bar over the whole width of the window (docs/09), 26 pt: on the left the state of saving and, while it
 /// works, of the indexing, on the right the facts about the open note (the format, the number of backlinks, of
-/// words, of characters and of lines and, while the editor is shown, the line and column of the cursor), the state
+/// lines, of words and of characters and, while the editor is shown, the line and column of the cursor), the state
 /// of the agent and, last, the state of synchronization in words. The backlinks and the agent open their cards of
 /// the right panel.
 struct WindowStatusBar: View {
@@ -43,9 +43,9 @@ struct WindowStatusBar: View {
                             }
                         })
                 }
+                Text("\(counts.lines) lines")
                 Text("\(counts.words) words")
                 Text("\(counts.characters) characters")
-                Text("\(counts.lines) lines")
                 if mode != .preview {
                     // The editor does not report moves of the cursor, so the position is read a few times a second.
                     TimelineView(.periodic(from: .now, by: 0.25)) { _ in
