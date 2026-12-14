@@ -13,10 +13,12 @@ import VaultKit
 /// element is: reading more than the sanitizer lets through only protects more. The text of other attributes (`alt`,
 /// `title`) is no URL.
 struct HTMLVaultURLs {
-    /// A URL as written in the text (character references not decoded) and its UTF-16 range.
+    /// A URL as written in the text (character references not decoded) and its UTF-16 range. `cssEscaped`: the URL
+    /// is in a style, where a backslash escapes the next character (``cssUnescaped(_:)`` reads it).
     struct Found: Equatable {
         var range: Range<Int>
         var text: String
+        var cssEscaped = false
     }
 
     private let units: [UInt16]
@@ -184,7 +186,8 @@ struct HTMLVaultURLs {
     // MARK: style
 
     /// Every `note62://` of a style value: in quotes up to the same quote, otherwise (`url(…)`) up to a quote, the
-    /// closing parenthesis or white space. Commas and semicolons are part of an unquoted CSS URL, not its end.
+    /// closing parenthesis or white space. Commas and semicolons are part of an unquoted CSS URL, not its end, and a
+    /// character after a backslash is escaped: `\)` is a parenthesis of the name.
     private func collectStyle(_ value: Value, into urls: inout [Found]) {
         let u = value.units
         var p = 0
@@ -195,10 +198,35 @@ struct HTMLVaultURLs {
             }
             let quote = p > 0 && (u[p - 1] == 0x22 || u[p - 1] == 0x27) ? u[p - 1] : nil
             var e = p
-            while e < u.count, !endsStyleURL(u[e], quote: quote) { e += 1 }
+            var escaped = false
+            while e < u.count, !endsStyleURL(u[e], quote: quote) {
+                if u[e] == 0x5C, e + 1 < u.count, !isNewline(u[e + 1]) {
+                    escaped = true
+                    e = endOfEscape(u, after: e)
+                } else {
+                    e += 1
+                }
+            }
+            let before = urls.count
             add(value, p..<e, into: &urls)
+            if escaped, urls.count > before { urls[before].cssEscaped = true }
             p = max(e, p + 1)
         }
+    }
+
+    private func isNewline(_ unit: UInt16) -> Bool { unit == 0x0A || unit == 0x0C || unit == 0x0D }
+
+    /// The end of the CSS escape at the backslash `start`: one character, or up to six hexadecimal digits and one
+    /// white space after them.
+    private func endOfEscape(_ u: [UInt16], after start: Int) -> Int {
+        var e = start + 1
+        while e < u.count, e - start <= 6, isHexDigit(u[e]) { e += 1 }
+        guard e > start + 1 else { return start + 2 }
+        return e < u.count && isSpace(u[e]) ? e + 1 : e
+    }
+
+    private func isHexDigit(_ unit: UInt16) -> Bool {
+        (unit >= 0x30 && unit <= 0x39) || ((unit | 0x20) >= 0x61 && (unit | 0x20) <= 0x66)
     }
 
     private func endsStyleURL(_ unit: UInt16, quote: UInt16?) -> Bool {
@@ -227,6 +255,35 @@ struct HTMLVaultURLs {
     }
 }
 
+extension HTMLVaultURLs {
+    /// The text of a CSS URL with its escapes read: `\` and up to six hexadecimal digits (and one white space after
+    /// them) is that code point (U+FFFD when it is none), `\` and another character is that character.
+    static func cssUnescaped(_ text: String) -> String {
+        var result = ""
+        var scalars = Array(text.unicodeScalars)[...]
+        while let scalar = scalars.popFirst() {
+            guard scalar == "\\", let next = scalars.first else {
+                result.unicodeScalars.append(scalar)
+                continue
+            }
+            var hex = ""
+            while hex.count < 6, let digit = scalars.first, digit.properties.isASCIIHexDigit {
+                hex.unicodeScalars.append(digit)
+                scalars.removeFirst()
+            }
+            guard !hex.isEmpty else {
+                result.unicodeScalars.append(next)
+                scalars.removeFirst()
+                continue
+            }
+            if let space = scalars.first, [" ", "\t", "\n", "\r", "\u{0C}"].contains(space) { scalars.removeFirst() }
+            let value = UInt32(hex, radix: 16) ?? 0
+            result.unicodeScalars.append(value == 0 ? "\u{FFFD}" : Unicode.Scalar(value) ?? "\u{FFFD}")
+        }
+        return result
+    }
+}
+
 // swiftlint:enable identifier_name
 
 extension AttachmentProtection {
@@ -250,7 +307,9 @@ extension AttachmentProtection {
         }
         var result: [FileLink] = []
         for url in scanned.urls where !isKnown(url.range) {
-            if let found = link(target: VaultURL.decodingHTMLReferences(url.text), range: url.range) {
+            let decoded = VaultURL.decodingHTMLReferences(url.text)
+            let target = url.cssEscaped ? HTMLVaultURLs.cssUnescaped(decoded) : decoded
+            if let found = link(target: target, range: url.range) {
                 result.append(found)
             }
         }

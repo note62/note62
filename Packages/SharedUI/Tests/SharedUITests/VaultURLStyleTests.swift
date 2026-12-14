@@ -25,4 +25,21 @@ import Testing
             in: markdown, of: "Note.md", index: NoteLinkIndex(root: tree), tree: tree)
         #expect(found.sorted() == paths)
     }
+
+    @Test(arguments: [
+        (#"attachments/photo\(1\).png"#, "attachments/photo(1).png"),
+        (#"attachments/a\ b.png"#, "attachments/a b.png"),
+        (#"attachments/\31 .png"#, "attachments/1.png"),
+    ])
+    func anEscapeInAStyleURLIsRead(_ written: String, _ path: String) {
+        let markdown = "<div style=\"background-image:url(note62://vault/\(written))\">photo</div>\n"
+        let tree = AttachmentLinkDestinationTests().tree(with: [path])
+        let found = AttachmentProtection.attachments(
+            in: markdown, of: "Note.md", index: NoteLinkIndex(root: tree), tree: tree)
+        #expect(found == [path])
+    }
+
+    @Test func cssUnescapingReadsHexAndCharacterEscapes() {
+        #expect(HTMLVaultURLs.cssUnescaped(#"a\(b\29 c\0"#) == "a(b)c\u{FFFD}")
+    }
 }
