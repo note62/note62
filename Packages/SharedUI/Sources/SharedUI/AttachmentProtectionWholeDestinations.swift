@@ -161,13 +161,30 @@ extension AttachmentProtection {
 }
 
 extension String {
-    /// The `#` characters not directly after `except` (the `#` of `&#38;` is a character reference) replaced.
+    /// The `#` characters, and the character references that stand for one (`&#35;`, `&num;`, `&#x23;`), replaced.
+    /// The `#` of another reference (`&#38;`) is not one. `except` is the character that starts a reference.
     func replacingHashes(except: Character, with replacement: String) -> String {
         var result = ""
-        var previous: Character?
-        for character in self {
-            result += character == "#" && previous != except ? replacement : String(character)
-            previous = character
+        var index = startIndex
+        while index < endIndex {
+            let character = self[index]
+            let next = self.index(after: index)
+            if character == except, let end = self[next...].prefix(32).firstIndex(of: ";") {
+                let reference = String(self[index...end])
+                let decoded = VaultURL.unescapingMarkdown(reference)
+                if decoded == "#" {
+                    result += replacement
+                    index = self.index(after: end)
+                    continue
+                }
+                if decoded != reference {
+                    result += reference
+                    index = self.index(after: end)
+                    continue
+                }
+            }
+            result += character == "#" ? replacement : String(character)
+            index = next
         }
         return result
     }
