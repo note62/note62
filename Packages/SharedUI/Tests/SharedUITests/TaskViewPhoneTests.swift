@@ -110,11 +110,27 @@ private func day(_ offset: Int) throws -> TaskDate {
         let tomorrow = try day(1)
         let later = try day(3)
         let far = TaskDue(date: try day(400))
-        #expect(TaskDueText.text(TaskDue(date: today), now: now) == "Today")
+        let british = Locale(identifier: "en_GB")
+        #expect(TaskDueText.text(TaskDue(date: today), now: now, locale: british) == "Today")
         #expect(
-            TaskDueText.text(TaskDue(date: tomorrow, time: TaskTime(hour: 8, minute: 5)), now: now) == "Tomorrow 08:05")
+            TaskDueText.text(TaskDue(date: tomorrow, time: TaskTime(hour: 15, minute: 5)), now: now, locale: british)
+                == "Tomorrow 15:05")
         #expect(!TaskDueText.text(far, now: now).isEmpty)
         #expect(TaskDates.day(TaskDates.date(later) ?? now) == later)
+    }
+
+    @Test func theTimeOfADueDateFollowsTheLocale() throws {
+        // Noon UTC of 2026-12-10: the same day in every time zone the tests run in.
+        let now = Date(timeIntervalSince1970: 1_796_904_000)
+        let day = try #require(TaskDate(year: 2026, month: 12, day: 20))
+        let due = TaskDue(date: day, time: TaskTime(hour: 15, minute: 5))
+        let american = TaskDueText.text(due, now: now, locale: Locale(identifier: "en_US"))
+            .replacingOccurrences(of: "\u{202F}", with: " ")
+        #expect(american.hasPrefix("Dec 20") && american.hasSuffix("3:05 PM"))
+        let british = TaskDueText.text(due, now: now, locale: Locale(identifier: "en_GB"))
+        #expect(british.hasPrefix("20 Dec") && british.hasSuffix("15:05"))
+        let czech = TaskDueText.text(due, now: now, locale: Locale(identifier: "cs_CZ"))
+        #expect(czech.hasSuffix("15:05") && !czech.contains("2026"))
     }
 
     @Test func sectionsAreTitledByTheirGroup() throws {

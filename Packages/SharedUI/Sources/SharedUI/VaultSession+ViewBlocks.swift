@@ -57,7 +57,7 @@ extension VaultSession {
     /// `view: <name>` that refers to a saved view; a wrong definition, or a saved view that is missing or cannot
     /// be read, gives the error and nothing else. Locked notes are not in the index (docs/16), so they are not in
     /// any result. Without an index the blocks stay placeholders (they are not in the result).
-    public func viewBlocks(in text: String, now: Date = Date()) async -> ViewBlockResults {
+    public func viewBlocks(in text: String, now: Date = Date(), locale: Locale = .current) async -> ViewBlockResults {
         let blocks = ViewBlock.find(in: text)
         guard !blocks.isEmpty, let index, let context = ViewContext(now: now, timeZone: .current) else {
             return ViewBlockResults()
@@ -114,7 +114,7 @@ extension VaultSession {
             do {
                 let range = ViewPanelModel.calendarRange(month: Self.firstDay(of: context.today))
                 let result = try await engine.evaluate(definition, calendarRange: range)
-                results.views[key] = ViewBlockRenderer(texts: texts, context: context).block(
+                results.views[key] = ViewBlockRenderer(texts: texts, context: context, locale: locale).block(
                     result, savedName: savedName)
             } catch {
                 results.views[key] = PreviewViewBlock(
@@ -141,10 +141,13 @@ extension VaultSession {
     }
 }
 
-/// Turns the result of a view into what the page draws: texts only, already formatted.
+/// Turns the result of a view into what the page draws: texts only, already formatted. The values of the cells
+/// (dates, numbers) are written the way `locale` does; the times of the entries of a calendar stay `HH:MM` for the
+/// page, which formats them for the locale it was given.
 struct ViewBlockRenderer {
     let texts: ViewBlockTexts
     let context: ViewContext
+    var locale: Locale = .current
 
     /// Notes of the items, by path, in order of first use.
     private final class NoteTable {
@@ -194,7 +197,7 @@ struct ViewBlockRenderer {
             guard !totals.isEmpty else { return nil }
             var cells = table.columns.map { column in
                 totals.filter { $0.total.column == column.name && !$0.value.isEmpty }.map { total in
-                    Self.symbol(of: total.total.operation) + " " + total.value.displayText
+                    Self.symbol(of: total.total.operation) + " " + total.value.localizedText(locale: locale)
                 }.joined(separator: " · ")
             }
             if cells.first?.isEmpty == true { cells[0] = texts.total }
@@ -204,11 +207,12 @@ struct ViewBlockRenderer {
             let rows = group.rows.compactMap { row -> PreviewViewBlock.Table.Row? in
                 guard budget.take() else { return nil }
                 return PreviewViewBlock.Table.Row(
-                    note: notes.index(of: row.path), title: row.title, cells: row.cells.map(\.displayText))
+                    note: notes.index(of: row.path), title: row.title,
+                    cells: row.cells.map { $0.localizedText(locale: locale) })
             }
             return PreviewViewBlock.Table.Group(
                 title: table.groupColumn == nil
-                    ? nil : (group.key.isEmpty ? texts.noValue : group.key.displayText),
+                    ? nil : (group.key.isEmpty ? texts.noValue : group.key.localizedText(locale: locale)),
                 count: group.rows.count, rows: rows, totals: table.groupColumn == nil ? nil : totals(group.totals))
         }
         return PreviewViewBlock.Table(
@@ -274,7 +278,7 @@ struct ViewBlockRenderer {
                 dailyNote: day.dailyNote.map { notes.index(of: $0) }, entries: day.entries.compactMap(entry))
         }
         var symbolCalendar = Foundation.Calendar(identifier: .gregorian)
-        symbolCalendar.locale = .current
+        symbolCalendar.locale = locale
         let symbols = symbolCalendar.shortStandaloneWeekdaySymbols
         // The symbols start with Sunday; the calendar starts with Monday.
         let weekdays = symbols.count == 7 ? Array(symbols[1...]) + [symbols[0]] : symbols
@@ -289,7 +293,7 @@ struct ViewBlockRenderer {
         guard
             let date = calendar.date(from: DateComponents(year: first.year, month: first.month, day: 1, hour: 12))
         else { return "\(first.year)-\(first.month)" }
-        return date.formatted(.dateTime.month(.wide).year())
+        return date.formatted(.dateTime.month(.wide).year().locale(locale))
     }
 
     private static func stateName(_ state: TaskState) -> String {

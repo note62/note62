@@ -137,7 +137,7 @@ private func undo(_ controller: EditorController) {
         controller.showDatePopup(forClickAt: 15)
         let model = try #require(controller.datePopup?.model)
         #expect(model.value.date == TaskDate(year: 2026, month: 12, day: 11))
-        #expect(model.timeText == "09:30")
+        #expect(model.typedTime == TaskTime(hour: 9, minute: 30))
         #expect(model.value.recurrence == .interval(count: 1, unit: .week))
         model.choose(.noTime)
         newUndoStep(controller)
