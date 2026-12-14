@@ -99,6 +99,15 @@ import Testing
         #expect(found == [" photo.png"])
     }
 
+    /// The image shows its whole destination: a moved file named by the part up to the `#` does not rewrite it.
+    @Test func anImageIsNotRedirectedByTheFileItDoesNotShow() {
+        let tree = AttachmentLinkDestinationTests().tree(with: ["attachments/photo.png#1.png", "attachments/photo.png"])
+        let redirect = AttachmentProtection.redirectedText(
+            "![](attachments/photo.png#1.png)\n", of: "Note.md", tree: tree,
+            renames: ["attachments/photo.png": "photo-2.png"])
+        #expect(redirect == .unchanged)
+    }
+
     /// Where both readings name a moved file, an image follows the whole destination (as the preview shows it) and
     /// a link the part up to the `#`.
     @Test func overlappingReadingsAreRedirectedTheWayThePreviewReadsThem() {

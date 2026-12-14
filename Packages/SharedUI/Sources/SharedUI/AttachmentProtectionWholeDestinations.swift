@@ -50,6 +50,21 @@ extension AttachmentProtection {
 }
 
 extension AttachmentProtection {
+    /// `links` without the readings the preview does not show: where the whole destination of an image names a file,
+    /// the image shows that file, so its reading up to the `#` is left out (whether or not either file is renamed).
+    static func shownReadings(of links: [FileLink], from note: String, index: NoteLinkIndex) -> [FileLink] {
+        let shownWhole = Set(
+            links.filter { link in
+                link.isImage && link.isWholeDestination && !link.isMixedReference
+                    && index.resolveAttachment(linkTarget: link.target, isWikilink: false, from: note) != nil
+            }.compactMap(\.targetRange))
+        guard !shownWhole.isEmpty else { return links }
+        return links.filter { link in
+            link.isWholeDestination || !link.isImage || link.isMixedReference
+                || link.targetRange.map { !shownWhole.contains($0) } ?? true
+        }
+    }
+
     /// A definition that images and links share has two readings (the whole destination and the part before the `#`).
     /// When they name two different attachments and one of them is renamed, the text cannot be rewritten for both
     /// uses: the lock is refused, not an image left pointing at a file that is gone.

@@ -528,7 +528,7 @@ enum AttachmentProtection {
         let source = text as NSString
         let links = fileLinks(in: text)
         if hasUnrewritableReference(links, of: note, index: index, renames: renames) { return .invalid }
-        for link in links {
+        for link in shownReadings(of: links, from: note, index: index) {
             guard
                 let target = index.resolveAttachment(linkTarget: link.target, isWikilink: link.isWikilink, from: note),
                 let newName = renames[target.path], let range = link.targetRange
