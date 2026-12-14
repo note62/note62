@@ -59,6 +59,13 @@ import Testing
         #expect(targets("[t](\nhttps://example.com/a.png\n)").isEmpty)
     }
 
+    @Test func anEvenRunOfBackslashesDoesNotEscapeTheBracket() {
+        let found = MarkdownDocument("\\\\![a](\nx.png) \\![b](\ny.png)").inlineDestinations
+        #expect(found.map(\.isImage) == [true, true])
+        let escaped = MarkdownDocument("![a \\] b](\nx.png)").inlineDestinations
+        #expect(escaped.map(\.isImage) == [true])
+    }
+
     @Test func codeAndCommentsAreLeftOut() {
         #expect(targets("```\n![p](\na.png\n)\n```\n").isEmpty)
         #expect(targets("%%\n![p](\na.png\n)\n%%\n").isEmpty)

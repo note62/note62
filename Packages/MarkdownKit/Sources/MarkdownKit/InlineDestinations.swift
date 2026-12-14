@@ -40,8 +40,11 @@ extension MarkdownDocument {
         var lastOpen = 0
         // The unescaped `[` that are still open: the one a `]` closes tells an image (`![`) from a link.
         var openers: [Int] = []
+        // The backslashes directly before `i`, counted along the scan: a unit after an odd number is escaped.
+        var backslashes = 0
         for i in 0..<max(units.count - 1, 0) {
-            let escaped = Self.isEscaped(units, at: i)
+            let escaped = backslashes % 2 == 1
+            backslashes = units[i] == 0x5C ? backslashes + 1 : 0
             if units[i] == 0x5B {
                 labelOpen = true
                 lastOpen = i
@@ -70,13 +73,6 @@ extension MarkdownDocument {
             }
         }
         return result
-    }
-
-    /// Whether the unit at `i` follows an odd number of backslashes.
-    private static func isEscaped(_ units: [UInt16], at i: Int) -> Bool {
-        var count = 0
-        while i - count > 0, units[i - count - 1] == 0x5C { count += 1 }
-        return count % 2 == 1
     }
 }
 

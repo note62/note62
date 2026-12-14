@@ -91,6 +91,14 @@ import Testing
         #expect(redirect == .rewritten("![](attachments/copy.png)\n"))
     }
 
+    /// A decoded Markdown path keeps its spaces at the ends (`%20photo.png` is ` photo.png`), as the preview reads it.
+    @Test func aSpaceAtTheStartOfAnImageNameIsPartOfIt() {
+        let tree = AttachmentLinkDestinationTests().tree(with: [" photo.png"], decoys: ["photo.png"])
+        let found = AttachmentProtection.attachments(
+            in: "![](%20photo.png)\n", of: "Note.md", index: NoteLinkIndex(root: tree), tree: tree)
+        #expect(found == [" photo.png"])
+    }
+
     /// Where both readings name a moved file, an image follows the whole destination (as the preview shows it) and
     /// a link the part up to the `#`.
     @Test func overlappingReadingsAreRedirectedTheWayThePreviewReadsThem() {

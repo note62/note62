@@ -122,8 +122,9 @@ public struct NoteLinkIndex: Sendable {
     /// The attachment a target such as `Ararat-2026-12-10-1530.jpg` or `attachments/a.pdf` points to: by name
     /// (the nearest one when several files have it), by the exact path from the root of the vault (also written
     /// with a leading `/`), or by a path that ends with the target. The exact path wins over the ends.
-    public func resolveAttachment(_ target: String, from note: String) -> NoteLinkTarget? {
-        var name = target.trimmingCharacters(in: .whitespaces)
+    /// `keepingSpaces`: a decoded Markdown path, whose spaces at the ends belong to the name (`%20photo.png`).
+    public func resolveAttachment(_ target: String, from note: String, keepingSpaces: Bool = false) -> NoteLinkTarget? {
+        var name = keepingSpaces ? target : target.trimmingCharacters(in: .whitespaces)
         while name.hasPrefix("/") { name.removeFirst() }
         guard !name.isEmpty, let candidates = attachmentsByName[Self.fold((name as NSString).lastPathComponent)]
         else { return nil }
@@ -143,8 +144,11 @@ public struct NoteLinkIndex: Sendable {
     /// The attachment a link of `note` points to, written as a path relative to the note (`attachments/a.png`,
     /// `../a.png`), as a path from the root of the vault, or as a bare name. The result is the file as it is stored
     /// (a protected attachment has the `.n62lock` suffix).
-    public func resolveAttachment(linkTarget target: String, from note: String) -> NoteLinkTarget? {
-        let written = target.trimmingCharacters(in: .whitespaces)
+    /// `keepingSpaces` as in `resolveAttachment(_:from:keepingSpaces:)`.
+    public func resolveAttachment(
+        linkTarget target: String, from note: String, keepingSpaces: Bool = false
+    ) -> NoteLinkTarget? {
+        let written = keepingSpaces ? target : target.trimmingCharacters(in: .whitespaces)
         guard !written.isEmpty else { return nil }
         if written.contains("/") {
             let candidates = [
@@ -156,7 +160,7 @@ public struct NoteLinkIndex: Sendable {
                 }
             }
         }
-        return resolveAttachment(written, from: note)
+        return resolveAttachment(written, from: note, keepingSpaces: keepingSpaces)
     }
 
     /// The attachment a link of `note` shows, as the file is stored. A wikilink (`![[...]]`) is resolved as the
@@ -164,7 +168,8 @@ public struct NoteLinkIndex: Sendable {
     /// vault), the other links as Markdown does. Protecting a note and drawing it must pick the same file.
     public func resolveAttachment(linkTarget target: String, isWikilink: Bool, from note: String) -> NoteLinkTarget? {
         if isWikilink, let shown = previewAttachment(target, from: note) { return shown }
-        return resolveAttachment(linkTarget: target, from: note)
+        // A Markdown destination is decoded already: its spaces are part of the name, as the preview reads it.
+        return resolveAttachment(linkTarget: target, from: note, keepingSpaces: !isWikilink)
     }
 
     /// The file the preview draws for the wikilink text `written`: the single mapping behind `targets(from:)`.
