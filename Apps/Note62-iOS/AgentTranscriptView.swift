@@ -227,7 +227,16 @@ enum AgentTexts {
             String(localized: "The permission level changed, so a new conversation started.")
         case .noteNotSaved:
             String(localized: "The open note could not be saved, so the message was not sent.")
-        case .readOnlyHistory, .freshAgentContext, .turnLimit, .conversationDeleted, .onDeviceFallback:
+        case .readOnlyHistory:
+            String(
+                localized: "This conversation was saved with other excluded folders, so it is shown for reading only.")
+        case .freshAgentContext:
+            String(
+                localized: """
+                    The agent gets nothing from this conversation: it starts with a new context, because the earlier \
+                    messages may quote a note that is protected now.
+                    """)
+        case .turnLimit, .conversationDeleted, .onDeviceFallback:
             String(localized: "A new conversation started.")
         case .agentWriteRefused, .agentChangesUnknown, .agentModeLeft, .agentModeLoop, .agentNotRestricted:
             AgentSafetyNoticeText.text(of: notice)

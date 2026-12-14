@@ -253,6 +253,38 @@
         }
       }
     },
+    "This conversation was saved with other excluded folders, so it is shown for reading only.": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Konverzace byla uložena s jinými vyloučenými složkami, proto je jen ke čtení."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "This conversation was saved with other excluded folders, so it is shown for reading only."
+          }
+        }
+      }
+    },
+    "The agent gets nothing from this conversation: it starts with a new context, because the earlier messages may quote a note that is protected now.": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Agent z této konverzace nic nedostane: začíná s novým kontextem, protože dřívější zprávy mohou citovat poznámku, která je teď chráněná."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The agent gets nothing from this conversation: it starts with a new context, because the earlier messages may quote a note that is protected now."
+          }
+        }
+      }
+    },
     "`view: tag` needs a `tag` key": {
       "localizations": {
         "cs": {
