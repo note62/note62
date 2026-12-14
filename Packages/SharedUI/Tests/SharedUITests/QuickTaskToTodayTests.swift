@@ -60,3 +60,38 @@ private let moment: Date = {
         #expect(!folder.exists("Journal"))
     }
 }
+
+@MainActor @Suite struct QuickCaptureDraftTests {
+    @Test func unchangedDraftClosesAndEmpties() {
+        let left = QuickCapture.draft(after: "Pay rent", current: "Pay rent")
+        #expect(left.text.isEmpty)
+        #expect(left.close)
+    }
+
+    @Test func textTypedAfterTheSentOneStaysOpenWithTheRest() {
+        let left = QuickCapture.draft(after: "Pay rent", current: "Pay rent\nCall mum")
+        #expect(left.text == "Call mum")
+        #expect(!left.close)
+    }
+
+    @Test func aDraftRewrittenDifferentlyStaysWhole() {
+        let left = QuickCapture.draft(after: "Pay rent", current: "Buy milk")
+        #expect(left.text == "Buy milk")
+        #expect(!left.close)
+    }
+
+    @Test func aFailedWriteLeavesTheDraftAndTheSheetOpen() async throws {
+        let folder = try TempFolder()
+        try folder.write("Inbox/Tasks.md.n62lock", "x")
+        let session = try await makeSession(folder)
+        defer { session.stop() }
+        let model = QuickCaptureModel(
+            session: session, titles: .init(quickNote: "Q", photo: "P", scan: "S"))
+        model.beginText(.task)
+        model.draft = "Pay rent"
+        await model.submitText()
+        #expect(model.failure != nil)
+        #expect(model.draft == "Pay rent")
+        #expect(model.textKind == .task)
+    }
+}

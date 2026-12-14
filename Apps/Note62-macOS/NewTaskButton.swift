@@ -55,8 +55,10 @@ struct NewTaskButton: View {
         let sent = text
         do {
             try await session.captureTaskToToday(sent)
-            if text == sent { text = "" }
-            isOpen = false
+            // Typing continues while the note is written: only what was sent leaves the field.
+            let left = QuickCapture.draft(after: sent, current: text)
+            text = left.text
+            if left.close { isOpen = false }
         } catch QuickCaptureError.empty {
             // Nothing typed: nothing written, the popover stays.
         } catch QuickCaptureError.locked {

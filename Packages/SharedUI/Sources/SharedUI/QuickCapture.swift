@@ -66,6 +66,17 @@ public enum QuickCapture {
         return item.source
     }
 
+    /// What is left of a draft after `sent` was written while the user kept typing: the text typed after `sent`, or
+    /// the whole `current` draft when it does not start with `sent` (nothing is dropped). `close` says the draft is
+    /// empty, so its sheet or popover can close.
+    public static func draft(after sent: String, current: String) -> (text: String, close: Bool) {
+        if current == sent { return ("", true) }
+        let rest =
+            current.hasPrefix(sent)
+            ? String(current.dropFirst(sent.count)).drop(while: \.isNewline).description : current
+        return (rest, rest.isEmpty)
+    }
+
     /// `current` with `line` added as the last line.
     public static func appending(_ line: String, to current: String) -> String {
         if current.isEmpty { return line + "\n" }
