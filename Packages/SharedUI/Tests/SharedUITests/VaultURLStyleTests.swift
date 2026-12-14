@@ -221,4 +221,16 @@ import Testing
         #expect(redirect(paths) == .invalid)
         #expect(redirect([]) == .unchanged)
     }
+
+    /// A reference image whose label spans lines shows the file `#photo.png`, whichever way it names its definition.
+    @Test(arguments: [
+        "![multi\nline][pic]\n\n[pic]: #photo.png\n", "![multi\nline][]\n\n[multi line]: #photo.png\n",
+        "![multi\nline]\n\n[multi line]: #photo.png\n",
+    ])
+    func aMultilineReferenceImageToAFileStartingWithAHashIsFound(_ markdown: String) {
+        let tree = AttachmentLinkDestinationTests().tree(with: ["#photo.png"])
+        let found = AttachmentProtection.attachments(
+            in: markdown, of: "Note.md", index: NoteLinkIndex(root: tree), tree: tree)
+        #expect(found == ["#photo.png"])
+    }
 }

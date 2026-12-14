@@ -29,12 +29,21 @@ extension DocumentBuilder {
     /// How each label is used: by an image (`![a][b]`), by a link, or both.
     private func referenceKinds() -> [String: (image: Bool, link: Bool)] {
         var kinds: [String: (image: Bool, link: Bool)] = [:]
+        let multiline = multilineReferenceUses()
+        let claimed = multiline.compactMap(\.claimed)
         for (position, token) in tokens.enumerated() {
             let isLink = token.kind == .linkReference
-            guard isLink || token.kind == .imageReference, let key = referenceKey(at: position) else { continue }
+            guard isLink || token.kind == .imageReference, let key = referenceKey(at: position),
+                !claimed.contains(where: { $0.contains(token.range.lowerBound) })
+            else { continue }
             var use = kinds[key] ?? (image: false, link: false)
             if isLink { use.link = true } else { use.image = true }
             kinds[key] = use
+        }
+        for found in multiline {
+            var use = kinds[found.key] ?? (image: false, link: false)
+            if found.isImage { use.image = true } else { use.link = true }
+            kinds[found.key] = use
         }
         return kinds
     }

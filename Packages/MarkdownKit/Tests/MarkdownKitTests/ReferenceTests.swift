@@ -388,3 +388,20 @@ private func tokenizer(_ text: String, applying edits: [(Range<Int>, String)]) -
     #expect(definitions.map(\.kind) == [.image, .markdown, .markdown])
     #expect(definitions.map(\.isUsedByImage) == [true, false, true])
 }
+
+@Test(arguments: [
+    "![multi\nline][pic]\n\n[pic]: #p.png\n", "![multi\nline][]\n\n[multi line]: #p.png\n",
+    "![multi\nline]\n\n[multi line]: #p.png\n", "x [intro] ![multi\nline][pic]\n\n[pic]: #p.png\n",
+])
+func aReferenceWithAMultilineLabelMakesItsDefinitionAnImage(_ text: String) {
+    let definition = MarkdownDocument(text).links.first { $0.targetRange != nil }
+    #expect(definition?.kind == .image)
+    #expect(definition?.isUsedByImage == true)
+}
+
+@Test func aMultilineLinkReferenceLeavesItsDefinitionALinkAndAMixedOneIsMarked() {
+    let link = MarkdownDocument("[multi\nline][pic]\n\n[pic]: p.png\n").links.first { $0.targetRange != nil }
+    #expect(link?.kind == .markdown && link?.isUsedByImage == false)
+    let mixed = MarkdownDocument("![a\nb][pic] [c\nd][pic]\n\n[pic]: p.png\n").links.first { $0.targetRange != nil }
+    #expect(mixed?.kind == .markdown && mixed?.isUsedByImage == true)
+}
