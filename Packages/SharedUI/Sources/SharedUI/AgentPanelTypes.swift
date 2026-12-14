@@ -123,12 +123,15 @@ public struct AgentRemoteConflict: Equatable, Sendable {
     /// The note in the vault.
     public var path: String
     /// The note the agent's version is saved as (next to `path`, when the session ends); `nil` when the agent deleted
-    /// the note.
+    /// the note, the server found no free name or the name is in a place the agent may not use.
     public var copy: String?
+    /// The agent deleted the note (the only case the card says so; a missing `copy` alone does not mean a deletion).
+    public var deleted: Bool
 
-    public init(path: String, copy: String? = nil) {
+    public init(path: String, copy: String? = nil, deleted: Bool = false) {
         self.path = path
         self.copy = copy
+        self.deleted = deleted
     }
 }
 

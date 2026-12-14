@@ -225,6 +225,22 @@
         }
       }
     },
+    "The note keeps the vault's version.": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Poznámka zůstala ve verzi z vaultu."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The note keeps the vault's version."
+          }
+        }
+      }
+    },
     "and %lld more": {
       "localizations": {
         "cs": {

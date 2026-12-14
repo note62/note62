@@ -16,7 +16,7 @@ extension ACPWriteBack {
             }
         }
         guard !report.conflictNotices.contains(where: { $0.path == path }) else { return }
-        report.conflictNotices.append(ACPConflictNotice(path: path, copy: name))
+        report.conflictNotices.append(ACPConflictNotice(path: path, copy: name, deleted: !saved))
     }
 
     /// The name told to the client when it is still free, otherwise a free one.

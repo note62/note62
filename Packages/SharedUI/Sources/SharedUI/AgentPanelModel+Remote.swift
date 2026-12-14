@@ -270,7 +270,7 @@ extension AgentPanelModel {
         guard access.canUse(conflict.path) else { return }
         // The copy is a note next to the original; where it is not usable the name is left out.
         let copy = conflict.copy.flatMap { access.canUse($0) ? $0 : nil }
-        let item = AgentRemoteConflict(path: conflict.path, copy: copy)
+        let item = AgentRemoteConflict(path: conflict.path, copy: copy, deleted: conflict.deleted)
         flushText()
         let turnStart = entries.lastIndex { if case .user = $0.kind { true } else { false } } ?? -1
         let existing = entries.indices.last { index in

@@ -36,6 +36,8 @@ struct ACPConflictNotice: Sendable, Equatable {
     /// Where the agent's version will be saved next to the note when the session ends; nil for a deletion (nothing
     /// is saved) or when no free name was found.
     var copy: String?
+    /// The agent deleted the note (rather than changed it), so nothing is saved next to it.
+    var deleted = false
 
     /// The event as one text message of the protocol.
     var event: String {
@@ -43,6 +45,7 @@ struct ACPConflictNotice: Sendable, Equatable {
             "event": .string(ACPConfigure.conflictEvent), "path": .string(path),
         ]
         if let copy { fields["copy"] = .string(copy) }
+        if deleted { fields["deleted"] = .bool(true) }
         return JSONValue.object(fields).serializedString()
     }
 }

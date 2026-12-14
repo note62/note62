@@ -253,6 +253,22 @@
         }
       }
     },
+    "The note keeps the vault's version.": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Poznámka zůstala ve verzi z vaultu."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The note keeps the vault's version."
+          }
+        }
+      }
+    },
     "`view: tag` needs a `tag` key": {
       "localizations": {
         "cs": {

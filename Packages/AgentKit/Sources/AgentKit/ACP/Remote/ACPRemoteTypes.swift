@@ -110,10 +110,14 @@ public struct ACPRemoteConflict: Sendable, Equatable {
     /// Where the agent's version is saved next to the note when the session ends; `nil` when the agent deleted the
     /// note (nothing is saved) or the server found no free name.
     public var copy: String?
+    /// The agent deleted the note rather than changed it (`deleted` of the event); without it a missing `copy` says
+    /// nothing about what the agent did.
+    public var deleted: Bool
 
-    public init(path: String, copy: String? = nil) {
+    public init(path: String, copy: String? = nil, deleted: Bool = false) {
         self.path = path
         self.copy = copy
+        self.deleted = deleted
     }
 
     /// The events a client asks the server to send (`events` of `configure`).
@@ -127,7 +131,8 @@ public struct ACPRemoteConflict: Sendable, Equatable {
             let path = value["path"]?.stringValue, !path.isEmpty
         else { return nil }
         let copy = value["copy"]?.stringValue
-        return ACPRemoteConflict(path: path, copy: (copy?.isEmpty ?? true) ? nil : copy)
+        let deleted = value["deleted"]?.boolValue ?? false
+        return ACPRemoteConflict(path: path, copy: (copy?.isEmpty ?? true) ? nil : copy, deleted: deleted)
     }
 
     /// Whether the message is an event of the server (an object with `event` and without `method`) rather than a message

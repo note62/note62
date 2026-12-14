@@ -357,8 +357,11 @@ struct AgentRemoteConflictsCard: View {
                     if let copy = conflict.copy {
                         Text("Agent's version, saved when the session ends: \(copy)")
                             .chromeFont(11).foregroundStyle(chrome.muted).lineLimit(3).truncationMode(.middle)
-                    } else {
+                    } else if conflict.deleted {
                         Text("The agent wanted to delete this note. It was not deleted.")
+                            .chromeFont(11).foregroundStyle(chrome.muted)
+                    } else {
+                        Text("The note keeps the vault's version.")
                             .chromeFont(11).foregroundStyle(chrome.muted)
                     }
                 }

@@ -44,6 +44,8 @@ import Testing
         #expect(conflicts(setup).count == 1)
         #expect(conflicts(setup).first?.map(\.path) == ["Garden.md", "Other.md"])
         #expect(conflicts(setup).first?.first?.copy == nil)
+        // Without `deleted` a missing copy is not taken for a deletion.
+        #expect(conflicts(setup).first?.first?.deleted == false)
     }
 
     @Test func aNoteTheAgentMayNotSeeIsNotShown() async throws {

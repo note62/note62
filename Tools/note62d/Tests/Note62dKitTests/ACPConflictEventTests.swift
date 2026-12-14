@@ -64,6 +64,7 @@ struct ACPConflictEventTests {
                 #expect(turn.events.first?["path"]?.stringValue == "Plán.md")
                 let copy = turn.events.first?["copy"]?.stringValue ?? ""
                 #expect(copy.hasPrefix("Plán (konflikt fake ") && copy.hasSuffix(").md"))
+                #expect(turn.events.first?["deleted"] == nil)
                 // The vault is not overwritten; the copy is saved when the session ends, under the name told.
                 let current = vaultFiles(root)["Plán.md"].flatMap { String(data: $0, encoding: .utf8) }
                 #expect(current?.contains("somebody else") == true)
@@ -109,6 +110,7 @@ struct ACPConflictEventTests {
                 #expect(turn.events.count == 1)
                 #expect(turn.events.first?["path"]?.stringValue == "Plán.md")
                 #expect(turn.events.first?["copy"] == nil)
+                #expect(turn.events.first?["deleted"]?.boolValue == true)
             }
             try await env.sessionsEnded()
         }

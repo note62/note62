@@ -162,8 +162,11 @@ struct AgentRemoteConflictsView: View {
                     if let copy = conflict.copy {
                         Text("Agent's version, saved when the session ends: \(copy)")
                             .font(.footnote).foregroundStyle(.secondary)
-                    } else {
+                    } else if conflict.deleted {
                         Text("The agent wanted to delete this note. It was not deleted.")
+                            .font(.footnote).foregroundStyle(.secondary)
+                    } else {
+                        Text("The note keeps the vault's version.")
                             .font(.footnote).foregroundStyle(.secondary)
                     }
                 }
