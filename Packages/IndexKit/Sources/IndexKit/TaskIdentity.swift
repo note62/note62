@@ -87,6 +87,7 @@ enum TaskIdentityMatcher {
         matching.applyHints(hints, acceptable: acceptableHints)
         matching.pairUnchangedClosedTasks()
         matching.matchCompletedRecurrences()
+        matching.matchReopenedRecurrences()
         matching.pair(by: { $0.fullKey }, { $0.fullKey })
         matching.pair(by: { $0.text }, { $0.text })
         matching.pairOnTheSameLine()
@@ -200,7 +201,7 @@ enum TaskIdentityMatcher {
                 for done in newFree where missing > 0 && isCompletion(of: columns, new[done]) {
                     guard let open = reopenedLine(above: done, of: columns, excluding: reopened) else { continue }
                     completed.append(done)
-                    reopened.insert(open)
+                    if !open.reused { reopened.insert(open.line) }
                     missing -= 1
                 }
                 guard !completed.isEmpty else { continue }
@@ -211,21 +212,72 @@ enum TaskIdentityMatcher {
             }
         }
 
+        /// A completed recurring task that was reopened (the undo of the completion): the old done line and the open
+        /// occurrence right above it are now one open line with the due date of the done one. The done one is the
+        /// old task, so it keeps its id, and the occurrence is gone (its id is not taken by the open line).
+        mutating func matchReopenedRecurrences() {
+            for doneIndex in oldFree {
+                let done = old[doneIndex].columns
+                guard done.isDone, done.recurrence != nil,
+                    let open = oldFree.first(where: { isOccurrence(old[$0], above: old[doneIndex]) }),
+                    // the occurrence has no new line of its own: it was removed, not left alone
+                    !hasSurplus(old[open].columns, besides: [doneIndex, open]),
+                    let line = reopenedLine(of: old[doneIndex], besides: [doneIndex, open])
+                else { continue }
+                pair(doneIndex, line)
+                oldFree.removeAll { $0 == open }
+            }
+        }
+
+        /// The open occurrence of `done` (the old line right above it, same text and recurrence, a later date).
+        private func isOccurrence(_ candidate: StoredTask, above done: StoredTask) -> Bool {
+            let columns = candidate.columns
+            return columns.isOpenLike && candidate.line == done.line - 1 && columns.text == done.columns.text
+                && columns.recurrence == done.columns.recurrence && columns.due != done.columns.due
+        }
+
+        /// The new line of a reopened task: where the done line was (the removed occurrence above it is gone), else
+        /// the last fitting one, because identical lines before it are the unchanged copies (file order).
+        private func reopenedLine(of done: StoredTask, besides skipped: [Int]) -> Int? {
+            let fits = newFree.filter {
+                isReopening(of: done.columns, new[$0]) && hasSurplus(new[$0], besides: skipped)
+            }
+            return fits.first { lines[$0] == done.line - 1 } ?? fits.last
+        }
+
+        /// Whether `candidate` is a line that no unchanged old task accounts for: of the new lines with its full key,
+        /// as many as there are other old tasks with that key are those unchanged tasks, only the surplus is new.
+        private func hasSurplus(_ candidate: TaskColumns, besides skipped: [Int]) -> Bool {
+            let key = candidate.fullKey
+            let olds = oldFree.filter { !skipped.contains($0) && old[$0].columns.fullKey == key }.count
+            return newFree.filter { new[$0].fullKey == key }.count > olds
+        }
+
+        private func isReopening(of done: TaskColumns, _ candidate: TaskColumns) -> Bool {
+            candidate.isOpenLike && candidate.text == done.text && candidate.recurrence == done.recurrence
+                && candidate.due == done.due && candidate.doneDate == nil && candidate.priority == done.priority
+                && candidate.tags == done.tags
+        }
+
         private func isCompletion(of columns: TaskColumns, _ candidate: TaskColumns) -> Bool {
             candidate.isDone && candidate.text == columns.text && candidate.due == columns.due
                 && candidate.doneDate != nil
         }
 
-        /// The new open occurrence of a completed one: the line right above it, else the first one that fits.
-        private func reopenedLine(above done: Int, of columns: TaskColumns, excluding used: Set<Int>) -> Int? {
+        /// The new open occurrence of a completed one: the line right above it, else the first one that fits. A line
+        /// that an unchanged old task accounts for was there already (the completion found its next occurrence and
+        /// inserted none): it is only used when no inserted line fits, and it keeps its own id (`reused`).
+        private func reopenedLine(
+            above done: Int, of columns: TaskColumns, excluding used: Set<Int>
+        ) -> (line: Int, reused: Bool)? {
             let fits = newFree.filter {
                 !used.contains($0) && new[$0].isOpenLike && new[$0].text == columns.text
                     && new[$0].recurrence != nil && new[$0].due != nil && new[$0].due != columns.due
             }
-            // Not a line that is still the same as another old task: that one is not a new occurrence.
-            let oldKeys = Set(oldFree.map { old[$0].columns.fullKey })
-            return fits.first { lines[$0] == lines[done] - 1 } ?? fits.first { !oldKeys.contains(new[$0].fullKey) }
-                ?? fits.first
+            let spare = fits.filter { hasSurplus(new[$0], besides: []) }
+            if let line = spare.first(where: { lines[$0] == lines[done] - 1 }) ?? spare.first { return (line, false) }
+            guard let line = fits.first(where: { lines[$0] == lines[done] - 1 }) ?? fits.first else { return nil }
+            return (line, true)
         }
 
         /// Pairs old and new tasks with the same key, the k-th with the k-th in file order.

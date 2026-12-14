@@ -55,6 +55,13 @@ extension TaskItem {
         var ending = task.lineEnding
         if ending.isEmpty { ending = line > 0 ? lines[line - 1].ending : "\n" }
 
+        // The occurrence is already right above (a reopened task completed again): it is not inserted twice.
+        let above = line > 0 ? parseAll(in: text).first(where: { $0.lineNumber == line - 1 }) : nil
+        if let above, above.state == .open, matchesOccurrence(above, reopened) {
+            guard let result = edit(in: text, line: line, { $0 = completed }) else { return nil }
+            return TaskCompletion(text: result, openLine: line - 1, completedLine: line, nextDue: nextDue)
+        }
+
         func assemble(_ open: TaskItem) -> String {
             var result = String.UnicodeScalarView()
             for (number, original) in lines.enumerated() {
@@ -83,6 +90,57 @@ extension TaskItem {
             }
         }
         return nil
+    }
+
+    /// Reopens a done recurring task on `line` (0-based) of `text` (docs/07, "Opakování"): the undo of
+    /// ``completeRecurring(in:line:today:)``. The line gets `state` (open or in progress) and loses `done:`, and
+    /// the open occurrence that the completion inserted right above it is removed, so completing and reopening
+    /// again and again never leaves more than one following occurrence.
+    ///
+    /// The occurrence is removed only when it is exactly what the completion would insert now: the same indentation,
+    /// text and tokens, open, no `done:` and no block ID, and the due date that follows the due date of this task
+    /// (counted from its `done:` date, or from `today` when it has none). A line that was edited, moved or
+    /// completed meanwhile stays. The task keeps its place and line ending; subtasks and text below stay.
+    ///
+    /// Returns nil, and changes nothing, when `line` is not a done task with a recurrence, `state` is not open or
+    /// in progress, or there is no such occurrence above it (then the plain edit of the state applies).
+    public static func reopenRecurring(in text: String, line: Int, to state: TaskState, today: TaskDate) -> String? {
+        guard state == .open || state == .inProgress, line > 0 else { return nil }
+        let tasks = parseAll(in: text)
+        guard let task = tasks.first(where: { $0.lineNumber == line }), task.state == .done,
+            let recurrence = task.recurrence,
+            let above = tasks.first(where: { $0.lineNumber == line - 1 }), above.state == .open
+        else { return nil }
+        let doneDay = task.completedOn ?? today
+        guard let next = recurrence.nextOccurrence(after: task.due?.date ?? doneDay, notBefore: doneDay) else {
+            return nil
+        }
+        var expected = task
+        expected.setState(.open)
+        expected.removeOpenComment()
+        expected.setDue(TaskDue(date: next, time: task.due?.time))
+        expected.removeBlockID()
+        guard matchesOccurrence(above, expected),
+            let reopened = edit(in: text, line: line, { $0.setState(state, completedOn: nil) })
+        else { return nil }
+        let lines = splitLines(reopened)
+        var result = String.UnicodeScalarView()
+        for (number, original) in lines.enumerated() where number != line - 1 {
+            result.append(contentsOf: original.content)
+            result.append(contentsOf: original.ending.unicodeScalars)
+        }
+        let output = String(result)
+        guard parseAll(in: output).count == tasks.count - 1 else { return nil }
+        return output
+    }
+
+    /// Whether `line` is the open occurrence that completing the task would insert (`expected`), also in the form
+    /// without the one unmatched `%%` that the insertion may drop.
+    private static func matchesOccurrence(_ line: TaskItem, _ expected: TaskItem) -> Bool {
+        if line.source == expected.source { return true }
+        var stripped = expected
+        stripped.removeUnmatchedCommentMarker()
+        return stripped.source != expected.source && line.source == stripped.source
     }
 
     /// True when `after` (tasks of the new note) is `before` with the task on `line` completed and a new open task
