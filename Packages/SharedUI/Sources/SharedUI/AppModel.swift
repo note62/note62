@@ -34,6 +34,9 @@ public final class AppModel {
     /// Identifies the latest request to open a vault; results of older requests are dropped.
     @ObservationIgnored private var openRequest = 0
     @ObservationIgnored private let now: @MainActor () -> Date
+    /// Called with the IDs of vaults that stopped being usable from this app: removed from the list, or their folder
+    /// is gone or no longer reachable. The host takes their entries out of the system search (Spotlight).
+    @ObservationIgnored public var vaultsDidBecomeUnavailable: @MainActor ([UUID]) -> Void = { _ in }
 
     public init(
         store: any VaultStore,
@@ -103,6 +106,7 @@ public final class AppModel {
             resolved = try bookmarks.resolve(recent.bookmark)
         } catch {
             fail(.bookmarkUnresolvable(name: name), token: token)
+            if token == openRequest { vaultsDidBecomeUnavailable([recent.id]) }
             return
         }
         let scope = SecurityScope(url: resolved.url)
@@ -112,6 +116,8 @@ public final class AppModel {
         await open(
             scope: scope, name: name, bookmark: fresh ?? recent.bookmark, welcome: false,
             token: token)
+        // The folder is gone: nothing in the system search could be opened any more.
+        if token == openRequest, failure == .folderMissing(name: name) { vaultsDidBecomeUnavailable([recent.id]) }
     }
 
     /// Opens a folder the user has just chosen (a folder from `NSOpenPanel` carries security-scoped access).
@@ -238,5 +244,6 @@ public final class AppModel {
         store.recents = list
         recents = Self.sorted(list)
         if store.lastVaultID == recent.id { store.lastVaultID = nil }
+        vaultsDidBecomeUnavailable([recent.id])
     }
 }

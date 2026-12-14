@@ -198,3 +198,28 @@ private let sample: [TaskEntry] =
     let groups = TaskQuery(view: .upcoming).evaluate(entries("n.md", note), context: context)
     #expect(groups.map(\.entries.count) == [20_000, 1])
 }
+
+@Test func aViewByTagIgnoresTheCaseOfTheTag() {
+    let note = entries(
+        "n.md",
+        "- [ ] one #Home\n- [ ] two #home\n- [ ] three #HOME #x\n- [ ] four #home/kitchen\n- [ ] five #Čaj\n- [ ] six #čaj\n"
+    )
+    #expect(
+        texts(TaskQuery(view: .tag, tag: "home").evaluate(note, context: context)).sorted() == ["one", "three", "two"])
+    #expect(
+        texts(TaskQuery(view: .tag, tag: "#HoMe").evaluate(note, context: context)).sorted() == ["one", "three", "two"])
+    // A nested tag is its own tag, not a part of its parent.
+    #expect(texts(TaskQuery(view: .tag, tag: "Home/Kitchen").evaluate(note, context: context)) == ["four"])
+    // Accents are kept and the case of accented letters is ignored.
+    #expect(texts(TaskQuery(view: .tag, tag: "ČAJ").evaluate(note, context: context)).sorted() == ["five", "six"])
+    #expect(TaskQuery(view: .tag, tag: "caj").evaluate(note, context: context).isEmpty)
+}
+
+@Test func theKeyOfATagIsInNFCWithoutCaseAndWithoutTheHash() {
+    #expect(TagKey.of("#Café") == TagKey.of("cafe\u{0301}"))
+    #expect(TagKey.of("A/B") == "a/b")
+    #expect(TagKey.of("a/b") != TagKey.of("a"))
+    #expect(TagKey.of("cafe") != TagKey.of("café"))
+    #expect(TagKey.contains(["Home", "x"], "#home"))
+    #expect(!TagKey.contains(["home/kitchen"], "home"))
+}
