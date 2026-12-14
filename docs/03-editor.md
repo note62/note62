@@ -12,7 +12,7 @@ Editor zobrazuje čistý Markdown se zvýrazněnou syntaxí. Nic neskrývá a ne
 
 ## Soubory diagramů (prostý text)
 
-Soubor `.mermaid`, `.mmd`, `.puml` nebo `.plantuml` ([05](05-prilohy.md)) se otevře ve stejném editoru jako poznámka, ale jako **prostý text bez Markdownu** (`EditorConfiguration.isPlainText`, jen macOS): bez zvýraznění syntaxe, bez lomítkového menu a našeptávání `[[`, `#` a `@`, bez čipů a data, úkolů, frontmatteru, automatického párování znaků, klávesových zkratek formátování (⌘B, ⌘/ a další) a vkládání příloh (Return, Tab a psaní dělají jen to, co textové pole). Ukládání, zpět a znovu, hledání v editoru, čísla řádků a řešení změn na disku (konflikty synchronizace) jsou stejné jako u poznámky. Zvýraznění syntaxe Mermaid a PlantUML zatím není.
+Soubor `.mermaid`, `.mmd`, `.puml` nebo `.plantuml` ([05](05-prilohy.md)) se otevře ve stejném editoru jako poznámka, ale jako **prostý text bez Markdownu** (`EditorConfiguration.isPlainText`, jen macOS): bez zvýraznění Markdownu, bez lomítkového menu a našeptávání `[[`, `#` a `@`, bez čipů a data, úkolů, frontmatteru, automatického párování znaků, klávesových zkratek formátování (⌘B, ⌘/ a další) a vkládání příloh (Return, Tab a psaní dělají jen to, co textové pole). Ukládání, zpět a znovu, hledání v editoru, čísla řádků a řešení změn na disku (konflikty synchronizace) jsou stejné jako u poznámky. Zdroj diagramu se zvýrazní podle jazyka souboru (`EditorConfiguration.diagramLanguage`, viz „Zvýraznění diagramů“ níže).
 
 ## Zvýraznění syntaxe
 
@@ -22,7 +22,7 @@ Soubor `.mermaid`, `.mmd`, `.puml` nebo `.plantuml` ([05](05-prilohy.md)) se ote
 - **Rozsah rozpoznávání:** bloky jsou stejná podmnožina CommonMark jako v `TasksKit` (zásobník citací a položek seznamu, fence i za značkou seznamu a v citaci, odsazený kód, tabulky); líné pokračování citace či položky (řádek bez značky, který je text odstavce nad ním) kontejnery nezavírá, ale nemá v editoru styl citace ani calloutu (tokeny `.quote` a `.callout` vznikají jen ze značek `>`), zatímco model ho do calloutu počítá; `> a` a pod tím `<div>` je líný text, protože HTML bloky nejsou podporované; značka položky je i `1)` a číslovaná položka, která nezačíná číslem 1, nepřeruší odstavec; nepodporují se HTML bloky a víceřádkové `<!-- -->`; setext nadpisy (i víceřádkové) a blokový `$$` jsou podporované, `$$` bez uzavření (do konce poznámky nebo konce citace či položky) je obyčejný text. Odkaz přes referenci (`[a][b]`, `[b]`) je odkaz, jen když je štítek někde v poznámce definovaný; když se množina štítků změní, přeskenují se jen řádky, které štítek používají (v rámci rozpočtu přepočtu na pozadí). Odkazy přes referenci zatím nejsou v `MarkdownDocument.links`, tedy ani ve zpětných odkazech. Inline prvky (zvýraznění, kód, odkazy) se hledají jen v rámci řádku. Řádky delší než 10 000 znaků dostanou jen blokové tokeny.
 - **Neuzavřené `%%`, frontmatter a blok `$$`** jsou podle [02](02-format.md) obyčejný text. To závisí na konci dokumentu (u `$$` na konci poznámky, citace nebo položky), takže dokument, který takový prvek obsahuje, se po každé úpravě tokenizuje celý (rozsah je pak celý dokument). Ostatní řádky, které jen čekají na štítek odkazu (`[a]`, `[a][b]`), se po změně množiny štítků přeskenují po souvislých úsecích: `replace` hned jen ty u úpravy a zbytek vrací `continueRecompute` (po `maxLines` řádcích, každý úsek jako samostatná `Update`), takže editor nepřebarvuje úsek poznámky, který se nezměnil.
 - **Priorita `!`** se zvýrazní jen v úkolu (v běžném textu by zvýraznila každý samostatný vykřičník); datum `@…` a tag jen na začátku textu nebo za mezerou, nikdy v kódu, odkazu, URL ani komentáři.
-- Kód v kódových blocích se zatím neobarvuje podle jazyka (celý blok má jednotný styl kódu). Barvení podle jazyka je jen návrh; tree-sitter se nepoužívá ([11](11-distribuce.md)), lehká knihovna na regexech zatím není vybraná.
+- Kód v kódových blocích se neobarvuje podle jazyka, výjimkou jsou diagramy `mermaid`, `plantuml` a `dot` / `graphviz` (viz „Zvýraznění diagramů“). Ostatní jazyky mají jednotný styl kódu; tree-sitter se nepoužívá ([11](11-distribuce.md)).
 - Barevné téma odvozené z loga: světlé a tmavé, akcent `#1F6FEB`.
 
 | Prvek | Vzhled |
@@ -38,6 +38,16 @@ Soubor `.mermaid`, `.mmd`, `.puml` nebo `.plantuml` ([05](05-prilohy.md)) se ote
 | kód | monospace, blok bez pozadí; inline kód s jemným pozadím |
 | frontmatter | bez pozadí, šedé hodnoty, klíče fialově |
 | `%% komentář %%` | šedě kurzívou |
+
+### Zvýraznění diagramů
+
+Zdroj Mermaid, PlantUML a Graphviz (DOT) se barví v souboru diagramu (`.mermaid`, `.mmd`, `.puml`, `.plantuml`; jazyk určí přípona, `DiagramLanguage` v `EditorKit`) a v kódovém bloku poznámky, jehož info řetězec (první slovo za ohradou, na velikosti písmen nezáleží) je `mermaid`, `plantuml` (`puml`) nebo `dot` (`graphviz`, `gv`). Jiný blok kódu zůstává beze změny.
+
+- **Druhy tokenů** (stejné pro všechny jazyky, `DiagramTokenKind`): klíčové slovo (druh diagramu a směr `flowchart TD`, příkazy `participant`, `class`, `subgraph`, `digraph`, direktivy `@startuml` / `@enduml`, `!include`, `!theme`, `skinparam`, `%%{init: …}%%`), šipka nebo hrana (`-->`, `-.->`, `==>`, `->>`, `<|--`, `..>`, `--`, `->`), text (v uvozovkách, popisek uzlu v závorkách `[…]`, `(…)`, `{…}` u Mermaidu, `[…]` a `(…)` u PlantUML, popisek hrany `|text|`, text zprávy za `:` za šipkou), číslo a komentář (`%%` u Mermaidu; `'` na začátku řádku a `/' … '/` u PlantUML; `//`, `/* */` a `#` na začátku řádku u DOT).
+- **Tokenizér** je lehký a po řádcích (`DiagramLineScanner`), není to parser: neznámá konstrukce zůstane v základní barvě a nerozbije zbytek řádku, neuzavřený řetězec končí s řádkem. Jediný stav mezi řádky je víceřádkový blokový komentář; token takového komentáře je po řádcích a značí `continues`.
+- **Soubor diagramu:** `DiagramSyntaxModel` drží tokeny celého souboru. Po úpravě přeskenuje řádek s úpravou a dál jen dokud se stav blokového komentáře na začátku řádku nerovná stavu před úpravou (psaní uvnitř souboru stojí řádek, otevřený `/'` přebarví zbytek souboru). Obarvuje se stejným mechanismem jako Markdown (`HighlightController`: první obrazovky hned, zbytek po dávkách, přebarvení jen změněného rozsahu; rozsah větší než 40 000 znaků jen kolem kurzoru a zbytek po dávkách).
+- **Kódový blok v poznámce:** tokenizér Markdownu jen říká, kde blok je (`MarkdownTokenizer.codeBlockExtent`: řádky bloku a slovo jazyka), řádky mezi ohradami se prohlédnou tokenizérem diagramu a jeho barvy se přidají přes styl kódu. Při přebarvení části poznámky se blok najde i uprostřed (zpět k otevírací ohradě), změna slova jazyka přebarví celý blok. Obsah se čte od značek citace a položky seznamu, takže bloky v citaci a seznamu fungují.
+- **Barvy:** tokeny motivu `syntax.keyword` (tučně), `syntax.operator`, `syntax.string`, `syntax.number`, komentáře `syntax.comment` (kurzívou); viz [14](14-temata.md).
 
 ## Chování kláves
 
