@@ -1,4 +1,5 @@
 import Foundation
+import VaultKit
 
 /// Something on the remote side that a listing left out, so the engine neither reads, writes nor deletes it.
 public struct ListingIssue: Sendable, Equatable, Hashable, Codable {
@@ -28,6 +29,24 @@ public struct ListingIssue: Sendable, Equatable, Hashable, Codable {
     public static func updated(_ known: [ListingIssue], with seen: [ListingIssue], complete: Bool) -> [ListingIssue] {
         guard !complete else { return seen }
         return known + seen.filter { !known.contains($0) }
+    }
+
+    /// Whether an incremental listing says something about a known issue, so that the issue may be repaired, renamed
+    /// or removed: the adapter reports the same name again (a change list names the raw name that was touched), or
+    /// the listing names its path (as a changed file, a deletion, or a folder listed in full). What it does not say
+    /// anything about stays reported, because only a complete listing can tell that it is gone.
+    public static func touched(_ known: [ListingIssue], by listing: RemoteListing, seen: [ListingIssue]) -> Bool {
+        let named = Set(listing.entries.map(\.path)).union(listing.deleted)
+        let folders = (listing.deleted + listing.completeFolders).map { VaultPath.normalized($0) + "/" }
+        return known.contains { issue in
+            if seen.contains(issue) { return true }
+            switch issue.kind {
+            case .nameNotNFC, .duplicateName:
+                let path = VaultPath.normalized(issue.name)
+                return named.contains(path) || folders.contains { path.hasPrefix($0) }
+            case .foreignName, .unopenableName: return false
+            }
+        }
     }
 
     /// The text of ``SyncAdapter``'s `listingIssues()` for diagnostics (English, not for the user interface).
