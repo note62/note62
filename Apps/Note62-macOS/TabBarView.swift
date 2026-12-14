@@ -123,10 +123,17 @@ private struct TabItemView: View {
     let close: () -> Void
     let closeOthers: () -> Void
     let canCloseOthers: Bool
-    @Environment(\.chrome) private var chrome
+    @Environment(\.chrome) private var frame
+    @Environment(\.windowPalettes) private var palettes
     @Environment(\.itemActions) private var itemActions
     @Environment(\.lockFlowBinding) private var lockFlow
     @State private var hovering = false
+
+    /// The active tab is one sheet with the content under it, so it has the colors of the page (the note surface);
+    /// the other tabs stay in the colors of the frame.
+    private var chrome: ChromePalette {
+        isActive ? palettes.palette(for: .activeTab(session.columnContent)) : frame
+    }
 
     /// The title and the icon of a tab that shows a view: a view of tasks has its localized name, a saved view its own.
     private var viewSymbol: String? {

@@ -9,10 +9,13 @@ struct NoteBarView: View {
 
     let session: VaultSession
     @Binding var mode: ViewMode
-    @Environment(\.chrome) private var chrome
+    @Environment(\.windowPalettes) private var palettes
     @Environment(\.lockFlowBinding) private var lockFlow
     @Environment(\.itemActions) private var itemActions
     @Environment(\.windowNoteActions) private var noteActions
+
+    /// The bar belongs to the page under it (docs/09): the colors of the note surface, not of the frame.
+    private var chrome: ChromePalette { palettes.palette(for: .noteBar(session.columnContent)) }
 
     private var showsModes: Bool {
         session.openNote != nil && session.taskView == nil && session.openView == nil
@@ -35,6 +38,7 @@ struct NoteBarView: View {
         .frame(height: Self.height)
         .background { WindowDragArea() }
         .background(chrome.background)
+        .environment(\.chrome, chrome)
         .accessibilityElement(children: .contain)
     }
 

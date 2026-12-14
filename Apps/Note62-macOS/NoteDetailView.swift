@@ -11,6 +11,7 @@ struct NoteDetailView: View {
     @Binding var agentPanelVisible: Bool
     let isFullScreen: Bool
     let host: PreviewHost
+    @Environment(\.windowPalettes) private var palettes
     @AppStorage(EditorSetting.lineNumbersKey) private var lineNumbers = true
     @AppStorage(EditorSetting.fontSizeKey) private var fontSize = TextSize.default
     /// The AI quick actions in the context menu of the editor.
@@ -47,7 +48,9 @@ struct NoteDetailView: View {
                 .allowsHitTesting(session.taskView == nil)
                 .accessibilityHidden(session.taskView != nil)
             if let taskView = session.taskView {
+                // The list is on the page, in the colors of the note surface, like the note it covers.
                 TaskViewPanel(session: session, model: taskView)
+                    .environment(\.chrome, palettes.palette(for: .taskList))
             }
         }
     }
