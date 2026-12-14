@@ -2,33 +2,57 @@ import Foundation
 import MarkdownKit
 
 extension AttachmentProtection {
-    /// An image written `![](//images/photo.png)` is no external URL for the preview: its renderer reads the whole
-    /// destination as a path from the root of the vault (`resolveRelative` and `vaultURL` of `blocks.js` skip every
-    /// empty segment, so `//a`, `///a` and `/a` are all `a`, and `#` is part of the name).
-    static func protocolRelativeImages(in document: MarkdownDocument) -> [FileLink] {
-        document.links.filter { $0.kind == .image && $0.isExternal && $0.target.hasPrefix("//") }.compactMap {
-            guard let range = $0.targetRange else { return nil }
-            return protocolRelativeImage($0.target, range: range)
+    /// A destination written `//images/photo.png` is no external URL for the preview: it is a path from the root of
+    /// the vault (`resolveRelative` of `util.js` starts at the root for a leading `/` and skips every empty segment,
+    /// so `//a` and `///a` are `/a`). An image reads the whole destination (`#` is part of the name), a link the
+    /// part before its `#fragment`; a definition that an image and a link share has both readings.
+    static func protocolRelativeLinks(in document: MarkdownDocument) -> [FileLink] {
+        document.links.filter {
+            ($0.kind == .image || $0.kind == .markdown) && $0.isExternal && $0.target.hasPrefix("//")
+        }.flatMap { link -> [FileLink] in
+            guard let range = link.targetRange else { return [] }
+            if link.kind == .image { return protocolRelativeImage(link.target, range: range).map { [$0] } ?? [] }
+            var readings = protocolRelativeLink(link.target, range: range).map { [$0] } ?? []
+            if link.isUsedByImage, var whole = protocolRelativeImage(link.target, range: range) {
+                whole.isImage = false
+                whole.isMixedReference = true
+                readings.append(whole)
+            }
+            return readings
         }
     }
 
-    /// An image at `//path` as the preview shows it: the path of the vault without the empty segments.
-    private static func protocolRelativeImage(_ target: String, range: Range<Int>) -> FileLink? {
-        let decoded = target.removingPercentEncoding ?? target
+    /// The path of the vault the preview shows for `//path`: from the root, without the empty segments.
+    private static func rootPath(_ written: String) -> String? {
+        let decoded = written.removingPercentEncoding ?? written
         let path = decoded.split(separator: "/").joined(separator: "/")
-        guard !path.isEmpty else { return nil }
+        return path.isEmpty ? nil : "/" + path
+    }
+
+    /// An image at `//path` as the preview shows it.
+    private static func protocolRelativeImage(_ target: String, range: Range<Int>) -> FileLink? {
+        guard let path = rootPath(target) else { return nil }
         var file = FileLink(target: path, targetRange: range, percentEncoded: true)
         file.isImage = true
         file.isWholeDestination = true
         return file
     }
 
+    /// A link to `//path#fragment` as the preview follows it: the path before the `#`.
+    private static func protocolRelativeLink(_ target: String, range: Range<Int>) -> FileLink? {
+        let written = target.split(separator: "#", maxSplits: 1, omittingEmptySubsequences: false).first ?? ""
+        guard let path = rootPath(String(written)) else { return nil }
+        return FileLink(target: path, targetRange: range, percentEncoded: true)
+    }
+
     /// The destinations of the links and images that span lines, those not at a range in `seen`. One that starts
-    /// with `//` is a path of the vault for an image and an external address for a link.
+    /// with `//` is a path from the root of the vault (`protocolRelativeLinks`).
     static func multilineLinks(in document: MarkdownDocument, besides seen: Set<Range<Int>>) -> [FileLink] {
         document.inlineDestinations.filter { !seen.contains($0.range) }.compactMap {
             if $0.target.hasPrefix("//") {
-                return $0.isImage ? protocolRelativeImage($0.target, range: $0.range) : nil
+                return $0.isImage
+                    ? protocolRelativeImage($0.target, range: $0.range)
+                    : protocolRelativeLink($0.target, range: $0.range)
             }
             var file =
                 link(target: $0.target, range: $0.range)

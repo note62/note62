@@ -145,7 +145,7 @@ enum AttachmentProtection {
         result += definitionLinks(in: document).filter { link in link.targetRange.map { !known.contains($0) } ?? true }
         // A link whose parentheses span lines is shown by the renderer but not reported by the line-based model.
         result += multilineLinks(in: document, besides: Set(result.compactMap(\.targetRange)))
-        result += protocolRelativeImages(in: document)
+        result += protocolRelativeLinks(in: document)
         result += wholeDestinations(of: result + emptyImages(in: document), in: document.text)
         result += vaultURLs(in: document, besides: result.compactMap(\.targetRange))
         return result

@@ -245,26 +245,33 @@ import Testing
         #expect(links.contains { $0.isWholeDestination && $0.isMixedReference })
     }
 
-    /// The preview reads an image `//images/photo.png` as a path from the root of the vault (every empty segment of
-    /// the path is dropped, `blocks.js` `resolveRelative`), not as a URL of another host.
+    /// The preview reads a destination `//images/photo.png` as a path from the root of the vault (every empty
+    /// segment of the path is dropped, `util.js` `resolveRelative`), not as a URL of another host: an image with the
+    /// whole destination, a link with the part before its `#fragment`.
     @Test(arguments: [
         ("![](//images/photo.png)\n", "images/photo.png"), ("![](///images/photo.png)\n", "images/photo.png"),
         ("![](//vault/attachments/photo.png)\n", "vault/attachments/photo.png"),
         ("![](//images//photo%231.png)\n", "images/photo#1.png"),
         ("![](\n//images/photo.png)\n", "images/photo.png"),
         ("![multi\nline](//images/photo.png)\n", "images/photo.png"),
+        ("[x](//images/photo.png)\n", "images/photo.png"), ("[x](//images/photo.png#page=2)\n", "images/photo.png"),
+        ("[x](\n//images/photo.png)\n", "images/photo.png"),
+        ("[x][d]\n\n[d]: //images/photo.png\n", "images/photo.png"),
     ])
-    func aProtocolRelativeImageIsAPathInTheVault(_ markdown: String, _ path: String) {
+    func aProtocolRelativeDestinationIsAPathInTheVault(_ markdown: String, _ path: String) {
         let tree = AttachmentLinkDestinationTests().tree(with: [path])
         let found = AttachmentProtection.attachments(
             in: markdown, of: "Note.md", index: NoteLinkIndex(root: tree), tree: tree)
         #expect(found == [path])
-        // A link to such an address is still an address.
-        let link = AttachmentProtection.attachments(
-            in: "[x](//images/photo.png)\n", of: "Note.md", index: NoteLinkIndex(root: tree), tree: tree)
-        #expect(link.isEmpty)
-        let multilineLink = AttachmentProtection.attachments(
-            in: "[x](\n//images/photo.png)\n", of: "Note.md", index: NoteLinkIndex(root: tree), tree: tree)
-        #expect(multilineLink.isEmpty)
+    }
+
+    /// From a note in a folder, `//images/photo.png` is the file at the root of the vault, as the preview shows it,
+    /// not the one next to the note.
+    @Test(arguments: ["![](//images/photo.png)\n", "[x](//images/photo.png)\n"])
+    func aProtocolRelativeDestinationStartsAtTheRoot(_ markdown: String) {
+        let tree = AttachmentLinkDestinationTests().tree(with: ["images/photo.png", "Folder/images/photo.png"])
+        let found = AttachmentProtection.attachments(
+            in: markdown, of: "Folder/Secret.md", index: NoteLinkIndex(root: tree), tree: tree)
+        #expect(found == ["images/photo.png"])
     }
 }
