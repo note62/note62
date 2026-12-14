@@ -31,9 +31,10 @@ extension AgentPanelModel {
         }
     }
 
-    /// Whether the conversation talks to this provider (not to an ACP agent).
+    /// Whether the conversation talks to this provider (not to an ACP agent). A conversation whose recipient is gone
+    /// talks to nobody, so even the provider the panel shows is a choice (the only one set up may be the one to take it).
     public func isSelected(_ choice: ProviderChoice) -> Bool {
-        if backend.usesACP { return false }
+        if backend.usesACP || recipientGone { return false }
         return provider == choice
     }
 

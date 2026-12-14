@@ -197,4 +197,24 @@ extension AgentPanelHistoryTests {
         setup.panel.continueConversation(with: .provider(.anthropic))
         #expect(setup.panel.entries.isEmpty)
     }
+
+    @Test func theOnlyConfiguredProviderIsOfferedAsTheRecipientOfAConversationWithoutOne() async throws {
+        let setup = try await setup([[.text("Fine.")]])
+        defer { finish(setup) }
+        let agent = StoredAgent(backend: "api", provider: "removed-provider", acpID: nil, name: "Removed")
+        try open(record(UUID(), agent: agent), in: setup)
+        #expect(setup.panel.recipientGone)
+
+        // The provider the panel shows is the only one set up: it is a choice here, not "already selected".
+        let offered = setup.panel.providerMenuChoices(.iOS)
+        #expect(!offered.isEmpty)
+        #expect(offered.contains(setup.panel.provider))
+        #expect(!setup.panel.isSelected(setup.panel.provider))
+        // The same list feeds the continue bar of the Mac.
+        #expect(setup.panel.startChoices { _ in false }.contains(.provider(setup.panel.provider)))
+        setup.panel.continueConversation(with: .provider(setup.panel.provider))
+        #expect(setup.panel.isSelected(setup.panel.provider))
+        // Once the person has chosen, a single provider has nothing left to choose.
+        #expect(setup.panel.providerMenuChoices(.iOS).isEmpty || offered.count > 1)
+    }
 }
