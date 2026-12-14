@@ -72,6 +72,17 @@ public final class PreviewHost: PreviewControllerDelegate {
     /// The page asks for the protected attachments again (the vault was locked or unlocked).
     private func reloadProtectedResources() {
         guard isControllerCreated, hasContent else { return }
+        // What was decrypted for the page goes first and synchronously: the reload below sends the document again, and
+        // a refresh that still runs (or ends later) must not put the old answers back. The refreshes fill in what the
+        // new state allows.
+        diagramTask?.cancel()
+        taskViewsTask?.cancel()
+        diagramLinks = [:]
+        var environment = controller.environment
+        environment.embeddedNotes = [:]
+        environment.diagramIncludes = nil
+        environment.links = baseLinks
+        controller.environment = environment
         controller.discardRenderedResources()
         // A protected diagram file is embedded from its decrypted text, which exists only in an unlocked session.
         refreshDiagramEmbeds()

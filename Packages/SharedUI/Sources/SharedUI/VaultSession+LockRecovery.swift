@@ -52,6 +52,7 @@ extension VaultSession {
         return PublishWitness.$record.withValue(witness) {
             var run = RecoveryRun(vault: vault, journal: journal, key: key, session: session)
             for mark in marks { run.recover(mark, of: marks) }
+            run.finishCompleted()
             return run.result
         }
     }
@@ -68,6 +69,11 @@ extension VaultSession {
         var copies: [String: CopyOutcome] = [:]
         /// Attachments whose encryption is still to be done: the notes that link to them wait as well.
         var waiting = Set<String>()
+        /// The operations (by id) that have a part still to be decided, and the parts that are done so far. A part is
+        /// marked done only when every part of its operation is: a note that could not be read now may be decrypted
+        /// later, and the attachments in another part still wait for it.
+        var openOperations = Set<String>()
+        var completed: [(id: String, operation: String)] = []
 
         init(vault: Vault, journal: LockJournalStorage, key: LockPublicKey?, session: LockSession?) {
             self.vault = vault
@@ -84,10 +90,15 @@ extension VaultSession {
             let operation = group.isEmpty ? [mark] : group
             // The record may not have reached the journal (the crash came between the two writes). When it is not
             // there and cannot be written, nothing is carried out: the mark waits, as the regular lock does not begin.
+            let operationID = mark.operation ?? record.id
             if (try? journal.append(record)) == nil, !journal.records().contains(where: { $0.id == record.id }) {
+                openOperations.insert(operationID)
                 return
             }
-            guard resumeCopies(of: mark, operation: operation) else { return }
+            guard resumeCopies(of: mark, operation: operation) else {
+                openOperations.insert(operationID)
+                return
+            }
             var unresolved = false
             var refused = Set<String>()  // the sources the checks of the regular lock refused
             for item in record.items where item.mode == .inPlace {
@@ -98,7 +109,16 @@ extension VaultSession {
             if !VaultSession.cancelUnfinished(journal, [record], failed: refused, device: record.device).isEmpty {
                 unresolved = true
             }
-            if !unresolved { journal.finishPending(id: record.id) }
+            if unresolved {
+                openOperations.insert(operationID)
+            } else {
+                completed.append((record.id, operationID))
+            }
+        }
+
+        /// Marks the parts of the operations that are decided as a whole.
+        func finishCompleted() {
+            for part in completed where !openOperations.contains(part.operation) { journal.finishPending(id: part.id) }
         }
 
         /// The copies and the redirected links come before any note of the operation is locked, as in `runLock`.

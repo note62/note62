@@ -167,6 +167,26 @@ import VaultKit
         #expect(ConflictsModel.fileSizeLimit(locked: false) == ConflictsModel.maxTextBytes)
     }
 
+    /// The page is shown again when the vault is locked, and it must not be given the decrypted diagram once more:
+    /// the data is gone before the reload, not after the refresh that ends later.
+    @Test func lockingTheVaultDropsTheDecryptedDiagramBeforeThePageIsReloaded() async throws {
+        let folder = try TempFolder()
+        try folder.write("Docs/flow.mmd", flow)
+        try folder.write("Secret.md", "# Secret\n\n![[flow.mmd]]\n")
+        let session = try await makeLockSession(folder, services: lockServices(), indexed: true)
+        defer { session.stop() }
+        _ = try await session.locks.setUp(password: "pw", withRecovery: false)
+        let host = PreviewHost()
+        host.attach(session)
+        host.updateLinks(root: session.root, note: "Secret.md")
+        host.show(text: "# Secret\n\n![[flow.mmd]]\n", path: "Secret.md")
+        #expect(await eventually { !host.controller.environment.embeddedNotes.isEmpty })
+
+        #expect(session.locks.lock())
+        #expect(host.controller.environment.embeddedNotes.isEmpty, "gone at once, not after the refresh")
+        #expect(host.controller.environment.diagramIncludes == nil)
+    }
+
     @Test func aNoteWithoutDiagramsReadsNothing() throws {
         let folder = try vaultFolder()
         let vault = try Vault.open(at: folder.url)

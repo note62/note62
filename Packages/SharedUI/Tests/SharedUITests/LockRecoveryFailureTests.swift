@@ -57,6 +57,30 @@ import VaultKit
         ]
     }
 
+    /// An unlock split into parts: the part with the attachment is not done while the note of another part cannot be
+    /// decrypted yet, or the attachment would stay encrypted for ever once the note is readable.
+    @Test func aPartWithOnlyAttachmentsWaitsForTheUnresolvedNoteOfItsOperation() async throws {
+        let (folder, session) = try await vault()
+        defer { session.stop() }
+        try folder.remove(secretNote)
+        try folder.writeBytes(secretNote + ".n62lock", Array("N62LOCK 1\nnot a container\n".utf8))
+        let key = try session.locks.publicKey()
+        let unlocked = try #require(session.locks.currentSession)
+        _ = try AttachmentProtection.encryptInPlace(vault: session.vault, path: pic, key: key, session: unlocked).get()
+        let notePart = try LockJournalRecord.transition(
+            .unlock, items: [.init(from: secretNote + ".n62lock", to: secretNote)], device: "mac-test")
+        let picPart = try LockJournalRecord.transition(
+            .unlock, items: [.init(from: pic + ".n62lock", to: pic, isAttachment: true)], device: "mac-test")
+        try session.lockJournal.beginPending(notePart, existingTargets: [], operation: "op", part: 0, covered: [:])
+        try session.lockJournal.beginPending(picPart, existingTargets: [], operation: "op", part: 1, covered: [:])
+
+        _ = try recover(session)
+        #expect(
+            Set(session.lockJournal.pending().map(\.record.id)) == [notePart.id, picPart.id],
+            "no part is done while the operation is not")
+        #expect(folder.exists(pic + ".n62lock"), "the attachment waits for the note")
+    }
+
     @Test func aCopyThatCannotBeMadeIsReportedAndTheOriginalStaysReadable() async throws {
         let (folder, session) = try await vault()
         defer { session.stop() }
