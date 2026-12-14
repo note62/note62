@@ -243,7 +243,7 @@ public final class VaultSession {
     /// Pinned notes, the last note put into the trash and the last paths that changed (``VaultSession/pinnedNotes``).
     let items = ItemTracking()
     /// The favorite notes (docs/09, ``VaultSession/favoritePaths``).
-    let favorites = FavoritesTracking()
+    @ObservationIgnored lazy var favorites = FavoritesHub.shared(for: vault)
     /// A line to show once the note at `path` is in the editor.
     @ObservationIgnored var pendingReveal: (path: String, line: Int)?
     /// The views that were opened from a definition and are not saved yet, by the id of their tab entry.

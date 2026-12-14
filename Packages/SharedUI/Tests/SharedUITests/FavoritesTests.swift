@@ -305,37 +305,6 @@ import VaultKit
         #expect(Set(list.paths) == ["Garden.md", "Inbox.md", "Work/Todo.md"])
     }
 
-    @Test func aSnapshotOlderThanTheOneAWindowHasIsIgnored() async throws {
-        let folder = try vaultFolder()
-        let session = try await session(folder)
-        defer { session.stop() }
-        let older = FavoritesList(paths: ["Garden.md"])
-        let newer = FavoritesList(paths: ["Garden.md", "Inbox.md"])
-        // The write that finished first is shown, the one that was made first but arrives later is not.
-        session.adoptFavorites(newer, revision: 7)
-        session.adoptFavorites(older, revision: 6)
-        #expect(session.favoritePaths == ["Garden.md", "Inbox.md"])
-        // The same holds for a result that a sibling window hands over.
-        session.adoptFavorites(older, revision: 5)
-        #expect(session.favoritePaths == ["Garden.md", "Inbox.md"])
-        session.adoptFavorites(FavoritesList(paths: ["Inbox.md"]), revision: 8)
-        #expect(session.favoritePaths == ["Inbox.md"])
-    }
-
-    @Test func theStoreNumbersItsWritesPerVault() throws {
-        let one = try TempFolder()
-        let other = try TempFolder()
-        let store = FavoritesStore(vault: try Vault.open(at: one.url))
-        let first = try store.update(applying: [.add("A.md")])
-        let second = try store.update(applying: [.add("B.md")])
-        let unchanged = try store.update(applying: [.add("B.md")])
-        #expect(second.revision > first.revision && unchanged.revision == second.revision)
-        #expect(second.list.paths == ["A.md", "B.md"] && store.snapshot().revision == second.revision)
-        // Another vault counts on its own.
-        let otherStore = FavoritesStore(vault: try Vault.open(at: other.url))
-        #expect(try otherStore.update(applying: [.add("C.md")]).revision == 1)
-    }
-
     @Test func aFileChangedOutsideTheSessionStillFollowsARenameAndTheTrash() async throws {
         let folder = try vaultFolder()
         let session = try await session(folder)
@@ -425,5 +394,78 @@ import VaultKit
         await acting.waitForFavoritesWrite()
         #expect(try saved(folder) == .missing || saved(folder) == .list(FavoritesList()))
         #expect(!other.isFavorite("Work/Todo.md"))
+    }
+
+    @Test func aWaitingRemovalIsNotLostWhenAnotherWindowRenamesTheNote() async throws {
+        let folder = try vaultFolder()
+        let first = try await session(folder)
+        let acting = try await session(folder)
+        defer {
+            first.stop()
+            acting.stop()
+        }
+        first.setFavorite("Garden.md", true)
+        await first.waitForFavoritesWrite()
+        let metadata = folder.url.appendingPathComponent(".note62")
+        try FileManager.default.setAttributes([.posixPermissions: 0o555], ofItemAtPath: metadata.path)
+        defer { try? FileManager.default.setAttributes([.posixPermissions: 0o755], ofItemAtPath: metadata.path) }
+        first.setFavorite("Garden.md", false)
+        await first.waitForFavoritesWrite()
+        let rename = try #require(acting.renameModel(for: "Garden.md"))
+        rename.name = "Orchard"
+        await rename.submit()
+        if case .preview = rename.phase { await rename.confirm() }
+        await acting.waitForFavoritesWrite()
+        // Both windows show it as it is: not a favorite, neither under the old name nor under the new one.
+        #expect(!first.isFavorite("Garden.md") && !first.isFavorite("Orchard.md"))
+        #expect(!acting.isFavorite("Orchard.md") && acting.favoritePaths.isEmpty)
+        guard case .writeFailed? = acting.favoritesProblem else {
+            Issue.record("the failure went")
+            return
+        }
+        try FileManager.default.setAttributes([.posixPermissions: 0o755], ofItemAtPath: metadata.path)
+        acting.setFavorite("Inbox.md", true)
+        await acting.waitForFavoritesWrite()
+        #expect(try saved(folder) == .list(FavoritesList(paths: ["Inbox.md"])))
+        #expect(acting.favoritesProblem == nil && first.favoritesProblem == nil)
+    }
+
+    @Test func waitingMovesRemovalsAndRenamesApplyInTheOrderTheyWereMade() async throws {
+        let folder = try vaultFolder()
+        try FavoritesStore(vault: Vault.open(at: folder.url)).write(
+            FavoritesList(paths: ["Garden.md", "Inbox.md", "Work/Todo.md"]))
+        let first = try await session(folder)
+        let acting = try await session(folder)
+        defer {
+            first.stop()
+            acting.stop()
+        }
+        let metadata = folder.url.appendingPathComponent(".note62")
+        try FileManager.default.setAttributes([.posixPermissions: 0o555], ofItemAtPath: metadata.path)
+        defer { try? FileManager.default.setAttributes([.posixPermissions: 0o755], ofItemAtPath: metadata.path) }
+        first.moveFavorite("Work/Todo.md", before: "Garden.md")
+        first.setFavorite("Inbox.md", false)
+        let rename = try #require(acting.renameModel(for: "Garden.md"))
+        rename.name = "Orchard"
+        await rename.submit()
+        if case .preview = rename.phase { await rename.confirm() }
+        let folderRename = try #require(acting.renameModel(for: "Work"))
+        folderRename.name = "Job"
+        await folderRename.submit()
+        if case .preview = folderRename.phase { await folderRename.confirm() }
+        await first.waitForFavoritesWrite()
+        #expect(first.favorites.list.paths == ["Job/Todo.md", "Orchard.md"])
+        guard case .writeFailed? = first.favoritesProblem else {
+            Issue.record("the failure is not shown")
+            return
+        }
+        // A refresh does not take them back to what the file has.
+        await first.refreshFavorites()
+        #expect(first.favorites.list.paths == ["Job/Todo.md", "Orchard.md"])
+        try FileManager.default.setAttributes([.posixPermissions: 0o755], ofItemAtPath: metadata.path)
+        first.setFavorite("Inbox.md", true)
+        await first.waitForFavoritesWrite()
+        #expect(try saved(folder) == .list(FavoritesList(paths: ["Job/Todo.md", "Orchard.md", "Inbox.md"])))
+        #expect(first.favoritesProblem == nil)
     }
 }

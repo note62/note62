@@ -202,25 +202,13 @@ public struct FavoritesStore: Sendable {
         return .list(FavoritesList(paths: file.paths))
     }
 
-    /// Serializes the changes of the file in this process (every window of a vault has its own session) and
-    /// numbers them: the revision of a vault grows with every write, under the same lock as the write.
+    /// Serializes the changes of the file in this process.
     private static let coordination = NSLock()
-    nonisolated(unsafe) private static var revisions: [String: Int] = [:]
-
-    private var revisionKey: String { vault.rootURL.standardizedFileURL.path }
-
-    /// The file as it is now with its revision (the number of the last write of this vault in this process).
-    public func snapshot() -> (state: FavoritesFileState, revision: Int) {
-        Self.coordination.lock()
-        defer { Self.coordination.unlock() }
-        return (read(), Self.revisions[revisionKey, default: 0])
-    }
 
     /// Reads the file as it is now, applies the changes and writes the result (only when something changed), all
-    /// under one lock: changes of two windows made at the same time are both kept. Returns the new list with its
-    /// revision; a result with a lower revision is older than one with a higher, whatever order they arrive in.
+    /// under one lock, so that a change made outside the app since the last read is kept. Returns the new list.
     /// Refuses when the file is not one this version understands.
-    public func update(applying changes: [FavoritesChange]) throws -> (list: FavoritesList, revision: Int) {
+    public func update(applying changes: [FavoritesChange]) throws -> FavoritesList {
         Self.coordination.lock()
         defer { Self.coordination.unlock() }
         var list = FavoritesList()
@@ -231,11 +219,8 @@ public struct FavoritesStore: Sendable {
         }
         let before = list
         for change in changes { list.apply(change) }
-        if list != before {
-            try write(list)
-            Self.revisions[revisionKey, default: 0] += 1
-        }
-        return (list, Self.revisions[revisionKey, default: 0])
+        if list != before { try write(list) }
+        return list
     }
 
     /// Writes the list. Refuses when the file that is there is not one this version understands.
