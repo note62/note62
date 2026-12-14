@@ -59,6 +59,8 @@ extension PreviewController {
     /// The page is hidden first, synchronously: reloading waits for an answer of the page (the line at the top), and
     /// a page that is busy or does not answer must not keep showing the decrypted content meanwhile.
     public func discardRenderedResources() {
+        // Renders that are on their way began before the lock: they must not show the page again.
+        discardGeneration += 1
         hide()
         reloadPage()
     }
