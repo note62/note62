@@ -238,6 +238,7 @@ extension AgentPanelModel {
         let allowsWrites = level.allowsProposals
         configuration.allowsWrites = allowsWrites
         configuration.isRemote = launched.isRemote
+        acp.configureClient?(&configuration)
         let client = ACPClient(
             transport: launched.transport, access: AgentNoteAccess(vault: vault, excludedFolders: excluded),
             proposals: proposals, permissionHandler: bridge, configuration: configuration)
@@ -292,6 +293,8 @@ extension AgentPanelModel {
             conversation?.acpResume = nil
             run.eventTask = consumeACPEvents(events, of: run)
             acp.run = run
+            // The cards and the undo now belong to the new client: a late comparison of the old run is dropped.
+            acp.endedRun = nil
             acp.changeClient = client
             noteRestriction(restriction)
             if case .acp(let agent) = backend {
@@ -364,15 +367,18 @@ extension AgentPanelModel {
         acp.lastProposals = nil
         // What Note62 kept for the undo (texts and bytes of the notes) goes with the conversation.
         acp.changeClient = nil
+        acp.endedRun = nil
         resetACPOptions()
         acp.configTask = nil
         guard let run = acp.run else { return }
         acp.run = nil
         run.eventTask?.cancel()
-        Task {
-            await run.client.shutdown()
-            await run.launched.terminate()
-        }
+        // Two tasks: the process is ended whether or not the client is still busy (it may be comparing a large vault
+        // for the end of the turn), and a process that does not exit cannot hold up the client.
+        let client = run.client
+        let launched = run.launched
+        Task { await launched.terminate() }
+        Task { await client.shutdown() }
     }
 
     // MARK: Failures
@@ -422,7 +428,8 @@ extension AgentPanelModel {
     // MARK: Events of the agent
 
     private func handleACP(_ event: ACPEvent, run: ACPRun) {
-        guard acp.run === run, !isShutDown else { return }
+        guard !isShutDown else { return }
+        guard acp.run === run else { return handleLateChanges(event, run: run) }
         switch event {
         case .update(_, let update):
             handleUpdate(update)
@@ -435,18 +442,8 @@ extension AgentPanelModel {
             recordProposal(proposal)
             acp.agentWrites.insert(proposal.id)
             append(.proposal(proposal, problem: nil, isBusy: false))
-        case .externalChange(let change):
-            flushText()
-            noteExternalPaths(change.paths, rescan: change.needsRescan)
-        case .changesSettled(let changes):
-            noteSettledChanges(changes)
-        case .changesUnknown:
-            noteChangesUnknown()
-        case .modeLeft(_, let restored):
-            noteModeLeft(restored: restored)
-        case .modeLoopStopped:
-            flushText()
-            append(.notice(.agentModeLoop))
+        case .externalChange, .changesSettled, .changesUnknown, .modeLeft, .modeLoopStopped, .requestsThrottled:
+            handleSafetyEvent(event)
         case .turnEnded:
             run.endedTurns += 1
             if run.launched.isRemote { endRemoteTurn() }
@@ -454,13 +451,15 @@ extension AgentPanelModel {
             break
         case .disconnected(let error):
             acp.run = nil
+            acp.endedRun = run
             resetACPOptions()
             acp.lastProposals = run.proposals
             Task { await run.launched.terminate() }
             let reason = error.panelText
             // A running turn reports it itself (its call to the agent fails); without one, it is shown here.
             // A remote one also when the prompt was answered already and the turn is being finished: nothing throws then.
-            if !isRunning || run.launched.isRemote { reportDisconnect(run: run, reason: reason) }
+            // Also after a stop: the client cut off an agent that ignored the cancel, and the turn ended as cancelled.
+            if !isRunning || cancelRequested || run.launched.isRemote { reportDisconnect(run: run, reason: reason) }
             Task { await syncProposals() }
         }
     }
@@ -587,7 +586,8 @@ extension AgentPanelModel {
             index > turnStart && { if case .externalChanges = entries[index].kind { true } else { false } }()
         }
         if let existing, case .externalChanges(let known, let rescan) = entries[existing].kind {
-            let merged = known + paths.filter { !known.contains($0) }
+            var seen = Set(known)
+            let merged = known + paths.filter { seen.insert($0).inserted }
             entries[existing].kind = .externalChanges(paths: merged, rescan: rescan || needsRescan)
         } else {
             append(.externalChanges(paths: paths, rescan: needsRescan))

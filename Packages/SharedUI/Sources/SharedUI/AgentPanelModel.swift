@@ -62,7 +62,11 @@ public final class AgentPanelModel {
     @ObservationIgnored var hasUnsavedEdits: @MainActor () -> Bool = { false }
     @ObservationIgnored let willSend: @MainActor (_ path: String?) -> Bool
     /// The notes and folders protected by a password now (the session's `protectedPaths`).
-    @ObservationIgnored let protectedPaths: @MainActor () -> Set<String>
+    @ObservationIgnored let protectedPathsSource: @MainActor () -> Set<String>
+    /// `protectedPathsSource()` as it was last read (see `cachedProtectedPaths()`).
+    @ObservationIgnored var protectedCache: Set<String>?
+    /// How many times the tree was walked for `cachedProtectedPaths()` (tests check it stays small).
+    @ObservationIgnored var protectedReads = 0
     /// The language model of this device (a fake in tests).
     @ObservationIgnored let onDevice: any OnDeviceModel
     /// Where the proposals of quick actions live (they need no index and no conversation with a model).
@@ -186,7 +190,7 @@ public final class AgentPanelModel {
         protectedPaths: @escaping @MainActor () -> Set<String> = { [] },
         history: AgentHistoryConfiguration? = nil
     ) {
-        self.protectedPaths = protectedPaths
+        protectedPathsSource = protectedPaths
         historyConfig = history
         historyStore = history.map { AgentHistoryStore(directory: $0.directory) }
         historyQueue = AgentHistoryStore.queue(for: history?.directory, registering: shownIDs)
@@ -228,6 +232,7 @@ public final class AgentPanelModel {
             // `onChange` runs before the value is set, so the change is applied right after it.
             Task { @MainActor [weak self] in
                 guard let self, !isShutDown else { return }
+                protectedCache = nil
                 applySettings()
                 watchSettings()
             }
@@ -293,6 +298,7 @@ public final class AgentPanelModel {
     /// Makes the settings take effect: a changed list of excluded folders starts a new conversation, because the
     /// old one may hold text from folders that are excluded now. The model and the key apply to the next request.
     public func applySettings() {
+        protectedCache = nil
         shownIDs.retentionDays = effective.historyRetentionDays
         reconcileHistory()
         adoptSealingByAnotherWindow()
