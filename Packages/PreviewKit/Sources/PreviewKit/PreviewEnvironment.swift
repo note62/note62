@@ -193,6 +193,8 @@ public enum PreviewLabels {
         }
         // The page writes dates like the app does (the same ICU locale, region included).
         labels["locale"] = Locale.current.identifier(.bcp47)
+        // The 12 or 24 hours the person has chosen (the page writes the times of tasks and events with it).
+        labels["hourCycle"] = hourCycle(of: .current)
         labels["today"] = string("due.today")
         labels["tomorrow"] = string("due.tomorrow")
         labels["diagramError"] = string("diagram.error")
@@ -208,6 +210,17 @@ public enum PreviewLabels {
             labels["view.\(name)"] = string("view.\(name)")
         }
         return labels
+    }
+
+    /// The clock of the locale as the page names it (`Intl.DateTimeFormat`: `h11`, `h12`, `h23`, `h24`).
+    static func hourCycle(of locale: Locale) -> String {
+        switch locale.hourCycle {
+        case .zeroToEleven: "h11"
+        case .oneToTwelve: "h12"
+        case .zeroToTwentyThree: "h23"
+        case .oneToTwentyFour: "h24"
+        @unknown default: "h23"
+        }
     }
 
     private static func string(_ key: String) -> String {

@@ -6,6 +6,7 @@
 
 import { own, vaultURL } from "../util.js";
 import { tasksBlockKey } from "./tasks.js";
+import { formatTime } from "../hydrate.js";
 
 const esc = (s) => String(s).replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
 const STATES = new Set(["open", "progress", "done", "cancelled"]);
@@ -124,7 +125,7 @@ function renderKanban(data, link, label, labels) {
 
 function renderEntry(entry, link, labels) {
   const state = STATES.has(entry.state) ? entry.state : "open";
-  const time = entry.time ? `<span class="view-time">${esc(entry.time)}</span> ` : "";
+  const time = entry.time ? `<span class="view-time">${esc(formatTime(entry.time, labels))}</span> ` : "";
   const mark = Number.isInteger(entry.priority) && entry.priority >= 1 && entry.priority <= 3 ? ` <span class="chip chip-priority p${entry.priority}">${"!".repeat(entry.priority)}</span>` : "";
   return (
     `<li class="view-entry task-${state}${entry.preview ? " preview" : ""}">` +
