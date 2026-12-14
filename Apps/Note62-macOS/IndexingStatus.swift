@@ -6,7 +6,7 @@ import TasksKit
 /// What the index is doing, in the status bar, whenever it works: the first run, the runs for changes on the disk
 /// (a folder copied into the vault) and the background work on the search (docs/09). It is meant to be seen: a
 /// spinner and a count on the accent colour, with a bar when the total is known. A failure of the index is in the
-/// colour of danger; the files that could not be indexed have a count and a list of their own. Nothing while the
+/// colour of danger; the files the index skipped or read with a warning have a count and a list of their own. Nothing while the
 /// index is idle and healthy.
 struct IndexingStatus: View {
     let session: VaultSession
@@ -121,31 +121,32 @@ private struct IndexFailureBadge: View {
     }
 }
 
-/// The count of the files that could not be indexed; a click lists them.
+/// The count of the files the index skipped or read with a warning (an invalid frontmatter is indexed without
+/// properties); a click lists them.
 private struct IndexProblemsButton: View {
     let problems: [IndexIssue]
     @Environment(\.chrome) private var chrome
     @State private var shown = false
 
     var body: some View {
-        StatusItemButton(help: "Files the index could not read. The rest of the vault is indexed.") {
+        StatusItemButton(help: "Files the index skipped or read with a warning. The rest of the vault is indexed.") {
             shown.toggle()
         } label: {
             HStack(spacing: 4) {
                 Image(systemName: "exclamationmark.triangle").font(.system(size: 10.5))
-                Text("\(problems.count) files not indexed")
+                Text("\(problems.count) indexing problems")
             }
             .foregroundStyle(chrome.danger)
         }
         .popover(isPresented: $shown, arrowEdge: .top) {
             VStack(alignment: .leading, spacing: 6) {
-                Text("These files could not be indexed").font(.headline)
+                Text("Problems found while indexing").font(.headline)
                 ScrollView {
                     VStack(alignment: .leading, spacing: 6) {
                         ForEach(Array(problems.prefix(200).enumerated()), id: \.offset) { _, problem in
                             VStack(alignment: .leading, spacing: 1) {
                                 Text(verbatim: problem.path).font(.callout)
-                                Text(verbatim: problem.message).font(.caption).foregroundStyle(.secondary)
+                                Text(Self.description(of: problem)).font(.caption).foregroundStyle(.secondary)
                             }
                         }
                         if problems.count > 200 {
@@ -158,6 +159,17 @@ private struct IndexProblemsButton: View {
             }
             .padding(12)
             .frame(width: 380)
+        }
+    }
+
+    /// What happened to the file, in the language of the app; the detail of the system only where it helps.
+    static func description(of problem: IndexIssue) -> String {
+        switch problem.kind {
+        case .symbolicLink: String(localized: "A symbolic link, not followed.")
+        case .unreadable: String(localized: "Cannot be read: \(problem.message)")
+        case .notUTF8: String(localized: "Not UTF-8 text, not indexed.")
+        case .duplicateDirectory: String(localized: "A folder reached under another path, skipped.")
+        case .invalidFrontmatter: String(localized: "Invalid frontmatter, indexed without properties.")
         }
     }
 }

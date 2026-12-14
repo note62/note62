@@ -8473,90 +8473,6 @@
         }
       }
     },
-    "Files the index could not read. The rest of the vault is indexed.": {
-      "localizations": {
-        "cs": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Soubory, které index nepřečetl. Zbytek vaultu je zaindexovaný."
-          }
-        },
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Files the index could not read. The rest of the vault is indexed."
-          }
-        }
-      }
-    },
-    "%lld files not indexed": {
-      "localizations": {
-        "cs": {
-          "variations": {
-            "plural": {
-              "one": {
-                "stringUnit": {
-                  "state": "translated",
-                  "value": "%lld soubor nezaindexován"
-                }
-              },
-              "few": {
-                "stringUnit": {
-                  "state": "translated",
-                  "value": "%lld soubory nezaindexovány"
-                }
-              },
-              "many": {
-                "stringUnit": {
-                  "state": "translated",
-                  "value": "%lld souboru nezaindexováno"
-                }
-              },
-              "other": {
-                "stringUnit": {
-                  "state": "translated",
-                  "value": "%lld souborů nezaindexováno"
-                }
-              }
-            }
-          }
-        },
-        "en": {
-          "variations": {
-            "plural": {
-              "one": {
-                "stringUnit": {
-                  "state": "translated",
-                  "value": "%lld file not indexed"
-                }
-              },
-              "other": {
-                "stringUnit": {
-                  "state": "translated",
-                  "value": "%lld files not indexed"
-                }
-              }
-            }
-          }
-        }
-      }
-    },
-    "These files could not be indexed": {
-      "localizations": {
-        "cs": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Tyto soubory se nepodařilo zaindexovat"
-          }
-        },
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "These files could not be indexed"
-          }
-        }
-      }
-    },
     "Indexing… (%@ of %@)": {
       "localizations": {
         "cs": {
@@ -25185,6 +25101,170 @@
           "stringUnit": {
             "state": "translated",
             "value": "The home page opens as the active tab when the vault is opened (the other tabs stay) and when the last tab is closed. If it is open already, it is only activated. Without one, the note changed last opens when the last tab is closed. The path follows a rename or a move of the note. The setting belongs to the vault and applies to all its windows."
+          }
+        }
+      }
+    },
+    "Files the index skipped or read with a warning. The rest of the vault is indexed.": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Soubory, které index vynechal nebo přečetl s varováním. Zbytek vaultu je zaindexovaný."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Files the index skipped or read with a warning. The rest of the vault is indexed."
+          }
+        }
+      }
+    },
+    "Problems found while indexing": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Problémy při indexování"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Problems found while indexing"
+          }
+        }
+      }
+    },
+    "A symbolic link, not followed.": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Symbolický odkaz, nesleduje se."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "A symbolic link, not followed."
+          }
+        }
+      }
+    },
+    "Cannot be read: %@": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Nejde přečíst: %@"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Cannot be read: %@"
+          }
+        }
+      }
+    },
+    "Not UTF-8 text, not indexed.": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Není to text v UTF-8, nezaindexováno."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Not UTF-8 text, not indexed."
+          }
+        }
+      }
+    },
+    "A folder reached under another path, skipped.": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Složka dostupná pod jinou cestou, vynechána."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "A folder reached under another path, skipped."
+          }
+        }
+      }
+    },
+    "Invalid frontmatter, indexed without properties.": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Neplatný frontmatter, zaindexováno bez vlastností."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Invalid frontmatter, indexed without properties."
+          }
+        }
+      }
+    },
+    "%lld indexing problems": {
+      "localizations": {
+        "cs": {
+          "variations": {
+            "plural": {
+              "one": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld problém s indexem"
+                }
+              },
+              "few": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld problémy s indexem"
+                }
+              },
+              "many": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld problému s indexem"
+                }
+              },
+              "other": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld problémů s indexem"
+                }
+              }
+            }
+          }
+        },
+        "en": {
+          "variations": {
+            "plural": {
+              "one": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld indexing problem"
+                }
+              },
+              "other": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld indexing problems"
+                }
+              }
+            }
           }
         }
       }
