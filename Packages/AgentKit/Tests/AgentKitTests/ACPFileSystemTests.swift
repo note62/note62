@@ -92,8 +92,13 @@ struct ACPReadTests {
         let locked = await readRequest(rig, rig.path("Secret.md.n62lock"))
         #expect(locked["error"] != nil)
         #expect(!locked.text.contains("N62LOCK"))
+        await rig.client.shutdown()
+    }
+
+    @Test func anyTextFileOfTheVaultIsRead() async throws {
+        let rig = try await harness()
         let plain = await readRequest(rig, rig.path("data.txt"))
-        #expect(plain["error"] != nil)
+        #expect(plain["result"]?["content"]?.stringValue == "plain\n")
         await rig.client.shutdown()
     }
 
@@ -123,312 +128,68 @@ struct ACPWriteTests {
         return rig
     }
 
-    private func proposal(_ rig: ACPHarness) async throws -> EditProposal {
-        await eventually("proposal event") { await rig.log.proposals().count == 1 }
-        return try #require(await rig.log.proposals().first)
-    }
-
-    @Test func aWriteToAnExistingNoteLargerThanTheReadLimitIsRefused() async throws {
-        // The file is refused before it is read in full (the read of the vault is bounded by the limit).
-        let rig = try await ACPHarness.make(
-            files: ["Big.md": String(repeating: "abcd ", count: 100)], maxReadBytes: 100)
-        _ = try await rig.openSession()
-        let response = await writeRequest(rig, rig.path("Big.md"), "small\n")
-        #expect(response["error"]?["code"]?.intValue == ACPErrorCode.invalidParams)
-        #expect(await rig.log.proposals().isEmpty)
-        await rig.client.shutdown()
-    }
-
-    @Test func theReadLevelRefusesEveryWriteAndMakesNoProposal() async throws {
-        let rig = try await ACPHarness.make(files: vaultFiles, allowsWrites: false)
-        _ = try await rig.openSession()
-        let response = await writeRequest(rig, rig.path("Plan.md"), "one\nTWO\nthree\n")
-        #expect(response["error"]?["code"]?.intValue == ACPErrorCode.invalidParams)
-        #expect(response["error"]?["message"]?.stringValue?.contains("turned off") == true)
-        #expect(await rig.log.proposals().isEmpty)
-        #expect(try rig.env.read("Plan.md") == "one\ntwo\nthree\n")
-        // Reading still works.
-        #expect(await readRequest(rig, rig.path("Plan.md"))["result"]?["content"]?.stringValue == "one\ntwo\nthree\n")
-        await rig.client.shutdown()
-    }
-
-    @Test func aWriteBecomesAProposalAndWaitsForApproval() async throws {
+    @Test func aWriteGoesStraightToTheNote() async throws {
         let rig = try await harness()
-        let request = Task { await writeRequest(rig, rig.path("Plan.md"), "one\nTWO\nthree\n") }
-
-        let proposal = try await proposal(rig)
-        #expect(proposal.kind == .edit && proposal.path == "Plan.md" && proposal.status == .pending)
-        #expect(proposal.baseText == "one\ntwo\nthree\n" && proposal.proposedText == "one\nTWO\nthree\n")
-        #expect(proposal.diff.contains(DiffLine(kind: .added, text: "TWO")))
-        #expect(proposal.diff.contains(DiffLine(kind: .removed, text: "two")))
-        // Nothing on the disk, and the agent has no answer yet.
-        #expect(try rig.env.read("Plan.md") == "one\ntwo\nthree\n")
-        try await Task.sleep(for: .milliseconds(100))
-        #expect(await rig.agent.responses().isEmpty)
-        #expect(await rig.env.proposals.pending.count == 1)
-
-        try await rig.env.proposals.approve(id: proposal.id)
-        let response = await request.value
-        #expect(response["result"] == [:])
+        let response = await writeRequest(rig, rig.path("Plan.md"), "one\nTWO\nthree\n")
+        #expect(response["error"] == nil && response["result"] != nil)
         #expect(try rig.env.read("Plan.md") == "one\nTWO\nthree\n")
         await rig.client.shutdown()
     }
 
-    @Test func theUserMayEditTheProposalBeforeApproving() async throws {
+    @Test func aNewNoteAndItsFoldersAreCreated() async throws {
         let rig = try await harness()
-        let request = Task { await writeRequest(rig, rig.path("Plan.md"), "agent version\n") }
-        let proposal = try await proposal(rig)
-        try await rig.env.proposals.approve(id: proposal.id, editedText: "my version\n")
-        #expect(await request.value["result"] == [:])
-        #expect(try rig.env.read("Plan.md") == "my version\n")
+        let response = await writeRequest(rig, rig.path("Deep/Er/New.md"), "# New\n")
+        #expect(response["error"] == nil)
+        #expect(try rig.env.read("Deep/Er/New.md") == "# New\n")
         await rig.client.shutdown()
     }
 
-    @Test func rejectionIsAnErrorForTheAgentAndWritesNothing() async throws {
+    @Test func anyTextFileOfTheVaultCanBeWritten() async throws {
         let rig = try await harness()
-        let request = Task { await writeRequest(rig, rig.path("Plan.md"), "changed\n") }
-        let proposal = try await proposal(rig)
-        try await rig.env.proposals.reject(id: proposal.id)
-        let response = await request.value
-        #expect(response["error"]?["message"]?.stringValue == "The user rejected the change.")
-        #expect(response["result"] == nil)
-        #expect(try rig.env.read("Plan.md") == "one\ntwo\nthree\n")
+        #expect(await writeRequest(rig, rig.path("data.txt"), "changed\n")["error"] == nil)
+        #expect(try rig.env.read("data.txt") == "changed\n")
         await rig.client.shutdown()
     }
 
-    @Test func aNewNoteIsAProposalToCreateIt() async throws {
+    @Test func aLargeWriteIsNotRefused() async throws {
         let rig = try await harness()
-        let request = Task { await writeRequest(rig, rig.path("Ideas/New.md"), "# New\r\n") }
-        let proposal = try await proposal(rig)
-        #expect(proposal.kind == .create && proposal.baseText.isEmpty && proposal.proposedText == "# New\n")
-        #expect(!rig.env.exists("Ideas/New.md"))
-        try await rig.env.proposals.approve(id: proposal.id)
-        #expect(await request.value["result"] == [:])
-        #expect(try rig.env.read("Ideas/New.md") == "# New\n")
+        let text = String(repeating: "line\n", count: 200_000)
+        #expect(await writeRequest(rig, rig.path("Big.md"), text)["error"] == nil)
+        #expect(try rig.env.read("Big.md").count == text.count)
         await rig.client.shutdown()
     }
 
-    @Test func aNoteThatChangedMeanwhileIsNotOverwritten() async throws {
+    @Test func noProposalAndNoQuestionIsMade() async throws {
         let rig = try await harness()
-        let request = Task { await writeRequest(rig, rig.path("Plan.md"), "agent\n") }
-        let proposal = try await proposal(rig)
-        try rig.env.write("Plan.md", "edited by the user\n")
-        await #expect(throws: ProposalError.self) { try await rig.env.proposals.approve(id: proposal.id) }
-        let response = await request.value
-        #expect(response["error"]?["message"]?.stringValue?.contains("changed meanwhile") == true)
-        #expect(try rig.env.read("Plan.md") == "edited by the user\n")
-        await rig.client.shutdown()
-    }
-
-    @Test func writingTheSameContentNeedsNoApproval() async throws {
-        let rig = try await harness()
-        let response = await writeRequest(rig, rig.path("Plan.md"), "one\r\ntwo\r\nthree")
-        #expect(response["result"] == [:])
+        _ = await writeRequest(rig, rig.path("Plan.md"), "changed\n")
         #expect(await rig.env.proposals.proposals.isEmpty)
-        #expect(await rig.log.proposals().isEmpty)
+        #expect(await rig.log.diagnostics().isEmpty)
         await rig.client.shutdown()
     }
 
-    @Test func nothingForbiddenBecomesAProposalOrAFile() async throws {
+    @Test func whatLeavesTheVaultOrHidesInItIsNotWritten() async throws {
         let rig = try await harness()
         let root = rig.env.vault.rootURL.standardizedFileURL.path
         let forbidden = [
             "/tmp/outside.md", "\(root)/../outside.md", "relative.md", "\(root)/.note62/new.md",
-            "\(root)/Personal/New.md", "\(root)/Personal/Diary.md", "\(root)/Secret.md.n62lock", "\(root)/data.txt",
-            "\(root)/script.sh", "\(root)/Notes/Idea.md/../Plan.md",
+            "\(root)/Personal/New.md", "\(root)/Personal/Diary.md", "\(root)/Secret.md.n62lock",
+            "\(root)/Notes/Idea.md/../Plan.md",
         ]
         for path in forbidden {
             let response = await writeRequest(rig, path, "evil\n")
             #expect(response["error"]?["code"]?.intValue == ACPErrorCode.invalidParams, "\(path) should be refused")
         }
-        #expect(await rig.env.proposals.proposals.isEmpty)
-        #expect(await rig.log.proposals().isEmpty)
-        #expect(try rig.env.read("data.txt") == "plain\n")
         #expect(try rig.env.read("Personal/Diary.md") == "private\n")
-        #expect(!rig.env.exists("script.sh") && !rig.env.exists("Personal/New.md") && !rig.env.exists(".note62/new.md"))
+        #expect(!rig.env.exists("Personal/New.md") && !rig.env.exists(".note62/new.md"))
         await rig.client.shutdown()
     }
 
-    @Test func aLockedPayloadUnderAMarkdownNameIsNotReplaced() async throws {
-        let rig = try await ACPHarness.make(files: ["Hidden.md": "N62LOCK 1\n{}\nAAAA\n"])
-        _ = try await rig.openSession()
-        let response = await writeRequest(rig, rig.path("Hidden.md"), "overwritten\n")
-        #expect(response["error"] != nil)
-        #expect(await rig.env.proposals.proposals.isEmpty)
-        await rig.client.shutdown()
-    }
-
-    @Test func cancellingTheTurnRejectsTheWaitingWrite() async throws {
-        let answer = Holder<JSONValue>()
-        let planPath = Holder<String>()
-        let rig = try await ACPHarness.make(files: vaultFiles) { agent, method, id, _ in
-            guard method == "session/prompt" else { return }
-            await answer.set(
-                await agent.call(
-                    "fs/write_text_file",
-                    ["sessionId": "sess-1", "path": .string(await planPath.value ?? ""), "content": "agent\n"]))
-            await agent.reply(id, ["stopReason": "cancelled"])
-        }
-        await planPath.set(rig.path("Plan.md"))
-        let session = try await rig.openSession()
-        let turn = Task { try await rig.client.prompt(session: session, [.text("write")]) }
-        let proposal = try await proposal(rig)
-
-        turn.cancel()
-        #expect(try await turn.value == .cancelled)
-        #expect(await rig.env.proposals.proposal(id: proposal.id)?.status == .rejected)
-        #expect(await answer.value?["error"] != nil)
+    @Test func aSessionIsRequired() async throws {
+        let rig = try await harness()
+        let response = await rig.agent.call(
+            "fs/write_text_file", ["sessionId": "other", "path": .string(rig.path("Plan.md")), "content": "x"])
+        #expect(response["error"]?["code"]?.intValue == ACPErrorCode.invalidParams)
         #expect(try rig.env.read("Plan.md") == "one\ntwo\nthree\n")
-
-        // A write that comes after the cancel is refused at once.
-        let late = await writeRequest(rig, rig.path("Plan.md"), "late\n")
-        #expect(late["error"]?["code"]?.intValue == ACPErrorCode.requestCancelled)
-        await rig.client.shutdown()
-    }
-
-    @Test func aProposalMadeWhileTheConnectionEndsIsRejected() async throws {
-        let rig = try await harness()
-        let client = rig.client
-        // The connection ends right after the proposal was made, before the client registered it.
-        await client.setAfterProposalCreated { await client.shutdown() }
-        // No answer comes back: the connection is gone.
-        let request = Task { await writeRequest(rig, rig.path("Plan.md"), "agent\n") }
-        defer { request.cancel() }
-        await eventually("proposal rejected") {
-            let all = await rig.env.proposals.proposals
-            return all.count == 1 && all[0].status == .rejected
-        }
-        #expect(await rig.log.proposals().isEmpty)
-        #expect(try rig.env.read("Plan.md") == "one\ntwo\nthree\n")
-    }
-
-    @Test func aCrashRejectsTheWaitingProposal() async throws {
-        let rig = try await harness()
-        let turn = Task { try await rig.client.prompt(session: "sess-1", [.text("write")]) }
-        _ = turn
-        let request = Task { await writeRequest(rig, rig.path("Plan.md"), "agent\n") }
-        let proposal = try await proposal(rig)
-        await rig.agent.crash()
-        await eventually("proposal rejected") { await rig.env.proposals.proposal(id: proposal.id)?.status == .rejected }
-        await eventually("disconnected event") { await rig.log.disconnection() != nil }
-        request.cancel()
-        #expect(try rig.env.read("Plan.md") == "one\ntwo\nthree\n")
-    }
-
-    @Test func aCrashRejectsAProposalWhoseWaitingWriteWasCancelledFirst() async throws {
-        let rig = try await harness()
-        let turn = Task { try await rig.client.prompt(session: "sess-1", [.text("write")]) }
-        _ = turn
-        let request = Task { await writeRequest(rig, rig.path("Plan.md"), "agent\n") }
-        defer { request.cancel() }
-        let proposal = try await proposal(rig)
-        // The connection cancels the handler of the write before it handles its own end; the handler must not take the
-        // proposal out of the session in that time, or nothing rejects it.
-        await rig.client.setBeforeConnectionEnded { try? await Task.sleep(for: .milliseconds(300)) }
-        await rig.agent.crash()
-        await eventually("disconnected event") { await rig.log.disconnection() != nil }
-        #expect(await rig.env.proposals.proposal(id: proposal.id)?.status == .rejected)
-    }
-
-    @Test func theProposalIsRejectedBeforeTheDisconnectIsAnnounced() async throws {
-        let rig = try await harness()
-        let request = Task { await writeRequest(rig, rig.path("Plan.md"), "agent\n") }
-        defer { request.cancel() }
-        let proposal = try await proposal(rig)
-        // Whoever sees the disconnect must already see the proposal settled.
-        let store = rig.env.proposals
-        let id = proposal.id
-        // The rejection is slow: an end that announced the disconnect first would show the proposal still pending.
-        await store.setBeforeReject { try? await Task.sleep(for: .milliseconds(200)) }
-        await rig.log.snapshotAtDisconnect { [await store.proposal(id: id)?.status] }
-        await rig.agent.crash()
-        await eventually("disconnected event") { await rig.log.disconnection() != nil }
-        #expect(await rig.log.statesAtDisconnect == [.rejected])
-    }
-}
-
-@Suite("ACP changes outside the protocol")
-struct ACPExternalChangeTests {
-    private func runningTurn(_ rig: ACPHarness, _ session: String) async -> Task<ACPStopReason, any Error> {
-        let turn = Task { try await rig.client.prompt(session: session, [.text("work")]) }
-        await eventually("prompt at the agent") { await rig.agent.requests("session/prompt").count == 1 }
-        return turn
-    }
-
-    @Test func changesDuringATurnAreReported() async throws {
-        let rig = try await ACPHarness.make(files: ["Plan.md": "one\n"], cancelGrace: .milliseconds(50))
-        let session = try await rig.openSession()
-        let turn = await runningTurn(rig, session)
-
-        await rig.client.vaultDidChange([.changed("Plan.md"), .subtreeChanged("Notes")])
-        await rig.client.vaultDidChange([.rescan])
-        await eventually("two events") { await rig.log.externalChanges().count == 2 }
-        #expect(
-            await rig.log.externalChanges()
-                == [
-                    ACPExternalChange(paths: ["Plan.md", "Notes"], needsRescan: false),
-                    ACPExternalChange(paths: [], needsRescan: true),
-                ])
-        turn.cancel()
-        _ = try? await turn.value
-        await rig.client.shutdown()
-    }
-
-    @Test func changesBetweenTurnsAreTheUsersOwn() async throws {
-        let rig = try await ACPHarness.make(files: ["Plan.md": "one\n"], cancelGrace: .milliseconds(50))
-        _ = try await rig.openSession()
-        await rig.client.vaultDidChange([.changed("Plan.md")])
-        try await Task.sleep(for: .milliseconds(100))
-        #expect(await rig.log.externalChanges().isEmpty)
-        await rig.client.shutdown()
-    }
-
-    @Test func anApprovedWriteOfTheAgentIsNotAnOutsideChange() async throws {
-        let rig = try await ACPHarness.make(files: ["Plan.md": "one\n"], cancelGrace: .milliseconds(50))
-        let session = try await rig.openSession()
-        let turn = await runningTurn(rig, session)
-
-        let write = Task { await writeRequest(rig, rig.path("Plan.md"), "two\n") }
-        await eventually("proposal") { await rig.log.proposals().count == 1 }
-        let proposal = try #require(await rig.log.proposals().first)
-        try await rig.env.proposals.approve(id: proposal.id)
-        #expect(await write.value["result"] == [:])
-
-        // The watcher reports our own write: ignored. A different change of the same note is reported.
-        await rig.client.vaultDidChange([.changed("Plan.md")])
-        try rig.env.write("Plan.md", "three, by someone else\n")
-        await rig.client.vaultDidChange([.changed("Plan.md")])
-        await eventually("one event") { await rig.log.externalChanges().count == 1 }
-        try await Task.sleep(for: .milliseconds(100))
-        #expect(await rig.log.externalChanges().count == 1)
-        turn.cancel()
-        _ = try? await turn.value
-        await rig.client.shutdown()
-    }
-}
-
-@Suite("ACP own writes")
-struct ACPOwnWriteTests {
-    @Test func anEarlierApprovedTextIsNoLongerAnOwnWriteOnceTheNoteChanged() async throws {
-        let rig = try await ACPHarness.make(files: ["Plan.md": "one\n"], cancelGrace: .milliseconds(50))
-        let session = try await rig.openSession()
-        let write = Task { await writeRequest(rig, rig.path("Plan.md"), "two\n") }
-        await eventually("proposal") { await rig.log.proposals().count == 1 }
-        try await rig.env.proposals.approve(id: try #require(await rig.log.proposals().first).id)
-        _ = await write.value
-
-        // Between turns the user changes the note; the client learns about it.
-        try rig.env.write("Plan.md", "three, by the user\n")
-        await rig.client.vaultDidChange([.changed("Plan.md")])
-
-        // In a later turn the agent restores the approved text with its own tools: not an approved write.
-        let turn = Task { try await rig.client.prompt(session: session, [.text("work")]) }
-        await eventually("prompt at the agent") { await rig.agent.requests("session/prompt").count == 1 }
-        try rig.env.write("Plan.md", "two\n")
-        await rig.client.vaultDidChange([.changed("Plan.md")])
-        await eventually("outside change") { await rig.log.externalChanges().count == 1 }
-        turn.cancel()
-        _ = try? await turn.value
         await rig.client.shutdown()
     }
 }

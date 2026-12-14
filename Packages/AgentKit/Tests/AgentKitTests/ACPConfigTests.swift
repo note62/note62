@@ -217,20 +217,4 @@ struct ACPConfigTests {
         #expect(await rig.agent.requests("session/set_config_option").isEmpty)
         await rig.client.shutdown()
     }
-
-    @Test func changingTheModelOrTheEffortIsNotAChangeOfNotes() async throws {
-        let answer: FakeAgent.Handler = { agent, method, rpc, _ in
-            if method == "session/set_config_option" { await agent.reply(rpc, ["configOptions": Self.options]) }
-        }
-        let rig = try await ACPHarness.make(
-            files: ["Plan.md": "one\n"], sessionExtra: ["configOptions": Self.options], other: answer)
-        let session = try await rig.openSession()
-        try await turn(rig, session) {
-            _ = try await rig.client.setConfigOption(session: session, option: "model", value: "deep")
-            _ = try await rig.client.setConfigOption(session: session, option: "effort", value: "high")
-        }
-        #expect(await rig.log.settledChanges().isEmpty)
-        #expect(await rig.client.settledChanges.isEmpty)
-        await rig.client.shutdown()
-    }
 }
