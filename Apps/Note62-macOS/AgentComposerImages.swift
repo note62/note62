@@ -19,15 +19,32 @@ import UniformTypeIdentifiers
             || UTType(filenameExtension: $0.pathExtension)?.conforms(to: .image) == true
     }
     var sources: [AgentImageSource] = candidates.map { .file($0) }
-    let pictureData = board.data(forType: .png) ?? board.data(forType: .tiff)
-    if sources.isEmpty, urls.isEmpty, text?.isEmpty ?? true, let pictureData {
-        sources = [.data(pictureData, name: String(localized: "Pasted image"))]
+    if sources.isEmpty, urls.isEmpty, text?.isEmpty ?? true {
+        if let pictureData = imageData(on: board) {
+            sources = [.data(pictureData, name: String(localized: "Pasted image"))]
+        } else {
+            // An image the system hands out in no form that can be read: said, not swallowed.
+            model.reportUnreadableImage()
+            return
+        }
     }
     guard !sources.isEmpty else {
         insertAsText(text ?? urls.map(\.path).joined(separator: "\n"), into: model)
         return
     }
     Task { await model.attachImages(sources) }
+}
+
+/// The bytes of an image on the clipboard in any form: PNG and TIFF first (what screenshots carry), then JPEG, HEIC,
+/// GIF and every other type that is an image. `AgentImageIntake` decides what it can make of them.
+private func imageData(on board: NSPasteboard) -> Data? {
+    let types = board.types ?? []
+    let images = types.filter { UTType($0.rawValue)?.conforms(to: .image) == true }
+    let preferred = [NSPasteboard.PasteboardType.png, .tiff].filter(images.contains)
+    for type in preferred + images.filter({ !preferred.contains($0) }) {
+        if let data = board.data(forType: type), !data.isEmpty { return data }
+    }
+    return nil
 }
 
 /// Puts the text where the person pastes it: at the caret or over the selection of the field being edited (its field

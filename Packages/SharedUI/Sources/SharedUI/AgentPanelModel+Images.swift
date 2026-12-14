@@ -17,7 +17,13 @@ extension AgentPanelModel {
     /// agent of a remote one. A change of the settings makes the learned capability unknown again.
     var imageEndpoint: String {
         switch backend {
-        case .acp(let id): acpExecutable(id) ?? ""
+        case .acp(let id):
+            // The whole launch configuration: another argument or variable may start another program.
+            acpAgent(id).map { agent in
+                let environment = agent.environment.sorted { $0.key < $1.key }.map { "\($0.key)=\($0.value)" }
+                return ([agent.executable] + agent.arguments + environment + agent.secretVariables.sorted())
+                    .joined(separator: "\u{1F}")
+            } ?? ""
         case .remote:
             currentRemoteTarget().map { "\($0.address)|\($0.agentID ?? "")" } ?? ""
         case .api, .onDevice: ""
@@ -76,6 +82,11 @@ extension AgentPanelModel {
                 imageNotice = AgentImageRejection.unreadable.message
             }
         }
+    }
+
+    /// Tells the person that what was pasted could not be read as an image (the view found nothing it could read).
+    public func reportUnreadableImage() {
+        imageNotice = AgentImageRejection.unreadable.message
     }
 
     /// Takes an attached image off the message.

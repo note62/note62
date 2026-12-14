@@ -224,3 +224,39 @@ import VaultKit
         #expect(skipped)
     }
 }
+
+@MainActor
+@Suite struct AgentPanelImageCacheTests {
+    @Test func anotherArgumentOrVariableOfALocalAgentMakesTheLearnedCapabilityUnknown() async throws {
+        let folder = try TempFolder()
+        try folder.write("Garden.md", "# Garden\n")
+        let session = try await makeIndexedSession(folder)
+        defer {
+            session.stop()
+            withExtendedLifetime(folder) {}
+        }
+        let settings = AgentSettingsModel(store: MemoryAgentSettingsStore(), secrets: InMemorySecretStore())
+        settings.addACPAgent(
+            preset: ACPAgentCommand(id: "node", name: "Node Agent", executable: "node", arguments: ["old.js"]))
+        settings.setDefaultAgent("node")
+        let agent = ScriptedACPAgent([[.text("Seen.")]], acceptsImages: true)
+        let panel = AgentPanelModel(
+            session: session, settings: settings,
+            acpLauncher: { command, directory in
+                try await agent.launcher(command, directory)
+            }, mcpServers: { _ in [] })
+        defer { panel.shutdown() }
+        panel.draft = "Hello"
+        panel.send()
+        #expect(await eventually { !panel.isRunning })
+        #expect(panel.imageSupport == .accepted)
+        let id = try #require(settings.settings.acpAgents.first?.id)
+        settings.updateSettings(for: nil) { $0.acpAgents[0].arguments = ["image.js"] }
+        #expect(panel.acpAgent(id)?.arguments == ["image.js"])
+        #expect(panel.imageSupport == .unknown)
+        settings.updateSettings(for: nil) { $0.acpAgents[0].arguments = ["old.js"] }
+        #expect(panel.imageSupport == .accepted)
+        settings.updateSettings(for: nil) { $0.acpAgents[0].environment = ["MODE": "images"] }
+        #expect(panel.imageSupport == .unknown)
+    }
+}
