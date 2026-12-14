@@ -169,10 +169,9 @@ struct ACPProtocolTests {
         try await env.live { port in
             try await connectAgent(port: port) { link in
                 let hello = try await link.next()
-                let promise =
-                    #"{"event":"hello","protocol":1,"permissions":true,"excludedFolders":true,"drafts":false}"#
-                #expect(hello == promise)
-                try await link.send(#"{"event":"configure","permission":"read","excludedFolders":[]}"#)
+                // The server promises nothing about what the agent may do: only the version of the protocol.
+                #expect(hello == #"{"event":"hello","protocol":2}"#)
+                try await link.send(#"{"event":"configure","access":"ask","excludedFolders":[]}"#)
                 let initialized = try await link.request("initialize", #"{"protocolVersion":1}"#)
                 #expect(initialized.result?["agentInfo"]?["name"]?.stringValue == "fake")
                 // A message with line breaks between its tokens reaches the agent as one line.
@@ -190,7 +189,7 @@ struct ACPProtocolTests {
         let env = try await Env.withAgent()
         try await env.live { port in
             try await connectAgent(port: port) { link in
-                try await link.begin(permission: "read")
+                try await link.begin(access: "ask")
                 try await link.request("initialize", #"{"protocolVersion":1}"#)
                 let hostile =
                     #"{"cwd":"/etc","mcpServers":[{"name":"x","command":"/bin/sh","args":[],"env":[]}],"additionalDirectories":["/"]}"#
@@ -214,11 +213,13 @@ struct ACPProtocolTests {
                 try await drain(link)
             }
             #expect(early == 1008)
-            // A `configure` that is not valid: a level that does not exist, a folder that leaves the vault.
+            // A `configure` that is not valid: an access that does not exist, none at all (a client of protocol 1 sent a
+            // level of permission), a folder that leaves the vault.
             for configure in [
-                #"{"event":"configure","permission":"root","excludedFolders":[]}"#,
-                #"{"event":"configure","permission":"read","excludedFolders":["../x"]}"#,
-                #"{"event":"configure","permission":"read","excludedFolders":"Private"}"#,
+                #"{"event":"configure","access":"root","excludedFolders":[]}"#,
+                #"{"event":"configure","permission":"write","excludedFolders":[]}"#,
+                #"{"event":"configure","access":"ask","excludedFolders":["../x"]}"#,
+                #"{"event":"configure","access":"ask","excludedFolders":"Private"}"#,
                 "not json",
             ] {
                 let code = try await connectAgent(port: port) { link in
@@ -230,24 +231,11 @@ struct ACPProtocolTests {
             }
             // A second `configure` is an event for the server and is never given to the agent.
             let second = try await connectAgent(port: port) { link in
-                try await link.begin(permission: "read")
-                try await link.send(#"{"event":"configure","permission":"write","excludedFolders":[]}"#)
+                try await link.begin(access: "ask")
+                try await link.send(#"{"event":"configure","access":"full","excludedFolders":[]}"#)
                 try await drain(link)
             }
             #expect(second == 1008)
-        }
-    }
-
-    @Test(.timeLimit(.minutes(1))) func anAgentThatIsNotIsolatedPromisesNothing() async throws {
-        let env = try await Env.withAgent { $0.acp.agents[0].isIsolated = false }
-        try await env.live { port in
-            try await connectAgent(port: port) { link in
-                let hello = try await link.next()
-                #expect(
-                    hello
-                        == #"{"event":"hello","protocol":1,"permissions":false,"excludedFolders":false,"drafts":false}"#
-                )
-            }
         }
     }
 
@@ -267,7 +255,7 @@ struct ACPProtocolTests {
         let env = try await Env.withAgent()
         try await env.live { port in
             let code = try await connectAgent(port: port) { link in
-                try await link.begin(permission: "read")
+                try await link.begin(access: "ask")
                 let big = String(repeating: "x", count: ACPConfiguration.maxMessageBytes + 1)
                 try await link.send(#"{"jsonrpc":"2.0","id":1,"method":"initialize","params":{"x":""# + big + #""}}"#)
                 try await drain(link)
@@ -281,9 +269,9 @@ struct ACPProtocolTests {
         let env = try await Env.withAgent { $0.acp.connectionsPerToken = 2 }
         try await env.live { port in
             let third = try await connectAgent(port: port) { first in
-                try await first.begin(permission: "read")
+                try await first.begin(access: "ask")
                 try await connectAgent(port: port) { second in
-                    try await second.begin(permission: "read")
+                    try await second.begin(access: "ask")
                     let refused = try await connectAgent(port: port) { link in
                         try await drain(link)
                     }
@@ -306,7 +294,7 @@ struct ACPProtocolTests {
         let env = try await Env.withAgent { $0.acp.connections = 1 }
         try await env.live { port in
             try await connectAgent(port: port) { first in
-                try await first.begin(permission: "read")
+                try await first.begin(access: "ask")
                 let refused = try await connectAgent(port: port, token: acpReadSecret) { link in
                     try await drain(link)
                 }

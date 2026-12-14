@@ -136,10 +136,11 @@ completed_days = 7            # keep tasks done in the last 7 days (default: lea
 # pass_env = ["API_KEY"]              # variables of the server given to the agent (NOTE62D_* never)
 # vaults = ["main"]                   # default: all vaults
 # default = true
-# isolated = false                    # true only if YOU guarantee the agent cannot reach the vault, the configuration and
-#                                     # the state of the server except through its working copy (a wrapper in "command"
-#                                     # that restricts its files, or a process or container of its own). The app refuses
-#                                     # an agent that is not isolated: the server cannot enforce the permission level and
-#                                     # the excluded folders against an agent that has a shell.
+#                                     # WARNING: the agent runs with the rights of the user the server runs as and can
+#                                     # read, change and delete whatever that user can (the vault, the configuration, the
+#                                     # state of the server, its environment) and run commands. The server enforces no
+#                                     # limit on it: run the server as a user that may do only what you accept, or wrap the
+#                                     # agent yourself in "command" (a sandbox, a container of its own).
+# isolated = false                    # ignored (kept so that an older configuration still loads)
 # [acp.agents.env]
 # MODE = "headless"

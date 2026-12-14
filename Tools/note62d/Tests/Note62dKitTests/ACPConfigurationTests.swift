@@ -78,6 +78,12 @@ struct ACPConfigurationTests {
         #expect(acp.agent(named: "other", vault: "default") == nil)
     }
 
+    @Test func theIsolatedKeyOfAnEarlierVersionIsStillAccepted() throws {
+        // The server promises nothing about isolation any more (docs/13), but a configuration that sets the key loads.
+        let configuration = try parse("[[acp.agents]]\nname = \"a\"\ncommand = \"agent\"\nisolated = true\n")
+        #expect(configuration.acp.agents.map(\.name) == ["a"])
+    }
+
     @Test func refusesWhatWouldBeUnsafeOrUnclear() {
         let agent = "[[acp.agents]]\nname = \"a\"\ncommand = \"agent\"\n"
         let cases: [(String, String)] = [

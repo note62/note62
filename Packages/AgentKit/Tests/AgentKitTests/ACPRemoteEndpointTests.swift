@@ -92,7 +92,7 @@ struct ACPRemoteEndpointTests {
         let endpoint = try ACPRemoteEndpoint(address: "wss://host/acp", agentID: "claude")
         let request = endpoint.request(token: remoteToken)
         #expect(request.headers["Authorization"] == "Bearer \(remoteToken)")
-        #expect(request.headers["X-Note62-ACP"] == "1")
+        #expect(request.headers["X-Note62-ACP"] == "2")
         #expect(request.headers["X-Note62-Agent"] == "claude")
         #expect(!request.url.absoluteString.contains(remoteToken))
         #expect(!request.description.contains(remoteToken))

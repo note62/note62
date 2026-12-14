@@ -21,8 +21,9 @@ extension AgentPanelModel {
     var transcriptEpoch: Int { shownIDs.epoch }
 
     /// The handler of the permission requests of a run: with full access Note62 allows what the agent asks (a request
-    /// that cannot be allowed goes to the person), otherwise every request shows its card. A remote agent is on its
-    /// server's terms (docs/08, "Vzdálení agenti"): its requests always show the card.
+    /// that cannot be allowed goes to the person), otherwise every request shows its card. For a remote agent the
+    /// server does it (full access: it answers itself, so only a request it could not allow reaches this handler; ask:
+    /// every request does), and the handler here only shows the card (docs/08, "Vzdálení agenti").
     func permissionHandler(
         wrapping bridge: ACPPermissionBridge, access: AgentAccess, isRemote: Bool
     ) -> any ACPPermissionHandler {

@@ -21,7 +21,7 @@ public struct RemoteLinkEnvironment: Sendable {
     public static var live: RemoteLinkEnvironment { RemoteLinkEnvironment(connector: RemoteAgentNetwork.connector) }
 }
 
-/// Remembers the rules the server was told at the last connection (the permission level and the excluded folders): the
+/// Remembers the rules the server was told at the last connection (the access and the excluded folders): the
 /// panel ends the conversation when the settings differ from them, because a running connection does not learn
 /// about a change (docs/08, "Změna pravidel za běhu").
 final class RemotePolicyRecorder: @unchecked Sendable {

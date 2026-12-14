@@ -91,7 +91,14 @@ extension AgentPanelModel {
             if isSandboxed { return .acpSandboxed }
             return effective.permission == .full && !settings.accessNoticeAcknowledged ? .needsAccessNotice : .ready
         case .remote(let id):
-            return remoteAgent(id) == nil ? .acpAgentMissing : .ready
+            if remoteAgent(id) == nil { return .acpAgentMissing }
+            // The same notice as for a local agent (docs/08, "Zápis mimo Note62"): the agent on the server works with
+            // the rights of the user of the server. Only the Mac app has the notice for now (iOS: out of scope of #499).
+            #if os(macOS)
+            return effective.permission == .full && !settings.accessNoticeAcknowledged ? .needsAccessNotice : .ready
+            #else
+            return .ready
+            #endif
         case .api, .onDevice:
             return nil
         }

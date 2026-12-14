@@ -99,13 +99,13 @@ private final class RemoteLoopbackServer: @unchecked Sendable {
             let context = NWConnection.ContentContext(identifier: "close", metadata: [metadata])
             connection.send(content: nil, contentContext: context, isComplete: true, completion: .idempotent)
         case .sendLarge(let count):
-            send("{\"event\":\"hello\",\"protocol\":1,\"permissions\":true,\"excludedFolders\":true}", on: connection)
+            send("{\"event\":\"hello\",\"protocol\":2}", on: connection)
             // After the configuration of the client, which the client sends right after the hello.
             connection.receiveMessage { [weak self] _, _, _, _ in
                 self?.send(String(repeating: "x", count: count), on: connection)
             }
         case .echo:
-            send("{\"event\":\"hello\",\"protocol\":1,\"permissions\":true,\"excludedFolders\":true}", on: connection)
+            send("{\"event\":\"hello\",\"protocol\":2}", on: connection)
             receiveLoop(connection)
         }
     }
@@ -204,7 +204,7 @@ struct ACPRemoteLoopbackTests {
 
         let headers = try #require(server.upgradeHeaders.first)
         #expect(headers["authorization"] == "Bearer \(remoteToken)")
-        #expect(headers["x-note62-acp"] == "1")
+        #expect(headers["x-note62-acp"] == "2")
         #expect(headers["x-note62-agent"] == "claude")
         await link.close()
     }

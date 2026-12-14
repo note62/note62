@@ -34,10 +34,6 @@ enum ACPRemoteDialer {
             } onCancel: {
                 socket.close(code: ACPRemoteCloseCode.goingAway)
             }
-            // A server that cannot enforce the policy is not given the agent at all.
-            guard info.enforcesPermission, info.enforcesExcludedFolders else {
-                throw ACPRemoteLinkError.failed(.missingCapabilities)
-            }
             try await socket.send(configuration(policy))
         } catch {
             socket.close(code: ACPRemoteCloseCode.goingAway)
@@ -67,18 +63,17 @@ enum ACPRemoteDialer {
         }
     }
 
-    /// The first message of the client after the hello: the policy the server has to enforce.
+    /// The first message of the client after the hello: the access and the folders (the server enforces neither as a limit).
     static func configuration(_ policy: ACPRemotePolicy) -> String {
         JSONValue.object([
-            "event": "configure", "permission": .string(policy.permission.rawValue),
+            "event": "configure", "access": .string(policy.access.rawValue),
             "excludedFolders": .array(policy.excludedFolders.map { .string($0) }),
             // The events this client understands; a server sends no other.
             "events": .array([.string(ACPRemoteConflict.eventName)]),
         ]).text
     }
 
-    /// Reads the first message, `{"event":"hello","protocol":1,"permissions":true,"excludedFolders":true}`, within
-    /// the timeout.
+    /// Reads the first message, `{"event":"hello","protocol":2}`, within the timeout.
     private static func greeting(
         of socket: any ACPRemoteSocket, timeout: TimeInterval, sleep: @escaping @Sendable (TimeInterval) async -> Void
     ) async throws -> ACPRemoteServerInfo {
@@ -91,10 +86,7 @@ enum ACPRemoteDialer {
                 guard hello["protocol"]?.intValue == ACPRemoteEndpoint.protocolVersion else {
                     throw ACPRemoteLinkError.failed(.unsupportedProtocol)
                 }
-                return ACPRemoteServerInfo(
-                    protocolVersion: ACPRemoteEndpoint.protocolVersion,
-                    enforcesPermission: hello["permissions"] == true,
-                    enforcesExcludedFolders: hello["excludedFolders"] == true)
+                return ACPRemoteServerInfo(protocolVersion: ACPRemoteEndpoint.protocolVersion)
             }
             group.addTask {
                 await sleep(timeout)

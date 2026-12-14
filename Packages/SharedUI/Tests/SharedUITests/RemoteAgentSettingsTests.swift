@@ -69,7 +69,7 @@ private final class ScriptedConnector: ACPRemoteSocketConnector, @unchecked Send
 /// A server that says hello and answers `initialize` with the given version of ACP.
 private func workingServer(version: Int = 1) -> ScriptedSocket {
     let socket = ScriptedSocket()
-    socket.push("{\"event\":\"hello\",\"protocol\":1,\"permissions\":true,\"excludedFolders\":true}")
+    socket.push("{\"event\":\"hello\",\"protocol\":2}")
     socket.answer { text in
         guard let message = JSONValue.parse(Data(text.utf8)), message["method"]?.stringValue == "initialize",
             let id = message["id"]
@@ -295,9 +295,9 @@ private func workingServer(version: Int = 1) -> ScriptedSocket {
         let before = try #require(first.sentMessages.first.flatMap { JSONValue.parse(Data($0.utf8)) })
         let after = try #require(second.sentMessages.first.flatMap { JSONValue.parse(Data($0.utf8)) })
         #expect(before["excludedFolders"] == ["Old"])
-        // The access of the settings does not reach the server (its policy is a separate issue).
-        #expect(before["permission"]?.stringValue == "drafts")
-        #expect(after["permission"]?.stringValue == "drafts")
+        // The access of the settings reaches the server at every connection.
+        #expect(before["access"]?.stringValue == "full")
+        #expect(after["access"]?.stringValue == "ask")
         #expect(after["excludedFolders"] == ["Private"])
         await two.close()
         await link.close()
@@ -431,7 +431,7 @@ private func workingServer(version: Int = 1) -> ScriptedSocket {
         #expect(request.headers["X-Note62-Agent"] == "claude")
         let configuration = try #require(server.sentMessages.first.flatMap { JSONValue.parse(Data($0.utf8)) })
         #expect(configuration["event"]?.stringValue == "configure")
-        #expect(configuration["permission"]?.stringValue == "drafts")
+        #expect(configuration["access"]?.stringValue == "full")
         #expect(configuration["excludedFolders"] == ["Personal"])
         await transport.close()
         await link.close()

@@ -13,8 +13,6 @@ public enum RemoteAgentIssue: Equatable, Sendable {
     /// The server answers, but offers no agent at this address (`404`: a wrong address, or the server has no agent
     /// configured).
     case notOffered
-    /// The server cannot enforce the permission level and the excluded folders, because its agent is not isolated.
-    case notIsolated
     /// The server speaks another version of the protocol (`unsupportedProtocol`, `426`).
     case incompatible
     /// The server accepted the connection but could not start the agent (close code 4500).
@@ -32,7 +30,6 @@ public enum RemoteAgentIssue: Equatable, Sendable {
         switch failure {
         case .rejected(status: 404): self = .notOffered
         case .rejected(status: 426), .unsupportedProtocol: self = .incompatible
-        case .missingCapabilities: self = .notIsolated
         case .closed(code: 4_500): self = .agentNotStarted
         default: self = .failure(failure)
         }
@@ -49,11 +46,11 @@ public enum RemoteAgentIssue: Equatable, Sendable {
 
     /// Whether sending the message again can help without the person changing anything else: a connection that was
     /// lost, a start that failed for a moment, a synchronization that did not go through. What the settings have to
-    /// mend (the address, the token) or the server cannot do (no isolation, another protocol) it cannot.
+    /// mend (the address, the token) or the server cannot do (another protocol) it cannot.
     var allowsRetry: Bool {
         switch self {
         case .sessionEnded, .settingsChanged, .notSynchronized, .agentNotStarted, .failure: true
-        case .invalidAddress, .authentication, .notOffered, .notIsolated, .incompatible: false
+        case .invalidAddress, .authentication, .notOffered, .incompatible: false
         }
     }
 
@@ -61,7 +58,7 @@ public enum RemoteAgentIssue: Equatable, Sendable {
     public var needsSettings: Bool {
         switch self {
         case .invalidAddress, .authentication, .notOffered: true
-        case .notIsolated, .incompatible, .agentNotStarted, .failure, .sessionEnded, .settingsChanged, .notSynchronized:
+        case .incompatible, .agentNotStarted, .failure, .sessionEnded, .settingsChanged, .notSynchronized:
             false
         }
     }

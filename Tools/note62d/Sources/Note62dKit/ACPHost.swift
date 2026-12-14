@@ -38,10 +38,8 @@ final class ACPHost: @unchecked Sendable {
                 "The folder of the working copies of agents (\(workDirectory.path)) lies inside a vault. Set "
                     + "[acp] work_dir to a folder outside of every vault.")
         }
-        for agent in configuration.agents where !agent.isIsolated {
-            log(
-                "agent \(agent.name) is not isolated: the server does not promise the permission level and the "
-                    + "excluded folders to clients (see docs/13)")
+        if !configuration.agents.isEmpty {
+            log("agents run with the rights of the user of this server and can reach whatever that user can (docs/13)")
         }
         let stale = ACPWorkingCopy.removeStale(in: workDirectory)
         if stale.removed > 0 { log("removed \(stale.removed) working copies left by an earlier run") }
@@ -123,11 +121,13 @@ private final class ACPRunning: @unchecked Sendable {
     func all() -> [AgentProcess] { lock.withLock { Array(processes.values) } }
 }
 
-/// What a client sends first (`configure`): the level of permission it wants and the folders it excludes.
+/// What a client sends first (`configure`): the access the person chose (docs/08, "Zápis mimo Note62") and the folders
+/// the client does not send as context.
 struct ACPConfigure: Equatable {
-    enum Level: String { case read, drafts, write }
+    /// `full`: the server answers the permission requests of the agent itself. `ask`: they go to the client unchanged.
+    enum Access: String { case full, ask }
 
-    var level: Level
+    var access: Access
     var excludedFolders: [String]
     /// The events the client asked the server to send (`events` of `configure`); a client that does not know an event
     /// never gets it.
@@ -145,7 +145,7 @@ struct ACPConfigure: Equatable {
     /// Nil when the message is not a well-formed `configure`.
     init?(_ text: String) {
         guard let message = JSONValue.parse(Data(text.utf8))?.objectValue, message["event"]?.stringValue == "configure",
-            let level = message["permission"]?.stringValue.flatMap(Level.init(rawValue:))
+            let access = message["access"]?.stringValue.flatMap(Access.init(rawValue:))
         else { return nil }
         var folders: [String] = []
         if let value = message["excludedFolders"] {
@@ -157,7 +157,7 @@ struct ACPConfigure: Equatable {
                 folders.append(clean)
             }
         }
-        self.level = level
+        self.access = access
         excludedFolders = folders
         // Unknown names are ignored (a newer client); the list is bounded like the other lists.
         if let value = message["events"] {

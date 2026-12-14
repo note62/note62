@@ -11,8 +11,7 @@ import Foundation
 ///   conversation over, as it does when the agent is switched).
 /// - A refusal of the token (`401`, `403`, close code 4401 or 4403) is not tried again: the state is
 ///   ``ACPRemoteState/authenticationFailed(_:)`` until ``open()`` is called again (after the token was changed).
-/// - A failure that retrying cannot mend (another version of the protocol, a server that cannot enforce the
-///   permission level or the excluded folders, `404`, `426`) is ``ACPRemoteState/failed(_:)`` and is not tried again.
+/// - A failure that retrying cannot mend (another version of the protocol, `404`, `426`) is ``ACPRemoteState/failed(_:)`` and is not tried again.
 ///   Every other failure (no network, a refused upgrade, a missing hello, a lost connection) is tried again.
 /// - A connection that ended because the application closed its transport leaves the link idle.
 /// - The token is read for every try, handed to the header and not kept; nothing here puts it in a state, an error
@@ -42,7 +41,7 @@ public actor ACPRemoteLink {
 
     /// - Parameters:
     ///   - token: asked for before every try (it may have changed in the settings); `nil` means there is none.
-    ///   - policy: the permission level and the excluded folders, asked for before every try (they may have changed).
+    ///   - policy: the access and the excluded folders, asked for before every try (they may have changed).
     ///   - sleep: waits the given seconds and returns early when its task is cancelled.
     public init(
         endpoint: ACPRemoteEndpoint, token: @escaping @Sendable () async throws -> String?,

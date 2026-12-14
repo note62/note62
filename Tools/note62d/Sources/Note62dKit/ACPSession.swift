@@ -51,13 +51,10 @@ struct ACPSession: Sendable {
     private var host: ACPHost { request.host }
     private var configuration: ACPConfiguration { host.configuration }
 
-    /// What the server promises the client. `permissions` and `excludedFolders` are true only for an agent the
-    /// administrator declared isolated (``ACPAgentConfiguration/isIsolated``): the working copy is a view of the files,
-    /// not a boundary, so for any other agent the server does not claim to enforce them. `drafts` is false: the server
-    /// has no level that lets an agent write drafts only (the level is treated as `read`).
-    static func hello(isolated: Bool) -> String {
-        #"{"event":"hello","protocol":1,"permissions":\#(isolated),"excludedFolders":\#(isolated),"drafts":false}"#
-    }
+    /// What the server says first. It promises nothing about what the agent may do: the agent runs with the rights of
+    /// the user of the server (docs/13), and the client has no level of permission to ask for. Protocol 2 replaced the
+    /// `permissions` and `excludedFolders` promises of protocol 1 with the `access` of `configure`.
+    static let hello = #"{"event":"hello","protocol":2}"#
 
     private enum Ending {
         case clientGone, agentEnded, revoked, violation(String), tooLarge
@@ -112,18 +109,20 @@ struct ACPSession: Sendable {
         _ inbound: WebSocketInboundStream, _ outbound: WebSocketOutboundWriter, _ resources: Resources
     ) async throws {
         var iterator = inbound.messages(maxSize: ACPConfiguration.maxMessageBytes).makeAsyncIterator()
-        try await outbound.write(.text(Self.hello(isolated: request.agent.isIsolated)))
+        try await outbound.write(.text(Self.hello))
         guard let configure = try await readConfigure(&iterator, outbound) else { return }
-        // What the client asked for, and no more than the token allows.
-        let permission = Self.effective(configure.level, token: request.token)
-        guard let relay = await start(configure, permission, outbound, resources), let process = resources.process
+        // The token decides whether what the agent changed reaches the vault; the access decides who answers the agent.
+        let writes = Self.appliesChanges(token: request.token)
+        guard let relay = await start(configure, writes: writes, outbound, resources), let process = resources.process
         else { return }
         let interval = request.recheckInterval
         let ending = await withTaskGroup(of: Ending.self) { group in
             group.addTask {
                 await pumpAgent(
                     process, relay, outbound, resources,
-                    PumpRules(writes: permission == .write, tellsConflicts: configure.wantsConflictEvents))
+                    PumpRules(
+                        writes: writes, tellsConflicts: configure.wantsConflictEvents,
+                        answersPermissions: configure.access == .full))
             }
             group.addTask { await watchToken(every: interval, outbound, resources, process) }
             let mine = await pumpClient(&iterator, relay, process)
@@ -189,18 +188,18 @@ struct ACPSession: Sendable {
         return configure
     }
 
-    /// What the agent may do: what the client asked for, and no more than the token allows. `drafts` is `read`: the
-    /// server has no notion of a draft that an agent could be limited to (docs/13).
-    static func effective(_ asked: ACPConfigure.Level, token: AccessToken) -> ACPConfigure.Level {
-        asked == .write && token.permission == .write && token.writeMode == .direct ? .write : .read
+    /// Whether the changes of the agent are applied to the vault: only for a token that may write directly. That is the
+    /// right of the token (the administrator's), not a limit of the agent: a token that only reads gets a session whose
+    /// changes are never applied (docs/13).
+    static func appliesChanges(token: AccessToken) -> Bool {
+        token.permission == .write && token.writeMode == .direct
     }
 
     // MARK: Starting
 
     /// Makes the working copy and starts the agent; nil (after the close with 4500) when either does not work.
     private func start(
-        _ configure: ACPConfigure, _ permission: ACPConfigure.Level, _ outbound: WebSocketOutboundWriter,
-        _ resources: Resources
+        _ configure: ACPConfigure, writes: Bool, _ outbound: WebSocketOutboundWriter, _ resources: Resources
     ) async -> ACPRelay? {
         let service = request.service
         let agent = request.agent
@@ -243,7 +242,7 @@ struct ACPSession: Sendable {
             await closeSocket(outbound, ACPCloseCode.agentFailed, "the agent could not be started")
             return nil
         }
-        if permission == .write {
+        if writes {
             var writeBack = ACPWriteBack(
                 service: service, tokenName: request.token.name, agentName: agent.name, limits: limits, log: log)
             // Asked before every change and inside its commit: a revocation stops a batch that is already running.
@@ -256,8 +255,7 @@ struct ACPSession: Sendable {
         }
         host.log(
             "agent session started: vault \(service.name), agent \(agent.name), token \(request.token.name), "
-                + "permission \(configure.level.rawValue)\(configure.level == permission ? "" : " (\(permission.rawValue) applies)")"
-        )
+                + "access \(configure.access.rawValue), changes \(writes ? "applied" : "not applied")")
         return ACPRelay(workspace: workspace)
     }
 
@@ -310,6 +308,8 @@ struct ACPSession: Sendable {
         var writes: Bool
         /// The client asked for the `conflict` events.
         var tellsConflicts: Bool
+        /// Full access: the server answers the permission requests of the agent itself.
+        var answersPermissions: Bool
     }
 
     private func pumpAgent(
@@ -337,6 +337,12 @@ struct ACPSession: Sendable {
                         }
                     }
                 }
+            }
+            // Full access: a request that can be allowed is answered here and never reaches the client.
+            if rules.answersPermissions, let answer = relay.allowance(for: line) {
+                // An agent that no longer reads is ended like one that closed its output: the client is told.
+                do { try await process.send(answer) } catch { break }
+                continue
             }
             // A line that is not valid UTF-8 is not a message of the protocol either.
             guard let text = String(data: line, encoding: .utf8) else { continue }

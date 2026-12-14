@@ -9,12 +9,18 @@ import Darwin
 import Glibc
 #endif
 
-/// What an agent may see of a vault: the vault without what the owner and the client excluded, without the metadata
-/// of the server and the vault, the trash, protected folders and locked notes. One place decides it for the working
-/// copy that is made at the start and for the paths that are applied back to the vault.
+/// What the server gives an agent of a vault and what it takes back. Two questions, two answers:
+///
+/// - ``isHidden(_:isDirectory:)`` is a rule of the server and applies both ways: the metadata of the server and the
+///   vault, the trash, what the owner excluded in the configuration, protected folders and locked notes are neither
+///   copied nor applied back.
+/// - ``isLeftOut(_:isDirectory:)`` is the copy: besides that, it leaves out the folders the client does not send as
+///   context (`configure`). That is not a boundary (docs/08, "Zápis mimo Note62"): what the agent writes there is
+///   applied like any other note, and a note the vault already has at that path is a conflict, not an overwrite.
 struct ACPViewPolicy: Sendable {
     let vault: Vault
     private let excluded: [String]
+    private let clientExcluded: [String]
     private let protectedFolders: ProtectedFolders
 
     /// - Parameters:
@@ -23,9 +29,11 @@ struct ACPViewPolicy: Sendable {
     /// - Throws: when the protected folders of the vault cannot be read (no agent is given a vault it cannot judge).
     init(vault: Vault, serverExclusions: [String], clientExclusions: [String]) throws {
         self.vault = vault
-        excluded = (serverExclusions + clientExclusions).map {
-            NoteAccess.key(VaultPath.components($0).joined(separator: "/"))
-        }.filter { !$0.isEmpty }
+        func keys(_ folders: [String]) -> [String] {
+            folders.map { NoteAccess.key(VaultPath.components($0).joined(separator: "/")) }.filter { !$0.isEmpty }
+        }
+        excluded = keys(serverExclusions)
+        clientExcluded = keys(clientExclusions)
         protectedFolders = try ProtectedFolders(vault: vault)
     }
 
@@ -38,6 +46,13 @@ struct ACPViewPolicy: Sendable {
         let key = NoteAccess.key(path)
         if excluded.contains(where: { VaultPath.isDescendant(key, of: $0) }) { return true }
         return protectedFolders.contains(path)
+    }
+
+    /// Whether the working copy leaves the path out: hidden, or in a folder the client does not send as context.
+    func isLeftOut(_ path: String, isDirectory: Bool) -> Bool {
+        if isHidden(path, isDirectory: isDirectory) { return true }
+        let key = NoteAccess.key(path)
+        return clientExcluded.contains { VaultPath.isDescendant(key, of: $0) }
     }
 }
 
@@ -165,13 +180,13 @@ final class ACPWorkingCopy: @unchecked Sendable {
             guard lstat(url.path, &info) == 0 else { continue }
             switch info.st_mode & S_IFMT {
             case S_IFDIR:
-                if policy.isHidden(child, isDirectory: true) { continue }
+                if policy.isLeftOut(child, isDirectory: true) { continue }
                 try FileManager.default.createDirectory(
                     at: workspace.appendingPathComponent(child), withIntermediateDirectories: false,
                     attributes: [.posixPermissions: 0o700])
                 try copy(from: url, path: child, limits: limits, totals: &totals)
             case S_IFREG:
-                if Self.isLocked(name) || policy.isHidden(child, isDirectory: false) { continue }
+                if Self.isLocked(name) || policy.isLeftOut(child, isDirectory: false) { continue }
                 // A note next to its locked twin is a leftover of the plain text, not something to show.
                 if name.lowercased().hasSuffix(".md"), keys.contains(NoteAccess.key(name + Vault.lockedSuffix)) {
                     continue

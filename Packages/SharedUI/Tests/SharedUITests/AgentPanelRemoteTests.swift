@@ -87,7 +87,8 @@ import Testing
         #expect(request.headers["X-Note62-Agent"] == "claude")
         #expect(!request.url.absoluteString.contains(panelRemoteToken))
         let configure = try #require(socket.configuration)
-        #expect(configure["permission"]?.stringValue == "drafts")
+        #expect(configure["access"]?.stringValue == "full")
+        #expect(configure["permission"] == nil)
         #expect(configure["excludedFolders"]?.arrayValue?.compactMap(\.stringValue) == ["Secret"])
         #expect(agent.workingDirectory == "/")
         #expect(agent.mcpServers.isEmpty)
@@ -155,17 +156,17 @@ import Testing
         #expect(RemoteAgentIssue.authentication(.missingToken).needsSettings)
     }
 
-    @Test func aServerThatOffersNoAgentAndOneThatIsNotIsolatedAreToldApart() async throws {
+    @Test func aServerThatOffersNoAgentAndOneOfAnotherProtocolAreToldApart() async throws {
         let setup = try await RemoteSetup.make()
         defer { setup.finish() }
         setup.panel.selectBackend(.remote(setup.agentID))
         setup.connector.answer { $0.reject(status: 404) }
         #expect(await setup.ask("Hi"))
         #expect(setup.failures.last == .remoteLink(.notOffered))
-        setup.connector.serve(ScriptedACPAgent([]), permissions: false, excludedFolders: false)
+        setup.connector.serve(ScriptedACPAgent([]), helloVersion: 1)
         #expect(await setup.ask("Hi again"))
-        #expect(setup.failures.last == .remoteLink(.notIsolated))
-        #expect(await eventually { setup.panel.remoteConnection.status == .refused(.notIsolated) })
+        #expect(setup.failures.last == .remoteLink(.incompatible))
+        #expect(await eventually { setup.panel.remoteConnection.status == .refused(.incompatible) })
         // Neither of them is tried again by itself.
         #expect(setup.connector.requests.count == 2)
     }

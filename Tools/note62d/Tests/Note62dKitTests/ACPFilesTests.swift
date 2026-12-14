@@ -37,7 +37,7 @@ struct ACPViewTests {
         try env.addHiddenThings()
         try await env.live { port in
             try await connectAgent(port: port) { link in
-                try await link.begin(permission: "write", excluded: ["Secret"])
+                try await link.begin(excluded: ["Secret"])
                 try await link.open()
                 let listed = try await link.prompt("list")
                 let files = Set(listed.split(separator: ",").map(String.init))
@@ -63,7 +63,7 @@ struct ACPViewTests {
         try Env.write(env.root, "Work/Keep.md", "# Keep\n")
         try await env.live { port in
             try await connectAgent(port: port) { link in
-                try await link.begin(permission: "read", excluded: ["work/sub"])
+                try await link.begin(access: "ask", excluded: ["work/sub"])
                 try await link.open()
                 let files = try await link.prompt("list")
                 #expect(files.contains("Work/Keep.md"))
@@ -76,7 +76,7 @@ struct ACPViewTests {
         let env = try await Env.withAgent { $0.acp.maxSnapshotFiles = 1 }
         try await env.live { port in
             let code = try await connectAgent(port: port) { link in
-                try await link.begin(permission: "read")
+                try await link.begin(access: "ask")
                 try await drain(link)
             }
             #expect(code == 4500)
@@ -124,14 +124,14 @@ struct ACPViewTests {
 }
 
 struct ACPWriteBackTests {
-    @Test(.timeLimit(.minutes(1))) func readLevelNeverWritesAnything() async throws {
+    @Test(.timeLimit(.minutes(1))) func aTokenThatMayOnlyReadNeverWritesAnythingWhateverTheAccess() async throws {
         let env = try await Env.withAgent()
         let before = vaultFiles(env.root)
         try await env.live { port in
-            // `read`, `drafts` (the same here) and `write` asked by a token that may only read.
-            for (token, level) in [(acpWriteSecret, "read"), (acpWriteSecret, "drafts"), (acpReadSecret, "write")] {
-                try await connectAgent(port: port, token: token) { link in
-                    try await link.begin(permission: level)
+            // The right of the token, not a limit of the agent: the access of the client does not change it.
+            for access in ["full", "ask"] {
+                try await connectAgent(port: port, token: acpReadSecret) { link in
+                    try await link.begin(access: access)
                     try await link.open()
                     _ = try await link.prompt("write Plán.md changed")
                     _ = try await link.prompt("write New.md new")
@@ -144,19 +144,55 @@ struct ACPWriteBackTests {
         #expect(!FileManager.default.fileExists(atPath: env.stateDirectory.appendingPathComponent("audit.log").path))
     }
 
-    @Test(.timeLimit(.minutes(1))) func writeLevelAppliesTheChangesThroughTheServer() async throws {
+    @Test(.timeLimit(.minutes(1))) func bothAccessesApplyTheChangesOfAWritingToken() async throws {
+        let env = try await Env.withAgent()
+        try await env.live { port in
+            for access in ["full", "ask"] {
+                try await connectAgent(port: port) { link in
+                    try await link.begin(access: access)
+                    try await link.open()
+                    _ = try await link.prompt("write From-\(access).md written")
+                }
+                try await env.sessionsEnded()
+                #expect(env.text("From-\(access).md") == "written\n")
+            }
+        }
+    }
+
+    @Test(.timeLimit(.minutes(1))) func aFolderTheClientDoesNotSendIsNotABoundary() async throws {
+        let env = try await Env.withAgent()
+        try env.addHiddenThings()
+        let secret = env.text("Secret/Plan.md")
+        try await env.live { port in
+            try await connectAgent(port: port) { link in
+                try await link.begin(excluded: ["Secret"])
+                try await link.open()
+                // Left out of the copy: the agent is not given it...
+                #expect(try await link.prompt("has Secret/Plan.md") == "absent")
+                // ...but it is not kept out either: a new note there is applied like any other,
+                _ = try await link.prompt("write Secret/New.md fresh")
+                // and a note the vault already has at that path is a conflict, never an overwrite.
+                _ = try await link.prompt("write Secret/Plan.md replaced")
+            }
+        }
+        try await env.sessionsEnded()
+        #expect(env.text("Secret/New.md") == "fresh\n")
+        #expect(env.text("Secret/Plan.md") == secret)
+        #expect(env.auditText().contains(#""outcome":"conflict""#))
+    }
+
+    @Test(.timeLimit(.minutes(1))) func theChangesOfAnAgentAreAppliedThroughTheServer() async throws {
         let env = try await Env.withAgent()
         let original = env.text("Plán.md")
         try await env.live { port in
             try await connectAgent(port: port) { link in
-                try await link.begin(permission: "write", excluded: ["Secret"])
+                try await link.begin()
                 try await link.open()
                 _ = try await link.prompt("write New/Deep/Note.md hello world")
                 _ = try await link.prompt("write Plán.md replaced text")
                 _ = try await link.prompt("delete Ostatní.md")
-                // Not notes, and places the agent may not write to: nothing of it reaches the vault.
+                // Not notes, and places of the server's own rules: nothing of it reaches the vault.
                 _ = try await link.prompt("write notes.txt plain")
-                _ = try await link.prompt("write Secret/New.md hidden")
                 _ = try await link.prompt("write Private/New.md hidden")
                 _ = try await link.prompt("link /etc/hosts evil.md")
                 // The changes of a turn are in the vault when the turn is over.
@@ -164,7 +200,6 @@ struct ACPWriteBackTests {
                 #expect(env.text("Plán.md") == "replaced text\n")
                 #expect(!env.exists("Ostatní.md"))
                 #expect(!env.exists("notes.txt"))
-                #expect(!env.exists("Secret/New.md"))
                 #expect(!env.exists("Private/New.md"))
                 #expect(!env.exists("evil.md"))
                 // A second change of the same note replaces it again, and the first text is kept.
@@ -200,7 +235,7 @@ struct ACPWriteBackTests {
         let env = try await Env.withAgent()
         try await env.live { port in
             try await connectAgent(port: port) { link in
-                try await link.begin(permission: "write")
+                try await link.begin()
                 try await link.open()
                 // Somebody else (a sync client) changes the note after the agent got its copy.
                 try Env.write(env.root, "Ostatní.md", "# Somebody else\n")
@@ -230,7 +265,7 @@ struct ACPWriteBackTests {
         let env = try await Env.withAgent()
         try await env.live { port in
             try await connectAgent(port: port) { link in
-                try await link.begin(permission: "write")
+                try await link.begin()
                 try await link.open()
                 // Written by the agent after the turn that the client saw end (a late write of a helper process).
                 let path = env.root.deletingLastPathComponent().appendingPathComponent("late.txt").path
@@ -247,7 +282,7 @@ struct ACPWriteBackTests {
         try Env.write(env.root, "Vault.md.n62lock", "N62LOCK 1 cipher")
         try await env.live { port in
             try await connectAgent(port: port) { link in
-                try await link.begin(permission: "write")
+                try await link.begin()
                 try await link.open()
                 // A note that would shadow a locked one, and text that looks like the payload of one.
                 _ = try await link.prompt("write Vault.md shadow")

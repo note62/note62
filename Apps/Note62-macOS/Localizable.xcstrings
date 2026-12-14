@@ -337,6 +337,22 @@
         }
       }
     },
+    "A remote agent runs on your server with the rights of the user the server runs as. It can read, change and delete files and run commands anywhere that user has access, also outside the vault, and the server does not limit it. You are responsible for what it does. After the synchronization Note62 lists the notes it changed in your vault.": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Vzdálený agent běží na vašem serveru s právy uživatele, pod kterým server běží. Může číst, měnit a mazat soubory a spouštět příkazy kdekoli, kam tento uživatel dosáhne, i mimo vault, a server ho neomezuje. Za jeho kroky odpovídáte vy. Po synchronizaci Note62 vypíše poznámky, které ve vašem vaultu změnil."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "A remote agent runs on your server with the rights of the user the server runs as. It can read, change and delete files and run commands anywhere that user has access, also outside the vault, and the server does not limit it. You are responsible for what it does. After the synchronization Note62 lists the notes it changed in your vault."
+          }
+        }
+      }
+    },
     "Bold Folders": {
       "localizations": {
         "cs": {
@@ -22545,34 +22561,18 @@
         }
       }
     },
-    "A remote agent runs on your own server over the copy of the vault there. Note62 connects over an encrypted WebSocket (wss://) with a token that stays in the Keychain of this Mac. The permission level and the folders excluded from agents are passed to the server, which has to enforce them; a server that cannot is not used.": {
+    "A remote agent runs on your own server over the copy of the vault there. Note62 connects over an encrypted WebSocket (wss://) with a token that stays in the Keychain of this Mac. The agent runs with the rights of the user of the server, which does not limit it. With Full Access the server answers the agent’s requests itself, with Ask they are shown here. The excluded folders are only not sent to the agent as context.": {
       "localizations": {
         "cs": {
           "stringUnit": {
             "state": "translated",
-            "value": "Vzdálený agent běží na vašem serveru nad tamní kopií vaultu. Note62 se připojuje šifrovaným WebSocketem (wss://) s tokenem, který zůstává v Klíčence tohoto Macu. Úroveň oprávnění a složky vyloučené z agentů se předají serveru, který je musí vynutit; server, který to neumí, se nepoužije."
+            "value": "Vzdálený agent běží na vašem serveru nad tamní kopií vaultu. Note62 se připojuje šifrovaným WebSocketem (wss://) s tokenem, který zůstává v Klíčence tohoto Macu. Agent běží s právy uživatele serveru, který ho neomezuje. Při Plném přístupu jeho žádosti zodpoví server, při Ptát se se zobrazí tady. Vyloučené složky se agentovi jen neposílají jako kontext."
           }
         },
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "A remote agent runs on your own server over the copy of the vault there. Note62 connects over an encrypted WebSocket (wss://) with a token that stays in the Keychain of this Mac. The permission level and the folders excluded from agents are passed to the server, which has to enforce them; a server that cannot is not used."
-          }
-        }
-      }
-    },
-    "The server cannot enforce the permission level and the excluded folders. Update it.": {
-      "localizations": {
-        "cs": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Server neumí vynutit úroveň oprávnění a vyloučené složky. Aktualizujte ho."
-          }
-        },
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "The server cannot enforce the permission level and the excluded folders. Update it."
+            "value": "A remote agent runs on your own server over the copy of the vault there. Note62 connects over an encrypted WebSocket (wss://) with a token that stays in the Keychain of this Mac. The agent runs with the rights of the user of the server, which does not limit it. With Full Access the server answers the agent’s requests itself, with Ask they are shown here. The excluded folders are only not sent to the agent as context."
           }
         }
       }
@@ -24045,22 +24045,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "The server does not offer an agent at this address. Check the address, and that the server has an agent set up."
-          }
-        }
-      }
-    },
-    "The agent on the server is not isolated, so the server cannot enforce the permission level and the excluded folders. Note62 does not use it. Ask whoever runs the server.": {
-      "localizations": {
-        "cs": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Agent na serveru není izolovaný, takže server nemůže vynutit úroveň oprávnění a vyloučené složky. Note62 ho nepoužije. Obraťte se na toho, kdo server provozuje."
-          }
-        },
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "The agent on the server is not isolated, so the server cannot enforce the permission level and the excluded folders. Note62 does not use it. Ask whoever runs the server."
           }
         }
       }
