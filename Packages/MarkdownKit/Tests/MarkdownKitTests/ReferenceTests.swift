@@ -392,6 +392,8 @@ private func tokenizer(_ text: String, applying edits: [(Range<Int>, String)]) -
 @Test(arguments: [
     "![multi\nline][pic]\n\n[pic]: #p.png\n", "![multi\nline][]\n\n[multi line]: #p.png\n",
     "![multi\nline]\n\n[multi line]: #p.png\n", "x [intro] ![multi\nline][pic]\n\n[pic]: #p.png\n",
+    // The line break only in the label after the text.
+    "![image][pi\nc]\n\n[pi c]: #p.png\n", "![multi\nline][pi\nc]\n\n[pi c]: #p.png\n",
 ])
 func aReferenceWithAMultilineLabelMakesItsDefinitionAnImage(_ text: String) {
     let definition = MarkdownDocument(text).links.first { $0.targetRange != nil }
@@ -404,6 +406,8 @@ func aReferenceWithAMultilineLabelMakesItsDefinitionAnImage(_ text: String) {
     #expect(link?.kind == .markdown && link?.isUsedByImage == false)
     let mixed = MarkdownDocument("![a\nb][pic] [c\nd][pic]\n\n[pic]: p.png\n").links.first { $0.targetRange != nil }
     #expect(mixed?.kind == .markdown && mixed?.isUsedByImage == true)
+    let split = MarkdownDocument("[text][pi\nc]\n\n[pi c]: p.png\n").links.first { $0.targetRange != nil }
+    #expect(split?.kind == .markdown && split?.isUsedByImage == false)
 }
 
 /// Nested brackets over line breaks make no label each: only a bracket pair with nothing bracketed inside is read,

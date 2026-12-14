@@ -40,7 +40,9 @@ extension DocumentBuilder {
                 lastBracket = i
             } else if u == 0x5D {
                 let open = openers.popLast()
-                if let open, lastBracket == open, i - open <= 1000 {
+                // The label after a text (`][pi` / `c]`) belongs to the use before it, not to a link of its own.
+                let isClaimed = open != nil && uses.last?.claimed?.lowerBound == open
+                if let open, lastBracket == open, i - open <= 1000, !isClaimed {
                     let isImage = open > 0 && units[open - 1] == 0x21
                     if let use = multilineUse(units, label: (open + 1)..<i, isImage: isImage) { uses.append(use) }
                 }
@@ -52,9 +54,9 @@ extension DocumentBuilder {
     }
 
     /// The use of the label `label` closed at its end, `nil` when it is not a reference (an inline link, a
-    /// definition) or has no line break.
+    /// definition) or has no line break in the text nor in the label after it (`![image][pi` / `c]`).
     private static func multilineUse(_ units: [UInt16], label: Range<Int>, isImage: Bool) -> MultilineReferenceUse? {
-        guard units[label].contains(where: { $0 == 10 || $0 == 13 }) else { return nil }
+        func spansLines(_ range: Range<Int>) -> Bool { units[range].contains(where: { $0 == 10 || $0 == 13 }) }
         let end = label.upperBound + 1
         var range = label
         var claimed: Range<Int>?
@@ -67,6 +69,7 @@ extension DocumentBuilder {
             if close > end + 1 { range = (end + 1)..<close }
             claimed = end..<(close + 1)
         }
+        guard spansLines(label) || spansLines(range) else { return nil }
         let decoded = DecodedLine(units[range])
         return MultilineReferenceUse(key: LinkReferences.key(decoded.scalars[...]), isImage: isImage, claimed: claimed)
     }
