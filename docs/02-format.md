@@ -13,7 +13,7 @@ aliases: [Note 62]
 ---
 ```
 
-- Note62 frontmatter nevynucuje. Rozumí jen polím `tags`, `aliases`, `title` (přepíše název v seznamu), `cssclasses` (třída pro náhled; zatím není: kód ji čte, ale náhled ji na prvek nepřidává) a `task_area` (oblast úkolů poznámky, viz [07](07-ukoly.md)). V kódu zná `MarkdownKit.Frontmatter` jen `title`, `tags`, `aliases` a `cssclasses`; `task_area` čte TasksKit z hodnot vlastností.
+- Note62 frontmatter nevynucuje. Rozumí jen polím `tags`, `aliases`, `title` (přepíše název v seznamu), `cssclasses` (třída pro náhled; zatím není: kód ji čte, ale náhled ji na prvek nepřidává), `task_area` (oblast úkolů poznámky) a `task_scope` (`local` vyřadí úkoly poznámky z přehledů), obojí viz [07](07-ukoly.md). V kódu zná `MarkdownKit.Frontmatter` jen `title`, `tags`, `aliases` a `cssclasses`; `task_area` čte TasksKit z hodnot vlastností a `task_scope` čte IndexKit při indexaci poznámky.
 - V editoru je frontmatter zvýrazněný jako YAML. V náhledu se zobrazí jako sbalitelná tabulka vlastností, výchozí stav je sbalený (návrh).
 
 ## Odkazy

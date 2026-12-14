@@ -8,7 +8,7 @@ import GRDB
 enum Schema {
     /// Changes whenever the way notes are parsed or stored changes in a way that old rows would not match a fresh
     /// index. A different value rebuilds the index.
-    static let contentVersion = 11
+    static let contentVersion = 12
     static let formatName = "note62-index"
 
     static func migrator() -> DatabaseMigrator {
@@ -79,7 +79,9 @@ enum Schema {
           mtime REAL NOT NULL,
           size INTEGER NOT NULL,
           hash TEXT NOT NULL,
-          frontmatter TEXT
+          frontmatter TEXT,
+          -- 1 for a note with `task_scope: local`: its tasks stay out of every overview (VaultIndex.overviewConditions).
+          local_tasks INTEGER NOT NULL DEFAULT 0
         );
         CREATE INDEX notes_name ON notes(name_key);
         CREATE INDEX notes_hash ON notes(hash);
