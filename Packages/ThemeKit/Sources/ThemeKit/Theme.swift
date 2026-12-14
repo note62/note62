@@ -22,6 +22,9 @@ public struct Theme: Sendable, Equatable {
     private let resolvedBase: [Appearance: ResolvedTokens]
     /// The localization key of the name of a built-in theme; `nil` for user themes.
     let nameKey: String?
+    /// CSS declarations (`--n62-opt-…: value;`) a built-in theme fixes itself instead of offering an option
+    /// (the tint of the chrome, the rule under H1 and H2); empty for user themes.
+    let fixedVariables: [String]
 
     var resolvedTokens: [Appearance: ResolvedTokens] { resolvedBase }
 
@@ -34,7 +37,7 @@ public struct Theme: Sendable, Equatable {
     init(
         id: String, name: String, version: String, author: String?, appearances: [Appearance], fonts: ThemeFonts,
         options: [ThemeOption], tokens: [Appearance: TokenSet], resolved: [Appearance: ResolvedTokens],
-        nameKey: String? = nil
+        nameKey: String? = nil, fixedVariables: [String] = []
     ) {
         self.id = id
         self.name = name
@@ -46,6 +49,7 @@ public struct Theme: Sendable, Equatable {
         self.tokens = tokens
         self.resolvedBase = resolved
         self.nameKey = nameKey
+        self.fixedVariables = fixedVariables
     }
 
     /// Reads and validates a `theme.json`. Tokens the theme does not define come from the default theme `note62`.

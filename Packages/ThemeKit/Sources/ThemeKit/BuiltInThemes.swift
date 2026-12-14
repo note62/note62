@@ -37,8 +37,17 @@ extension Theme {
     fileprivate func localizingBuiltIn() -> Theme {
         Theme(
             id: id, name: name, version: version, author: author, appearances: appearances, fonts: fonts,
-            options: options, tokens: tokens, resolved: resolvedTokens, nameKey: "theme.name." + id)
+            options: options, tokens: tokens, resolved: resolvedTokens, nameKey: "theme.name." + id,
+            fixedVariables: Self.builtInFixedVariables[id] ?? [])
     }
+
+    /// What the built-in themes decide themselves (docs/14); the values the themes had as options before. The
+    /// chrome is not tinted, the rule under H1 and H2 is on in Note62 and off in Paper and Studio.
+    private static let builtInFixedVariables: [String: [String]] = [
+        "note62": ["--n62-opt-tinted-chrome: 0;", "--n62-opt-chrome-amount: 0.1;", "--n62-opt-heading-rule: 1;"],
+        "paper": ["--n62-opt-heading-rule: 0;"],
+        "studio": ["--n62-opt-heading-rule: 0;"],
+    ]
 }
 
 /// The `theme.json` of the built-in themes. (Their display names are localized by the app by `id`.)

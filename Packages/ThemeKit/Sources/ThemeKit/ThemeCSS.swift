@@ -34,8 +34,7 @@ public enum ThemeCSS {
             guard let value = values[option.id], let css = optionCSS(value, option: option) else { continue }
             lines.append("  --n62-opt-\(ColorToken.kebab(option.id)): \(css);")
         }
-        // Without the option the theme fixes the rule under H1 and H2: on.
-        if !theme.options.contains(where: { $0.id == "headingRule" }) { lines.append("  --n62-opt-heading-rule: 1;") }
+        for variable in theme.fixedVariables { lines.append("  \(variable)") }
         lines.append("}")
         return lines.joined(separator: "\n") + "\n"
     }

@@ -79,12 +79,27 @@ func builtInThemeCSSMatchesSnapshot(id: String, appearance: Appearance) throws {
     #expect(!css.contains("dim-folders"))
 }
 
-@Test func themeWithoutTheRuleOptionHasTheRuleOn() throws {
+@Test func builtInThemesKeepTheirFormerOptionValues() throws {
+    // What the options of the built-in themes were by default before they became fixed by the themes.
+    let expected: [String: [String]] = [
+        "note62": ["tinted-chrome: 0", "chrome-amount: 0.1", "heading-rule: 1"],
+        "paper": ["heading-rule: 0"],
+        "high-contrast": [],
+        "studio": ["heading-rule: 0"],
+    ]
     for theme in Theme.builtIn {
-        let css = try #require(ThemeCSS.render(theme, appearance: .light))
-        #expect(css.contains("  --n62-opt-heading-rule: 1;\n"), "\(theme.id)")
-        #expect(!css.contains("tinted-chrome"), "\(theme.id)")
+        for appearance in Appearance.allCases {
+            let css = try #require(ThemeCSS.render(theme, appearance: appearance))
+            let found = css.split(separator: "\n").filter { $0.contains("--n62-opt-") }
+                .map { $0.replacingOccurrences(of: "  --n62-opt-", with: "").dropLast() }
+            #expect(found.map(String.init) == expected[theme.id], "\(theme.id) \(appearance)")
+        }
     }
+}
+
+@Test func aUserThemeNamedLikeABuiltInOneFixesNothing() throws {
+    let css = try #require(ThemeCSS.render(try Theme(json: themeJSON(id: "paper")), appearance: .light))
+    #expect(!css.contains("--n62-opt-"))
 }
 
 @Test func translucentColorsUseRgba() throws {
