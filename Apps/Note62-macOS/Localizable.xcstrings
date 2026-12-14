@@ -6933,38 +6933,6 @@
         }
       }
     },
-    "In the Vault": {
-      "localizations": {
-        "cs": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Ve vaultu"
-          }
-        },
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "In the Vault"
-          }
-        }
-      }
-    },
-    "In This Note": {
-      "localizations": {
-        "cs": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "V této poznámce"
-          }
-        },
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "In This Note"
-          }
-        }
-      }
-    },
     "Inbox": {
       "localizations": {
         "cs": {
@@ -12581,22 +12549,6 @@
         }
       }
     },
-    "Search Notes with the Tag": {
-      "localizations": {
-        "cs": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Hledat poznámky s tagem"
-          }
-        },
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Search Notes with the Tag"
-          }
-        }
-      }
-    },
     "Search Vault": {
       "localizations": {
         "cs": {
@@ -13169,22 +13121,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "Show Sidebar"
-          }
-        }
-      }
-    },
-    "Show Tasks with the Tag": {
-      "localizations": {
-        "cs": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Ukázat úkoly s tagem"
-          }
-        },
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Show Tasks with the Tag"
           }
         }
       }
@@ -14017,38 +13953,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "Tags"
-          }
-        }
-      }
-    },
-    "Tags of open tasks, like #home, show up here.": {
-      "localizations": {
-        "cs": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Tady se objeví tagy otevřených úkolů, třeba #doma."
-          }
-        },
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Tags of open tasks, like #home, show up here."
-          }
-        }
-      }
-    },
-    "Tags of the note and of the vault, like #garden, show up here.": {
-      "localizations": {
-        "cs": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Tady se objeví tagy poznámky a vaultu, třeba #zahrada."
-          }
-        },
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Tags of the note and of the vault, like #garden, show up here."
           }
         }
       }
@@ -17009,22 +16913,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "This note has no properties. Add one with +."
-          }
-        }
-      }
-    },
-    "This note has no tags.": {
-      "localizations": {
-        "cs": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Tato poznámka nemá žádné tagy."
-          }
-        },
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "This note has no tags."
           }
         }
       }
@@ -21937,6 +21825,54 @@
           "stringUnit": {
             "state": "translated",
             "value": "Board of Tasks"
+          }
+        }
+      }
+    },
+    "Show Notes": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ukázat poznámky"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Show Notes"
+          }
+        }
+      }
+    },
+    "Show Open Tasks": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ukázat otevřené úkoly"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Show Open Tasks"
+          }
+        }
+      }
+    },
+    "Tags of notes and tasks, like #home, show up here.": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Tagy z poznámek a úkolů, třeba #doma, se ukážou tady."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Tags of notes and tasks, like #home, show up here."
           }
         }
       }
