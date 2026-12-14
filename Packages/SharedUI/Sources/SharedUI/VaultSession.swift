@@ -528,14 +528,6 @@ public final class VaultSession {
         persistWorkspace()
     }
 
-    /// Names of the notes with typed text that quitting would lose (see `OpenNote.textWouldBeLostOnQuit`). Writes what
-    /// can be written first.
-    public func notesAtRiskOnQuit() -> [String] {
-        ([openNote] + unsavedClosedNotes.map(Optional.some)).compactMap { $0 }
-            .filter { $0.textWouldBeLostOnQuit() }
-            .map { VaultPath.name(of: $0.path) }
-    }
-
     /// Shows the note `path` (a line, when given, is selected once the note is in the editor).
     /// - Parameter continuing: the same note under a new path (locked or unlocked): not a note newly opened.
     func startOpening(_ path: String, line: Int? = nil, continuing: Bool = false) {
