@@ -58,3 +58,63 @@ import VaultKit
         #expect(plan.exclusive == ["attachments/pic.png"])
     }
 }
+
+@MainActor
+@Suite struct ProtectedAttachmentsMeanwhileTests {
+    struct Setup {
+        let folder: TempFolder
+        let session: VaultSession
+        let plan: AttachmentProtectionPlan
+    }
+
+    private func job(_ session: VaultSession, plan: AttachmentProtectionPlan) throws -> VaultSession.LockJobInput {
+        VaultSession.LockJobInput(
+            vault: session.vault, tree: session.root, paths: ["Secret.md"], plan: plan, choice: .copy, copyNames: [:],
+            key: try session.locks.publicKey(), session: nil, device: "mac-test")
+    }
+
+    private func vault() async throws -> Setup {
+        let folder = try TempFolder()
+        try folder.write("Secret.md", "# Secret\n\n![](attachments/pic.png)\n")
+        try folder.writeBytes("attachments/pic.png", imageBytes("a"))
+        let session = try await makeLockSession(folder, services: lockServices())
+        session.lockDeviceID = "mac-test"
+        _ = try await session.locks.setUp(password: "pw", withRecovery: false)
+        let plan = await session.attachmentPlan(forLocking: ["Secret.md"])
+        return Setup(folder: folder, session: session, plan: plan)
+    }
+
+    @Test func anAttachmentThatBecameSharedDuringTheLockIsReportedAsNotProtected() async throws {
+        let setup = try await vault()
+        let (folder, session, plan) = (setup.folder, setup.session, setup.plan)
+        defer { session.stop() }
+        #expect(plan.exclusive == ["attachments/pic.png"])
+        // Another note links to it after the first check (while the copies were made).
+        try folder.write("Other.md", "# Other\n\n![](attachments/pic.png)\n")
+        let journal = session.lockJournal
+        guard
+            case .done(_, let report) = VaultSession.performLock(
+                try job(session, plan: plan), journal: journal, records: [])
+        else {
+            Issue.record("the job must finish")
+            return
+        }
+        #expect(folder.exists("attachments/pic.png"), "the other note keeps its image")
+        #expect(report.issues.contains { $0.path == "attachments/pic.png" && $0.reason == .sharedMeanwhile })
+    }
+
+    @Test func anAttachmentThatVanishedBetweenTheChecksIsReported() async throws {
+        let setup = try await vault()
+        let (folder, session, plan) = (setup.folder, setup.session, setup.plan)
+        defer { session.stop() }
+        try FileManager.default.removeItem(at: folder.url.appendingPathComponent("attachments/pic.png"))
+        guard
+            case .done(_, let report) = VaultSession.performLock(
+                try job(session, plan: plan), journal: session.lockJournal, records: [])
+        else {
+            Issue.record("the job must finish")
+            return
+        }
+        #expect(report.issues.contains { $0.path == "attachments/pic.png" })
+    }
+}

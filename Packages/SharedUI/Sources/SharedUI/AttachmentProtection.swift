@@ -39,6 +39,8 @@ public struct AttachmentIssue: Sendable, Equatable {
         case sourceChanged
         /// A protected note that links to it could not be read, so nothing is decrypted.
         case noteUnreadable
+        /// Another note started to link to it while the lock ran: it stays readable for that note and is not protected.
+        case sharedMeanwhile
         case failed
     }
 

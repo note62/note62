@@ -94,6 +94,9 @@ public final class VaultSession {
     public internal(set) var openAttachmentPath: String? {
         didSet { if openAttachmentPath != nil { taskView = nil } }
     }
+    /// Counts the changes of the file of ``openAttachmentPath`` (a synchronization or another app replaced it): a view
+    /// that holds the content of the attachment (decrypted in memory for a protected one) loads it again when it moves.
+    public internal(set) var attachmentGeneration = 0
     /// The view (table, kanban, calendar; docs/18) shown in the middle column instead of the note.
     public internal(set) var openView: ViewPanelModel?
     /// The saved views of the vault (`.note62/views`), by name.
@@ -554,6 +557,12 @@ public final class VaultSession {
             }
         }
         if let selected = selection, root.item(at: selected) == nil { selection = nil }
-        if let shown = openAttachmentPath, root.item(at: shown) == nil { openAttachmentPath = nil }
+        if let shown = openAttachmentPath {
+            if root.item(at: shown) == nil {
+                openAttachmentPath = nil
+            } else if outcome.affects(shown) {
+                attachmentGeneration &+= 1
+            }
+        }
     }
 }

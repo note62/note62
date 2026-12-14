@@ -111,6 +111,8 @@ private struct ProtectedAttachmentPreview: View {
     private struct LoadKey: Equatable {
         let state: VaultLockState
         let path: String
+        /// The file was replaced while it was shown (a synchronization): the content is read again.
+        let generation: Int
     }
 
     var body: some View {
@@ -134,9 +136,10 @@ private struct ProtectedAttachmentPreview: View {
                     "The attachment cannot be read.", systemImage: "exclamationmark.triangle")
             }
         }
-        // Reloaded when the session locks or unlocks and when another attachment is selected (the view is reused);
+        // Reloaded when the session locks or unlocks, when another attachment is selected (the view is reused) and when
+        // the file is replaced (`attachmentGeneration`);
         // a locked session drops the bytes at once.
-        .task(id: LoadKey(state: session.locks.state, path: path)) {
+        .task(id: LoadKey(state: session.locks.state, path: path, generation: session.attachmentGeneration)) {
             content = nil
             let loaded = await session.protectedAttachmentContent(at: path)
             // A load of an attachment that was deselected meanwhile must not replace the current one.

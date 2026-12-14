@@ -232,7 +232,7 @@ extension VaultSession {
         }
     }
 
-    private nonisolated static func performLock(
+    nonisolated static func performLock(
         _ job: LockJobInput, journal: LockJournalStorage, records: [LockJournalRecord]
     ) -> LockJobResult {
         var report = AttachmentProtectionReport()
@@ -246,6 +246,8 @@ extension VaultSession {
         for path in job.plan.exclusive {
             if sharedMeanwhile.contains(path) {
                 report.keptReadable.append(path)
+                // Reported, so that the dialog does not say everything is protected.
+                report.issues.append(AttachmentIssue(path: path, reason: .sharedMeanwhile))
                 failed.insert(path)
                 continue
             }
