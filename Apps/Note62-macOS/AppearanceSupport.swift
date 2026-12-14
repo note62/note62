@@ -33,11 +33,19 @@ enum AppearanceSetup {
             }
             if let theme = defaults.string(forKey: "N62Theme") { model.selectEverywhere(theme: theme) }
             if let hex = defaults.string(forKey: "N62Accent") { model.setAccent(RGBA(hex: hex)) }
-            // `-N62Option tintedChrome=1,chromeAmount=0.2,dimFolders=Areas|Daily` sets options of the shown theme.
+            // `-N62Option boldFolders=0,dimFolders=Areas|Daily` sets the folder settings, any other id an option of the shown theme.
             if let list = defaults.string(forKey: "N62Option") {
                 let theme = model.selectedTheme(for: .light)
                 for pair in list.split(separator: ",") {
                     let parts = pair.split(separator: "=", maxSplits: 1).map(String.init)
+                    if parts.count == 2, parts[0] == "boldFolders" {
+                        model.setBoldFolders(parts[1] == "1")
+                        continue
+                    }
+                    if parts.count == 2, parts[0] == "dimFolders" {
+                        model.setDimFolders(parts[1].split(separator: "|").map(String.init))
+                        continue
+                    }
                     guard parts.count == 2, let option = theme.options.first(where: { $0.id == parts[0] }) else {
                         continue
                     }
