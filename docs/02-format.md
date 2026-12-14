@@ -99,6 +99,12 @@ MultiMarkdown rozšíření nad GFM tabulkou:
 | Pohled na úkoly | blok ` ```tasks ` (viz 07) |
 | Tagy | `#tag`, `#oblast/podtag`; musí začínat písmenem, nesmí být součástí URL ani nadpisu `#` |
 
+## Konce řádků
+
+CommonMark spojí řádky odstavce do jednoho (jednoduchý konec řádku je „měkké zalomení“, tedy mezera). Obsidian ve výchozím stavu naopak každý konec řádku zobrazí. Note62 se chová jako Obsidian: **náhled i export (HTML, PDF, tisk) kreslí jednoduchý konec řádku jako `<br>`**, včetně vložených poznámek (`![[…]]`) a nadpisů setext. Odstavec se pořád ukončuje prázdným řádkem a tvrdé zalomení (dvě mezery nebo `\` na konci řádku) funguje stejně.
+
+V Nastavení › Editor je přepínač **Striktní zalomení řádků** (výchozí vypnuto, uložené v `editorStrictLineBreaks`). Zapnutý vrací chování CommonMarku: jednoduchý konec řádku je mezera. Mění se jen vykreslení: soubor se nemění a tokeny `MarkdownKit` (konformní testy CommonMarku, sekce Soft line breaks) zůstávají stejné, protože zalomení řeší až vykreslovač náhledu (`strictLineBreaks` v prostředí stránky, [04](04-nahled.md)).
+
 ## Co se nepodporuje
 
 - HTML se v náhledu sanitizuje (DOMPurify). Povolené jsou bezpečné značky (`<kbd>`, `<sub>`, `<sup>`, `<details>`, `<br>`), skripty ani iframe ne.
