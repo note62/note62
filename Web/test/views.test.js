@@ -48,9 +48,29 @@ describe("view block", () => {
 
   it("shows the title of a group with its count and says how many rows were left out", () => {
     const grouped = { ...table, hidden: 7, groups: [{ ...table.groups[0], title: "active", totals: null }] };
-    const h = render(block("type: table"), { viewBlocks: { "type: table": grouped }, labels: { "view.more": "%d dalších" } });
+    const h = render(block("type: table"), { viewBlocks: { "type: table": grouped }, labels: { "view.more.other": "%d dalších" } });
     expect(h).toContain('<tr class="view-group"><th colspan="2">active<span class="view-count">2</span></th></tr>');
     expect(h).toContain("7 dalších");
+  });
+
+  it("writes the number of rows left out in the plural form of the language", () => {
+    const more = (hidden, labels) =>
+      render(block("type: table"), { viewBlocks: { "type: table": { ...table, hidden } }, labels }).match(/class="view-more">([^<]*)</)[1];
+    const cs = {
+      locale: "cs-CZ",
+      "view.more.one": "%d další se nezobrazuje",
+      "view.more.few": "%d další se nezobrazují",
+      "view.more.many": "%d dalšího se nezobrazuje",
+      "view.more.other": "%d dalších se nezobrazuje",
+    };
+    expect(more(1, cs)).toBe("1 další se nezobrazuje");
+    expect(more(2, cs)).toBe("2 další se nezobrazují");
+    expect(more(5, cs)).toBe("5 dalších se nezobrazuje");
+    expect(more(21, cs)).toBe("21 dalších se nezobrazuje");
+    const en = { locale: "en-US", "view.more.one": "%d more not shown", "view.more.other": "%d more not shown" };
+    expect(more(1, en)).toBe("1 more not shown");
+    expect(more(21, en)).toBe("21 more not shown");
+    expect(more(3, { locale: "cs-CZ" })).toBe("3 more not shown");
   });
 
   it("shows an empty result and the error of a definition with its position", () => {

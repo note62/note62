@@ -206,7 +206,9 @@ public enum PreviewLabels {
         labels["tasksPlaceholder"] = string("tasks.placeholder")
         labels["tasksEmpty"] = string("tasks.empty")
         labels["tasksError"] = string("tasks.error")
-        for name in ["placeholder", "empty", "error", "open", "more", "undated"] {
+        // The number of rows left out is written in the page, so every plural form goes there (CLDR categories).
+        let viewNames = ["placeholder", "empty", "error", "open", "undated"]
+        for name in viewNames + ["more.one", "more.few", "more.many", "more.other"] {
             labels["view.\(name)"] = string("view.\(name)")
         }
         return labels
