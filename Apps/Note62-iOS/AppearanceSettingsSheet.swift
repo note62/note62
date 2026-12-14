@@ -9,11 +9,16 @@ struct AppearanceSettingsSheet: View {
     @Environment(\.dismiss) private var dismiss
     @Environment(\.themePalette) private var palette
 
+    // The setters of the bindings are closures, not method references: Swift 6.3 crashed in IR generation on the
+    // reabstraction thunk of a method passed as the setter (iOS build).
     var body: some View {
         NavigationStack {
             Form {
                 Section("Appearance") {
-                    Picker("Appearance", selection: Binding(get: { appearance.settings.mode }, set: setMode)) {
+                    Picker(
+                        "Appearance",
+                        selection: Binding(get: { appearance.settings.mode }, set: { appearance.setMode($0) })
+                    ) {
                         ForEach(AppearanceMode.allCases) { mode in Text(mode.title).tag(mode) }
                     }
                     .pickerStyle(.inline)
@@ -21,7 +26,9 @@ struct AppearanceSettingsSheet: View {
                 }
                 Section {
                     Picker(
-                        "Note Surface", selection: Binding(get: { appearance.settings.noteSurface }, set: setSurface)
+                        "Note Surface",
+                        selection: Binding(
+                            get: { appearance.settings.noteSurface }, set: { appearance.setNoteSurface($0) })
                     ) {
                         ForEach(NoteSurface.allCases) { surface in Text(surface.title).tag(surface) }
                     }
@@ -42,9 +49,6 @@ struct AppearanceSettingsSheet: View {
             }
         }
     }
-
-    private func setMode(_ mode: AppearanceMode) { appearance.setMode(mode) }
-    private func setSurface(_ surface: NoteSurface) { appearance.setNoteSurface(surface) }
 }
 
 extension AppearanceMode {
