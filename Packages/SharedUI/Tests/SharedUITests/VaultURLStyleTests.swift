@@ -287,4 +287,18 @@ import Testing
             in: markdown, of: "Folder/Secret.md", index: NoteLinkIndex(root: tree), tree: tree)
         #expect(found == ["images/photo.png"])
     }
+
+    /// A definition at `//…#…` that an image and a link share names two files (the whole path and the part before
+    /// the `#`): a copy of either one cannot rewrite it for both uses, so the lock is refused.
+    @Test(arguments: ["images/photo.png", "images/photo.png#1.png"])
+    func aSharedProtocolRelativeDefinitionIsNotRewrittenForOneUse(_ renamed: String) {
+        let tree = AttachmentLinkDestinationTests().tree(with: ["images/photo.png", "images/photo.png#1.png"])
+        let markdown = "![image][pic] [link][pic]\n\n[pic]: //images/photo.png#1.png\n"
+        let links = AttachmentProtection.fileLinks(in: markdown)
+        let mixed = Set(links.filter(\.isMixedReference).map(\.target))
+        #expect(mixed.isSuperset(of: ["/images/photo.png", "/images/photo.png#1.png"]))
+        let refused = AttachmentProtection.hasUnrewritableReference(
+            links, of: "Note.md", index: NoteLinkIndex(root: tree), renames: [renamed: "copy"])
+        #expect(refused)
+    }
 }

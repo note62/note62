@@ -13,12 +13,17 @@ extension AttachmentProtection {
             guard let range = link.targetRange else { return [] }
             if link.kind == .image { return protocolRelativeImage(link.target, range: range).map { [$0] } ?? [] }
             var readings = protocolRelativeLink(link.target, range: range).map { [$0] } ?? []
-            if link.isUsedByImage, var whole = protocolRelativeImage(link.target, range: range) {
+            guard link.isUsedByImage else { return readings }
+            // A mixed definition: both readings are marked, so a copy of either one refuses the rewrite.
+            if var whole = protocolRelativeImage(link.target, range: range) {
                 whole.isImage = false
-                whole.isMixedReference = true
                 readings.append(whole)
             }
-            return readings
+            return readings.map {
+                var reading = $0
+                reading.isMixedReference = true
+                return reading
+            }
         }
     }
 

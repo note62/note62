@@ -394,6 +394,8 @@ private func tokenizer(_ text: String, applying edits: [(Range<Int>, String)]) -
     "![multi\nline]\n\n[multi line]: #p.png\n", "x [intro] ![multi\nline][pic]\n\n[pic]: #p.png\n",
     // The line break only in the label after the text.
     "![image][pi\nc]\n\n[pi c]: #p.png\n", "![multi\nline][pi\nc]\n\n[pi c]: #p.png\n",
+    // Brackets in the text before an explicit label: the text is no label, the reference still is one.
+    "![multi [nested]\nline][pic]\n\n[pic]: #p.png\n",
 ])
 func aReferenceWithAMultilineLabelMakesItsDefinitionAnImage(_ text: String) {
     let definition = MarkdownDocument(text).links.first { $0.targetRange != nil }
