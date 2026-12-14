@@ -11,6 +11,8 @@ public enum TaskViewKind: Hashable, Codable, Sendable {
     case overdue
     case upcoming
     case inProgress
+    /// Tasks in state `[~]` (docs/07).
+    case postponed
     case noDate
     /// Open and in-progress tasks with this tag (without `#`).
     case tag(String)
@@ -27,6 +29,7 @@ public enum TaskViewKind: Hashable, Codable, Sendable {
         case .overdue: "overdue"
         case .upcoming: "upcoming"
         case .inProgress: "inProgress"
+        case .postponed: "postponed"
         case .noDate: "noDate"
         case .tag: "tag"
         case .done: "done"
@@ -41,6 +44,7 @@ public enum TaskViewKind: Hashable, Codable, Sendable {
         case .overdue: .overdue
         case .upcoming: .upcoming
         case .inProgress: .inProgress
+        case .postponed: .postponed
         case .noDate: .noDate
         case .tag: .tag
         case .done: .done
@@ -62,7 +66,7 @@ public struct TaskViewRow: Identifiable, Hashable, Sendable {
     public var task: TaskItem
     public var subtaskCount: Int
     public var completedSubtaskCount: Int
-    /// Not done or cancelled and overdue: due before today, or today at a time that has come.
+    /// Open or in progress, and overdue: due before today, or today at a time that has come.
     public var isOverdue: Bool
 
     init(_ indexed: IndexedTask, context: TaskViewContext) {

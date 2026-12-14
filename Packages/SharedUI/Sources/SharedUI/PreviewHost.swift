@@ -272,6 +272,7 @@ public final class PreviewHost: PreviewControllerDelegate {
         case .progress: .inProgress
         case .done: .done
         case .cancelled: .cancelled
+        case .postponed: .postponed
         }
     }
 
@@ -281,6 +282,7 @@ public final class PreviewHost: PreviewControllerDelegate {
         case .progress: .inProgress
         case .done: .done
         case .cancelled: .cancelled
+        case .postponed: .postponed
         }
     }
 

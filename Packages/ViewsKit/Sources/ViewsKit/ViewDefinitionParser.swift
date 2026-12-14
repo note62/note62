@@ -289,7 +289,8 @@ struct DefinitionReader {
                 throw PositionedFailure(
                     error: ViewDefinitionError(
                         kind: .invalidValue(
-                            key: "lanes", reason: "`\(lane)` is not a state (open, in-progress, done, cancelled)"),
+                            key: "lanes",
+                            reason: "`\(lane)` is not a state (open, in-progress, done, cancelled, postponed)"),
                         line: entry?.line ?? 1, column: entry?.valueColumn ?? 1))
             }
         }
@@ -504,6 +505,7 @@ enum TaskStateName: String {
     case inProgress = "in-progress"
     case done
     case cancelled
+    case postponed
 }
 
 func isBlank(_ scalar: Unicode.Scalar) -> Bool { scalar == " " || scalar == "\t" }
