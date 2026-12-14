@@ -33,6 +33,22 @@
         }
       }
     },
+    "A file with this name already exists in this location.": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Soubor s tímto názvem už v tomto umístění existuje."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "A file with this name already exists in this location."
+          }
+        }
+      }
+    },
     "A diamond among note-taking apps": {
       "localizations": {
         "cs": {
@@ -273,6 +289,70 @@
         }
       }
     },
+    "Choose a location": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Zvolte umístění"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Choose a location"
+          }
+        }
+      }
+    },
+    "Choose Another Name": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Zvolit jiný název"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Choose Another Name"
+          }
+        }
+      }
+    },
+    "Choose where to create the vault": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Vyberte, kde se má vault vytvořit"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Choose where to create the vault"
+          }
+        }
+      }
+    },
+    "Choose…": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Vybrat…"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Choose…"
+          }
+        }
+      }
+    },
     "Choose an agent or add an API key in the settings. They are kept for each vault separately.": {
       "localizations": {
         "cs": {
@@ -465,6 +545,22 @@
         }
       }
     },
+    "Enter a name for the vault.": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Zadejte název vaultu."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Enter a name for the vault."
+          }
+        }
+      }
+    },
     "Files on the server that do not open": {
       "localizations": {
         "cs": {
@@ -529,6 +625,22 @@
         }
       }
     },
+    "Location": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Umístění"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Location"
+          }
+        }
+      }
+    },
     "Locked notes cannot be moved to the trash from here.": {
       "localizations": {
         "cs": {
@@ -589,6 +701,22 @@
           "stringUnit": {
             "state": "translated",
             "value": "Move “%@” to the trash?"
+          }
+        }
+      }
+    },
+    "New Vault": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Nový vault"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "New Vault"
           }
         }
       }
@@ -685,6 +813,22 @@
           "stringUnit": {
             "state": "translated",
             "value": "Note Actions"
+          }
+        }
+      }
+    },
+    "Open as Vault": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Otevřít jako vault"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Open as Vault"
           }
         }
       }
@@ -929,6 +1073,22 @@
         }
       }
     },
+    "The Folder Already Exists": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Složka už existuje"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The Folder Already Exists"
+          }
+        }
+      }
+    },
     "The conversation could not be saved.": {
       "localizations": {
         "cs": {
@@ -1073,6 +1233,54 @@
         }
       }
     },
+    "The name cannot contain “/” or “:”.": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Název nesmí obsahovat „/“ ani „:“."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The name cannot contain “/” or “:”."
+          }
+        }
+      }
+    },
+    "The name cannot start with a dot.": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Název nesmí začínat tečkou."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The name cannot start with a dot."
+          }
+        }
+      }
+    },
+    "The name is too long.": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Název je příliš dlouhý."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The name is too long."
+          }
+        }
+      }
+    },
     "The note could not be saved, so it was not moved to the trash.": {
       "localizations": {
         "cs": {
@@ -1165,6 +1373,22 @@
           "stringUnit": {
             "state": "translated",
             "value": "The trash is empty"
+          }
+        }
+      }
+    },
+    "There is already a folder named “%@” in this location. You can open it as a vault (nothing in it changes) or choose another name.": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "V tomto umístění už je složka „%@“. Můžete ji otevřít jako vault (nic se v ní nezmění), nebo zvolit jiný název."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "There is already a folder named “%@” in this location. You can open it as a vault (nothing in it changes) or choose another name."
           }
         }
       }
@@ -4677,22 +4901,6 @@
         }
       }
     },
-    "Choose or create a folder for the new vault": {
-      "localizations": {
-        "cs": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Vyberte nebo vytvořte složku pro nový vault"
-          }
-        },
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Choose or create a folder for the new vault"
-          }
-        }
-      }
-    },
     "Choose the version to keep. The version you do not keep stays in the history.": {
       "localizations": {
         "cs": {
@@ -5313,22 +5521,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "Create Recovery Key…"
-          }
-        }
-      }
-    },
-    "Create Vault": {
-      "localizations": {
-        "cs": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Vytvořit vault"
-          }
-        },
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Create Vault"
           }
         }
       }
@@ -17841,6 +18033,22 @@
           "stringUnit": {
             "state": "translated",
             "value": "Vault"
+          }
+        }
+      }
+    },
+    "Vault Name": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Název vaultu"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Vault Name"
           }
         }
       }

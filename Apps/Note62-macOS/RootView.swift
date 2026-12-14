@@ -115,6 +115,10 @@ struct RootView: View {
             } message: { failure in
                 Text(OpenFailureText.message(failure))
             }
+            .sheet(isPresented: $model.isCreatingVault) {
+                NewVaultSheet(appModel: model)
+                    .environment(\.chrome, ChromePalette(appearance.active(colorScheme, contrast)))
+            }
             .onReceive(NotificationCenter.default.publisher(for: UserDefaults.didChangeNotification)) { _ in
                 model.refreshRecents()
             }
