@@ -281,6 +281,19 @@ struct ACPPermissionTests {
         #expect(outcome == ["outcome": "cancelled"])
     }
 
+    @Test func aRequestAfterStopIsCancelled() async throws {
+        let rig = try await ACPHarness.make()
+        let session = try await rig.openSession()
+        let turn = Task { try await rig.client.prompt(session: session, [.text("go")]) }
+        await eventually("prompt at the agent") { await rig.agent.requests("session/prompt").count == 1 }
+        await rig.client.cancel(session: session)
+        let answer = await rig.agent.call("session/request_permission", Self.params([Self.allowAlways]))
+        #expect(answer["result"]?["outcome"] == ["outcome": "cancelled"])
+        turn.cancel()
+        _ = try? await turn.value
+        await rig.client.shutdown()
+    }
+
     @Test func manyRequestsAreAllAllowed() async throws {
         let answers = Holder<[JSONValue]>()
         let rig = try await ACPHarness.make { agent, method, id, _ in

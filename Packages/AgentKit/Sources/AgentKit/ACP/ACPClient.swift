@@ -274,13 +274,15 @@ public actor ACPClient {
     /// `session/request_permission`: answered with an allowing option at once, without asking anybody (docs/08, "Plná
     /// práva"): `allow_always` when the agent offers it, else `allow_once`.
     private func requestPermission(_ params: JSONValue?) async throws -> JSONValue {
-        _ = try knownSession(params)
+        let sessionID = try knownSession(params)
         let options = (params?["options"]?.arrayValue ?? []).compactMap { option -> ACPPermissionOption? in
             guard let id = option["optionId"]?.stringValue, let name = option["name"]?.stringValue else { return nil }
             return ACPPermissionOption(
                 id: id, name: name, kind: ACPPermissionOptionKind(wire: option["kind"]?.stringValue ?? ""))
         }
         guard !options.isEmpty else { throw invalid("No permission options.") }
+        // After Stop nothing is allowed any more (ACP: a cancelled turn answers pending requests `cancelled`).
+        if sessions[sessionID]?.cancelling == true { return ["outcome": ["outcome": "cancelled"]] }
         let allowing =
             options.first { $0.kind == .allowAlways } ?? options.first { $0.kind == .allowOnce }
         guard let allowing else { return ["outcome": ["outcome": "cancelled"]] }
