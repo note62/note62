@@ -333,14 +333,31 @@ public enum AgentMarkdown {
         }
 
         static func dropIndent(_ line: String, up count: Int) -> String {
-            let spaces = line.prefix { $0 == " " }.count
-            return String(line.dropFirst(min(spaces, count)))
+            // By columns, a tab goes to the next multiple of four (as `indent(of:)` counts it); a tab that reaches past the
+            // container leaves the rest of its columns as spaces, so the code keeps what is beyond the container.
+            var column = 0
+            var rest = Substring(line)
+            while column < count, let first = rest.first, first == " " || first == "\t" {
+                let next = first == " " ? column + 1 : (column / 4 + 1) * 4
+                rest = rest.dropFirst()
+                if next > count {
+                    return String(repeating: " ", count: next - count) + rest
+                }
+                column = next
+            }
+            return String(rest)
         }
 
         static func indent(of line: String) -> Int {
             var width = 0
             for character in line {
-                if character == " " { width += 1 } else if character == "\t" { width += 4 } else { break }
+                if character == " " {
+                    width += 1
+                } else if character == "\t" {
+                    width = (width / 4 + 1) * 4
+                } else {
+                    break
+                }
             }
             return width
         }
