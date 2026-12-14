@@ -34,7 +34,7 @@ extension AgentPanelModel {
         }
         conversation?.acpSessionID = nil
         conversation?.acpResume = nil
-        let stores = [built?.proposals, acp.run?.proposals ?? acp.lastProposals].compactMap { $0 }
+        let stores = [built?.proposals].compactMap { $0 }
         let hasMessages = entries.contains {
             switch $0.kind {
             case .user, .assistant: true
@@ -42,13 +42,6 @@ extension AgentPanelModel {
             }
         }
         stopConversation()
-        // The questions of the old agent cannot be answered any more.
-        for index in entries.indices {
-            if case .permission(var card) = entries[index].kind, card.state == .pending {
-                card.state = .cancelled
-                entries[index].kind = .permission(card)
-            }
-        }
         // Nothing was said: there is nothing to hand over, and no divider (the empty state of the panel stays).
         guard hasMessages else {
             Task { await settleProposals(in: stores) }

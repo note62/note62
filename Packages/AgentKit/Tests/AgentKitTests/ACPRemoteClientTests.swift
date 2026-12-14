@@ -20,7 +20,7 @@ private struct RemoteHarness {
     let log: EventLog
 
     static func make(
-        permissions: RecordingPermissions = RecordingPermissions { _ in .cancelled }, loadSession: Bool = false,
+        loadSession: Bool = false,
         other: @escaping FakeAgent.Handler = { _, _, _, _ in }
     ) async throws -> RemoteHarness {
         let env = try await Env(files: vaultFiles, excluded: ["Personal"])
@@ -34,8 +34,7 @@ private struct RemoteHarness {
         var configuration = ACPClientConfiguration()
         configuration.isRemote = true
         let client = ACPClient(
-            transport: transport, access: env.configuration.access, proposals: env.proposals,
-            permissionHandler: permissions, configuration: configuration)
+            transport: transport, access: env.configuration.access, configuration: configuration)
         return RemoteHarness(env: env, rig: rig, link: link, client: client, log: EventLog(client.events))
     }
 
@@ -91,17 +90,12 @@ struct ACPRemoteClientTests {
         for result in results { #expect(result["error"]?["code"]?.intValue == ACPErrorCode.methodNotFound) }
         let note = try rig.env.read("Plan.md")
         #expect(note == "one\ntwo\nthree\n")
-        let proposals = await rig.log.proposals()
-        #expect(proposals.isEmpty)
         await rig.finish()
     }
 
-    @Test func permissionRequestsKeepTheRulesOfALocalAgent() async throws {
+    @Test func permissionRequestsAreAllowedLikeThoseOfALocalAgent() async throws {
         let answers = Holder<[JSONValue]>()
-        let permissions = RecordingPermissions { request in
-            request.toolCall.title == "Allowed" ? .selected(optionID: "allow") : .selected(optionID: "not-offered")
-        }
-        let rig = try await RemoteHarness.make(permissions: permissions) { agent, method, id, _ in
+        let rig = try await RemoteHarness.make { agent, method, id, _ in
             guard method == "session/prompt" else { return }
             func ask(_ title: String) async -> JSONValue {
                 await agent.call(
@@ -120,7 +114,7 @@ struct ACPRemoteClientTests {
 
         let results = try #require(await answers.value)
         #expect(results[0]["result"]?["outcome"] == ["outcome": "selected", "optionId": "allow"])
-        #expect(results[1]["result"]?["outcome"] == ["outcome": "cancelled"])
+        #expect(results[1]["result"]?["outcome"] == ["outcome": "selected", "optionId": "allow"])
         await rig.finish()
     }
 

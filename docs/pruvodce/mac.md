@@ -239,7 +239,7 @@ Se serverem `note62d` v režimu šifrovaného přenosu se aplikace připojí ste
 
 Pravý panel › „Agent“. Nahoře vyberete agenta („Vybrat agenta“: lokální agenti, „Přímé API“, model v zařízení) a model a úsilí. „Nová konverzace“ začne znovu; „Historie konverzací“ ukáže starší konverzace (uchovávají se podle nastavení, výchozí 90 dní).
 
-Do pole „Zeptejte se agenta…“ napište otázku; agent vidí otevřenou poznámku a vybraný text („Odpojit poznámku“, „Odpojit výběr“ je odeberou z kontextu). Agent poznámky čte a prohledává. **Když chce poznámku změnit, ukáže kartu „Návrh úpravy“ nebo „Nová poznámka“ s rozdílem** – zápis proběhne až po „Schválit zápis“; „Zamítnout“ ho zahodí. Lokální agent může požádat o povolení („Agent žádá o povolení“). Změny, které agent udělal vlastními nástroji mimo schválení, panel vypíše jako „Změněno bez vašeho schválení“.
+Do pole „Zeptejte se agenta…“ napište otázku; agent vidí otevřenou poznámku a vybraný text („Odpojit poznámku“, „Odpojit výběr“ je odeberou z kontextu). Agent poznámky čte a prohledává. **Když chce poznámku změnit (přímé API), ukáže kartu „Návrh úpravy“ nebo „Nová poznámka“ s rozdílem** – zápis proběhne až po „Schválit zápis“; „Zamítnout“ ho zahodí. **Lokální agent (Claude Code a další) pracuje s plnými právy:** nic se ho neptá, jeho zápisy jdou rovnou do vaultu a panel ukazuje jen konverzaci a kroky.
 
 ### Nastavení › Agent
 
@@ -248,7 +248,6 @@ Do pole „Zeptejte se agenta…“ napište otázku; agent vidí otevřenou poz
 - **„Přímé API“:** Anthropic (Claude), OpenAI, Google Gemini, Ollama (jen na tomto počítači). Klíč API se ukládá do Klíčenky.
 - **„Vzdálení agenti“:** adresa `wss://…`, agent na serveru, token, „Otestovat spojení“. Server pro ně umí `note62d` (viz [provoz note62d](note62d.md#vzdálení-agenti)). V panelu je zatím vybrat nejde (rozpracováno, #302).
 - **„Základní pokyny“:** co se agent o Note62 dozví (do 4000 znaků; „Obnovit výchozí znění“).
-- **„Úroveň oprávnění“:** „Čtení“ (jen čte), „Koncepty“, „Zápis“ (navrhuje změny, každou potvrzujete). Koncepty a Zápis se zatím chovají stejně (#281).
 - **„Soukromí“:** složky vyloučené pro agenty – agent je nevidí ani přes server MCP.
 
 ### Rychlé akce AI

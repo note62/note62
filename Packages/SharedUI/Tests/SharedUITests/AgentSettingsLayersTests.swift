@@ -30,7 +30,7 @@ import Testing
         #expect(settings.provider == .gemini)
         #expect(settings.providerModels == ["gemini": "gemini-x"])
         #expect(settings.instructions == nil)
-        #expect(settings.permission == .drafts)
+        #expect(settings.historyRetentionDays == AgentSettings.defaultRetentionDays)
         #expect(settings.disabledAgents.isEmpty)
     }
 
@@ -57,17 +57,17 @@ import Testing
         let first = model(UserDefaultsAgentSettingsStore(defaults: defaults))
         first.setModel("claude-opus-5-5")
         first.ensureOwnSettings(for: vaultA)
-        first.setPermission(.read, for: vaultA)
+        first.setHistoryRetention(days: 7, for: vaultA)
         first.setInstructions("Answer in verse.", for: vaultA)
 
         let second = model(UserDefaultsAgentSettingsStore(defaults: defaults))
-        #expect(second.settings.permission == .drafts)
+        #expect(second.settings.historyRetentionDays == AgentSettings.defaultRetentionDays)
         #expect(second.settings.instructions == nil)
-        #expect(second.settings(for: vaultA).permission == .read)
+        #expect(second.settings(for: vaultA).historyRetentionDays == 7)
         #expect(second.settings(for: vaultA).instructions == "Answer in verse.")
         // The copy started from the global model.
         #expect(second.settings(for: vaultA).model == "claude-opus-5-5")
-        #expect(second.settings(for: vaultB).permission == .drafts)
+        #expect(second.settings(for: vaultB).historyRetentionDays == AgentSettings.defaultRetentionDays)
     }
 
     // MARK: Layers
@@ -75,14 +75,14 @@ import Testing
     @Test func aVaultWithoutSettingsOfItsOwnYetSeesTheGlobalOnesAndAChangeGivesItACopy() {
         let model = model()
         #expect(model.settings(for: vaultA) == model.settings)
-        model.setPermission(.drafts)
-        #expect(model.settings(for: vaultA).permission == .drafts)
-        #expect(model.settings(for: nil).permission == .drafts)
+        model.setHistoryRetention(days: 30)
+        #expect(model.settings(for: vaultA).historyRetentionDays == 30)
+        #expect(model.settings(for: nil).historyRetentionDays == 30)
         // A change for the vault does not touch the global settings: the vault gets a copy first.
-        model.setPermission(.read, for: vaultA)
+        model.setHistoryRetention(days: 7, for: vaultA)
         #expect(model.usesOwnSettings(vaultA))
-        #expect(model.settings.permission == .drafts)
-        #expect(model.settings(for: vaultA).permission == .read)
+        #expect(model.settings.historyRetentionDays == 30)
+        #expect(model.settings(for: vaultA).historyRetentionDays == 7)
     }
 
     @Test func theCopyOfTheVaultStartsFromTheGlobalSettingsAndStaysItsOwn() {
@@ -96,16 +96,16 @@ import Testing
         #expect(model.overrideRevision > revision)
 
         // A change of the vault stays in the vault, a change of the global ones stays global.
-        model.setPermission(.read, for: vaultA)
-        model.setPermission(.drafts)
-        #expect(model.settings(for: vaultA).permission == .read)
-        #expect(model.settings.permission == .drafts)
+        model.setHistoryRetention(days: 7, for: vaultA)
+        model.setHistoryRetention(days: 30)
+        #expect(model.settings(for: vaultA).historyRetentionDays == 7)
+        #expect(model.settings.historyRetentionDays == 30)
 
         // Asking again changes nothing, and does not copy the global settings over the vault's own.
         let after = model.overrideRevision
         model.ensureOwnSettings(for: vaultA)
         #expect(model.overrideRevision == after)
-        #expect(model.settings(for: vaultA).permission == .read)
+        #expect(model.settings(for: vaultA).historyRetentionDays == 7)
     }
 
     @Test func theAgentsOfThePanelCanBeSwitchedOffPerVault() {
@@ -122,7 +122,7 @@ import Testing
         #expect(AgentChoiceKey.api(.ollama) == "api:ollama")
     }
 
-    // MARK: Instructions and permission
+    // MARK: Instructions
 
     @Test func theInstructionsAreTrimmedLimitedAndTheDefaultComesBack() {
         let model = model()
@@ -147,15 +147,12 @@ import Testing
         #expect(text.count < AgentInstructions.characterLimit)
     }
 
-    @Test func theReadLevelOffersNoProposals() {
-        #expect(!AgentPermissionLevel.read.allowsProposals)
-        #expect(AgentPermissionLevel.drafts.allowsProposals)
-        #expect(AgentPermissionLevel.write.allowsProposals)
-    }
-
-    @Test func aSettingOfAnUnknownLevelFallsBackToTheDefault() throws {
-        let settings = try JSONDecoder().decode(AgentSettings.self, from: Data(#"{"permission":"root"}"#.utf8))
-        #expect(settings.permission == .drafts)
+    @Test func settingsThatStillHoldTheRemovedPermissionLevelAreRead() throws {
+        // The permission level of the agent was removed (docs/08, "Plná práva"): old settings carry it, and are read.
+        let json = #"{"permission":"read","historyRetentionDays":30,"excludedFolders":["Private"]}"#
+        let settings = try JSONDecoder().decode(AgentSettings.self, from: Data(json.utf8))
+        #expect(settings.historyRetentionDays == 30)
+        #expect(settings.excludedFolders == ["Private"])
     }
 
     @Test func theAddressFieldWritesOnlyWhatWasEdited() {
