@@ -188,7 +188,8 @@ extension VaultSession {
     }
 
     /// Writes `data` under the first free name. A name that was free in the tree but was taken on disk meanwhile
-    /// (a file the watcher has not reported yet, another writer) is skipped.
+    /// (a file the watcher has not reported yet, another writer) is skipped; for a protected attachment also one whose
+    /// readable name is taken on disk.
     ///
     /// With `key` the attachment is encrypted and stored as `<name>.n62lock` (docs/16); the result has the plain path (what a
     /// link says) and the stored one (what is in the tree). A file over ``LockedAttachment/maximumPlainSize`` is refused then.
@@ -217,6 +218,12 @@ extension VaultSession {
             let fileName = makeName { known.contains($0) || extra.contains($0) }
             let path = VaultPath.join(folder, fileName)
             let stored = key == nil ? path : LockedAttachment.protectedName(for: path)
+            // The preview serves a readable file before its encrypted twin: a protected attachment must not get the
+            // name of a readable one that appeared on disk meanwhile.
+            if key != nil, existsOnDisk(path) {
+                extra.insert(VaultPath.folded(fileName))
+                continue
+            }
             do {
                 try vault.createFile(content, at: stored)
                 taken.insert(VaultPath.folded(fileName))
@@ -232,6 +239,12 @@ extension VaultSession {
         }
         attachmentFailure = AttachmentFailure(name: failureName, message: String(localized: "No free name was found."))
         return nil
+    }
+
+    /// Whether anything (a file, a folder, a broken link) is at `path` on disk.
+    private func existsOnDisk(_ path: String) -> Bool {
+        guard let url = try? vault.url(for: path) else { return false }
+        return (try? FileManager.default.attributesOfItem(atPath: url.path)) != nil
     }
 
     /// Shows a file that was just written in the tree without waiting for the watcher.

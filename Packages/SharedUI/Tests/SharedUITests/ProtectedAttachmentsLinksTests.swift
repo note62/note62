@@ -379,4 +379,21 @@ extension ProtectedAttachmentsTests {
             AttachmentProtection.replacingFileName(in: "scan).png", with: "scan)-2.png", percentEncoded: false)
                 == "scan)-2.png")
     }
+
+    /// A readable file that appeared on disk after the tree was read (synchronization, another app) takes its name:
+    /// the preview would show it instead of the encrypted twin, so the new protected attachment gets the next name.
+    @Test func aProtectedAttachmentSkipsAReadableNameTakenOnDiskMeanwhile() async throws {
+        let folder = try lockNotesFolder()
+        let outside = try TempFolder()
+        try outside.writeBytes("drop.png", imageBytes("drop"))
+        let session = try await start(folder)
+        defer { session.stop() }
+        _ = try await session.lockFolder("Private")
+        // Not reloaded: the tree does not know the file yet.
+        try folder.writeBytes("Private/drop.png", imageBytes("other"))
+        let stored = session.importFiles([outside.url.appendingPathComponent("drop.png")], intoFolder: "Private")
+        #expect(stored == ["Private/drop-2.png"])
+        #expect(folder.exists("Private/drop-2.png.n62lock") && !folder.exists("Private/drop.png.n62lock"))
+        #expect(try fileBytes(folder, "Private/drop.png") == Data(imageBytes("other")))
+    }
 }
