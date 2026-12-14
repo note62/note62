@@ -97,4 +97,34 @@ import VaultKit
         }
         #expect(!AttachmentProtection.note("docs/Secret.md", isCoveredBy: plan, vault: vault, tree: tree))
     }
+
+    @Test func anIncludeSpelledInAnotherCaseIsFound() async throws {
+        let folder = try folder()
+        try folder.write("docs/Secret.md", "# Secret\n\n```plantuml\n!include shared/COMMON.puml\nA -> B\n```\n")
+        let session = try await start(folder)
+        defer { session.stop() }
+        // Only where the volume does not tell the cases apart does the include read the file.
+        guard FileManager.default.fileExists(atPath: folder.url.appendingPathComponent("shared/COMMON.puml").path)
+        else { return }
+        let plan = await session.attachmentPlan(forLocking: ["docs/Secret.md"])
+        #expect(plan.exclusive == ["shared/common.puml"])
+        #expect(plan.included == ["shared/common.puml"])
+    }
+
+    @Test func aLinkedSharedFileThatIsIncludedAfterThePlanIsNotCovered() async throws {
+        let folder = try folder(other: "# Other\n\n[c](shared/common.puml)\n")
+        try folder.write("docs/Secret.md", "# Secret\n\n[c](../shared/common.puml)\n")
+        let session = try await start(folder)
+        defer { session.stop() }
+        let plan = await session.attachmentPlan(forLocking: ["docs/Secret.md"])
+        #expect(plan.shared == [SharedAttachment(path: "shared/common.puml", notes: ["Other.md"])])
+        #expect(plan.included.isEmpty)
+        let vault = session.vault
+        #expect(AttachmentProtection.note("docs/Secret.md", isCoveredBy: plan, vault: vault, tree: session.root))
+        // The copy would redirect the link only, and the new include would keep reading the readable original.
+        try folder.write(
+            "docs/Secret.md",
+            "# Secret\n\n[c](../shared/common.puml)\n\n```plantuml\n!include shared/common.puml\n```\n")
+        #expect(!AttachmentProtection.note("docs/Secret.md", isCoveredBy: plan, vault: vault, tree: session.root))
+    }
 }

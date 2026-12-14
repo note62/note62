@@ -36,7 +36,11 @@ extension AttachmentProtection {
             let file = VaultSession.includedFile(path, vault: vault, session: session)
             if file != .notFound {
                 // Only attachments: the reader serves any text file of the vault, a note included is not one.
-                let stored = tree.item(at: path) != nil ? path : LockedAttachment.protectedName(for: path)
+                // The path as the folder spells it: on a case-insensitive volume `common.puml` reads `Common.puml`.
+                let plain = vault.actualPath(of: path)
+                let stored =
+                    tree.item(at: plain) != nil
+                    ? plain : vault.actualPath(of: LockedAttachment.protectedName(for: path))
                 if tree.item(at: stored)?.kind == .attachment { recorder.add(stored) }
             }
             return file

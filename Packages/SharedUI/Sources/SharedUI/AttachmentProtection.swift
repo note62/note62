@@ -272,10 +272,13 @@ enum AttachmentProtection {
         guard let text = plainText(vault, note) else { return true }
         let planned = Set(plan.links[note] ?? [])
         let index = NoteLinkIndex(root: tree)
-        let current = filesUsed(
-            by: text, of: note, in: UsageContext(index: index, tree: tree, vault: vault, session: nil)
-        ).filter { !LockedAttachment.isProtected(VaultPath.name(of: $0)) }
-        return Set(current).isSubset(of: planned)
+        let used = split(usedBy: text, of: note, in: UsageContext(index: index, tree: tree, vault: vault, session: nil))
+        let unprotected = { (path: String) in !LockedAttachment.isProtected(VaultPath.name(of: path)) }
+        let included = used.included.filter(unprotected)
+        // An include of a file the plan only knew as linked is not covered either: its copy would redirect the link,
+        // and the include would keep reading the readable original.
+        return Set(used.linked.filter(unprotected) + included).isSubset(of: planned)
+            && Set(included).isSubset(of: plan.included)
     }
 
     /// The protected attachments that become plain again when `notes` (protected, `session` is unlocked) are
