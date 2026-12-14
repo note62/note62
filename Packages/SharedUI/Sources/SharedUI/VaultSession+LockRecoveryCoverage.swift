@@ -35,7 +35,7 @@ extension VaultSession {
         of item: LockJournalRecord.Item, mark: LockPendingMark, operation: [LockPendingMark], vault: Vault
     ) -> Coverage {
         guard item.mode == .inPlace, AttachmentProtection.regularFile(vault, item.from) != nil else { return .covered }
-        guard case .success(let tree) = scanAll(vault) else { return .unknown }
+        guard case .success(let tree) = scanInventory(vault) else { return .unknown }
         let items = operation.flatMap { $0.record.items }
         if item.isAttachment {
             let notes = items.filter { !$0.isAttachment && $0.mode == .inPlace }.map(\.from)
@@ -53,7 +53,7 @@ extension VaultSession {
         of item: LockJournalRecord.Item, operation: [LockPendingMark], vault: Vault, session: LockSession
     ) -> Coverage {
         guard item.isAttachment, AttachmentProtection.regularFile(vault, item.from) != nil else { return .covered }
-        guard case .success(let tree) = scanAll(vault) else { return .unknown }
+        guard case .success(let tree) = scanInventory(vault) else { return .unknown }
         let notes = operation.flatMap { $0.record.items }.filter { !$0.isAttachment }.map(\.from)
         guard
             let linked = AttachmentProtection.stillReferenced(

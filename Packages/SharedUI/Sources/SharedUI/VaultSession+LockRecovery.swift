@@ -192,7 +192,7 @@ extension VaultSession {
         _ operation: [LockPendingMark], vault: Vault, key: LockPublicKey, session: LockSession?
     ) -> CopyOutcome {
         var outcome = CopyOutcome()
-        guard case .success(let tree) = scanAll(vault) else {
+        guard case .success(let tree) = scanInventory(vault) else {
             outcome.deferred = true
             return outcome
         }

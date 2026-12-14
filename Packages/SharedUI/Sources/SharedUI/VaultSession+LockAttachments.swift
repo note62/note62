@@ -287,7 +287,7 @@ extension VaultSession {
     /// The vault as it is now: a file that appeared after the plan (and its link) is known to the check. When the
     /// scan fails the tree of the plan is all there is.
     private nonisolated static func freshTree(_ job: LockJobInput) -> TreeItem {
-        if case .success(let tree) = scanAll(job.vault) { return tree }
+        if case .success(let tree) = scanInventory(job.vault) { return tree }
         return job.tree
     }
 
@@ -345,7 +345,7 @@ extension VaultSession {
         // Another protected note may have got a link to one of them since the plan was made (it stays open and
         // editable): the links are read again now, and what cannot be checked stays encrypted. Only the notes that
         // became plain are left out: one that stayed protected is read as well, it may need the attachment.
-        let tree: TreeItem? = if case .success(let scanned) = scanAll(job.vault) { scanned } else { nil }
+        let tree: TreeItem? = if case .success(let scanned) = scanInventory(job.vault) { scanned } else { nil }
         let referenced = tree.flatMap {
             AttachmentProtection.stillReferenced(
                 vault: job.vault, tree: $0, releasing: job.paths.filter { plain.contains(VaultPath.normalized($0)) },

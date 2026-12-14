@@ -1,0 +1,196 @@
+[
+  {
+    "copy": "attachments/photo-2.png",
+    "markdown": "![](note62://vault/attachments/photo.png)",
+    "rewritten": "![](note62://vault/attachments/photo-2.png)",
+    "served": "attachments/photo.png",
+    "url": "note62://vault/attachments/photo.png"
+  },
+  {
+    "copy": "attachments/photo-2.png",
+    "markdown": "![](note62://vault/attachments/photo.png \"title\")",
+    "rewritten": "![](note62://vault/attachments/photo-2.png \"title\")",
+    "served": "attachments/photo.png",
+    "url": "note62://vault/attachments/photo.png"
+  },
+  {
+    "copy": "attachments/a b-2.png",
+    "markdown": "![](<note62://vault/attachments/a b.png>)",
+    "rewritten": "![](<note62://vault/attachments/a%20b-2.png>)",
+    "served": "attachments/a b.png",
+    "url": "note62://vault/attachments/a%20b.png"
+  },
+  {
+    "copy": "attachments/a b-2.png",
+    "markdown": "![](note62://vault/attachments/a%20b.png)",
+    "rewritten": "![](note62://vault/attachments/a%20b-2.png)",
+    "served": "attachments/a b.png",
+    "url": "note62://vault/attachments/a%20b.png"
+  },
+  {
+    "copy": "attachments/photo-2.png",
+    "handled": false,
+    "markdown": "![](note62://VAULT/attachments/photo.png)",
+    "rewritten": "![](note62://VAULT/attachments/photo-2.png)",
+    "served": "attachments/photo.png",
+    "url": "note62://VAULT/attachments/photo.png"
+  },
+  {
+    "copy": "attachments/photo-2.png",
+    "handled": false,
+    "markdown": "![](NOTE62://vault/attachments/photo.png)",
+    "rewritten": "![](NOTE62://vault/attachments/photo-2.png)",
+    "served": "attachments/photo.png",
+    "url": "NOTE62://vault/attachments/photo.png"
+  },
+  {
+    "copy": "attachments/photo-2.png",
+    "handled": false,
+    "markdown": "![](note62://vault/attachments/../attachments/photo.png)",
+    "rewritten": "![](note62://vault/attachments/photo-2.png)",
+    "served": "attachments/photo.png",
+    "url": "note62://vault/attachments/../attachments/photo.png"
+  },
+  {
+    "copy": "attachments/photo-2.png",
+    "handled": false,
+    "markdown": "![](note62://vault/./attachments/photo.png)",
+    "rewritten": "![](note62://vault/attachments/photo-2.png)",
+    "served": "attachments/photo.png",
+    "url": "note62://vault/./attachments/photo.png"
+  },
+  {
+    "copy": "attachments/photo-2.png",
+    "markdown": "![](note62://vault//attachments//photo.png)",
+    "rewritten": "![](note62://vault/attachments/photo-2.png)",
+    "served": "attachments/photo.png",
+    "url": "note62://vault//attachments//photo.png"
+  },
+  {
+    "copy": "attachments/photo-2.png",
+    "markdown": "![](note62://vault/attachments%2Fphoto.png)",
+    "rewritten": "![](note62://vault/attachments/photo-2.png)",
+    "served": "attachments/photo.png",
+    "url": "note62://vault/attachments%2Fphoto.png"
+  },
+  {
+    "copy": "attachments/photo-2.png",
+    "handled": false,
+    "markdown": "![](note62://vault/attachments/%2e%2e/attachments/photo.png)",
+    "rewritten": "![](note62://vault/attachments/photo-2.png)",
+    "served": "attachments/photo.png",
+    "url": "note62://vault/attachments/%2e%2e/attachments/photo.png"
+  },
+  {
+    "copy": "attachments/photo-2.png",
+    "markdown": "![](note62://vault/attachments/photo.png?v=2)",
+    "rewritten": "![](note62://vault/attachments/photo-2.png?v=2)",
+    "served": "attachments/photo.png",
+    "url": "note62://vault/attachments/photo.png?v=2"
+  },
+  {
+    "copy": "attachments/photo-2.png",
+    "markdown": "![](note62://vault/attachments/photo.png#top)",
+    "rewritten": "![](note62://vault/attachments/photo-2.png#top)",
+    "served": "attachments/photo.png",
+    "url": "note62://vault/attachments/photo.png#top"
+  },
+  {
+    "copy": "attachments/photo-2.pdf",
+    "markdown": "[open](note62://vault/attachments/photo.pdf)",
+    "rewritten": "[open](note62://vault/attachments/photo-2.pdf)",
+    "served": "attachments/photo.pdf",
+    "url": "note62://vault/attachments/photo.pdf"
+  },
+  {
+    "copy": "attachments/photo-2.png",
+    "markdown": "![][p]\n\n[p]: note62://vault/attachments/photo.png",
+    "rewritten": "![][p]\n\n[p]: note62://vault/attachments/photo-2.png",
+    "served": "attachments/photo.png",
+    "url": "note62://vault/attachments/photo.png"
+  },
+  {
+    "copy": "attachments/photo-2.png",
+    "markdown": "![a](\nnote62://vault/attachments/photo.png\n)",
+    "rewritten": "![a](\nnote62://vault/attachments/photo-2.png\n)",
+    "served": "attachments/photo.png",
+    "url": "note62://vault/attachments/photo.png"
+  },
+  {
+    "copy": "attachments/photo-2.png",
+    "markdown": "<img src=\"note62://vault/attachments/photo.png\">",
+    "rewritten": "<img src=\"note62://vault/attachments/photo-2.png\">",
+    "served": "attachments/photo.png",
+    "url": "note62://vault/attachments/photo.png"
+  },
+  {
+    "copy": "attachments/photo-2.png",
+    "markdown": "<img src='note62://vault/attachments/photo.png' alt=x>",
+    "rewritten": "<img src='note62://vault/attachments/photo-2.png' alt=x>",
+    "served": "attachments/photo.png",
+    "url": "note62://vault/attachments/photo.png"
+  },
+  {
+    "copy": "attachments/photo-2.png",
+    "markdown": "<div style=\"background:url(note62://vault/attachments/photo.png)\">x</div>",
+    "rewritten": "<div style=\"background:url(note62://vault/attachments/photo-2.png)\">x</div>",
+    "served": "attachments/photo.png",
+    "url": "note62://vault/attachments/photo.png"
+  },
+  {
+    "copy": "attachments/photo-2.png",
+    "markdown": "![](note62://user@vault:80/attachments/photo.png)",
+    "rewritten": "![](note62://user@vault:80/attachments/photo-2.png)",
+    "served": "attachments/photo.png",
+    "url": "note62://user@vault:80/attachments/photo.png"
+  },
+  {
+    "copy": "attachments/photo-2.png",
+    "handled": false,
+    "markdown": "![](note62://vault/../attachments/photo.png)",
+    "rewritten": "![](note62://vault/attachments/photo-2.png)",
+    "served": "attachments/photo.png",
+    "url": "note62://vault/../attachments/photo.png"
+  },
+  {
+    "copy": "attachments/a&b-2.png",
+    "markdown": "![](note62://vault/attachments/a&amp;b.png)",
+    "rewritten": "![](note62://vault/attachments/a%26b-2.png)",
+    "served": "attachments/a&b.png",
+    "url": "note62://vault/attachments/a&b.png"
+  },
+  {
+    "markdown": "![](note62://app/attachments/photo.png)",
+    "url": "note62://app/attachments/photo.png"
+  },
+  {
+    "markdown": "![](note62://vaultx/attachments/photo.png)",
+    "url": "note62://vaultx/attachments/photo.png"
+  },
+  {
+    "markdown": "![](note62://vault.example/attachments/photo.png)",
+    "url": "note62://vault.example/attachments/photo.png"
+  },
+  {
+    "markdown": "![](https://example.com/vault/attachments/photo.png)",
+    "url": "https://example.com/vault/attachments/photo.png"
+  },
+  {
+    "markdown": "![](file:///attachments/photo.png)"
+  },
+  {
+    "markdown": "![](note62://vault)",
+    "url": "note62://vault"
+  },
+  {
+    "markdown": "![](note62://vault/)",
+    "url": "note62://vault/"
+  },
+  {
+    "markdown": "```\n![](note62://vault/attachments/photo.png)\n```"
+  },
+  {
+    "markdown": "![](note62://vault/attachments\\photo.png)",
+    "url": "note62://vault/attachments%5Cphoto.png"
+  }
+]

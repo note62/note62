@@ -1,0 +1,53 @@
+import Foundation
+import Testing
+
+@testable import MarkdownKit
+
+/// `Fixtures/Conformance/vault-urls.json`: what the renderer emits for a destination in the scheme of the preview
+/// (`Web/test/vault-urls.test.js`), and the file of the vault it names.
+@Suite struct VaultURLTests {
+    struct Case: Decodable, Sendable, CustomTestStringConvertible {
+        var markdown: String
+        var url: String?
+        var served: String?
+        var testDescription: String { markdown }
+    }
+
+    static let cases: [Case] =
+        (try? JSONDecoder().decode([Case].self, from: ConformanceFixtures.load("vault-urls.json"))) ?? []
+
+    @Test func theTableIsThere() {
+        #expect(Self.cases.count > 25)
+    }
+
+    @Test(arguments: VaultURLTests.cases.filter { $0.url != nil }) func theUrlNamesTheFileOfTheTable(_ example: Case) {
+        #expect(VaultURL.parts(of: example.url ?? "")?.path == example.served, "\(example.url ?? "")")
+    }
+
+    @Test func aDestinationIsSplitIntoItsParts() {
+        let parts = VaultURL.parts(of: "NOTE62://user@Vault:80/a/./b%20c.png?x=1#top")
+        #expect(parts?.prefix == "NOTE62://user@Vault:80")
+        #expect(parts?.path == "a/b c.png")
+        #expect(parts?.suffix == "?x=1#top")
+    }
+
+    @Test func dotSegmentsStopAtTheRoot() {
+        #expect(VaultURL.parts(of: "note62://vault/../../a.png")?.path == "a.png")
+        #expect(VaultURL.parts(of: "note62://vault/a/%2e%2e/b.png")?.path == "b.png")
+        #expect(VaultURL.parts(of: "note62://vault/a/..") == nil)
+    }
+
+    @Test func otherDestinationsAreNotFilesOfTheVault() {
+        for text in [
+            "note62://app/a.png", "note62://vaultx/a.png", "note62://vault.example/a.png", "https://vault/a.png",
+            "note62:vault/a.png", "note62://vault", "note62://vault/", "note62://vault/a\\b.png", "a.png", "",
+        ] {
+            #expect(VaultURL.parts(of: text) == nil, "\(text)")
+        }
+    }
+
+    @Test func aDestinationInTheSchemeOfThePreviewIsKeptWholeAcrossLines() {
+        let document = MarkdownDocument("![a](\nnote62://vault/attachments/photo.png\n)")
+        #expect(document.inlineDestinations.map(\.target) == ["note62://vault/attachments/photo.png"])
+    }
+}

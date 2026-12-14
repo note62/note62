@@ -423,5 +423,25 @@
     "markdown" : "![alt][p]\n\n- [p]:\n  attachments/photo.png",
     "path" : "attachments/photo-2.png",
     "rewritten" : "![alt][p]\n\n- [p]:\n  attachments/photo-2.png"
+  },
+  {
+    "markdown" : "![](/attachments/photo.png)",
+    "path" : "attachments/photo-2.png",
+    "rewritten" : "![](/attachments/photo-2.png)"
+  },
+  {
+    "markdown" : "![](./attachments/photo.png)",
+    "path" : "attachments/photo-2.png",
+    "rewritten" : "![](./attachments/photo-2.png)"
+  },
+  {
+    "markdown" : "![](attachments/../attachments/photo.png)",
+    "path" : "attachments/photo-2.png",
+    "rewritten" : "![](attachments/../attachments/photo-2.png)"
+  },
+  {
+    "markdown" : "![](attachments/./photo.png)",
+    "path" : "attachments/photo-2.png",
+    "rewritten" : "![](attachments/./photo-2.png)"
   }
 ]

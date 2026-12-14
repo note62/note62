@@ -5,7 +5,8 @@ import Foundation
 
 /// The destination of an inline link or image, read across lines.
 public struct InlineDestination: Sendable, Hashable {
-    /// The path as the model reports it for a link on one line: unescaped, percent-decoded, without `#fragment`.
+    /// The path as the model reports it for a link on one line: unescaped, percent-decoded, without `#fragment`. A destination in the scheme of the preview
+    /// (``VaultURL``) is kept whole, as written.
     public var target: String
     /// UTF-16 range of the destination as written (with the fragment, without the `<` `>` around it).
     public var range: Range<Int>
@@ -138,11 +139,13 @@ struct MultilineScan {
         return (first..<end, end)
     }
 
-    /// The path a destination written at `range` names, nil for an empty or an external one.
+    /// The path a destination written at `range` names, nil for an empty or an external one. A destination in the
+    /// scheme of the preview (``VaultURL``) is a file of the vault: it is kept whole, as written.
     private func target(of range: Range<Int>) -> String? {
         guard !range.isEmpty else { return nil }
         let raw = LinkParsing.unescape(Array(String(decoding: units[range], as: UTF16.self).unicodeScalars)[...])
-        return LinkParsing.isExternal(raw) ? nil : LinkParsing.split(destination: raw).path
+        if LinkParsing.isExternal(raw) { return VaultURL.parts(of: raw) == nil ? nil : raw }
+        return LinkParsing.split(destination: raw).path
     }
 
     /// The destination of the inline link whose `(` ends just before `start`: white space, destination, white space,

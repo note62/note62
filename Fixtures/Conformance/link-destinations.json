@@ -406,5 +406,21 @@
   {
     "markdown": "![alt][p]\n\n- [p]:\n  attachments/photo.png",
     "path": "attachments/photo.png"
+  },
+  {
+    "markdown": "![](/attachments/photo.png)",
+    "path": "attachments/photo.png"
+  },
+  {
+    "markdown": "![](./attachments/photo.png)",
+    "path": "attachments/photo.png"
+  },
+  {
+    "markdown": "![](attachments/../attachments/photo.png)",
+    "path": "attachments/photo.png"
+  },
+  {
+    "markdown": "![](attachments/./photo.png)",
+    "path": "attachments/photo.png"
   }
 ]

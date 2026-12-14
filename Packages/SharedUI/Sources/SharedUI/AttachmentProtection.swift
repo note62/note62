@@ -109,6 +109,9 @@ enum AttachmentProtection {
         var percentEncoded: Bool
         /// A wikilink or an embed: the preview resolves it by its own mapping, not as a Markdown path.
         var isWikilink = false
+        /// The destination is in the scheme of the preview (`note62://vault/…`, `VaultURL`): `target` is the vault path
+        /// it names with a leading `/`, and a redirect rewrites the whole URL.
+        var isVaultURL = false
     }
 
     /// The links of `text` that may point to a file that is not a note: wikilinks, embeds, inline links and images, and
@@ -119,11 +122,12 @@ enum AttachmentProtection {
         let document = MarkdownDocument(text)
         // Not filtered by the kind of the target: the Markdown model takes a name with a long extension (`.geojson`)
         // or none for a note. The callers resolve a link against the attachments of the vault, which decides.
-        var result = document.links.filter { !$0.isExternal && !$0.target.isEmpty }.map {
-            FileLink(
-                target: $0.target, targetRange: $0.targetRange,
-                percentEncoded: $0.kind == .markdown || $0.kind == .image,
-                isWikilink: $0.kind == .wikilink || $0.kind == .embed)
+        var result = document.links.filter { !$0.target.isEmpty && (!$0.isExternal || isVaultURL($0.target)) }.map {
+            link(target: $0.target, range: $0.targetRange)
+                ?? FileLink(
+                    target: $0.target, targetRange: $0.targetRange,
+                    percentEncoded: $0.kind == .markdown || $0.kind == .image,
+                    isWikilink: $0.kind == .wikilink || $0.kind == .embed)
         }
         // The model lists the first definition of a label itself; a repeated one (ignored by CommonMark) is still read.
         let known = Set(result.compactMap(\.targetRange))
@@ -132,7 +136,39 @@ enum AttachmentProtection {
         // by the line-based model: read apart, so that no attachment a note shows escapes the protection.
         let seen = Set(result.compactMap(\.targetRange))
         result += document.inlineDestinations.filter { !seen.contains($0.range) }.map {
-            FileLink(target: $0.target, targetRange: $0.range, percentEncoded: true)
+            link(target: $0.target, range: $0.range)
+                ?? FileLink(target: $0.target, targetRange: $0.range, percentEncoded: true)
+        }
+        result += vaultURLs(in: document, besides: result.compactMap(\.targetRange))
+        return result
+    }
+
+    private static func isVaultURL(_ target: String) -> Bool { VaultURL.parts(of: target) != nil }
+
+    /// The link for a destination in the scheme of the preview, `nil` for any other.
+    private static func link(target: String, range: Range<Int>?) -> FileLink? {
+        guard let parts = VaultURL.parts(of: target) else { return nil }
+        return FileLink(target: "/" + parts.path, targetRange: range, percentEncoded: true, isVaultURL: true)
+    }
+
+    /// Every URL in the scheme of the preview that is written anywhere else in the text (an attribute of raw HTML:
+    /// `<img src="note62://vault/…">`, `url(…)` of a style): the preview serves the file whatever shows it. Code and
+    /// comments are left out, a destination that was read already is not listed twice.
+    private static func vaultURLs(in document: MarkdownDocument, besides known: [Range<Int>]) -> [FileLink] {
+        let text = document.text
+        guard text.localizedCaseInsensitiveContains("note62://"),
+            let pattern = try? NSRegularExpression(pattern: "note62://[^\\s\"'<>)\\]]+", options: .caseInsensitive)
+        else { return [] }
+        let hidden = (document.codeBlocks.map(\.location.range) + document.comments.map(\.location.range))
+        let source = text as NSString
+        var result: [FileLink] = []
+        for match in pattern.matches(in: text, range: NSRange(location: 0, length: source.length)) {
+            let range = match.range.location..<(match.range.location + match.range.length)
+            guard !known.contains(where: { $0.contains(range.lowerBound) && $0.upperBound >= range.upperBound }),
+                !hidden.contains(where: { $0.lowerBound <= range.lowerBound && range.lowerBound < $0.upperBound }),
+                let found = link(target: source.substring(with: match.range), range: range)
+            else { continue }
+            result.append(found)
         }
         return result
     }
@@ -160,6 +196,10 @@ enum AttachmentProtection {
             let target = path.removingPercentEncoding ?? path
             let name = target.split(separator: "/", omittingEmptySubsequences: false).last.map(String.init) ?? ""
             let fileExtension = (name as NSString).pathExtension.lowercased()
+            if let vault = link(target: written, range: destination.range) {
+                result.append(vault)
+                continue
+            }
             let external =
                 target.hasPrefix("//")
                 || target.range(of: "^[A-Za-z][A-Za-z0-9+.-]+:", options: .regularExpression) != nil
@@ -485,6 +525,11 @@ enum AttachmentProtection {
             let nsRange = NSRange(location: range.lowerBound, length: range.count)
             guard nsRange.location >= 0, NSMaxRange(nsRange) <= source.length else { return .invalid }
             let written = source.substring(with: nsRange)
+            if link.isVaultURL {
+                guard let url = redirectedVaultURL(written, to: newName, from: target.path) else { return .invalid }
+                edits.append((nsRange, url))
+                continue
+            }
             edits.append(
                 (
                     nsRange,
@@ -498,6 +543,18 @@ enum AttachmentProtection {
             result.replaceCharacters(in: edit.range, with: edit.replacement)
         }
         return .rewritten(result as String)
+    }
+
+    /// `note62://vault/attachments/photo.jpg?x#page=2` (written) with `photo-2.jpg` for the file stored at `stored` gives
+    /// `note62://vault/attachments/photo-2.jpg?x#page=2`: the folder of the file the URL names, the new name, and the
+    /// query and the fragment as written. `nil` when the text is not a URL of the vault (it was read through
+    /// escapes this rewrite does not repeat): the caller keeps the link and reports it.
+    static func redirectedVaultURL(_ written: String, to name: String, from stored: String) -> String? {
+        guard let parts = VaultURL.parts(of: written) else { return nil }
+        let folder = VaultPath.parent(of: LockedAttachment.plainPath(of: stored) ?? stored)
+        let segments = (folder.isEmpty ? [] : folder.split(separator: "/").map(String.init)) + [name]
+        return parts.prefix + "/" + segments.map { AttachmentLink.encodedSegment($0) }.joined(separator: "/")
+            + parts.suffix
     }
 
     /// `attachments/photo.jpg#page=2` with `photo-2.jpg` gives `attachments/photo-2.jpg#page=2`.

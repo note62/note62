@@ -1,5 +1,6 @@
 import Foundation
 import VaultKit
+import os
 
 // Scanning the vault off the main thread and applying watcher batches to the tree of a `VaultSession`.
 
@@ -28,13 +29,52 @@ extension VaultSession {
         }
     }
 
+    /// A seam for tests: the folders registered for a vault are scanned as if they could not be listed (left out of
+    /// the tree and reported as unreadable), without touching the permissions of real files. Keyed by the vault, so
+    /// that tests that run side by side do not see each other's folders (the scans run on a dispatch queue, where
+    /// task-local values do not arrive).
+    enum ScanIO {
+        private static let state = OSAllocatedUnfairLock(initialState: [String: Set<String>]())
+
+        static func unreadable(in vault: Vault) -> Set<String> {
+            state.withLock { $0[vault.rootURL.path] ?? [] }
+        }
+
+        static func setUnreadable(_ folders: Set<String>, in vault: Vault) {
+            state.withLock { $0[vault.rootURL.path] = folders.isEmpty ? nil : folders }
+        }
+    }
+
+    private nonisolated static func pruned(_ item: TreeItem, hiding folders: Set<String>) -> TreeItem {
+        TreeItem(
+            id: item.id, name: item.name, kind: item.kind,
+            children: item.children.filter { !folders.contains($0.id) }.map { pruned($0, hiding: folders) })
+    }
+
+    /// Scans the vault for the tree that is shown: a folder that cannot be listed is left out and the rest is shown.
+    /// Whoever decides what may become readable uses ``scanInventory(_:)`` instead.
     nonisolated static func scanAll(_ vault: Vault) -> ScanResult {
+        scanTree(vault, requireComplete: false)
+    }
+
+    /// The whole inventory of the vault, or a failure: a folder or file that could not be read leaves notes unseen,
+    /// and what they link to cannot be called unused. Decisions that release or cover attachments need this.
+    nonisolated static func scanInventory(_ vault: Vault) -> ScanResult {
+        scanTree(vault, requireComplete: true)
+    }
+
+    private nonisolated static func scanTree(_ vault: Vault, requireComplete: Bool) -> ScanResult {
         do {
             let tree = try vault.scan()
             guard let node = tree.root else {
                 return .failure("The vault could not be scanned.")
             }
-            return .success(TreeItem(node: node))
+            let hidden = ScanIO.unreadable(in: vault)
+            if requireComplete, !hidden.isEmpty || tree.issues.contains(where: { $0.kind == .unreadable }) {
+                return .failure("Part of the vault could not be read.")
+            }
+            let item = TreeItem(node: node)
+            return .success(hidden.isEmpty ? item : pruned(item, hiding: hidden))
         } catch {
             return .failure((error as NSError).localizedDescription)
         }

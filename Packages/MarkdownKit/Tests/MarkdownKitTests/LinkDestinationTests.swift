@@ -19,6 +19,17 @@ import Testing
         (try? JSONDecoder().decode(
             [Case].self, from: ConformanceFixtures.load("link-destinations.json"))) ?? []
 
+    /// The path the renderer shows for a destination: a leading `/` is the root of the vault, `.` and `..` segments are
+    /// resolved (the model keeps the destination as written, the index resolves it).
+    static func rendererPath(_ target: String) -> String {
+        var parts: [Substring] = []
+        for segment in target.split(separator: "/", omittingEmptySubsequences: true) {
+            if segment == "." { continue }
+            if segment == ".." { _ = parts.popLast() } else { parts.append(segment) }
+        }
+        return parts.joined(separator: "/")
+    }
+
     @Test func theTableIsThere() {
         #expect(Self.cases.count > 30)
     }
@@ -30,7 +41,7 @@ import Testing
             document.links.filter { !$0.target.isEmpty && !$0.isExternal }.map(\.target)
             + document.inlineDestinations.map(\.target)
         // The renderer reads a leading `/` as the root of the vault; the model keeps it (resolved by the index).
-        let found = targets.map { String($0.drop(while: { $0 == "/" })) }
+        let found = targets.map(Self.rendererPath)
         if let paths = example.paths {
             #expect(Set(found) == Set(paths), "\(example.markdown.debugDescription)")
         } else {

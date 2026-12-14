@@ -24,6 +24,17 @@ import Testing
         return (try? JSONDecoder().decode([Case].self, from: Data(contentsOf: fixture))) ?? []
     }()
 
+    /// The path the renderer shows for a destination: a leading `/` is the root of the vault, `.` and `..` segments are
+    /// resolved (the model keeps the destination as written, the index resolves it).
+    static func rendererPath(_ target: String) -> String {
+        var parts: [Substring] = []
+        for segment in target.split(separator: "/", omittingEmptySubsequences: true) {
+            if segment == "." { continue }
+            if segment == ".." { _ = parts.popLast() } else { parts.append(segment) }
+        }
+        return parts.joined(separator: "/")
+    }
+
     func tree(with path: String) -> TreeItem { tree(with: [path]) }
 
     /// A vault with the files at `paths` (under their folders) and the files a wrong reading would find: the others
@@ -132,7 +143,7 @@ import Testing
             + document.inlineDestinations.map(\.target)
         // The renderer reads a leading `/` as the root of the vault; the model keeps it (resolved by the index).
         #expect(
-            targets.first.map { String($0.drop(while: { $0 == "/" })) } == example.path,
+            targets.first.map(AttachmentLinkDestinationTests.rendererPath) == example.path,
             "\(example.rewritten.debugDescription)")
     }
 }
