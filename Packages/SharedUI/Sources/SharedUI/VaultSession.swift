@@ -94,8 +94,7 @@ public final class VaultSession {
     public internal(set) var openAttachmentPath: String? {
         didSet { if openAttachmentPath != nil { taskView = nil } }
     }
-    /// Counts the changes of the file of ``openAttachmentPath`` (a synchronization or another app replaced it): a view
-    /// that holds the content of the attachment (decrypted in memory for a protected one) loads it again when it moves.
+    /// Counts the changes of the file of ``openAttachmentPath``: a view that holds its content loads it again.
     public internal(set) var attachmentGeneration = 0
     /// The view (table, kanban, calendar; docs/18) shown in the middle column instead of the note.
     public internal(set) var openView: ViewPanelModel?
@@ -558,14 +557,6 @@ public final class VaultSession {
 
     // MARK: - Watcher events
 
-    /// A change of a diagram file, of a folder (it may hold one) or lost events.
-    nonisolated static func mayTouchDiagram(_ change: VaultChange) -> Bool {
-        switch change {
-        case .changed(let path): DiagramFile.isDiagram(path)
-        case .subtreeChanged, .rescan: true
-        }
-    }
-
     func handle(_ batch: [VaultChange]) async {
         indexEvents?.yield(batch)
         broadcast(batch)
@@ -598,12 +589,6 @@ public final class VaultSession {
             }
         }
         if let selected = selection, root.item(at: selected) == nil { selection = nil }
-        if let shown = openAttachmentPath {
-            if root.item(at: shown) == nil {
-                openAttachmentPath = nil
-            } else if outcome.changes(file: shown) {
-                attachmentGeneration &+= 1
-            }
-        }
+        refreshOpenAttachment(after: outcome)
     }
 }

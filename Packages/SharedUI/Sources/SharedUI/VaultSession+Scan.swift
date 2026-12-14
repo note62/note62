@@ -5,6 +5,25 @@ import os
 // Scanning the vault off the main thread and applying watcher batches to the tree of a `VaultSession`.
 
 extension VaultSession {
+    /// A change of a diagram file, of a folder (it may hold one) or lost events.
+    nonisolated static func mayTouchDiagram(_ change: VaultChange) -> Bool {
+        switch change {
+        case .changed(let path): DiagramFile.isDiagram(path)
+        case .subtreeChanged, .rescan: true
+        }
+    }
+
+    /// The shown attachment is closed when it is gone from the tree; one that changed (a synchronization or another app
+    /// replaced it) moves `attachmentGeneration`, so that a view with its content (decrypted in memory) loads it again.
+    func refreshOpenAttachment(after outcome: Refresh) {
+        guard let shown = openAttachmentPath else { return }
+        if root.item(at: shown) == nil {
+            openAttachmentPath = nil
+        } else if outcome.changes(file: shown) {
+            attachmentGeneration &+= 1
+        }
+    }
+
     enum ScanResult: Sendable {
         case success(TreeItem)
         case failure(String)
