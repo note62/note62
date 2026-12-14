@@ -90,7 +90,7 @@ struct NoteDetailView: View {
             case .failed(_, let failure):
                 ContentUnavailableView(
                     "The note cannot be shown",
-                    systemImage: "exclamationmark.triangle",
+                    icon: .alert,
                     description: Text(NoteFailureText.message(failure)))
             }
         }
