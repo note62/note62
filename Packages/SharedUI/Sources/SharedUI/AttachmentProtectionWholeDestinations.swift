@@ -111,16 +111,25 @@ extension AttachmentProtection {
 extension AttachmentProtection {
     /// `links` without the readings the preview does not show: where the whole destination of an image names a file,
     /// the image shows that file, so its reading up to the `#` is left out (whether or not either file is renamed).
+    /// A link opens the part up to the `#` (the renderer splits the fragment off): where that names a file, the
+    /// reading of its whole destination is left out.
     static func shownReadings(of links: [FileLink], from note: String, index: NoteLinkIndex) -> [FileLink] {
+        func resolves(_ link: FileLink) -> Bool {
+            index.resolveAttachment(linkTarget: link.target, isWikilink: false, from: note) != nil
+        }
         let shownWhole = Set(
-            links.filter { link in
-                link.isImage && link.isWholeDestination && !link.isMixedReference
-                    && index.resolveAttachment(linkTarget: link.target, isWikilink: false, from: note) != nil
-            }.compactMap(\.targetRange))
-        guard !shownWhole.isEmpty else { return links }
+            links.filter { $0.isImage && $0.isWholeDestination && !$0.isMixedReference && resolves($0) }
+                .compactMap(\.targetRange))
+        let shownCut = Set(
+            links.filter {
+                !$0.isImage && !$0.isWholeDestination && !$0.isMixedReference && !$0.isWikilink && resolves($0)
+            }
+            .compactMap(\.targetRange))
+        guard !shownWhole.isEmpty || !shownCut.isEmpty else { return links }
         return links.filter { link in
-            link.isWholeDestination || !link.isImage || link.isMixedReference
-                || link.targetRange.map { !shownWhole.contains($0) } ?? true
+            guard !link.isMixedReference, let range = link.targetRange else { return true }
+            if link.isImage { return link.isWholeDestination || !shownWhole.contains(range) }
+            return !link.isWholeDestination || !shownCut.contains(range)
         }
     }
 
