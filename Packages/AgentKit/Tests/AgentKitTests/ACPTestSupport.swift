@@ -139,7 +139,7 @@ actor FakeAgent {
 /// The standard answers of an agent to `initialize` and `session/new`; everything else goes to `other`.
 func scriptedAgent(
     protocolVersion: Int = 1, mcpHTTP: Bool = true, session: String = "sess-1", loadSession: Bool = false,
-    modes: JSONValue? = nil, sessionExtra: [String: JSONValue] = [:],
+    modes: JSONValue? = nil, sessionExtra: [String: JSONValue] = [:], promptImage: Bool = false,
     other: @escaping FakeAgent.Handler = { _, _, _, _ in }
 ) -> FakeAgent.Handler {
     { agent, method, id, params in
@@ -150,7 +150,7 @@ func scriptedAgent(
                 [
                     "protocolVersion": .int(protocolVersion),
                     "agentCapabilities": [
-                        "loadSession": .bool(loadSession), "promptCapabilities": ["image": false],
+                        "loadSession": .bool(loadSession), "promptCapabilities": ["image": .bool(promptImage)],
                         "mcpCapabilities": ["http": .bool(mcpHTTP), "sse": false],
                     ],
                     "agentInfo": ["name": "fake-agent", "title": "Fake Agent", "version": "0.1"],
@@ -262,7 +262,7 @@ struct ACPHarness {
         permissions: RecordingPermissions = RecordingPermissions { _ in .cancelled },
         cancelGrace: Duration = .seconds(5), mcpHTTP: Bool = true, loadSession: Bool = false,
         maxReadBytes: Int? = nil, allowsWrites: Bool = true, modes: JSONValue? = nil,
-        sessionExtra: [String: JSONValue] = [:], isRemote: Bool = false,
+        sessionExtra: [String: JSONValue] = [:], isRemote: Bool = false, promptImage: Bool = false,
         other: @escaping FakeAgent.Handler = { _, _, _, _ in },
         configure: (@Sendable (inout ACPClientConfiguration) -> Void)? = nil
     ) async throws -> ACPHarness {
@@ -271,7 +271,8 @@ struct ACPHarness {
         let agent = FakeAgent(
             transport: agentTransport,
             handler: scriptedAgent(
-                mcpHTTP: mcpHTTP, loadSession: loadSession, modes: modes, sessionExtra: sessionExtra, other: other))
+                mcpHTTP: mcpHTTP, loadSession: loadSession, modes: modes, sessionExtra: sessionExtra,
+                promptImage: promptImage, other: other))
         await agent.start()
         var configuration = ACPClientConfiguration()
         configuration.cancelGrace = cancelGrace

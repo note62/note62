@@ -83,6 +83,7 @@ MultiMarkdown rozšíření nad GFM tabulkou:
 
 - Colspan: prázdná buňka za buňkou (`||`) ji spojí s předchozí.
 - Rowspan: `^^` spojí buňku s buňkou nad ní.
+- Šířka sloupců: náhled (i export do HTML a PDF) bere doporučený poměr šířek z oddělovacího řádku, podle počtu znaků jeho buněk včetně dvojteček zarovnání, jako pipe tabulky v Pandocu. `|---|------|` je 1 : 2. Liší-li se buňky, náhled přidá `<colgroup>` s procenty a tabulka vyplní šířku textu. Stejně dlouhé buňky nechávají automatické rozložení podle obsahu. Šířka je jen doporučená: v úzkém okně se sloupce zmenší ve stejném poměru a obsah buněk se zalamuje. GitHub a VS Code oddělovací řádek čtou jako dosud a šířky ignorují.
 - Editor: ⌥⌘T vloží tabulku, Tab / ⇧Tab přeskakuje buňky, příkaz „Zarovnat tabulku“ srovná sloupce mezerami.
 
 ## Další prvky

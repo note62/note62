@@ -30,6 +30,14 @@ public final class AgentPanelModel {
     @ObservationIgnored var cardScopeStart = 0
     /// What is typed in the composer.
     public var draft = ""
+    /// Images pasted into the composer, sent with the next message (see `AgentPanelModel+Images`).
+    public internal(set) var imageAttachments: [AgentImage] = []
+    /// Why the last paste of an image did not attach it, or why the message did not go; shown under the field.
+    public internal(set) var imageNotice: String?
+    /// What each agent announced about images (`promptCapabilities.image`), learned when it was started.
+    var learnedImageSupport: [AgentBackend: (supports: Bool, endpoint: String)] = [:]
+    /// Images still being read and converted; a message waits for them (see `AgentPanelModel+Images`).
+    public internal(set) var pendingImageIntake = 0
     public internal(set) var isRunning = false
     /// The tokens of the conversation so far.
     public internal(set) var usage = TokenUsage()
@@ -257,7 +265,7 @@ public final class AgentPanelModel {
 
     public var canSend: Bool {
         let hasText = !draft.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
-        return !isRunning && !recipientGone && availability == .ready && hasText
+        return !isRunning && !recipientGone && availability == .ready && hasText && pendingImageIntake == 0
     }
 
     // MARK: Sending
@@ -266,6 +274,11 @@ public final class AgentPanelModel {
     /// empty draft.
     public func send() {
         guard canSend else { return }
+        // An agent known not to take images: the message stays as it is, the person is told (nothing is dropped).
+        if !imageAttachments.isEmpty, imageSupport == .refused {
+            imageNotice = AgentImageRejection.unsupportedByAgent.message
+            return
+        }
         let text = draft.trimmingCharacters(in: .whitespacesAndNewlines)
         applySettings()
         leaveConversationThatCannotGoOn()

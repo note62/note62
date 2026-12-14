@@ -464,12 +464,26 @@ private struct AgentComposer: View {
                 Text("This note is locked or excluded from the agent.")
                     .chromeFont(10.5).foregroundStyle(chrome.muted)
             }
+            if !model.imageAttachments.isEmpty {
+                ScrollView(.horizontal, showsIndicators: false) {
+                    HStack(spacing: 8) {
+                        ForEach(model.imageAttachments) { image in
+                            ImageAttachmentChip(image: image) { model.removeImage(image.id) }
+                        }
+                    }
+                }
+            }
+            if let notice = model.imageNotice {
+                Text(notice).chromeFont(10.5).foregroundStyle(chrome.danger)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
             TextField("Ask the agent…", text: $model.draft, axis: .vertical)
                 .textFieldStyle(.plain)
                 .chromeFont(12.5)
                 .lineLimit(2...6)
                 .focused($focused)
                 .onSubmit { model.send() }
+                .onPasteCommand(of: [.image, .fileURL]) { _ in pasteFromClipboard(into: model) }
                 .accessibilityLabel(Text("Message to the agent"))
             // The row under the field: what the conversation costs on the left, the model and Send on the right.
             HStack(spacing: 8) {
