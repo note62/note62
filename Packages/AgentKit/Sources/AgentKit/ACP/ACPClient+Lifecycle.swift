@@ -68,6 +68,8 @@ extension ACPClient {
             // What the agent changed before the end is told before the end.
             await self.settleChanges(maxWait: self.configuration.settleTimeout)
             eventSink.yield(.disconnected(reason))
+            // A slower comparison still announces what the agent changed: the stream ends after it.
+            await self.waitForSettling()
             eventSink.finish()
         }
         endTask = task

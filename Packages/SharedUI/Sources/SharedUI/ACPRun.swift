@@ -56,6 +56,9 @@ final class ACPState {
     /// Test hook: awaited after the options of a new session were prepared, before they are announced.
     var optionsGate: (@MainActor () async -> Void)?
     var run: ACPRun?
+    /// The run that disconnected while it was still comparing the vault: its late comparison still belongs to this
+    /// conversation (a new conversation forgets it).
+    var endedRun: ACPRun?
     /// Test hook: adjusts the configuration of the next client (the grace periods and limits are long).
     var configureClient: ((inout ACPClientConfiguration) -> Void)?
     /// The store of an agent that is gone: its proposals can still be shown as rejected.

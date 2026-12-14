@@ -122,6 +122,20 @@ struct ACPFloodTests {
         await rig.client.shutdown()
     }
 
+    /// The end of the connection waits only `settleTimeout` for the comparison; a slower one is still announced.
+    @Test func aComparisonThatOutlivesTheConnectionIsStillAnnounced() async throws {
+        let rig = try await ACPHarness.make(configure: { $0.settleTimeout = .milliseconds(50) })
+        _ = try await rig.openSession()
+        let change = ACPFileChange(path: "Plan.md", kind: .modified, before: "one\n", after: "two\n")
+        await rig.client.testBeginSlowSettling(.milliseconds(400), [change])
+        await rig.client.shutdown()
+        await eventually("the late comparison") { await rig.log.settledChanges().count == 1 }
+        let events = await rig.log.events
+        let ended = events.firstIndex { if case .disconnected = $0 { true } else { false } }
+        let settled = events.firstIndex { if case .changesSettled = $0 { true } else { false } }
+        #expect(try #require(ended) < #require(settled))
+    }
+
     @Test func anAgentThatAnswersTheCancelKeepsItsConnection() async throws {
         let rig = try await ACPHarness.make(cancelGrace: .milliseconds(300)) { agent, method, id, _ in
             if method == "session/cancel" { return }
@@ -151,5 +165,15 @@ struct ACPFloodTests {
         work.cancel()
         #expect(await work.value == nil)
         #expect(ContinuousClock.now - begin < .seconds(1))
+    }
+}
+
+extension ACPClient {
+    /// A comparison of the vault that takes `delay` and then finds `changes`.
+    func testBeginSlowSettling(_ delay: Duration, _ changes: [ACPFileChange]) {
+        settling = Task {
+            try? await Task.sleep(for: delay)
+            self.announce(changes)
+        }
     }
 }

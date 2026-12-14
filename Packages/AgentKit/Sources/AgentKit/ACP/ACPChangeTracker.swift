@@ -324,6 +324,11 @@ extension ACPClient {
         await Self.wait(for: task, upTo: maxWait)
     }
 
+    /// Waits for the comparison that is running, however long it takes.
+    func waitForSettling() async {
+        await settling?.value
+    }
+
     private func finishSettling(_ changes: [ACPFileChange]?, epoch: Int) {
         // The comparison of an earlier turn that ended after a new one began: the new turn owns the list now.
         guard epoch == turnEpoch else { return }

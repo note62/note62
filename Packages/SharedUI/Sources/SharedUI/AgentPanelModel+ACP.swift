@@ -365,6 +365,7 @@ extension AgentPanelModel {
         acp.lastProposals = nil
         // What Note62 kept for the undo (texts and bytes of the notes) goes with the conversation.
         acp.changeClient = nil
+        acp.endedRun = nil
         resetACPOptions()
         acp.configTask = nil
         guard let run = acp.run else { return }
@@ -425,7 +426,8 @@ extension AgentPanelModel {
     // MARK: Events of the agent
 
     private func handleACP(_ event: ACPEvent, run: ACPRun) {
-        guard acp.run === run, !isShutDown else { return }
+        guard !isShutDown else { return }
+        guard acp.run === run else { return handleLateChanges(event, run: run) }
         switch event {
         case .update(_, let update):
             handleUpdate(update)
@@ -447,6 +449,7 @@ extension AgentPanelModel {
             break
         case .disconnected(let error):
             acp.run = nil
+            acp.endedRun = run
             resetACPOptions()
             acp.lastProposals = run.proposals
             Task { await run.launched.terminate() }

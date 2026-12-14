@@ -7,6 +7,15 @@ import VaultKit
 // The protocol and the comparison of files are in `ACPClient`; this file only turns them into entries of the panel.
 
 extension AgentPanelModel {
+    /// A comparison that outlived the connection still tells this conversation what the agent changed.
+    func handleLateChanges(_ event: ACPEvent, run: ACPRun) {
+        guard acp.endedRun === run else { return }
+        switch event {
+        case .changesSettled, .changesUnknown: handleSafetyEvent(event)
+        default: break
+        }
+    }
+
     /// Changes whenever the transcript on screen is another one (a conversation was opened, closed or reset): what
     /// waited for the main actor must not write into the transcript that is there after it.
     var transcriptEpoch: Int { shownIDs.epoch }
