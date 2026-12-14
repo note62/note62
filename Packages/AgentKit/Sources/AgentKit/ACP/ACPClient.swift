@@ -68,6 +68,8 @@ public actor ACPClient {
         var unresponsive = false
         /// Which prompt of the session runs (a timer of an earlier one must not mark the later one).
         var promptNumber = 0
+        /// The `session/prompt` request of the running turn: cancelling it ends the turn on the client.
+        var promptRequest: Task<JSONValue, any Error>?
         /// Set by `cancel` during a turn: writes asked for after it are refused.
         var cancelling = false
         var proposals: Set<UUID> = []
@@ -252,7 +254,10 @@ public actor ACPClient {
         sessions[sessionID]?.unresponsive = false
         sessions[sessionID]?.promptNumber += 1
         let number = sessions[sessionID]?.promptNumber ?? 0
-        defer { sessions[sessionID]?.promptActive = false }
+        defer {
+            sessions[sessionID]?.promptActive = false
+            sessions[sessionID]?.promptRequest = nil
+        }
         await reapplyModeRestriction(sessionID)
         // What the notes are before the agent starts: the changes it makes with its own tools are shown against it.
         await captureBaseline()
@@ -267,18 +272,13 @@ public actor ACPClient {
         let connection = connection
         let params: JSONValue = ["sessionId": .string(sessionID), "prompt": .array(blocks.map(\.json))]
         let request = Task { try await connection.request("session/prompt", params) }
-        let grace = configuration.cancelGrace
+        sessions[sessionID]?.promptRequest = request
         let result: JSONValue
         do {
             result = try await withTaskCancellationHandler {
                 try await request.value
             } onCancel: {
-                Task {
-                    await self.cancel(session: sessionID)
-                    try? await Task.sleep(for: grace)
-                    await self.markUnresponsive(sessionID, prompt: number)
-                    request.cancel()
-                }
+                Task { await self.cancelWithGrace(sessionID, prompt: number) }
             }
         } catch is CancellationError {
             await settleChanges(maxWait: configuration.settleTimeout)

@@ -85,6 +85,43 @@ struct ACPFloodTests {
         #expect(await rig.log.turnEnds() == [.cancelled])
     }
 
+    @Test func aFloodingAgentThatIgnoresTheCancelIsCutOffToo() async throws {
+        let rig = try await ACPHarness.make(
+            permissions: RecordingPermissions { request in .selected(optionID: request.options[0].id) },
+            other: { agent, method, _, _ in
+                guard method == "session/prompt" else { return }
+                // Asks too often and never answers the prompt, whatever the client says.
+                for _ in 0..<8 {
+                    _ = await agent.call(
+                        "session/request_permission",
+                        [
+                            "sessionId": "sess-1", "toolCall": ["toolCallId": "c", "title": "x", "kind": "execute"],
+                            "options": [["optionId": "no", "name": "Reject", "kind": "reject_once"]],
+                        ])
+                }
+            },
+            configure: {
+                $0.permissionRequestLimit = 3
+                $0.cancelGrace = .milliseconds(100)
+            })
+        let session = try await rig.openSession()
+        let started = ContinuousClock.now
+        #expect(try await rig.client.prompt(session: session, [.text("go")]) == .cancelled)
+        #expect(ContinuousClock.now - started < .seconds(3))
+        await eventually("the connection ended") { await rig.log.disconnection() != nil }
+    }
+
+    /// A comparison of an earlier turn that outlived its wait must not stand in for the comparison of a new turn.
+    @Test func aStaleComparisonDoesNotHideTheChangesOfTheNextTurn() async throws {
+        let rig = try await ACPHarness.make(files: ["Plan.md": "one\n"])
+        let session = try await rig.openSession()
+        await rig.client.testBeginSettling()
+        try await turn(rig, session) { try rig.env.write("Plan.md", "two\n") }
+        let change = try #require(await rig.log.settledChanges().last?.first)
+        #expect(change.path == "Plan.md")
+        await rig.client.shutdown()
+    }
+
     @Test func anAgentThatAnswersTheCancelKeepsItsConnection() async throws {
         let rig = try await ACPHarness.make(cancelGrace: .milliseconds(300)) { agent, method, id, _ in
             if method == "session/cancel" { return }

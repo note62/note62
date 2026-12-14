@@ -281,6 +281,9 @@ extension ACPClient {
         }
         capturing = true
         turnEpoch += 1
+        // A comparison of an earlier turn that outlived its wait is no longer this turn's: its result is dropped
+        // (`finishSettling`) and the new turn settles its own baseline instead of waiting for it.
+        settling = nil
         let unreadable = unreadableNotes
         // The snapshot reads the whole vault and cannot be interrupted: a cancelled turn does not wait for it.
         let captured = await valueUnlessCancelled {
