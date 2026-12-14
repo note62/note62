@@ -99,6 +99,7 @@ extension VaultSession {
                 await Task.detached(priority: .utility) { vault.refreshFolderRoles() }.value
                 // Nothing is set when nothing changed, so observers are not woken every interval.
                 applyFolderRoles(to: loadedSettings)
+                refreshHomePage()
             }
         }
     }
