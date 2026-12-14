@@ -127,8 +127,11 @@ struct ACPFloodTests {
         let rig = try await ACPHarness.make(configure: { $0.settleTimeout = .milliseconds(50) })
         _ = try await rig.openSession()
         let change = ACPFileChange(path: "Plan.md", kind: .modified, before: "one\n", after: "two\n")
-        await rig.client.testBeginSlowSettling(.milliseconds(400), [change])
+        await rig.client.testBeginSlowSettling(.seconds(1), [change])
+        let begin = ContinuousClock.now
         await rig.client.shutdown()
+        // Shutdown (and a stopped turn waiting on it) does not wait for the late comparison.
+        #expect(ContinuousClock.now - begin < .milliseconds(700))
         await eventually("the late comparison") { await rig.log.settledChanges().count == 1 }
         let events = await rig.log.events
         let ended = events.firstIndex { if case .disconnected = $0 { true } else { false } }
