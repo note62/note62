@@ -380,6 +380,23 @@ extension ProtectedAttachmentsTests {
                 == "scan)-2.png")
     }
 
+    /// The fragment separator may be written as a character reference or an escape, as the renderer reads it.
+    @Test func aFragmentSeparatorWrittenAsAReferenceKeepsTheFragment() {
+        #expect(
+            AttachmentProtection.replacingFileName(in: "a.pdf&#35;section/part", with: "a-2.pdf", percentEncoded: true)
+                == "a-2.pdf&#35;section/part")
+        #expect(
+            AttachmentProtection.replacingFileName(in: "a.pdf&num;page=3", with: "a-2.pdf", percentEncoded: true)
+                == "a-2.pdf&num;page=3")
+        #expect(
+            AttachmentProtection.replacingFileName(in: "a.pdf\\#page=3", with: "a-2.pdf", percentEncoded: true)
+                == "a-2.pdf\\#page=3")
+        // Another reference stays part of the name.
+        #expect(
+            AttachmentProtection.replacingFileName(in: "x&amp;y/a&#38;b.pdf#p", with: "c.pdf", percentEncoded: true)
+                == "x&amp;y/c.pdf#p")
+    }
+
     /// A readable file that appeared on disk after the tree was read (synchronization, another app) takes its name:
     /// the preview would show it instead of the encrypted twin, so the new protected attachment gets the next name.
     @Test func aProtectedAttachmentSkipsAReadableNameTakenOnDiskMeanwhile() async throws {
