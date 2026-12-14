@@ -100,25 +100,35 @@ extension VaultIndex {
     }
 
     /// The tags of the open and in-progress tasks with the number of tasks that carry each (a task counts once for
-    /// a tag it repeats), in SQL. Same as counting `TaskItem.tags` of those tasks (tested). `excludingPathSuffix`
+    /// a tag it repeats), in SQL. Same as counting `TaskItem.tags` of those tasks by `TagKey` (tested). `excludingPathSuffix`
     /// leaves out the notes whose name ends with it, longer than the suffix itself and compared without regard to
     /// the case of ASCII letters (the names of locked notes, docs/16). Not sorted.
     public func taskTagCounts(excludingPathSuffix suffix: String? = nil) async throws -> [IndexedTaskTagCount] {
         let wanted = suffix.map { $0.lowercased() }
         let length = wanted?.count ?? 0
         let sql = """
-            SELECT j.value AS tag, count(DISTINCT t.id) AS count
+            SELECT DISTINCT t.id AS id, j.value AS tag
             FROM tasks t JOIN notes n ON n.id = t.note_id, json_each(t.tags) j
             WHERE t.status IN (' ', '@') AND j.type = 'text'
               AND (:suffix IS NULL OR NOT (lower(substr(n.path, -:length)) = :suffix
                 AND length(n.path) > :length AND substr(n.path, -(:length + 1), 1) != '/'))
-            GROUP BY j.value
             """
         let arguments: StatementArguments = ["suffix": wanted, "length": length]
-        return try await read { db in
-            try Row.fetchAll(db, sql: sql, arguments: arguments).map {
-                IndexedTaskTagCount(name: $0["tag"], count: $0["count"])
-            }
+        let pairs = try await read { db in
+            try Row.fetchAll(db, sql: sql, arguments: arguments).map { ($0["id"] as Int64, $0["tag"] as String) }
+        }
+        // SQLite folds the case of ASCII letters only, so the tags are joined here by `TagKey`; a task that has the
+        // tag in two spellings counts once. The name is the spelling of most tasks (the first by name on a tie).
+        var tasks: [String: Set<Int64>] = [:]
+        var spellings: [String: [String: Int]] = [:]
+        for (id, name) in pairs {
+            let key = TagKey.of(name)
+            tasks[key, default: []].insert(id)
+            spellings[key, default: [:]][name, default: 0] += 1
+        }
+        return tasks.map { key, ids in
+            let name = spellings[key]?.max { ($0.value, $1.key) < ($1.value, $0.key) }?.key ?? key
+            return IndexedTaskTagCount(name: name, count: ids.count)
         }
     }
 

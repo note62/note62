@@ -19,6 +19,8 @@ struct SidebarView: View {
     var pin: (() -> Void)?
     /// The files tree takes the keyboard focus when it appears (the layer has just opened).
     var takesFocus = false
+    /// Shows the notes with a tag (a search of the vault).
+    let openTag: (String) -> Void
     @Environment(\.chrome) private var chrome
 
     var body: some View {
@@ -31,7 +33,7 @@ struct SidebarView: View {
                 case .tasks: TaskViewsSection(session: session)
                 case .views: SavedViewsSection(session: session)
                 // Another session is another view, so that it counts as a panel that appeared.
-                case .tags: TagsSection(session: session).id(ObjectIdentifier(session))
+                case .tags: TagsSection(session: session, openTag: openTag).id(ObjectIdentifier(session))
                 }
             }
             .frame(maxHeight: .infinity)

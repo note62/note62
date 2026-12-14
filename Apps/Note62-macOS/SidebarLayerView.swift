@@ -23,6 +23,8 @@ struct SidebarLayerView: View {
     let clickedOutside: () -> Void
     /// Esc; the flag says that a text field inside is being edited.
     let escape: (_ isEditing: Bool) -> Void
+    /// Shows the notes with a tag (a search of the vault).
+    let openTag: (String) -> Void
     @Environment(\.chrome) private var chrome
     @FocusState private var focused: Bool
     @State private var monitor = OutsideClickMonitor()
@@ -30,7 +32,7 @@ struct SidebarLayerView: View {
     var body: some View {
         SidebarView(
             session: session, model: model, section: section, width: width, lockFlow: $lockFlow,
-            refactor: $refactor, pin: pin, takesFocus: true
+            refactor: $refactor, pin: pin, takesFocus: true, openTag: openTag
         )
         .overlay(alignment: .trailing) { chrome.hairline.frame(width: 1) }
         // The shadow falls to the right only, over the note; the ribbon stays clean.

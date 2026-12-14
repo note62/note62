@@ -69,7 +69,7 @@ struct MainWindowView: View {
                 if sidebarVisible {
                     SidebarView(
                         session: session, model: model, section: sidebarSection, width: clampedSidebarWidth,
-                        lockFlow: $lockFlow, refactor: $refactor)
+                        lockFlow: $lockFlow, refactor: $refactor, openTag: showTag)
                     PanelDivider(
                         width: $sidebarWidth, side: .leading, range: PanelWidth.sidebarRange,
                         defaultWidth: PanelWidth.sidebarDefault, label: "Resize Sidebar")
@@ -87,12 +87,12 @@ struct MainWindowView: View {
                         defaultWidth: PanelWidth.agentDefault, label: "Resize Agent Panel")
                     InspectorPanel(
                         session: session, agent: agent, tab: $inspectorTab, mode: viewMode, host: host,
-                        openTag: showTag, hide: { agentPanelVisible = false }
+                        hide: { agentPanelVisible = false }
                     )
                     .frame(width: clampedAgentWidth)
                 }
             }
-            WindowStatusBar(session: session, model: model, agent: agent) { card in
+            WindowStatusBar(session: session, model: model, agent: agent, mode: viewMode) { card in
                 inspectorTab = card
                 agentPanelVisible = true
             }
@@ -452,7 +452,7 @@ struct MainWindowView: View {
 }
 
 extension MainWindowView {
-    /// A tag clicked in the right panel: the search of the vault for the notes with it.
+    /// A tag clicked in the list of tags: the search of the vault for the notes with it.
     fileprivate func showTag(_ name: String) {
         searchSeed = "tag:\(name)"
         overlay = .search
@@ -524,7 +524,12 @@ extension MainWindowView {
                 lockFlow: $lockFlow, refactor: $refactor,
                 pin: { changeSidebar { $0.pin() } },
                 clickedOutside: { changeSidebar(restoresFocus: false) { $0.clickOutside() } },
-                escape: { isEditing in changeSidebar { $0.escape(isEditingInside: isEditing) } }
+                escape: { isEditing in changeSidebar { $0.escape(isEditingInside: isEditing) } },
+                // The search takes the keyboard, so the layer closes without giving focus to the editor.
+                openTag: { name in
+                    changeSidebar(restoresFocus: false) { $0.clickOutside() }
+                    showTag(name)
+                }
             )
             .transition(.opacity)
         }
