@@ -357,7 +357,7 @@ extension AgentPanelModel {
     /// Ends the agent of the conversation: the process is stopped, what waits for the user is answered as cancelled.
     func endACPConversation() {
         endRemoteConversation()
-        for wait in acp.permissionWaits.values { wait.resume(returning: .cancelled) }
+        cancelOpenPermissions()
         acp.permissionWaits = [:]
         acp.earlyCancelled = []
         acp.agentWrites = []
