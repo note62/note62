@@ -4,7 +4,7 @@ import TasksKit
 /// The values of a task as they are stored in the `tasks` table. Built from a parsed task and read back from
 /// a row, so both sides of the identity matching compare the same strings.
 struct TaskColumns: Sendable, Hashable {
-    /// `" "`, `"@"`, `"x"` or `"-"`.
+    /// `" "`, `"@"`, `"x"`, `"-"` or `"~"`.
     var status: String
     var text: String
     /// `YYYY-MM-DD` or `YYYY-MM-DD HH:MM`.
@@ -170,7 +170,7 @@ enum TaskIdentityMatcher {
             }
         }
 
-        /// Done and cancelled tasks that are still on a line as they were are history, not new completions: they
+        /// Done, cancelled and postponed tasks that are still on a line as they were are history, not new completions: they
         /// keep their ids before the lines that completed an open task are looked for.
         mutating func pairUnchangedClosedTasks() {
             let closed = oldFree.filter { !old[$0].columns.isOpenLike }
