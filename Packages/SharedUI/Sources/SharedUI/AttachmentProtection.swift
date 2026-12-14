@@ -93,6 +93,10 @@ struct ReleasePlan: Sendable {
 }
 
 enum AttachmentProtection {
+    /// The biggest attachment that is encrypted (``LockedAttachment/maximumPlainSize``); a task-local so that a test
+    /// can lower it instead of writing a file of 50 MB.
+    @TaskLocal static var sizeLimit = LockedAttachment.maximumPlainSize
+
     // MARK: Links of a note
 
     /// A link of a note to something that is not a note, as the planning needs it.
@@ -233,7 +237,7 @@ enum AttachmentProtection {
         }
         if !unreadable.isEmpty { for path in all { sharedWith[path, default: []].append(contentsOf: unreadable) } }
         for path in all.sorted() {
-            if size(of: path, in: vault).map({ $0 > LockedAttachment.maximumPlainSize }) ?? false {
+            if size(of: path, in: vault).map({ $0 > sizeLimit }) ?? false {
                 plan.tooLarge.append(path)
             } else if let others = sharedWith[path] {
                 plan.shared.append(SharedAttachment(path: path, notes: others.sorted()))
@@ -337,7 +341,7 @@ enum AttachmentProtection {
         vault: Vault, path: String, key: LockPublicKey, session: LockSession?
     ) -> Result<String, AttachmentIssue.Reason> {
         guard let source = regularFile(vault, path) else { return .failure(.unreadable) }
-        guard let bytes = size(of: path, in: vault), bytes <= LockedAttachment.maximumPlainSize else {
+        guard let bytes = size(of: path, in: vault), bytes <= sizeLimit else {
             return .failure(.tooLarge)
         }
         guard let plain = try? Data(contentsOf: source) else { return .failure(.unreadable) }
@@ -356,7 +360,7 @@ enum AttachmentProtection {
         vault: Vault, path: String, copyName: String, key: LockPublicKey, session: LockSession?
     ) -> Result<String, AttachmentIssue.Reason> {
         guard let source = regularFile(vault, path) else { return .failure(.unreadable) }
-        guard let bytes = size(of: path, in: vault), bytes <= LockedAttachment.maximumPlainSize else {
+        guard let bytes = size(of: path, in: vault), bytes <= sizeLimit else {
             return .failure(.tooLarge)
         }
         guard let plain = try? Data(contentsOf: source) else { return .failure(.unreadable) }

@@ -38,16 +38,20 @@ extension VaultSession {
             // still looks as the transition left it: a file that was changed since (another device, a synchronization)
             // is not removed on a guess.
             // A half-written container (it does not even parse) holds no data of anyone and is dropped as well.
-            let truncated = (try? LockedFile.keyID(of: Data(contentsOf: to))) == nil
+            // A file that cannot be read says nothing about itself: the decision waits, it is not dropped.
+            guard let bytes = try? Data(contentsOf: to) else { return .unresolved }
+            let truncated = (try? LockedFile.keyID(of: bytes)) == nil
             guard standing.unchanged || truncated else { return key == nil ? .unresolved : .kept(item.to) }
             guard key != nil, removeFile(to) else { return .unresolved }
         }
         guard let key else { return .unresolved }
         if item.isAttachment {
-            let done = try? AttachmentProtection.encryptInPlace(
-                vault: vault, path: item.from, key: key, session: session
-            ).get()
-            return done != nil ? .settled : .unresolved
+            // As in the regular lock: an attachment that cannot be encrypted (too big now, unreadable, changed) stays
+            // readable and is reported, it does not wait for ever behind a note that is locked meanwhile.
+            switch AttachmentProtection.encryptInPlace(vault: vault, path: item.from, key: key, session: session) {
+            case .success: return .settled
+            case .failure: return .readable(item.from)
+            }
         }
         if case .success = encryptInPlace(vault: vault, path: item.from, key: key) { return .settled }
         return .unresolved

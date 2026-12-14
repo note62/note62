@@ -653,6 +653,22 @@
         }
       }
     },
+    "An interrupted lock could not protect this attachment, so it stays readable. Lock the note again to retry.": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Přerušené zamknutí nemohlo tuto přílohu ochránit, proto zůstala čitelná. Zamkněte poznámku znovu."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "An interrupted lock could not protect this attachment, so it stays readable. Lock the note again to retry."
+          }
+        }
+      }
+    },
     "An interrupted lock did not finish: an attachment was added or shared meanwhile, so the note stays as it is.": {
       "localizations": {
         "cs": {

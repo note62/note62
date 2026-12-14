@@ -76,18 +76,26 @@ extension VaultSession {
 
     /// Withdraws the items of a lock that did not finish (the target existed, the source changed): the other devices
     /// must not remove their readable copy for them.
+    /// `false` when a withdrawal could not be written: the recovery keeps its mark and writes it again later.
+    @discardableResult
     nonisolated static func cancelUnfinished(
         _ journal: LockJournalStorage, _ records: [LockJournalRecord], failed: Set<String>, device: String
-    ) {
-        guard !failed.isEmpty else { return }
+    ) -> Bool {
+        guard !failed.isEmpty else { return true }
+        var written = true
         for record in records where record.direction == .lock {
             let items = record.items.filter { $0.mode == .inPlace && failed.contains($0.from) }
-            guard !items.isEmpty,
+            guard !items.isEmpty else { continue }
+            guard
                 let cancel = try? LockJournalRecord.cancel(
-                    items, of: record.id, device: device, time: journal.causalTime())
-            else { continue }
-            _ = try? journal.append(cancel)
+                    items, of: record.id, device: device, time: journal.causalTime()),
+                (try? journal.append(cancel)) != nil
+            else {
+                written = false
+                continue
+            }
         }
+        return written
     }
 
     /// The transition is done: the in-flight marks go and old records that every device has seen are removed.
@@ -437,157 +445,20 @@ extension VaultSession {
                         "An interrupted lock did not finish: an attachment was added or shared meanwhile, so the note stays as it is."
                 ))
         }
+        if let readable = result.readable.first {
+            attachmentFailure = AttachmentFailure(
+                name: VaultPath.name(of: readable),
+                message: String(
+                    localized:
+                        "An interrupted lock could not protect this attachment, so it stays readable. Lock the note again to retry."
+                ))
+        }
         if let kept = result.kept.first {
             attachmentFailure = AttachmentFailure(
                 name: VaultPath.name(of: kept),
                 message: String(
                     localized:
                         "A change that was interrupted left this file next to its counterpart. It was kept as it is."))
-        }
-    }
-
-    struct RecoveryResult: Sendable {
-        var changed = false
-        /// Files the interrupted transition did not create and that stand in its way: they are kept.
-        var kept: [String] = []
-        /// Items the checks of the regular lock refused (a link or a user of an attachment that is new): left as they
-        /// are, and the failure is reported.
-        var uncovered: [String] = []
-    }
-
-    enum RecoveredItem {
-        case settled
-        case unresolved
-        case kept(String)
-    }
-
-    nonisolated static func recoverPending(
-        vault: Vault, journal: LockJournalStorage, key: LockPublicKey?, session: LockSession?
-    ) -> RecoveryResult {
-        let marks = journal.pending()
-        // What the recovery writes again is remembered for the marks as well (a crash during the recovery).
-        let witness = publishWitness(journal, marks.map(\.record))
-        return PublishWitness.$record.withValue(witness) {
-            recoverMarks(marks, vault: vault, journal: journal, key: key, session: session)
-        }
-    }
-
-    private nonisolated static func recoverMarks(
-        _ marks: [LockPendingMark], vault: Vault, journal: LockJournalStorage, key: LockPublicKey?,
-        session: LockSession?
-    ) -> RecoveryResult {
-        var resumed = Set<String>()  // operations whose copies were made
-        var result = RecoveryResult()
-        for mark in marks {
-            let record = mark.record
-            let existing = Set(mark.existingTargets)
-            // The parts of one operation (a large one is split into several records) are recovered together: a copy
-            // and the notes that link to it may be in different parts.
-            let group = marks.filter { mark.operation != nil && $0.operation == mark.operation }
-            let operation = group.isEmpty ? [mark] : group
-            // The record may not have reached the journal (the crash came between the two writes).
-            _ = try? journal.append(record)
-            var unresolved = false
-            var refused = Set<String>()  // the sources the checks of the regular lock refused
-            if record.direction == .lock, operation.contains(where: { $0.record.items.contains { $0.mode == .copy } }) {
-                // The copies and the redirected links come before any note of the operation is locked, as in
-                // `runLock`.
-                guard let key else { continue }  // stays pending until the key can be read
-                if resumed.insert(mark.operation ?? record.id).inserted {
-                    resumeCopies(operation, vault: vault, key: key, session: session)
-                }
-            }
-            for item in record.items where item.mode == .inPlace {
-                let before = (
-                    AttachmentProtection.regularFile(vault, item.from) != nil,
-                    AttachmentProtection.regularFile(vault, item.to) != nil
-                )
-                let ours = !existing.contains(item.to)
-                // The target still looks as the transition left it: only then it may be taken back.
-                let unchanged = mark.published?[item.to].map { $0 == stampOf(item.to, vault: vault) } ?? false
-                // An attachment is released only once the notes of its operation are plain: a note that stayed
-                // protected needs it encrypted, so it is left as it is.
-                if record.direction == .unlock, item.isAttachment, hasProtectedNote(operation, vault: vault) {
-                    continue
-                }
-                // The same checks as the regular transition, over the tree as it is now.
-                let coverage = recoveryCoverage(
-                    of: item, mark: mark, operation: operation, vault: vault, session: session)
-                switch coverage {
-                case .covered: break
-                case .unknown:
-                    unresolved = true
-                    continue
-                case .uncovered:
-                    refused.insert(item.from)
-                    result.uncovered.append(item.from)
-                    continue
-                }
-                let outcome =
-                    record.direction == .lock
-                    ? recoverLock(
-                        item, standing: Standing(ours: ours, unchanged: unchanged), vault: vault, key: key,
-                        session: session)
-                    : recoverUnlock(
-                        item, standing: Standing(ours: ours, unchanged: unchanged), vault: vault, session: session)
-                switch outcome {
-                case .settled: break
-                case .unresolved: unresolved = true
-                case .kept(let path):
-                    result.kept.append(path)
-                    // A lock that stops here (the encrypted file is not ours, or not proven) is abandoned: the
-                    // other devices must not go on treating the readable source as locked.
-                    if record.direction == .lock { refused.insert(item.from) }
-                }
-                let after = (
-                    AttachmentProtection.regularFile(vault, item.from) != nil,
-                    AttachmentProtection.regularFile(vault, item.to) != nil
-                )
-                if before != after { result.changed = true }
-            }
-            // What was refused is withdrawn, so that the other devices do not remove their readable copy.
-            cancelUnfinished(journal, [record], failed: refused, device: record.device)
-            if !unresolved { journal.finishPending(id: record.id) }
-        }
-        return result
-    }
-
-    /// A lock that was interrupted before the encrypted copies of the shared attachments were made, or before the
-    /// links of the notes were redirected to them: the copies are made now and the notes that are still plain are
-    /// redirected, so the notes are not locked with links to the readable originals. Idempotent (a link that was
-    /// redirected already points to nothing that is renamed). A copy that was there before the transition is not
-    /// ours and is left alone, and so is an original that cannot be copied: it stays readable, as when the user
-    /// keeps it so.
-    private nonisolated static func resumeCopies(
-        _ operation: [LockPendingMark], vault: Vault, key: LockPublicKey, session: LockSession?
-    ) {
-        guard case .success(let tree) = scanAll(vault) else { return }
-        // The notes of the whole operation, whichever part they are in.
-        let notes = operation.flatMap { $0.record.items }.filter { !$0.isAttachment && $0.mode == .inPlace }.map(\.from)
-        for mark in operation {
-            let existing = Set(mark.existingTargets)
-            for item in mark.record.items where item.mode == .copy && !existing.contains(item.to) {
-                guard AttachmentProtection.regularFile(vault, item.from) != nil,
-                    let plainCopy = LockedAttachment.plainPath(of: item.to)
-                else { continue }
-                let copyName = VaultPath.name(of: plainCopy)
-                if AttachmentProtection.regularFile(vault, item.to) == nil {
-                    let made = AttachmentProtection.encryptCopy(
-                        vault: vault, path: item.from, copyName: copyName, key: key, session: session)
-                    guard case .success = made else { continue }
-                }
-                for note in notes where AttachmentProtection.regularFile(vault, note) != nil {
-                    _ = AttachmentProtection.redirectLinks(
-                        vault: vault, tree: tree, note: note, renames: [item.from: copyName])
-                }
-            }
-        }
-    }
-
-    /// Whether a note of the unlock operation is still encrypted on disk.
-    private nonisolated static func hasProtectedNote(_ operation: [LockPendingMark], vault: Vault) -> Bool {
-        operation.contains { mark in
-            mark.record.items.contains { !$0.isAttachment && AttachmentProtection.regularFile(vault, $0.from) != nil }
         }
     }
 }
