@@ -54,8 +54,14 @@ public actor ACPClient {
         var cancelling = false
         var proposals: Set<UUID> = []
         var permissions: [UUID: PermissionWait] = [:]
+        var modes: ACPSessionModes?
+        var modeIntent: ACPModeIntent?
+        /// How many times the agent was put back into its mode during this turn.
+        var modeRestores = 0
         /// `session/load` is running: the agent replays the conversation as updates, which the panel already has.
         var replaying = false
+        /// The mode the agent announced while it replayed a loaded session.
+        var replayedMode: String?
         /// The options the agent announced (`ACPConfigOption`).
         var configOptions: [ACPConfigOption] = []
     }
@@ -65,8 +71,8 @@ public actor ACPClient {
 
     let connection: ACPConnection
     let eventSink: AsyncStream<ACPEvent>.Continuation
-    private let access: AgentNoteAccess
-    private let proposals: ProposalStore
+    let access: AgentNoteAccess
+    let proposals: ProposalStore
     private let permissionHandler: any ACPPermissionHandler
     let configuration: ACPClientConfiguration
     let rootPath: String
@@ -74,11 +80,30 @@ public actor ACPClient {
     var initializeResult: ACPInitializeResult?
     private var initializing = false
     var sessions: [ACPSessionID: SessionState] = [:]
-    private var appliedTexts: [String: String] = [:]
+    var appliedTexts: [String: String] = [:]
+    /// Test hook: runs after the notes were read at the start of a turn, before the prompt is sent.
+    var afterCaptureHook: (@Sendable () async -> Void)?
+    /// Notes the snapshot treats as unopenable besides those that really are (set by tests only).
+    var unreadableNotes: Set<String> = []
+    /// Notes the final comparison treats as unopenable besides those that really are (set by tests only).
+    var unreadableNotesAtEnd: Set<String> = []
+    /// Folders the comparison counts as unreadable besides those the scan reports (set by tests only).
+    var unreadableFolders: [String] = []
+    /// The notes before the running turn, and what the last turn changed outside ACP (`ACPChangeTracker.swift`).
+    var baseline: ACPBaseline?
+    var settled: [String: ACPFileChange] = [:]
+    var changeLimits = ACPChangeLimits()
+    /// The comparison that is running; whoever needs the changes (the end of the turn, the end of the connection) waits for it.
+    var settling: Task<Void, Never>?
+    /// The baseline is being captured: edits of the person are noted already.
+    var capturing = false
+    var userEdited: Set<String> = []
+    /// The text of each of those saves (normalized), kept for the turn: the cache of own writes forgets after a while.
+    var editorTexts: [String: String] = [:]
     private var ownProposals: [UUID: String] = [:]
-    private var closed = false
+    var closed = false
     /// The end of the connection in progress (`connectionEnded`), for a second caller to wait for.
-    private var endTask: Task<Void, Never>?
+    var endTask: Task<Void, Never>?
     /// Test hook: runs right after a proposal of `fs/write_text_file` is made.
     var afterProposalCreated: (@Sendable () async -> Void)?
 
@@ -165,16 +190,22 @@ public actor ACPClient {
     }
 
     /// `session/new` with the vault root as the working directory.
-    public func newSession(mcpServers: [ACPMCPServer] = []) async throws -> ACPSessionID {
+    /// - Parameter disallowedTools: tools the agent is asked not to offer itself (`_meta.claudeCode.options`, which
+    ///   Claude Code's adapter reads; other agents ignore it).
+    public func newSession(
+        mcpServers: [ACPMCPServer] = [], disallowedTools: [String] = []
+    ) async throws -> ACPSessionID {
         guard let initializeResult else { throw ACPError.notInitialized }
-        let parameters = try sessionParameters(mcpServers: mcpServers, capabilities: initializeResult.capabilities)
-        let result = try await connection.request("session/new", .object(parameters))
+        let params = try sessionParams(
+            mcpServers: mcpServers, disallowedTools: disallowedTools, capabilities: initializeResult.capabilities)
+        let result = try await connection.request("session/new", params)
         guard let id = result["sessionId"]?.stringValue, !id.isEmpty else {
             throw ACPError.malformed("The response to session/new has no session id.")
         }
         var state = SessionState()
         state.configOptions = ACPConfigOption.list(response: result)
         sessions[id] = state
+        adoptModes(of: id, from: result)
         return id
     }
 
@@ -185,10 +216,22 @@ public actor ACPClient {
     public func prompt(session sessionID: ACPSessionID, _ blocks: [ACPPromptBlock]) async throws -> ACPStopReason {
         guard initializeResult != nil else { throw ACPError.notInitialized }
         guard let state = sessions[sessionID] else { throw ACPError.unknownSession(sessionID) }
-        guard !state.promptActive else { throw ACPError.promptInProgress }
+        // One turn at a time on the client: the baseline, the saves of the person, the approved writes and the changes
+        // that can be undone belong to the turn, not to a session, so a second prompt would overwrite the first one's.
+        guard !sessions.values.contains(where: \.promptActive) else { throw ACPError.promptInProgress }
         sessions[sessionID]?.promptActive = true
         sessions[sessionID]?.cancelling = false
         defer { sessions[sessionID]?.promptActive = false }
+        await reapplyModeRestriction(sessionID)
+        // What the notes are before the agent starts: the changes it makes with its own tools are shown against it.
+        await captureBaseline()
+        await afterCaptureHook?()
+        // Cancelled while the notes were read: the agent has not got the prompt, and it does not get it now.
+        if sessions[sessionID]?.cancelling == true || Task.isCancelled {
+            await settleChanges()
+            eventSink.yield(.turnEnded(sessionID: sessionID, .cancelled))
+            return .cancelled
+        }
 
         let connection = connection
         let params: JSONValue = ["sessionId": .string(sessionID), "prompt": .array(blocks.map(\.json))]
@@ -206,19 +249,24 @@ public actor ACPClient {
                 }
             }
         } catch is CancellationError {
+            await settleChanges()
             eventSink.yield(.turnEnded(sessionID: sessionID, .cancelled))
             return .cancelled
         } catch {
-            // A failed prompt ends the turn too: this marks the end of its updates in the stream, so whoever reads
-            // `events` knows it has them all before it reports the failure.
+            // The agent crashed or the connection broke: what it changed before that is told all the same. A failed
+            // prompt ends the turn too: this marks the end of its updates in the stream, so whoever reads `events`
+            // knows it has them all before it reports the failure.
+            await settleChanges()
             eventSink.yield(.turnEnded(sessionID: sessionID, .other("error")))
             throw error
         }
         guard let reason = result["stopReason"]?.stringValue else {
+            await settleChanges()
             eventSink.yield(.turnEnded(sessionID: sessionID, .other("error")))
             throw ACPError.malformed("The response to session/prompt has no stop reason.")
         }
         let stop = ACPStopReason(wire: reason)
+        await settleChanges()
         // After the last update of the turn in the stream, so whoever reads `events` knows it has them all.
         eventSink.yield(.turnEnded(sessionID: sessionID, stop))
         return stop
@@ -253,14 +301,18 @@ public actor ACPClient {
     /// version history. Between turns nothing is reported (the user's own edits are not the agent's).
     public func vaultDidChange(_ changes: [VaultChange]) {
         guard !closed else { return }
+        trackUserEdits(changes)
         // What an approved write left in a note says "own write" only until the note changes to something else
         // (also between turns): later the same text is a different write, made by someone else.
         for change in changes {
             switch change {
-            case .rescan: appliedTexts = [:]
+            // Events may have been dropped: what an approved write left in a note stays while the note still has it.
+            case .rescan: appliedTexts = appliedTexts.filter { isOwnWrite($0.key) }
             case .subtreeChanged(let path):
-                appliedTexts = appliedTexts.filter { !VaultPath.isDescendant($0.key, of: path) }
-            case .changed(let path): if appliedTexts[path] != nil, !isOwnWrite(path) { appliedTexts[path] = nil }
+                appliedTexts = appliedTexts.filter { !VaultPath.isDescendant($0.key, of: path) || isOwnWrite($0.key) }
+            case .changed(let path):
+                let key = access.vault.actualPath(of: path)
+                if appliedTexts[key] != nil, !isOwnWrite(key) { appliedTexts[key] = nil }
             }
         }
         guard sessions.values.contains(where: \.promptActive) else { return }
@@ -282,9 +334,20 @@ public actor ACPClient {
         }
     }
 
+    /// Remembers what an approved write left in the note, under the spelling of the file system: the comparison at
+    /// the end of the turn uses the scanned paths.
+    func rememberApplied(_ relative: String, text: String) {
+        appliedTexts[access.vault.actualPath(of: relative)] = NoteText.normalized(text)
+    }
+
+    /// What an approved write left in the note at `path` (any spelling the volume treats as that note).
+    func appliedText(for path: String) -> String? {
+        appliedTexts.isEmpty ? nil : appliedTexts[access.vault.actualPath(of: path)]
+    }
+
     /// The note is what an approved write of this client left in it.
     private func isOwnWrite(_ path: String) -> Bool {
-        guard let applied = appliedTexts[path],
+        guard let applied = appliedText(for: path),
             let current = try? access.vault.readNote(at: path, maxBytes: configuration.maxReadBytes)
         else { return false }
         return NoteText.normalized(current) == applied
@@ -300,35 +363,6 @@ public actor ACPClient {
         default:
             // `terminal/*` too: the client has not advertised it.
             throw ACPError.rpc(code: ACPErrorCode.methodNotFound, message: "Method not found: \(method)")
-        }
-    }
-
-    fileprivate func handle(notification method: String, params: JSONValue?) {
-        switch method {
-        case "session/update":
-            guard let sessionID = params?["sessionId"]?.stringValue, let update = params?["update"] else {
-                eventSink.yield(.diagnostic("A session/update without a session or an update."))
-                return
-            }
-            if sessions[sessionID]?.replaying == true { return }
-            let parsed = ACPSessionUpdate(update)
-            if handleConfigOptionsUpdate(parsed, sessionID: sessionID) { return }
-            eventSink.yield(.update(sessionID: sessionID, parsed))
-            yieldLimits(of: parsed, update: update, params: params, sessionID: sessionID)
-        default:
-            // `$/…` notifications and extensions are optional for the receiver.
-            if !method.hasPrefix("$/") { eventSink.yield(.diagnostic("Ignored notification \(method).")) }
-        }
-    }
-
-    /// A window of a subscription may ride on any update (or on the notification); `usage_update` carries its own.
-    private func yieldLimits(
-        of parsed: ACPSessionUpdate, update: JSONValue, params: JSONValue?, sessionID: ACPSessionID
-    ) {
-        var windows = AgentLimitWindow.windows(inMeta: params?["_meta"])
-        if case .usage = parsed {} else { windows += AgentLimitWindow.windows(inMeta: update["_meta"]) }
-        if !windows.isEmpty {
-            eventSink.yield(.quota(sessionID: sessionID, AgentQuotaUpdate(windows: windows)))
         }
     }
 
@@ -459,7 +493,7 @@ public actor ACPClient {
         switch status {
         case .applied:
             if let written = access.writtenText(relative, maxBytes: configuration.maxReadBytes) {
-                appliedTexts[relative] = NoteText.normalized(written)
+                rememberApplied(relative, text: written)
             }
             return [:]
         case .rejected:
@@ -484,34 +518,6 @@ public actor ACPClient {
 
     // MARK: - Ending
 
-    private func connectionEnded(_ reason: ACPError) async {
-        // A second caller waits until the first has rejected the proposals and announced the end.
-        guard !closed else {
-            await endTask?.value
-            return
-        }
-        closed = true
-        let waiting = sessions
-        var rejected: [UUID] = []
-        for (id, state) in waiting {
-            for wait in state.permissions.values {
-                wait.resolver.resolve(.cancelled)
-                wait.task.cancel()
-            }
-            rejected.append(contentsOf: state.proposals)
-            sessions[id]?.proposals = []
-        }
-        // The proposals are rejected before the end is announced, so whoever sees `.disconnected` sees them settled.
-        let ids = rejected
-        let task = Task { [proposals, eventSink] in
-            for proposal in ids { try? await proposals.reject(id: proposal) }
-            eventSink.yield(.disconnected(reason))
-            eventSink.finish()
-        }
-        endTask = task
-        await task.value
-    }
-
     /// Hands the messages of the connection to the client without a retain cycle.
     private final class ClientHandler: ACPMessageHandler, @unchecked Sendable {
         weak var client: ACPClient?
@@ -528,72 +534,5 @@ public actor ACPClient {
         func handleNotification(method: String, params: JSONValue?) async {
             await client?.handle(notification: method, params: params)
         }
-    }
-}
-
-extension ACPClient {
-    /// The blocks of a prompt: the text of the user, the selection as a quote and the current and attached notes as
-    /// links to files (`resource_link`, the agent reads them through `fs/read_text_file`). Notes the agent must not
-    /// see (locked, ignored, excluded, outside the vault) are left out and returned in `skipped`.
-    public nonisolated func promptBlocks(
-        text: String, context: AgentContext = AgentContext()
-    ) -> (blocks: [ACPPromptBlock], skipped: [String]) {
-        var blocks: [ACPPromptBlock] = [.text(text)]
-        var skipped: [String] = []
-        func usable(_ path: String) -> String? {
-            // The plaintext file has to be there: a note locked after its selection was captured has only the locked
-            // file left, and the cached text must not reach the agent (the same check as `AgentSession` makes).
-            guard let normalized = try? access.normalizedPath(path), access.canUseNow(normalized) else {
-                skipped.append(path)
-                return nil
-            }
-            return normalized
-        }
-        if let selection = context.selection, let path = usable(selection.path) {
-            let quote = String(selection.text.prefix(configuration.maxSelectionCharacters))
-                .split(separator: "\n", omittingEmptySubsequences: false).map { "> \($0)" }.joined(separator: "\n")
-            blocks.append(.text("Selected text from \(path):\n\n\(quote)"))
-        }
-        var linked = Set<String>()
-        let root = access.vault.rootURL.standardizedFileURL
-        for path in ([context.currentNote].compactMap { $0 } + context.attachedNotes) {
-            guard let normalized = usable(path), linked.insert(normalized).inserted else { continue }
-            let url = root.appendingPathComponent(normalized)
-            blocks.append(
-                configuration.isRemote
-                    ? .vaultNote(normalized)
-                    : .resourceLink(uri: url.absoluteString, name: url.lastPathComponent, mimeType: "text/markdown"))
-        }
-        return (blocks, skipped)
-    }
-}
-
-// MARK: Sessions of the agent
-
-extension ACPClient {
-    /// `session/load`: the agent takes up a session it kept (`ACPAgentCapabilities.loadSession`) and answers when it is
-    /// loaded. Before that it replays the whole conversation as `session/update` notifications; the client drops them,
-    /// because the panel shows the conversation from its own record. Throws `ACPError.unsupported` when the agent
-    /// cannot load sessions, and the error of the agent when it does not know this one (the caller starts a new session).
-    public func loadSession(_ id: ACPSessionID, mcpServers: [ACPMCPServer] = []) async throws {
-        guard let initializeResult else { throw ACPError.notInitialized }
-        guard initializeResult.capabilities.loadSession else { throw ACPError.unsupported("session/load") }
-        guard sessions[id] == nil else { throw ACPError.malformed("The session is already open.") }
-        var parameters = try sessionParameters(mcpServers: mcpServers, capabilities: initializeResult.capabilities)
-        parameters["sessionId"] = .string(id)
-        var state = SessionState()
-        state.replaying = true
-        sessions[id] = state
-        do {
-            // The notifications of the replay are handled before this response (the connection dispatches the
-            // messages in the order they came), so the flag is still set for all of them.
-            let result = try await connection.request("session/load", .object(parameters))
-            state.configOptions = ACPConfigOption.list(response: result)
-        } catch {
-            sessions[id] = nil
-            throw error
-        }
-        sessions[id]?.replaying = false
-        sessions[id]?.configOptions = state.configOptions
     }
 }

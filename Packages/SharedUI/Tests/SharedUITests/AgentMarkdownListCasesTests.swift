@@ -163,6 +163,25 @@ import Testing
         Case(
             name: "a closing fence of an item indented by three more spaces closes",
             text: "- a\n  ```\n  x\n     ```\n- b", expected: "UL[a {C(|x)}, b]"),
+        // The indent of the container is taken off the lines of the code by columns (a tab goes to a multiple of four)
+        Case(
+            name: "tabs as the indent of the container", text: "- Run\n\t```python\n\tprint(1)\n\t```",
+            expected: "UL[Run {C(python|print(1))}]"),
+        Case(
+            name: "spaces and a tab as the indent", text: "- Run\n  \t```\n  \tx\n  \t```",
+            expected: "UL[Run {C(|x)}]"),
+        Case(
+            name: "a tab that reaches past the container leaves spaces", text: "- a\n  ```\n\tx\n  ```",
+            expected: "UL[a {C(|  x)}]"),
+        Case(
+            name: "more indent than the container is kept", text: "- a\n  ```\n      x\n  \t\ty\n  ```",
+            expected: "UL[a {C(|    x\n\t\ty)}]"),
+        Case(
+            name: "blank lines and a line of a tab inside the code", text: "- a\n\t```\n\tx\n\n\t\n\ty\n\t```",
+            expected: "UL[a {C(|x\n\n\ny)}]"),
+        Case(
+            name: "tabs in a nested list", text: "- a\n\t- b\n\t\t```\n\t\tx\n\t\t\ty\n\t\t```",
+            expected: "UL[a {UL[b {C(|x\n\ty)}]}]"),
     ]
 
     @Test(arguments: cases) func theBlocksOfTheCase(_ item: Case) {

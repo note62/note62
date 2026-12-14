@@ -1,12 +1,16 @@
 <?xml version="1.0" encoding="UTF-8"?>
 <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
 <!-- Merged into the generated Info.plist of Note62-iOS (GENERATE_INFOPLIST_FILE). Background refresh of the
-     synchronization (docs/06): the identifier is the one in SyncBackgroundRefresh. The camera description is localized in InfoPlist.xcstrings
-     (quick capture, docs/09). -->
+     synchronization (docs/06): the identifier is the one in SyncBackgroundRefresh. The camera, microphone and speech recognition descriptions are
+     localized in InfoPlist.xcstrings (quick capture, docs/09). -->
 <plist version="1.0">
 <dict>
 	<key>NSCameraUsageDescription</key>
 	<string>Note62 uses the camera to take a photo or scan a document that you add to your vault.</string>
+	<key>NSMicrophoneUsageDescription</key>
+	<string>Note62 uses the microphone to record a voice note that you save to your vault.</string>
+	<key>NSSpeechRecognitionUsageDescription</key>
+	<string>Note62 turns your voice notes into text on this device. The audio is never sent anywhere.</string>
 	<key>BGTaskSchedulerPermittedIdentifiers</key>
 	<array>
 		<string>com.note62.app.sync-refresh</string>

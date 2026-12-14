@@ -16,6 +16,8 @@ final class ACPRun {
     let excludedFolders: [String]
     /// Whether the agent was started with the right to propose changes (the permission level then).
     let allowsWrites: Bool
+    /// The permission level the agent was started with: its mode and its answers to permission requests follow it.
+    let level: AgentPermissionLevel
     /// The session was loaded again (`session/load`): the agent has the conversation, so it is not sent as text.
     let isRestored: Bool
     var eventTask: Task<Void, Never>?
@@ -28,7 +30,7 @@ final class ACPRun {
 
     init(
         id: UUID, client: ACPClient, launched: ACPLaunchedAgent, sessionID: ACPSessionID, proposals: ProposalStore,
-        excludedFolders: [String], allowsWrites: Bool, isRestored: Bool = false
+        excludedFolders: [String], allowsWrites: Bool, level: AgentPermissionLevel, isRestored: Bool = false
     ) {
         self.id = id
         self.client = client
@@ -37,6 +39,7 @@ final class ACPRun {
         self.proposals = proposals
         self.excludedFolders = excludedFolders
         self.allowsWrites = allowsWrites
+        self.level = level
         self.isRestored = isRestored
     }
 }
@@ -61,6 +64,10 @@ final class ACPState {
     var earlyCancelled: Set<UUID> = []
     /// The proposals that came from the agent's `fs/write_text_file`.
     var agentWrites: Set<UUID> = []
+    /// The client of the last run, kept after the agent is gone: it still holds what the agent changed and can undo it.
+    var changeClient: ACPClient?
+    /// The undos that wait for the client, by card: a second click on the same card does nothing.
+    var undoing: Set<UndoKey> = []
     /// What the panel keeps about a remote agent (see `AgentPanelModel+Remote`).
     var remote = RemotePanelState()
 }

@@ -222,6 +222,9 @@ public struct ACPToolCall: Sendable, Equatable {
     /// What the tool returned (`rawOutput`), as the agent sent it; not part of every message.
     public var rawOutput: JSONValue?
 
+    /// A call as the agent wrote it (the object `toolCall` of a request or the body of `tool_call`).
+    public init?(json value: JSONValue) { self.init(Optional(value)) }
+
     init?(_ value: JSONValue?) {
         guard let id = value?["toolCallId"]?.stringValue else { return nil }
         self.id = id
@@ -307,6 +310,12 @@ public struct ACPPermissionOption: Sendable, Equatable {
     public var id: String
     public var name: String
     public var kind: ACPPermissionOptionKind
+
+    public init(id: String, name: String, kind: ACPPermissionOptionKind) {
+        self.id = id
+        self.name = name
+        self.kind = kind
+    }
 }
 
 /// `session/request_permission`: the agent asks before it does something. `toolCall` is Agent-authored text, show
@@ -315,6 +324,12 @@ public struct ACPPermissionRequest: Sendable, Equatable {
     public var sessionID: ACPSessionID
     public var toolCall: ACPToolCall
     public var options: [ACPPermissionOption]
+
+    public init(sessionID: ACPSessionID, toolCall: ACPToolCall, options: [ACPPermissionOption]) {
+        self.sessionID = sessionID
+        self.toolCall = toolCall
+        self.options = options
+    }
 }
 
 public enum ACPPermissionDecision: Sendable, Equatable {
@@ -359,6 +374,16 @@ public enum ACPEvent: Sendable {
     /// The vault changed while a turn was running, and not because of an approved proposal: the agent probably wrote
     /// with its own tools (docs/08, "Riziko").
     case externalChange(ACPExternalChange)
+    /// The turn is over: these are the notes the agent changed with its own tools, each with the text before and after
+    /// (`ACPClient.revert(path:)` undoes one). Comes before `turnEnded`, and only when there is something to tell.
+    case changesSettled([ACPFileChange])
+    /// The turn is over, but the vault could not be compared with the state before it: the agent may have changed notes.
+    case changesUnknown
+    /// The agent left the mode the client had put it in (`current_mode_update`); `restored` says whether the client put
+    /// it back.
+    case modeLeft(mode: String, restored: Bool)
+    /// The agent kept leaving the mode, so the turn was cancelled (`session/cancel`).
+    case modeLoopStopped
     /// The agent read this note (vault-relative path) through `fs/read_text_file`: its text is in the conversation.
     case noteRead(sessionID: ACPSessionID, path: String)
     /// `prompt` is about to return: every update of the turn is in the stream before this event.

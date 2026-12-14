@@ -76,4 +76,34 @@ struct ACPLoadSessionTests {
         #expect(await rig.log.noteReads() == ["Plan.md"])
         await rig.client.shutdown()
     }
+
+    @Test func aLoadedSessionKeepsItsModesAndIsRestricted() async throws {
+        let rig = try await ACPHarness.make(loadSession: true) { agent, method, rpc, params in
+            if method == "session/load" {
+                let id = params["sessionId"]?.stringValue ?? "old-1"
+                // The mode changes during the replay: the answer still names the one before.
+                await agent.update(id, ["sessionUpdate": "current_mode_update", "currentModeId": "acceptEdits"])
+                await agent.reply(
+                    rpc,
+                    [
+                        "modes": [
+                            "currentModeId": "default",
+                            "availableModes": [
+                                ["id": "default", "name": "default"], ["id": "acceptEdits", "name": "x"],
+                            ],
+                        ]
+                    ])
+            } else if method == "session/set_mode" {
+                await agent.reply(rpc, [:])
+            }
+        }
+        _ = try await rig.client.initialize()
+        try await rig.client.loadSession("old-1")
+        #expect(await rig.client.testLoadedModes("old-1")?.currentID == "acceptEdits")
+        let result = await rig.client.restrictMode(session: "old-1", intent: .askBeforeChange)
+        #expect(result == .enforced(modeID: "default"))
+        let sent = await rig.agent.requests("session/set_mode").first?["params"]
+        #expect(sent?["modeId"]?.stringValue == "default")
+        await rig.client.shutdown()
+    }
 }

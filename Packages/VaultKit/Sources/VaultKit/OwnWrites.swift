@@ -52,6 +52,15 @@ public final class OwnWrites: @unchecked Sendable {
         return entries.contains { $0.key == key && $0.hash == hash }
     }
 
+    /// The notes the app wrote a short while ago (as `contains` knows them), each once.
+    public var recentPaths: [String] {
+        lock.lock()
+        defer { lock.unlock() }
+        prune()
+        var seen = Set<String>()
+        return entries.map(\.key).filter { seen.insert($0).inserted }
+    }
+
     /// Forgets what was written to the note at `path` (something else changed it since).
     public func forget(_ path: String) {
         let key = VaultPath.normalized(path)
