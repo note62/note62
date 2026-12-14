@@ -430,12 +430,14 @@ extension VaultSession {
         }
         pathsBeingLocked.subtract(locking)
         scrubWanted = true
-        markRewritesIncluded(inNotesLockedAt: paths)
         guard case .done(let outcomes, let attachments) = job else {
             if let reopened { startOpening(reopened) }  // nothing was changed
             if let attachmentEditor { startOpening(attachmentEditor) }
             throw NoteLockFailure.failed("the transition journal cannot be written")
         }
+        // Only the notes that were really encrypted: a plain note whose locking failed (`destinationExists`) must not
+        // stamp the older encrypted file that stands at its destination.
+        markRewritesIncluded(inLockedNotes: outcomes.compactMap { try? $0.1.get() })
         return await finish(
             outcomes, attachments: attachments, reopen: reopened ?? attachmentEditor, lockSession: lockSession)
     }

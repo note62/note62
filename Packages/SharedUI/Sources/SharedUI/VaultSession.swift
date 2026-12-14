@@ -162,6 +162,8 @@ public final class VaultSession {
     /// Held while files are moved by a rename or a move (until the moves are in the lock journal) and while a pass of
     /// the deferred rewrites reads the moves and the vault, so a pass never sees a vault that is ahead of its moves.
     @ObservationIgnored let refactorGate = AsyncGate()
+    /// Test hook: runs while `unlockNotes` holds the gate, after the check of the pending rewrites.
+    @ObservationIgnored var beforeUnlockConversion: (@MainActor () async -> Void)?
     @ObservationIgnored var scrubRunning = false
     @ObservationIgnored var scrubPending = false
     /// How many scrubs of the index ran (tests).

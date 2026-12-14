@@ -130,7 +130,15 @@ extension VaultSession {
         let work = Task { @MainActor [weak self] () -> Result<FolderLockResult, Error> in
             await previous?.value
             guard let self else { return .failure(NoteLockFailure.failed("the vault is closed")) }
-            guard await self.runDeferredRewrites() else { return .failure(NoteLockFailure.linksNotUpdated) }
+            // The gate is held from the check of the records to the end of the conversion: a rename that started
+            // meanwhile would record a move for a note that is still encrypted, and nothing would ever apply it.
+            // Nothing below takes the gate (a rename waits for this task, not the other way round).
+            await self.refactorGate.acquire()
+            defer { self.refactorGate.release() }
+            guard await self.runDeferredRewritesHoldingGate() else {
+                return .failure(NoteLockFailure.linksNotUpdated)
+            }
+            await self.beforeUnlockConversion?()
             do { return .success(try await self.unlockNotesNow(at: paths)) } catch { return .failure(error) }
         }
         deferredRewriteTask = Task { _ = await work.value }
@@ -139,12 +147,18 @@ extension VaultSession {
 
     /// One pass. True when no record is left pending for this device (nothing to do, or all applied).
     private func runDeferredRewrites() async -> Bool {
-        guard let unlocked = locks.currentSession else { return true }  // the callers that need the key check it
         guard !isStopped else { return false }
         // No rename or move is in the middle of its work while the records and the vault are read: the vault is
         // exactly the vault after the moves of the records.
         await refactorGate.acquire()
         defer { refactorGate.release() }
+        return await runDeferredRewritesHoldingGate()
+    }
+
+    /// The pass itself; the caller holds `refactorGate`.
+    private func runDeferredRewritesHoldingGate() async -> Bool {
+        guard let unlocked = locks.currentSession else { return true }  // the callers that need the key check it
+        guard !isStopped else { return false }
         let journal = lockJournal
         let device = lockDeviceID
         let records = journal.records().filter { $0.kind == .rewrite }

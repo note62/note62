@@ -68,12 +68,11 @@ extension VaultSession {
 
     /// A note that was plain until now already has the text that every existing record produces (the links of plain
     /// notes are rewritten at once): it is stamped as looked at, so the pass does not replay the older records on it.
-    func markRewritesIncluded(inNotesLockedAt paths: [String]) {
+    func markRewritesIncluded(inLockedNotes lockedPaths: [String]) {
         let ids = lockJournal.records().filter { $0.kind == .rewrite }.map(\.id)
         guard !ids.isEmpty else { return }
         var entries: [String: [String: LockRewriteStamp]] = [:]
-        for path in paths {
-            let locked = path + Vault.lockedSuffix
+        for locked in lockedPaths {
             guard let url = try? vault.url(for: locked), let data = try? Data(contentsOf: url) else { continue }
             let hash = LockRewriteStamp.hash(of: data)
             for id in ids { entries[id, default: [:]][locked] = LockRewriteStamp(before: hash, after: hash) }
