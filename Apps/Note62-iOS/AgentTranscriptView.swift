@@ -238,6 +238,12 @@ enum AgentTexts {
                     The agent gets nothing from this conversation: it starts with a new context, because the earlier \
                     messages may quote a note that is protected now.
                     """)
+        case .recipientGone(let name):
+            String(
+                localized: """
+                    This conversation was held with \(name), which is no longer in the settings. It is shown for \
+                    reading. Choose an agent to continue: only then does it get the earlier messages.
+                    """)
         case .turnLimit, .conversationDeleted, .onDeviceFallback:
             String(localized: "A new conversation started.")
         case .agentWriteRefused, .agentChangesUnknown, .agentModeLeft, .agentModeLoop, .agentNotRestricted:

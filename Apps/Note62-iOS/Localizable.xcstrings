@@ -7837,6 +7837,22 @@
         }
       }
     },
+    "This conversation was held with %@, which is no longer in the settings. It is shown for reading. Choose an agent to continue: only then does it get the earlier messages.": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Tato konverzace byla vedena s agentem %@, který už není v nastavení. Zobrazuje se jen ke čtení. Pro pokračování vyberte agenta: teprve ten dostane dřívější zprávy."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "This conversation was held with %@, which is no longer in the settings. It is shown for reading. Choose an agent to continue: only then does it get the earlier messages."
+          }
+        }
+      }
+    },
     "This file is protected and cannot be opened here.": {
       "localizations": {
         "cs": {

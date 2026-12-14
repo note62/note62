@@ -25,6 +25,11 @@ import ViewsKit
         return (session, folder)
     }
 
+    /// The narrow no-break space that newer ICU puts before `PM` is a plain space for these tests.
+    private static func plain(_ text: String) -> String {
+        text.replacingOccurrences(of: "\u{202F}", with: " ").replacingOccurrences(of: "\u{00A0}", with: " ")
+    }
+
     private func block(_ body: String) -> String { "# Poznámka\n\n```view\n\(body)\n```\n" }
 
     private func result(
@@ -49,6 +54,28 @@ import ViewsKit
         #expect(rows.map { view.notes[$0.note] } == ["P/Kolo.md", "P/Zahrada.md"])
         #expect(table.totals == ["Total", "", "Σ 15"])
         #expect(table.rowCount == 2 && table.groups.first?.title == nil)
+    }
+
+    @Test func theCellsOfATableAreWrittenInTheFormOfTheLocale() async throws {
+        let (session, folder) = try await session { folder in
+            try folder.write("Q/Cena.md", "---\nprice: 1234.5\nwhen: 2026-12-10T15:05:00\n---\n# Cena\n")
+        }
+        defer { session.stop(); withExtendedLifetime(folder) {} }
+        let body = "type: table\nsource: folder:Q\ncolumns: [title, price, when]\ntotals: price sum"
+        func cells(_ identifier: String) async throws -> ([String], [String]) {
+            let results = await session.viewBlocks(in: block(body), now: now, locale: Locale(identifier: identifier))
+            let view = try #require(results.views[PreviewTaskView.key(forBlock: body)])
+            guard case .table(let table) = view.content else { Issue.record("not a table"); return ([], []) }
+            return (table.groups.flatMap(\.rows).flatMap(\.cells).map(Self.plain), (table.totals ?? []).map(Self.plain))
+        }
+        let czech = try await cells("cs_CZ")
+        #expect(czech.0 == ["Cena", "1 234,5", "10. 12. 2026 15:05"])
+        #expect(czech.1 == ["Total", "Σ 1 234,5", ""])
+        let american = try await cells("en_US")
+        #expect(american.0.first == "Cena" && american.0[1] == "1,234.5")
+        #expect(american.0[2].hasPrefix("12/10/2026") && american.0[2].hasSuffix("3:05 PM"))
+        let british = try await cells("en_GB")
+        #expect(british.0[2].hasPrefix("10/12/2026") && british.0[2].hasSuffix("15:05"))
     }
 
     @Test func aBoardAndACalendarAreEvaluatedLikeInTheWindow() async throws {

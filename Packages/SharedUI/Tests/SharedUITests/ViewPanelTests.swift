@@ -97,6 +97,27 @@ private func openView(_ session: VaultSession, _ text: String) async throws -> V
         #expect(model.accepts("", inColumn: "price"))
     }
 
+    @Test func aCellTypedInTheLocaleIsWrittenInTheStoredForm() async throws {
+        let (session, folder) = try await viewsSession()
+        let model = try await openView(
+            session, "type: table\nsource: folder:P\ncolumns: [title, price:number, due:date]\nsort: title")
+        model.locale = Locale(identifier: "cs_CZ")
+        #expect(model.accepts("1 234,5", inColumn: "price"))
+        #expect(model.accepts("24. 12. 2026", inColumn: "due"))
+        #expect(!model.accepts("24/12/2026 x", inColumn: "due"))
+        guard case .table(let table)? = model.result, let row = table.rows.first(where: { $0.title == "Zahrada" })
+        else { Issue.record("no table"); return }
+        await model.setCell(row: row, column: "price", text: "1 234,5")
+        #expect(model.actionFailure == nil)
+        guard case .table(let next)? = model.result, let again = next.rows.first(where: { $0.title == "Zahrada" })
+        else { Issue.record("no table"); return }
+        await model.setCell(row: again, column: "due", text: "24. 12. 2026 9:30")
+        let text = try String(contentsOf: folder.url.appendingPathComponent("P/Zahrada.md"), encoding: .utf8)
+        #expect(text.contains("price: 1234.5"))
+        #expect(text.contains("due: 2026-12-24T09:30:00"))
+        #expect(!text.contains(","))
+    }
+
     @Test func aStaleCellEditIsRefusedAndTheFileKeepsTheOtherChange() async throws {
         let (session, folder) = try await viewsSession()
         let model = try await openView(session, "type: table\nsource: folder:P\ncolumns: [title, status]")

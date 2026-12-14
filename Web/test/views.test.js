@@ -97,11 +97,15 @@ describe("view block", () => {
       ],
       undated: [{ note: 1, text: "Někdy", state: "progress" }],
     };
-    const h = render(block("type: calendar"), { viewBlocks: { "type: calendar": data }, labels: { "view.undated": "Bez termínu" } });
+    const h = render(block("type: calendar"), { viewBlocks: { "type: calendar": data }, labels: { "view.undated": "Bez termínu", locale: "cs-CZ" } });
     expect(h).toContain("prosinec 2026");
     expect(h).toContain('class="view-day today"');
     expect(h).toContain('class="view-note view-daily" href="note62://vault/Daily/2026-12-10.md" data-view-note="0">10</a>');
-    expect(h).toContain('<span class="view-time">09:30</span>');
+    expect(h).toContain('<span class="view-time">9:30</span>');
+    const american = render(block("type: calendar"), { viewBlocks: { "type: calendar": data }, labels: { locale: "en-US" } });
+    expect(american.replace(/[\u202f\u00a0]/g, " ")).toContain('<span class="view-time">9:30 AM</span>');
+    const clock24 = render(block("type: calendar"), { viewBlocks: { "type: calendar": data }, labels: { locale: "en-US", hourCycle: "h23" } });
+    expect(clock24).toContain('<span class="view-time">09:30</span>');
     expect(h).toContain("view-entry task-open preview");
     expect(h).toContain("Bez termínu");
     expect(h).toContain("Někdy");

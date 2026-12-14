@@ -39,9 +39,10 @@ export function decorateTaskText(text, state = { dateSeen: false }) {
     } else if (kind === "priority") {
       pieces.push({ html: `<span class="chip chip-priority p${m[1].length}">${m[1]}</span>` });
     } else if (kind === "repeat") {
-      pieces.push({ html: `<span class="chip chip-repeat">${esc(m[0])}</span>` });
+      // the written token stays in `data-repeat`: hydration words it in the language of the app when it has the labels
+      pieces.push({ html: `<span class="chip chip-repeat" data-repeat="${esc(m[0])}">${esc(m[0])}</span>` });
     } else {
-      pieces.push({ html: `<span class="chip chip-done">${m[1]}</span>` });
+      pieces.push({ html: `<span class="chip chip-done" data-date="${m[1]}">${m[1]}</span>` });
     }
     rest = rest.slice(m.index + m[0].length);
   }

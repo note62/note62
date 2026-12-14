@@ -7,7 +7,6 @@
 "date.noTime" = "No time";
 "date.cancel" = "Cancel";
 "date.time" = "Time";
-"date.timePlaceholder" = "HH:MM";
 "date.repeat" = "Repeat";
 "date.repeat.none" = "None";
 "date.repeat.day" = "Every day";

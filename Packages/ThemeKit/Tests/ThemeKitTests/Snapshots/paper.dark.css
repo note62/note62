@@ -37,6 +37,10 @@
   --n62-syntax-frontmatter-key: #B8A8E0;
   --n62-syntax-priority: #F0B070;
   --n62-syntax-block-id: #A89C88;
+  --n62-syntax-keyword: #E59BC8;
+  --n62-syntax-operator: #E0A06A;
+  --n62-syntax-string: #A8D08D;
+  --n62-syntax-number: #8FC1D8;
   --n62-highlight-weight: 700;
   --n62-font-ui: system-ui, -apple-system, sans-serif;
   --n62-font-editor: ui-serif, "New York", Georgia, serif;

@@ -13,6 +13,9 @@ import ViewsKit
 @Observable
 public final class ViewPanelModel: Identifiable {
     public let id = UUID()
+    /// The locale of the person: the cells show dates and numbers in it and read what is typed in it. What is
+    /// written to the frontmatter does not depend on it.
+    @ObservationIgnored public var locale: Locale = .current
     /// The name of the saved view; `nil` for a view that was not saved.
     public internal(set) var name: String?
     public private(set) var definition: ViewDefinition
@@ -187,10 +190,10 @@ public final class ViewPanelModel: Identifiable {
         !ViewNote.builtinColumns.contains(column) || column == "created"
     }
 
-    /// Whether a text can be stored in a cell of the column (`abc` is not a number).
+    /// Whether a text can be stored in a cell of the column (`abc` is not a number); the text is read in the locale.
     public func accepts(_ text: String, inColumn column: String) -> Bool {
         guard let type = tableResult?.columns.first(where: { $0.name == column })?.type else { return true }
-        return type == .text || ViewValue.parse(text, as: type) != nil
+        return type == .text || ViewValue.parse(text, as: type, locale: locale) != nil
     }
 
     /// Stores the text typed in a cell. Blank removes the value of the property.
@@ -201,7 +204,8 @@ public final class ViewPanelModel: Identifiable {
         guard let table = tableResult, let position = table.columns.firstIndex(where: { $0.name == column }),
             row.cells.indices.contains(position), canEdit(column: column)
         else { return false }
-        let value = ViewValue.parse(text, as: table.columns[position].type) ?? ViewValue.infer(text)
+        let value =
+            ViewValue.parse(text, as: table.columns[position].type, locale: locale) ?? ViewValue.infer(text)
         guard value != row.cells[position] else { return true }
         return await perform(
             .setProperty(

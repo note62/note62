@@ -52,6 +52,7 @@ Mimo `Apps/` a `Packages/` leží `Tools/`: samostatné Swift balíčky s přík
 | `settings.json` | nastavení vaultu (složka denních poznámek, šablony, ignorované cesty); klíče `dailyFolder`, `dailyFormat`, `dailyTemplate`, `templatesFolder`, `ignore`, viz [03](03-editor.md). Aplikace ho jen čte. Čas notifikací úkolů je nastavení aplikace, ne vaultu ([07](07-ukoly.md)) | ano |
 | `themes/` | vlastní témata | ano |
 | `lock-keys/`, `locked.json`, `locked-folders/` | klíče a seznam zamčených poznámek a složek ([16](16-zamcene-poznamky.md)); soubory `*.lock` jsou jen dočasné zámky `flock` | zatím ne (.note62/ se nesynchronizuje, viz [06](06-sync.md)) |
+| `favorites.json` | oblíbené poznámky: verze formátu a pole cest od kořene vaultu (NFC) ve vlastním pořadí ([09](09-gui.md)); neplatný nebo neznámý soubor se nepřepisuje | zatím ne (jako celá `.note62/`; oblíbené jsou zatím na zařízení s vaultem a připojí se, až se bude synchronizovat `.note62/`, stejně jako uložené pohledy) |
 | `views/` | uložené pohledy ([18](18-pohledy.md)) | zatím ne (jako celá `.note62/`) |
 | `encryption-required` | značka povinného šifrovaného přenosu (`note62d`, [ADR 0008](adr/0008-sifrovany-prenos-note62d.md)) | ne |
 

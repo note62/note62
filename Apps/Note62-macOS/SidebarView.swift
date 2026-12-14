@@ -32,6 +32,7 @@ struct SidebarView: View {
                 switch section {
                 case .files:
                     FilesSidebar(session: session, lockFlow: $lockFlow, refactor: $refactor, takesFocus: takesFocus)
+                case .favorites: FavoritesSection(session: session)
                 case .tasks: TaskViewsSection(session: session)
                 case .views: SavedViewsSection(session: session)
                 // Another session is another view, so that it counts as a panel that appeared.
@@ -76,6 +77,7 @@ private struct SidebarHeader: View {
     @Environment(\.chrome) private var chrome
     @AppStorage("sidebarSort") private var sortRaw = TreeSortOrder.nameAscending.rawValue
     @AppStorage("tagsSort") private var tagSortRaw = TagSortOrder.frequency.rawValue
+    @AppStorage("favoritesSort") private var favoritesSortRaw = FavoriteOrder.custom.rawValue
 
     private var sort: TreeSortOrder { TreeSortOrder(rawValue: sortRaw) ?? .nameAscending }
 
@@ -107,6 +109,7 @@ private struct SidebarHeader: View {
                 if section == .views { NewViewMenu(session: session) }
                 if section == .tasks { NewTaskButton(session: session) }
                 if section == .tags { tagSortMenu }
+                if section == .favorites { favoritesSortMenu }
             }
         }
         .padding(.horizontal, 8)
@@ -133,6 +136,27 @@ private struct SidebarHeader: View {
             Picker("Sort", selection: $tagSortRaw) {
                 Text("Name (A to Z)").tag(TagSortOrder.name.rawValue)
                 Text("Frequency (most notes first)").tag(TagSortOrder.frequency.rawValue)
+            }
+            .pickerStyle(.inline)
+            .labelsHidden()
+        } label: {
+            HeaderIcon(symbol: "arrow.up.arrow.down")
+        }
+        .menuStyle(.button)
+        .menuIndicator(.hidden)
+        .buttonStyle(.plain)
+        .fixedSize()
+        .help("Sort")
+        .accessibilityLabel(Text("Sort"))
+    }
+
+    /// The order of the favorites: the user's own (dragging), by name, by the last change.
+    private var favoritesSortMenu: some View {
+        Menu {
+            Picker("Sort", selection: $favoritesSortRaw) {
+                Text("Custom order").tag(FavoriteOrder.custom.rawValue)
+                Text("Name (A to Z)").tag(FavoriteOrder.name.rawValue)
+                Text("Last modified (newest first)").tag(FavoriteOrder.modified.rawValue)
             }
             .pickerStyle(.inline)
             .labelsHidden()
@@ -368,7 +392,7 @@ private struct FilesSidebar: View {
 }
 
 /// One row of the tree, 24 pt: the chevron of a folder, the icon of the kind and the name.
-private struct SidebarRow: View {
+struct SidebarRow: View {
     let row: TreeRow
     let isSelected: Bool
     var boldFolder = false

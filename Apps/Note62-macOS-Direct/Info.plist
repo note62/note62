@@ -29,5 +29,18 @@
 	<true/>
 	<key>SURequireSignedFeed</key>
 	<true/>
+	<key>UTExportedTypeDeclarations</key>
+	<array>
+		<dict>
+			<key>UTTypeIdentifier</key>
+			<string>com.note62.app.favorite-row</string>
+			<key>UTTypeDescription</key>
+			<string>Note62 favorite</string>
+			<key>UTTypeConformsTo</key>
+			<array>
+				<string>public.data</string>
+			</array>
+		</dict>
+	</array>
 </dict>
 </plist>

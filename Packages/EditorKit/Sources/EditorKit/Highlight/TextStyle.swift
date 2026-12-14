@@ -34,6 +34,10 @@ public enum ColorRole: String, Sendable, Hashable, CaseIterable {
     case syntaxFrontmatterKey = "syntax.frontmatterKey"
     case syntaxPriority = "syntax.priority"
     case syntaxBlockId = "syntax.blockId"
+    case syntaxKeyword = "syntax.keyword"
+    case syntaxOperator = "syntax.operator"
+    case syntaxString = "syntax.string"
+    case syntaxNumber = "syntax.number"
 }
 
 /// Which element is drawn as a chip: the text stays in the file, only the drawing differs (docs/03).
@@ -159,6 +163,17 @@ public struct TextStyle: Sendable, Hashable {
         }
     }
     // swiftlint:enable cyclomatic_complexity
+
+    /// The style of a token of a diagram source (docs/03).
+    public static func style(for kind: DiagramTokenKind) -> TextStyle {
+        switch kind {
+        case .keyword: TextStyle(foreground: .syntaxKeyword, bold: true)
+        case .operator: TextStyle(foreground: .syntaxOperator)
+        case .string: TextStyle(foreground: .syntaxString)
+        case .number: TextStyle(foreground: .syntaxNumber)
+        case .comment: TextStyle(foreground: .syntaxComment, italic: true)
+        }
+    }
 
     /// Heading sizes of docs/03: H1 1.3x, H2 1.11x (15 pt next to 13.5 pt text in the design), H3 1.05x.
     static func headingScale(_ level: Int) -> Double {

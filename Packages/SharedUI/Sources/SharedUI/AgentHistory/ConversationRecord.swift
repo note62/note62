@@ -275,7 +275,7 @@ extension StoredNotice {
         case .freshAgentContext: self = .freshAgentContext
         // Not saved: it would hang at the top of the new conversation when it is opened from the history.
         case .conversationDeleted, .onDeviceFallback, .agentWriteRefused, .agentNotRestricted, .agentChangesUnknown,
-            .agentModeLeft, .agentModeLoop:
+            .agentModeLeft, .agentModeLoop, .recipientGone:
             return nil
         }
     }

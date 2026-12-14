@@ -57,6 +57,25 @@ extension AgentPanelModel {
         }
     }
 
+    /// Whether the open conversation was held with an agent that is gone from the settings: it is shown for reading and
+    /// waits for the person to choose who it goes on with (`continueConversation(with:)`).
+    public var awaitsRecipient: Bool { recipientGone }
+
+    /// Hands the open conversation to `choice` and keeps it: the messages stay on screen and the agent gets them with
+    /// the next message. This is what a conversation without its recipient needs, unlike `startConversation(with:)`,
+    /// which ends it. Without a missing recipient it starts a new conversation, like `startConversation(with:)`.
+    public func continueConversation(with choice: AgentStartChoice) {
+        guard recipientGone else {
+            startConversation(with: choice)
+            return
+        }
+        switch choice {
+        case .provider(let provider): selectProvider(provider)
+        case .acp(let id): selectBackend(.acp(id))
+        case .remote(let id): selectBackend(.remote(id))
+        }
+    }
+
     /// Whether the conversation runs with this agent (a new conversation with it would change nothing).
     public func isCurrent(_ choice: AgentStartChoice) -> Bool {
         switch choice {

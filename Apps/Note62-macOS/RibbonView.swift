@@ -5,6 +5,7 @@ import SwiftUI
 /// What the sidebar shows; the ribbon picks it (docs/09).
 enum SidebarSection: String, CaseIterable, Identifiable {
     case files
+    case favorites
     case tasks
     case views
     case tags
@@ -17,6 +18,7 @@ enum SidebarSection: String, CaseIterable, Identifiable {
     var symbol: String {
         switch self {
         case .files: "folder"
+        case .favorites: "star"
         case .tasks: "checklist"
         case .views: "rectangle.stack"
         case .tags: "tag"
@@ -26,6 +28,7 @@ enum SidebarSection: String, CaseIterable, Identifiable {
     var title: LocalizedStringKey {
         switch self {
         case .files: "Files"
+        case .favorites: "Favorites"
         case .tasks: "Tasks"
         case .views: "Views"
         case .tags: "Tags"
@@ -58,6 +61,7 @@ struct RibbonView: View {
                 .overlay(alignment: .bottom) { chrome.hairline.frame(height: 1) }
             VStack(spacing: 2) {
                 sectionButton(.files, help: "Files")
+                sectionButton(.favorites, help: "Favorites")
                 RibbonButton(symbol: "magnifyingglass", label: "Search", help: "Search in Vault… (⌘K)") {
                     overlay = .search
                 }

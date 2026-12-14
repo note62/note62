@@ -81,6 +81,22 @@
         }
       }
     },
+    "Add a note with the star at the top right of the note.": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Poznámku přidáte hvězdičkou vpravo nahoře v liště poznámky."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Add a note with the star at the top right of the note."
+          }
+        }
+      }
+    },
     "Add column": {
       "localizations": {
         "cs": {
@@ -177,6 +193,54 @@
         }
       }
     },
+    "Add to Favorites": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Přidat do oblíbených"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Add to Favorites"
+          }
+        }
+      }
+    },
+    "Custom order": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Vlastní pořadí"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Custom order"
+          }
+        }
+      }
+    },
+    "Favorites": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Oblíbené"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Favorites"
+          }
+        }
+      }
+    },
     "Frequency (most notes first)": {
       "localizations": {
         "cs": {
@@ -221,6 +285,118 @@
           "stringUnit": {
             "state": "translated",
             "value": "Hide the sidebar; the ribbon opens it over the note (⌃⌘S)"
+          }
+        }
+      }
+    },
+    "Last modified (newest first)": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Poslední úprava (nejnovější první)"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Last modified (newest first)"
+          }
+        }
+      }
+    },
+    "No favorites": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Žádné oblíbené"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "No favorites"
+          }
+        }
+      }
+    },
+    "Remove from Favorites": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Odebrat z oblíbených"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Remove from Favorites"
+          }
+        }
+      }
+    },
+    "Show in Tree": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Zobrazit ve stromu"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Show in Tree"
+          }
+        }
+      }
+    },
+    "The favorites cannot be read": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Oblíbené nejdou přečíst"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The favorites cannot be read"
+          }
+        }
+      }
+    },
+    "The favorites could not be saved.": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Oblíbené se nepodařilo uložit."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The favorites could not be saved."
+          }
+        }
+      }
+    },
+    "The list of favorites of this vault is damaged or newer than this app. It was left as it is.": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Seznam oblíbených v tomto vaultu je poškozený nebo pochází z novější verze. Zůstal beze změny."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The list of favorites of this vault is damaged or newer than this app. It was left as it is."
           }
         }
       }
@@ -541,6 +717,22 @@
           "stringUnit": {
             "state": "translated",
             "value": "%@ – declined by the app"
+          }
+        }
+      }
+    },
+    "Continue with…": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Pokračovat s…"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Continue with…"
           }
         }
       }
@@ -1517,6 +1709,22 @@
           "stringUnit": {
             "state": "translated",
             "value": "Start With an Empty Window"
+          }
+        }
+      }
+    },
+    "The agent of this conversation is gone.": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Agent této konverzace už není."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The agent of this conversation is gone."
           }
         }
       }
@@ -17649,6 +17857,22 @@
           "stringUnit": {
             "state": "translated",
             "value": "This conflict was changed elsewhere in the meantime. The list is up to date."
+          }
+        }
+      }
+    },
+    "This conversation was held with %@, which is no longer in the settings. It is shown for reading. Choose an agent to continue: only then does it get the earlier messages.": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Tato konverzace byla vedena s agentem %@, který už není v nastavení. Zobrazuje se jen ke čtení. Pro pokračování vyberte agenta: teprve ten dostane dřívější zprávy."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "This conversation was held with %@, which is no longer in the settings. It is shown for reading. Choose an agent to continue: only then does it get the earlier messages."
           }
         }
       }

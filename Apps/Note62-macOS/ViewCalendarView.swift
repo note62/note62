@@ -166,7 +166,9 @@ private struct EntryChip: View {
     var body: some View {
         let finished = entry.state == .done || entry.state == .cancelled
         let chip = HStack(spacing: 4) {
-            if let time = entry.due?.time { Text(time.description).chromeFont(10).monospacedDigit() }
+            if let time = entry.due?.time {
+                Text(time.formatted(locale: model.locale)).chromeFont(10).monospacedDigit()
+            }
             Text(entry.text).lineLimit(1).strikethrough(finished)
         }
         .chromeFont(11)
