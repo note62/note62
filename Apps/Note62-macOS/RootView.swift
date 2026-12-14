@@ -55,6 +55,7 @@ struct RootView: View {
             }
             .modifier(McpAttachment(model: model))
             .taskNotifications(for: model)
+            .noteLinks(for: model)
             // The setting of the search by meaning takes effect in the open vault at once (Settings › Vault).
             .onChange(of: searchByMeaning) { model.setEnrichment(SearchSettings.enrichment) }
             .focusedSceneValue(\.appModel, model)
@@ -147,6 +148,8 @@ struct RootView: View {
     }
 
     private func start() async {
+        // Links `note62://open?…` wait until the window has restored its vault (also after a debug run's return).
+        defer { NoteLinkOpener.shared.register(model) }
         #if DEBUG
         DebugScreenshot.scheduleIfRequested()
         DebugSync.openSettingsIfRequested()
