@@ -1,5 +1,6 @@
 import SharedUI
 import SwiftUI
+import TasksKit
 
 /// The tabs of the right panel (docs/09), in the order of the icons in its bar.
 enum InspectorTab: String, CaseIterable, Identifiable {
@@ -170,7 +171,7 @@ struct PanelSectionTitle: View {
     var body: some View {
         HStack(spacing: 6) {
             Text(title)
-            if let count { Text(verbatim: String(count)).monospacedDigit() }
+            if let count { Text(verbatim: CountText.number(count)).monospacedDigit() }
         }
         .chromeFont(11, .semibold)
         .foregroundStyle(chrome.muted)

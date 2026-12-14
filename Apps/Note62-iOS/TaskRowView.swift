@@ -78,7 +78,7 @@ struct TaskRowView: View {
                 Text(verbatim: "#\(tag)").font(.footnote).foregroundStyle(palette.tag)
             }
             if row.subtaskCount > 0 {
-                Text(verbatim: "\(row.completedSubtaskCount)/\(row.subtaskCount)")
+                Text(verbatim: CountText.ratio(row.completedSubtaskCount, of: row.subtaskCount))
                     .font(.footnote)
                     .foregroundStyle(palette.muted)
                     .monospacedDigit()

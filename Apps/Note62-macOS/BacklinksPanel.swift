@@ -1,6 +1,7 @@
 import LockKit
 import SharedUI
 import SwiftUI
+import TasksKit
 import VaultKit
 
 /// Backlinks of the open note (docs/09): the notes that link to it with the lines, and the notes that only
@@ -18,7 +19,7 @@ struct BacklinksPanel: View {
         VStack(spacing: 0) {
             PanelHeader(title: "Backlinks") {
                 if !result.linked.isEmpty {
-                    Text(verbatim: String(result.linked.count)).chromeFont(11).foregroundStyle(chrome.muted)
+                    Text(verbatim: CountText.number(result.linked.count)).chromeFont(11).foregroundStyle(chrome.muted)
                 }
             }
             Group {
