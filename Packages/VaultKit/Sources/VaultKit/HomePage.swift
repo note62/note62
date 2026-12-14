@@ -82,7 +82,12 @@ extension Vault {
     /// Reads the manifest, applies `change` to the page and writes the file atomically under the lock of
     /// `vault.json`, so the roles and the unknown keys of the file stay as they are.
     private func updateHomePage(_ change: (HomePage) -> HomePage) throws {
-        try serializingFolderRoles(requireLock: true) { _ in
+        try serializingFolderRoles(requireLock: true) { _ in try applyHomePageChange(change) }
+    }
+
+    /// The part of ``updateHomePage(_:)`` that runs under the lock of `vault.json` (the caller holds it).
+    func applyHomePageChange(_ change: (HomePage) -> HomePage) throws {
+        do {
             let manifestURL = rootURL.appendingPathComponent(Self.metadataFolderName)
                 .appendingPathComponent("vault.json")
             var (current, existing) = try Self.readManifestAndBytes(at: manifestURL)

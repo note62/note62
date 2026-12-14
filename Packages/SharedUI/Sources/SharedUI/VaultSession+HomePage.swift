@@ -30,9 +30,11 @@ extension VaultSession {
         if current != homePage { homePage = current }
     }
 
-    /// `path` when it is a note that can be opened as the home page (a locked note is not opened without a request).
+    /// `path` when it is a note that can be opened as the home page (a locked note is not opened without a request,
+    /// a note being moved to the trash or locked is not opened at all).
     func homeNotePath(_ path: String) -> String? {
-        guard let item = root.item(at: path), item.opensInEditor, !item.isLocked else { return nil }
+        guard let item = root.item(at: path), item.opensInEditor, !item.isLocked, !isHeldByMove(item.id)
+        else { return nil }
         return item.id
     }
 

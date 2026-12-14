@@ -321,6 +321,10 @@ public final class VaultSession {
         if scanFailure == nil {
             restoreWorkspace()
             openHomePageOnStart()
+            // The home page is open when the start ends: a link that opens a note right after it (a closed vault
+            // opened by `note62://open`) is not replaced by a daily note created in the meantime.
+            await homeStartTask?.value
+            guard !stopped else { return }
         }
         isLoading = false
         startIndexing()

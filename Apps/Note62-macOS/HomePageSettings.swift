@@ -86,7 +86,7 @@ private struct HomePageNoteSheet: View {
             Text("Choose Home Page Note").chromeFont(14, .semibold)
             TextField("Search notes", text: $model.query, prompt: Text(verbatim: ""))
                 .modifier(QueryFieldStyle(width: 360))
-                .onSubmit { accept(model.selected?.path) }
+                .onSubmit { accept(chosen) }
             List(model.results, selection: $selection) { result in
                 VStack(alignment: .leading, spacing: 0) {
                     Text(result.title).lineLimit(1)
@@ -102,15 +102,22 @@ private struct HomePageNoteSheet: View {
                 Button("Cancel", role: .cancel) { dismiss() }
                     .keyboardShortcut(.cancelAction)
                     .buttonStyle(AppButtonStyle(.secondary, palette: chrome))
-                Button("Choose") { accept(selection ?? model.selected?.path) }
+                Button("Choose") { accept(chosen) }
                     .keyboardShortcut(.defaultAction)
                     .buttonStyle(AppButtonStyle(.primary, palette: chrome))
-                    .disabled(selection == nil && model.selected == nil)
+                    .disabled(chosen == nil)
             }
         }
         .padding(20)
         .background(chrome.chrome)
         .task { model.setCandidates(await session.quickOpenCandidates()) }
+    }
+
+    /// The note Return and Choose both take: the highlighted row while the results still list it, else the first
+    /// result of the search.
+    private var chosen: String? {
+        if let selection, model.results.contains(where: { $0.path == selection }) { return selection }
+        return model.selected?.path
     }
 
     private func accept(_ path: String?) {

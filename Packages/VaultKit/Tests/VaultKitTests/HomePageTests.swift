@@ -47,6 +47,17 @@ import Testing
         #expect(vault.loadHomePage() == .note("Areas/Hub/Home.md"))
     }
 
+    /// A move that no window makes (an agent through the server) is followed too: the vault moves it.
+    @Test func aMoveOfTheVaultIsFollowed() throws {
+        let vault = try makeVault()
+        _ = try vault.writeNote("# Start\n", to: "Hub/Start.md")
+        try vault.setHomePage(.note("Hub/Start.md"))
+        try vault.move(from: "Hub/Start.md", to: "Hub/Home.md")
+        #expect(vault.loadHomePage() == .note("Hub/Home.md"))
+        try vault.move(from: "Hub", to: "Areas/Hub")
+        #expect(vault.loadHomePage() == .note("Areas/Hub/Home.md"))
+    }
+
     @Test func keepsRolesAndUnknownKeys() throws {
         let vault = try makeVault()
         try FileManager.default.createDirectory(

@@ -138,6 +138,32 @@ private func homeSession(
         #expect(folder.exists("Journal/2026-12-11.md"))
     }
 
+    /// A link opened right after the start (`note62://open` of a closed vault) is not replaced by the home page.
+    @Test func theDailyHomePageIsOpenWhenTheStartEnds() async throws {
+        let (session, folder) = try await homeSession(.dailyNote)
+        defer {
+            session.stop()
+            withExtendedLifetime(folder) {}
+        }
+        #expect(session.tabs.map(\.path) == ["Journal/2026-12-11.md"])
+        session.open("A.md")
+        await session.homeStartTask?.value
+        #expect(session.activeTab?.path == "A.md")
+    }
+
+    /// The home note being moved to the trash cannot be opened: the last tab closing takes the note changed last.
+    @Test func aHomeNoteBeingTrashedIsNotTheReplacement() async throws {
+        let (session, folder) = try await homeSession(.note("Home.md"))
+        defer {
+            session.stop()
+            withExtendedLifetime(folder) {}
+        }
+        session.items.beingTrashed.insert("Home.md")
+        #expect(await session.emptyWindowTarget() == .note("Sub/B.md"))
+        session.items.beingTrashed.remove("Home.md")
+        #expect(await session.emptyWindowTarget() == .note("Home.md"))
+    }
+
     @Test func closingTheLastTabOpensTheHomeNote() async throws {
         let (session, folder) = try await homeSession(.note("Home.md"))
         defer {
