@@ -76,49 +76,49 @@ extension NoteWriter {
         let path = try resolveExisting(requested, notFound: "Note not found: \(requested)")
         try policy.existing(path)
         let notes = configuration.notes
-        for _ in 0..<configuration.maxAttempts {
-            let current = try read(path)
-            let prefix = hasBOM(path) ? "\u{FEFF}" : ""
-            let broken = try await brokenLinks(toNote: path)
-            let summary = Self.deleteSummary("a note", broken)
-            if actor.proposalsOnly {
-                return try await propose(
-                    tool: "delete_note", path: path, old: "", new: "", summary: summary, showsDiff: false)
-            }
-            // The text goes to the history first: when it cannot be kept, nothing is deleted.
-            let version: String?
-            do {
-                version = try await configuration.history.preserve(
-                    path: path, data: Data((prefix + current).utf8), tool: "delete_note", protecting: [])
-            } catch {
-                configuration.log("history failed for delete_note: \(error)")
-                throw ToolError("The version history is not available, so the note was not deleted.")
-            }
-            try await recheck(path, saved: version)
-            try Task.checkCancellation()
-            let vault = vault
-            let policy = policy
-            let moment = notes.clock()
-            let trashed: String
-            do {
-                // The note goes only while it still has the text that was kept, and it is not locked meanwhile.
-                trashed = try await configuration.serializer.exclusively {
-                    try policy.allowed(path)
-                    return try vault.moveToTrash(path, ifUnchangedFrom: current, at: moment)
-                }
-            } catch VaultError.conflict {
-                continue
-            } catch VaultError.notFound, VaultError.symbolicLink, VaultError.invalidPath {
-                throw ToolError("Note not found: \(path)")
-            } catch let error as VaultError {
-                throw Self.describe(error)
-            }
-            return Self.deleted(path, trashed: trashed, summary: summary, broken: broken, version: version)
+        let current = try read(path)
+        let prefix = hasBOM(path) ? "\u{FEFF}" : ""
+        let broken = try await brokenLinks(toNote: path)
+        let summary = Self.deleteSummary("a note", broken)
+        if actor.proposalsOnly {
+            return try await propose(
+                tool: "delete_note", path: path, old: "", new: "", summary: summary, showsDiff: false)
         }
-        throw WriteConflict(
-            message:
-                "The note was changed by someone else while it was being deleted. It was not deleted: "
-                + "read the note again and decide whether it should still go.")
+        // The text goes to the history first: when it cannot be kept, nothing is deleted.
+        let version: String?
+        do {
+            version = try await configuration.history.preserve(
+                path: path, data: Data((prefix + current).utf8), tool: "delete_note", protecting: [])
+        } catch {
+            configuration.log("history failed for delete_note: \(error)")
+            throw ToolError("The version history is not available, so the note was not deleted.")
+        }
+        try await recheck(path, saved: version)
+        try Task.checkCancellation()
+        let vault = vault
+        let policy = policy
+        let moment = notes.clock()
+        let trashed: String
+        do {
+            // The note goes only while it still has the text that was kept, it is not locked meanwhile and it is
+            // still a plain file. A note that changed is never deleted on the strength of its new text: the caller
+            // reads it again and decides.
+            trashed = try await configuration.serializer.exclusively {
+                try policy.allowed(path)
+                try Self.requireRegularFile(path, in: vault)
+                return try vault.moveToTrash(path, ifUnchangedFrom: current, at: moment)
+            }
+        } catch VaultError.conflict {
+            throw WriteConflict(
+                message:
+                    "The note was changed by someone else while it was being deleted. It was not deleted: "
+                    + "read the note again and decide whether it should still go.")
+        } catch VaultError.notFound, VaultError.symbolicLink, VaultError.invalidPath {
+            throw ToolError("Note not found: \(path)")
+        } catch let error as VaultError {
+            throw Self.describe(error)
+        }
+        return Self.deleted(path, trashed: trashed, summary: summary, broken: broken, version: version)
     }
 
     // MARK: Files
@@ -134,7 +134,7 @@ extension NoteWriter {
         let path = try resolveExisting(requested, notFound: "File not found: \(requested)")
         try policy.allowed(path)
         if NoteAccess.isNote(path) { throw ToolError("This is a note: use delete_note.") }
-        try requireRegularFile(path)
+        try Self.requireRegularFile(path, in: vault)
         // The links inside locked notes are not known (docs/16, "Přílohy a Nepoužité přílohy"): a plain attachment
         // may be the one a locked note shows, and the trash would break that note without anybody seeing it.
         if try vaultHoldsLockedNotes() {
@@ -156,6 +156,8 @@ extension NoteWriter {
         do {
             trashed = try await configuration.serializer.exclusively {
                 try policy.allowed(path)
+                // Replaced by a folder or a link while the call waited: that is not what was checked.
+                try Self.requireRegularFile(path, in: vault)
                 return try vault.moveToTrash(path, at: moment)
             }
         } catch VaultError.notFound, VaultError.symbolicLink, VaultError.invalidPath {
@@ -182,7 +184,7 @@ extension NoteWriter {
     }
 
     /// A plain file: not a folder, not a link (the vault does not follow links), nothing else.
-    private func requireRegularFile(_ path: String) throws {
+    private static func requireRegularFile(_ path: String, in vault: Vault) throws {
         let url: URL
         do {
             url = try vault.url(for: path)

@@ -224,6 +224,41 @@ struct DeleteToolsTests {
         #expect(try env.env.vault.listTrash().isEmpty)
     }
 
+    @Test func aNoteChangedOnceMeanwhileIsNotDeletedOnTheStrengthOfItsNewText() async throws {
+        let env = try await WriteEnv()
+        let root = env.root
+        let changed = OnceFlag()
+        env.history.onPreserve { path in
+            guard changed.first(), let handle = try? FileHandle(forWritingTo: root.appendingPathComponent(path))
+            else { return }
+            _ = try? handle.seekToEnd()
+            try? handle.write(contentsOf: Data("\nnový text\n".utf8))
+            try? handle.close()
+        }
+        await expectRefused(env, "delete_note", "Uvod.md", "changed", outcome: .conflict)
+        #expect(try env.text("Uvod.md").contains("nový text"))
+        #expect(try env.env.vault.listTrash().isEmpty)
+        #expect(env.history.versions.count == 1)
+    }
+
+    @Test func aNoteReplacedByAFolderWhileTheCallWaitedIsNotMoved() async throws {
+        let box = RootBox()
+        let swapper = SwappingSerializer { try box.swapForFolder("Uvod.md") }
+        let env = try await WriteEnv(prepare: { box.root = $0 }, serializer: swapper)
+        await expectRefused(env, "delete_note", "Uvod.md", "folder")
+        #expect(env.isFolder("Uvod.md") && env.exists("Uvod.md/dite.md"))
+        #expect(try env.env.vault.listTrash().isEmpty)
+    }
+
+    @Test func aFileReplacedByAFolderWhileTheCallWaitedIsNotMoved() async throws {
+        let box = RootBox()
+        let swapper = SwappingSerializer { try box.swapForFolder(Self.unused) }
+        let env = try await WriteEnv(prepare: { box.root = $0 }, serializer: swapper)
+        await expectRefused(env, "delete_file", Self.unused, "folder")
+        #expect(env.isFolder(Self.unused) && env.exists(Self.unused + "/dite.md"))
+        #expect(try env.env.vault.listTrash().isEmpty)
+    }
+
     @Test func aNoteLockedWhileItsTextWasBeingKeptIsNotDeletedAndLeavesNoPlainCopy() async throws {
         let env = try await WriteEnv()
         let root = env.root
@@ -350,5 +385,49 @@ struct DeleteToolsTests {
         let tools = noteWriteTools(configuration, actor: WriteActor(name: "t"))
         #expect(tools.map(\.name).suffix(2) == ["delete_note", "delete_file"])
         #expect(tools.allSatisfy { !$0.readOnly })
+    }
+}
+
+private final class OnceFlag: @unchecked Sendable {
+    private let lock = NSLock()
+    private var used = false
+    func first() -> Bool {
+        lock.withLock {
+            defer { used = true }; return !used
+        }
+    }
+}
+
+private final class RootBox: @unchecked Sendable {
+    var root: URL?
+
+    /// The item at `path` becomes a folder with a note in it.
+    func swapForFolder(_ path: String) throws {
+        guard let url = root?.appendingPathComponent(path) else { return }
+        try FileManager.default.removeItem(at: url)
+        try FileManager.default.createDirectory(at: url, withIntermediateDirectories: true)
+        try Data("x\n".utf8).write(to: url.appendingPathComponent("dite.md"))
+    }
+}
+
+/// Does `swap` right before the first change of files, like somebody else writing while the call waited.
+private final class SwappingSerializer: WriteSerializer, @unchecked Sendable {
+    private let inner = LocalWriteSerializer()
+    private let swap: @Sendable () throws -> Void
+    private let flag = OnceFlag()
+
+    init(_ swap: @escaping @Sendable () throws -> Void) { self.swap = swap }
+
+    func exclusively<T: Sendable>(_ work: @escaping @Sendable () throws -> T) async throws -> T {
+        if flag.first() { try swap() }
+        return try await inner.exclusively(work)
+    }
+}
+
+extension WriteEnv {
+    fileprivate func isFolder(_ path: String) -> Bool {
+        var directory: ObjCBool = false
+        return FileManager.default.fileExists(atPath: root.appendingPathComponent(path).path, isDirectory: &directory)
+            && directory.boolValue
     }
 }
