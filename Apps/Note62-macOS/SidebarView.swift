@@ -37,12 +37,30 @@ struct SidebarView: View {
                 }
             }
             .frame(maxHeight: .infinity)
+            SidebarFooter(session: session, model: model)
         }
         .frame(width: width)
         .frame(maxHeight: .infinity)
         .background(chrome.chrome)
         .accessibilityElement(children: .contain)
         .accessibilityLabel(Text("Vault"))
+    }
+}
+
+/// The bottom of the panel under every section: the vault switcher.
+private struct SidebarFooter: View {
+    let session: VaultSession
+    let model: AppModel
+    @Environment(\.chrome) private var chrome
+
+    var body: some View {
+        HStack(spacing: 0) {
+            VaultPicker(session: session, model: model)
+            Spacer(minLength: 0)
+        }
+        .padding(.horizontal, 8)
+        .frame(height: 34)
+        .overlay(alignment: .top) { chrome.hairline.frame(height: 1) }
     }
 }
 
