@@ -136,6 +136,19 @@ struct ACPWriteTests {
         await rig.client.shutdown()
     }
 
+    @Test func aWriteAfterStopIsRefused() async throws {
+        let rig = try await ACPHarness.make(files: vaultFiles, excluded: ["Personal"])
+        let session = try await rig.openSession()
+        let turn = Task { try await rig.client.prompt(session: session, [.text("go")]) }
+        await eventually("prompt at the agent") { await rig.agent.requests("session/prompt").count == 1 }
+        await rig.client.cancel(session: session)
+        #expect(await writeRequest(rig, rig.path("Plan.md"), "late\n")["error"] != nil)
+        #expect(try rig.env.read("Plan.md") == "one\ntwo\nthree\n")
+        turn.cancel()
+        _ = try? await turn.value
+        await rig.client.shutdown()
+    }
+
     @Test func aLockedPayloadUnderAMarkdownNameIsNotReplaced() async throws {
         let locked = "N62LOCK 1\n{}\nAAAA\n"
         let rig = try await ACPHarness.make(files: ["Hidden.md": locked, "Bom.md": "\u{FEFF}" + locked])

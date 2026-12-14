@@ -57,7 +57,9 @@ extension ACPClient {
 
     /// Writes the file at once, creating the folders and the file when they are missing. Nothing is asked.
     func writeTextFile(_ params: JSONValue?) throws -> JSONValue {
-        _ = try knownSession(params)
+        let sessionID = try knownSession(params)
+        // Stop ends what the agent may change: a write sent after it (queued or late) is refused.
+        guard sessions[sessionID]?.cancelling != true else { throw invalid("The turn was cancelled.") }
         let relative = try relativePath(params?["path"]?.stringValue)
         guard let content = params?["content"]?.stringValue else { throw invalid("Missing content.") }
         guard !access.isHidden(relative), !AgentNoteAccess.isLocked(relative) else { throw invalid(Self.unavailable) }
