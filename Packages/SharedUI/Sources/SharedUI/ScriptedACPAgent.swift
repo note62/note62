@@ -87,6 +87,8 @@ public final class ScriptedACPAgent: @unchecked Sendable {
         case pause(Duration)
         /// Waits for `session/cancel`, then ends the turn as cancelled.
         case hang
+        /// The agent never answers the prompt and ignores `session/cancel`; it is over only when it is terminated.
+        case stuck
         /// The agent exits in the middle of the turn (its end of the pipes closes).
         case crash
         /// The prompt fails with an error.
@@ -154,9 +156,16 @@ public final class ScriptedACPAgent: @unchecked Sendable {
         { [self] _, _ in
             ACPLaunchedAgent(
                 transport: transport, errorTail: { "The scripted agent stopped." },
-                terminate: { [agentSide] in await agentSide.close() })
+                terminate: { [self, agentSide] in
+                    lock.withLock { terminations += 1 }
+                    await agentSide.close()
+                })
         }
     }
+
+    /// How many times the application ended this agent (`ACPLaunchedAgent.terminate`).
+    public var terminationCount: Int { lock.withLock { terminations } }
+    private var terminations = 0
 
     /// While `true` the agent receives `session/set_config_option` and never answers it (an agent that hangs).
     public var stallsConfigChanges: Bool {
@@ -422,6 +431,9 @@ public final class ScriptedACPAgent: @unchecked Sendable {
                 try? await Task.sleep(for: duration)
             case .hang:
                 while !isCancelled { try? await Task.sleep(for: .milliseconds(10)) }
+            case .stuck:
+                while terminationCount == 0, !Task.isCancelled { try? await Task.sleep(for: .milliseconds(10)) }
+                return
             case .crash:
                 await agentSide.close()
                 return

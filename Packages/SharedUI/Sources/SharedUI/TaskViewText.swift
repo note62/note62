@@ -11,6 +11,7 @@ public enum TaskViewTitle {
         case .overdue: Text("Overdue")
         case .upcoming: Text("Upcoming")
         case .inProgress: Text("In Progress")
+        case .postponed: Text("Postponed")
         case .noDate: Text("No Date")
         case .done: Text("Done")
         case .byArea: Text("By Area")
@@ -26,6 +27,7 @@ public enum TaskViewTitle {
         case .overdue: String(localized: "Overdue")
         case .upcoming: String(localized: "Upcoming")
         case .inProgress: String(localized: "In Progress")
+        case .postponed: String(localized: "Postponed")
         case .noDate: String(localized: "No Date")
         case .done: String(localized: "Done")
         case .byArea: String(localized: "By Area")
@@ -41,6 +43,7 @@ public enum TaskViewTitle {
         case .overdue: .errorCircle
         case .upcoming: .calendarClock
         case .inProgress: .inProgress
+        case .postponed: .history
         case .noDate: .inbox
         case .done: .checkCircle
         case .byArea: .area

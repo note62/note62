@@ -199,6 +199,7 @@ struct TaskJSON: Encodable {
         case .inProgress: "in-progress"
         case .done: "done"
         case .cancelled: "cancelled"
+        case .postponed: "postponed"
         }
     }
 

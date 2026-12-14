@@ -75,6 +75,7 @@
 "shortcut.toggleTask" = "Přepnout úkol na hotový";
 "shortcut.taskInProgress" = "Úkol rozpracovaný";
 "shortcut.taskCancelled" = "Úkol zrušený";
+"shortcut.taskPostponed" = "Úkol odložený";
 "shortcut.bold" = "Tučně";
 "shortcut.italic" = "Kurzíva";
 "shortcut.strikethrough" = "Přeškrtnutí";

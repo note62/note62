@@ -422,6 +422,7 @@ extension VaultIndex {
         switch query.view {
         case .done: states = ["x"]
         case .inProgress: states = ["@"]
+        case .postponed: states = ["~"]
         case .noDate: states = [" "]
         default: states = [" ", "@"]
         }
@@ -444,7 +445,7 @@ extension VaultIndex {
                 conditions.append("t.done_date IS NOT NULL AND t.done_date >= ?")
                 arguments += [start.description]
             }
-        case .inProgress, .tag:
+        case .inProgress, .postponed, .tag:
             break
         }
         if let priority = query.priority {

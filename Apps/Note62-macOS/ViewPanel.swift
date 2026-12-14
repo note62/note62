@@ -61,6 +61,7 @@ enum ViewText {
             case "in-progress": return String(localized: "In Progress")
             case "done": return String(localized: "Done")
             case "cancelled": return String(localized: "Cancelled")
+            case "postponed": return String(localized: "Postponed")
             default: break
             }
         }

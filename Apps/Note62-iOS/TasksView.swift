@@ -31,7 +31,7 @@ private struct TasksContent: View {
     @Environment(\.scenePhase) private var scenePhase
 
     /// The views of the chips, in the order of docs/09.
-    private static let kinds: [TaskViewKind] = [.today, .upcoming, .overdue, .byArea, .done]
+    private static let kinds: [TaskViewKind] = [.today, .upcoming, .overdue, .byArea, .postponed, .done]
 
     /// Everything that makes the tasks of the view be evaluated again.
     private struct Trigger: Hashable {

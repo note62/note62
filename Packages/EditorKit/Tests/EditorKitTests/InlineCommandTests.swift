@@ -92,14 +92,24 @@ import Testing
         (.cancelled, "- [-] a|", "- [ ] a|"),
         (.cancelled, "- [x] a done:2026-12-10|", "- [-] a|"),
         (.inProgress, "- [x] a done:2026-12-10|", "- [@] a|"),
+        (.postponed, "- [ ] a @2026-12-20|", "- [~] a @2026-12-20|"),
+        (.postponed, "- [~] a @2026-12-20|", "- [ ] a @2026-12-20|"),
+        (.postponed, "- [x] a done:2026-12-10|", "- [~] a|"),
     ])
     func setsTheState(state: TaskMarkerState, input: String, expected: String) {
         #expect(run(.setTask(state), input) == expected)
     }
 
+    @Test func completingAPostponedRepeatingTaskAddsTheNextOccurrence() throws {
+        let result = try #require(run(.setTask(.done), "- [~] a @2026-12-11 every week|"))
+        #expect(result.contains("- [ ] a @2026-12-18 every week"))
+        #expect(result.contains("- [x] a @2026-12-11 every week"))
+    }
+
     @Test func stateOfALine() {
         #expect(EditorCommands.taskState(in: "- [@] a" as NSString, at: 3) == .inProgress)
         #expect(EditorCommands.taskState(in: "- [X] a" as NSString, at: 0) == .done)
+        #expect(EditorCommands.taskState(in: "- [~] a" as NSString, at: 0) == .postponed)
         #expect(EditorCommands.taskState(in: "- a" as NSString, at: 0) == nil)
     }
 }
@@ -275,6 +285,7 @@ import Testing
         (KeyChord("return", .command), .toggleTask),
         (KeyChord(".", [.command, .shift]), .setTask(.inProgress)),
         (KeyChord("-", [.command, .shift]), .setTask(.cancelled)),
+        (KeyChord(",", [.command, .shift]), .setTask(.postponed)),
         (KeyChord("b", .command), .wrap(.bold)),
         (KeyChord("B", .command), .wrap(.bold)),
         (KeyChord("i", .command), .wrap(.italic)),

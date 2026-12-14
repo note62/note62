@@ -4,7 +4,7 @@ import TasksKit
 /// The values of a task as they are stored in the `tasks` table. Built from a parsed task and read back from
 /// a row, so both sides of the identity matching compare the same strings.
 struct TaskColumns: Sendable, Hashable {
-    /// `" "`, `"@"`, `"x"` or `"-"`.
+    /// `" "`, `"@"`, `"x"`, `"-"` or `"~"`.
     var status: String
     var text: String
     /// `YYYY-MM-DD` or `YYYY-MM-DD HH:MM`.
@@ -42,6 +42,8 @@ struct TaskColumns: Sendable, Hashable {
 
     var hasTime: Bool { due.map { $0.count > 10 } ?? false }
     var isOpenLike: Bool { status == " " || status == "@" }
+    /// A task that completing turns into a done line (docs/07): open, in progress or postponed.
+    var isCompletable: Bool { isOpenLike || status == "~" }
     var isDone: Bool { status == "x" || status == "X" }
 
     /// Text and all tokens (docs/07, step 1 of the matching).
@@ -170,7 +172,7 @@ enum TaskIdentityMatcher {
             }
         }
 
-        /// Done and cancelled tasks that are still on a line as they were are history, not new completions: they
+        /// Done, cancelled and postponed tasks that are still on a line as they were are history, not new completions: they
         /// keep their ids before the lines that completed an open task are looked for.
         mutating func pairUnchangedClosedTasks() {
             let closed = oldFree.filter { !old[$0].columns.isOpenLike }
@@ -179,7 +181,7 @@ enum TaskIdentityMatcher {
             }
         }
 
-        /// A recurring task completed on another device: the old open task is now two lines, the done one with the
+        /// A recurring task completed on another device: the old open (or postponed) task is now two lines, the done one with the
         /// same due date and the open one (directly above it) with a later date. The done one is the old task, the
         /// open one is new.
         ///
@@ -189,7 +191,8 @@ enum TaskIdentityMatcher {
         /// completed occurrence keeps its id and an unchanged duplicate keeps its own.
         mutating func matchCompletedRecurrences() {
             var groups: [String: [Int]] = [:]
-            for oldIndex in oldFree where old[oldIndex].columns.isOpenLike && old[oldIndex].columns.recurrence != nil {
+            for oldIndex in oldFree
+            where old[oldIndex].columns.isCompletable && old[oldIndex].columns.recurrence != nil {
                 groups[old[oldIndex].columns.fullKey, default: []].append(oldIndex)
             }
             for olds in groups.values.sorted(by: { $0[0] < $1[0] }) {

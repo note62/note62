@@ -41,9 +41,16 @@ public actor ACPConnection {
     private var running: [UUID: Task<Void, Never>] = [:]
     private var started = false
     private var closedReason: ACPError?
+    private let maxPeerRequests: Int
 
-    public init(transport: any ACPTransport, diagnostic: (@Sendable (String) -> Void)? = nil) {
+    /// - Parameter maxPeerRequests: how many requests of the peer may run at once. An agent that sends more (a loop
+    ///   that asks again and again without waiting for the answer) gets an error for the surplus at once, so it cannot
+    ///   pile up tasks, cards and memory in the application.
+    public init(
+        transport: any ACPTransport, maxPeerRequests: Int = 64, diagnostic: (@Sendable (String) -> Void)? = nil
+    ) {
         self.transport = transport
+        self.maxPeerRequests = maxPeerRequests
         self.diagnostic = diagnostic
     }
 
@@ -219,6 +226,11 @@ public actor ACPConnection {
             await handler?.handleNotification(method: method, params: params)
         case .request(let id, let method, let params):
             guard let handler else { return }
+            guard running.count < maxPeerRequests else {
+                diagnostic?("Refused a request of the agent: too many are running.")
+                replyError(id: id, code: ACPErrorCode.internalError, message: "Too many requests are running")
+                return
+            }
             let key = UUID()
             running[key] = Task { [weak self] in
                 let outcome: Result<JSONValue, ACPError>

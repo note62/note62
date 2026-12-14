@@ -113,7 +113,7 @@ public enum KanbanItems: String, Sendable, Hashable {
 public enum KanbanGrouping: Sendable, Hashable {
     /// Notes: the value of a property of the frontmatter.
     case property(String)
-    /// Tasks: the state (`open`, `in-progress`, `done`, `cancelled`).
+    /// Tasks: the state (`open`, `in-progress`, `done`, `cancelled`, `postponed`).
     case state
     /// Tasks: the lane tags (`lanes: [k-udělání, čeká]`).
     case tag
