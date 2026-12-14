@@ -64,28 +64,25 @@ struct ACPAccessTests {
         }
         try await env.live { port in
             // No token and a wrong one: 4401.
-            let code1 = try await connectAgent(port: port, token: nil) { try await drain($0) }
+            let code1 = try await connectRefused(port: port, token: nil)
             #expect(code1 == 4401)
-            let code2 = try await connectAgent(port: port, token: "wrong-secret-0123456789abcdef") {
-                try await drain($0)
-            }
+            let code2 = try await connectRefused(port: port, token: "wrong-secret-0123456789abcdef")
             #expect(code2 == 4401)
             // A token that is valid but not for the agent (the scope is mcp and dav): 4403.
-            let code3 = try await connectAgent(port: port, token: writeSecret) { try await drain($0) }
+            let code3 = try await connectRefused(port: port, token: writeSecret)
             #expect(code3 == 4403)
             // An agent that the server does not offer, and a name that cannot be one.
-            let code4 = try await connectAgent(port: port, agent: "nothing") { try await drain($0) }
+            let code4 = try await connectRefused(port: port, agent: "nothing")
             #expect(code4 == 4403)
-            let code5 = try await connectAgent(port: port, agent: "bad name!") { try await drain($0) }
+            let code5 = try await connectRefused(port: port, agent: "bad name!")
             #expect(code5 == 4403)
             // Without the version of the protocol it is not a client of the agent.
             await #expect(throws: (any Error).self) {
                 try await connectAgent(port: port, version: nil) { try await drain($0) }
             }
             // The secret in the address is never read.
-            let inAddress = try await connectAgent(
-                port: port, token: nil, path: "/.note62d/acp?token=\(acpWriteSecret)"
-            ) { try await drain($0) }
+            let inAddress = try await connectRefused(
+                port: port, token: nil, path: "/.note62d/acp?token=\(acpWriteSecret)")
             #expect(inAddress == 4401)
         }
     }
@@ -106,9 +103,7 @@ struct ACPAccessTests {
             configuration.acp.agents[0].vaults = nil
         }
         try await env.live { port in
-            let code6 = try await connectAgent(port: port, token: "second-secret-0123456789abcdefg") {
-                try await drain($0)
-            }
+            let code6 = try await connectRefused(port: port, token: "second-secret-0123456789abcdefg")
             #expect(code6 == 4403)
             let reached = await connectedHello(port: port, token: acpWriteSecret, path: "/v/second/.note62d/acp")
             #expect(reached == nil)
@@ -125,7 +120,7 @@ struct ACPAccessTests {
             for index in configuration.tokens.indices { configuration.tokens[index].vaults = ["default", "second"] }
         }
         try await env.live { port in
-            let code7 = try await connectAgent(port: port, path: "/v/second/.note62d/acp") { try await drain($0) }
+            let code7 = try await connectRefused(port: port, path: "/v/second/.note62d/acp")
             #expect(code7 == 4403)
             let hello = await connectedHello(port: port, token: acpWriteSecret, path: "/v/default/.note62d/acp")
             #expect(hello != nil)
@@ -161,7 +156,7 @@ struct ACPAccessTests {
     /// The first message of a connection that was allowed, nil when it was refused.
     private func connectedHello(port: Int, token: String, path: String) async -> String? {
         let box = LineBox()
-        _ = try? await connectAgent(port: port, token: token, path: path) { link in
+        _ = try? await connectRefused(port: port, token: token, path: path) { link in
             if let text = try await link.next() { box.add(text) }
         }
         return box.lines.first
