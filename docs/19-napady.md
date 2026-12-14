@@ -45,6 +45,15 @@ Kalendáře úkolů (iCal) už `note62d` publikuje ([13](13-headless.md#ical-exp
 - Později: založení, změna a zrušení kanálu z aplikace, nový token kanálu (staré odběry přestanou fungovat).
 - Otevřené: zda kanál zakládat z aplikace (server by musel konfiguraci zapisovat), nebo zůstat jen u zobrazení kanálů z konfigurace.
 
+## Zachytávání z horní lišty (Mac)
+
+Ikona Note62 v řádku nabídek (horní lišta macOS) pro rychlé zachycení bez přepínání do hlavního okna, obdoba rychlého zachycení na iOS ([09](09-gui.md)).
+
+- Klik na ikonu (nebo globální zkratka) otevře malé okno s polem pro text: Enter uloží novou poznámku do Inboxu (stejné určení složky a stejná cesta zápisu jako zachycení na iOS, `VaultSession.captureFolder`), volba „Úkol“ uloží řádek `- [ ]` (s datem `@…` a tagy jako v editoru).
+- Další položky nabídky: Do Inboxu ze schránky (text nebo odkaz), poslední poznámky, Dnešní poznámka, otevřít hlavní okno.
+- Funguje i se zavřeným hlavním oknem; volitelně se aplikace spouští při přihlášení jen jako ikona v liště.
+- Otevřené: vault, do kterého se zachycuje, když je jich víc (poslední otevřený, nebo volba v Nastavení); zachycení do zamčeného Inboxu (zašifrovat, jako uložení konverzace agenta v [08](08-agent.md)).
+
 ## Další drobnosti
 
 Nápady z dřívějších částí, které zatím nemají fázi: Apple Watch (úkoly na dnes, diktování), vim režim, více kurzorů, přemapování zkratek, galerie komunitních témat, webové rozhraní headless.
