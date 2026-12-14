@@ -64,16 +64,34 @@ import ThemeKit
         }
     }
 
-    @Test func surfaceTakesTheThemeChosenForItsAppearance() {
+    @Test func surfaceIsTheThemeOfTheWindowInAnotherPalette() {
         let model = model(mode: .dark, surface: .light)
         model.select(theme: "paper", for: .light)
         model.select(theme: "studio", for: .dark)
-        #expect(model.active(system: .light).theme.id == "studio")
-        #expect(model.surface(system: .light).theme.id == "paper")
+        let window = model.active(system: .light)
+        let surface = model.surface(system: .light)
+        #expect(window.theme.id == "studio" && window.appearance == .dark)
+        #expect(surface.theme.id == "studio" && surface.appearance == .light)
         model.setNoteSurface(.dark)
         model.setMode(.light)
         #expect(model.active(system: .dark).theme.id == "paper")
-        #expect(model.surface(system: .dark).theme.id == "studio")
+        #expect(model.surface(system: .dark).theme.id == "paper")
+        #expect(model.surface(system: .dark).appearance == .dark)
+    }
+
+    @Test func themeWithOneAppearanceKeepsItsOwnPalette() throws {
+        let folder = FileManager.default.temporaryDirectory.appendingPathComponent("surface-\(UUID().uuidString)")
+        let theme = folder.appendingPathComponent("night")
+        try FileManager.default.createDirectory(at: theme, withIntermediateDirectories: true)
+        let json = #"{"id": "night", "name": "Night", "version": "1", "appearances": ["dark"], "tokens": {"dark": {}}}"#
+        try Data(json.utf8).write(to: theme.appendingPathComponent("theme.json"))
+        let model = model(mode: .dark, surface: .light)
+        model.reloadUserThemes(applicationSupport: folder, vault: nil)
+        #expect(model.select(theme: "night", for: .dark))
+        let surface = model.surface(system: .dark)
+        #expect(surface.theme.id == "night")
+        #expect(surface.appearance == .dark)
+        #expect(surface == model.active(system: .dark))
     }
 
     @Test func surfaceKeepsTheAccentAndTheOptionsOfItsTheme() throws {
@@ -98,6 +116,7 @@ import ThemeKit
         #expect(surface.appearance == .light)
         model.setHighContrastAutomatic(false)
         #expect(model.surface(system: .dark, increaseContrast: true).theme.id == "note62")
+        #expect(model.surface(system: .dark, increaseContrast: true).appearance == .light)
     }
 
     @Test func printingIgnoresTheSurface() {

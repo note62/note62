@@ -307,14 +307,14 @@ public final class AppearanceModel {
     /// includes a forced mode).
     public func surfaceAppearance(app: Appearance) -> Appearance { settings.noteSurface.appearance(app: app) }
 
-    /// The theme of the note surface (the editor, the preview, the export): the palette of the same theme in the
-    /// appearance of the surface, while ``active(system:increaseContrast:)`` gives the palette of the window.
-    /// With the surface as the app, the two are the same.
+    /// The theme of the note surface (the editor, the preview, the export): the same theme as the window uses
+    /// (``active(system:increaseContrast:)``), in the palette of the appearance of the surface. A theme that does not
+    /// define that palette (a custom theme for one appearance) keeps its own, so the surface looks like the window.
     public func surface(system: Appearance, increaseContrast: Bool = false) -> ActiveTheme {
-        let appearance = surfaceAppearance(app: appearance(system: system))
-        let theme =
-            increaseContrast && settings.highContrastAutomatic ? Theme.highContrast : selectedTheme(for: appearance)
-        return ActiveTheme(theme: theme, appearance: appearance, accent: accent, options: options(of: theme))
+        var result = active(system: system, increaseContrast: increaseContrast)
+        let wanted = surfaceAppearance(app: result.appearance)
+        if result.theme.supports(wanted) { result.appearance = wanted }
+        return result
     }
 
     /// The theme for printing: the light appearance of the chosen light theme, whatever the window shows
