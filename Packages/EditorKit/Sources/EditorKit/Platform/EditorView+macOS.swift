@@ -305,6 +305,11 @@ final class EditorController: NSObject, NSTextViewDelegate, EditorBuffer {
         textView.insertionPointColor = style.cursorColor
         textView.selectedTextAttributes = [.backgroundColor: style.selectionColor]
         textView.typingAttributes = style.baseAttributes
+        // The extra line fragment after a final newline is laid out with the default paragraph style of the view
+        // whenever the last paragraph is laid out again with the caret elsewhere (the selection invalidates the
+        // lines it leaves and enters). Without the minimum line height it would be shorter than the other lines,
+        // sit higher and put the number of the last line over the number before it.
+        textView.defaultParagraphStyle = style.lineStyle
         let vertical = core.configuration.verticalMargin ?? 16
         if let inset = textView.horizontalInsetProvider?(textView.frame.width) {
             textView.textContainerInset = NSSize(width: inset, height: vertical)
