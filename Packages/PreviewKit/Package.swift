@@ -15,6 +15,8 @@ let package = Package(
             resources: [
                 // The JS bundle built from Web/ (`npm run bundle` there; its manifest is checked by a test).
                 .copy("Resources/web"),
+                // C4-PlantUML (MIT) for `!include` in diagrams, read by PlantUMLIncludeLibrary (docs/11).
+                .copy("Resources/plantuml-c4"),
                 .process("Resources/cs.lproj"),
                 .process("Resources/en.lproj"),
             ]
