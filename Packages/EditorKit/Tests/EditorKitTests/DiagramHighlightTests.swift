@@ -154,5 +154,31 @@ import ThemeKit
         controller.styleAllNow()
         #expect(color(storage, "Heading") == expected(.text))
     }
+
+    @Test func paintingPartOfABlockDoesNotTouchTheRest() {
+        let text = "```dot\n/*\na -> b\n*/ x -> y\n```\n"
+        let (storage, controller) = makeHighlighted(text)
+        controller.paint(7..<10)
+        controller.paint(17..<20)
+        #expect(color(storage, "/*") == expected(.syntaxComment))
+        #expect(color(storage, "*/") == expected(.syntaxComment))
+    }
+
+    @Test func deletingTheLanguageWordRestylesTheWholeBlock() async {
+        let (storage, controller) = makeHighlighted(note)
+        let word = (storage.string as NSString).range(of: "mermaid")
+        storage.replaceCharacters(in: word, with: "")
+        #expect(await waitUntilStyled(controller))
+        #expect(color(storage, "flowchart") == expected(.syntaxCode))
+        #expect(firstDifference(storage, makeHighlighted(storage.string).0) == nil)
+    }
+
+    @Test func aBlockThatEndsWithItsQuoteIsNotJoinedToTheNextFence() {
+        let text = "> ```mermaid\n> graph TD\n```dot\ndigraph G { a -> b }\n```\n"
+        let (storage, _) = makeHighlighted(text)
+        #expect(color(storage, "graph") == expected(.syntaxKeyword))
+        #expect(color(storage, "digraph") == expected(.syntaxKeyword))
+        #expect(color(storage, "->") == expected(.syntaxOperator))
+    }
 }
 #endif

@@ -25,11 +25,12 @@ extension HighlightController {
     }
 
     private func apply(_ token: DiagramToken, within range: Range<Int>) {
-        let clipped = max(token.range.lowerBound, range.lowerBound)..<min(token.range.upperBound, range.upperBound)
-        guard !clipped.isEmpty else { return }
-        storage.addAttributes(
-            style.attributes(for: TextStyle.style(for: token.kind)),
-            range: NSRange(location: clipped.lowerBound, length: clipped.count))
+        // The tokens of a whole block come for a part of it: check the overlap before making a range of it.
+        let lower = max(token.range.lowerBound, range.lowerBound)
+        let upper = min(token.range.upperBound, range.upperBound)
+        guard lower < upper else { return }
+        let attributes = style.attributes(for: TextStyle.style(for: token.kind))
+        storage.addAttributes(attributes, range: NSRange(location: lower, length: upper - lower))
     }
 
     /// Colors the diagram code blocks among the lines of `range`, on top of the styles of the code block.
@@ -71,11 +72,12 @@ extension HighlightController {
         return result
     }
 
-    /// An edit of the language word of an opening fence changes the lines of the whole block, not only the ones
+    /// An edit of the language word of an opening fence (or its removal) changes the lines of the whole block, not only the ones
     /// the tokenizer rescanned: the update grows to the block (not for a very long one).
     func widenedForCodeLanguage(_ update: MarkdownTokenizer.Update) -> (tokens: [Token], range: Range<Int>) {
-        guard let language = update.tokens.first(where: { $0.kind == .codeLanguage }),
-            let extent = syntax.codeBlockExtent(containingLineAt: language.range.lowerBound),
+        // The language word, or the fence alone when the word was deleted: either changes the whole block.
+        guard let fence = update.tokens.first(where: { $0.kind == .codeLanguage || $0.kind == .codeFence }),
+            let extent = syntax.codeBlockExtent(containingLineAt: fence.range.lowerBound),
             extent.lines.upperBound > update.range.upperBound, extent.lines.count <= 100_000
         else { return (update.tokens, update.range) }
         let lower = min(update.range.lowerBound, extent.lines.lowerBound)
