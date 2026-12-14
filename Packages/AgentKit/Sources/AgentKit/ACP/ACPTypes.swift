@@ -252,6 +252,12 @@ public struct ACPPlanEntry: Sendable, Equatable {
 public enum ACPSessionUpdate: Sendable, Equatable {
     case userMessageChunk(ACPContent)
     case agentMessageChunk(ACPContent)
+    /// Made by the client, not sent by an agent: the agent starts another message (a different `messageId`) in the
+    /// same turn, so the text that follows is not a continuation of the text before.
+    case agentMessageBreak
+    /// Made by the client, not sent by an agent: a message chunk that came while no turn ran (before the first
+    /// prompt or after the end of a turn). It is not part of any answer.
+    case agentNote(ACPContent)
     case agentThoughtChunk(ACPContent)
     case toolCall(ACPToolCall)
     case toolCallUpdate(ACPToolCall)

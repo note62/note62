@@ -61,6 +61,8 @@ public actor ACPClient {
 
     struct SessionState {
         var promptActive = false
+        /// The `messageId` of the last message chunk of the running turn (a new one starts another message).
+        var lastMessageID: String?
         /// When the agent asked for permission lately (within `permissionRequestWindow`).
         var permissionRequests: [ContinuousClock.Instant] = []
         /// The flood of permission requests of this turn was reported and the turn cancelled.
@@ -238,6 +240,7 @@ public actor ACPClient {
         // that can be undone belong to the turn, not to a session, so a second prompt would overwrite the first one's.
         guard !sessions.values.contains(where: \.promptActive) else { throw ACPError.promptInProgress }
         sessions[sessionID]?.promptActive = true
+        sessions[sessionID]?.lastMessageID = nil
         sessions[sessionID]?.cancelling = false
         sessions[sessionID]?.throttled = false
         sessions[sessionID]?.unresponsive = false
