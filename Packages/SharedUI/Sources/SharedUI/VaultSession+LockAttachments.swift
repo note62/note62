@@ -75,14 +75,14 @@ extension VaultSession {
     }
 
     /// Withdraws the items of a lock that did not finish (the target existed, the source changed): the other devices
-    /// must not remove their readable copy for them.
-    /// `false` when a withdrawal could not be written: the recovery keeps its mark and writes it again later.
+    /// must not remove their readable copy for them. Returns the ids of the records whose withdrawal could not be
+    /// written: their marks must stay (``finishTransitions(_:_:keeping:)``), so that the recovery writes it later.
     @discardableResult
     nonisolated static func cancelUnfinished(
         _ journal: LockJournalStorage, _ records: [LockJournalRecord], failed: Set<String>, device: String
-    ) -> Bool {
-        guard !failed.isEmpty else { return true }
-        var written = true
+    ) -> Set<String> {
+        var unwritten = Set<String>()
+        guard !failed.isEmpty else { return unwritten }
         for record in records where record.direction == .lock {
             let items = record.items.filter { $0.mode == .inPlace && failed.contains($0.from) }
             guard !items.isEmpty else { continue }
@@ -91,16 +91,19 @@ extension VaultSession {
                     items, of: record.id, device: device, time: journal.causalTime()),
                 RecoveryIO.append(journal, cancel)
             else {
-                written = false
+                unwritten.insert(record.id)
                 continue
             }
         }
-        return written
+        return unwritten
     }
 
-    /// The transition is done: the in-flight marks go and old records that every device has seen are removed.
-    nonisolated static func finishTransitions(_ journal: LockJournalStorage, _ records: [LockJournalRecord]) {
-        for record in records { journal.finishPending(id: record.id) }
+    /// The transition is done: the in-flight marks go and old records that every device has seen are removed. A mark
+    /// in `keeping` stays (its withdrawal is not published yet).
+    nonisolated static func finishTransitions(
+        _ journal: LockJournalStorage, _ records: [LockJournalRecord], keeping: Set<String> = []
+    ) {
+        for record in records where !keeping.contains(record.id) { journal.finishPending(id: record.id) }
         _ = try? journal.prune()
     }
 
@@ -275,8 +278,9 @@ extension VaultSession {
             return (path, encryptInPlace(vault: job.vault, path: path, key: job.key))
         }
         for (path, outcome) in outcomes where (try? outcome.get()) == nil { failed.insert(path) }
-        cancelUnfinished(journal, records, failed: failed, device: job.device)
-        finishTransitions(journal, records)
+        // A withdrawal that could not be written keeps its mark: the recovery writes it later.
+        let unwritten = cancelUnfinished(journal, records, failed: failed, device: job.device)
+        finishTransitions(journal, records, keeping: unwritten)
         return .done(outcomes, report)
     }
 

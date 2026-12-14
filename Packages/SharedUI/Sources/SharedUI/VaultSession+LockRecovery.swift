@@ -95,7 +95,7 @@ extension VaultSession {
             }
             // What was refused is withdrawn, so that the other devices do not remove their readable copy.
             // A withdrawal that cannot be written keeps the mark, so that it is written again.
-            if !VaultSession.cancelUnfinished(journal, [record], failed: refused, device: record.device) {
+            if !VaultSession.cancelUnfinished(journal, [record], failed: refused, device: record.device).isEmpty {
                 unresolved = true
             }
             if !unresolved { journal.finishPending(id: record.id) }

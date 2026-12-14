@@ -156,6 +156,74 @@ import VaultKit
         #expect(!session.lockJournal.pending().isEmpty, "the withdrawal is written again later")
     }
 
+    @Test func aWithdrawalThatFailedInTheRegularLockKeepsTheMarkUntilTheRecoveryPublishesIt() async throws {
+        let (folder, session) = try await vault()
+        defer { session.stop() }
+        try folder.write("Other.md", "# Other\n")
+        let record = try begin(session, items: [.init(from: secretNote, to: secretNote + ".n62lock")])
+        try session.lockJournal.append(record)
+        let journal = session.lockJournal
+        // The lock of the note failed and the journal cannot be written now: the withdrawal is not published.
+        let unwritten = VaultSession.RecoveryIO.$append.withValue(
+            { _, _ in false },
+            operation: { VaultSession.cancelUnfinished(journal, [record], failed: [secretNote], device: "mac-test") })
+        #expect(unwritten == [record.id])
+        VaultSession.finishTransitions(journal, [record], keeping: unwritten)
+        #expect(journal.pending().map(\.record.id) == [record.id], "the mark stays")
+        #expect(!journal.records().contains { $0.kind == .cancel })
+
+        // The journal works again: the next recovery publishes the withdrawal and the mark goes.
+        try folder.write(secretNote, "# Secret\n\n\(secret)\n\n![[pic.png]]\n\n![[new.png]]\n")
+        try folder.writeBytes("attachments/new.png", imageBytes("b"))
+        _ = try recover(session)
+        let cancel = journal.records().first { $0.kind == .cancel }
+        #expect(cancel?.cancels == record.id && cancel?.items.map(\.from) == [secretNote])
+        #expect(journal.pending().isEmpty)
+        #expect(folder.exists(secretNote) && !folder.exists(secretNote + ".n62lock"))
+    }
+
+    /// The regular lock (`runLock`) end to end: a note whose encrypted file belongs to someone else is not locked, the
+    /// withdrawal cannot be written, so the mark stays and the recovery publishes the withdrawal.
+    @Test func theRegularLockKeepsTheMarkOfAWithdrawalItCouldNotPublish() async throws {
+        let (folder, session) = try await vault()
+        defer { session.stop() }
+        try folder.write("Plain.md", "# Plain\n\n\(secret)\n")
+        try folder.writeBytes("Plain.md.n62lock", Array("N62LOCK 1\nforeign".utf8))
+        await session.reload()
+        let job = VaultSession.LockJobInput(
+            vault: session.vault, tree: session.root, paths: ["Plain.md"], plan: AttachmentProtectionPlan(),
+            choice: .keepReadable, copyNames: [:], key: try session.locks.publicKey(),
+            session: session.locks.currentSession, device: "mac-test")
+        let journal = session.lockJournal
+        let result = VaultSession.RecoveryIO.$append.withValue(
+            { _, _ in false }, operation: { VaultSession.runLock(job) })
+        guard case .done(let outcomes, _) = result else {
+            Issue.record("the lock ran")
+            return
+        }
+        #expect(outcomes.allSatisfy { (try? $0.1.get()) == nil }, "the note is not locked")
+        #expect(folder.exists("Plain.md"))
+        #expect(journal.pending().count == 1, "the mark stays: the withdrawal is not published")
+        #expect(!journal.records().contains { $0.kind == .cancel })
+
+        _ = try recover(session)  // the journal works again
+        #expect(journal.records().contains { $0.kind == .cancel })
+        #expect(journal.pending().isEmpty)
+        #expect(folder.exists("Plain.md"))
+    }
+
+    @Test func aWithdrawalThatWasWrittenLetsTheMarkGo() async throws {
+        let (_, session) = try await vault()
+        defer { session.stop() }
+        let record = try begin(session, items: [.init(from: secretNote, to: secretNote + ".n62lock")])
+        try session.lockJournal.append(record)
+        let unwritten = VaultSession.cancelUnfinished(
+            session.lockJournal, [record], failed: [secretNote], device: "mac-test")
+        #expect(unwritten.isEmpty)
+        VaultSession.finishTransitions(session.lockJournal, [record], keeping: unwritten)
+        #expect(session.lockJournal.pending().isEmpty)
+    }
+
     private func fileBytesOrEmpty(_ folder: TempFolder, _ path: String) -> Data {
         (try? fileBytes(folder, path)) ?? Data()
     }
