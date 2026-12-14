@@ -317,6 +317,33 @@ func imageBytes(_ extra: String = "") -> [UInt8] {
 
     // MARK: - Links
 
+    /// A case-sensitive vault can hold `A.png` and `a.png`: the exact path wins in either order, as the preview
+    /// serves that file; protecting the note must not encrypt the other one.
+    @Test func anAttachmentPathWithTheExactCaseWins() {
+        for order in [["A.png", "a.png.n62lock"], ["a.png.n62lock", "A.png"]] {
+            let tree = TreeItem(
+                id: "", name: "v", kind: .folder,
+                children: [
+                    TreeItem(
+                        id: "attachments", name: "attachments", kind: .folder,
+                        children: order.map {
+                            TreeItem(id: "attachments/\($0)", name: $0, kind: .attachment)
+                        }),
+                    TreeItem(id: "N.md", name: "N.md", kind: .note),
+                ])
+            let index = NoteLinkIndex(root: tree)
+            #expect(
+                index.resolveAttachment(linkTarget: "attachments/a.png", from: "N.md")?.path
+                    == "attachments/a.png.n62lock")
+            #expect(index.resolveAttachment(linkTarget: "attachments/A.png", from: "N.md")?.path == "attachments/A.png")
+            #expect(
+                index.resolveAttachment("attachments/a.png", from: "N.md")?.path
+                    == "attachments/a.png.n62lock")
+            #expect(
+                index.resolveAttachment("attachments/A.png", from: "N.md")?.path == "attachments/A.png")
+        }
+    }
+
     @Test func protectedAttachmentsAreFoundByTheirPlainName() throws {
         let tree = TreeItem(
             id: "", name: "v", kind: .folder,

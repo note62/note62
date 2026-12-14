@@ -132,13 +132,21 @@ public struct NoteLinkIndex: Sendable {
         if name.contains("/") {
             // By the path the link shows: a protected attachment (`.n62lock`) is found under its plain name.
             let key = Self.fold(name)
-            func shown(_ entry: Entry) -> String { Self.fold(LockedAttachment.plainPath(of: entry.path) ?? entry.path) }
+            func shown(_ entry: Entry) -> String { Self.fold(Self.shownPath(entry)) }
             let exact = candidates.filter { shown($0) == key }
-            matching = exact.isEmpty ? candidates.filter { shown($0).hasSuffix("/" + key) } : exact
+            let exactCase = exact.filter { Self.shownPath($0) == name }
+            matching =
+                !exactCase.isEmpty
+                ? exactCase : exact.isEmpty ? candidates.filter { shown($0).hasSuffix("/" + key) } : exact
         }
         let from = Array(VaultPath.components(note).dropLast())
         let ranked = matching.sorted { Self.distance(from, $0.folders) < Self.distance(from, $1.folders) }
         return ranked.first.map { NoteLinkTarget(path: $0.path) }
+    }
+
+    /// The path a link shows for an attachment: a protected one (`.n62lock`) under its plain name.
+    private static func shownPath(_ entry: Entry) -> String {
+        LockedAttachment.plainPath(of: entry.path) ?? entry.path
     }
 
     /// The attachment a link of `note` points to, written as a path relative to the note (`attachments/a.png`,
@@ -155,7 +163,9 @@ public struct NoteLinkIndex: Sendable {
                 VaultSession.relativePath(written, from: note), VaultSession.relativePath("/" + written, from: note),
             ]
             for candidate in candidates.compactMap({ $0 }) {
-                if let found = attachmentsByPath[Self.fold(candidate)]?.first {
+                // A case-sensitive vault can hold `A.png` and `a.png`: the exact path wins, as the preview serves it.
+                let bucket = attachmentsByPath[Self.fold(candidate)] ?? []
+                if let found = bucket.first(where: { Self.shownPath($0) == candidate }) ?? bucket.first {
                     return NoteLinkTarget(path: found.path)
                 }
             }
