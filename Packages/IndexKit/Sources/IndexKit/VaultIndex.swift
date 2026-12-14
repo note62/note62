@@ -39,7 +39,15 @@ public final class VaultIndex: Sendable {
     /// Why the database was rebuilt (for the log).
     public let rebuildReason: String?
 
-    init(pool: DatabasePool, vaultID: UUID, databaseURL: URL, rebuildReason: String?) {
+    /// The folder with the role Archive, read whenever a task overview is built, so that a change of the role shows
+    /// at once (docs/07, "Archiv a koš"). `nil` when the vault has none.
+    let archiveFolder: @Sendable () -> String?
+
+    init(
+        pool: DatabasePool, vaultID: UUID, databaseURL: URL, rebuildReason: String?,
+        archiveFolder: @escaping @Sendable () -> String? = { nil }
+    ) {
+        self.archiveFolder = archiveFolder
         self.pool = pool
         self.vaultID = vaultID
         self.databaseURL = databaseURL
@@ -69,6 +77,7 @@ public final class VaultIndex: Sendable {
     ///   deleted and created again (``wasRebuilt``).
     public static func open(vault: Vault, directory: URL? = nil, mode: OpenMode = .readWrite) throws -> VaultIndex {
         try checkCapabilities()
+        let archive: @Sendable () -> String? = { vault.folderRoles[.archive] }
         let folder = try directory ?? defaultDirectory(for: vault.id)
         let file = folder.appendingPathComponent(databaseFileName)
         if mode == .readOnly {
@@ -77,7 +86,8 @@ public final class VaultIndex: Sendable {
             }
             do {
                 let pool = try attempt(file: file, vaultID: vault.id, mode: .readOnly)
-                return VaultIndex(pool: pool, vaultID: vault.id, databaseURL: file, rebuildReason: nil)
+                return VaultIndex(
+                    pool: pool, vaultID: vault.id, databaseURL: file, rebuildReason: nil, archiveFolder: archive)
             } catch let error as IndexError {
                 throw error
             } catch {
@@ -91,14 +101,16 @@ public final class VaultIndex: Sendable {
         }
         do {
             let pool = try attempt(file: file, vaultID: vault.id, mode: .readWrite)
-            return VaultIndex(pool: pool, vaultID: vault.id, databaseURL: file, rebuildReason: nil)
+            return VaultIndex(
+                pool: pool, vaultID: vault.id, databaseURL: file, rebuildReason: nil, archiveFolder: archive)
         } catch {
             guard isDamage(error) else { throw map(error) }
             let reason = "\(error)"
             deleteDatabase(at: file)
             do {
                 let pool = try attempt(file: file, vaultID: vault.id, mode: .readWrite)
-                return VaultIndex(pool: pool, vaultID: vault.id, databaseURL: file, rebuildReason: reason)
+                return VaultIndex(
+                    pool: pool, vaultID: vault.id, databaseURL: file, rebuildReason: reason, archiveFolder: archive)
             } catch {
                 throw map(error)
             }
