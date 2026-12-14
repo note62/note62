@@ -195,6 +195,8 @@ final class HighlightController: NSObject, NSTextStorageDelegate {
     /// Paints the range the tokenizer rescanned, when it is next to the styled part of the note.
     private func apply(_ update: MarkdownTokenizer.Update) {
         guard update.range.lowerBound <= styledEnd else { return }
+        // The blocks the tokenizer went over again: what was scanned of them rests on the earlier Markdown tokens.
+        diagramBlockCache = diagramBlockCache.filter { !$0.value.lines.overlaps(update.range) }
         let widened = widenedForDiagramBlocks(update)
         paint(tokens: widened.tokens, range: widened.range)
         styledEnd = max(styledEnd, update.range.upperBound)

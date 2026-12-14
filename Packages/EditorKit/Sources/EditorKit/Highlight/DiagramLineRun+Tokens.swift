@@ -51,14 +51,21 @@ extension DiagramLineRun {
         }
     }
 
-    /// The end of the group of brackets that opens at `i`, nil when it is not closed on the line.
-    private func groupEnd() -> Int? {
+    /// The end of the group of brackets that opens at `i`, nil when it is not closed on the line. The scans of one
+    /// line share a budget (see `labelBudget`): a line of many openers that never close is not read again from
+    /// each of them, the labels after the budget is spent stay unstyled.
+    private mutating func groupEnd() -> Int? {
         var depth = 0
         var j = i
+        defer { labelSteps += j - i }
         while j < hi {
+            guard labelSteps + (j - i) < labelBudget else { return nil }
             let ch = units[j]
             if ch == 0x22 {
-                guard let close = index(of: 0x22, from: j + 1) else { return nil }
+                guard let close = index(of: 0x22, from: j + 1) else {
+                    j = hi
+                    return nil
+                }
                 j = close
             } else if ch == 0x5B || ch == 0x28 || ch == 0x7B {
                 depth += 1

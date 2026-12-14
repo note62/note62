@@ -199,4 +199,31 @@ import Testing
         #expect(model.tokens(in: 8..<16).map(\.range) == [10..<13])
         #expect(model.tokens(in: 0..<0).isEmpty)
     }
+
+    /// The units the scans of labels read on one line of `count` unclosed openers.
+    private func labelSteps(_ opener: String, count: Int, _ language: DiagramLanguage) -> (steps: Int, length: Int) {
+        let units = Array(String(repeating: opener, count: count).utf16)
+        var run = DiagramLineRun(
+            units: units, lo: 0, end: units.count, language: language, rules: DiagramRules.rules(for: language),
+            base: 0)
+        run.scanLine(inComment: false)
+        return (run.labelSteps, units.count)
+    }
+
+    @Test func unclosedLabelsAreScannedInLinearTime() {
+        for (opener, language) in [("a[", DiagramLanguage.mermaid), ("a(", .mermaid), ("[x ", .plantuml)] {
+            let small = labelSteps(opener, count: 16_000, language)
+            let big = labelSteps(opener, count: 32_000, language)
+            // A few times the length of the line, and twice the line is about twice the steps.
+            #expect(small.steps <= 5 * small.length)
+            #expect(big.steps <= 5 * big.length)
+            #expect(Double(big.steps) <= 2.5 * Double(small.steps))
+        }
+    }
+
+    @Test func labelsStillCloseOnALongLineWithinTheBudget() {
+        let text = String(repeating: "A[text] --> ", count: 2_000) + "B"
+        let model = DiagramSyntaxModel(text, language: .mermaid)
+        #expect(model.allTokens.filter { $0.kind == .string }.count == 2_000)
+    }
 }

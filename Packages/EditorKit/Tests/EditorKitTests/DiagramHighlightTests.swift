@@ -222,5 +222,19 @@ import ThemeKit
         #expect(await waitUntilStyled(controller))
         #expect(controller.diagramBlockScans == 2)
     }
+
+    @Test func aQuoteBlockGrownByTheTokenizerInSlicesMatchesAFreshStyle() async {
+        // More lines than the budget of one edit: the rest of the block waits for the tokenizer's next slices.
+        let text = "> > ```mermaid\n" + String(repeating: "> > graph TD\n", count: 1_500) + "> > ```\n"
+        let (storage, controller) = makeHighlighted(text)
+        storage.replaceCharacters(in: NSRange(location: 0, length: 2), with: "")
+        #expect(await waitUntilStyled(controller))
+        let fresh = makeHighlighted(storage.string).0
+        #expect(firstDifference(storage, fresh) == nil)
+        let last = (storage.string as NSString).range(of: "graph", options: .backwards)
+        let lastColor = storage.attribute(.foregroundColor, at: last.location, effectiveRange: nil) as? NSColor
+        let freshColor = fresh.attribute(.foregroundColor, at: last.location, effectiveRange: nil) as? NSColor
+        #expect(lastColor == freshColor)
+    }
 }
 #endif

@@ -42,6 +42,9 @@ struct DiagramLineRun {
     var seenOperator = false
     var wordCount = 0
     var firstWord = ""
+    /// The units the scans of labels read so far, and what they may read on this line: a few times its length.
+    var labelSteps = 0
+    let labelBudget: Int
 
     init(units: [UInt16], lo: Int, end: Int, language: DiagramLanguage, rules: DiagramRules, base: Int) {
         self.units = units
@@ -54,6 +57,7 @@ struct DiagramLineRun {
         if hi > lo, units[hi - 1] == 0x0A { hi -= 1 }
         if hi > lo, units[hi - 1] == 0x0D { hi -= 1 }
         self.hi = hi
+        labelBudget = 4 * (hi - lo) + 256
         i = lo
     }
 
