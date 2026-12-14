@@ -166,6 +166,8 @@ public final class VaultSession {
     }
     /// How many tasks the fixed views of the sidebar hold (zero until the index is ready).
     public internal(set) var taskCounts = TaskViewCounts()
+    /// The look back of the done view that the "Done" number counts (what the view shows, 7 or 30 days).
+    public internal(set) var taskDoneDays = TaskViewModel.defaultDoneDays
     public internal(set) var taskTags: [TaskTagCount] = []
     /// The view of tasks shown in the middle column instead of a note; `nil` shows the note.
     public internal(set) var taskView: TaskViewModel?

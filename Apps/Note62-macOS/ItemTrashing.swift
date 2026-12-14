@@ -169,7 +169,7 @@ extension View {
     }
 }
 
-/// The bar that follows a move to the trash: what went there, and the way back for a while.
+/// The notice that follows a move to the trash: what went there, and the way back for a while.
 struct TrashUndoBar: View {
     let session: VaultSession
     let undo: () -> Void
@@ -179,8 +179,8 @@ struct TrashUndoBar: View {
         if let trashed = session.lastTrashed, session.latestUndo == .trash {
             HStack(spacing: 10) {
                 Image(systemName: "trash").foregroundStyle(chrome.muted)
-                Text("“\(trashed.name)” moved to the trash").lineLimit(1)
-                Spacer(minLength: 8)
+                Text("“\(trashed.name)” moved to the trash").lineLimit(1).truncationMode(.middle)
+                    .padding(.trailing, 8)
                 Button("Undo", action: undo)
                     .buttonStyle(AppButtonStyle(.secondary, palette: chrome))
                     .help("Put it back (⌘Z in the sidebar)")
@@ -192,12 +192,7 @@ struct TrashUndoBar: View {
                 .buttonStyle(.plain)
                 .accessibilityLabel("Dismiss")
             }
-            .padding(.horizontal, 12)
-            .padding(.vertical, 8)
-            .background(chrome.chrome, in: RoundedRectangle(cornerRadius: 10))
-            .overlay(RoundedRectangle(cornerRadius: 10).strokeBorder(chrome.border))
-            .shadow(color: .black.opacity(0.12), radius: 8, y: 2)
-            .padding(10)
+            .undoToast()
             .transition(.move(edge: .bottom).combined(with: .opacity))
             .task(id: trashed) {
                 AccessibilityNotification.Announcement(String(localized: "“\(trashed.name)” moved to the trash")).post()

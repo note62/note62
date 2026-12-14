@@ -27,7 +27,7 @@ struct AgentHeader: View {
                 Circle().fill(chrome.accent).frame(width: 8, height: 8).accessibilityHidden(true)
                 Text(model.currentAgentName).chromeFont(12, .semibold).foregroundStyle(chrome.text).lineLimit(1)
                     .accessibilityLabel(Text("Agent \(model.currentAgentName)"))
-                if model.offersModelChoice { AgentModelButton(model: model) }
+                AgentModelBar(model: model)
                 Spacer(minLength: 0)
                 AgentNewConversationButton(model: model, openSettings: openSettings)
                 if model.hasHistory { AgentHistoryButton(model: model) }

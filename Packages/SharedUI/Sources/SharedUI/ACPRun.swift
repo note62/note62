@@ -1,5 +1,6 @@
 import AgentKit
 import Foundation
+import Observation
 import VaultKit
 
 // The state the panel keeps about an ACP agent (docs/08, "ACP klient"); the use of it is in `AgentPanelModel+ACP`.
@@ -41,8 +42,16 @@ final class ACPRun {
 }
 
 /// What the panel keeps about the ACP conversation.
-@MainActor
+@MainActor @Observable
 final class ACPState {
+    /// The model and the effort the agent announced (`AgentPanelModel+ACPModel`); the panel shows them.
+    var options: [ACPConfigOption] = []
+    /// Whether `options` are those of a session (otherwise the panel shows the remembered ones).
+    var announced = false
+    /// The last change of an option sent to the agent: the next change and the next prompt wait for it.
+    var configTask: Task<Void, Never>?
+    /// Test hook: awaited after the options of a new session were prepared, before they are announced.
+    var optionsGate: (@MainActor () async -> Void)?
     var run: ACPRun?
     /// The store of an agent that is gone: its proposals can still be shown as rejected.
     var lastProposals: ProposalStore?
@@ -83,5 +92,51 @@ final class ACPPermissionBridge: ACPPermissionHandler, @unchecked Sendable {
         } onCancel: {
             Task { @MainActor in model()?.resolvePermission(id: id, with: .cancelled) }
         }
+    }
+}
+
+/// The result of `operation`, or `nil` when the calling task is cancelled first. The operation is not interrupted: it
+/// ends by itself (a request to the agent when the agent answers or is shut down), nobody waits for it any more.
+@MainActor
+func valueUnlessCancelled<T: Sendable>(_ operation: @escaping @MainActor () async -> T) async -> T? {
+    let gate = CancellationGate<T>()
+    return await withTaskCancellationHandler {
+        await withCheckedContinuation { (continuation: CheckedContinuation<T?, Never>) in
+            gate.install(continuation)
+            Task { @MainActor in gate.finish(await operation()) }
+        }
+    } onCancel: {
+        gate.finish(nil)
+    }
+}
+
+/// Resumes the waiter once, by the value or by the cancellation, whichever comes first (in any order with `install`).
+private final class CancellationGate<T: Sendable>: @unchecked Sendable {
+    private let lock = NSLock()
+    private var continuation: CheckedContinuation<T?, Never>?
+    private var result: T??
+
+    func install(_ waiter: CheckedContinuation<T?, Never>) {
+        lock.lock()
+        if let result {
+            lock.unlock()
+            waiter.resume(returning: result)
+        } else {
+            continuation = waiter
+            lock.unlock()
+        }
+    }
+
+    func finish(_ value: T?) {
+        lock.lock()
+        guard result == nil else {
+            lock.unlock()
+            return
+        }
+        result = .some(value)
+        let waiter = continuation
+        continuation = nil
+        lock.unlock()
+        waiter?.resume(returning: value)
     }
 }

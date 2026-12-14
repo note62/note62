@@ -84,7 +84,8 @@ extension AgentPanelACPTests {
             setup.panel.entries.contains { if case .assistant = $0.kind { true } else { false } }
         }
         #expect(answered)
-        setup.settings.addExcludedFolder("Personal")
+        // The agent announced its options, which gave the vault settings of its own: the folder goes there.
+        setup.settings.updateSettings(for: setup.session.vault.id) { $0.excludedFolders.append("Personal") }
         setup.panel.applySettings()
         #expect(setup.panel.entries.map(\.kind) == [.notice(.foldersChanged)])
         setup.panel.selectBackend(.api)

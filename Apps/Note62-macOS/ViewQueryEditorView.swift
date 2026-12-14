@@ -62,6 +62,18 @@ struct ViewQueryEditor: View {
         return nil
     }
 
+    /// The keys the parser takes for the layout of the shown view, so the field says what can be written in it.
+    private var keyHint: String {
+        let common = ViewDefinition.commonKeys
+        let keys =
+            switch query.shownDefinition.layout {
+            case .table: common + ViewDefinition.tableKeys
+            case .kanban: common + ViewDefinition.kanbanKeys
+            case .calendar: common.filter { $0 != "sort" && $0 != "limit" } + ViewDefinition.calendarKeys
+            }
+        return keys.joined(separator: ", ")
+    }
+
     private var textField: some View {
         VStack(alignment: .leading, spacing: 4) {
             Text("Text of the view").chromeFont(12, .medium).foregroundStyle(chrome.muted)
@@ -72,8 +84,14 @@ struct ViewQueryEditor: View {
             .frame(height: 112)
             .background(RoundedRectangle(cornerRadius: AppButtonStyle.radius).fill(chrome.control))
             .overlay(RoundedRectangle(cornerRadius: AppButtonStyle.radius).strokeBorder(chrome.border))
+            Text("Keys for this type of view: \(keyHint)")
+                .foregroundStyle(chrome.muted)
+                .textSelection(.enabled)
             Text("The same text as in a view block in a note. A change here or in the bar shows in the other at once.")
                 .foregroundStyle(chrome.muted)
+            if let guide = URL(string: "https://github.com/note62/note62/blob/main/docs/pruvodce/mac.md#pohledy") {
+                Link("How a view is written", destination: guide)
+            }
         }
     }
 }

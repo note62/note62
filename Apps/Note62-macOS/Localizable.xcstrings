@@ -33,6 +33,22 @@
         }
       }
     },
+    "A file with this name already exists in this location.": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Soubor s tímto názvem už v tomto umístění existuje."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "A file with this name already exists in this location."
+          }
+        }
+      }
+    },
     "A diamond among note-taking apps": {
       "localizations": {
         "cs": {
@@ -273,6 +289,70 @@
         }
       }
     },
+    "Choose a location": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Zvolte umístění"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Choose a location"
+          }
+        }
+      }
+    },
+    "Choose Another Name": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Zvolit jiný název"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Choose Another Name"
+          }
+        }
+      }
+    },
+    "Choose where to create the vault": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Vyberte, kde se má vault vytvořit"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Choose where to create the vault"
+          }
+        }
+      }
+    },
+    "Choose…": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Vybrat…"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Choose…"
+          }
+        }
+      }
+    },
     "Choose an agent or add an API key in the settings. They are kept for each vault separately.": {
       "localizations": {
         "cs": {
@@ -465,6 +545,22 @@
         }
       }
     },
+    "Enter a name for the vault.": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Zadejte název vaultu."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Enter a name for the vault."
+          }
+        }
+      }
+    },
     "Files on the server that do not open": {
       "localizations": {
         "cs": {
@@ -529,6 +625,22 @@
         }
       }
     },
+    "Location": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Umístění"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Location"
+          }
+        }
+      }
+    },
     "Locked notes cannot be moved to the trash from here.": {
       "localizations": {
         "cs": {
@@ -589,6 +701,22 @@
           "stringUnit": {
             "state": "translated",
             "value": "Move “%@” to the trash?"
+          }
+        }
+      }
+    },
+    "New Vault": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Nový vault"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "New Vault"
           }
         }
       }
@@ -685,6 +813,22 @@
           "stringUnit": {
             "state": "translated",
             "value": "Note Actions"
+          }
+        }
+      }
+    },
+    "Open as Vault": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Otevřít jako vault"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Open as Vault"
           }
         }
       }
@@ -849,6 +993,22 @@
         }
       }
     },
+    "Show what was moved to the trash": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Zobrazit, co bylo přesunuto do koše"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Show what was moved to the trash"
+          }
+        }
+      }
+    },
     "Save the Conversation as a Note": {
       "localizations": {
         "cs": {
@@ -925,6 +1085,22 @@
           "stringUnit": {
             "state": "translated",
             "value": "The change could not be made"
+          }
+        }
+      }
+    },
+    "The Folder Already Exists": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Složka už existuje"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The Folder Already Exists"
           }
         }
       }
@@ -1073,6 +1249,54 @@
         }
       }
     },
+    "The name cannot contain “/” or “:”.": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Název nesmí obsahovat „/“ ani „:“."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The name cannot contain “/” or “:”."
+          }
+        }
+      }
+    },
+    "The name cannot start with a dot.": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Název nesmí začínat tečkou."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The name cannot start with a dot."
+          }
+        }
+      }
+    },
+    "The name is too long.": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Název je příliš dlouhý."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The name is too long."
+          }
+        }
+      }
+    },
     "The note could not be saved, so it was not moved to the trash.": {
       "localizations": {
         "cs": {
@@ -1165,6 +1389,22 @@
           "stringUnit": {
             "state": "translated",
             "value": "The trash is empty"
+          }
+        }
+      }
+    },
+    "There is already a folder named “%@” in this location. You can open it as a vault (nothing in it changes) or choose another name.": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "V tomto umístění už je složka „%@“. Můžete ji otevřít jako vault (nic se v ní nezmění), nebo zvolit jiný název."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "There is already a folder named “%@” in this location. You can open it as a vault (nothing in it changes) or choose another name."
           }
         }
       }
@@ -4677,22 +4917,6 @@
         }
       }
     },
-    "Choose or create a folder for the new vault": {
-      "localizations": {
-        "cs": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Vyberte nebo vytvořte složku pro nový vault"
-          }
-        },
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Choose or create a folder for the new vault"
-          }
-        }
-      }
-    },
     "Choose the version to keep. The version you do not keep stays in the history.": {
       "localizations": {
         "cs": {
@@ -5313,22 +5537,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "Create Recovery Key…"
-          }
-        }
-      }
-    },
-    "Create Vault": {
-      "localizations": {
-        "cs": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Vytvořit vault"
-          }
-        },
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Create Vault"
           }
         }
       }
@@ -6885,6 +7093,22 @@
         }
       }
     },
+    "How a view is written": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Jak se pohled zapisuje"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "How a view is written"
+          }
+        }
+      }
+    },
     "I Have Saved It": {
       "localizations": {
         "cs": {
@@ -7265,6 +7489,22 @@
           "stringUnit": {
             "state": "translated",
             "value": "Key in the Keychain"
+          }
+        }
+      }
+    },
+    "Keys for this type of view: %@": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Klíče pro tento typ pohledu: %@"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Keys for this type of view: %@"
           }
         }
       }
@@ -10453,22 +10693,6 @@
         }
       }
     },
-    "Personal": {
-      "localizations": {
-        "cs": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Osobní"
-          }
-        },
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Personal"
-          }
-        }
-      }
-    },
     "Pick a note in the sidebar or press ⌘N to create a new one.": {
       "localizations": {
         "cs": {
@@ -10721,22 +10945,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "Projects"
-          }
-        }
-      }
-    },
-    "Projects, Archive/2024": {
-      "localizations": {
-        "cs": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Projekty, Archiv/2024"
-          }
-        },
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Projects, Archive/2024"
           }
         }
       }
@@ -17845,6 +18053,22 @@
         }
       }
     },
+    "Vault Name": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Název vaultu"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Vault Name"
+          }
+        }
+      }
+    },
     "Vault root": {
       "localizations": {
         "cs": {
@@ -18394,13 +18618,13 @@
         "cs": {
           "stringUnit": {
             "state": "translated",
-            "value": "# Vítej v Note62\n\nPoznámky jsou obyčejné soubory Markdown v této složce. Otevře je i jakákoli jiná aplikace.\n\n## Co je dobré vědět\n\n- Vyber poznámku v levém panelu a její text se zobrazí uprostřed.\n- Soubory přidané nebo přesunuté ve Finderu se v levém panelu objeví hned.\n- Poznámky propojíš zápisem `[[Název poznámky]]`.\n- Úkoly jsou položky seznamu: `- [ ] Co udělat`.\n\nTato poznámka je jen ukázka. Kdykoli ji smaž.\n"
+            "value": "# Vítej v Note62\n\nPoznámky jsou obyčejné soubory Markdown v této složce. Otevře je i jakákoli jiná aplikace.\n\n## Úkoly\n\n- [ ] Napsat první vlastní poznámku\n- [x] Založit vault\n\nÚkol je položka seznamu: `- [ ] Co udělat`. Úkoly ze všech poznámek najdeš pohromadě ve výpisech úkolů.\n\n## Odkazy a tagy\n\nPoznámky propojíš zápisem `[[Název poznámky]]`. Tag napíšeš s mřížkou, třeba #ukázka.\n\n## Tabulka\n\n| Zápis | Výsledek |\n| --- | --- |\n| `**tučně**` | **tučně** |\n| `*kurzíva*` | *kurzíva* |\n| `~~přeškrtnuté~~` | ~~přeškrtnuté~~ |\n\n## Diagram\n\n```mermaid\ngraph LR\n  A[Nápad] --> B[Poznámka] --> C[Úkol]\n```\n\n## Kód\n\n```swift\nlet greeting = \"Ahoj, Note62\"\nprint(greeting)\n```\n\n> Tato poznámka je jen ukázka. Kdykoli ji smaž.\n"
           }
         },
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "# Welcome to Note62\n\nYour notes are ordinary Markdown files in this folder. Any other app can open them too.\n\n## Things to know\n\n- Pick a note in the sidebar and its text appears in the middle.\n- Add or move files in Finder and the sidebar follows at once.\n- Link notes with `[[Note name]]`.\n- Tasks are list items: `- [ ] Something to do`.\n\nThis note is just a sample. Delete it whenever you like.\n"
+            "value": "# Welcome to Note62\n\nYour notes are ordinary Markdown files in this folder. Any other app can open them too.\n\n## Tasks\n\n- [ ] Write my first note\n- [x] Create the vault\n\nA task is a list item: `- [ ] Something to do`. The task views gather the tasks of all notes in one place.\n\n## Links and tags\n\nLink notes with `[[Note name]]`. A tag starts with a hash, like #sample.\n\n## Table\n\n| You type | You get |\n| --- | --- |\n| `**bold**` | **bold** |\n| `*italic*` | *italic* |\n| `~~struck~~` | ~~struck~~ |\n\n## Diagram\n\n```mermaid\ngraph LR\n  A[Idea] --> B[Note] --> C[Task]\n```\n\n## Code\n\n```swift\nlet greeting = \"Hello, Note62\"\nprint(greeting)\n```\n\n> This note is just a sample. Delete it whenever you like.\n"
           }
         }
       }

@@ -83,7 +83,7 @@ struct PrivacySection: View {
             }
             LabeledContent("Folder") {
                 HStack(spacing: 8) {
-                    TextField("Folder", text: $folderField, prompt: Text("Personal"))
+                    TextField("Folder", text: $folderField, prompt: Text(verbatim: ""))
                         .labelsHidden()
                         .multilineTextAlignment(.trailing)
                         .onSubmit(addFolder)
