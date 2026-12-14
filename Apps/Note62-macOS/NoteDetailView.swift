@@ -77,12 +77,9 @@ struct NoteDetailView: View {
         } else {
             switch session.note {
             case .none, .loaded:
-                ContentUnavailableView(
-                    "No note selected",
-                    systemImage: "doc.text",
-                    description: Text("Pick a note in the sidebar or press ⌘N to create a new one.")
-                )
-                .frame(maxWidth: .infinity, maxHeight: .infinity)
+                // A window without a tab opens a note (``VaultSession/openEmptyWindowTarget()``), so there is no
+                // empty state to show: only the surface while it is opened.
+                Color.clear.frame(maxWidth: .infinity, maxHeight: .infinity)
             case .loading:
                 ProgressView().frame(maxWidth: .infinity, maxHeight: .infinity)
             case .locked(let path):

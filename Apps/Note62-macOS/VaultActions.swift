@@ -101,9 +101,6 @@ struct Note62Commands: Commands {
             .disabled(model?.session == nil)
             Button("New Window") { openWindow(id: WindowID.main) }
                 .keyboardShortcut("n", modifiers: [.command, .shift])
-            Button("New Tab") { model?.session?.newTab() }
-                .keyboardShortcut("t")
-                .disabled(model?.session == nil)
             Divider()
             Button("New Vault…") {
                 if let model { VaultActions.createNewVault(in: model) }

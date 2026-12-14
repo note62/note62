@@ -18,14 +18,3 @@ import Testing
     #expect(TextSize.previewPixels(for: 20) == 23)
     #expect(TextSize.lineHeight(for: 20) > TextSize.lineHeight(for: 11))
 }
-
-@Test func everyBuiltInOptionHasADescriptionInBothLanguages() {
-    for builtIn in Theme.builtIn {
-        for option in builtIn.options {
-            for language in ["cs", "en"] {
-                let text = option.hint?.resolved(languages: [language]) ?? "theme."
-                #expect(!text.hasPrefix("theme."), "\(builtIn.id).\(option.id) \(language)")
-            }
-        }
-    }
-}

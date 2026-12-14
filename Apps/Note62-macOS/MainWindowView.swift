@@ -357,9 +357,6 @@ extension MainWindowView {
             PaletteCommand(id: "search", title: String(localized: "Search in Vault…"), shortcut: "⌘K") {
                 overlay = .search
             },
-            PaletteCommand(id: "newTab", title: String(localized: "New Tab"), shortcut: "⌘T") {
-                session.newTab()
-            },
             PaletteCommand(
                 id: "closeTab", title: String(localized: "Close Tab"), shortcut: "⌘W", isEnabled: !session.tabs.isEmpty
             ) {
