@@ -40,7 +40,9 @@ extension HighlightController {
             guard let extent = syntax.codeBlockExtent(containingLineAt: token.range.lowerBound) else { continue }
             handledUntil = extent.lines.upperBound
             guard let language = diagramLanguage(of: extent) else { continue }
-            for diagramToken in diagramTokens(of: extent, language: language) { apply(diagramToken, within: range) }
+            for diagramToken in blockTokens(of: extent, language: language).tokens(in: range) {
+                apply(diagramToken, within: range)
+            }
         }
     }
 
@@ -49,11 +51,20 @@ extension HighlightController {
         return DiagramLanguage(info: (storage.string as NSString).substring(with: NSRange(range)))
     }
 
+    /// The tokens of a block, scanned once per version of the text: the batches that style a long block share them.
+    private func blockTokens(of extent: CodeBlockExtent, language: DiagramLanguage) -> DiagramBlockTokens {
+        let cached = diagramBlockCache[extent.lines.lowerBound]
+        if let cached, cached.lines == extent.lines, cached.language == language { return cached }
+        countDiagramBlockScan()
+        let scanned = scan(extent, language: language)
+        let entry = DiagramBlockTokens(lines: extent.lines, language: language, tokens: scanned)
+        diagramBlockCache[extent.lines.lowerBound] = entry
+        return entry
+    }
+
     /// The tokens of the content lines of a code block: the lines that are not fences, after the markers of the
     /// quotes and list items around the block.
-    private func diagramTokens(
-        of extent: CodeBlockExtent, language: DiagramLanguage
-    ) -> [DiagramToken] {
+    private func scan(_ extent: CodeBlockExtent, language: DiagramLanguage) -> [DiagramToken] {
         let blockTokens = syntax.tokens(in: extent.lines)
         let fences = blockTokens.filter { $0.kind == .codeFence }.map(\.range.lowerBound)
         let base = extent.lines.lowerBound
@@ -72,17 +83,64 @@ extension HighlightController {
         return result
     }
 
-    /// An edit of the language word of an opening fence (or its removal) changes the lines of the whole block, not only the ones
-    /// the tokenizer rescanned: the update grows to the block (not for a very long one).
-    func widenedForCodeLanguage(_ update: MarkdownTokenizer.Update) -> (tokens: [Token], range: Range<Int>) {
-        // The language word, or the fence alone when the word was deleted: either changes the whole block.
-        guard let fence = update.tokens.first(where: { $0.kind == .codeLanguage || $0.kind == .codeFence }),
-            let extent = syntax.codeBlockExtent(containingLineAt: fence.range.lowerBound),
-            extent.lines.upperBound > update.range.upperBound, extent.lines.count <= 100_000
-        else { return (update.tokens, update.range) }
-        let lower = min(update.range.lowerBound, extent.lines.lowerBound)
-        let range = lower..<max(update.range.upperBound, extent.lines.upperBound)
-        return (syntax.tokens(in: range), range)
+    /// What a rescanned range of the note grows to for the diagram blocks it touches (see
+    /// ``widenedForDiagramBlocks(_:)``).
+    struct WidenedUpdate {
+        var tokens: [Token]
+        var range: Range<Int>
+        /// The styled part of the note ends here: the rest is styled again in slices.
+        var dirtyFrom: Int?
+    }
+
+    /// An edit in a diagram block can change the lines after it (a block comment that opens or closes), and one in
+    /// the opening fence (the language word changed or deleted) the whole block, not only the lines the tokenizer
+    /// rescanned: the update grows to the end of the block (and to its start for the fence). A block too long
+    /// for that is not styled at once: `dirtyFrom` says where the slices have to start again.
+    func widenedForDiagramBlocks(_ update: MarkdownTokenizer.Update) -> WidenedUpdate {
+        var range = update.range
+        var dirtyFrom: Int?
+        var handledUntil = update.range.lowerBound
+        for token in update.tokens where token.kind == .codeBlock && token.range.lowerBound >= handledUntil {
+            guard let extent = syntax.codeBlockExtent(containingLineAt: token.range.lowerBound) else { continue }
+            handledUntil = extent.lines.upperBound
+            let touchesFence = update.tokens.contains {
+                ($0.kind == .codeFence || $0.kind == .codeLanguage) && extent.lines.contains($0.range.lowerBound)
+            }
+            guard touchesFence || diagramLanguage(of: extent) != nil else { continue }
+            let lower = touchesFence ? extent.lines.lowerBound : range.lowerBound
+            let upper = max(range.upperBound, extent.lines.upperBound)
+            if extent.lines.count <= Self.widenLimit {
+                range = min(range.lowerBound, lower)..<upper
+            } else {
+                dirtyFrom = min(dirtyFrom ?? Int.max, touchesFence ? extent.lines.lowerBound : update.range.upperBound)
+            }
+        }
+        let tokens = range == update.range ? update.tokens : syntax.tokens(in: range)
+        return WidenedUpdate(tokens: tokens, range: range, dirtyFrom: dirtyFrom)
+    }
+
+    /// Blocks up to this many UTF-16 units are styled again at once when an edit touches them.
+    static var widenLimit: Int { 100_000 }
+}
+
+/// The tokens of one diagram code block, by offsets of the note (see `HighlightController`).
+struct DiagramBlockTokens {
+    var lines: Range<Int>
+    var language: DiagramLanguage
+    /// Ordered, none crosses a line.
+    var tokens: [DiagramToken]
+
+    /// The tokens that intersect `range`.
+    func tokens(in range: Range<Int>) -> ArraySlice<DiagramToken> {
+        var low = 0
+        var high = tokens.count
+        while low < high {
+            let mid = (low + high) / 2
+            if tokens[mid].range.upperBound > range.lowerBound { high = mid } else { low = mid + 1 }
+        }
+        var end = low
+        while end < tokens.count, tokens[end].range.lowerBound < range.upperBound { end += 1 }
+        return tokens[low..<end]
     }
 }
 #endif

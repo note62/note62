@@ -45,6 +45,10 @@ final class HighlightController: NSObject, NSTextStorageDelegate {
     }
     /// The tokens of the diagram source, `nil` for a note and for a plain text without a diagram language.
     private(set) var fileModel: DiagramSyntaxModel?
+    /// The tokens of the diagram code blocks of the note, by the start of the block; dropped with every edit (see
+    /// `HighlightController+Diagrams`). The scans count is for the tests.
+    var diagramBlockCache: [Int: DiagramBlockTokens] = [:]
+    private(set) var diagramBlockScans = 0
     /// Everything before this offset is styled with the current tokens; what follows is waiting for a slice.
     private(set) var styledEnd = 0
     private var suppressed = false
@@ -53,6 +57,7 @@ final class HighlightController: NSObject, NSTextStorageDelegate {
     private let synchronousLimit = 40_000
     /// How many lines after an edit the tokenizer scans before it hands the rest to a slice.
     private let lineBudget = 300
+    func countDiagramBlockScan() { diagramBlockScans += 1 }
     /// Called when the whole note is styled.
     var onFullyStyled: (() -> Void)?
 
@@ -80,6 +85,7 @@ final class HighlightController: NSObject, NSTextStorageDelegate {
         suppressed = true
         storage.replaceCharacters(in: NSRange(location: 0, length: storage.length), with: text)
         suppressed = false
+        diagramBlockCache.removeAll()
         syntax = SyntaxModel(isPlainText ? "" : storage.string)
         fileModel = makeFileModel()
         storage.setAttributes(style.baseAttributes, range: NSRange(location: 0, length: storage.length))
@@ -189,9 +195,11 @@ final class HighlightController: NSObject, NSTextStorageDelegate {
     /// Paints the range the tokenizer rescanned, when it is next to the styled part of the note.
     private func apply(_ update: MarkdownTokenizer.Update) {
         guard update.range.lowerBound <= styledEnd else { return }
-        let (tokens, range) = widenedForCodeLanguage(update)
-        paint(tokens: tokens, range: range)
+        let widened = widenedForDiagramBlocks(update)
+        paint(tokens: widened.tokens, range: widened.range)
         styledEnd = max(styledEnd, update.range.upperBound)
+        // Lines of a block too long to style at once are left for the slices.
+        if let dirtyFrom = widened.dirtyFrom { styledEnd = min(styledEnd, dirtyFrom) }
     }
 
     // MARK: Editing
@@ -202,6 +210,7 @@ final class HighlightController: NSObject, NSTextStorageDelegate {
     ) {
         MainActor.assumeIsolated {
             guard editedMask.contains(.editedCharacters), !suppressed else { return }
+            diagramBlockCache.removeAll()
             if !isPlainText {
                 didEdit(range: editedRange, changeInLength: delta)
             } else if fileModel != nil {

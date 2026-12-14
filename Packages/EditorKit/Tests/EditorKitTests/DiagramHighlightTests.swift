@@ -180,5 +180,47 @@ import ThemeKit
         #expect(color(storage, "digraph") == expected(.syntaxKeyword))
         #expect(color(storage, "->") == expected(.syntaxOperator))
     }
+
+    @Test func aCommentOpenedFarBelowTheFenceRestylesTheLinesAfterIt() async {
+        let text = "```dot\na -> b\nc -> d\ne -> f\ng -> h\n```\n"
+        let (storage, controller) = makeHighlighted(text)
+        storage.replaceCharacters(in: NSRange(location: 21, length: 0), with: "/* ")
+        #expect(await waitUntilStyled(controller))
+        #expect(color(storage, "g -> h") == expected(.syntaxComment))
+        #expect(firstDifference(storage, makeHighlighted(storage.string).0) == nil)
+        storage.replaceCharacters(in: NSRange(location: 21, length: 3), with: "")
+        #expect(await waitUntilStyled(controller))
+        #expect(color(storage, "->", after: "g") == expected(.syntaxOperator))
+        #expect(firstDifference(storage, makeHighlighted(storage.string).0) == nil)
+    }
+
+    private var longBlock: String { "```mermaid\n" + String(repeating: "A --> B\n", count: 15_000) + "```\n" }
+
+    @Test func changingTheLanguageOfALongBlockRestylesItInSlices() async {
+        let (storage, controller) = makeHighlighted(longBlock)
+        #expect(color(storage, "-->", after: "mermaid") == expected(.syntaxOperator))
+        let word = (storage.string as NSString).range(of: "mermaid")
+        storage.replaceCharacters(in: word, with: "text")
+        #expect(!controller.isFullyStyled)
+        #expect(await waitUntilStyled(controller))
+        let last = (storage.string as NSString).range(of: "-->", options: .backwards)
+        let lastColor = storage.attribute(.foregroundColor, at: last.location, effectiveRange: nil) as? NSColor
+        #expect(lastColor == expected(.syntaxCode))
+        #expect(firstDifference(storage, makeHighlighted(storage.string).0) == nil)
+    }
+
+    @Test func theBatchesOfALongBlockShareOneScan() async {
+        let (_, controller) = makeHighlighted(longBlock, fully: false)
+        #expect(await waitUntilStyled(controller))
+        #expect(controller.diagramBlockScans == 1)
+    }
+
+    @Test func anEditScansTheBlockOnceMore() async {
+        let (storage, controller) = makeHighlighted(longBlock)
+        #expect(controller.diagramBlockScans == 1)
+        storage.replaceCharacters(in: NSRange(location: 12, length: 0), with: "x")
+        #expect(await waitUntilStyled(controller))
+        #expect(controller.diagramBlockScans == 2)
+    }
 }
 #endif
