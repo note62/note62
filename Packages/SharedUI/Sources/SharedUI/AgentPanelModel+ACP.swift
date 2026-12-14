@@ -293,6 +293,8 @@ extension AgentPanelModel {
             conversation?.acpResume = nil
             run.eventTask = consumeACPEvents(events, of: run)
             acp.run = run
+            // The cards and the undo now belong to the new client: a late comparison of the old run is dropped.
+            acp.endedRun = nil
             acp.changeClient = client
             noteRestriction(restriction)
             if case .acp(let agent) = backend {
