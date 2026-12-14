@@ -101,7 +101,7 @@
 "find.toggleReplace" = "Replace";
 "find.replace" = "Replace";
 "find.replaceAll" = "Replace All";
-"find.position" = "%1$d of %2$d";
-"find.total" = "Results: %d";
+"find.position" = "%1$@ of %2$@";
+"find.total" = "Results: %@";
 "find.none" = "No results";
 "find.invalid" = "Invalid regular expression";

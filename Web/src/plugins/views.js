@@ -6,7 +6,7 @@
 
 import { own, vaultURL } from "../util.js";
 import { tasksBlockKey } from "./tasks.js";
-import { formatTime } from "../hydrate.js";
+import { formatNumber, formatTime } from "../hydrate.js";
 
 const esc = (s) => String(s).replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
 const STATES = new Set(["open", "progress", "done", "cancelled"]);
@@ -35,14 +35,14 @@ export default function viewsPlugin(md) {
     if (typeof data.error === "string" || kind === "error") {
       body = `<p class="view-error">${label("view.error", "Error in the view block")}: ${esc(data.error || "")}</p>`;
     } else if (kind === "table") {
-      body = renderTable(data, link, label);
+      body = renderTable(data, link, label, labels);
     } else if (kind === "kanban") {
       body = renderKanban(data, link, label, labels);
     } else {
       body = renderCalendar(data, link, label, labels);
     }
     if (data.hidden > 0) {
-      body += `<p class="view-more">${esc((own(labels, "view.more") || "%d more not shown").replace("%d", String(Number(data.hidden) || 0)))}</p>`;
+      body += `<p class="view-more">${esc((own(labels, "view.more") || "%d more not shown").replace("%d", formatNumber(Number(data.hidden) || 0, labels)))}</p>`;
     }
     let head = "";
     if (kind !== "error") {
@@ -55,7 +55,7 @@ export default function viewsPlugin(md) {
 
 const arr = (value) => (Array.isArray(value) ? value : []);
 
-function renderTable(data, link, label) {
+function renderTable(data, link, label, labels) {
   const columns = arr(data.columns);
   const width = Math.max(columns.length, 1);
   if (!Number(data.count)) return `<p class="view-empty">${label("view.empty", "No notes match")}</p>`;
@@ -67,7 +67,7 @@ function renderTable(data, link, label) {
   for (const group of arr(data.groups)) {
     html += `<tbody>`;
     if (typeof group.title === "string") {
-      html += `<tr class="view-group"><th colspan="${width}">${esc(group.title)}<span class="view-count">${Number(group.count) || 0}</span></th></tr>`;
+      html += `<tr class="view-group"><th colspan="${width}">${esc(group.title)}<span class="view-count">${formatNumber(Number(group.count) || 0, labels)}</span></th></tr>`;
     }
     for (const row of arr(group.rows)) {
       const cells = arr(row.cells);
@@ -102,8 +102,8 @@ function renderKanban(data, link, label, labels) {
   let html = `<div class="view-lanes">`;
   for (const lane of lanes) {
     const over = lane.over ? " over" : "";
-    const limit = Number.isInteger(lane.limit) ? ` / ${lane.limit}` : "";
-    html += `<section class="view-lane${over}"><h4>${esc(lane.title)}<span class="view-count">${Number(lane.count) || 0}${limit}</span></h4>`;
+    const limit = Number.isInteger(lane.limit) ? ` / ${formatNumber(lane.limit, labels)}` : "";
+    html += `<section class="view-lane${over}"><h4>${esc(lane.title)}<span class="view-count">${formatNumber(Number(lane.count) || 0, labels)}${limit}</span></h4>`;
     for (const card of arr(lane.cards)) {
       const state = STATES.has(card.state) ? card.state : "";
       html += `<div class="view-card${state ? ` task-${state}` : ""}">`;
@@ -139,7 +139,7 @@ function renderCalendar(data, link, label, labels) {
   for (const name of arr(data.weekdays)) html += `<div class="view-weekday">${esc(name)}</div>`;
   for (const day of arr(data.days)) {
     const cls = `view-day${day.today ? " today" : ""}${day.outside ? " outside" : ""}`;
-    const number = Number.isInteger(day.note) ? link(day.note, String(day.number), " view-daily") : esc(day.number);
+    const number = Number.isInteger(day.note) ? link(day.note, formatNumber(day.number, labels), " view-daily") : esc(formatNumber(day.number, labels));
     html += `<div class="${cls}" data-date="${esc(day.date)}"><div class="view-daynum">${number}</div>`;
     const entries = arr(day.entries);
     if (entries.length) html += `<ul>${entries.map((e) => renderEntry(e, link, labels)).join("")}</ul>`;

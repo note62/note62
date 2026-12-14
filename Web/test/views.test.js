@@ -134,4 +134,22 @@ describe("view block", () => {
     const h = render("````\n```view\ntype: table\n```\n````\n", { viewBlocks: { "type: table": table } });
     expect(h).not.toContain("view-block");
   });
+
+  it("writes counts by the locale of the app", () => {
+    const big = { ...table, hidden: 1234, groups: [{ ...table.groups[0], title: "active", count: 12345, totals: null }] };
+    const lanes = { kind: "kanban", notes: [], lanes: [{ title: "Open", count: 1500, limit: 2000, over: false, cards: [] }] };
+    const days = { kind: "calendar", title: "T", weekdays: [], days: [{ date: "2026-12-11", number: 11, entries: [] }], undated: [] };
+    const run = (data, kind, locale) => render(block("type: " + kind), { viewBlocks: { ["type: " + kind]: data }, labels: { "view.more": "%d more", locale } });
+    const english = run(big, "table", "en-US");
+    expect(english).toContain('<span class="view-count">12,345</span>');
+    expect(english).toContain("1,234 more");
+    const czech = run(big, "table", "cs-CZ");
+    expect(czech).toContain('<span class="view-count">12\u00a0345</span>');
+    expect(czech).toContain("1\u00a0234 more");
+    expect(run(lanes, "kanban", "en-US")).toContain('<span class="view-count">1,500 / 2,000</span>');
+    expect(run(lanes, "kanban", "cs-CZ")).toContain('<span class="view-count">1\u00a0500 / 2\u00a0000</span>');
+    expect(run(days, "calendar", "en-US")).toContain('<div class="view-daynum">11</div>');
+    // a locale the page does not know falls back to the one of the page
+    expect(run(big, "table", "xx-invalid-locale-")).toContain("view-count");
+  });
 });

@@ -49,7 +49,7 @@ private struct LaneView: View {
                     .tracking(0.66)
                     .foregroundStyle(chrome.muted)
                     .lineLimit(1)
-                Text(lane.limit.map { "\(lane.cards.count) / \($0)" } ?? "\(lane.cards.count)")
+                Text(verbatim: CountText.limited(lane.cards.count, limit: lane.limit))
                     .chromeFont(11, .medium)
                     .foregroundStyle(lane.isOverLimit ? chrome.danger : .secondary)
                     .help(lane.isOverLimit ? Text("More cards than the limit of the lane.") : Text(""))
