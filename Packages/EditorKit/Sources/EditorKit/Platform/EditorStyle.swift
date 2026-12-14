@@ -95,7 +95,7 @@ final class EditorStyle {
     }
 
     /// The paragraph style of a line without a hanging indent.
-    private var lineStyle: NSParagraphStyle {
+    var lineStyle: NSParagraphStyle {
         guard let lineHeight else { return NSParagraphStyle.default }
         let style = NSMutableParagraphStyle()
         style.minimumLineHeight = lineHeight

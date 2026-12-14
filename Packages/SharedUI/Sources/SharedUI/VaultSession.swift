@@ -197,6 +197,11 @@ public final class VaultSession {
     @ObservationIgnored let savedViewsWatch = SavedViewsWatch()
     @ObservationIgnored let folderRolesWatch = SavedViewsWatch()
     @ObservationIgnored var noteTask: Task<Void, Never>?
+    /// Opens what the window shows when its last tab was closed (``VaultSession/openEmptyWindowTarget()``).
+    @ObservationIgnored var emptyWindowTask: Task<Void, Never>?
+    /// Whether a window without a tab opens ``VaultSession/emptyWindowTarget()``: the window of the Mac does; the
+    /// phone follows a deleted note with its own navigation and must not get a note it did not ask for.
+    @ObservationIgnored var fillsEmptyWindow = VaultSession.platformFillsEmptyWindow
     @ObservationIgnored private var started = false
     /// ``stop()`` ran; a ``start()`` still scanning must not arm anything.
     @ObservationIgnored private var stopped = false
@@ -333,6 +338,7 @@ public final class VaultSession {
     public func stop() {
         stopped = true
         isStopped = true
+        emptyWindowTask?.cancel()
         recordCaret()
         persistWorkspace()
         openNote?.close(finally: true)

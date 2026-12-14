@@ -44,7 +44,7 @@ Zleva doprava:
 
 1. **Lišta ikon** (ribbon): „Soubory“, „Hledání“, „Úkoly“, „Pohledy“, „Denní poznámka“, „Tagy“; dole zámek („Zamknout vše“ / „Odemknout vše…“, jen když vault má zamčené poznámky) a „Nastavení“.
 2. **Postranní panel** – obsah podle ikony: strom složek, seznam pohledů úkolů, uložené pohledy nebo tagy (všechny tagy vaultu s počtem poznámek; číslo s ikonou úkolu u tagu s otevřenými úkoly otevře jejich výpis). Skryjete ho ⌃⌘S.
-3. **Poznámka** – nahoře karty (nová karta ⌘T), pod nimi lišta poznámky s cestou, zámkem a přepínačem zobrazení Editor / Vedle sebe / Náhled.
+3. **Poznámka** – nahoře karty (nová karta vznikne otevřením poznámky, třeba ⌘klikem), pod nimi lišta poznámky s cestou, zámkem a přepínačem zobrazení Editor / Vedle sebe / Náhled.
 4. **Pravý panel** (⇧⌘A) se záložkami „Agent“, „Zpětné odkazy“, „Osnova“, „Vlastnosti“ a „Informace“.
 5. **Stavový pruh** dole: vaulty, stav synchronizace, stav uložení („Uloženo“ / „Ukládání…“ / „Neuloženo“), indexace, počet zpětných odkazů, slova a znaky, pozice kurzoru, stav agenta a přepínač světlého a tmavého vzhledu.
 

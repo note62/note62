@@ -145,10 +145,11 @@ private struct AgentEntryView: View {
 
     var body: some View {
         switch entry.kind {
-        case .user, .tool, .toolCall, .plan, .permission:
-            // The tool calls are lines (`AgentStepLineView`); plans and permission cards only exist for ACP agents,
-            // which run on a Mac (their requests are answered there).
+        case .user, .tool, .toolCall, .plan:
+            // The tool calls are lines (`AgentStepLineView`); plans only exist for ACP agents.
             EmptyView()
+        case .permission(let card):
+            AgentPermissionCardView(card: card, model: model)
         case .externalChanges(let paths, let rescan):
             AgentExternalChangesView(paths: paths, rescan: rescan)
         case .remoteConflicts(let conflicts):

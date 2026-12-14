@@ -53,4 +53,28 @@ import Testing
         // The comparison with the local tree is for local agents: nothing here can be undone.
         #expect(setup.panel.entries.allSatisfy { if case .fileChange = $0.kind { false } else { true } })
     }
+
+    @Test func aQuestionThatIsStillOpenWhenThePanelIsShutDownIsMarkedNotAnswered() async throws {
+        let setup = try await RemoteSetup.make()
+        defer { setup.finish() }
+        setup.settings.setPermission(.drafts)
+        let agent = ScriptedACPAgent([
+            [
+                .permission(
+                    title: "cat Garden.md", options: [allow, reject], kind: "execute",
+                    rawInput: ["command": "cat Garden.md"])
+            ]
+        ])
+        _ = setup.connector.serve(agent)
+        setup.panel.selectBackend(.remote(setup.agentID))
+        setup.panel.draft = "Read it"
+        setup.panel.send()
+        #expect(await eventually { !cards(setup).isEmpty })
+        #expect(cards(setup).first?.state == .pending)
+        setup.panel.shutdown()
+        #expect(cards(setup).first?.state == .cancelled)
+        // A late answer does nothing.
+        setup.panel.answerPermission(try #require(cards(setup).first).id, option: "yes")
+        #expect(cards(setup).first?.state == .cancelled)
+    }
 }

@@ -17,6 +17,22 @@
         }
       }
     },
+    "%@ Send a message to connect again.": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ Pošlete zprávu a spojí se znovu."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ Send a message to connect again."
+          }
+        }
+      }
+    },
     "%lld conflicts": {
       "localizations": {
         "cs": {
@@ -249,6 +265,342 @@
           "stringUnit": {
             "state": "translated",
             "value": "5 Minutes"
+          }
+        }
+      }
+    },
+    "A remote agent runs on your own server over the copy of the vault there. Note62 connects over an encrypted WebSocket (wss://) with a token that stays in the Keychain of this device. The permission level and the folders excluded from agents are passed to the server, which has to enforce them; a server that cannot is not used.": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Vzdálený agent běží na vašem serveru nad tamní kopií vaultu. Note62 se připojuje šifrovaným WebSocketem (wss://) s tokenem, který zůstává v Klíčence tohoto zařízení. Úroveň oprávnění a složky vyloučené z agentů se předají serveru, který je musí vynutit; server, který to neumí, se nepoužije."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "A remote agent runs on your own server over the copy of the vault there. Note62 connects over an encrypted WebSocket (wss://) with a token that stays in the Keychain of this device. The permission level and the folders excluded from agents are passed to the server, which has to enforce them; a server that cannot is not used."
+          }
+        }
+      }
+    },
+    "Add": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Přidat"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Add"
+          }
+        }
+      }
+    },
+    "Agent on the server": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Agent na serveru"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Agent on the server"
+          }
+        }
+      }
+    },
+    "Default": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Výchozí"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Default"
+          }
+        }
+      }
+    },
+    "Not answered": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Bez odpovědi"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Not answered"
+          }
+        }
+      }
+    },
+    "Remote Agents": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Vzdálení agenti"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Remote Agents"
+          }
+        }
+      }
+    },
+    "Remove Agent": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Odebrat agenta"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Remove Agent"
+          }
+        }
+      }
+    },
+    "Remove Token": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Odebrat token"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Remove Token"
+          }
+        }
+      }
+    },
+    "Show in the agent menu": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Zobrazit v nabídce agentů"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Show in the agent menu"
+          }
+        }
+      }
+    },
+    "Testing…": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Zkouším…"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Testing…"
+          }
+        }
+      }
+    },
+    "The address or the agent of the server changed. Send a message to connect to the new one: the conversation goes on, and the agent gets it as context.": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Adresa nebo agent serveru se změnily. Pošlete zprávu a připojí se k novému: konverzace pokračuje a agent ji dostane jako kontext."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The address or the agent of the server changed. Send a message to connect to the new one: the conversation goes on, and the agent gets it as context."
+          }
+        }
+      }
+    },
+    "The agent asks for permission": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Agent žádá o povolení"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The agent asks for permission"
+          }
+        }
+      }
+    },
+    "The agent on the server is not isolated, so the server cannot enforce the permission level and the excluded folders. Note62 does not use it. Ask whoever runs the server.": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Agent na serveru není izolovaný, takže server nemůže vynutit úroveň oprávnění a vyloučené složky. Note62 ho nepoužije. Obraťte se na toho, kdo server provozuje."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The agent on the server is not isolated, so the server cannot enforce the permission level and the excluded folders. Note62 does not use it. Ask whoever runs the server."
+          }
+        }
+      }
+    },
+    "The agent talks to a provider through its API or to a remote agent on your server. Add an API key or a remote agent in the settings; keys and tokens are kept in the Keychain of this device.": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Agent komunikuje s poskytovatelem přes jeho API nebo se vzdáleným agentem na vašem serveru. Přidejte v nastavení klíč API nebo vzdáleného agenta; klíče a tokeny se uloží do Klíčenky tohoto zařízení."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The agent talks to a provider through its API or to a remote agent on your server. Add an API key or a remote agent in the settings; keys and tokens are kept in the Keychain of this device."
+          }
+        }
+      }
+    },
+    "The connection to a remote agent is protected by TLS only. The encryption of the vault and the encrypted transport of the synchronization do not apply to it: whoever ends TLS on the way (a reverse proxy, the inspection of a network) can read the notes the agent works with.": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Spojení se vzdáleným agentem chrání jen TLS. Šifrování vaultu ani šifrovaný přenos synchronizace se na něj nevztahují: kdo cestou TLS ukončuje (reverzní proxy, inspekce sítě), může číst poznámky, se kterými agent pracuje."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The connection to a remote agent is protected by TLS only. The encryption of the vault and the encrypted transport of the synchronization do not apply to it: whoever ends TLS on the way (a reverse proxy, the inspection of a network) can read the notes the agent works with."
+          }
+        }
+      }
+    },
+    "The connection to the agent was lost. Send a message to connect again: the conversation goes on, and the agent gets it as context if it cannot take up the old session.": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Spojení s agentem se přerušilo. Pošlete zprávu a spojí se znovu: konverzace pokračuje a agent ji dostane jako kontext, pokud nemůže navázat na původní relaci."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The connection to the agent was lost. Send a message to connect again: the conversation goes on, and the agent gets it as context if it cannot take up the old session."
+          }
+        }
+      }
+    },
+    "The server could not start the agent.": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Server nemohl agenta spustit."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The server could not start the agent."
+          }
+        }
+      }
+    },
+    "The server does not offer an agent at this address. Check the address, and that the server has an agent set up.": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Server na této adrese žádného agenta nenabízí. Zkontrolujte adresu a že má server agenta nastaveného."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The server does not offer an agent at this address. Check the address, and that the server has an agent set up."
+          }
+        }
+      }
+    },
+    "The synchronization with this server is encrypted, but this connection is not: the agent receives and sends the notes readable, protected by TLS only.": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Synchronizace s tímto serverem je šifrovaná, toto spojení ale ne: agent přijímá a posílá poznámky čitelné, chráněné jen TLS."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The synchronization with this server is encrypted, but this connection is not: the agent receives and sends the notes readable, protected by TLS only."
+          }
+        }
+      }
+    },
+    "The token contains characters that cannot be sent.": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Token obsahuje znaky, které nejdou odeslat."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The token contains characters that cannot be sent."
+          }
+        }
+      }
+    },
+    "The token could not be changed in the Keychain.": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Token se v Klíčence nepodařilo změnit."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The token could not be changed in the Keychain."
           }
         }
       }
@@ -8309,6 +8661,22 @@
         }
       }
     },
+    "Token": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Token"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Token"
+          }
+        }
+      }
+    },
     "Tomorrow": {
       "localizations": {
         "cs": {
@@ -8945,6 +9313,38 @@
           "stringUnit": {
             "state": "translated",
             "value": "Write these 24 words down in this order and keep them safe. They are not shown again."
+          }
+        }
+      }
+    },
+    "Your answer: %@": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Vaše odpověď: %@"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Your answer: %@"
+          }
+        }
+      }
+    },
+    "Your latest changes could not be synchronized, so the agent on the server would work with an older copy of the notes. Check the synchronization and send the message again.": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Vaše poslední změny se nepodařilo synchronizovat, agent na serveru by tedy pracoval se starší kopií poznámek. Zkontrolujte synchronizaci a pošlete zprávu znovu."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Your latest changes could not be synchronized, so the agent on the server would work with an older copy of the notes. Check the synchronization and send the message again."
           }
         }
       }
@@ -12041,22 +12441,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "Set up an agent"
-          }
-        }
-      }
-    },
-    "The agent talks to a provider through its API. Add an API key in the settings; it is kept in the Keychain of this device.": {
-      "localizations": {
-        "cs": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Agent komunikuje s poskytovatelem přes jeho API. Přidejte v nastavení klíč API; uloží se do Klíčenky tohoto zařízení."
-          }
-        },
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "The agent talks to a provider through its API. Add an API key in the settings; it is kept in the Keychain of this device."
           }
         }
       }

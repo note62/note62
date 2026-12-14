@@ -206,16 +206,6 @@ private func waitFor(_ session: VaultSession, _ path: String) async -> Bool {
         #expect(session.openNote == nil)
     }
 
-    @Test func anEmptyTabTakesTheView() async throws {
-        let folder = try notesFolder()
-        let session = try await tabSession(folder)
-        defer { session.stop() }
-        session.newTab()
-        session.showTaskView(.overdue)
-        #expect(session.tabs.count == 1)
-        #expect(session.activeTab?.view == .tasks(.overdue))
-    }
-
     @Test func aViewThatATabShowsIsActivatedNotOpenedTwice() async throws {
         let folder = try notesFolder()
         let session = try await tabSession(folder)
@@ -283,22 +273,7 @@ private func waitFor(_ session: VaultSession, _ path: String) async -> Bool {
         #expect(session.tabs.first?.id == session.activeTabID)
     }
 
-    @Test func newTabIsEmptyAndTheNextNoteFillsIt() async throws {
-        let folder = try notesFolder()
-        let session = try await tabSession(folder)
-        defer { session.stop() }
-        session.select("A.md")
-        session.newTab()
-        #expect(session.tabs.count == 2)
-        #expect(session.activeTab?.path == nil)
-        #expect(session.openNote == nil)
-        #expect(session.note == .none)
-        session.select("B.md")
-        #expect(session.tabs.map(\.path) == ["A.md", "B.md"])
-        #expect(session.tabs[0].history.entries.count == 1)
-    }
-
-    @Test func anEmptyTabDoesNotShowTheAttachmentOfTheTabBefore() async throws {
+    @Test func anAttachmentIsNotKeptWhenTheLastTabIsClosed() async throws {
         let folder = try notesFolder()
         try folder.write("photo.png", "png")
         let session = try await tabSession(folder)
@@ -306,9 +281,8 @@ private func waitFor(_ session: VaultSession, _ path: String) async -> Bool {
         session.select("A.md")
         session.select("photo.png")
         #expect(session.openAttachmentPath == "photo.png")
-        session.newTab()
+        session.closeActiveTab()
         #expect(session.openAttachmentPath == nil)
-        #expect(session.note == .none)
     }
 
     @Test func switchingTabsShowsTheirNotes() async throws {
@@ -364,7 +338,7 @@ private func waitFor(_ session: VaultSession, _ path: String) async -> Bool {
         #expect(await waitFor(session, "B.md"))
     }
 
-    @Test func closingTheLastTabLeavesNoNote() async throws {
+    @Test func closingTheLastTabLeavesNoTabUntilTheFallbackOpens() async throws {
         let folder = try notesFolder()
         let session = try await tabSession(folder)
         defer { session.stop() }
