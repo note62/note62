@@ -87,4 +87,27 @@ private func plain(_ text: String) -> String {
         #expect(day.description == "2026-12-10")
         #expect(try #require(TaskTime(hour: 9, minute: 5)).description == "09:05")
     }
+
+    @Test func whatTheFormatterWritesIsReadBackInManyLocales() throws {
+        let identifiers = [
+            "es_CO", "es_AR", "zh_Hans_SG", "zh_Hans_CN", "vi_VN", "en_IN", "hi_IN", "ja_JP", "ko_KR", "ar_EG",
+            "fa_IR", "fi_FI", "de_DE", "fr_FR", "cs_CZ", "en_US", "en_GB",
+        ]
+        for identifier in identifiers {
+            let locale = Locale(identifier: identifier)
+            for hour in [0, 9, 12, 15, 23] {
+                let time = try #require(TaskTime(hour: hour, minute: 5))
+                #expect(TaskTime.parse(localized: time.formatted(locale: locale), locale: locale) == time, "\(identifier)")
+            }
+            #expect(TaskDate.parse(localized: day.numericText(locale: locale), locale: locale) == day, "\(identifier)")
+        }
+    }
+
+    @Test func aMarkerWithNonBreakingSpacesIsRead() {
+        let colombian = Locale(identifier: "es_CO")
+        #expect(TaskTime.parse(localized: "3:05\u{00A0}p.\u{00A0}m.", locale: colombian) == TaskTime(hour: 15, minute: 5))
+        #expect(TaskTime.parse(localized: "3:05 p. m.", locale: colombian) == TaskTime(hour: 15, minute: 5))
+        // An unknown marker is refused rather than dropped.
+        #expect(TaskTime.parse(localized: "下午3:05", locale: american) == nil)
+    }
 }

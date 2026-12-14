@@ -12,8 +12,6 @@ extension ViewDate {
     /// `10. 12. 2026 15:05`). Seconds are shown only when they are not zero.
     public func formatted(locale: Locale = .current) -> String {
         guard let noon = day.instant else { return description }
-        var calendar = Calendar(identifier: .gregorian)
-        calendar.timeZone = .gmt
         let time: Date.FormatStyle.TimeStyle
         switch secondOfDay {
         case nil: time = .omitted
@@ -21,14 +19,36 @@ extension ViewDate {
         default: time = .standard
         }
         let instant = noon.addingTimeInterval(TimeInterval((secondOfDay ?? 0) - 12 * 3600))
-        return instant.formatted(
-            Date.FormatStyle(date: .numeric, time: time, locale: locale, calendar: calendar, timeZone: .gmt))
+        return instant.formatted(Self.style(time, locale: locale))
+    }
+
+    private static func style(_ time: Date.FormatStyle.TimeStyle, locale: Locale) -> Date.FormatStyle {
+        Date.FormatStyle(date: .numeric, time: time, locale: locale, calendar: gmtCalendar, timeZone: .gmt)
+    }
+
+    /// The date as the same style reads back what it wrote (the time before the date, a marker of the afternoon in
+    /// any place, the words and the digits of the locale), or nil when the style does not write exactly `text`.
+    private static func parseExactly(_ text: String, locale: Locale) -> ViewDate? {
+        for time in [Date.FormatStyle.TimeStyle.omitted, .shortened, .standard] {
+            guard let instant = TasksKit.parseExactly(text, style: style(time, locale: locale)) else { continue }
+            let parts = gmtCalendar.dateComponents([.year, .month, .day, .hour, .minute, .second], from: instant)
+            guard let year = parts.year, let month = parts.month, let dayOfMonth = parts.day,
+                let day = TaskDate(year: year, month: month, day: dayOfMonth)
+            else { continue }
+            if time == .omitted { return ViewDate(day: day) }
+            let seconds = (parts.hour ?? 0) * 3600 + (parts.minute ?? 0) * 60 + (parts.second ?? 0)
+            return ViewDate(day: day, secondOfDay: seconds)
+        }
+        return nil
     }
 
     /// Reads a date typed by the person: the written form (`2026-12-10 09:30`), or the numbers of the locale
     /// (`10. 12. 2026 9:30`, `12/10/2026 9:30 AM`). Returns nil for anything else.
     public static func parse(localized text: String, locale: Locale = .current) -> ViewDate? {
         let trimmed = text.trimmingCharacters(in: .whitespacesAndNewlines)
+        // The locale first: its numeric form can look like the written one (`2026-10-12` is the 10th of December in
+        // Kyrgyz), and what is shown must be read back as the day that is shown.
+        if let exact = parseExactly(trimmed, locale: locale) { return exact }
         if let written = parse(trimmed) { return written }
         // The digits of any script as ASCII first (`٢٠٢٦/١٢/١٠`), so the runs are found in what the locale writes.
         let normalized = asciiDigits(trimmed)
@@ -59,6 +79,8 @@ extension ViewDate {
             // Only punctuation and spaces may follow a day alone: a word there is not a date (`24/12/2026 x`).
             return tail.allSatisfy({ $0.isPunctuation || $0.isWhitespace }) ? ViewDate(day: day) : nil
         }
+        // The time may also come before the date (`15:05 10/12/2026`): the exact reading above found it when the
+        // locale writes it so, here the digits left after the date are only a time written after it.
         let marker = tail[..<timeStart].trimmingCharacters(in: .punctuationCharacters.union(.whitespacesAndNewlines))
         var rest = String(tail[timeStart...])
         var seconds = 0
@@ -70,12 +92,22 @@ extension ViewDate {
             rest.removeSubrange(range)
         }
         // A 12-hour marker before the time (`오후 3:05`) belongs to it; a joining word (`klo`) does not.
+        // The marker is also tried as the locale writes it, after the end of the date (`日 下午`) and with its signs
+        // (`दोप॰`): the longest end of what follows the date that is a marker with the time.
+        let lead = Array(tail[..<timeStart])
+        let ends = lead.indices.map { String(lead[$0...]) }.filter { $0.contains(where: \.isLetter) }
+        let marked = ends.lazy.compactMap { TaskTime.parse(localized: $0 + " " + rest, locale: locale) }.first
         let time =
             marker.isEmpty
             ? TaskTime.parse(localized: rest, locale: locale)
-            : TaskTime.parse(localized: marker + " " + rest, locale: locale)
+            : TaskTime.parse(localized: marker + " " + rest, locale: locale) ?? marked
                 ?? TaskTime.parse(localized: rest, locale: locale)
         guard let time else { return nil }
+        // A word that is not a marker was skipped (`klo`, `um`): it could have been the afternoon (`下午`), so only an
+        // hour that cannot be taken for another one is read (what the locale itself writes is read exactly above).
+        let skippedWord = marker.contains(where: \.isLetter) && !rest.contains(where: \.isLetter)
+        let known = marked != nil || TaskTime.parse(localized: marker + " " + rest, locale: locale) != nil
+        if skippedWord, !known, (1...12).contains(time.hour) { return nil }
         return ViewDate(day: day, secondOfDay: time.hour * 3600 + time.minute * 60 + seconds)
     }
 }
@@ -132,6 +164,15 @@ extension ViewValue {
     /// A number typed with the separators of the locale. A separator that does not fit the grouping of the locale
     /// is read as the decimal one, so `1,5` is one and a half everywhere.
     static func parseNumber(localized text: String, locale: Locale) -> Double? {
+        // What the formatter of the locale writes is read back by the same style first, but only when it writes
+        // the same text from the value: a lenient reading must not turn `1,5` into fifteen.
+        let trimmed = text.trimmingCharacters(in: .whitespacesAndNewlines)
+        let base = FloatingPointFormatStyle<Double>.number.locale(locale)
+        for style in [base, base.grouping(.never)] {
+            let exact = style.precision(.fractionLength(0...15))
+            guard let value = try? Double(trimmed, format: exact), value.isFinite else { continue }
+            if squeezed(value.formatted(exact)) == squeezed(trimmed) { return value }
+        }
         let spaces: Set<Character> = [" ", "\u{00A0}", "\u{202F}", "\u{2009}", "'", "\u{2019}"]
         let decimal = locale.decimalSeparator ?? "."
         let group = locale.groupingSeparator ?? ","
@@ -151,7 +192,9 @@ extension ViewValue {
         if isGrouped {
             let halves = body.components(separatedBy: decimal)
             let groups = halves[0].components(separatedBy: group)
-            if halves.count <= 2, (1...3).contains(groups[0].count), groups.dropFirst().allSatisfy({ $0.count == 3 }) {
+            // Groups of three, or of two inside (`12,34,567`, the Indian grouping), the last one of three.
+            let inner = groups.dropFirst().dropLast().allSatisfy { $0.count == 3 || $0.count == 2 }
+            if halves.count <= 2, (1...3).contains(groups[0].count), inner, groups.count == 1 || groups.last?.count == 3 {
                 body = groups.joined() + (halves.count == 2 ? "." + halves[1] : "")
             }
         } else if decimal != ".", body.contains(decimal) {
