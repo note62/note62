@@ -71,7 +71,7 @@ public final class ScriptedACPAgent: @unchecked Sendable {
         case text(String)
         case plan([PlanEntry])
         case toolCall(id: String, title: String, kind: String, status: String, rawInput: JSONValue? = nil)
-        case toolUpdate(id: String, status: String, text: String?)
+        case toolUpdate(id: String, status: String, text: String?, rawOutput: JSONValue? = nil)
         /// Any `session/update` as the agent would send it (a `usage_update`, one with a `_meta`).
         case update(JSONValue)
         /// `session/request_permission`; the choice is recorded as `permission:<option id>` (or `permission:cancelled`).
@@ -349,13 +349,14 @@ public final class ScriptedACPAgent: @unchecked Sendable {
                 ]
                 if let rawInput { fields["rawInput"] = rawInput }
                 await update(.object(fields))
-            case .toolUpdate(let toolID, let status, let text):
+            case .toolUpdate(let toolID, let status, let text, let rawOutput):
                 var update: [String: JSONValue] = [
                     "sessionUpdate": "tool_call_update", "toolCallId": .string(toolID), "status": .string(status),
                 ]
                 if let text {
                     update["content"] = [["type": "content", "content": ["type": "text", "text": .string(text)]]]
                 }
+                if let rawOutput { update["rawOutput"] = rawOutput }
                 await self.update(.object(update))
             case .update(let value):
                 await update(value)
