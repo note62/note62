@@ -44,6 +44,7 @@ extension ACPClient {
     }
 
     func connectionEnded(_ reason: ACPError) async {
+        await beforeConnectionEnded?()
         // A second caller waits until the first has rejected the proposals and announced the end.
         guard !closed else {
             await endTask?.value

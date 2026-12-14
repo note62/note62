@@ -13,6 +13,7 @@ public enum TaskViewTitle {
         case .noDate: Text("No Date")
         case .done: Text("Done")
         case .byArea: Text("By Area")
+        case .byPriority: Text("By Priority")
         case .tag(let name): Text(verbatim: "#\(name)")
         }
     }
@@ -27,6 +28,7 @@ public enum TaskViewTitle {
         case .noDate: String(localized: "No Date")
         case .done: String(localized: "Done")
         case .byArea: String(localized: "By Area")
+        case .byPriority: String(localized: "By Priority")
         case .tag(let name): "#\(name)"
         }
     }
@@ -41,6 +43,7 @@ public enum TaskViewTitle {
         case .noDate: "tray"
         case .done: "checkmark.circle"
         case .byArea: "square.grid.2x2"
+        case .byPriority: "exclamationmark.3"
         case .tag: "number"
         }
     }
@@ -112,6 +115,9 @@ extension TaskViewSection {
         case .today: String(localized: "Today")
         case .day(let date): TaskDates.date(date).map(dayText) ?? "\(date)"
         case .all: ""
+        case .priority(.high): String(localized: "High Priority")
+        case .priority(.medium): String(localized: "Medium Priority")
+        case .priority(.low): String(localized: "Low Priority")
         }
     }
 

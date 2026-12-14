@@ -2,9 +2,9 @@ import AppKit
 import SharedUI
 import SwiftUI
 
-/// The views of tasks with the number of tasks, from the index of the vault (docs/07): Today, By Area, Overdue, In
-/// Progress, Upcoming, No Date and Done, and under them the board and the calendar of tasks. A click shows the view
-/// in the middle column. The "Tasks" section of the ribbon.
+/// The views of tasks with the number of tasks, from the index of the vault (docs/07): Today, By Area, By Priority,
+/// Overdue, In Progress, Upcoming, No Date and Done, and under them the board and the calendar of tasks. A click
+/// shows the view in the middle column. The "Tasks" section of the ribbon.
 struct TaskViewsSection: View {
     let session: VaultSession
     @Environment(\.chrome) private var chrome
@@ -17,6 +17,7 @@ struct TaskViewsSection: View {
             VStack(alignment: .leading, spacing: 1) {
                 row("Today", .today, count: counts.today, tint: chrome.accent)
                 row("By Area", .byArea, count: counts.byArea, tint: chrome.muted)
+                row("By Priority", .byPriority, count: counts.byPriority, tint: chrome.muted)
                 row("Overdue", .overdue, count: counts.overdue, tint: chrome.danger, alert: true)
                 row("In Progress", .inProgress, count: counts.inProgress, tint: chrome.accent)
                 row("Upcoming", .upcoming, count: counts.upcoming, tint: chrome.muted)

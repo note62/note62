@@ -340,6 +340,7 @@ private func taskJSON(_ indexed: IndexedTask, group: TaskGroupKind) -> JSONValue
     case .today: label = "today"
     case .day(let date): label = date.description
     case .all: label = "all"
+    case .priority(let priority): label = "priority-\(priority.token.count)"
     }
     var item: [String: JSONValue] = [
         "path": .string(indexed.notePath), "line": .int(indexed.line + 1), "state": .string(state),

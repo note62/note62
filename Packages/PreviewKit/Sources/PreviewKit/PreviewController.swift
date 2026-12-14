@@ -112,6 +112,9 @@ public final class PreviewController {
     public private(set) var diagramStats: [String: Any] = [:]
     /// Time from `load` to the `ready` message of the page.
     public private(set) var loadDuration: TimeInterval = 0
+    /// How many times the page has become ready (a reload counts): what a test waits for after a change that
+    /// loads the page again, since `isReady` can be seen true before the reload has even started.
+    private(set) var pageLoads = 0
 
     let schemeHandler: PreviewSchemeHandler
     private let bridge = PageBridge()
@@ -512,6 +515,7 @@ public final class PreviewController {
         loadWatchdog?.cancel()
         loadRetries = 0
         isReady = true
+        pageLoads += 1
         loadDuration = Date().timeIntervalSince(loadStarted)
         let waiters = readyWaiters
         readyWaiters = []

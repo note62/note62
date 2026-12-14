@@ -193,6 +193,38 @@
         }
       }
     },
+    "Always Dark": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Vždy tmavá"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Always Dark"
+          }
+        }
+      }
+    },
+    "Always Light": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Vždy světlá"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Always Light"
+          }
+        }
+      }
+    },
     "and %lld more": {
       "localizations": {
         "cs": {
@@ -269,6 +301,22 @@
           "stringUnit": {
             "state": "translated",
             "value": "Build %@"
+          }
+        }
+      }
+    },
+    "By Priority": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Podle priority"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "By Priority"
           }
         }
       }
@@ -657,6 +705,22 @@
         }
       }
     },
+    "High Priority": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Vysoká priorita"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "High Priority"
+          }
+        }
+      }
+    },
     "It is removed from the history. Notes you saved from it stay.": {
       "localizations": {
         "cs": {
@@ -733,6 +797,38 @@
           "stringUnit": {
             "state": "translated",
             "value": "Locked notes cannot be moved to the trash from here."
+          }
+        }
+      }
+    },
+    "Low Priority": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Nízká priorita"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Low Priority"
+          }
+        }
+      }
+    },
+    "Medium Priority": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Střední priorita"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Medium Priority"
           }
         }
       }
@@ -929,6 +1025,22 @@
         }
       }
     },
+    "Note Surface": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Plocha poznámky"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Note Surface"
+          }
+        }
+      }
+    },
     "Open as Vault": {
       "localizations": {
         "cs": {
@@ -1105,6 +1217,22 @@
         }
       }
     },
+    "Same as App": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Jako aplikace"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Same as App"
+          }
+        }
+      }
+    },
     "Searched for “%@” outside the vault": {
       "localizations": {
         "cs": {
@@ -1277,6 +1405,22 @@
           "stringUnit": {
             "state": "translated",
             "value": "The change could not be made"
+          }
+        }
+      }
+    },
+    "The editor and the preview can be light in a dark app and the other way round.": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Editor a náhled mohou být světlé v tmavé aplikaci a naopak."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The editor and the preview can be light in a dark app and the other way round."
           }
         }
       }
@@ -13397,22 +13541,6 @@
         }
       }
     },
-    "Settings for This Vault": {
-      "localizations": {
-        "cs": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Nastavení pro tento vault"
-          }
-        },
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Settings for This Vault"
-          }
-        }
-      }
-    },
     "Settings…": {
       "localizations": {
         "cs": {
@@ -17153,22 +17281,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "The view no longer exists."
-          }
-        }
-      }
-    },
-    "These settings apply to this vault only. They are kept on this Mac and are not synchronized.": {
-      "localizations": {
-        "cs": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Nastavení platí jen pro tento vault. Je uložené na tomto Macu a nesynchronizuje se."
-          }
-        },
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "These settings apply to this vault only. They are kept on this Mac and are not synchronized."
           }
         }
       }
