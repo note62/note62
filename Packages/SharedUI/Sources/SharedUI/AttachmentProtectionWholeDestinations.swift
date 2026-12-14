@@ -7,19 +7,29 @@ extension AttachmentProtection {
     /// empty segment, so `//a`, `///a` and `/a` are all `a`, and `#` is part of the name).
     static func protocolRelativeImages(in document: MarkdownDocument) -> [FileLink] {
         document.links.filter { $0.kind == .image && $0.isExternal && $0.target.hasPrefix("//") }.compactMap {
-            let decoded = $0.target.removingPercentEncoding ?? $0.target
-            let path = decoded.split(separator: "/").joined(separator: "/")
-            guard !path.isEmpty, let range = $0.targetRange else { return nil }
-            var file = FileLink(target: path, targetRange: range, percentEncoded: true)
-            file.isImage = true
-            file.isWholeDestination = true
-            return file
+            guard let range = $0.targetRange else { return nil }
+            return protocolRelativeImage($0.target, range: range)
         }
     }
 
-    /// The destinations of the links and images that span lines, those not at a range in `seen`.
+    /// An image at `//path` as the preview shows it: the path of the vault without the empty segments.
+    private static func protocolRelativeImage(_ target: String, range: Range<Int>) -> FileLink? {
+        let decoded = target.removingPercentEncoding ?? target
+        let path = decoded.split(separator: "/").joined(separator: "/")
+        guard !path.isEmpty else { return nil }
+        var file = FileLink(target: path, targetRange: range, percentEncoded: true)
+        file.isImage = true
+        file.isWholeDestination = true
+        return file
+    }
+
+    /// The destinations of the links and images that span lines, those not at a range in `seen`. One that starts
+    /// with `//` is a path of the vault for an image and an external address for a link.
     static func multilineLinks(in document: MarkdownDocument, besides seen: Set<Range<Int>>) -> [FileLink] {
-        document.inlineDestinations.filter { !seen.contains($0.range) }.map {
+        document.inlineDestinations.filter { !seen.contains($0.range) }.compactMap {
+            if $0.target.hasPrefix("//") {
+                return $0.isImage ? protocolRelativeImage($0.target, range: $0.range) : nil
+            }
             var file =
                 link(target: $0.target, range: $0.range)
                 ?? FileLink(target: $0.target, targetRange: $0.range, percentEncoded: true)

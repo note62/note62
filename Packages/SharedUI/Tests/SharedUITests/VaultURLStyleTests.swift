@@ -251,6 +251,8 @@ import Testing
         ("![](//images/photo.png)\n", "images/photo.png"), ("![](///images/photo.png)\n", "images/photo.png"),
         ("![](//vault/attachments/photo.png)\n", "vault/attachments/photo.png"),
         ("![](//images//photo%231.png)\n", "images/photo#1.png"),
+        ("![](\n//images/photo.png)\n", "images/photo.png"),
+        ("![multi\nline](//images/photo.png)\n", "images/photo.png"),
     ])
     func aProtocolRelativeImageIsAPathInTheVault(_ markdown: String, _ path: String) {
         let tree = AttachmentLinkDestinationTests().tree(with: [path])
@@ -261,5 +263,8 @@ import Testing
         let link = AttachmentProtection.attachments(
             in: "[x](//images/photo.png)\n", of: "Note.md", index: NoteLinkIndex(root: tree), tree: tree)
         #expect(link.isEmpty)
+        let multilineLink = AttachmentProtection.attachments(
+            in: "[x](\n//images/photo.png)\n", of: "Note.md", index: NoteLinkIndex(root: tree), tree: tree)
+        #expect(multilineLink.isEmpty)
     }
 }
