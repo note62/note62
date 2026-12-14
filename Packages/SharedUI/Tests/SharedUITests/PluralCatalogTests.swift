@@ -28,7 +28,9 @@ import Testing
             plural = (substitutions?["variations"] as? [String: Any])?["plural"] as? [String: Any]
         }
         guard let plural else { return nil }
-        return plural.compactMapValues { (($0 as? [String: Any])?["stringUnit"] as? [String: Any])?["value"] as? String }
+        return plural.compactMapValues {
+            (($0 as? [String: Any])?["stringUnit"] as? [String: Any])?["value"] as? String
+        }
     }
 
     /// The CLDR cardinal category of an integer.
@@ -70,7 +72,10 @@ import Testing
         ),
         "Selection · %lld characters": (
             ["Výběr · 1 znak", "Výběr · 2 znaky", "Výběr · 5 znaků", "Výběr · 21 znaků"],
-            ["Selection · 1 character", "Selection · 2 characters", "Selection · 5 characters", "Selection · 21 characters"]
+            [
+                "Selection · 1 character", "Selection · 2 characters", "Selection · 5 characters",
+                "Selection · 21 characters",
+            ]
         ),
     ]
 
