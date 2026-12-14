@@ -156,9 +156,10 @@ struct HTMLVaultURLs {
 
     /// Adds the decoded `range` of `value` when it is a URL of the scheme of the preview.
     private func add(_ value: Value, _ range: Range<Int>, into urls: inout [Found]) {
-        guard range.count > Self.relative.count,
-            matchesScheme(in: value.units, at: range.lowerBound)
-                || value.units[range.lowerBound..<(range.lowerBound + 2)].elementsEqual(Self.relative)
+        // Read as the URL parser of the browser reads it: a tab or a line break in it is dropped, the controls and
+        // spaces before it go (`note&#10;62://…` is the scheme).
+        let read = Array(value.units[range].filter { $0 != 0x09 && $0 != 0x0A && $0 != 0x0D }.drop { $0 <= 0x20 })
+        guard read.count > Self.relative.count, matchesScheme(in: read, at: 0) || read.starts(with: Self.relative)
         else { return }
         urls.append(found(value.source(range)))
     }

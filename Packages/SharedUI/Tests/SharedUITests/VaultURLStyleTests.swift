@@ -91,8 +91,12 @@ import Testing
         #expect(found.isEmpty)
     }
 
-    @Test func aLineBreakInAnAttributeURLIsDroppedAsTheBrowserDoes() {
-        let markdown = "<img src=\"note62://vault/attachments/pho&#10;to.png\">\n"
+    @Test(arguments: [
+        "<img src=\"note62://vault/attachments/pho&#10;to.png\">\n",
+        "<img src=\"note&#10;62://vault/attachments/photo.png\">\n",
+        "<img src=\"&#9;no&#13;te62:/&#10;/vault/attachments/photo.png\">\n",
+    ])
+    func aLineBreakInAnAttributeURLIsDroppedAsTheBrowserDoes(_ markdown: String) {
         let path = "attachments/photo.png"
         let tree = AttachmentLinkDestinationTests().tree(with: [path])
         let found = AttachmentProtection.attachments(
