@@ -11,9 +11,10 @@ import Testing
     }
 }
 
-@Test func everyBuiltInThemeOffersDimmedFolders() {
+@Test func builtInThemesHaveNoOptions() {
+    // Bold and dimmed folders are settings of the app, the rest the themes fix themselves (docs/14).
     for theme in Theme.builtIn {
-        #expect(theme.options.contains { $0.id == "dimFolders" }, "\(theme.id)")
+        #expect(theme.options.isEmpty, "\(theme.id)")
     }
 }
 

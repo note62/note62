@@ -108,6 +108,8 @@ enum ThemeOptionParser {
     static let maxOptions = 50
     static let maxChoices = 50
     static let idCharacters = Set("abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789")
+    /// Ids of the settings of the app that no theme owns (docs/14): an option with one of them is ignored.
+    static let reservedIDs: Set<String> = ["boldFolders", "dimFolders"]
 
     static func parse(_ value: JSONValue, path: String, issues: inout Issues) -> [ThemeOption] {
         guard case .array(let items) = value else {
@@ -120,6 +122,7 @@ enum ThemeOptionParser {
         for (index, item) in items.prefix(maxOptions).enumerated() {
             let itemPath = "\(path)[\(index)]"
             guard let option = parseOption(item, path: itemPath, issues: &issues) else { continue }
+            if reservedIDs.contains(option.id) { continue }
             if !ids.insert(option.id).inserted {
                 issues.add(itemPath + ".id", "duplicate option id \(quoted(option.id))")
             }

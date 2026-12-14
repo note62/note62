@@ -33,20 +33,11 @@ extension Theme {
 }
 
 extension Theme {
-    /// A built-in theme whose option labels (written in its source as localization keys) are
-    /// `ThemeText.localized`, and whose name is translated through `localizedName`.
+    /// A built-in theme whose name is translated through `localizedName` (by the key `theme.name.<id>`).
     fileprivate func localizingBuiltIn() -> Theme {
-        let translated = options.map { option -> ThemeOption in
-            var copy = option
-            if case .literal(let key) = option.label {
-                copy.label = .localized(key: key)
-                copy.hint = .localized(key: key + ".hint")
-            }
-            return copy
-        }
-        return Theme(
+        Theme(
             id: id, name: name, version: version, author: author, appearances: appearances, fonts: fonts,
-            options: translated, tokens: tokens, resolved: resolvedTokens, nameKey: "theme.name." + id)
+            options: options, tokens: tokens, resolved: resolvedTokens, nameKey: "theme.name." + id)
     }
 }
 
@@ -142,14 +133,7 @@ enum BuiltInThemeSources {
               }
             }
           },
-          "fonts": { "ui": "system", "editor": "system-mono", "preview": "system" },
-          "options": [
-            { "id": "tintedChrome", "label": "theme.option.tintedChrome", "type": "toggle", "default": false },
-            { "id": "chromeAmount", "label": "theme.option.chromeAmount", "type": "slider", "min": 0, "max": 0.3, "default": 0.1 },
-            { "id": "boldFolders", "label": "theme.option.boldFolders", "type": "toggle", "default": false },
-            { "id": "dimFolders", "label": "theme.option.dimFolders", "type": "folders", "default": [] },
-            { "id": "headingRule", "label": "theme.option.headingRule", "type": "toggle", "default": true }
-          ]
+          "fonts": { "ui": "system", "editor": "system-mono", "preview": "system" }
         }
         """#
 
@@ -208,12 +192,7 @@ enum BuiltInThemeSources {
               }
             }
           },
-          "fonts": { "editor": "system-serif", "preview": "system-serif" },
-          "options": [
-            { "id": "boldFolders", "label": "theme.option.boldFolders", "type": "toggle", "default": false },
-            { "id": "dimFolders", "label": "theme.option.dimFolders", "type": "folders", "default": [] },
-            { "id": "headingRule", "label": "theme.option.headingRule", "type": "toggle", "default": false }
-          ]
+          "fonts": { "editor": "system-serif", "preview": "system-serif" }
         }
         """#
 
@@ -287,11 +266,7 @@ enum BuiltInThemeSources {
                 "number": "#9AD7FF"
               }
             }
-          },
-          "options": [
-            { "id": "boldFolders", "label": "theme.option.boldFolders", "type": "toggle", "default": true },
-            { "id": "dimFolders", "label": "theme.option.dimFolders", "type": "folders", "default": [] }
-          ]
+          }
         }
         """#
 
@@ -355,12 +330,7 @@ enum BuiltInThemeSources {
                 "number": "#8FD0FF"
               }
             }
-          },
-          "options": [
-            { "id": "boldFolders", "label": "theme.option.boldFolders", "type": "toggle", "default": false },
-            { "id": "dimFolders", "label": "theme.option.dimFolders", "type": "folders", "default": [] },
-            { "id": "headingRule", "label": "theme.option.headingRule", "type": "toggle", "default": false }
-          ]
+          }
         }
         """#
 }
