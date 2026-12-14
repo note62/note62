@@ -33,7 +33,7 @@ struct RemoteAgentsSection: View {
                     .id("\(settings.remoteScope(for: vaultID))-\(agent.id)")
             }
             LabeledContent("Address") {
-                TextField("Address", text: $address, prompt: Text(verbatim: "wss://agents.example.com/…"))
+                TextField("Address", text: $address, prompt: Text(verbatim: ""))
                     .labelsHidden()
                     .multilineTextAlignment(.trailing)
                     .autocorrectionDisabled()
@@ -122,7 +122,7 @@ private struct RemoteAgentEditor: View {
 
     @ViewBuilder private func fields(_ agent: RemoteACPAgentSetting) -> some View {
         field("Name", text: $name, prompt: Text("Name"), focus: .name)
-        field("Address", text: $address, prompt: Text(verbatim: "wss://agents.example.com/…"), focus: .address)
+        field("Address", text: $address, prompt: Text(verbatim: ""), focus: .address)
         if let problem {
             Text(RemoteAgentText.address(problem)).chromeFont(11.5).foregroundStyle(chrome.danger)
         }
