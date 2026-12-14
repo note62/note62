@@ -32,6 +32,38 @@
           }
         }
       }
+    },
+    "NSMicrophoneUsageDescription": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Note62 používá mikrofon k nahrání hlasové poznámky, kterou uložíte do vaultu."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Note62 uses the microphone to record a voice note that you save to your vault."
+          }
+        }
+      }
+    },
+    "NSSpeechRecognitionUsageDescription": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Note62 přepisuje vaše hlasové poznámky na text přímo v zařízení. Zvuk se nikam neodesílá."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Note62 turns your voice notes into text on this device. The audio is never sent anywhere."
+          }
+        }
+      }
     }
   },
   "version": "1.0"
