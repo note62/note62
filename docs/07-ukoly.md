@@ -8,13 +8,14 @@
 - [ ] Promazat řetěz @2026-12-13 every week #kolo
 - [x] Odeslat fakturu @2026-12-10 done:2026-12-10
 - [-] Zrušený úkol
+- [~] Odložený úkol @2026-12-20 #kolo
 ```
 
 ## Gramatika
 
 ```
 úkol      = odsazení ("-" | "*" | "+" | číslo ("." | ")")) " [" stav "]" [ " " text { " " token } ]
-stav      = " " | "@" | "x" | "X" | "-"
+stav      = " " | "@" | "x" | "X" | "-" | "~"
 token     = termín | priorita | opakování | tag | hotovo
 termín    = "@" YYYY "-" MM "-" DD [ " " HH ":" MM ]
 priorita  = "!" | "!!" | "!!!"
@@ -54,10 +55,12 @@ hotovo    = "done:" YYYY "-" MM "-" DD
 | `[@]` | rozpracovaný | napůl vyplněný kroužek | `[@]` modře tučně (akcent) |
 | `[x]` | hotový | vyplněný kroužek s fajfkou, text šedě | `[x]` i text šedě (`#8A919C`) přeškrtnutě |
 | `[-]` | zrušený | přeškrtnutý kroužek, text přeškrtnutý | `[-]` i text šedě přeškrtnutě |
+| `[~]` | odložený | kroužek s vlnovkou, text šedě, nepřeškrtnutý | `[~]` šedě tlumeně (jako `[ ]`), text běžně |
 
-Klikací čtverečky jsou **jen v náhledu**; editor ukazuje značky jako text a stav se v něm mění zkratkami (⌘Enter, ⌘⇧. a ⌘⇧-, viz [03](03-editor.md)).
+Klikací čtverečky jsou **jen v náhledu**; editor ukazuje značky jako text a stav se v něm mění zkratkami (⌘Enter, ⌘⇧., ⌘⇧- a ⌘⇧,, viz [03](03-editor.md)).
 
-- Klik v náhledu: otevřený ↔ hotový, rozpracovaný → hotový. Podržení (dlouhý stisk, pravé tlačítko) nabídne všechny stavy.
+- Klik v náhledu: otevřený ↔ hotový, rozpracovaný → hotový, odložený → otevřený. Podržení (dlouhý stisk, pravé tlačítko) nabídne všechny stavy.
+- **Odložený úkol** (`[~]`) není hotový ani zrušený, jen se na něj teď nepracuje. Nepočítá se mezi aktivní: nepatří do pohledů Dnes, Po termínu, Rozpracované, Nadcházející a Bez termínu ani do jejich počtů a do počtu otevřených úkolů ve stavovém pruhu, nedostává notifikace termínu a v náhledu a v pohledech se nezobrazuje jako po termínu. Termín i ostatní tokeny zůstávají beze změny a po návratu do otevřeného stavu (klik v náhledu, nabídka stavů) platí jako dřív. Vlastní pohled **Odložené** je v postranním panelu. Odložení opakovaného úkolu nevytváří další výskyt, ten vzniká jen dokončením. Dokončení odloženého úkolu se chová jako dokončení otevřeného: u opakovaného úkolu vznikne další výskyt. Index se po aktualizaci na verzi s odloženým stavem přestaví (`Schema.contentVersion`), takže se `[~]` z existujících poznámek objeví hned.
 - Při označení jako hotový se doplní `done:YYYY-MM-DD`, při znovuotevření se odstraní.
 
 ## Identita úkolu
@@ -86,10 +89,10 @@ Exporty (iCal, Připomínky, Kalendář) a notifikace potřebují stabilní ID �
   - Termín není nikdy dřív než dnešek: výskyt dnes se bere (úkol s termínem před týdnem a `every week` dokončený přesně o týden později dostane termín dnes). „Dnes“ je datum dokončení v časovém pásmu zařízení; datum a čas v souboru jsou „plovoucí“ (bez pásma), takže změna pásma ani přechod letního času termín neposune. Čas, který v daný den neexistuje (02:30 při přechodu na letní čas), se zapíše tak, jak je.
   - Měsíce a roky se počítají vždy od původního termínu, ne od předchozího výsledku: `every month` z 31. 1. dává 28. 2., při zmeškaných měsících se ale 31. vrátí (31. 3.). 29. 2. + 1 rok je 28. 2.
   - `every mon,thu` (výčet dnů): první uvedený den po původním termínu, ne dřív než dnes; bez termínu první takový den po dni dokončení.
-  - Hotový řádek dostane `done:` s dnešním datem (starý `done:` na otevřeném řádku se přepíše). Nový řádek nemá `done:` ani blokové ID (to zůstává u hotového řádku, který si ponechává identitu), má stejné odsazení, odrážku, prefix citace a konec řádku. Podúkoly a text pod úkolem zůstávají pod hotovým řádkem. Dokončit jde jen otevřený nebo rozpracovaný úkol s opakováním; jinak se text nemění.
+  - Hotový řádek dostane `done:` s dnešním datem (starý `done:` na otevřeném řádku se přepíše). Nový řádek nemá `done:` ani blokové ID (to zůstává u hotového řádku, který si ponechává identitu), má stejné odsazení, odrážku, prefix citace a konec řádku. Podúkoly a text pod úkolem zůstávají pod hotovým řádkem. Dokončit jde jen otevřený, rozpracovaný nebo odložený úkol s opakováním; jinak se text nemění. Index pozná dokončení i u odloženého úkolu dokončeného na jiném zařízení, takže ID zůstane hotovému řádku.
   - **Znovuotevření je vrácením dokončení** (`TaskItem.reopenRecurring`): hotový opakovaný úkol (`[x]` → `[ ]` nebo `[@]`) ztratí `done:` a zároveň se odstraní výskyt, který dokončení vložilo, tedy řádek těsně nad ním se stejným odsazením, prefixem citace, textem a tokeny, otevřený, bez `done:` a blokového ID a s termínem, který by úkolu dalo dokončení (počítá se od `done:` hotového řádku, bez něj od dneška). Řádek, který uživatel mezitím upravil, přesunul nebo dokončil, se neodstraní a změní se jen stav. Úkol si ponechá své ID: index pozná, že z hotového řádku a výskytu nad ním vznikl jediný otevřený řádek s termínem hotového, a ID dostane hotový řádek (výskyt zaniká).
   - **Pojistka při dokončení:** je-li těsně nad dokončovaným úkolem už otevřený výskyt přesně shodný s tím, který by dokončení vložilo, další se nevloží (řádek se jen označí jako hotový). Odškrtávání a vracení tak nezanechá víc než jeden následující výskyt. Vrácení pak neumí rozeznat výskyt, který tu byl dřív, od vloženého, a odstraní ho; takový už existující následující výskyt tedy po dokončení a vrácení zmizí.
-  - Stejnou logiku používají všechny cesty, které stav mění: náhled (klik i kontextové menu přes editor), editor (⌘Enter, ⌘⇧. a ⌘⇧-), pohledy úkolů a blok `tasks` (`ViewsKit`, `TaskLineEditor`), akce z notifikace (`TaskReminderAction`, jen dokončení), iOS (sdílí `EditorKit` a `SharedUI`) a MCP (`update_task`; vrácení dokončeného opakovaného úkolu spolu se změnou `due` nebo `priority` v jednom volání odmítne, protože by úkol přišel o identitu).
+  - Stejnou logiku používají všechny cesty, které stav mění: náhled (klik i kontextové menu přes editor), editor (⌘Enter, ⌘⇧., ⌘⇧- a ⌘⇧,), pohledy úkolů a blok `tasks` (`ViewsKit`, `TaskLineEditor`), akce z notifikace (`TaskReminderAction`, jen dokončení), iOS (sdílí `EditorKit` a `SharedUI`) a MCP (`update_task`; vrácení dokončeného opakovaného úkolu spolu se změnou `due` nebo `priority` v jednom volání odmítne, protože by úkol přišel o identitu).
 - Otevřená otázka: zda podporovat i opakování „od dokončení“ (např. `every 2 weeks!`), užitečné pro údržbu typu výměna filtru.
 
 ## Termín a notifikace
@@ -122,12 +125,13 @@ Pevné pohledy místo dotazovacího jazyka:
 | **Po termínu** | termín v minulosti, nebo dnes s časem, který už nastal (úkol s termínem jen s datem je „dnes“ celý den; od času platí `čas ≤ teď` na minuty v pásmu zařízení) |
 | **Nadcházející** | termín v příštích 14 dnech, seskupené po dnech |
 | **Rozpracované** | stav `[@]` |
+| **Odložené** | stav `[~]`, s termínem i bez |
 | **Bez termínu** | otevřené bez termínu (volitelně skryté) |
 | **Podle priority** | otevřené a rozpracované s prioritou `!`, `!!` nebo `!!!` (s termínem i bez), úkoly bez priority v pohledu nejsou; skupiny Vysoká (`!!!`), Střední (`!!`), Nízká (`!`), prázdná se neukáže; uvnitř skupiny termín (bez termínu nakonec), cesta poznámky, řádek. Úkol, kterému se priorita odebere, z pohledu odejde, změněná priorita ho přesune do jiné skupiny. Jen na Macu |
 | **Podle tagu** | výběr tagu v postranním panelu |
 | **Hotové** | dokončené za posledních 7/30 dnů podle `done:` |
 
-V postranním panelu na Macu jdou pohledy v pořadí Dnes, Podle oblasti, Podle priority, Po termínu, Rozpracované, Nadcházející, Bez termínu, Hotové a každý má počet úkolů, které po otevření ukáže. Počty se počítají v indexu (`VaultIndex.taskCounts`): Podle oblasti = všechny otevřené a rozpracované úkoly (sjednocení otevřených pohledů), Podle priority = z nich jen úkoly s prioritou `!`, `!!` nebo `!!!`, Bez termínu = stav `[ ]` bez termínu, Hotové = stav `[x]` s `done:` v posledních 7 dnech.
+V postranním panelu na Macu jdou pohledy v pořadí Dnes, Podle oblasti, Podle priority, Po termínu, Rozpracované, Nadcházející, Bez termínu, Odložené, Hotové a každý má počet úkolů, které po otevření ukáže. Počty se počítají v indexu (`VaultIndex.taskCounts`): Podle oblasti = všechny otevřené a rozpracované úkoly (sjednocení otevřených pohledů), Podle priority = z nich jen úkoly s prioritou `!`, `!!` nebo `!!!`, Bez termínu = stav `[ ]` bez termínu, Odložené = stav `[~]`, Hotové = stav `[x]` s `done:` v posledních 7 dnech.
 
 - Řazení: termín, potom priorita, potom poznámka. Filtry nad pohledem: složka, tag, priorita.
 - **Upřesnění (TasksKit):**
@@ -187,7 +191,7 @@ include: done
 - **Upřesnění (EditorKit, Mac):**
   - Popover se otevře po napsání `@` na začátku slova (za mezerou, tabulátorem nebo na začátku řádku; za `(` ne, parser tam termín nebere), dokud napsané slovo může ještě být datem (`@zít`, `@2026-1`). `@petrovi` a e-mail popover nemají. Napsané slovo posouvá datum v popoveru (`@zítra` = zítřek); den týdne je nejbližší následující (`@po` v pondělí je za týden).
   - Klik na existující `@datum` (i s časem) otevře popover s jeho hodnotou, časem a opakováním úkolu; pouhý pohyb kurzoru ho neotevírá.
-  - Rychlé volby: Dnes, Zítra, Za týden, Příští pondělí vloží datum hned (čas a opakování z popoveru zůstanou), Bez času vymaže čas, Zrušit zavře popover. Klik na den v mřížce den jen vybere, vloží ho **Vložit** nebo Enter. Mřížka měsíce (`MonthGrid`) má vždy šest týdnů, dnešek je orámovaný, vybraný den vyplněný akcentem, víkendy a dny okolních měsíců tlumeně. Nápověda zkratek je jen tooltip tlačítka Zrušit. Čas se píše `9`, `9:30`, `09:30` nebo `0930` a zapíše se `HH:MM`; neplatný čas vložení zablokuje.
+  - Rychlé volby: Dnes, Zítra, Za týden, Příští pondělí vloží datum hned (čas a opakování z popoveru zůstanou), Bez času vymaže čas, Zrušit zavře popover. Klik na den v mřížce den jen vybere, vloží ho **Vložit** nebo Enter. Mřížka měsíce (`MonthGrid`) má vždy šest týdnů, dnešek je orámovaný, vybraný den vyplněný akcentem, víkendy a dny okolních měsíců tlumeně. Nápověda zkratek je jen tooltip tlačítka Zrušit. Čas se píše podle locale (`TaskTime.parse(localized:locale:)`): `9`, `9:30`, `09:30`, `0930`, `9.30` a při 12hodinovém zápisu i `3:05 PM`; pole ho ukazuje v locale uživatele (`15:05`, `3:05 PM`; `TaskTime.formatted(locale:)`) a do poznámky se zapíše vždy `HH:MM`; neplatný čas vložení zablokuje. Dny v mřížce čte VoiceOver celým lokalizovaným datem (`TaskDate.fullText(locale:)`), ne ISO řetězcem.
   - Opakování (jen na řádku úkolu): žádné, každý den, týden, měsíc, rok a současné opakování úkolu, pokud je jiné. Zapíše se za text úkolu před blokové ID jako `every week` (`TaskItem.setRecurrence`), existující se přepíše nebo odstraní.
   - Vložený text vždy odpovídá gramatice výše (test načte výsledek přes `TaskItem.parse`). Celá úprava včetně opakování je jedna změna textu, tedy jeden krok ⌘Z (po něm zůstane napsané `@`).
   - Popover je podview textového pohledu (jako seznam návrhů), ne `NSPopover`: pohybuje se s textem, nechává fokus v editoru, takže klávesy zpracuje editor, a je vidět na snímku okna. iOS zatím nemá popover ani seznam, jen sdílenou logiku.
@@ -197,7 +201,7 @@ include: done
 Synchronizace je **jednosměrná z Note62** a zdrojem pravdy zůstává Markdown.
 
 - Zapíná se v nastavení vaultu, oprávnění přes EventKit: `requestFullAccessToReminders` a `requestFullAccessToEvents`. Přístup jen pro zápis (`requestWriteOnlyAccessToEvents`) nestačí – nedovolí číst ani události, které aplikace sama vytvořila, ani pracovat s vlastním kalendářem „Note62“, takže by nešlo měnit termíny a mazat dokončené úkoly. Aplikace při žádosti vysvětlí, proč plný přístup potřebuje, a čte jen kalendář „Note62“.
-- **Připomínky:** úkoly s termínem (volitelně jen s tagem nebo ze složky) se zapisují do seznamu „Note62“. Termín, čas, priorita a odkaz `note62://open?…` zpět do poznámky.
+- **Připomínky:** úkoly s termínem (volitelně jen s tagem nebo ze složky) se zapisují do seznamu „Note62“. Termín, čas, priorita a odkaz `note62://open?…` zpět do poznámky (do vlastnosti `url` připomínky, pokud ji EventKit pro seznam umí, jinak do poznámky). Odkaz aplikace pro Mac otevře ([10 – URL schéma](10-integrace.md#url-schéma-a-handoff)). Export do EventKit zatím v aplikaci není; stejný odkaz je v odebíraném kalendáři z `note62d` (vlastnost `URL` v `VEVENT` i `VTODO`, viz [13 – iCal](13-headless.md)).
 - **Kalendář:** jen úkoly s časem jako 15minutové události v kalendáři „Note62“ (návrh). Hodí se pro přehled dne v kalendáři.
 - Odškrtnutí v Připomínkách se **zpětně propíše** do Markdownu (EventKit oznámí změnu, aplikace najde úkol podle uloženého ID). Je to jediný zpětný směr, ostatní změny v Připomínkách se při další synchronizaci přepíšou (návrh, otevřená otázka).
 - Mapování úkol ↔ připomínka přes identitu úkolu (viz níže). Při velkých úpravách poznámky může identita selhat – proto jen jednosměrně.

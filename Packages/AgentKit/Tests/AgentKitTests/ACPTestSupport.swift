@@ -263,7 +263,8 @@ struct ACPHarness {
         cancelGrace: Duration = .seconds(5), mcpHTTP: Bool = true, loadSession: Bool = false,
         maxReadBytes: Int? = nil, allowsWrites: Bool = true, modes: JSONValue? = nil,
         sessionExtra: [String: JSONValue] = [:], isRemote: Bool = false,
-        other: @escaping FakeAgent.Handler = { _, _, _, _ in }
+        other: @escaping FakeAgent.Handler = { _, _, _, _ in },
+        configure: (@Sendable (inout ACPClientConfiguration) -> Void)? = nil
     ) async throws -> ACPHarness {
         let env = try await Env(files: files, excluded: excluded)
         let (clientTransport, agentTransport) = makePipePair()
@@ -277,6 +278,7 @@ struct ACPHarness {
         if let maxReadBytes { configuration.maxReadBytes = maxReadBytes }
         configuration.allowsWrites = allowsWrites
         configuration.isRemote = isRemote
+        configure?(&configuration)
         let client = ACPClient(
             transport: clientTransport, access: env.configuration.access, proposals: env.proposals,
             permissionHandler: permissions, configuration: configuration)

@@ -74,21 +74,31 @@ extension AgentPanelModel {
         return offered.contains { !isSelected($0) } ? offered : []
     }
 
-    /// Whether the person has set up any agent the platform offers; the empty state sends them to the settings when not.
+    /// The remote ACP agents the platform offers: the ones that are on in the settings (docs/08, "Vzdálení agenti").
+    public func offeredRemoteAgents(_ policy: AgentPlatformPolicy) -> [AgentBackend] {
+        remoteChoices.filter { policy.offers($0) }
+    }
+
+    /// Whether the person has set up any agent the platform offers (a provider or a remote agent); the empty state
+    /// sends them to the settings when not.
     public func hasConfiguredAgent(_ policy: AgentPlatformPolicy) -> Bool {
-        !offeredProviders(policy).isEmpty
+        !offeredProviders(policy).isEmpty || !offeredRemoteAgents(policy).isEmpty
     }
 
     /// Moves the panel to an agent the platform offers: the direct API when its agent is not one (the settings may
     /// name a local agent), and, while no conversation is open, a provider that is set up when the current one is
-    /// not (a fresh device with only an OpenAI key). The provider of the settings is preferred.
+    /// not (a fresh device with only an OpenAI key). The provider of the settings is preferred. A remote agent that is
+    /// set up is left alone (it has no API key to be judged by), and so is a conversation that is running: it moves
+    /// only when the person chooses another agent.
     public func conform(to policy: AgentPlatformPolicy) {
         guard policy != .unrestricted else { return }
         let offered = offeredProviders(policy)
         let preferred = effective.provider
-        if !policy.offers(backend) {
+        var keepsRemote = false
+        if case .remote = backend { keepsRemote = !isMissingAgent(backend) }
+        if !policy.offers(backend) || (entries.isEmpty && isMissingAgent(backend)) {
             selectProvider(offered.contains(preferred) ? preferred : offered.first ?? fallbackProvider(policy))
-        } else if entries.isEmpty, !offered.isEmpty, !offered.contains(provider) {
+        } else if entries.isEmpty, !keepsRemote, !offered.isEmpty, !offered.contains(provider) {
             selectProvider(offered.contains(preferred) ? preferred : offered[0])
         } else if entries.isEmpty, backend == .onDevice, policy.onDeviceModelIsOptIn, preferred != .appleOnDevice {
             // The person stopped using the model of the device: back to the API (which asks for a key when needed).

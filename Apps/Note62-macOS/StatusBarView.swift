@@ -16,6 +16,10 @@ struct WindowStatusBar: View {
     let agent: AgentPanelModel?
     /// The cursor is in the editor: its position is shown only while the editor is.
     let mode: ViewMode
+    /// The section of the left panel: the Tags section adds the statistics of the tags to the bar.
+    let section: SidebarSection
+    /// Shows the notes with a tag (the same as a click in the list of tags).
+    let openTag: (String) -> Void
     /// Shows the right panel on this card (it is shown, if hidden).
     let showCard: (InspectorTab) -> Void
     @Environment(\.chrome) private var chrome
@@ -62,6 +66,7 @@ struct WindowStatusBar: View {
                 }
                 SaveStatusView(status: note.status)
             }
+            statistics
             IndexingStatus(session: session)
             Spacer(minLength: 0)
             if let agent { AgentStatusButton(model: agent) { showCard(.agent) } }
@@ -92,6 +97,17 @@ struct WindowStatusBar: View {
         }
         .accessibilityElement(children: .contain)
         .accessibilityLabel(Text("Status Bar"))
+    }
+
+    /// The numbers of the open section (docs/09): of the tasks of the vault while a view of tasks is open, of the tags
+    /// while the Tags section is, next to the facts of the open note; nothing for another view or an attachment.
+    @ViewBuilder private var statistics: some View {
+        if session.taskView != nil {
+            TaskStatisticsItems(session: session)
+        } else if section == .tags && session.openAttachmentPath == nil && session.openView == nil {
+            if note != nil { chrome.hairline.frame(width: 1, height: 12) }
+            TagStatisticsItems(session: session, openTag: openTag)
+        }
     }
 
     /// Not for a locked note (the index leaves it out) and not before the index is ready for the first time.
@@ -152,7 +168,7 @@ struct WindowStatusBar: View {
 }
 
 /// A fact of the status bar that can be clicked: the same muted text as the others, a hover tile under it.
-private struct StatusItemButton<Label: View>: View {
+struct StatusItemButton<Label: View>: View {
     let help: Text
     let action: () -> Void
     @ViewBuilder let label: () -> Label

@@ -27,6 +27,7 @@ struct AgentPanelView: View {
                 AgentTranscript(model: model, session: session) { openAgentSettings() }
             }
             AgentRemoteStatusStrip(model: model) { openAgentSettings() }
+            if model.awaitsRecipient { AgentContinueBar(model: model) }
             AgentComposer(model: model)
         }
         .task(id: ObjectIdentifier(model)) {
@@ -333,6 +334,8 @@ private struct EntryView: View {
             AgentPermissionCardView(card: card, model: model)
         case .externalChanges(let paths, let rescan):
             AgentExternalChangesCard(paths: paths, rescan: rescan, session: session)
+        case .remoteConflicts(let conflicts):
+            AgentRemoteConflictsCard(conflicts: conflicts, session: session)
         case .fileChange(let change):
             AgentFileChangeCard(change: change, model: model, session: session)
         }
@@ -355,6 +358,12 @@ private struct EntryView: View {
         case .readOnlyHistory:
             String(
                 localized: "This conversation was saved with other excluded folders, so it is shown for reading only.")
+        case .recipientGone(let name):
+            String(
+                localized: """
+                    This conversation was held with \(name), which is no longer in the settings. It is shown for \
+                    reading. Choose an agent to continue: only then does it get the earlier messages.
+                    """)
         case .freshAgentContext:
             String(
                 localized: """

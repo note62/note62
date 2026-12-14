@@ -351,7 +351,8 @@ struct ACPFailureTests {
     }
 
     @Test func anUnresponsiveAgentDoesNotHoldTheCancelledPromptForever() async throws {
-        let rig = try await ACPHarness.make(cancelGrace: .milliseconds(100)) { _, _, _, _ in }
+        let rig = try await ACPHarness.make(
+            cancelGrace: .milliseconds(100), other: { _, _, _, _ in }, configure: { $0.endsUnresponsiveAgent = false })
         let session = try await rig.openSession()
         let turn = Task { try await rig.client.prompt(session: session, [.text("go")]) }
         await eventually("prompt at the agent") { await rig.agent.requests("session/prompt").count == 1 }

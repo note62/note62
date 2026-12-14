@@ -328,10 +328,12 @@ extension VaultSession {
         return item.isFolder ? selection : VaultPath.parent(of: selection)
     }
 
-    /// Writes a new note named `name` (a number is added when the name is taken) into `folder` and opens it.
-    /// Returns its path, or `nil` when it could not be written.
+    /// Writes a new note named `name` (a number is added when the name is taken) into `folder` and opens it
+    /// (unless `opening` is false). Returns its path, or `nil` when it could not be written.
     @discardableResult
-    public func createNote(named name: String, in folder: String = "", text: String = "") async -> String? {
+    public func createNote(
+        named name: String, in folder: String = "", text: String = "", opening: Bool = true
+    ) async -> String? {
         guard !isHeldByMove(folder) else { return nil }
         let vault = vault
         // A locked folder: the note is written encrypted, and never as plain text when the keys cannot be read.
@@ -341,7 +343,7 @@ extension VaultSession {
         }.value
         guard let path else { return nil }
         await handle([.changed(path)])
-        open(path)
+        if opening { open(path) }
         return path
     }
 

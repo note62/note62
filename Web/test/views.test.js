@@ -48,9 +48,33 @@ describe("view block", () => {
 
   it("shows the title of a group with its count and says how many rows were left out", () => {
     const grouped = { ...table, hidden: 7, groups: [{ ...table.groups[0], title: "active", totals: null }] };
-    const h = render(block("type: table"), { viewBlocks: { "type: table": grouped }, labels: { "view.more": "%d dalších" } });
+    const h = render(block("type: table"), { viewBlocks: { "type: table": grouped }, labels: { "view.more.other": "%d dalších" } });
     expect(h).toContain('<tr class="view-group"><th colspan="2">active<span class="view-count">2</span></th></tr>');
     expect(h).toContain("7 dalších");
+  });
+
+  it("writes the number of rows left out in the plural form of the language", () => {
+    const more = (hidden, labels) =>
+      render(block("type: table"), { viewBlocks: { "type: table": { ...table, hidden } }, labels }).match(/class="view-more">([^<]*)</)[1];
+    const cs = {
+      locale: "cs-CZ",
+      "view.more.one": "%d další se nezobrazuje",
+      "view.more.few": "%d další se nezobrazují",
+      "view.more.many": "%d dalšího se nezobrazuje",
+      "view.more.other": "%d dalších se nezobrazuje",
+    };
+    expect(more(1, cs)).toBe("1 další se nezobrazuje");
+    expect(more(2, cs)).toBe("2 další se nezobrazují");
+    expect(more(5, cs)).toBe("5 dalších se nezobrazuje");
+    expect(more(21, cs)).toBe("21 dalších se nezobrazuje");
+    const en = { locale: "en-US", "view.more.one": "%d more not shown", "view.more.other": "%d more not shown" };
+    expect(more(1, en)).toBe("1 more not shown");
+    expect(more(21, en)).toBe("21 more not shown");
+    expect(more(3, { locale: "cs-CZ" })).toBe("3 more not shown");
+    // The templates are Czech while the system locale of dates is Russian: the language of the templates decides.
+    const mixed = { ...cs, locale: "ru-RU", pluralLocale: "cs" };
+    expect(more(21, mixed)).toBe("21 dalších se nezobrazuje");
+    expect(more(2, mixed)).toBe("2 další se nezobrazují");
   });
 
   it("shows an empty result and the error of a definition with its position", () => {
@@ -97,11 +121,15 @@ describe("view block", () => {
       ],
       undated: [{ note: 1, text: "Někdy", state: "progress" }],
     };
-    const h = render(block("type: calendar"), { viewBlocks: { "type: calendar": data }, labels: { "view.undated": "Bez termínu" } });
+    const h = render(block("type: calendar"), { viewBlocks: { "type: calendar": data }, labels: { "view.undated": "Bez termínu", locale: "cs-CZ" } });
     expect(h).toContain("prosinec 2026");
     expect(h).toContain('class="view-day today"');
     expect(h).toContain('class="view-note view-daily" href="note62://vault/Daily/2026-12-10.md" data-view-note="0">10</a>');
-    expect(h).toContain('<span class="view-time">09:30</span>');
+    expect(h).toContain('<span class="view-time">9:30</span>');
+    const american = render(block("type: calendar"), { viewBlocks: { "type: calendar": data }, labels: { locale: "en-US" } });
+    expect(american.replace(/[\u202f\u00a0]/g, " ")).toContain('<span class="view-time">9:30 AM</span>');
+    const clock24 = render(block("type: calendar"), { viewBlocks: { "type: calendar": data }, labels: { locale: "en-US", hourCycle: "h23" } });
+    expect(clock24).toContain('<span class="view-time">09:30</span>');
     expect(h).toContain("view-entry task-open preview");
     expect(h).toContain("Bez termínu");
     expect(h).toContain("Někdy");
@@ -129,5 +157,23 @@ describe("view block", () => {
   it("a longer outer fence shows a view block as an example", () => {
     const h = render("````\n```view\ntype: table\n```\n````\n", { viewBlocks: { "type: table": table } });
     expect(h).not.toContain("view-block");
+  });
+
+  it("writes counts by the locale of the app", () => {
+    const big = { ...table, hidden: 1234, groups: [{ ...table.groups[0], title: "active", count: 12345, totals: null }] };
+    const lanes = { kind: "kanban", notes: [], lanes: [{ title: "Open", count: 1500, limit: 2000, over: false, cards: [] }] };
+    const days = { kind: "calendar", title: "T", weekdays: [], days: [{ date: "2026-12-11", number: 11, entries: [] }], undated: [] };
+    const run = (data, kind, locale) => render(block("type: " + kind), { viewBlocks: { ["type: " + kind]: data }, labels: { "view.more": "%d more", locale } });
+    const english = run(big, "table", "en-US");
+    expect(english).toContain('<span class="view-count">12,345</span>');
+    expect(english).toContain("1,234 more");
+    const czech = run(big, "table", "cs-CZ");
+    expect(czech).toContain('<span class="view-count">12\u00a0345</span>');
+    expect(czech).toContain("1\u00a0234 more");
+    expect(run(lanes, "kanban", "en-US")).toContain('<span class="view-count">1,500 / 2,000</span>');
+    expect(run(lanes, "kanban", "cs-CZ")).toContain('<span class="view-count">1\u00a0500 / 2\u00a0000</span>');
+    expect(run(days, "calendar", "en-US")).toContain('<div class="view-daynum">11</div>');
+    // a locale the page does not know falls back to the one of the page
+    expect(run(big, "table", "xx-invalid-locale-")).toContain("view-count");
   });
 });

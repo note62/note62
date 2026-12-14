@@ -68,7 +68,8 @@ struct ViewTableView: View {
 
     private func groupHeader(_ group: TableGroup) -> some View {
         HStack(spacing: 6) {
-            Text(group.key.isEmpty ? String(localized: "No value") : group.key.displayText).fontWeight(.semibold)
+            Text(group.key.isEmpty ? String(localized: "No value") : group.key.localizedText(locale: model.locale))
+                .fontWeight(.semibold)
             Text("\(group.rows.count)").foregroundStyle(chrome.muted)
         }
         .chromeFont(12)
@@ -80,11 +81,14 @@ struct ViewTableView: View {
         HStack(spacing: 0) {
             ForEach(table.columns, id: \.name) { column in
                 let total = totals.first { $0.total.column == column.name }
-                Text(total.map { "\($0.total.operation.rawValue): \($0.value.displayText)" } ?? "")
-                    .chromeFont(11, .medium)
-                    .foregroundStyle(chrome.muted)
-                    .padding(.horizontal, 12)
-                    .frame(width: width(column), alignment: .leading)
+                Text(
+                    total.map { "\($0.total.operation.rawValue): \($0.value.localizedText(locale: model.locale))" }
+                        ?? ""
+                )
+                .chromeFont(11, .medium)
+                .foregroundStyle(chrome.muted)
+                .padding(.horizontal, 12)
+                .frame(width: width(column), alignment: .leading)
             }
         }
         .frame(height: 26)
@@ -108,7 +112,7 @@ struct ViewTableView: View {
             Button {
                 session.open(row.path)
             } label: {
-                Text(value.displayText).lineLimit(1).foregroundStyle(chrome.accent)
+                Text(value.localizedText(locale: model.locale)).lineLimit(1).foregroundStyle(chrome.accent)
                     .padding(.horizontal, 12)
                     .frame(maxWidth: .infinity, alignment: .leading)
                     .contentShape(Rectangle())
@@ -118,7 +122,7 @@ struct ViewTableView: View {
         } else if model.canEdit(column: column.name) {
             ViewTableCell(model: model, row: row, column: column.name, value: value)
         } else {
-            Text(value.displayText).lineLimit(1)
+            Text(value.localizedText(locale: model.locale)).lineLimit(1)
                 .foregroundStyle(chrome.muted)
                 .padding(.horizontal, 12)
         }
@@ -144,6 +148,10 @@ private struct ViewTableCell: View {
 
     private var isValid: Bool { model.accepts(text, inColumn: column) }
 
+    /// What the field shows for a value: dates and numbers the way the person writes them, which is also what
+    /// `ViewPanelModel.setCell` reads back (the file keeps its own form).
+    private func fieldText(_ value: ViewValue) -> String { value.editText(locale: model.locale) }
+
     var body: some View {
         TextField("", text: $text)
             .textFieldStyle(.plain)
@@ -159,10 +167,10 @@ private struct ViewTableCell: View {
                     .help("This is not a value of the type of the column.")
                 }
             }
-            .onAppear { text = value.displayText }
+            .onAppear { text = fieldText(value) }
             .onChange(of: value) {
                 written = nil
-                if !focused { text = value.displayText }
+                if !focused { text = fieldText(value) }
             }
             .onSubmit(commit)
             .onChange(of: focused) {
@@ -174,16 +182,16 @@ private struct ViewTableCell: View {
                 }
             }
             .onChange(of: text) {
-                if focused, text != value.displayText { baseline.begin(row: row, value: value) }
+                if focused, text != fieldText(value) { baseline.begin(row: row, value: value) }
             }
             .accessibilityLabel(Text(column))
     }
 
     private func commit() {
         let start = baseline.expectation(currentRow: row, currentValue: value)
-        guard text != start.value.displayText, text != written else { return }
+        guard text != fieldText(start.value), text != written else { return }
         guard isValid else {
-            text = value.displayText
+            text = fieldText(value)
             baseline.end()
             return
         }
@@ -194,7 +202,7 @@ private struct ViewTableCell: View {
             // A refused or failed write leaves the old value in the file: the cell shows it again.
             if await !model.setCell(row: start.row, column: column, text: typed) {
                 written = nil
-                text = value.displayText
+                text = fieldText(value)
             }
         }
     }

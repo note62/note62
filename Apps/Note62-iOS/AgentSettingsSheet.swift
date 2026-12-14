@@ -54,6 +54,7 @@ struct AgentSettingsSheet: View {
                         """
                     )
                 }
+                RemoteAgentsSection(settings: settings)
             }
             .navigationTitle("Agent Settings")
             .navigationBarTitleDisplayMode(.inline)

@@ -101,6 +101,9 @@ public enum AgentNotice: Equatable, Sendable {
     /// A conversation of the history was opened for reading only: the excluded folders changed since it was saved, so
     /// the agent does not get it. The next message starts a new conversation.
     case readOnlyHistory
+    /// A conversation of the history was held with an agent or provider (the name) that is not in the settings any more:
+    /// it is shown for reading, and the person chooses who it goes on with.
+    case recipientGone(String)
     /// An encrypted conversation of the history was opened: the agent starts with a new context and gets nothing from
     /// it, because it may quote a note that is protected now (docs/16).
     case freshAgentContext
@@ -116,6 +119,23 @@ public enum ProposalProblem: Equatable, Sendable {
     /// The note is open in the editor with changes that could not be written (or with an unsettled conflict), so
     /// the proposal would be checked against an older text than the one on screen.
     case noteNotSaved
+}
+
+/// A note the remote agent changed or deleted while the vault changed too: the vault kept its version.
+public struct AgentRemoteConflict: Equatable, Sendable {
+    /// The note in the vault.
+    public var path: String
+    /// The note the agent's version is saved as (next to `path`, when the session ends); `nil` when the agent deleted
+    /// the note, the server found no free name or the name is in a place the agent may not use.
+    public var copy: String?
+    /// The agent deleted the note (the only case the card says so; a missing `copy` alone does not mean a deletion).
+    public var deleted: Bool
+
+    public init(path: String, copy: String? = nil, deleted: Bool = false) {
+        self.path = path
+        self.copy = copy
+        self.deleted = deleted
+    }
 }
 
 /// One line of the conversation as the panel shows it.
@@ -141,6 +161,10 @@ public struct AgentChatEntry: Identifiable, Equatable, Sendable {
         /// Notes that changed in the vault during the turn and not through ACP: the agent wrote them with its own
         /// tools (docs/08, "Riziko"). `rescan` says the watcher lost events, so there may be more.
         case externalChanges(paths: [String], rescan: Bool)
+        /// Writes of a remote agent that did not go into the vault because the vault changed meanwhile: the server told
+        /// the panel at the end of the turn (docs/08, "Vzdálený agent v panelu"), before the synchronization brings
+        /// the copy of the agent's version.
+        case remoteConflicts([AgentRemoteConflict])
         /// A note the agent changed with its own tools, with the diff and the way back (`AgentFileChange`).
         case fileChange(AgentFileChange)
     }

@@ -103,6 +103,7 @@ struct SearchCommand: ParsableCommand, CLIExecutable {
 enum TaskViewName: String, CaseIterable, ExpressibleByArgument {
     case today, overdue, upcoming
     case inProgress = "in-progress"
+    case postponed
     case noDate = "no-date"
     case tag, done
 

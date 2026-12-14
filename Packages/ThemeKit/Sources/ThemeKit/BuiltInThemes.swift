@@ -33,21 +33,21 @@ extension Theme {
 }
 
 extension Theme {
-    /// A built-in theme whose option labels (written in its source as localization keys) are
-    /// `ThemeText.localized`, and whose name is translated through `localizedName`.
+    /// A built-in theme whose name is translated through `localizedName` (by the key `theme.name.<id>`).
     fileprivate func localizingBuiltIn() -> Theme {
-        let translated = options.map { option -> ThemeOption in
-            var copy = option
-            if case .literal(let key) = option.label {
-                copy.label = .localized(key: key)
-                copy.hint = .localized(key: key + ".hint")
-            }
-            return copy
-        }
-        return Theme(
+        Theme(
             id: id, name: name, version: version, author: author, appearances: appearances, fonts: fonts,
-            options: translated, tokens: tokens, resolved: resolvedTokens, nameKey: "theme.name." + id)
+            options: options, tokens: tokens, resolved: resolvedTokens, nameKey: "theme.name." + id,
+            fixedVariables: Self.builtInFixedVariables[id] ?? [])
     }
+
+    /// What the built-in themes decide themselves (docs/14); the values the themes had as options before. The
+    /// chrome is not tinted, the rule under H1 and H2 is on in Note62 and off in Paper and Studio.
+    private static let builtInFixedVariables: [String: [String]] = [
+        "note62": ["--n62-opt-tinted-chrome: 0;", "--n62-opt-chrome-amount: 0.1;", "--n62-opt-heading-rule: 1;"],
+        "paper": ["--n62-opt-heading-rule: 0;"],
+        "studio": ["--n62-opt-heading-rule: 0;"],
+    ]
 }
 
 /// The `theme.json` of the built-in themes. (Their display names are localized by the app by `id`.)
@@ -94,7 +94,11 @@ enum BuiltInThemeSources {
                 "frontmatter": "#6B7280",
                 "frontmatterKey": "#7A4FC9",
                 "priority": "#C2410C",
-                "blockId": "textMuted"
+                "blockId": "textMuted",
+                "keyword": "#9A2F8F",
+                "operator": "#A34700",
+                "string": "#116329",
+                "number": "#0A6B8A"
               }
             },
             "dark": {
@@ -130,18 +134,15 @@ enum BuiltInThemeSources {
                 "frontmatter": "#8B949E",
                 "frontmatterKey": "#B79CF2",
                 "priority": "#FB923C",
-                "blockId": "textMuted"
+                "blockId": "textMuted",
+                "keyword": "#FF7EC8",
+                "operator": "#F0A35E",
+                "string": "#7EE787",
+                "number": "#79C0FF"
               }
             }
           },
-          "fonts": { "ui": "system", "editor": "system-mono", "preview": "system" },
-          "options": [
-            { "id": "tintedChrome", "label": "theme.option.tintedChrome", "type": "toggle", "default": false },
-            { "id": "chromeAmount", "label": "theme.option.chromeAmount", "type": "slider", "min": 0, "max": 0.3, "default": 0.1 },
-            { "id": "boldFolders", "label": "theme.option.boldFolders", "type": "toggle", "default": false },
-            { "id": "dimFolders", "label": "theme.option.dimFolders", "type": "folders", "default": [] },
-            { "id": "headingRule", "label": "theme.option.headingRule", "type": "toggle", "default": true }
-          ]
+          "fonts": { "ui": "system", "editor": "system-mono", "preview": "system" }
         }
         """#
 
@@ -169,7 +170,11 @@ enum BuiltInThemeSources {
                 "code": "#9B1C1C",
                 "math": "#6B3FA0",
                 "frontmatterKey": "#5B4A8A",
-                "priority": "#A04000"
+                "priority": "#A04000",
+                "keyword": "#8A2E6B",
+                "operator": "#8A4B00",
+                "string": "#2E6B1F",
+                "number": "#1F5F7A"
               }
             },
             "dark": {
@@ -188,16 +193,15 @@ enum BuiltInThemeSources {
                 "code": "#F0928A",
                 "math": "#C9A8F0",
                 "frontmatterKey": "#B8A8E0",
-                "priority": "#F0B070"
+                "priority": "#F0B070",
+                "keyword": "#E59BC8",
+                "operator": "#E0A06A",
+                "string": "#A8D08D",
+                "number": "#8FC1D8"
               }
             }
           },
-          "fonts": { "editor": "system-serif", "preview": "system-serif" },
-          "options": [
-            { "id": "boldFolders", "label": "theme.option.boldFolders", "type": "toggle", "default": false },
-            { "id": "dimFolders", "label": "theme.option.dimFolders", "type": "folders", "default": [] },
-            { "id": "headingRule", "label": "theme.option.headingRule", "type": "toggle", "default": false }
-          ]
+          "fonts": { "editor": "system-serif", "preview": "system-serif" }
         }
         """#
 
@@ -233,7 +237,11 @@ enum BuiltInThemeSources {
                 "code": "#8A0000",
                 "math": "#4B0099",
                 "frontmatterKey": "#00227A",
-                "priority": "#7A2E00"
+                "priority": "#7A2E00",
+                "keyword": "#7A0070",
+                "operator": "#7A2E00",
+                "string": "#00400F",
+                "number": "#00507A"
               }
             },
             "dark": {
@@ -260,14 +268,14 @@ enum BuiltInThemeSources {
                 "code": "#FF9E96",
                 "math": "#E0C4FF",
                 "frontmatterKey": "#B8DAFF",
-                "priority": "#FFC27A"
+                "priority": "#FFC27A",
+                "keyword": "#FFA0E8",
+                "operator": "#FFC27A",
+                "string": "#8CF0A0",
+                "number": "#9AD7FF"
               }
             }
-          },
-          "options": [
-            { "id": "boldFolders", "label": "theme.option.boldFolders", "type": "toggle", "default": true },
-            { "id": "dimFolders", "label": "theme.option.dimFolders", "type": "folders", "default": [] }
-          ]
+          }
         }
         """#
 
@@ -298,7 +306,11 @@ enum BuiltInThemeSources {
                 "code": "#A3212B",
                 "math": "#6A3BB5",
                 "frontmatterKey": "accent",
-                "priority": "#A8430A"
+                "priority": "#A8430A",
+                "keyword": "#7A2E9E",
+                "operator": "#A8430A",
+                "string": "#1B6B3A",
+                "number": "#0B6280"
               }
             },
             "dark": {
@@ -320,15 +332,14 @@ enum BuiltInThemeSources {
                 "code": "#FF9D8A",
                 "math": "#C8B0FF",
                 "frontmatterKey": "#8FB4FF",
-                "priority": "#FFB070"
+                "priority": "#FFB070",
+                "keyword": "#D6A8FF",
+                "operator": "#FFB070",
+                "string": "#8EE0A0",
+                "number": "#8FD0FF"
               }
             }
-          },
-          "options": [
-            { "id": "boldFolders", "label": "theme.option.boldFolders", "type": "toggle", "default": false },
-            { "id": "dimFolders", "label": "theme.option.dimFolders", "type": "folders", "default": [] },
-            { "id": "headingRule", "label": "theme.option.headingRule", "type": "toggle", "default": false }
-          ]
+          }
         }
         """#
 }

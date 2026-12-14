@@ -35,6 +35,9 @@ private let sample: [TaskEntry] =
         - [x] done 6 days ago done:2026-12-05
         - [x] done without date
         - [-] cancelled @2026-12-05
+        - [~] postponed overdue @2026-12-01
+        - [~] postponed today @2026-12-10
+        - [~] postponed nodate
 
         """)
     + entries("Inbox.md", "- [ ] inbox overdue @2026-12-09 !!\n- [ ] inbox today @2026-12-10\n")
@@ -95,6 +98,22 @@ private let sample: [TaskEntry] =
     // done: 2026-12-11 was written where it was already the 11th; here it is the 10th: still shown, newest first
     let future = entries("n.md", "- [x] same done:2026-12-10\n- [x] ahead done:2026-12-11\n")
     #expect(texts(TaskQuery(view: .done).evaluate(future, context: context)) == ["ahead", "same"])
+}
+
+@Test func postponedTasksAreInNoActiveView() {
+    let postponed = ["postponed overdue", "postponed today", "postponed nodate"]
+    for view in [TaskView.today, .overdue, .upcoming, .inProgress, .noDate, .done] {
+        let found = texts(TaskQuery(view: view).evaluate(sample, context: context))
+        #expect(Set(found).isDisjoint(with: postponed), "\(view)")
+    }
+    // the view of postponed tasks holds them whatever their date, in the order of the other views
+    let groups = TaskQuery(view: .postponed).evaluate(sample, context: context)
+    #expect(groups.map(\.kind) == [.all])
+    #expect(texts(groups) == postponed)
+    // the due date of a postponed task is not touched, so it counts again once it is open
+    let reopened = entries("n.md", "- [ ] back @2026-12-01\n")
+    #expect(texts(TaskQuery(view: .overdue).evaluate(reopened, context: context)) == ["back"])
+    #expect(TaskView(rawValue: "postponed") == .postponed)
 }
 
 @Test func includeWidensTheStatesNotTheConditions() {

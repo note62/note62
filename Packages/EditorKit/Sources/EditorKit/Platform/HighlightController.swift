@@ -30,9 +30,25 @@ final class HighlightController: NSObject, NSTextStorageDelegate {
         didSet {
             guard isPlainText != oldValue else { return }
             syntax = SyntaxModel(isPlainText ? "" : storage.string)
+            fileModel = makeFileModel()
             restyleAll()
         }
     }
+    /// The language of a plain text that is the source of a diagram (a diagram file): it is highlighted with
+    /// the tokens of `fileModel`. Only used while `isPlainText`.
+    var diagramLanguage: DiagramLanguage? {
+        didSet {
+            guard diagramLanguage != oldValue, isPlainText else { return }
+            fileModel = makeFileModel()
+            restyleAll()
+        }
+    }
+    /// The tokens of the diagram source, `nil` for a note and for a plain text without a diagram language.
+    private(set) var fileModel: DiagramSyntaxModel?
+    /// The tokens of the diagram code blocks of the note, by the start of the block; dropped with every edit (see
+    /// `HighlightController+Diagrams`). The scans count is for the tests.
+    var diagramBlockCache: [Int: DiagramBlockTokens] = [:]
+    private(set) var diagramBlockScans = 0
     /// Everything before this offset is styled with the current tokens; what follows is waiting for a slice.
     private(set) var styledEnd = 0
     private var suppressed = false
@@ -41,6 +57,7 @@ final class HighlightController: NSObject, NSTextStorageDelegate {
     private let synchronousLimit = 40_000
     /// How many lines after an edit the tokenizer scans before it hands the rest to a slice.
     private let lineBudget = 300
+    func countDiagramBlockScan() { diagramBlockScans += 1 }
     /// Called when the whole note is styled.
     var onFullyStyled: (() -> Void)?
 
@@ -56,7 +73,10 @@ final class HighlightController: NSObject, NSTextStorageDelegate {
         storage.delegate = self
     }
 
-    var isFullyStyled: Bool { isPlainText || (styledEnd >= storage.length && !syntax.needsRecompute) }
+    var isFullyStyled: Bool {
+        if isPlainText { return fileModel == nil || styledEnd >= storage.length }
+        return styledEnd >= storage.length && !syntax.needsRecompute
+    }
 
     // MARK: Loading
 
@@ -65,17 +85,19 @@ final class HighlightController: NSObject, NSTextStorageDelegate {
         suppressed = true
         storage.replaceCharacters(in: NSRange(location: 0, length: storage.length), with: text)
         suppressed = false
+        diagramBlockCache.removeAll()
         syntax = SyntaxModel(isPlainText ? "" : storage.string)
+        fileModel = makeFileModel()
         storage.setAttributes(style.baseAttributes, range: NSRange(location: 0, length: storage.length))
         styledEnd = 0
-        if isPlainText { return }
+        if isPlainText && fileModel == nil { return }
         styleNext(maxUnits: initialUnits)
         scheduleSlice()
     }
 
     /// Styles everything now (tests, and the first use of a feature that needs the whole note).
     func styleAllNow() {
-        if isPlainText { return }
+        if isPlainText && fileModel == nil { return }
         finishRecompute()
         styleNext(maxUnits: Int.max)
     }
@@ -84,7 +106,7 @@ final class HighlightController: NSObject, NSTextStorageDelegate {
         guard storage.length > 0 else { return }
         storage.setAttributes(style.baseAttributes, range: NSRange(location: 0, length: storage.length))
         styledEnd = 0
-        if isPlainText { return }
+        if isPlainText && fileModel == nil { return }
         styleNext(maxUnits: 20_000)
         scheduleSlice()
     }
@@ -103,8 +125,12 @@ final class HighlightController: NSObject, NSTextStorageDelegate {
     }
 
     /// Replaces the attributes of whole lines with the styles of their tokens.
-    private func paint(_ range: Range<Int>) {
+    func paint(_ range: Range<Int>) {
         guard !range.isEmpty else { return }
+        if isPlainText {
+            paintDiagramFile(range)
+            return
+        }
         paint(tokens: syntax.tokens(in: range), range: range)
     }
 
@@ -116,6 +142,7 @@ final class HighlightController: NSObject, NSTextStorageDelegate {
                 style.attributes(for: run.style),
                 range: NSRange(location: run.range.lowerBound, length: run.range.count))
         }
+        paintDiagramBlocks(tokens: tokens, range: range)
         let hanging = StylePlanner.hangingIndents(for: tokens) { offset in
             string.lineRange(for: NSRange(location: offset, length: 0)).location
         }
@@ -168,8 +195,13 @@ final class HighlightController: NSObject, NSTextStorageDelegate {
     /// Paints the range the tokenizer rescanned, when it is next to the styled part of the note.
     private func apply(_ update: MarkdownTokenizer.Update) {
         guard update.range.lowerBound <= styledEnd else { return }
-        paint(tokens: update.tokens, range: update.range)
+        // The blocks the tokenizer went over again: what was scanned of them rests on the earlier Markdown tokens.
+        diagramBlockCache = diagramBlockCache.filter { !$0.value.lines.overlaps(update.range) }
+        let widened = widenedForDiagramBlocks(update)
+        paint(tokens: widened.tokens, range: widened.range)
         styledEnd = max(styledEnd, update.range.upperBound)
+        // Lines of a block too long to style at once are left for the slices.
+        if let dirtyFrom = widened.dirtyFrom { styledEnd = min(styledEnd, dirtyFrom) }
     }
 
     // MARK: Editing
@@ -179,8 +211,13 @@ final class HighlightController: NSObject, NSTextStorageDelegate {
         changeInLength delta: Int
     ) {
         MainActor.assumeIsolated {
-            guard editedMask.contains(.editedCharacters), !suppressed, !isPlainText else { return }
-            didEdit(range: editedRange, changeInLength: delta)
+            guard editedMask.contains(.editedCharacters), !suppressed else { return }
+            diagramBlockCache.removeAll()
+            if !isPlainText {
+                didEdit(range: editedRange, changeInLength: delta)
+            } else if fileModel != nil {
+                didEditDiagramFile(range: editedRange, changeInLength: delta)
+            }
         }
     }
 
@@ -211,6 +248,43 @@ final class HighlightController: NSObject, NSTextStorageDelegate {
                 tokens: syntax.tokens(in: aligned.location..<NSMaxRange(aligned)),
                 range: aligned.location..<NSMaxRange(aligned))
             styledEnd = min(styledEnd, update.range.lowerBound)
+        }
+        if recordsTimings {
+            let elapsed = ContinuousClock.now - started
+            lastEditMicroseconds =
+                Double(elapsed.components.seconds) * 1e6 + Double(elapsed.components.attoseconds) / 1e12
+            editMicroseconds.append(lastEditMicroseconds)
+        }
+        if !isFullyStyled { scheduleSlice() }
+    }
+
+    /// An edit of a diagram file: the model scans the lines around it, and those are styled again.
+    private func didEditDiagramFile(range edited: NSRange, changeInLength delta: Int) {
+        let started = ContinuousClock.now
+        let oldLength = edited.length - delta
+        let replacement = (storage.string as NSString).substring(with: edited)
+        guard let dirty = fileModel?.replace(edited.location..<(edited.location + oldLength), with: replacement)
+        else { return }
+        if edited.location + oldLength <= styledEnd {
+            styledEnd += delta
+        } else if edited.location < styledEnd {
+            styledEnd = edited.location + edited.length
+        }
+        if dirty.count <= synchronousLimit {
+            if dirty.lowerBound <= styledEnd {
+                paint(dirty)
+                styledEnd = max(styledEnd, dirty.upperBound)
+            }
+        } else {
+            // An unclosed block comment is scanned to the end of the file after every edit; the lines around the
+            // caret are styled at once, the rest in slices.
+            let string = storage.string as NSString
+            let lines = string.lineRange(for: edited)
+            let lower = max(dirty.lowerBound, lines.location - 2_000)
+            let upper = min(dirty.upperBound, NSMaxRange(lines) + 4_000)
+            let aligned = string.lineRange(for: NSRange(location: lower, length: upper - lower))
+            paint(aligned.location..<NSMaxRange(aligned))
+            styledEnd = min(styledEnd, dirty.lowerBound)
         }
         if recordsTimings {
             let elapsed = ContinuousClock.now - started

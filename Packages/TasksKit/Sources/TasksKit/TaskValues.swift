@@ -1,11 +1,12 @@
 import Foundation
 
-/// State of a task, written as the character between the brackets (`[ ]`, `[@]`, `[x]`, `[-]`).
+/// State of a task, written as the character between the brackets (`[ ]`, `[@]`, `[x]`, `[-]`, `[~]`).
 public enum TaskState: Sendable, Hashable, CaseIterable {
     case open
     case inProgress
     case done
     case cancelled
+    case postponed
 
     /// The canonical marker character written when the app changes the state.
     public var marker: Character {
@@ -14,6 +15,7 @@ public enum TaskState: Sendable, Hashable, CaseIterable {
         case .inProgress: "@"
         case .done: "x"
         case .cancelled: "-"
+        case .postponed: "~"
         }
     }
 
@@ -23,6 +25,7 @@ public enum TaskState: Sendable, Hashable, CaseIterable {
         case "@": self = .inProgress
         case "x", "X": self = .done
         case "-": self = .cancelled
+        case "~": self = .postponed
         default: return nil
         }
     }

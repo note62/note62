@@ -75,17 +75,18 @@ import VaultKit
         #expect(session.tabs.map(\.path) == ["A.md"])
     }
 
-    @Test func theLastTabClosesToAnEmptyWindow() async throws {
+    @Test func theLastTabIsReplacedByAnotherNoteNotByAnEmptyWindow() async throws {
         let folder = try vaultFolder()
         let session = try await session(folder)
         defer { session.stop() }
         session.open("B.md")
         #expect(await eventually { session.openNote?.path == "B.md" })
         _ = try await session.moveToTrash("B.md")
-        #expect(session.tabs.isEmpty)
-        #expect(session.activeTabID == nil)
-        #expect(session.openNote == nil)
-        #expect(session.openNotePath == nil)
+        await session.emptyWindowTask?.value
+        // The note of the closed tab is gone; the window opened another one (docs/09).
+        #expect(session.tabs.count == 1)
+        #expect(session.activeTab?.path != nil && session.activeTab?.path != "B.md")
+        #expect(session.openNotePath != "B.md")
     }
 
     @Test func aFolderClosesTheTabsOfItsNotes() async throws {
@@ -137,8 +138,8 @@ import VaultKit
         let trashed = try await first.moveToTrash("B.md")
         let kept = try String(contentsOf: folder.url.appendingPathComponent(trashed.trashPath), encoding: .utf8)
         #expect(kept.contains("typed in the other window"))
-        #expect(second.openNote == nil)
-        #expect(second.tabs.isEmpty)
+        #expect(second.openNote !== note)
+        #expect(!second.tabs.contains { $0.path == "B.md" })
         #expect(second.root.item(at: "B.md") == nil)
         // Nothing is left to be saved, so no late save can bring the note back.
         #expect(!note.isDirty)

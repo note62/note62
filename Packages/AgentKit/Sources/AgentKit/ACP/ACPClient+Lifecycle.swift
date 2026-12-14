@@ -66,9 +66,14 @@ extension ACPClient {
         let task = Task { [proposals, eventSink] in
             for proposal in ids { try? await proposals.reject(id: proposal) }
             // What the agent changed before the end is told before the end.
-            await self.settleChanges()
+            await self.settleChanges(maxWait: self.configuration.settleTimeout)
             eventSink.yield(.disconnected(reason))
-            eventSink.finish()
+            // A slower comparison still announces what the agent changed: the stream ends after it,
+            // without holding up the callers that wait for the end (a stopped turn, shutdown).
+            Task {
+                await self.waitForSettling()
+                eventSink.finish()
+            }
         }
         endTask = task
         await task.value

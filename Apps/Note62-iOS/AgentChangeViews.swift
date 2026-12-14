@@ -108,7 +108,8 @@ enum AgentSafetyNoticeText {
                     "\(name) could not be put into a mode that does not write. Its own tools may change notes: Note62 shows such changes, and you can undo them."
             )
         case .cancelled, .outputLimit, .refusal, .foldersChanged, .notesProtected, .permissionChanged, .switchedTo,
-            .noteNotSaved, .turnLimit, .onDeviceFallback, .readOnlyHistory, .freshAgentContext, .conversationDeleted:
+            .noteNotSaved, .turnLimit, .onDeviceFallback, .readOnlyHistory, .freshAgentContext, .conversationDeleted,
+            .recipientGone:
             ""
         }
     }
@@ -131,6 +132,45 @@ struct AgentExternalChangesView: View {
             if rescan {
                 Text("The list may be incomplete: more files could have changed.")
                     .font(.footnote).foregroundStyle(.secondary)
+            }
+        }
+        .padding(10)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .background(.orange.opacity(0.1), in: RoundedRectangle(cornerRadius: 10))
+        .accessibilityElement(children: .combine)
+    }
+}
+
+/// Writes of a remote agent that the vault did not take, because the vault changed meanwhile (docs/08). Nothing was
+/// overwritten.
+struct AgentRemoteConflictsView: View {
+    let conflicts: [AgentRemoteConflict]
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 6) {
+            Label("Not applied: the note changed meanwhile", systemImage: "exclamationmark.triangle.fill")
+                .font(.footnote.weight(.semibold)).foregroundStyle(.orange)
+            Text(
+                """
+                The agent's change was not written because the note in the vault changed in the meantime. \
+                Nothing was overwritten.
+                """
+            )
+            .font(.footnote).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
+            ForEach(conflicts, id: \.path) { conflict in
+                VStack(alignment: .leading, spacing: 2) {
+                    Text(conflict.path).font(.footnote).lineLimit(2).truncationMode(.middle)
+                    if let copy = conflict.copy {
+                        Text("Agent's version, saved when the session ends: \(copy)")
+                            .font(.footnote).foregroundStyle(.secondary)
+                    } else if conflict.deleted {
+                        Text("The agent wanted to delete this note. It was not deleted.")
+                            .font(.footnote).foregroundStyle(.secondary)
+                    } else {
+                        Text("The note keeps the vault's version.")
+                            .font(.footnote).foregroundStyle(.secondary)
+                    }
+                }
             }
         }
         .padding(10)

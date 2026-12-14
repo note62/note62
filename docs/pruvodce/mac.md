@@ -44,7 +44,7 @@ Zleva doprava:
 
 1. **Lišta ikon** (ribbon): „Soubory“, „Hledání“, „Úkoly“, „Pohledy“, „Denní poznámka“, „Tagy“; dole zámek („Zamknout vše“ / „Odemknout vše…“, jen když vault má zamčené poznámky) a „Nastavení“.
 2. **Postranní panel** – obsah podle ikony: strom složek, seznam pohledů úkolů, uložené pohledy nebo tagy (všechny tagy vaultu s počtem poznámek; číslo s ikonou úkolu u tagu s otevřenými úkoly otevře jejich výpis). Skryjete ho ⌃⌘S.
-3. **Poznámka** – nahoře karty (nová karta ⌘T), pod nimi lišta poznámky s cestou, zámkem a přepínačem zobrazení Editor / Vedle sebe / Náhled.
+3. **Poznámka** – nahoře karty (nová karta vznikne otevřením poznámky, třeba ⌘klikem), pod nimi lišta poznámky s cestou, zámkem a přepínačem zobrazení Editor / Vedle sebe / Náhled.
 4. **Pravý panel** (⇧⌘A) se záložkami „Agent“, „Zpětné odkazy“, „Osnova“, „Vlastnosti“ a „Informace“.
 5. **Stavový pruh** dole: vaulty, stav synchronizace, stav uložení („Uloženo“ / „Ukládání…“ / „Neuloženo“), indexace, počet zpětných odkazů, slova a znaky, pozice kurzoru, stav agenta a přepínač světlého a tmavého vzhledu.
 
@@ -59,7 +59,7 @@ Zleva doprava:
 - **Přesunout do koše:** v nabídce „…“ v liště poznámky, v kontextové nabídce stromu a karty, v nabídce Soubor nebo ⌘⌫ ve stromu souborů. Poznámka se přesune hned, u složky se aplikace nejdřív zeptá („Přesunout „…“ do koše?“). Neuložený text se před přesunem uloží. Dole se na chvíli ukáže „„…“ je v koši“ s tlačítkem „Zpět“; vrátit jde i ⌘Z ve stromu. Zamčené poznámky (a složky, které je obsahují) se do koše přesunout nedají. Natrvalo se maže jen v [koši](#koš).
 - **Přílohy:** obrázek nebo soubor vložte (⌘V) nebo přetáhněte do editoru. Uloží se do složky `attachments/` vedle poznámky jako `název-YYYY-MM-DD-HHMM.přípona` (nejvýš 256 MiB) a do textu se vloží `![[název]]`. Soubor přetažený na složku ve stromu se do ní zkopíruje. Obrázky a PDF se otevřou v prohlížeči přílohy („Zpět k poznámce“). Složky příloh jsou ve stromu skryté, dokud nezapnete „Zobrazit složky příloh“ v nabídce „Vaulty“.
 - **Soubory diagramů:** soubor `.mermaid`, `.mmd`, `.puml` nebo `.plantuml` ve vaultu se otevře v záložce jako prostý text (bez Markdownu, našeptávání a lomítkového menu) a v náhledu se vykreslí jako jeden diagram. Přepínač nahoře funguje jako u poznámky. Pravý panel u něj píše „Platí jen pro poznámky“. V zamčené složce zůstane v prostém textu (šifrují se jen poznámky). V diagramu PlantUML (blok v poznámce i soubor `.puml`) funguje `!include soubor.puml` z vaultu a přibalená knihovna C4 (`!include <C4/C4_Container>`), vše offline. Do poznámky ho vložíte přes `![[tok.puml]]` (v náhledu se vykreslí na místě vložení, i do exportu), `[[tok.puml]]` je odkaz, který soubor otevře. Nový soubor založí Soubor › „Nový diagram“ (Mermaid, PlantUML), nabídka složky ve stromu nebo paleta příkazů.
-- **Zpětné odkazy** (pravý panel, ⌥⌘B): „Odkazy“ ukazuje poznámky, které sem odkazují, „Nepropojené zmínky“ místa, kde se název poznámky objevuje bez odkazu; tlačítko „Propojit“ z nich udělá odkaz.
+- **Zpětné odkazy** (pravý panel, ⌥⌘B): „Odkazují sem“ ukazuje poznámky, které sem odkazují, „Zmiňují název“ poznámky, kde se název objevuje jen jako text; tlačítko „Vytvořit odkaz“ z první zmínky udělá odkaz.
 - **Vlastnosti** (pravý panel): úprava frontmatteru YAML s typy „Text“, „Číslo“, „Datum“, „Zaškrtávátko“, „Seznam“, „Tagy“ („Přidat vlastnost“). **Informace:** cesta, vytvořeno, změněno, velikost, počty a stav šifrování.
 
 ## Editor

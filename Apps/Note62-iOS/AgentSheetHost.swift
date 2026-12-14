@@ -4,8 +4,8 @@ import SwiftUI
 import VaultKit
 
 /// The agent of one open vault on iOS: the settings of the device and the panel model of the vault, shared with the
-/// Mac (`AgentPanelModel`). The panel is made when the sheet is first opened, so a vault that never uses the agent
-/// pays nothing.
+/// Mac (`AgentPanelModel`). The panel is made when the sheet is first opened, or when the vault opens with saved
+/// conversations, so a vault that never uses the agent pays nothing.
 @MainActor
 @Observable
 final class AgentSheetHost {
@@ -23,11 +23,27 @@ final class AgentSheetHost {
     /// and the providers of the direct API are what the sheet offers (`AgentPlatformPolicy.iOS`).
     var panel: AgentPanelModel {
         if let made { return made }
-        let panel = AgentPanelModel(session: session, settings: settings, isSandboxed: true)
+        // The conversations are kept on the device, outside the vault, as on the Mac: they outlive the vault window and
+        // the app (docs/08).
+        let panel = AgentPanelModel(
+            session: session, settings: settings, isSandboxed: true,
+            historyDirectory: AgentPanelModel.historyDirectory(for: session.vault))
         panel.conform(to: .iOS)
         made = panel
         return panel
     }
+
+    /// Makes the panel when the vault opens if it already has saved conversations: the panel follows the protection of
+    /// the notes, and a note locked before the sheet is first opened must seal the conversations that quote it (docs/16).
+    func followHistoryProtection() {
+        guard made == nil, let directory = AgentPanelModel.historyDirectory(for: session.vault),
+            FileManager.default.fileExists(atPath: directory.path)
+        else { return }
+        _ = panel
+    }
+
+    /// Writes the conversation to the disk (the app leaves the foreground, where the system may end it unannounced).
+    func saveHistory() { made?.persistHistory() }
 
     /// Ends the running turn when the vault is closed.
     func shutdown() {

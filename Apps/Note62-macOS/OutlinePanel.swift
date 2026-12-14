@@ -1,5 +1,6 @@
 import SharedUI
 import SwiftUI
+import TasksKit
 
 /// Outline of the open note (docs/09): a compact tree of its headings, indented by level. A click scrolls the
 /// editor and the preview to the heading, the section the caret is in (or the top of the scrolled editor) is highlighted.
@@ -14,7 +15,7 @@ struct OutlinePanel: View {
         VStack(spacing: 0) {
             PanelHeader(title: "Outline") {
                 if !outline.items.isEmpty {
-                    Text(verbatim: String(outline.items.count)).chromeFont(11).foregroundStyle(chrome.muted)
+                    Text(verbatim: CountText.number(outline.items.count)).chromeFont(11).foregroundStyle(chrome.muted)
                 }
             }
             Group {

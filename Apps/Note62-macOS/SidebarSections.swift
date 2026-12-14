@@ -1,9 +1,10 @@
 import AppKit
 import SharedUI
 import SwiftUI
+import TasksKit
 
 /// The views of tasks with the number of tasks, from the index of the vault (docs/07): Today, By Area, By Priority,
-/// Overdue, In Progress, Upcoming, No Date and Done, and under them the board and the calendar of tasks. A click
+/// Overdue, In Progress, Upcoming, No Date, Postponed and Done, and under them the board and the calendar of tasks. A click
 /// shows the view in the middle column. The "Tasks" section of the ribbon.
 struct TaskViewsSection: View {
     let session: VaultSession
@@ -22,6 +23,7 @@ struct TaskViewsSection: View {
                 row("In Progress", .inProgress, count: counts.inProgress, tint: chrome.accent)
                 row("Upcoming", .upcoming, count: counts.upcoming, tint: chrome.muted)
                 row("No Date", .noDate, count: counts.noDate, tint: chrome.muted)
+                row("Postponed", .postponed, count: counts.postponed, tint: chrome.muted)
                 row("Done", .done, count: counts.done, tint: chrome.muted)
                 chrome.hairline.frame(height: 1).padding(.horizontal, 8).padding(.vertical, 6)
                 fixedRow("Kanban", .taskBoard, symbol: "rectangle.split.3x1")
@@ -60,9 +62,14 @@ struct TagsSection: View {
     /// Shows the notes with a tag (a search of the vault).
     let openTag: (String) -> Void
     @State private var vaultTags: [VaultTag] = []
+    @AppStorage("tagsSort") private var sortRaw = TagSortOrder.frequency.rawValue
     @Environment(\.chrome) private var chrome
 
-    private var rows: [TagListRow] { TagListing.rows(vaultTags: vaultTags, taskTags: session.taskTags) }
+    private var rows: [TagListRow] {
+        TagListing.rows(
+            vaultTags: vaultTags, taskTags: session.taskTags,
+            order: TagSortOrder(rawValue: sortRaw) ?? .frequency)
+    }
 
     var body: some View {
         // The modifiers sit on a container that stays; the empty text and the list come and go inside it.
@@ -110,7 +117,7 @@ private struct TagListRowView: View {
                 HStack(spacing: 6) {
                     Text(verbatim: "#\(row.name)").lineLimit(1)
                     Spacer(minLength: 0)
-                    Text(verbatim: String(row.noteCount)).chromeFont(11.5).foregroundStyle(chrome.muted)
+                    Text(verbatim: CountText.number(row.noteCount)).chromeFont(11.5).foregroundStyle(chrome.muted)
                         .monospacedDigit()
                 }
                 .chromeFont(12.5)
@@ -124,7 +131,7 @@ private struct TagListRowView: View {
                 Button(action: showTasks) {
                     HStack(spacing: 3) {
                         Image(systemName: "checkmark.circle").font(.system(size: 10.5))
-                        Text(verbatim: String(row.openTaskCount)).chromeFont(11.5).monospacedDigit()
+                        Text(verbatim: CountText.number(row.openTaskCount)).chromeFont(11.5).monospacedDigit()
                     }
                     .foregroundStyle(chrome.muted)
                     .padding(.horizontal, 4)
@@ -189,7 +196,7 @@ private struct TaskViewListRow: View {
             }
             title.frame(maxWidth: .infinity, alignment: .leading).lineLimit(1)
             if let count {
-                Text(verbatim: String(count))
+                Text(verbatim: CountText.number(count))
                     .chromeFont(11.5, alert && count > 0 ? .semibold : .regular)
                     .foregroundStyle(alert && count > 0 ? chrome.dangerText : chrome.muted)
                     .monospacedDigit()

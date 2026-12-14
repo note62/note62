@@ -20,7 +20,7 @@ public struct PreviewLinkTarget: Sendable, Hashable {
 
 /// One task of a ```` ```tasks ```` block, as the host computed it from the index.
 public struct PreviewTaskItem: Sendable, Hashable {
-    /// `open`, `progress`, `done` or `cancelled`.
+    /// `open`, `progress`, `done`, `cancelled` or `postponed`.
     public var state: String
     public var text: String
     /// The note of the task, its 0-based line and the line as the index knew it. Without a path the circle does nothing.
@@ -188,11 +188,16 @@ public enum PreviewLabels {
         for type in ["note", "info", "tip", "success", "question", "warning", "danger", "bug", "example", "quote"] {
             labels["callout.\(type)"] = string("callout.\(type)")
         }
-        for state in ["open", "progress", "done", "cancelled"] {
+        for state in ["open", "progress", "done", "cancelled", "postponed"] {
             labels["task.\(state)"] = string("task.\(state)")
         }
         // The page writes dates like the app does (the same ICU locale, region included).
         labels["locale"] = Locale.current.identifier(.bcp47)
+        // The 12 or 24 hours the person has chosen (the page writes the times of tasks and events with it).
+        // The plural forms are picked by the language of the templates (the localization of the bundle), which can
+        // differ from the locale of dates above (an app in Czech on a system with another region or language).
+        labels["pluralLocale"] = Bundle.module.preferredLocalizations.first ?? "en"
+        labels["hourCycle"] = hourCycle(of: .current)
         labels["today"] = string("due.today")
         labels["tomorrow"] = string("due.tomorrow")
         labels["diagramError"] = string("diagram.error")
@@ -204,10 +209,23 @@ public enum PreviewLabels {
         labels["tasksPlaceholder"] = string("tasks.placeholder")
         labels["tasksEmpty"] = string("tasks.empty")
         labels["tasksError"] = string("tasks.error")
-        for name in ["placeholder", "empty", "error", "open", "more", "undated"] {
+        // The number of rows left out is written in the page, so every plural form goes there (CLDR categories).
+        let viewNames = ["placeholder", "empty", "error", "open", "undated"]
+        for name in viewNames + ["more.one", "more.few", "more.many", "more.other"] {
             labels["view.\(name)"] = string("view.\(name)")
         }
         return labels
+    }
+
+    /// The clock of the locale as the page names it (`Intl.DateTimeFormat`: `h11`, `h12`, `h23`, `h24`).
+    static func hourCycle(of locale: Locale) -> String {
+        switch locale.hourCycle {
+        case .zeroToEleven: "h11"
+        case .oneToTwelve: "h12"
+        case .zeroToTwentyThree: "h23"
+        case .oneToTwentyFour: "h24"
+        @unknown default: "h23"
+        }
     }
 
     private static func string(_ key: String) -> String {

@@ -21,6 +21,7 @@ extension MainWindowView {
                     refactor = archiving
                 }
             },
+            favoriteCommand,
             PaletteCommand(
                 id: "undoTrash", title: String(localized: "Undo Move to Trash"), isEnabled: session.lastTrashed != nil
             ) {
@@ -29,12 +30,23 @@ extension MainWindowView {
         ]
     }
 
+    /// Add to Favorites or Remove from Favorites for the open note (docs/09).
+    private var favoriteCommand: PaletteCommand {
+        let path = session.openNotePath
+        let isFavorite = path.map(session.isFavorite) ?? false
+        return PaletteCommand(
+            id: "favorite",
+            title: isFavorite ? String(localized: "Remove from Favorites") : String(localized: "Add to Favorites"),
+            shortcut: "⇧⌘B", isEnabled: path.map(session.canFavorite) == true && session.canChangeFavorites
+        ) {
+            if let path { session.toggleFavorite(path) }
+        }
+    }
+
     /// New Diagram (Mermaid, PlantUML): a new file with the skeleton of the language, opened in the editor (docs/05).
     func newDiagramCommand(_ language: DiagramFile) -> PaletteCommand {
         PaletteCommand(id: "newDiagram-\(language.rawValue)", title: language.paletteTitle) {
-            Task {
-                await session.createDiagram(language, named: String(localized: "Untitled"), in: session.newNoteFolder)
-            }
+            newItem = session.newItemModel(.diagram(language))
         }
     }
 

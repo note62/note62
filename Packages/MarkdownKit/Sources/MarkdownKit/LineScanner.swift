@@ -334,7 +334,7 @@ struct LineScanner {
         }
     }
 
-    /// The state of a checkbox `[ ]`, `[@]`, `[x]`, `[-]` at `i`, followed by a space or the line end.
+    /// The state of a checkbox `[ ]`, `[@]`, `[x]`, `[-]`, `[~]` at `i`, followed by a space or the line end.
     private func checkbox(at i: Int) -> TaskMarkerState? {
         guard i + 3 <= s.count, s[i] == "[", s[i + 2] == "]", i + 3 == s.count || isSpace(s[i + 3]) else { return nil }
         return Self.taskState(s[i + 1])
@@ -346,6 +346,7 @@ struct LineScanner {
         case "@": .inProgress
         case "x", "X": .done
         case "-": .cancelled
+        case "~": .postponed
         default: nil
         }
     }

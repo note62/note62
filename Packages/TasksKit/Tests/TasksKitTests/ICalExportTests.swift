@@ -243,6 +243,43 @@ private func uids(_ root: ICalNode) -> [String] {
     #expect(unescape(event.value("DESCRIPTION") ?? "") == "Sport/Kolo 🚲.md\n" + link)
 }
 
+@Test func todoCarriesTheSameLinkAsUrl() throws {
+    let root = export(
+        [task("- [ ] Zavolat @2026-12-12", id: "n1", path: "Sport/Kolo 🚲.md")], configuration(variant: .todo))
+    let todo = try #require(root.nodes(named: "VTODO").first)
+    let link = "note62://open?vault=M%C5%AFj%20vault&path=Sport/Kolo%20%F0%9F%9A%B2.md"
+    #expect(todo.value("URL") == link)
+    #expect(unescape(todo.value("DESCRIPTION") ?? "") == "Sport/Kolo 🚲.md\n" + link)
+}
+
+@Test func linkEncodesReservedCharactersAndTheSlashOfTheVaultName() throws {
+    let path = "A & B/Plán #1 (50%)?.md"
+    let root = export(
+        [task("- [ ] Zavolat @2026-12-12", id: "n1", path: path)],
+        ICalConfiguration(vaultName: "Práce/Dům", timeZone: prague))
+    let event = try #require(root.nodes(named: "VEVENT").first)
+    let url = try #require(event.value("URL"))
+    #expect(url == "note62://open?vault=Pr%C3%A1ce%2FD%C5%AFm&path=A%20%26%20B/Pl%C3%A1n%20%231%20%2850%25%29%3F.md")
+    #expect(url.unicodeScalars.allSatisfy { $0.isASCII })
+}
+
+@Test func longLinkIsFoldedAndUnfoldsToTheSameUrl() throws {
+    let path = "Projekty/" + String(repeating: "Příliš žluťoučký kůň ", count: 6) + "Plán.md"
+    let text = ICalExport.generate(
+        [task("- [ ] Zavolat @2026-12-12", id: "n1", path: path)], configuration: configuration(),
+        generatedAt: stampDate)
+    // At least one folded physical line of the URL property, none over 75 octets.
+    let physical = text.components(separatedBy: "\r\n")
+    let start = try #require(physical.firstIndex { $0.hasPrefix("URL:") })
+    #expect(physical[start + 1].hasPrefix(" "))
+    #expect(physical.allSatisfy { $0.utf8.count <= 75 })
+    let root = try #require(parseICal(text))
+    let url = try #require(root.nodes(named: "VEVENT").first?.value("URL"))
+    #expect(url.hasPrefix("note62://open?vault=M%C5%AFj%20vault&path=Projekty/P%C5%99%C3%ADli%C5%A1"))
+    #expect(url.hasSuffix("Pl%C3%A1n.md"))
+    #expect(url.unicodeScalars.allSatisfy { $0.isASCII })
+}
+
 @Test func specialCharactersInSummarySurviveParsing() throws {
     let root = export(
         [task("- [ ] Koupit mléko, chleba; a \\ zpětné lomítko @2026-12-12 #a", id: "n1")], configuration())
@@ -460,4 +497,20 @@ private func uids(_ root: ICalNode) -> [String] {
     #expect(spring.value("TZOFFSETFROM") == "+0100" && spring.value("TZOFFSETTO") == "+0200")
     let autumn = try #require(zone.children.first { $0.value("DTSTART") == "20261025T030000" })
     #expect(autumn.value("TZOFFSETFROM") == "+0200" && autumn.value("TZOFFSETTO") == "+0100")
+}
+
+@Test func postponedTaskIsExportedAsNotActiveAndWithoutAlarm() {
+    let postponed = task("- [~] Odložený @2026-12-20 09:00 #kolo", id: "p1")
+    let events = export([postponed], configuration(alarm: 10))
+    let event = events.nodes(named: "VEVENT").first
+    #expect(event?.value("STATUS") == "TENTATIVE")
+    #expect(event?.nodes(named: "VALARM").isEmpty == true)
+    let todos = export([postponed], configuration(variant: .todo, alarm: 10))
+    let todo = todos.nodes(named: "VTODO").first
+    #expect(todo?.value("STATUS") == "NEEDS-ACTION")
+    #expect(todo?.value("DUE") != nil)
+    #expect(todo?.nodes(named: "VALARM").isEmpty == true)
+    // the open task of the same time keeps its alarm
+    let open = export([task("- [ ] Otevřený @2026-12-20 09:00", id: "o1")], configuration(alarm: 10))
+    #expect(open.nodes(named: "VEVENT").first?.nodes(named: "VALARM").count == 1)
 }

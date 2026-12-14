@@ -145,12 +145,15 @@ private struct AgentEntryView: View {
 
     var body: some View {
         switch entry.kind {
-        case .user, .tool, .toolCall, .plan, .permission:
-            // The tool calls are lines (`AgentStepLineView`); plans and permission cards only exist for ACP agents,
-            // which run on a Mac (their requests are answered there).
+        case .user, .tool, .toolCall, .plan:
+            // The tool calls are lines (`AgentStepLineView`); plans only exist for ACP agents.
             EmptyView()
+        case .permission(let card):
+            AgentPermissionCardView(card: card, model: model)
         case .externalChanges(let paths, let rescan):
             AgentExternalChangesView(paths: paths, rescan: rescan)
+        case .remoteConflicts(let conflicts):
+            AgentRemoteConflictsView(conflicts: conflicts)
         case .fileChange(let change):
             AgentFileChangeView(change: change)
         case .assistant(let text):
@@ -227,7 +230,22 @@ enum AgentTexts {
             String(localized: "The permission level changed, so a new conversation started.")
         case .noteNotSaved:
             String(localized: "The open note could not be saved, so the message was not sent.")
-        case .readOnlyHistory, .freshAgentContext, .turnLimit, .conversationDeleted, .onDeviceFallback:
+        case .readOnlyHistory:
+            String(
+                localized: "This conversation was saved with other excluded folders, so it is shown for reading only.")
+        case .freshAgentContext:
+            String(
+                localized: """
+                    The agent gets nothing from this conversation: it starts with a new context, because the earlier \
+                    messages may quote a note that is protected now.
+                    """)
+        case .recipientGone(let name):
+            String(
+                localized: """
+                    This conversation was held with \(name), which is no longer in the settings. It is shown for \
+                    reading. Choose an agent to continue: only then does it get the earlier messages.
+                    """)
+        case .turnLimit, .conversationDeleted, .onDeviceFallback:
             String(localized: "A new conversation started.")
         case .agentWriteRefused, .agentChangesUnknown, .agentModeLeft, .agentModeLoop, .agentNotRestricted:
             AgentSafetyNoticeText.text(of: notice)

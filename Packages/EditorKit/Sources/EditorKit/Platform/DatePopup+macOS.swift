@@ -22,23 +22,36 @@ public final class DatePopupModel {
     public var mode: Mode
     var focusTime = false
     @ObservationIgnored public var today: TaskDate
+    /// The locale of the person: the time is shown and typed the way it writes it (12 or 24 hours), the day is
+    /// named for VoiceOver in its language. What is inserted into the note stays `YYYY-MM-DD HH:MM`.
+    @ObservationIgnored public var locale: Locale
     @ObservationIgnored public var onAccept: (DatePickerValue) -> Void = { _ in }
     @ObservationIgnored public var onCancel: () -> Void = {}
     @ObservationIgnored public var onRemove: () -> Void = {}
     /// Gives the keys back to the text view after a click in the popover.
     @ObservationIgnored public var onRefocus: () -> Void = {}
 
-    public init(value: DatePickerValue, allowsRecurrence: Bool = false, today: TaskDate, mode: Mode = .insert) {
+    public init(
+        value: DatePickerValue, allowsRecurrence: Bool = false, today: TaskDate, mode: Mode = .insert,
+        locale: Locale = .current
+    ) {
         self.value = value
         self.allowsRecurrence = allowsRecurrence
         self.today = today
         self.mode = mode
-        timeText = value.time?.description ?? ""
+        self.locale = locale
+        timeText = value.time?.formatted(locale: locale) ?? ""
     }
+
+    /// The time in the field as a time of the day; nil for an empty field and for text that is not a time.
+    public var typedTime: TaskTime? { TaskTime.parse(localized: timeText, locale: locale) }
+
+    /// An example of a time in the form of the locale, for the empty field.
+    public var timeExample: String { TaskTime(hour: 9, minute: 30)?.formatted(locale: locale) ?? "" }
 
     /// An empty field is "no time"; text that is not a time blocks the insertion.
     public var isTimeValid: Bool {
-        timeText.trimmingCharacters(in: .whitespaces).isEmpty || DatePicking.parseTime(timeText) != nil
+        timeText.trimmingCharacters(in: .whitespaces).isEmpty || typedTime != nil
     }
 
     public func move(days: Int) {
@@ -67,13 +80,13 @@ public final class DatePopupModel {
             return
         }
         value = result
-        timeText = result.time?.description ?? ""
+        timeText = result.time?.formatted(locale: locale) ?? ""
         if choice.picksDay { accept() }
     }
 
     private var currentValue: DatePickerValue {
         var current = value
-        current.time = DatePicking.parseTime(timeText)
+        current.time = typedTime
         return current
     }
 
@@ -138,7 +151,7 @@ private struct MonthGridView: View {
             header
             HStack(spacing: 0) {
                 ForEach(MonthGrid.weekdays(firstWeekday: firstWeekday), id: \.self) { weekday in
-                    Text(Self.symbol(of: weekday))
+                    Text(Self.symbol(of: weekday, locale: model.locale))
                         .font(.system(size: 10, weight: .semibold))
                         .foregroundStyle(palette.faint)
                         .frame(maxWidth: .infinity)
@@ -158,7 +171,7 @@ private struct MonthGridView: View {
 
     private var header: some View {
         HStack(spacing: 2) {
-            Text(Self.title(of: model.value.date))
+            Text(Self.title(of: model.value.date, locale: model.locale))
                 .font(.system(size: 13, weight: .semibold))
                 .foregroundStyle(palette.text)
                 .lineLimit(1)
@@ -203,7 +216,7 @@ private struct MonthGridView: View {
                 .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
-        .accessibilityLabel(Text(day.date.description))
+        .accessibilityLabel(Text(day.date.fullText(locale: model.locale)))
     }
 
     private func foreground(_ day: MonthGridDay, selected: Bool, isToday: Bool) -> Color {
@@ -212,20 +225,22 @@ private struct MonthGridView: View {
         return day.inMonth ? palette.text : palette.faint
     }
 
-    private static func title(of day: TaskDate) -> String {
+    private static func title(of day: TaskDate, locale: Locale) -> String {
         var calendar = Calendar.gregorianLocal
-        calendar.locale = .current
+        calendar.locale = locale
         guard let date = calendar.date(from: DateComponents(year: day.year, month: day.month, day: 1)) else {
             return ""
         }
-        let text = date.formatted(.dateTime.month(.wide).year().locale(.current))
+        let text = date.formatted(.dateTime.month(.wide).year().locale(locale))
         return text.prefix(1).uppercased() + text.dropFirst()
     }
 
     /// The one-letter name of the day (P Ú S Č P S N).
-    private static func symbol(of weekday: TaskWeekday) -> String {
+    private static func symbol(of weekday: TaskWeekday, locale: Locale) -> String {
         let index = [TaskWeekday.sun, .mon, .tue, .wed, .thu, .fri, .sat].firstIndex(of: weekday) ?? 0
-        return Calendar.current.veryShortStandaloneWeekdaySymbols[index].uppercased()
+        var calendar = Calendar.current
+        calendar.locale = locale
+        return calendar.veryShortStandaloneWeekdaySymbols[index].uppercased()
     }
 }
 
@@ -349,7 +364,7 @@ public struct DatePickerPanel: View {
     }
 
     private var timeField: some View {
-        TextField(text: $model.timeText, prompt: Text("date.timePlaceholder", bundle: .module)) { EmptyView() }
+        TextField(text: $model.timeText, prompt: Text(verbatim: model.timeExample)) { EmptyView() }
             .textFieldStyle(.plain)
             .multilineTextAlignment(.center)
             .font(.system(size: 12).monospacedDigit())
@@ -442,7 +457,7 @@ private final class TopLeftView: NSView {
 /// The date popover, a subview of the text view that sits under the caret (like the list of suggestions, so it
 /// moves with the text and is part of the window).
 @MainActor
-final class DatePopupView: NSView {
+final class DatePopupView: NSView, EditorFloatingPanel {
     let model: DatePopupModel
     private let host: NSHostingView<DatePickerPanel>
     private let scroll = NSScrollView()
@@ -478,6 +493,10 @@ final class DatePopupView: NSView {
 
     @available(*, unavailable)
     required init?(coder: NSCoder) { fatalError("init(coder:) is not supported") }
+
+    override func resetCursorRects() {
+        addArrowCursorRect()
+    }
 
     /// Makes the view at most `maxHeight` high, so a small editor does not clip the lower controls: the panel
     /// scrolls instead (scrolled to the top when it is made lower).

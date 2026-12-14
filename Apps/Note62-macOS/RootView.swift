@@ -55,6 +55,7 @@ struct RootView: View {
             }
             .modifier(McpAttachment(model: model))
             .taskNotifications(for: model)
+            .noteLinks(for: model)
             // The setting of the search by meaning takes effect in the open vault at once (Settings › Vault).
             .onChange(of: searchByMeaning) { model.setEnrichment(SearchSettings.enrichment) }
             .focusedSceneValue(\.appModel, model)
@@ -147,6 +148,8 @@ struct RootView: View {
     }
 
     private func start() async {
+        // Links `note62://open?…` wait until the window has restored its vault (also after a debug run's return).
+        defer { NoteLinkOpener.shared.register(model) }
         #if DEBUG
         DebugScreenshot.scheduleIfRequested()
         DebugSync.openSettingsIfRequested()
@@ -240,11 +243,11 @@ struct RootView: View {
                 model.session?.open(path, line: nil)
             }
         }
-        // `-N62TaskView today|overdue|upcoming|in-progress|no-date|done|by-area|by-priority|tag:<name>` shows a view of tasks.
+        // `-N62TaskView today|overdue|upcoming|in-progress|no-date|postponed|done|by-area|by-priority|tag:<name>` shows a view of tasks.
         if let name = UserDefaults.standard.string(forKey: "N62TaskView") {
             let kinds: [String: TaskViewKind] = [
                 "today": .today, "overdue": .overdue, "upcoming": .upcoming, "in-progress": .inProgress,
-                "no-date": .noDate, "done": .done, "by-area": .byArea,
+                "no-date": .noDate, "postponed": .postponed, "done": .done, "by-area": .byArea,
                 "by-priority": .byPriority,
             ]
             if let kind = kinds[name] ?? (name.hasPrefix("tag:") ? .tag(String(name.dropFirst(4))) : nil) {
