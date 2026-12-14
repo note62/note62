@@ -243,4 +243,14 @@ import Testing
             to: text)
         #expect(moved == "- [ ] Úkol #kolo #hotovo\n")
     }
+
+    @Test func reopeningACompletedRecurringTaskTakesBackTheNextOccurrence() throws {
+        let note = "- [ ] a @2026-12-11 every week\n- [ ] b\n"
+        let done = try edit(.setState(.done, today: referenceToday), line: 0, in: note)
+        #expect(TaskItem.parseAll(in: done).count == 3)
+        let reopened = try edit(.setState(.open, today: referenceToday), line: 1, in: done)
+        #expect(reopened == note)
+        let again = try edit(.setState(.done, today: referenceToday), line: 0, in: reopened)
+        #expect(again == done)
+    }
 }

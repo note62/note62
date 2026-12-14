@@ -2,20 +2,16 @@ import AgentKit
 import SharedUI
 import SwiftUI
 
-/// What the line under the composer shows on the left (docs/08, "Model a úsilí"): the model and the effort of the direct
-/// API, those of an ACP agent when it announces them, or only the name of the agent when there is nothing to choose.
+/// What the header shows after the name of the agent (docs/08, "Model a úsilí"): the button with the model and the
+/// effort of the direct API, or of an ACP agent when it announces them. An agent with nothing to choose has none.
 struct AgentModelBar: View {
     let model: AgentPanelModel
-    @Environment(\.chrome) private var chrome
 
     var body: some View {
         if model.offersModelChoice {
             AgentModelButton(model: model)
         } else if model.offersACPModelChoice, let title = model.acpModelTitle {
             AgentACPModelButton(model: model, title: title)
-        } else if let name = model.acpModelTitle {
-            Text(verbatim: name).chromeFont(11).foregroundStyle(chrome.muted).lineLimit(1)
-                .padding(.horizontal, 2)
         }
     }
 }

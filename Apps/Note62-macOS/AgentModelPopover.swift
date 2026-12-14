@@ -2,7 +2,7 @@ import AgentKit
 import SharedUI
 import SwiftUI
 
-/// The button under the composer with the model and the effort, e.g. "Sonnet 5.5 · Med". It opens a popover with the
+/// The button in the header with the model and the effort, e.g. "Sonnet 5.5 · Med". It opens a popover with the
 /// models of the provider and a slider for the effort (docs/08, "Model a úsilí").
 struct AgentModelButton: View {
     let model: AgentPanelModel
