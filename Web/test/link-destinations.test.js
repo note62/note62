@@ -19,12 +19,17 @@ describe("link destinations", () => {
     expect(cases.length).toBeGreaterThan(30);
   });
 
-  for (const { markdown, path: expected } of cases) {
+  for (const { markdown, path: expected, paths } of cases) {
     it(`renders ${JSON.stringify(markdown)} as ${JSON.stringify(expected)}`, () => {
       const out = renderMarkdown(markdown, { notePath: "Note.md" });
       const html = typeof out === "string" ? out : out.html;
       const found = /data-path="([^"]*)"/.exec(html);
       expect(found && unescapeHTML(found[1])).toBe(expected);
+      // A text that shows several files (an image inside a link) lists them all, in the order of the renderer.
+      if (paths) {
+        const all = [...html.matchAll(/data-path="([^"]*)"/g)].map((m) => unescapeHTML(m[1]));
+        expect(all).toEqual(paths);
+      }
     });
   }
 });
@@ -36,7 +41,7 @@ const redirects = JSON.parse(fs.readFileSync(REDIRECTS, "utf8"));
 
 describe("redirected link destinations", () => {
   it("has every case of the table", () => {
-    expect(redirects.length).toBe(cases.filter((c) => c.path).length);
+    expect(redirects.length).toBe(cases.filter((c) => c.path && !c.paths).length);
   });
 
   for (const { rewritten, path: expected } of redirects) {

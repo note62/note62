@@ -313,5 +313,115 @@
     "markdown" : "- ![photo](\n  attachments/photo.png\n  )",
     "path" : "attachments/photo-2.png",
     "rewritten" : "- ![photo](\n  attachments/photo-2.png\n  )"
+  },
+  {
+    "markdown" : "![multi\nline](attachments/photo.png)",
+    "path" : "attachments/photo-2.png",
+    "rewritten" : "![multi\nline](attachments/photo-2.png)"
+  },
+  {
+    "markdown" : "[multi\nline](attachments/a.pdf)",
+    "path" : "attachments/a-2.pdf",
+    "rewritten" : "[multi\nline](attachments/a-2.pdf)"
+  },
+  {
+    "markdown" : "![multi\nline](\nattachments/photo.png\n \"t\"\n)",
+    "path" : "attachments/photo-2.png",
+    "rewritten" : "![multi\nline](\nattachments/photo-2.png\n \"t\"\n)"
+  },
+  {
+    "markdown" : "![multi\nline\ntext](<attachments/a b.png>)",
+    "path" : "attachments/a b-2.png",
+    "rewritten" : "![multi\nline\ntext](<attachments/a%20b-2.png>)"
+  },
+  {
+    "markdown" : "[![a\nb](attachments/photo.png)](https://example.com)",
+    "path" : "attachments/photo-2.png",
+    "rewritten" : "[![a\nb](attachments/photo-2.png)](https://example.com)"
+  },
+  {
+    "markdown" : "![a](attachments/photo.png)\n\n![b\n\nc](attachments/other.png)",
+    "path" : "attachments/photo-2.png",
+    "rewritten" : "![a](attachments/photo-2.png)\n\n![b\n\nc](attachments/other.png)"
+  },
+  {
+    "markdown" : "> ![multi\n> line](attachments/photo.png)",
+    "path" : "attachments/photo-2.png",
+    "rewritten" : "> ![multi\n> line](attachments/photo-2.png)"
+  },
+  {
+    "markdown" : "> ![multi\nline](attachments/photo.png)",
+    "path" : "attachments/photo-2.png",
+    "rewritten" : "> ![multi\nline](attachments/photo-2.png)"
+  },
+  {
+    "markdown" : "- ![multi\n  line](attachments/photo.png)",
+    "path" : "attachments/photo-2.png",
+    "rewritten" : "- ![multi\n  line](attachments/photo-2.png)"
+  },
+  {
+    "markdown" : "![a\n](attachments/photo.png)",
+    "path" : "attachments/photo-2.png",
+    "rewritten" : "![a\n](attachments/photo-2.png)"
+  },
+  {
+    "markdown" : "![multi\nline][p]\n\n[p]: attachments/photo.png",
+    "path" : "attachments/photo-2.png",
+    "rewritten" : "![multi\nline][p]\n\n[p]: attachments/photo-2.png"
+  },
+  {
+    "markdown" : "![a][multi\nlabel]\n\n[multi label]: attachments/photo.png",
+    "path" : "attachments/photo-2.png",
+    "rewritten" : "![a][multi\nlabel]\n\n[multi label]: attachments/photo-2.png"
+  },
+  {
+    "markdown" : "![a][multi\nlabel]\n\n[multi\nlabel]: attachments/photo.png",
+    "path" : "attachments/photo-2.png",
+    "rewritten" : "![a][multi\nlabel]\n\n[multi\nlabel]: attachments/photo-2.png"
+  },
+  {
+    "markdown" : "![x][a b]\n\n[a\nb]: attachments/photo.png",
+    "path" : "attachments/photo-2.png",
+    "rewritten" : "![x][a b]\n\n[a\nb]: attachments/photo-2.png"
+  },
+  {
+    "markdown" : "![p][]\n\n[p]: attachments/photo.png",
+    "path" : "attachments/photo-2.png",
+    "rewritten" : "![p][]\n\n[p]: attachments/photo-2.png"
+  },
+  {
+    "markdown" : "![p]\n\n[p]: attachments/photo.png",
+    "path" : "attachments/photo-2.png",
+    "rewritten" : "![p]\n\n[p]: attachments/photo-2.png"
+  },
+  {
+    "markdown" : "[p]\n\n[p]: attachments/a.pdf",
+    "path" : "attachments/a-2.pdf",
+    "rewritten" : "[p]\n\n[p]: attachments/a-2.pdf"
+  },
+  {
+    "markdown" : "[multi\nline]\n\n[multi line]: attachments/a.pdf",
+    "path" : "attachments/a-2.pdf",
+    "rewritten" : "[multi\nline]\n\n[multi line]: attachments/a-2.pdf"
+  },
+  {
+    "markdown" : "![a\nb][]\n\n[a b]: attachments/photo.png",
+    "path" : "attachments/photo-2.png",
+    "rewritten" : "![a\nb][]\n\n[a b]: attachments/photo-2.png"
+  },
+  {
+    "markdown" : "![alt][p]\n\n[p]: attachments/photo.png \"a\nb\"",
+    "path" : "attachments/photo-2.png",
+    "rewritten" : "![alt][p]\n\n[p]: attachments/photo-2.png \"a\nb\""
+  },
+  {
+    "markdown" : "![alt][p]\n\n> [p]: attachments/photo.png",
+    "path" : "attachments/photo-2.png",
+    "rewritten" : "![alt][p]\n\n> [p]: attachments/photo-2.png"
+  },
+  {
+    "markdown" : "![alt][p]\n\n- [p]:\n  attachments/photo.png",
+    "path" : "attachments/photo-2.png",
+    "rewritten" : "![alt][p]\n\n- [p]:\n  attachments/photo-2.png"
   }
 ]

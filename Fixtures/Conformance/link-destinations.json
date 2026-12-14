@@ -274,5 +274,137 @@
   {
     "markdown": "- ![photo](\n  attachments/photo.png\n  )",
     "path": "attachments/photo.png"
+  },
+  {
+    "markdown": "![multi\nline](attachments/photo.png)",
+    "path": "attachments/photo.png"
+  },
+  {
+    "markdown": "[multi\nline](attachments/a.pdf)",
+    "path": "attachments/a.pdf"
+  },
+  {
+    "markdown": "![multi\nline](\nattachments/photo.png\n \"t\"\n)",
+    "path": "attachments/photo.png"
+  },
+  {
+    "markdown": "![multi\nline\ntext](<attachments/a b.png>)",
+    "path": "attachments/a b.png"
+  },
+  {
+    "markdown": "[![a\nb](attachments/photo.png)](https://example.com)",
+    "path": "attachments/photo.png"
+  },
+  {
+    "markdown": "[![a\nb](attachments/photo.png)](attachments/a.pdf)",
+    "path": "attachments/a.pdf",
+    "paths": [
+      "attachments/a.pdf",
+      "attachments/photo.png"
+    ]
+  },
+  {
+    "markdown": "[![a](attachments/photo.png)](\nattachments/a.pdf\n)",
+    "path": "attachments/a.pdf",
+    "paths": [
+      "attachments/a.pdf",
+      "attachments/photo.png"
+    ]
+  },
+  {
+    "markdown": "![a\n\nb](attachments/photo.png)",
+    "path": null
+  },
+  {
+    "markdown": "[a\n\nb](attachments/a.pdf)",
+    "path": null
+  },
+  {
+    "markdown": "![a](attachments/photo.png)\n\n![b\n\nc](attachments/other.png)",
+    "path": "attachments/photo.png"
+  },
+  {
+    "markdown": "> ![multi\n> line](attachments/photo.png)",
+    "path": "attachments/photo.png"
+  },
+  {
+    "markdown": "> ![multi\nline](attachments/photo.png)",
+    "path": "attachments/photo.png"
+  },
+  {
+    "markdown": "- ![multi\n  line](attachments/photo.png)",
+    "path": "attachments/photo.png"
+  },
+  {
+    "markdown": "> ![a\n>\n> b](attachments/photo.png)",
+    "path": null
+  },
+  {
+    "markdown": "![a\n](attachments/photo.png)",
+    "path": "attachments/photo.png"
+  },
+  {
+    "markdown": "![a]\n(attachments/photo.png)",
+    "path": null
+  },
+  {
+    "markdown": "![a] (attachments/photo.png)",
+    "path": null
+  },
+  {
+    "markdown": "![multi\nline][p]\n\n[p]: attachments/photo.png",
+    "path": "attachments/photo.png"
+  },
+  {
+    "markdown": "![a][multi\nlabel]\n\n[multi label]: attachments/photo.png",
+    "path": "attachments/photo.png"
+  },
+  {
+    "markdown": "![a][multi\nlabel]\n\n[multi\nlabel]: attachments/photo.png",
+    "path": "attachments/photo.png"
+  },
+  {
+    "markdown": "![x][a b]\n\n[a\nb]: attachments/photo.png",
+    "path": "attachments/photo.png"
+  },
+  {
+    "markdown": "![p][]\n\n[p]: attachments/photo.png",
+    "path": "attachments/photo.png"
+  },
+  {
+    "markdown": "![p]\n\n[p]: attachments/photo.png",
+    "path": "attachments/photo.png"
+  },
+  {
+    "markdown": "[p]\n\n[p]: attachments/a.pdf",
+    "path": "attachments/a.pdf"
+  },
+  {
+    "markdown": "[multi\nline]\n\n[multi line]: attachments/a.pdf",
+    "path": "attachments/a.pdf"
+  },
+  {
+    "markdown": "![a\nb][]\n\n[a b]: attachments/photo.png",
+    "path": "attachments/photo.png"
+  },
+  {
+    "markdown": "![alt][p]\n\n[p]: attachments/photo.png \"a\nb\"",
+    "path": "attachments/photo.png"
+  },
+  {
+    "markdown": "![alt][p]\n\n[p]: attachments/photo.png \"a\n\nb\"",
+    "path": null
+  },
+  {
+    "markdown": "![alt][p]\n\n[p]: <attachments/a\nb.png>",
+    "path": null
+  },
+  {
+    "markdown": "![alt][p]\n\n> [p]: attachments/photo.png",
+    "path": "attachments/photo.png"
+  },
+  {
+    "markdown": "![alt][p]\n\n- [p]:\n  attachments/photo.png",
+    "path": "attachments/photo.png"
   }
 ]

@@ -5,7 +5,7 @@ import Testing
 
 /// Links whose parentheses span lines, and the references in a destination, read in time linear in the text.
 @Suite struct MultilineLinkTests {
-    private func targets(_ text: String) -> [String] { MarkdownDocument(text).multilineDestinations.map(\.target) }
+    private func targets(_ text: String) -> [String] { MarkdownDocument(text).inlineDestinations.map(\.target) }
 
     @Test func aDestinationOnTheNextLineIsFound() {
         #expect(targets("![photo](\nattachments/photo.png\n)") == ["attachments/photo.png"])
@@ -14,9 +14,30 @@ import Testing
         #expect(targets("> ![p](\n> attachments/p.png\n> )") == ["attachments/p.png"])
     }
 
+    @Test func aLabelThatSpansLinesIsNoObstacle() {
+        #expect(targets("![multi\nline](attachments/photo.png)") == ["attachments/photo.png"])
+        #expect(
+            targets("[![a\nb](attachments/photo.png)](attachments/a.pdf)") == [
+                "attachments/photo.png", "attachments/a.pdf",
+            ])
+        #expect(targets("> ![multi\nline](attachments/photo.png)") == ["attachments/photo.png"])
+        // A blank line ends the paragraph: the `[` before it opens nothing here.
+        #expect(targets("![a\n\nb](attachments/photo.png)").isEmpty)
+        #expect(targets("> ![a\n>\n> b](attachments/photo.png)").isEmpty)
+    }
+
+    @Test func aDefinitionIsReadWhereverItBreaks() {
+        #expect(targets("[a\nb]: attachments/photo.png") == ["attachments/photo.png"])
+        #expect(targets("[p]:\n<attachments/a b.png>\n\"t\"") == ["attachments/a b.png"])
+        #expect(targets("[p]: attachments/photo.png \"a\nb\"") == ["attachments/photo.png"])
+        // A title that is not valid makes the line no definition; a footnote is no link.
+        #expect(targets("[p]: attachments/photo.png \"a\n\nb\"").isEmpty)
+        #expect(targets("[^n]: attachments/photo.png\ntext").isEmpty)
+    }
+
     @Test func theRangeIsTheDestinationAsWritten() {
         let text = "![p](\n  <attachments/a%20b.png#x>\n)"
-        let found = MarkdownDocument(text).multilineDestinations
+        let found = MarkdownDocument(text).inlineDestinations
         #expect(found.map { MarkdownDocument(text).substring($0.range) } == ["attachments/a%20b.png#x"])
         #expect(found.map(\.target) == ["attachments/a b.png"])
     }
@@ -29,7 +50,7 @@ import Testing
     }
 
     @Test func aLinkOnOneLineOrAnExternalOneIsNotListed() {
-        #expect(targets("![p](attachments/p.png)\n").isEmpty)
+        #expect(targets("![p](attachments/p.png)").isEmpty)  // no line break: the model has every link
         #expect(targets("[t](\nhttps://example.com/a.png\n)").isEmpty)
     }
 
@@ -39,20 +60,25 @@ import Testing
     }
 
     #if DEBUG
-    /// Texts of `size` repeats that make a scan that starts again at every `](` quadratic.
+    /// Texts of `size` repeats that make a scan that starts again at every `](` or `]:` quadratic (each starts with
+    /// a `[`, so that the label is open).
     private static let texts: [@Sendable (Int) -> String] = [
-        { String(repeating: "](a\n", count: $0) }, { String(repeating: "](a\n\"t", count: $0) },
-        { String(repeating: "](a (t\n", count: $0) }, { String(repeating: "](<a\n", count: $0) },
-        { String(repeating: "](<a ", count: $0) + "\n>" }, { String(repeating: "](a](a(", count: $0) + "\n)" },
-        { String(repeating: "](", count: $0) + "\n" }, { "](" + String(repeating: " ", count: $0) + "\na\n)" },
-        { String(repeating: "](a \"x", count: $0) + "\n" },
+        { "[" + String(repeating: "](a\n", count: $0) }, { "[" + String(repeating: "](a\n\"t", count: $0) },
+        { "[" + String(repeating: "](a (t\n", count: $0) }, { "[" + String(repeating: "](<a\n", count: $0) },
+        { "[" + String(repeating: "](<a ", count: $0) + "\n>" },
+        { "[" + String(repeating: "](a](a(", count: $0) + "\n)" },
+        { "[" + String(repeating: "](", count: $0) + "\n" }, { "[](" + String(repeating: " ", count: $0) + "\na\n)" },
+        { "[" + String(repeating: "](a \"x", count: $0) + "\n" },
+        { "[" + String(repeating: "]:a \"x", count: $0) + "\n" },
+        { "[" + String(repeating: "]:<a\n", count: $0) }, { "[" + String(repeating: "]: a (t\n", count: $0) },
+        { String(repeating: "[a\n", count: $0) + "](x.png)" },
     ]
 
     @Test(arguments: MultilineLinkTests.texts.indices) func theScanStaysLinear(_ index: Int) {
         let text = Self.texts[index](20_000)
         let quarter = Self.texts[index](5_000)
-        let full = ScanSteps.measure { _ = MarkdownDocument(text).multilineDestinations }
-        let short = ScanSteps.measure { _ = MarkdownDocument(quarter).multilineDestinations }
+        let full = ScanSteps.measure { _ = MarkdownDocument(text).inlineDestinations }
+        let short = ScanSteps.measure { _ = MarkdownDocument(quarter).inlineDestinations }
         #expect(full <= 80 * text.utf16.count, "text \(index): \(full) steps for \(text.utf16.count) units")
         #expect(full <= 6 * max(short, 1000), "text \(index): \(short) steps for a quarter, \(full) for all")
     }

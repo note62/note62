@@ -10,6 +10,8 @@ import Testing
         var markdown: String
         /// `nil` when the renderer shows no link (a blank line inside it).
         var path: String?
+        /// Every file the renderer shows, when it is more than one (an image inside a link).
+        var paths: [String]?
         var testDescription: String { markdown }
     }
 
@@ -26,11 +28,14 @@ import Testing
         // A link whose parentheses span lines is not in `links` (the tokenizer reads lines); it is listed apart.
         let targets =
             document.links.filter { !$0.target.isEmpty && !$0.isExternal }.map(\.target)
-            + document.multilineDestinations.map(\.target)
+            + document.inlineDestinations.map(\.target)
         // The renderer reads a leading `/` as the root of the vault; the model keeps it (resolved by the index).
-        #expect(
-            targets.first.map { String($0.drop(while: { $0 == "/" })) } == example.path,
-            "\(example.markdown.debugDescription)")
+        let found = targets.map { String($0.drop(while: { $0 == "/" })) }
+        if let paths = example.paths {
+            #expect(Set(found) == Set(paths), "\(example.markdown.debugDescription)")
+        } else {
+            #expect(found.first == example.path, "\(example.markdown.debugDescription)")
+        }
     }
 
     @Test func aReferenceThatIsNotValidStaysAsWritten() {

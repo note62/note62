@@ -127,7 +127,7 @@ enum AttachmentProtection {
         // A link whose parentheses span lines (`![photo](`, the path, `)`) is shown by the renderer but not reported
         // by the line-based model: read apart, so that no attachment a note shows escapes the protection.
         let seen = Set(result.compactMap(\.targetRange))
-        result += document.multilineDestinations.filter { !seen.contains($0.range) }.map {
+        result += document.inlineDestinations.filter { !seen.contains($0.range) }.map {
             FileLink(target: $0.target, targetRange: $0.range, percentEncoded: true)
         }
         return result

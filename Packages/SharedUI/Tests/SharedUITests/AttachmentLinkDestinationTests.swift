@@ -11,6 +11,8 @@ import Testing
         var markdown: String
         /// What the renderer shows; `nil` when the text is not a link to a file at all (a blank line inside it).
         var path: String?
+        /// Every file the renderer shows, when it is more than one (an image inside a link).
+        var paths: [String]?
         var testDescription: String { markdown }
     }
 
@@ -22,30 +24,37 @@ import Testing
         return (try? JSONDecoder().decode([Case].self, from: Data(contentsOf: fixture))) ?? []
     }()
 
-    func tree(with path: String) -> TreeItem {
-        // The attachment lies under its folders, as in a vault.
-        var item = TreeItem(id: path, name: (path as NSString).lastPathComponent, kind: .attachment)
-        var folder = (path as NSString).deletingLastPathComponent
-        while !folder.isEmpty {
-            item = TreeItem(id: folder, name: (folder as NSString).lastPathComponent, kind: .folder, children: [item])
-            folder = (folder as NSString).deletingLastPathComponent
-        }
+    func tree(with path: String) -> TreeItem { tree(with: [path]) }
+
+    /// A vault with the files at `paths` (under their folders) and the files a wrong reading would find: the others
+    /// the table writes in links that are not files the renderer shows.
+    func tree(with paths: [String], decoys: [String] = ["attachments/other.png"]) -> TreeItem {
+        var root = TreeItem(id: "", name: "Vault", kind: .folder, children: [])
+        for path in paths + decoys.filter({ !paths.contains($0) }) { root = Self.adding(path, to: root) }
         return TreeItem(
             id: "", name: "Vault", kind: .folder,
-            children: [item, TreeItem(id: "Note.md", name: "Note.md", kind: .note)])
+            children: root.children + [TreeItem(id: "Note.md", name: "Note.md", kind: .note)])
+    }
+
+    /// `folder` with the attachment at `path` (relative to it) added under its folders.
+    private static func adding(_ path: String, to folder: TreeItem) -> TreeItem {
+        let parts = path.split(separator: "/").map(String.init)
+        guard let first = parts.first else { return folder }
+        let id = folder.id.isEmpty ? first : folder.id + "/" + first
+        var children = folder.children.filter { $0.id != id }
+        if parts.count == 1 {
+            children.append(TreeItem(id: id, name: first, kind: .attachment))
+        } else {
+            let child =
+                folder.children.first { $0.id == id } ?? TreeItem(id: id, name: first, kind: .folder, children: [])
+            children.append(adding(parts.dropFirst().joined(separator: "/"), to: child))
+        }
+        return TreeItem(id: folder.id, name: folder.name, kind: folder.kind, children: children)
     }
 
     /// A vault that has the files the cases that are not links write, so that only a wrong reading finds them.
     func treeOfDecoys() -> TreeItem {
-        let files = ["photo.png", "a b.png", "a.pdf"].map {
-            TreeItem(id: "attachments/\($0)", name: $0, kind: .attachment)
-        }
-        return TreeItem(
-            id: "", name: "Vault", kind: .folder,
-            children: [
-                TreeItem(id: "attachments", name: "attachments", kind: .folder, children: files),
-                TreeItem(id: "Note.md", name: "Note.md", kind: .note),
-            ])
+        tree(with: ["attachments/photo.png", "attachments/a b.png", "attachments/a.pdf"])
     }
 
     @Test func theTableIsThere() {
@@ -54,10 +63,11 @@ import Testing
 
     @Test(arguments: AttachmentLinkDestinationTests.cases)
     func protectionFindsTheFileTheRendererShows(_ example: Case) {
-        let tree = example.path.map { tree(with: $0) } ?? treeOfDecoys()
+        let expected = example.paths ?? example.path.map { [$0] } ?? []
+        let tree = expected.isEmpty ? treeOfDecoys() : tree(with: expected)
         let found = AttachmentProtection.attachments(
             in: example.markdown, of: "Note.md", index: NoteLinkIndex(root: tree), tree: tree)
-        #expect(found == example.path.map { [$0] } ?? [], "\(example.markdown.debugDescription)")
+        #expect(found.sorted() == expected.sorted(), "\(example.markdown.debugDescription)")
     }
 }
 
@@ -86,7 +96,7 @@ import Testing
     }
 
     static func redirected(_ example: AttachmentLinkDestinationTests.Case) -> String? {
-        guard let path = example.path else { return nil }
+        guard let path = example.path, example.paths == nil else { return nil }
         let tree = AttachmentLinkDestinationTests().tree(with: path)
         let result = AttachmentProtection.redirectedText(
             example.markdown, of: "Note.md", tree: tree,
@@ -98,7 +108,7 @@ import Testing
     static let cases: [Redirect] = {
         if ProcessInfo.processInfo.environment["LINK_REDIRECT_WRITE"] != nil {
             let written = AttachmentLinkDestinationTests.cases.compactMap { example -> Redirect? in
-                guard let path = example.path, let text = redirected(example) else { return nil }
+                guard let path = example.path, example.paths == nil, let text = redirected(example) else { return nil }
                 return Redirect(markdown: example.markdown, rewritten: text, path: copyPath(of: path))
             }
             let encoder = JSONEncoder()
@@ -109,7 +119,8 @@ import Testing
     }()
 
     @Test func everyCaseOfTheTableIsRedirected() {
-        #expect(Self.cases.count == AttachmentLinkDestinationTests.cases.filter { $0.path != nil }.count)
+        #expect(
+            Self.cases.count == AttachmentLinkDestinationTests.cases.filter { $0.path != nil && $0.paths == nil }.count)
     }
 
     @Test(arguments: AttachmentLinkRedirectTests.cases) func theRedirectedLinkIsReadBack(_ example: Redirect) {
@@ -118,7 +129,7 @@ import Testing
         let document = MarkdownDocument(example.rewritten)
         let targets =
             document.links.filter { !$0.target.isEmpty && !$0.isExternal }.map(\.target)
-            + document.multilineDestinations.map(\.target)
+            + document.inlineDestinations.map(\.target)
         // The renderer reads a leading `/` as the root of the vault; the model keeps it (resolved by the index).
         #expect(
             targets.first.map { String($0.drop(while: { $0 == "/" })) } == example.path,
