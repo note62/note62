@@ -12,10 +12,17 @@ import WebKit
 
     private func resolve(_ note: String, files: [String: String], path: String) -> [String: PreviewDiagramInclude] {
         // The host takes the blocks from the Markdown parser (SharedUI); these notes are plain enough to split.
-        let blocks = note.components(separatedBy: "```plantuml\n").dropFirst().map {
-            $0.components(separatedBy: "```").first ?? ""
+        let blocks = note.components(separatedBy: "```plantuml\n").dropFirst().map { part in
+            let body = part.components(separatedBy: "```").first ?? ""
+            return body.split(separator: "\n", omittingEmptySubsequences: false)
+                .map { $0.hasPrefix("> ") ? String($0.dropFirst(2)) : String($0) }.joined(separator: "\n")
         }
         return PlantUMLIncludeResolver { files[$0].map { .text($0) } ?? .notFound }.resolve(blocks: blocks, from: path)
+    }
+
+    /// The key of an answer for `line` in the block `block` (the page asks by the block and the line).
+    private func key(_ block: String, _ line: String) -> String {
+        PlantUMLIncludeResolver.answerKey(block: block, line: line)
     }
 
     private func scoped(_ note: String, files: [String: String] = [:], path: String = "N.md") -> Includes {
@@ -102,7 +109,7 @@ import WebKit
         let harness = try await PageHarness.make()
         defer { harness.cleanup() }
         let note = "```plantuml\n@startuml\n!include style.puml\nAlice -> Bob : hi\n@enduml\n```\n"
-        let line = "!include style.puml"
+        let line = key("@startuml\n!include style.puml\nAlice -> Bob : hi\n@enduml", "!include style.puml")
         // waiting for the host
         try await harness.render(note, note: "N.md")
         await harness.diagramsIdle()
@@ -132,10 +139,11 @@ import WebKit
         #expect(harness.number(await harness.js("return document.querySelectorAll('.diagram-error').length")) == 0)
         // a pending placeholder is replaced by the message as well
         let waiting = "```plantuml\n!include other.puml\n```\n"
+        let otherKey = key("!include other.puml", "!include other.puml")
         harness.controller.environment = PreviewEnvironment()
         try await harness.render(waiting, note: "N.md")
         harness.controller.environment = PreviewEnvironment(
-            diagramIncludes: ["N.md": ["!include other.puml": PreviewDiagramInclude(error: "chybí")]])
+            diagramIncludes: ["N.md": [otherKey: PreviewDiagramInclude(error: "chybí")]])
         try await harness.render(waiting, note: "N.md")
         #expect(harness.number(await harness.js("return document.querySelectorAll('.diagram-error').length")) == 1)
     }
@@ -173,7 +181,7 @@ import WebKit
         let one = "A/one.puml.n62diagram.md"
         let two = "B/two.puml.n62diagram.md"
         let note = "![[A/one.puml]]\n\n![[B/two.puml]]\n"
-        let line = "!include style.puml"
+        let line = key("@startuml\n!include style.puml\nA -> B : x\n@enduml", "!include style.puml")
         harness.controller.environment = PreviewEnvironment(
             links: [
                 "A/one.puml": PreviewLinkTarget(path: one), "B/two.puml": PreviewLinkTarget(path: two),
@@ -190,5 +198,20 @@ import WebKit
         let first = await harness.js(
             "return document.querySelectorAll('.transclusion')[0].querySelectorAll('svg').length")
         #expect(harness.number(first) == 1, "the first file has its answer")
+    }
+
+    @Test func theSameLineInTwoBlocksFailsOnlyWhereItRuns() async throws {
+        let commented = "```plantuml\n@startuml\n/'\n!include missing.puml\n'/\nAlice -> Bob : hi\n@enduml\n```\n"
+        let real = "```plantuml\n@startuml\n!include missing.puml\nA -> B\n@enduml\n```\n"
+        for note in [commented + "\n" + real, real + "\n" + commented] {
+            let harness = try await PageHarness.make()
+            defer { harness.cleanup() }
+            harness.controller.environment = PreviewEnvironment(diagramIncludes: scoped(note))
+            try await harness.render(note, note: "N.md")
+            await harness.diagramsIdle()
+            // the block with the include in a comment is drawn, the block that runs it shows the message
+            #expect(harness.number(await harness.js("return document.querySelectorAll('.diagram svg').length")) == 1)
+            #expect(harness.number(await harness.js("return document.querySelectorAll('.diagram-error').length")) == 1)
+        }
     }
 }

@@ -57,9 +57,17 @@ export function blockIdPlugin(md) {
 }
 
 // `!include` lines of a PlantUML diagram. The engine has neither a file system nor a network, so Swift answers
-// them (env.diagramIncludes, by the note path, then the trimmed line): the line is replaced by the text of the file, nested includes
-// already expanded. Same line shape as PlantUMLIncludeDirective in PreviewKit.
+// them (env.diagramIncludes, by the note path, then the block and the trimmed line, see `includeKey`): the line is
+// replaced by the text of the file, nested includes already expanded. An answer belongs to its block, because the
+// same line can be a comment (or part of a procedure that is never called) in one block and a real include in another. Same line shape as PlantUMLIncludeDirective in PreviewKit.
 const INCLUDE_LINE = /^\s*!include(?:url|_once|_many|sub)?[ \t]+\S/;
+
+/** The key of an answer: the block without leading white space and trailing empty lines, a NUL, the line (Swift: `answerKey`). */
+export function includeKey(src, line) {
+  const lines = src.replace(/\r/g, "").split("\n");
+  while (lines.length && /^[ \t]*$/.test(lines[lines.length - 1])) lines.pop();
+  return lines.map((l) => l.replace(/^[ \t]+/, "")).join("\n") + "\0" + line.trim();
+}
 
 /** `{ src }` with the includes expanded, `{ error }` with Swift's message, `{ pending }` while Swift has not answered. */
 export function expandIncludes(src, includes) {
@@ -67,7 +75,7 @@ export function expandIncludes(src, includes) {
   const lines = src.split("\n");
   for (let i = 0; i < lines.length; i++) {
     if (!INCLUDE_LINE.test(lines[i])) continue;
-    const entry = includes && typeof includes === "object" ? own(includes, lines[i].trim()) : undefined;
+    const entry = includes && typeof includes === "object" ? own(includes, includeKey(src, lines[i])) : undefined;
     if (!entry || typeof entry !== "object") return { pending: true };
     if (typeof entry.error === "string") return { error: entry.error };
     if (typeof entry.text !== "string") return { pending: true };

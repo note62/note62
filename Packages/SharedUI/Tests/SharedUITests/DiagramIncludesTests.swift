@@ -20,7 +20,7 @@ import VaultKit
         defer { session.stop() }
         let text = note("!include style.puml")
         let includes = await session.diagramIncludes(in: text, notePath: "Diagrams/Note.md")
-        #expect(includes["!include style.puml"]?.text == "skinparam x 1\nskinparam y 2")
+        #expect(includes[line: "!include style.puml"]?.text == "skinparam x 1\nskinparam y 2")
     }
 
     @Test func aDiagramFileIncludesRelativeToItself() async throws {
@@ -32,7 +32,7 @@ import VaultKit
         // the preview of a diagram file is the file in a block, as the app hands it over
         let wrapped = DiagramFile.plantuml.previewMarkdown(for: source)
         let includes = await session.diagramIncludes(in: wrapped, notePath: "docs/arch.puml")
-        #expect(includes["!include ../lib/common.puml"]?.text == "skinparam z 3")
+        #expect(includes[line: "!include ../lib/common.puml"]?.text == "skinparam z 3")
     }
 
     @Test func anUnclosedFenceInAQuoteDoesNotSwallowTheNextBlock() async throws {
@@ -44,8 +44,22 @@ import VaultKit
         // the quote ends the first fence; the page draws the second block, so it must get its answer
         let text = "> ```plantuml\n> !include a.puml\n\n```plantuml\n!include b.puml\n```\n"
         let includes = await session.diagramIncludes(in: text, notePath: "N.md")
-        #expect(includes["!include a.puml"]?.text == "A")
-        #expect(includes["!include b.puml"]?.text == "B")
+        #expect(includes[line: "!include a.puml"]?.text == "A")
+        #expect(includes[line: "!include b.puml"]?.text == "B")
+    }
+
+    @Test func theKeyOfABlockIsTheOneThePageComputes() async throws {
+        let folder = try TempFolder()
+        try folder.write("a.puml", "A")
+        let session = try await makeSession(folder)
+        defer { session.stop() }
+        // a block in a quote and one in a list item (indented, with an empty line at its end) are the same block for
+        // the page: markdown-it hands it the lines without the markers and the indentation
+        let text = "> ```plantuml\n> !include a.puml\n> ```\n\n- ```plantuml\n  !include a.puml\n\n  ```\n"
+        let includes = await session.diagramIncludes(in: text, notePath: "N.md")
+        let key = PlantUMLIncludeResolver.answerKey(block: "!include a.puml", line: "!include a.puml")
+        #expect(includes.count == 1)
+        #expect(includes[key]?.text == "A")
     }
 
     @Test func aTextWithoutIncludesReadsNothing() async throws {
@@ -64,7 +78,7 @@ import VaultKit
         let lines = ["!include missing.puml", "!include ../outside.puml", "!include .note62/views/secret.puml"]
         let includes = await session.diagramIncludes(in: lines.map(note).joined(), notePath: "N.md")
         for line in lines {
-            let result = try #require(includes[line], Comment(rawValue: line))
+            let result = try #require(includes[line: line], Comment(rawValue: line))
             #expect(result.text == nil, Comment(rawValue: line))
             #expect(result.error != nil, Comment(rawValue: line))
         }
@@ -76,7 +90,7 @@ import VaultKit
         let session = try await makeSession(folder)
         defer { session.stop() }
         let includes = await session.diagramIncludes(in: note("!include big.puml"), notePath: "N.md")
-        let result = try #require(includes["!include big.puml"])
+        let result = try #require(includes[line: "!include big.puml"])
         #expect(result.text == nil && result.error != nil)
     }
 
@@ -90,12 +104,12 @@ import VaultKit
         #expect(session.locks.state == .locked)
         let text = note("!include Private/style.puml")
         let closed = await session.diagramIncludes(in: text, notePath: "N.md")
-        let refused = try #require(closed["!include Private/style.puml"])
+        let refused = try #require(closed[line: "!include Private/style.puml"])
         #expect(refused.text == nil && refused.error != nil, "the notes are locked")
 
         try await session.locks.unlock(password: "pw")
         let open = await session.diagramIncludes(in: text, notePath: "N.md")
-        #expect(open["!include Private/style.puml"]?.text == "skinparam q 4")
+        #expect(open[line: "!include Private/style.puml"]?.text == "skinparam q 4")
     }
 
     @Test func theShownPreviewFollowsTheLockStateOfTheNotes() async throws {
@@ -112,18 +126,19 @@ import VaultKit
         host.show(text: note(line), path: "Public.md")
         #expect(
             await eventually {
-                host.controller.environment.diagramIncludes?["Public.md"]?[line]?.text == "skinparam q 4"
+                host.controller.environment.diagramIncludes?["Public.md"]?[line: line]?.text == "skinparam q 4"
             })
         // locked: the text that was authorised goes away, even though nothing else changed
         session.lockNotes()
         host.refreshTaskViews()
-        #expect(await eventually { host.controller.environment.diagramIncludes?["Public.md"]?[line]?.error != nil })
-        #expect(host.controller.environment.diagramIncludes?["Public.md"]?[line]?.text == nil)
+        #expect(
+            await eventually { host.controller.environment.diagramIncludes?["Public.md"]?[line: line]?.error != nil })
+        #expect(host.controller.environment.diagramIncludes?["Public.md"]?[line: line]?.text == nil)
         try await session.locks.unlock(password: "pw")
         host.refreshTaskViews()
         #expect(
             await eventually {
-                host.controller.environment.diagramIncludes?["Public.md"]?[line]?.text == "skinparam q 4"
+                host.controller.environment.diagramIncludes?["Public.md"]?[line: line]?.text == "skinparam q 4"
             })
     }
 
@@ -139,7 +154,8 @@ import VaultKit
         host.show(text: "![[seq.puml]]\n", path: "N.md")
         #expect(
             await eventually {
-                host.controller.environment.diagramIncludes?["Docs/seq.puml.n62diagram.md"]?["!include common.puml"]?
+                host.controller.environment.diagramIncludes?["Docs/seq.puml.n62diagram.md"]?[
+                    line: "!include common.puml"]?
                     .text
                     == "skinparam e 5"
             })
@@ -162,8 +178,9 @@ import VaultKit
         let answers = await session.diagramIncludeAnswers(
             text: "![[A/one.puml]]\n![[B/two.puml]]\n", path: "N.md", embedded: embedded)
         let line = "!include style.puml"
-        #expect(answers?[one]?[line]?.text == "skinparam a 1")
-        #expect(answers?[two]?[line]?.text == nil && answers?[two]?[line]?.error != nil, "B has no style.puml")
+        #expect(answers?[one]?[line: line]?.text == "skinparam a 1")
+        #expect(
+            answers?[two]?[line: line]?.text == nil && answers?[two]?[line: line]?.error != nil, "B has no style.puml")
         #expect(answers?["N.md"]?.isEmpty == true)
     }
 
@@ -180,8 +197,15 @@ import VaultKit
         let text = note("!include <C4/C4_Container>\n!include common.puml") + "\n![[seq.puml]]\n"
         let exporter = try #require(host.makeExporter(session: session, note: "N.md", text: text, theme: theme))
         let includes = try #require(exporter.controller.environment.diagramIncludes)
-        #expect(includes["N.md"]?["!include <C4/C4_Container>"]?.text?.contains("Person(") == true)
-        #expect(includes["N.md"]?["!include common.puml"]?.text == "skinparam e 5")
-        #expect(includes["Docs/seq.puml.n62diagram.md"]?["!include common.puml"]?.text == "skinparam f 6")
+        #expect(includes["N.md"]?[line: "!include <C4/C4_Container>"]?.text?.contains("Person(") == true)
+        #expect(includes["N.md"]?[line: "!include common.puml"]?.text == "skinparam e 5")
+        #expect(includes["Docs/seq.puml.n62diagram.md"]?[line: "!include common.puml"]?.text == "skinparam f 6")
+    }
+}
+
+extension Dictionary where Key == String, Value == PreviewDiagramInclude {
+    /// The answer for `line`, whichever block it is in.
+    subscript(line line: String) -> PreviewDiagramInclude? {
+        first { $0.key.hasSuffix("\0" + line) }?.value
     }
 }

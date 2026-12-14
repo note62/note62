@@ -268,9 +268,12 @@ struct PlantUMLIncludeTests {
     @Test func linesInAQuoteOrACalloutAreAnsweredLikeThePageSeesThem() {
         let source = "> !include <C4/C4_Container>\n>> !include a.puml\n"
         let results = text(["a.puml": "A"]).resolve(blocks: [source], from: "N.md")
-        #expect(Set(results.keys) == ["!include <C4/C4_Container>", "!include a.puml"])
-        #expect(results["!include <C4/C4_Container>"]?.text?.contains("Person(") == true)
-        #expect(results["!include a.puml"]?.text == "A")
+        func answer(_ line: String) -> PreviewDiagramInclude? {
+            results[PlantUMLIncludeResolver.answerKey(block: source, line: line)]
+        }
+        #expect(results.count == 2)
+        #expect(answer("!include <C4/C4_Container>")?.text?.contains("Person(") == true)
+        #expect(answer("!include a.puml")?.text == "A")
     }
 
     @Test func aLineInABlockCommentIsNotReadButTheFileStaysValid() {
@@ -364,9 +367,33 @@ struct PlantUMLIncludeTests {
         // the blocks come from the Markdown parser, so what is between them (prose with a comment mark) never arrives
         let blocks = ["!include a.puml\n", "/'\n!include b.puml\n", "!include c.puml\n"]
         let results = text(["a.puml": "A", "b.puml": "B", "c.puml": "C"]).resolve(blocks: blocks, from: "N.md")
-        #expect(results["!include a.puml"]?.text == "A")
-        #expect(results["!include b.puml"]?.text == "!include b.puml", "it is a comment up to the end of its block")
-        #expect(results["!include c.puml"]?.text == "C", "a comment does not run into the next block")
+        func answer(_ block: Int, _ line: String) -> PreviewDiagramInclude? {
+            results[PlantUMLIncludeResolver.answerKey(block: blocks[block], line: line)]
+        }
+        #expect(answer(0, "!include a.puml")?.text == "A")
+        #expect(answer(1, "!include b.puml")?.text == "!include b.puml", "it is a comment up to the end of its block")
+        #expect(answer(2, "!include c.puml")?.text == "C", "a comment does not run into the next block")
+    }
+
+    @Test func theSameLineInTwoBlocksIsAnsweredForEachBlockOnItsOwn() {
+        // a line that is inert in one block (a comment, a procedure nobody calls) and real in the other, and the file
+        // is missing: only the real block fails, whichever comes first
+        let line = "!include missing.puml"
+        let inert = [
+            "/'\n\(line)\n'/", "!procedure p()\n\(line)\n!endprocedure", "!while (0)\n\(line)\n!endwhile",
+            "!if (1==0)\n\(line)\n!endif",
+        ]
+        let real = "A -> B\n\(line)"
+        for block in inert {
+            for blocks in [[block, real], [real, block]] {
+                let results = text([:]).resolve(blocks: blocks, from: "N.md")
+                let inertAnswer = results[PlantUMLIncludeResolver.answerKey(block: block, line: line)]
+                let realAnswer = results[PlantUMLIncludeResolver.answerKey(block: real, line: line)]
+                #expect(inertAnswer?.error == nil, Comment(rawValue: block))
+                #expect(inertAnswer?.text != nil, Comment(rawValue: block))
+                #expect(realAnswer?.error != nil, Comment(rawValue: block))
+            }
+        }
     }
 
     @Test func aDiagramFileIsReadAsAWholeAndItsStateStaysInIt() {
@@ -374,7 +401,7 @@ struct PlantUMLIncludeTests {
         let source = "@startuml\n!include a.puml\n@enduml\n"
         #expect(resolver.resolve(diagramSource: source, from: "d.puml")["!include a.puml"]?.text == "A")
         let asBlock = resolver.resolve(blocks: [source], from: "d.puml")
-        #expect(asBlock == resolver.resolve(diagramSource: source, from: "d.puml"))
+        #expect(Array(asBlock.values) == Array(resolver.resolve(diagramSource: source, from: "d.puml").values))
     }
 
     // MARK: the scanner

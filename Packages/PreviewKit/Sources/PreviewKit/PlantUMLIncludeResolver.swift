@@ -88,22 +88,38 @@ public struct PlantUMLIncludeResolver: Sendable {
     /// Whether `text` can hold an `!include` line at all (a cheap test before anything is read).
     public static func mayContainInclude(_ text: String) -> Bool { text.contains("!include") }
 
-    /// The result for every distinct `!include` line of the PlantUML blocks `blocks` (the text of each block as the
-    /// page sees it, without the markers of quotes and list items: the host takes them from the Markdown parser, so
-    /// they are the blocks the page draws), by the line (``PlantUMLIncludeDirective/key(of:)``). Every block is read
-    /// on its own: what comes before it in the note (an unclosed comment mark in a sentence) says nothing about it.
-    /// `notePath` is the vault path of the note that holds the blocks.
+    /// The result for every distinct `!include` line of every PlantUML block in `blocks` (the text of each block as the
+    /// page sees it: the host takes the blocks from the Markdown parser, so they are the blocks the page draws), by
+    /// ``answerKey(block:line:)``: the same line may be a comment or part of a procedure in one block and a real
+    /// include in another, and each block gets the answer that is safe for it. Every block is read on its own: what
+    /// comes before it in the note (an unclosed comment mark in a sentence) says nothing about it. `notePath` is the
+    /// vault path of the note that holds the blocks.
     public func resolve(blocks: [String], from notePath: String) -> [String: PreviewDiagramInclude] {
-        var results: [String: (rank: Int, answer: PreviewDiagramInclude)] = [:]
+        var results: [String: PreviewDiagramInclude] = [:]
         for block in blocks where Self.mayContainInclude(block) {
-            collect(Self.lines(of: block).map(Self.withoutQuoteMarks), from: notePath, into: &results)
+            for (line, answer) in resolve(diagramSource: block, from: notePath) {
+                results[Self.answerKey(block: block, line: line)] = answer
+            }
         }
-        return results.mapValues(\.answer)
+        return results
     }
 
-    /// Like ``resolve(blocks:from:)`` for a source that is one diagram as a whole.
+    /// The key of an answer in `PreviewEnvironment.diagramIncludes[path]`: the block (its lines without leading white
+    /// space and without the empty lines at the end: markdown-it and the Markdown parser of the host differ in both),
+    /// a NUL, and the trimmed line. The page computes the same.
+    public static func answerKey(block: String, line: String) -> String {
+        var lines = block.replacingOccurrences(of: "\r", with: "").split(
+            separator: "\n", omittingEmptySubsequences: false)
+        while lines.last?.allSatisfy({ $0 == " " || $0 == "\t" }) == true { lines.removeLast() }
+        let normalized = lines.map { $0.drop { $0 == " " || $0 == "\t" } }.joined(separator: "\n")
+        return normalized + "\0" + line
+    }
+
+    /// The result for every distinct `!include` line of one diagram, by the line (``PlantUMLIncludeDirective/key(of:)``).
     public func resolve(diagramSource: String, from path: String) -> [String: PreviewDiagramInclude] {
-        resolve(blocks: [diagramSource], from: path)
+        var results: [String: (rank: Int, answer: PreviewDiagramInclude)] = [:]
+        collect(Self.lines(of: diagramSource).map(Self.withoutQuoteMarks), from: path, into: &results)
+        return results.mapValues(\.answer)
     }
 
     /// Scans the lines of one diagram. An answer that counts: a real include beats a conditional one, which beats a
