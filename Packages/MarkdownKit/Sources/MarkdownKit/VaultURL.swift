@@ -121,17 +121,28 @@ extension VaultURL {
         if hex { position += 1 }
         let digitsStart = position
         var value: UInt32 = 0
-        while position < scalars.endIndex, position - digitsStart < 8 {
+        // Every digit is read (as HTML does); a value past the last code point stays past it.
+        while position < scalars.endIndex {
             guard let digit = Character(scalars[position]).hexDigitValue, hex || digit < 10 else { break }
-            value = value * (hex ? 16 : 10) + UInt32(digit)
+            value = min(value * (hex ? 16 : 10) + UInt32(digit), 0x11_0000)
             position += 1
         }
         guard position > digitsStart else { return nil }
         let end = position < scalars.endIndex && scalars[position] == ";" ? position + 1 : position
-        // A value HTML replaces (0, a surrogate, past the last code point) is the replacement character.
+        // A value HTML replaces (0, a surrogate, past the last code point) is the replacement character, one of
+        // the C1 controls is the character of Windows-1252 that HTML reads instead.
+        if let replaced = c1Replacements[value] { value = replaced }
         let scalar = Unicode.Scalar(value) ?? "\u{FFFD}"
         return (String(Character(value == 0 ? "\u{FFFD}" : scalar)), end)
     }
+
+    /// The numeric references HTML reads as another character (the table of the HTML parser).
+    private static let c1Replacements: [UInt32: UInt32] = [
+        0x80: 0x20AC, 0x82: 0x201A, 0x83: 0x0192, 0x84: 0x201E, 0x85: 0x2026, 0x86: 0x2020, 0x87: 0x2021,
+        0x88: 0x02C6, 0x89: 0x2030, 0x8A: 0x0160, 0x8B: 0x2039, 0x8C: 0x0152, 0x8E: 0x017D, 0x91: 0x2018,
+        0x92: 0x2019, 0x93: 0x201C, 0x94: 0x201D, 0x95: 0x2022, 0x96: 0x2013, 0x97: 0x2014, 0x98: 0x02DC,
+        0x99: 0x2122, 0x9A: 0x0161, 0x9B: 0x203A, 0x9C: 0x0153, 0x9E: 0x017E, 0x9F: 0x0178,
+    ]
 
     private static func legacyReference(in scalars: ArraySlice<Unicode.Scalar>, at start: Int) -> (String, Int)? {
         let names: [(String, String)] = [("amp", "&"), ("lt", "<"), ("gt", ">"), ("quot", "\"")]

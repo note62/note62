@@ -70,6 +70,14 @@ import Testing
 }
 
 @Suite struct HTMLReferenceTests {
+    /// HTML reads a C1 control as the character of Windows-1252, and every digit of a reference.
+    @Test func aNumericReferenceIsReadAsTheHTMLParserReadsIt() {
+        #expect(VaultURL.decodingHTMLReferences("price&#128;.png") == "price\u{20AC}.png")
+        #expect(VaultURL.decodingHTMLReferences("a&#x9F;b&#x81;c") == "a\u{0178}b\u{0081}c")
+        #expect(VaultURL.decodingHTMLReferences("a&#0000000065;b") == "aAb")
+        #expect(VaultURL.decodingHTMLReferences("a&#x1100000000;b") == "a\u{FFFD}b")
+    }
+
     @Test func anAttributeValueIsDecodedAsHTMLReadsIt() {
         #expect(VaultURL.decodingHTMLReferences("a&amp;b&#38;c&#x26;d&ampe") == "a&b&c&d&ampe")
         #expect(VaultURL.decodingHTMLReferences("x&amp.y&lt/z") == "x&.y</z")
