@@ -285,7 +285,8 @@ public struct LockFileStamp: Codable, Sendable, Equatable {
         let seconds = Int64(time.tv_sec)
         let nanoseconds = Int64(time.tv_nsec)
         return LockFileStamp(
-            size: Int64(info.st_size), modified: seconds * 1_000_000_000 + nanoseconds, inode: info.st_ino)
+            size: Int64(info.st_size), modified: seconds * 1_000_000_000 + nanoseconds,
+            inode: UInt64(info.st_ino))
     }
 }
 
