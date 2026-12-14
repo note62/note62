@@ -200,8 +200,6 @@ private struct FilesSidebar: View {
     @Binding var refactor: RefactorModel?
     var takesFocus = false
     @Environment(AppearanceModel.self) private var appearance
-    @Environment(\.colorScheme) private var colorScheme
-    @Environment(\.colorSchemeContrast) private var contrast
     @Environment(\.chrome) private var chrome
     @Environment(\.itemActions) private var itemActions
     @FocusState private var focused: Bool
@@ -215,10 +213,9 @@ private struct FilesSidebar: View {
     }
 
     var body: some View {
-        // The options of the theme that style the tree (docs/14): bold and dimmed folders.
-        let options = appearance.active(colorScheme, contrast).options
-        let boldFolders = options["boldFolders"]?.boolValue ?? false
-        let dimmed = Set(options["dimFolders"]?.foldersValue ?? [])
+        // The settings that style the tree (docs/14): bold and dimmed folders, the same for every theme.
+        let boldFolders = appearance.settings.boldFolders
+        let dimmed = Set(appearance.settings.dimFolders)
         VStack(spacing: 0) {
             ScrollViewReader { proxy in
                 ScrollView {

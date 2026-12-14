@@ -225,6 +225,22 @@
         }
       }
     },
+    "Bold Folders": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Tučné složky"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Bold Folders"
+          }
+        }
+      }
+    },
     "Custom order": {
       "localizations": {
         "cs": {
@@ -237,6 +253,38 @@
           "stringUnit": {
             "state": "translated",
             "value": "Custom order"
+          }
+        }
+      }
+    },
+    "Dimmed Folders": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ztlumené složky"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Dimmed Folders"
+          }
+        }
+      }
+    },
+    "Dimmed folders hint": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Zeslabí tyto složky a vše v nich v postranním panelu. Cesty od kořene vaultu, oddělené čárkami."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Fades these folders and everything in them in the sidebar. Paths relative to the vault, separated by commas."
           }
         }
       }
@@ -365,6 +413,22 @@
           "stringUnit": {
             "state": "translated",
             "value": "Show in Tree"
+          }
+        }
+      }
+    },
+    "Sidebar Folders": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Složky v postranním panelu"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Sidebar Folders"
           }
         }
       }
