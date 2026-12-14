@@ -5,15 +5,17 @@ import SwiftUI
 
 /// The status bar over the whole width of the window (docs/09), 26 pt: on the left the vault switcher, the state
 /// of synchronization and of saving and, while it works, of the indexing, on the right the facts about the open
-/// note (the format, the number of backlinks, of words and of characters, the line and column of the cursor), the
-/// state of the agent and the switch of the light and dark appearance. The backlinks and the agent open their cards
-/// of the right panel.
+/// note (the format, the number of backlinks, of words, of characters and of lines and, while the editor is shown,
+/// the line and column of the cursor) and the state of the agent. The backlinks and the agent open their cards of
+/// the right panel.
 struct WindowStatusBar: View {
     static let height: CGFloat = 26
 
     let session: VaultSession
     let model: AppModel
     let agent: AgentPanelModel?
+    /// The cursor is in the editor: its position is shown only while the editor is.
+    let mode: ViewMode
     /// Shows the right panel on this card (it is shown, if hidden).
     let showCard: (InspectorTab) -> Void
     @Environment(\.chrome) private var chrome
@@ -46,14 +48,16 @@ struct WindowStatusBar: View {
                 }
                 Text("\(counts.words) words")
                 Text("\(counts.characters) characters")
-                // The editor does not report moves of the cursor, so the position is read a few times a second.
-                TimelineView(.periodic(from: .now, by: 0.25)) { _ in
-                    let position = Self.position(in: note.text, at: note.editor.selection.location)
-                    Text("Ln \(position.line), Col \(position.column)")
+                Text("\(counts.lines) lines")
+                if mode != .preview {
+                    // The editor does not report moves of the cursor, so the position is read a few times a second.
+                    TimelineView(.periodic(from: .now, by: 0.25)) { _ in
+                        let position = Self.position(in: note.text, at: note.editor.selection.location)
+                        Text("Ln \(position.line), Col \(position.column)")
+                    }
                 }
             }
             if let agent { AgentStatusButton(model: agent) { showCard(.agent) } }
-            AppearanceToggle()
         }
         .chromeFont(11.5)
         .foregroundStyle(chrome.muted)
@@ -97,17 +101,27 @@ struct WindowStatusBar: View {
     struct Counts: Sendable, Equatable {
         var words = 0
         var characters = 0
+        var lines = 0
 
         init() {}
 
         nonisolated init(text: String) {
             words = WindowStatusBar.wordCount(text)
             characters = text.count
+            lines = WindowStatusBar.lineCount(text)
         }
     }
 
     nonisolated static func wordCount(_ text: String) -> Int {
         text.split(whereSeparator: \.isWhitespace).count
+    }
+
+    /// The lines of the text: an empty text has none, and a newline at the end does not start another one.
+    nonisolated static func lineCount(_ text: String) -> Int {
+        guard !text.isEmpty else { return 0 }
+        var count = 1
+        for unit in text.utf8 where unit == UInt8(ascii: "\n") { count += 1 }
+        return text.utf8.last == UInt8(ascii: "\n") ? count - 1 : count
     }
 
     /// The 1-based line and column of an offset (UTF-16 units, like the editor counts them).
@@ -245,32 +259,6 @@ private struct AgentStatusButton: View {
         case .running: "Agent: working"
         case .waitingForApproval: "Agent: waiting for your approval"
         }
-    }
-}
-
-/// The icon that switches the window between the light and the dark appearance.
-private struct AppearanceToggle: View {
-    @Environment(AppearanceModel.self) private var appearance
-    @Environment(\.colorScheme) private var colorScheme
-    @Environment(\.chrome) private var chrome
-    @State private var hovering = false
-
-    var body: some View {
-        let dark = colorScheme == .dark
-        Button {
-            appearance.setMode(dark ? .light : .dark)
-        } label: {
-            Image(systemName: dark ? "sun.max" : "moon")
-                .font(.system(size: 12, weight: .regular))
-                .foregroundStyle(hovering ? chrome.text : chrome.muted)
-                .frame(width: 22, height: 20)
-                .background(RoundedRectangle(cornerRadius: 5).fill(hovering ? chrome.hover : .clear))
-                .contentShape(Rectangle())
-        }
-        .buttonStyle(.plain)
-        .onHover { hovering = $0 }
-        .help(dark ? Text("Switch to the light appearance") : Text("Switch to the dark appearance"))
-        .accessibilityLabel(dark ? Text("Switch to the light appearance") : Text("Switch to the dark appearance"))
     }
 }
 

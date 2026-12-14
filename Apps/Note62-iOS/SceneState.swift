@@ -1,3 +1,4 @@
+import CoreSpotlight
 import SharedUI
 import SwiftUI
 
@@ -42,10 +43,21 @@ struct SceneState: ViewModifier {
                 switched = false
                 pending = SceneRestoration(userInfo: activity.userInfo)
             }
+            // A tap on a note in Spotlight: the same path as a restored window (the vault is switched when needed).
+            .onContinueUserActivity(CSSearchableItemActionType) { activity in
+                guard let id = activity.userInfo?[CSSearchableItemActivityIdentifier] as? String,
+                    let target = SpotlightIdentifier.parse(id)
+                else { return }
+                switched = false
+                pending = SceneRestoration(vaultID: target.vault, notePath: target.path)
+            }
             .onChange(of: progress, initial: true) { advance() }
             .onChange(of: model.session?.openNotePath) { record() }
             .onChange(of: model.session.map(ObjectIdentifier.init)) { record() }
-            .onDisappear { model.shutdown() }
+            .onDisappear {
+                model.shutdown()
+                SpotlightService.windowClosed()
+            }
     }
 
     private func advance() {

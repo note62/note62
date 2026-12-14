@@ -113,4 +113,21 @@ import Testing
         #expect(memory.restoration(whenChoosing: .notes, current: "A.md", exists: { _ in false }) == .unavailable)
         #expect(memory.restoration(whenChoosing: .notes, current: "A.md", exists: { _ in true }) == .nothing)
     }
+
+    @Test func aNoteOpenedFromOutsideIsNotReplacedByTheOldNoteOfTheTab() {
+        var memory = NoteTabMemory<String>()
+        memory.record("A.md", for: "notes")
+        // An intent opened B while another tab was shown: B is handed to the Notes tab before it is chosen.
+        memory.park("B.md", line: nil, for: "notes")
+        let result = memory.restoration(whenChoosing: "notes", current: "B.md", exists: { _ in true })
+        #expect(result == .nothing)
+        #expect(memory.path(for: "notes") == "B.md")
+    }
+
+    @Test func withoutTheHandoffTheOldNoteWouldComeBack() {
+        var memory = NoteTabMemory<String>()
+        memory.record("A.md", for: "notes")
+        let result = memory.restoration(whenChoosing: "notes", current: "B.md", exists: { _ in true })
+        #expect(result == .open("A.md", line: nil))
+    }
 }
