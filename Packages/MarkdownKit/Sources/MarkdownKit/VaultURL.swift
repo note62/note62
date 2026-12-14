@@ -14,14 +14,17 @@ public enum VaultURL {
         public var suffix: String
     }
 
-    /// The parts of `destination` when it names a file of the vault, `nil` for anything else (another scheme or
+    /// The parts of `destination` when it names a file of the vault (also written without the scheme, `//vault/…`,
+    /// as the page of the preview reads it), `nil` for anything else (another scheme or
     /// host, no path, a path the preview refuses: a backslash or a NUL character). The scheme and the host are read
     /// without regard to case, a user name and a port in the authority are ignored: reading more than the preview
     /// serves only protects more.
     public static func parts(of destination: String) -> Parts? {
-        let scheme = "note62://"
-        guard destination.count > scheme.count, destination.lowercased().hasPrefix(scheme) else { return nil }
-        let rest = destination.dropFirst(scheme.count)
+        // A scheme-relative destination (`//vault/…`) is read against the page of the preview (`note62://app/…`).
+        let schemeLength =
+            destination.lowercased().hasPrefix("note62://") ? 9 : destination.hasPrefix("//") ? 2 : 0
+        guard schemeLength > 0, destination.count > schemeLength else { return nil }
+        let rest = destination.dropFirst(schemeLength)
         let authorityEnd = rest.firstIndex { $0 == "/" || $0 == "?" || $0 == "#" } ?? rest.endIndex
         var host = rest[..<authorityEnd]
         if let at = host.lastIndex(of: "@") { host = host[host.index(after: at)...] }
@@ -43,7 +46,7 @@ public enum VaultURL {
             }
         }
         guard !segments.isEmpty else { return nil }
-        let prefix = String(destination.prefix(scheme.count)) + rest[..<authorityEnd]
+        let prefix = String(destination.prefix(schemeLength)) + rest[..<authorityEnd]
         return Parts(prefix: prefix, path: segments.joined(separator: "/"), suffix: String(tail[pathEnd...]))
     }
 }

@@ -66,4 +66,28 @@ import Testing
         }
         #expect(elapsed < .seconds(2))
     }
+
+    /// The page of the preview is `note62://app/…`: a URL without the scheme (`//vault/…`) shows a file of the vault.
+    @Test(arguments: [
+        "<img src=\"//vault/attachments/photo.png\">\n",
+        "<div style=\"background:url(//vault/attachments/photo.png)\">x</div>\n",
+        "<img srcset=\"//vault/attachments/photo.png 2x\">\n",
+        "![photo](//vault/attachments/photo.png)\n",
+    ])
+    func aSchemeRelativeVaultURLIsFound(_ markdown: String) {
+        let path = "attachments/photo.png"
+        let tree = AttachmentLinkDestinationTests().tree(with: [path])
+        let found = AttachmentProtection.attachments(
+            in: markdown, of: "Note.md", index: NoteLinkIndex(root: tree), tree: tree)
+        #expect(found == [path])
+    }
+
+    @Test func aVaultHostInsideAnotherURLIsNotAFileOfTheVault() {
+        let markdown = "<div style=\"background:url(https://vault/attachments/photo.png)\">x</div>\n"
+        let path = "attachments/photo.png"
+        let tree = AttachmentLinkDestinationTests().tree(with: [path])
+        let found = AttachmentProtection.attachments(
+            in: markdown, of: "Note.md", index: NoteLinkIndex(root: tree), tree: tree)
+        #expect(found.isEmpty)
+    }
 }

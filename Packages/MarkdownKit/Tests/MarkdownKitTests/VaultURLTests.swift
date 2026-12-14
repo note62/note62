@@ -37,6 +37,16 @@ import Testing
         #expect(VaultURL.parts(of: "note62://vault/a/..") == nil)
     }
 
+    /// The page of the preview is `note62://app/…`: `//vault/…` is read in its scheme.
+    @Test func aSchemeRelativeDestinationNamesTheFileOfTheVault() {
+        let parts = VaultURL.parts(of: "//Vault/attachments/a%20b.png#x")
+        #expect(parts?.prefix == "//Vault")
+        #expect(parts?.path == "attachments/a b.png")
+        #expect(parts?.suffix == "#x")
+        #expect(VaultURL.parts(of: "//app/a.png") == nil)
+        #expect(VaultURL.parts(of: "/vault/a.png") == nil)
+    }
+
     @Test func otherDestinationsAreNotFilesOfTheVault() {
         for text in [
             "note62://app/a.png", "note62://vaultx/a.png", "note62://vault.example/a.png", "https://vault/a.png",

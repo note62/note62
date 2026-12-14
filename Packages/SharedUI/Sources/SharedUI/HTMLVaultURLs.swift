@@ -31,6 +31,8 @@ struct HTMLVaultURLs {
     }
 
     private static let scheme = Array("note62://".utf16)
+    /// A scheme-relative URL, which the page of the preview (`note62://app/…`) reads in its scheme.
+    private static let relative = Array("//".utf16)
 
     /// The attributes whose value is a URL the page loads or opens (`alt`, `title` and `data-*` are text).
     private static let urlAttributes: Set<String> = [
@@ -154,7 +156,10 @@ struct HTMLVaultURLs {
 
     /// Adds the decoded `range` of `value` when it is a URL of the scheme of the preview.
     private func add(_ value: Value, _ range: Range<Int>, into urls: inout [Found]) {
-        guard range.count > Self.scheme.count, matchesScheme(in: value.units, at: range.lowerBound) else { return }
+        guard range.count > Self.relative.count,
+            matchesScheme(in: value.units, at: range.lowerBound)
+                || value.units[range.lowerBound..<(range.lowerBound + 2)].elementsEqual(Self.relative)
+        else { return }
         urls.append(found(value.source(range)))
     }
 
@@ -199,8 +204,13 @@ struct HTMLVaultURLs {
                 continue
             }
             let quote = p > 0 && (u[p - 1] == 0x22 || u[p - 1] == 0x27) ? u[p - 1] : nil
-            // Only the scheme is read before the rest: what starts otherwise is not scanned to its end.
-            guard startsWithScheme(u, at: p, quote: quote) else {
+            // Only the scheme is read before the rest: what starts otherwise is not scanned to its end. A
+            // scheme-relative URL (`//vault/…`) only where a URL starts, not inside another one.
+            let opening = isURLStart(u, at: p)
+            guard
+                startsWith(Self.scheme, u, at: p, quote: quote)
+                    || (opening && startsWith(Self.relative, u, at: p, quote: quote))
+            else {
                 p += 1
                 continue
             }
@@ -216,7 +226,11 @@ struct HTMLVaultURLs {
             }
             let text = String(decoding: u[p..<e], as: UTF16.self)
             let read = escaped ? Self.cssUnescaped(text) : text
-            guard read.utf16.count > Self.scheme.count, matchesScheme(in: Array(read.utf16), at: 0) else {
+            let readUnits = Array(read.utf16)
+            guard
+                readUnits.count > Self.relative.count,
+                matchesScheme(in: readUnits, at: 0) || (opening && readUnits.starts(with: Self.relative))
+            else {
                 p += 1
                 continue
             }
@@ -229,7 +243,11 @@ struct HTMLVaultURLs {
 
     /// A literal scheme, or the first character after an opening parenthesis (and white space) or a quote.
     private func mayStartStyleURL(_ u: [UInt16], at p: Int) -> Bool {
-        if matchesScheme(in: u, at: p) { return true }
+        matchesScheme(in: u, at: p) || isURLStart(u, at: p)
+    }
+
+    /// The first character after an opening parenthesis (and white space) or a quote.
+    private func isURLStart(_ u: [UInt16], at p: Int) -> Bool {
         guard p > 0, !isSpace(u[p]) else { return false }
         var b = p - 1
         if u[b] == 0x22 || u[b] == 0x27 { return true }
@@ -237,11 +255,11 @@ struct HTMLVaultURLs {
         return u[b] == 0x28
     }
 
-    /// Whether the style URL at `p` starts with the scheme, its escapes read: at most the length of the scheme in
+    /// Whether the style URL at `p` starts with `prefix`, its escapes read: at most the length of the prefix in
     /// characters (and their escapes) is looked at.
-    private func startsWithScheme(_ u: [UInt16], at p: Int, quote: UInt16?) -> Bool {
+    private func startsWith(_ prefix: [UInt16], _ u: [UInt16], at p: Int, quote: UInt16?) -> Bool {
         var e = p
-        for expected in Self.scheme {
+        for expected in prefix {
             guard e < u.count, !endsStyleURL(u[e], quote: quote) else { return false }
             var unit = u[e]
             if unit == 0x5C {
@@ -340,8 +358,8 @@ extension AttachmentProtection {
     static func vaultURLs(in document: MarkdownDocument, besides known: [Range<Int>]) -> [FileLink] {
         let text = document.text
         // A character reference or an escape of CSS may spell any character of the scheme: a text with none of
-        // them has no such URL.
-        guard text.localizedCaseInsensitiveContains("note62://") || text.contains("&") || text.contains("\\")
+        // them and no `//` (of the scheme or of a scheme-relative URL) has no such URL.
+        guard text.contains("//") || text.contains("&") || text.contains("\\")
         else { return [] }
         let hidden = (document.codeBlocks.map(\.location.range) + document.comments.map(\.location.range))
             .sorted { $0.lowerBound < $1.lowerBound }
