@@ -89,6 +89,23 @@ struct DeferredLinkRewriterTests {
         #expect(result.text == text)
     }
 
+    @Test func aNameUsedAgainAfterTheMoveIsNotRewrittenAndNotComplete() {
+        // `A.md` was renamed to `B.md` and a new `A.md` was made: taking the move back gives two notes at `A.md`, so
+        // `[[A]]` cannot be told to mean the old or the new one. The text stays and the records must stay too.
+        let vault = rewriter(notes: ["Secret.md", "A.md", "B.md"])
+        let result = vault.rewrite("[[A]] [x](A.md)\n", at: "Secret.md", steps: [[Move(from: "A.md", to: "B.md")]])
+        #expect(result.text == "[[A]] [x](A.md)\n")
+        #expect(!result.isComplete)
+        #expect(!result.isChanged)
+        #expect(result.issues.count == 1)
+    }
+
+    @Test func aCompleteReplayIsMarkedComplete() {
+        let vault = rewriter(notes: ["Secret.md", "Beta.md"])
+        #expect(
+            vault.rewrite("[[Alpha]]\n", at: "Secret.md", steps: [[Move(from: "Alpha.md", to: "Beta.md")]]).isComplete)
+    }
+
     @Test func withoutStepsTheTextIsKept() {
         let result = rewriter(notes: ["Secret.md"]).rewrite("[[A]]\n", at: "Secret.md", steps: [])
         #expect(result.text == "[[A]]\n")

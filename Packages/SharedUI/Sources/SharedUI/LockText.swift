@@ -65,6 +65,12 @@ public enum LockText {
                     Part of the vault cannot be read, so it is not certain which notes use the attachments. Nothing was \
                     changed. Make the folders readable and try again.
                     """)
+        case .linksNotUpdated:
+            String(
+                localized: """
+                    The links in locked notes could not be updated after the recent renames. Nothing was changed. Make \
+                    sure the whole vault can be read and try again.
+                    """)
         case .failed: String(localized: "The note could not be processed.")
         }
     }

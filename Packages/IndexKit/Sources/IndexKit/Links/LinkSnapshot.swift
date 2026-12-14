@@ -96,6 +96,12 @@ struct LinkSnapshot: LinkCandidateSource {
             notes: notes.map { Note(path: map.apply($0.path), aliases: $0.aliases) }, files: files.map(map.apply))
     }
 
+    /// True when two notes (or two files) have the same path: a vault that cannot exist, which is what rebuilding an
+    /// earlier state gives when a path was reused after a move.
+    var hasDuplicatePaths: Bool {
+        Set(notes.map { Keys.path($0.path) }).count != notes.count || Set(files.map(Keys.path)).count != files.count
+    }
+
     func containsNote(at path: String) -> Bool {
         let key = Keys.path(path)
         return notes.contains { Keys.path($0.path) == key }

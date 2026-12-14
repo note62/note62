@@ -192,6 +192,67 @@ import VaultKit
         #expect(try plainText(session, folder, "Secret.md.n62lock").contains("[[Orchard]]"))
     }
 
+    @Test func unlockingForGoodIsRefusedWhileTheRewritesCannotBeApplied() async throws {
+        let folder = try vaultFolder()
+        try folder.write("Hidden/Other.md", "# Other\n")
+        let session = try await lockedVault(folder)
+        defer { session.stop() }
+        try await rename(session, "Garden.md", to: "Orchard")
+        VaultSession.ScanIO.setUnreadable(["Hidden"], in: session.vault)
+        defer { VaultSession.ScanIO.setUnreadable([], in: session.vault) }
+        try await session.locks.unlock(password: "pw")
+
+        await #expect(throws: NoteLockFailure.linksNotUpdated) {
+            try await session.unlockNotePermanently("Secret.md.n62lock")
+        }
+        #expect(folder.exists("Secret.md.n62lock") && !folder.exists("Secret.md"))
+        #expect(LockText.message(NoteLockFailure.linksNotUpdated).contains("Nothing was changed"))
+
+        // Once the vault can be read, the rewrites are applied and the unlock goes through with the links fixed.
+        VaultSession.ScanIO.setUnreadable([], in: session.vault)
+        _ = try await session.unlockNotePermanently("Secret.md.n62lock")
+        #expect(try String(contentsOf: folder.url.appendingPathComponent("Secret.md")).contains("[[Orchard]]"))
+    }
+
+    @Test func aRenameWaitsWhileAPassReadsTheVault() async throws {
+        let folder = try vaultFolder()
+        let session = try await lockedVault(folder)
+        defer { session.stop() }
+        try await rename(session, "Garden.md", to: "Orchard")
+
+        // A pass is reading the moves and the vault.
+        await session.refactorGate.acquire()
+        let renaming = Task { try await self.rename(session, "Orchard.md", to: "Grove") }
+        try? await Task.sleep(for: .milliseconds(400))
+        #expect(folder.exists("Orchard.md") && !folder.exists("Grove.md"), "no move while the pass reads")
+        session.refactorGate.release()
+        try await renaming.value
+        #expect(folder.exists("Grove.md") && !folder.exists("Orchard.md"))
+        #expect(rewriteRecords(session).count == 2)
+    }
+
+    @Test func aPassWaitsWhileARenameMovesFilesAndIsLaterTheChainIsReplayed() async throws {
+        let folder = try vaultFolder()
+        let session = try await lockedVault(folder)
+        defer { session.stop() }
+        try await rename(session, "Garden.md", to: "Orchard")
+
+        // A rename is in the middle: its files moved, its record is not written yet.
+        await session.refactorGate.acquire()
+        try FileManager.default.moveItem(
+            at: folder.url.appendingPathComponent("Orchard.md"), to: folder.url.appendingPathComponent("Grove.md"))
+        try await session.locks.unlock(password: "pw")  // starts a pass
+        try? await Task.sleep(for: .milliseconds(400))
+        #expect(session.lockJournal.acknowledged(by: session.lockDeviceID).isEmpty, "the pass waits")
+        #expect(try plainText(session, folder, "Secret.md.n62lock").contains("[[Garden]]"))
+
+        session.recordDeferredRewrites([(from: "Orchard.md", to: "Grove.md")])
+        session.refactorGate.release()
+        #expect(await eventually { session.lockJournal.acknowledged(by: session.lockDeviceID).count == 2 })
+        #expect(try plainText(session, folder, "Secret.md.n62lock").contains("[[Grove]]"))
+        #expect(!(try plainText(session, folder, "Secret.md.n62lock")).contains("[[Garden]]"))
+    }
+
     @Test func unlockingForGoodWaitsForTheRewritesThatRun() async throws {
         let folder = try vaultFolder()
         let session = try await lockedVault(folder)

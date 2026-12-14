@@ -199,14 +199,7 @@ extension VaultSession {
         let plan = preview.plan
         try refuseWhileBusy(plan.moves.flatMap { [$0.from, $0.to] } + plan.edits.map(\.path))
         let shown = (selection: selection, attachment: openAttachmentPath)
-        let receipt: LinkChangeReceipt
-        do {
-            receipt = try await OffMain.job { try refactor.apply(plan) }.value
-        } catch let error as LinkRefactorError {
-            throw RefactorError.refactor(error)
-        } catch {
-            throw RefactorError.other((error as NSError).localizedDescription)
-        }
+        let receipt = try await changing { try refactor.apply(plan) }
         let autoLocked = await didChangeFiles(
             moves: receipt.moves.map { ($0.from, $0.to) }, edited: receipt.editedPaths, indexer: indexer,
             rewrites: receipt, shown: shown)
@@ -232,20 +225,32 @@ extension VaultSession {
         let receipt = outcome.receipt
         try refuseWhileBusy(receipt.moves.flatMap { [$0.from, $0.to] } + receipt.editedPaths)
         let shown = (selection: selection, attachment: openAttachmentPath)
-        let undone: LinkChangeReceipt
-        do {
-            undone = try await OffMain.job { try refactor.undo(receipt) }.value
-        } catch let error as LinkRefactorError {
-            throw RefactorError.refactor(error)
-        } catch {
-            throw RefactorError.other((error as NSError).localizedDescription)
-        }
+        let undone = try await changing { try refactor.undo(receipt) }
         // The undo is an operation of its own: its receipt tells the index what moved back and which notes got
         // their old text (the tasks of those notes keep their ids, docs/01).
         await didChangeFiles(
             moves: undone.moves.map { ($0.from, $0.to) }, edited: undone.editedPaths, indexer: indexer,
             rewrites: undone, shown: shown)
         lastRefactor = nil
+    }
+
+    /// Runs the change of the files off the main thread and keeps its moves for the locked notes (docs/16) before
+    /// anything else may read the vault for the deferred rewrites: a pass of them never sees the files after a move
+    /// whose record is not written yet.
+    private func changing(_ run: @escaping @Sendable () throws -> LinkChangeReceipt) async throws -> LinkChangeReceipt {
+        await refactorGate.acquire()
+        defer { refactorGate.release() }
+        let receipt: LinkChangeReceipt
+        do {
+            receipt = try await OffMain.job { try run() }.value
+        } catch let error as LinkRefactorError {
+            throw RefactorError.refactor(error)
+        } catch {
+            throw RefactorError.other((error as NSError).localizedDescription)
+        }
+        // The locked notes could not be rewritten: the moves are kept for them.
+        recordDeferredRewrites(receipt.moves.map { ($0.from, $0.to) })
+        return receipt
     }
 
     /// The files moved and notes were rewritten: the index learns it, the paths of the tabs and the selection
@@ -255,8 +260,6 @@ extension VaultSession {
         moves: [(from: String, to: String)], edited: [String], indexer: VaultIndexer, rewrites: LinkChangeReceipt?,
         shown: (selection: String?, attachment: String?)
     ) async -> Int {
-        // The locked notes could not be rewritten: the moves are kept for them (docs/16).
-        recordDeferredRewrites(moves)
         if let rewrites { try? await indexer.recordRewrites(rewrites) }
         for move in moves { _ = try? await indexer.recordMove(from: move.from, to: move.to) }
         _ = try? await indexer.apply(edited.map { .changed($0) })

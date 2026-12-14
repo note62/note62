@@ -46,6 +46,9 @@ public struct DeferredLinkRewriter: Sendable {
         public var text: String
         public var rewrittenLinkCount: Int
         public var issues: [Issue]
+        /// False when a step could not be replayed reliably (the vault as it was before it cannot be rebuilt): the text
+        /// is the one that came in, and the records for it must stay.
+        public var isComplete = true
 
         public var isChanged: Bool { rewrittenLinkCount > 0 }
     }
@@ -75,8 +78,19 @@ public struct DeferredLinkRewriter: Sendable {
         }
 
         var result = Result(text: text, rewrittenLinkCount: 0, issues: [])
+        // A path that was used again after a move (`A` renamed to `B`, then a new `A` made) gives two notes at one path
+        // when the move is taken back: which of them a link meant cannot be told, so nothing is rewritten.
+        let before = steps.indices.map { after[$0].applying(reverses[$0]) }
+        if before.contains(where: \.hasDuplicatePaths) {
+            result.isComplete = false
+            result.issues.append(
+                Issue(
+                    line: 0,
+                    message: "A name was used again after an item was moved, so the links cannot be fixed safely."))
+            return result
+        }
         for step in steps.indices {
-            let before = after[step].applying(reverses[step])
+            let before = before[step]
             var warnings: [LinkWarning] = []
             let context = LinkRefactor.LinkEditContext(
                 path: paths[step], map: maps[step], before: before, after: after[step], keepBrokenPaths: false,

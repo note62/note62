@@ -28,12 +28,12 @@ public enum NoteLockFailure: Error, Equatable, Sendable {
     case unreadable(String)
     /// The vault uses the hybrid post-quantum protection and this device or system cannot do it. Nothing was changed.
     case hybridUnsupported
-    /// The person chose not to protect the notes when asked what to do with the conversations that cannot be encrypted
-    /// (`VaultSession.confirmHistoryLoss`). Nothing was changed.
+    /// The person chose not to protect the notes (`VaultSession.confirmHistoryLoss`). Nothing was changed.
     case cancelled
-    /// Part of the vault cannot be read, so it is not certain which notes use the attachments of these notes. Nothing
-    /// was changed: the notes stay as they are until the whole vault can be read.
+    /// Part of the vault cannot be read, so it is not certain which notes use the attachments. Nothing was changed.
     case vaultNotFullyRead
+    /// Kept renames could not be replayed on the locked notes yet: unlocking for good would keep the old links.
+    case linksNotUpdated
     case failed(String)
 }
 

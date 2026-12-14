@@ -40,6 +40,31 @@ struct DeferredRewriteOutcome: Sendable {
     var incomplete = false
 }
 
+/// A lock that is taken in turn, for the code that must not run at the same time on the main actor across suspension
+/// points.
+@MainActor
+final class AsyncGate {
+    private var isHeld = false
+    private var waiters: [CheckedContinuation<Void, Never>] = []
+
+    func acquire() async {
+        if !isHeld {
+            isHeld = true
+            return
+        }
+        await withCheckedContinuation { waiters.append($0) }
+    }
+
+    /// Hands the gate to the longest waiting caller, if any.
+    func release() {
+        if waiters.isEmpty {
+            isHeld = false
+        } else {
+            waiters.removeFirst().resume()
+        }
+    }
+}
+
 extension VaultSession {
     // MARK: - Writing the record
 
@@ -68,37 +93,47 @@ extension VaultSession {
     // MARK: - Applying the records
 
     /// Replays the pending `rewrite` records on the locked notes. Needs the key; does nothing without it. Runs one
-    /// after another, so a second call waits for the first.
-    public func applyDeferredRewrites() async {
+    /// after another, so a second call waits for the first. Returns false when records are still pending after the
+    /// pass (a folder cannot be read, a note cannot be decrypted, a replay is not safe).
+    @discardableResult
+    public func applyDeferredRewrites() async -> Bool {
         let previous = deferredRewriteTask
-        let task = Task { [weak self] in
+        let task = Task { @MainActor [weak self] () -> Bool in
             await previous?.value
-            await self?.runDeferredRewrites()
+            return await self?.runDeferredRewrites() ?? false
         }
-        deferredRewriteTask = task
-        await task.value
+        deferredRewriteTask = Task { _ = await task.value }
+        return await task.value
     }
 
     /// Unlocks for good after the rewrites that run (or are queued) are done: the pass would find the plain note
-    /// instead of the encrypted one, skip it and acknowledge the records, and its links would never be fixed.
+    /// instead of the encrypted one, skip it and acknowledge the records, and its links would never be fixed. When the
+    /// pending rewrites cannot be applied (the pass is incomplete), the notes stay locked and the error says so.
     func unlockNotes(at paths: [String]) async throws -> FolderLockResult {
         let previous = deferredRewriteTask
         let work = Task { @MainActor [weak self] () -> Result<FolderLockResult, Error> in
             await previous?.value
             guard let self else { return .failure(NoteLockFailure.failed("the vault is closed")) }
+            guard await self.runDeferredRewrites() else { return .failure(NoteLockFailure.linksNotUpdated) }
             do { return .success(try await self.unlockNotesNow(at: paths)) } catch { return .failure(error) }
         }
         deferredRewriteTask = Task { _ = await work.value }
         return try await work.value.get()
     }
 
-    private func runDeferredRewrites() async {
-        guard let unlocked = locks.currentSession, !isStopped else { return }
+    /// One pass. True when no record is left pending for this device (nothing to do, or all applied).
+    private func runDeferredRewrites() async -> Bool {
+        guard let unlocked = locks.currentSession else { return true }  // the callers that need the key check it
+        guard !isStopped else { return false }
+        // No rename or move is in the middle of its work while the records and the vault are read: the vault is
+        // exactly the vault after the moves of the records.
+        await refactorGate.acquire()
+        defer { refactorGate.release() }
         let journal = lockJournal
         let device = lockDeviceID
         let records = journal.records().filter { $0.kind == .rewrite }
         let processed = journal.acknowledged(by: device)
-        guard let first = records.firstIndex(where: { !processed.contains($0.id) }) else { return }
+        guard let first = records.firstIndex(where: { !processed.contains($0.id) }) else { return true }
         let pending = records[first...].filter { !processed.contains($0.id) }
         // Every record from the oldest pending one on: a note has to go through the moves in their order, those that
         // this device acknowledged before included (replaying them again changes nothing).
@@ -106,7 +141,7 @@ extension VaultSession {
             record.rewrites.map { DeferredLinkRewriter.Move(from: $0.from, to: $0.to) }
         }
         let key = unlocked.encryptionKey
-        guard key.suite.isSupportedHere else { return }
+        guard key.suite.isSupportedHere else { return false }
         let aliases = Dictionary(
             indexedNotes.map { (VaultPath.normalized($0.path), Self.aliases(inFrontmatter: $0.frontmatterJSON)) },
             uniquingKeysWith: { _, last in last })
@@ -120,11 +155,13 @@ extension VaultSession {
             }.value
         }
         deferredRewriteIssues = outcome.issues
-        if !outcome.incomplete {
-            try? journal.acknowledge(Set(pending.map(\.id)), device: device)
+        var applied = !outcome.incomplete
+        if applied {
+            applied = (try? journal.acknowledge(Set(pending.map(\.id)), device: device)) != nil
             _ = try? journal.prune()
         }
         if !outcome.changed.isEmpty { await handle(outcome.changed.map { .changed($0) }) }
+        return applied
     }
 
     /// The vault as it is now, as the links see it, and the locked notes to go through. A locked note is a note of
@@ -175,6 +212,7 @@ extension VaultSession {
             }
             let plainPath = String(path.dropLast(Vault.lockedSuffix.count))
             let result = snapshot.rewriter.rewrite(text, at: plainPath, steps: job.steps)
+            if !result.isComplete { outcome.incomplete = true }
             for issue in result.issues {
                 outcome.issues.append(DeferredRewriteIssue(path: path, line: issue.line, message: issue.message))
             }

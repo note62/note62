@@ -5141,6 +5141,22 @@
         }
       }
     },
+    "The links in locked notes could not be updated after the recent renames. Nothing was changed. Make sure the whole vault can be read and try again.": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Odkazy v zamčených poznámkách se po nedávných přejmenováních nepodařilo opravit. Nic se nezměnilo. Zajistěte, aby šel přečíst celý vault, a zkuste to znovu."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The links in locked notes could not be updated after the recent renames. Nothing was changed. Make sure the whole vault can be read and try again."
+          }
+        }
+      }
+    },
     "Part of the vault cannot be read, so it is not certain which notes use the attachments. Nothing was changed. Make the folders readable and try again.": {
       "localizations": {
         "cs": {
