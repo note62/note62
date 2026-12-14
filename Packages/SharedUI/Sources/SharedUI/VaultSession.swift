@@ -146,8 +146,16 @@ public final class VaultSession {
     /// Notes that were closed in the editor while their last write failed: they keep trying to save (the text is
     /// not lost) until it is written; quitting and `saveOpenNote()` write them too.
     @ObservationIgnored var unsavedClosedNotes: [OpenNote] = []
-    /// Notes being locked right now (normalized paths): they cannot be opened, so no editor rewrites the plain file.
-    @ObservationIgnored var pathsBeingLocked: Set<String> = []
+    /// Notes being locked right now (normalized paths, in any window of this vault): they cannot be opened, and
+    /// ``Vault`` refuses every write to them, so nothing rewrites the plain file. Kept in the vault (docs/16).
+    var pathsBeingLocked: Set<String> {
+        get { vault.lockGate.paths }
+        set {
+            let current = vault.lockGate.paths
+            vault.lockGate.end(current.subtracting(newValue))
+            vault.lockGate.begin(newValue.subtracting(current))
+        }
+    }
     /// A note was locked by the app: the next removal from the index has to be scrubbed (docs/16).
     @ObservationIgnored var scrubWanted = false
     @ObservationIgnored var scrubRunning = false

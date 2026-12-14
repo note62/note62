@@ -390,6 +390,10 @@ extension Vault {
     /// compare it with what is on disk later.
     @discardableResult
     public func writeNote(_ text: String, to path: String) throws -> String {
+        try lockGate.write(to: path) { try writeNoteUngated(text, to: path) }
+    }
+
+    private func writeNoteUngated(_ text: String, to path: String) throws -> String {
         let url = try url(for: path)
         let kind = FileKind.of(path: url.path)
         if kind != .missing && kind != .file { throw VaultError.invalidPath(path) }
@@ -424,6 +428,10 @@ extension Vault {
     ///   when the path is a folder or a link, and what ``writeNote(_:to:)`` throws.
     @discardableResult
     public func writeNote(_ text: String, to path: String, ifUnchangedFrom expected: String) throws -> String {
+        try lockGate.write(to: path) { try writeNoteUngated(text, to: path, ifUnchangedFrom: expected) }
+    }
+
+    private func writeNoteUngated(_ text: String, to path: String, ifUnchangedFrom expected: String) throws -> String {
         let url = try url(for: path)
         let normalized = NoteText.normalized(text)
         // A note can disappear between the two cases; the second round then creates it.
@@ -472,6 +480,10 @@ extension Vault {
     /// they change, like rewriting links in a file with Windows line endings.
     /// - Throws: ``VaultError/notFound(_:)`` when the note does not exist.
     public func replaceNote(_ text: String, at path: String) throws {
+        try lockGate.write(to: path) { try replaceNoteUngated(text, at: path) }
+    }
+
+    private func replaceNoteUngated(_ text: String, at path: String) throws {
         let url = try url(for: path)
         switch FileKind.of(path: url.path) {
         case .missing: throw VaultError.notFound(path)
@@ -499,6 +511,10 @@ extension Vault {
     ///   ``VaultError/notFound(_:)`` when it does not exist, ``VaultError/symbolicLink(_:)``,
     ///   ``VaultError/invalidPath(_:)``.
     public func replaceNote(_ text: String, at path: String, ifUnchangedFrom expected: String) throws {
+        try lockGate.write(to: path) { try replaceNoteUngated(text, at: path, ifUnchangedFrom: expected) }
+    }
+
+    private func replaceNoteUngated(_ text: String, at path: String, ifUnchangedFrom expected: String) throws {
         let url = try url(for: path)
         let parts = try VaultPath.validatedComponents(path)
         let directory = try openDirectory(Array(parts.dropLast()), create: false, path: path)

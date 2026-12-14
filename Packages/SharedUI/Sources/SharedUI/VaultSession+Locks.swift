@@ -368,7 +368,9 @@ extension VaultSession {
         pathsBeingLocked.formUnion(locking)
         let vault = vault
         let outcomes = await OffMain.job {
-            paths.map { path in (path, Self.encryptInPlace(vault: vault, path: path, key: key)) }
+            // A write that began before the notes were marked finishes first; later ones are refused by the vault.
+            vault.lockGate.waitForWriters(of: locking)
+            return paths.map { path in (path, Self.encryptInPlace(vault: vault, path: path, key: key)) }
         }.value
         pathsBeingLocked.subtract(locking)
         scrubWanted = true

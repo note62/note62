@@ -44,6 +44,8 @@ public struct Vault: Sendable {
     /// The notes this app wrote lately, shared by all copies of this value: what the watcher reports back of them
     /// is no change by somebody else.
     public let ownWrites = OwnWrites()
+    /// The notes being locked right now, shared by every window on this folder; every note write checks it.
+    public let lockGate: NoteLockGate
 
     public var id: UUID { manifest.vaultID }
     public var name: String { manifest.name }
@@ -52,6 +54,7 @@ public struct Vault: Sendable {
         self.rootHandle = rootHandle
         self.rootURL = rootURL
         self.manifest = manifest
+        lockGate = NoteLockGate.shared(forRoot: rootURL)
         folderRoleStore = FolderRoleStore(FolderRoles(stored: manifest.folderRoles, unused: manifest.unusedRoles))
         self.ignoreRules = ignoreRules
     }
