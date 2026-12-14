@@ -11,6 +11,8 @@ public struct ListingIssueGroup: Identifiable, Equatable, Sendable {
     public var count: Int
     /// The first names, sorted; at most ``shownNames`` of them.
     public var names: [String]
+    /// For the names of ``names`` that collide with a synchronized file after normalization: that file's name.
+    public var collisions: [String: String] = [:]
 
     public var id: Kind { kind }
     /// How many names are not in ``names``.
@@ -33,7 +35,12 @@ public struct ListingIssueGroup: Identifiable, Equatable, Sendable {
         return order.compactMap { kind in
             let names = Set(issues.filter { $0.kind == kind }.map(\.name)).sorted()
             guard !names.isEmpty else { return nil }
-            return ListingIssueGroup(kind: kind, count: names.count, names: Array(names.prefix(shownNames)))
+            let shown = Array(names.prefix(shownNames))
+            var collisions: [String: String] = [:]
+            for issue in issues where issue.kind == kind && shown.contains(issue.name) {
+                if let partner = issue.collidesWith { collisions[issue.name] = partner }
+            }
+            return ListingIssueGroup(kind: kind, count: names.count, names: shown, collisions: collisions)
         }
     }
 }

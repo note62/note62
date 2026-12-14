@@ -26,10 +26,18 @@ public struct ListingIssueRows: View {
                     .font(.callout)
                     .foregroundStyle(.secondary)
                 ForEach(group.names, id: \.self) { name in
-                    Text(name)
-                        .font(.caption.monospaced())
-                        .foregroundStyle(.secondary)
-                        .textSelection(.enabled)
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text(name)
+                            .font(.caption.monospaced())
+                            .foregroundStyle(.secondary)
+                            .textSelection(.enabled)
+                        if let partner = group.collisions[name] {
+                            Text(Self.collisionNote(partner))
+                                .font(.caption)
+                                .foregroundStyle(.orange)
+                                .textSelection(.enabled)
+                        }
+                    }
                 }
                 if group.hiddenCount > 0 {
                     Text("and \(group.hiddenCount) more").font(.caption).foregroundStyle(.secondary)
@@ -45,6 +53,11 @@ public struct ListingIssueRows: View {
         case .unopenableName: "Files on the server that do not open"
         case .foreignName: "Other files on the server"
         }
+    }
+
+    static func collisionNote(_ partner: String) -> LocalizedStringKey {
+        // swiftlint:disable:next line_length
+        "Same name as the synchronized file \(partner) in another Unicode form, so only that file is synchronized. Rename one of the two on the server."
     }
 
     static func explanation(_ kind: ListingIssueGroup.Kind) -> LocalizedStringKey {

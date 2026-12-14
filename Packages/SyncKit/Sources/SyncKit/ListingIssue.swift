@@ -18,17 +18,37 @@ public struct ListingIssue: Sendable, Equatable, Hashable, Codable {
     public var kind: Kind
     /// The name as the server reports it.
     public var name: String
+    /// For ``Kind/nameNotNFC``: the name (in NFC) of the file that is synchronized and that this name collides with
+    /// after normalization. `nil` when no such file is on the server, or when the listing did not show it.
+    public var collidesWith: String?
 
-    public init(kind: Kind, name: String) {
+    public init(kind: Kind, name: String, collidesWith: String? = nil) {
         self.kind = kind
         self.name = name
+        self.collidesWith = collidesWith
+    }
+
+    /// `issues` where every name that is not in NFC and whose NFC form is among `kept` says which file it collides with.
+    public static func markingCollisions(_ issues: [ListingIssue], keptPaths kept: Set<String>) -> [ListingIssue] {
+        issues.map { issue in
+            guard issue.kind == .nameNotNFC, issue.collidesWith == nil else { return issue }
+            let composed = issue.name.precomposedStringWithCanonicalMapping
+            guard kept.contains(composed) else { return issue }
+            var marked = issue
+            marked.collidesWith = composed
+            return marked
+        }
     }
 
     /// What to keep after a listing. A complete listing says everything that is wrong now; an incremental one only
     /// what it saw, so what was known before stays until a complete listing says otherwise.
     public static func updated(_ known: [ListingIssue], with seen: [ListingIssue], complete: Bool) -> [ListingIssue] {
         guard !complete else { return seen }
-        return known + seen.filter { !known.contains($0) }
+        // The same name seen again keeps what is known of it (a change listing does not see the file it collides with).
+        let merged = known.map { old in
+            old.collidesWith != nil ? old : (seen.first { $0.kind == old.kind && $0.name == old.name } ?? old)
+        }
+        return merged + seen.filter { new in !merged.contains { $0.kind == new.kind && $0.name == new.name } }
     }
 
     /// Whether an incremental listing says something about a known issue, so that the issue may be repaired, renamed
@@ -39,7 +59,8 @@ public struct ListingIssue: Sendable, Equatable, Hashable, Codable {
         let named = Set(listing.entries.map(\.path)).union(listing.deleted)
         let folders = (listing.deleted + listing.completeFolders).map { VaultPath.normalized($0) + "/" }
         return known.contains { issue in
-            if seen.contains(issue) { return true }
+            // What the adapter knows about a collision is no part of the name: an incremental listing reports it without.
+            if seen.contains(where: { $0.kind == issue.kind && $0.name == issue.name }) { return true }
             switch issue.kind {
             case .nameNotNFC, .duplicateName:
                 let path = VaultPath.normalized(issue.name)
@@ -52,7 +73,9 @@ public struct ListingIssue: Sendable, Equatable, Hashable, Codable {
     /// The text of ``SyncAdapter``'s `listingIssues()` for diagnostics (English, not for the user interface).
     public var description: String {
         switch kind {
-        case .nameNotNFC: "name not in NFC on the server: \(name)"
+        case .nameNotNFC:
+            collidesWith.map { "name not in NFC on the server, collides with \($0): \(name)" }
+                ?? "name not in NFC on the server: \(name)"
         case .duplicateName: "duplicate name: \(name)"
         case .foreignName, .unopenableName: name
         }

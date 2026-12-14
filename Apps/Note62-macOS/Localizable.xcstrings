@@ -23444,6 +23444,22 @@
           }
         }
       }
+    },
+    "Same name as the synchronized file %@ in another Unicode form, so only that file is synchronized. Rename one of the two on the server.": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Stejné jméno jako synchronizovaný soubor %@, jen v jiné podobě Unicode, proto se synchronizuje jen ten. Přejmenujte jeden ze dvou souborů na serveru."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Same name as the synchronized file %@ in another Unicode form, so only that file is synchronized. Rename one of the two on the server."
+          }
+        }
+      }
     }
   },
   "version": "1.0"

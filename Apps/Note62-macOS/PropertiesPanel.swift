@@ -116,7 +116,7 @@ struct PropertiesPanel: View {
                 }
             }
         } label: {
-            HeaderIcon(symbol: "plus")
+            HeaderIcon(symbol: "plus", framed: true)
         }
         .menuStyle(.button)
         .menuIndicator(.hidden)
