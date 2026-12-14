@@ -194,6 +194,9 @@ public enum PreviewLabels {
         // The page writes dates like the app does (the same ICU locale, region included).
         labels["locale"] = Locale.current.identifier(.bcp47)
         // The 12 or 24 hours the person has chosen (the page writes the times of tasks and events with it).
+        // The plural forms are picked by the language of the templates (the localization of the bundle), which can
+        // differ from the locale of dates above (an app in Czech on a system with another region or language).
+        labels["pluralLocale"] = Bundle.module.preferredLocalizations.first ?? "en"
         labels["hourCycle"] = hourCycle(of: .current)
         labels["today"] = string("due.today")
         labels["tomorrow"] = string("due.tomorrow")

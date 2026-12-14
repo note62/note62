@@ -12,11 +12,12 @@ const esc = (s) => String(s).replace(/&/g, "&amp;").replace(/</g, "&lt;").replac
 const STATES = new Set(["open", "progress", "done", "cancelled"]);
 
 /** "N more not shown" in the plural form of the language: the host hands over `view.more.<category>` (CLDR: one, few,
- *  many, other) and the locale, the category of the count comes from Intl.PluralRules. */
+ *  many, other) and the language of the templates (`pluralLocale`, which can differ from the locale of dates and
+ *  numbers, `locale`); the category of the count comes from Intl.PluralRules. */
 function moreText(labels, count) {
   let category = "other";
   try {
-    category = new Intl.PluralRules(own(labels, "locale") || "en").select(count);
+    category = new Intl.PluralRules(own(labels, "pluralLocale") || own(labels, "locale") || "en").select(count);
   } catch {
     // an unknown locale: the form for "other"
   }

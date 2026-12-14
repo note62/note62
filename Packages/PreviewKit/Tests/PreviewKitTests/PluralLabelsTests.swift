@@ -37,4 +37,10 @@ import Testing
             #expect(labels["view.more.\(category)"]?.contains("%d") == true)
         }
     }
+
+    @Test func pluralFormsAreChosenByTheLanguageOfTheTemplates() throws {
+        let language = try #require(PreviewLabels.localized()["pluralLocale"])
+        // A localization of the bundle, not the locale of dates (which may have another language or a region).
+        #expect(["cs", "en"].contains(language))
+    }
 }

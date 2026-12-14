@@ -71,6 +71,10 @@ describe("view block", () => {
     expect(more(1, en)).toBe("1 more not shown");
     expect(more(21, en)).toBe("21 more not shown");
     expect(more(3, { locale: "cs-CZ" })).toBe("3 more not shown");
+    // The templates are Czech while the system locale of dates is Russian: the language of the templates decides.
+    const mixed = { ...cs, locale: "ru-RU", pluralLocale: "cs" };
+    expect(more(21, mixed)).toBe("21 dalších se nezobrazuje");
+    expect(more(2, mixed)).toBe("2 další se nezobrazují");
   });
 
   it("shows an empty result and the error of a definition with its position", () => {
