@@ -11,7 +11,7 @@ extension EditorController {
 
     /// A click left the caret at `index`: when it is in a date, the popover opens with that date.
     func showDatePopup(forClickAt index: Int) {
-        guard !textView.hasMarkedText(), core.highlight.lineKind(at: index) == .plain,
+        guard !textView.hasMarkedText(), !isPlainText, core.highlight.lineKind(at: index) == .plain,
             let context = core.session.dateContext(at: index)
         else {
             hideDate()

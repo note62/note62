@@ -62,6 +62,10 @@ struct LinkResolutionTests {
             "A/attachments/photo.png",
             "B/diagram.pdf",
             "Projects/Sub/scan.PDF",
+            "Docs/flow.mermaid",
+            "Docs/seq.plantuml",
+            "tok.puml",
+            "g.MMD",
         ])
 
     static let cases: [Case] = [
@@ -135,6 +139,13 @@ struct LinkResolutionTests {
         Case(link: "![[diagram.pdf#page=2]]", from: "Inbox.md", expected: .file("B/diagram.pdf")),
         Case(link: "[scan](Sub/scan.pdf)", from: "Projects/Alpha.md", expected: .file("Projects/Sub/scan.PDF")),
         Case(link: "![[missing.png]]", from: "Inbox.md", expected: .unresolved),
+        // Diagram sources are files, also the extensions that are longer than six letters.
+        Case(link: "![[flow.mermaid]]", from: "Inbox.md", expected: .file("Docs/flow.mermaid")),
+        Case(link: "[[seq.plantuml]]", from: "A/Todo.md", expected: .file("Docs/seq.plantuml")),
+        Case(link: "![[tok.puml]]", from: "Inbox.md", expected: .file("tok.puml")),
+        Case(link: "[[Docs/flow.mermaid]]", from: "Inbox.md", expected: .file("Docs/flow.mermaid")),
+        Case(link: "![[G.mmd]]", from: "Inbox.md", expected: .file("g.MMD")),
+        Case(link: "![[missing.mermaid]]", from: "Inbox.md", expected: .unresolved),
         // A heading of the same note has no target to resolve.
         Case(link: "https://example.com is not a link of the vault", from: "Inbox.md", expected: .unresolved),
     ]

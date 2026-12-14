@@ -92,10 +92,13 @@ public struct NoteWorkspace: View {
             #endif
             refreshPreview()
         }
-        .onChange(of: note.text) { if mode != .editor { host.show(text: note.text, path: note.path) } }
+        .onChange(of: note.previewSource) {
+            if mode != .editor { host.show(text: note.previewSource, path: note.path) }
+        }
         .onChange(of: session.root) { if mode != .editor { host.updateLinks(root: session.root, note: note.path) } }
         .onChange(of: theme) { if mode != .editor { host.applyTheme(theme) } }
         .onChange(of: session.indexRevision) { if mode != .editor { host.refreshTaskViews() } }
+        .onChange(of: session.diagramRevision) { if mode != .editor { host.refreshDiagramEmbeds() } }
         .onChange(of: session.savedViewsRevision) { if mode != .editor { host.refreshTaskViews() } }
         .onChange(of: session.dayRevision) { if mode != .editor { host.refreshClock() } }
         .alert(
@@ -199,6 +202,6 @@ public struct NoteWorkspace: View {
         host.attach(session)
         host.applyTheme(theme)
         host.updateLinks(root: session.root, note: note.path)
-        host.show(text: note.text, path: note.path)
+        host.show(text: note.previewSource, path: note.path)
     }
 }

@@ -55,6 +55,7 @@ public struct NoteLinkIndex: Sendable {
     /// The note a target written in `note` points to; `nil` when nothing matches.
     public func resolve(_ target: String, from note: String) -> NoteLinkTarget? {
         var name = target.trimmingCharacters(in: .whitespaces)
+        while name.hasPrefix("/") { name.removeFirst() }
         if name.lowercased().hasSuffix(".md") { name = String(name.dropLast(3)) }
         guard !name.isEmpty else { return nil }
         let key = Self.fold(name)
@@ -100,13 +101,19 @@ public struct NoteLinkIndex: Sendable {
     }
 
     /// The attachment a target such as `Ararat-2026-12-10-1530.jpg` or `attachments/a.pdf` points to: by name
-    /// (the nearest one when several files have it) or by a path that ends with the target.
+    /// (the nearest one when several files have it), by the exact path from the root of the vault (also written
+    /// with a leading `/`), or by a path that ends with the target. The exact path wins over the ends.
     public func resolveAttachment(_ target: String, from note: String) -> NoteLinkTarget? {
-        let name = target.trimmingCharacters(in: .whitespaces)
+        var name = target.trimmingCharacters(in: .whitespaces)
+        while name.hasPrefix("/") { name.removeFirst() }
         guard !name.isEmpty, let candidates = attachmentsByName[Self.fold((name as NSString).lastPathComponent)]
         else { return nil }
-        let suffix = "/" + Self.fold(name)
-        let matching = name.contains("/") ? candidates.filter { Self.fold($0.path).hasSuffix(suffix) } : candidates
+        var matching = candidates
+        if name.contains("/") {
+            let key = Self.fold(name)
+            let exact = candidates.filter { Self.fold($0.path) == key }
+            matching = exact.isEmpty ? candidates.filter { Self.fold($0.path).hasSuffix("/" + key) } : exact
+        }
         let from = Array(VaultPath.components(note).dropLast())
         let ranked = matching.sorted { Self.distance(from, $0.folders) < Self.distance(from, $1.folders) }
         return ranked.first.map { NoteLinkTarget(path: $0.path) }

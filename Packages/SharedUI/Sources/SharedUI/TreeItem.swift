@@ -35,6 +35,26 @@ public struct TreeItem: Identifiable, Hashable, Sendable {
     /// What the attachment is (images and PDFs have a preview); `.other` for everything else.
     public var attachmentKind: AttachmentKind { AttachmentKind(fileName: name) }
 
+    /// The language of a diagram source file (`.mermaid`, `.mmd`, `.puml`, `.plantuml`), `nil` for everything else.
+    /// Such a file is an attachment for the vault (renaming, moving, the trash), but it opens in the editor.
+    public var diagramLanguage: DiagramFile? { kind == .attachment ? DiagramFile(fileName: name) : nil }
+
+    public var isDiagram: Bool { diagramLanguage != nil }
+
+    /// A note or a diagram file: what a tab shows in the editor. A diagram file only where the editor has its plain
+    /// text mode (``editsDiagrams``).
+    public var opensInEditor: Bool { kind == .note || (Self.editsDiagrams && isDiagram) }
+
+    /// Whether this platform edits diagram files (docs/05): the editor of the Mac has the plain text mode, the one of
+    /// the iPhone and iPad not yet, so there they stay attachments.
+    public static var editsDiagrams: Bool {
+        #if os(macOS)
+        true
+        #else
+        false
+        #endif
+    }
+
     /// A locked note (`Note.md.n62lock`, docs/16): its name is visible, its content is not.
     public var isLocked: Bool { kind == .note && LockedNoteName.isLocked(name) }
 
@@ -185,9 +205,11 @@ public enum LockedNoteName {
         name.lowercased().hasSuffix(suffix) && name.count > suffix.count
     }
 
-    /// The name without the note extension: `Note.md` and `Note.md.n62lock` both give `Note`.
+    /// The name without the note extension: `Note.md` and `Note.md.n62lock` both give `Note`. A diagram file keeps its
+    /// extension (`flow.puml` and `flow.mmd` are two files, and the extension tells the language).
     public static func stem(_ name: String) -> String {
         if isLocked(name) { return String(name.dropLast(suffix.count)) }
+        if DiagramFile.isDiagram(name) { return name }
         return (name as NSString).deletingPathExtension
     }
 }

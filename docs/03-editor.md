@@ -10,6 +10,10 @@ Editor zobrazuje čistý Markdown se zvýrazněnou syntaxí. Nic neskrývá a ne
 - **Čísla řádků (macOS):** v levém okraji editoru (`LineNumberRulerView`, `NSRulerView` nad TextKit 2). Šedá, o stupeň menší než text (82 % velikosti písma) a zarovnaná vpravo k textu; číslo řádku s kurzorem je o stupeň výraznější. Počítají se logické řádky (po `\n`): zalomené pokračování číslo nemá, protože se číslo kreslí jednou za layout fragment (odstavec), u jeho prvního řádku. Kreslí se jen fragmenty ve výřezu, takže cena nezávisí na velikosti poznámky. Řádek fragmentu se hledá půlením v `LineIndex`, který se při úpravě textu neskenuje znovu, jen upraví dotčené záznamy a posune ty za nimi (vektorově, 500 tisíc řádků bez znatelného zpoždění psaní). Barvy z tokenů `gutter.fg` a `gutter.current` ([14](14-temata.md)), světlý i tmavý režim. Zapnuté ve výchozím stavu, vypíná se v Nastavení › Editor nebo příkazem „Skrýt čísla řádků“ v paletě (`EditorConfiguration.showsLineNumbers`). Sbalování sekcí zatím není; až bude, číslo se bere ze skutečného posunu v textu, takže zůstane správné.
 - Měkké zalamování, odsazené pokračování odrážek (pokračující řádek odrážky začíná pod textem, ne pod `-`).
 
+## Soubory diagramů (prostý text)
+
+Soubor `.mermaid`, `.mmd`, `.puml` nebo `.plantuml` ([05](05-prilohy.md)) se otevře ve stejném editoru jako poznámka, ale jako **prostý text bez Markdownu** (`EditorConfiguration.isPlainText`, jen macOS): bez zvýraznění syntaxe, bez lomítkového menu a našeptávání `[[`, `#` a `@`, bez čipů a data, úkolů, frontmatteru, automatického párování znaků, klávesových zkratek formátování (⌘B, ⌘/ a další) a vkládání příloh (Return, Tab a psaní dělají jen to, co textové pole). Ukládání, zpět a znovu, hledání v editoru, čísla řádků a řešení změn na disku (konflikty synchronizace) jsou stejné jako u poznámky. Zvýraznění syntaxe Mermaid a PlantUML zatím není.
+
 ## Zvýraznění syntaxe
 
 - Vlastní inkrementální tokenizér v `MarkdownKit`. Nejdřív se klasifikují řádky (blokový kontext: frontmatter, kódový blok, tabulka, citace, seznam), potom inline prvky v řádku.

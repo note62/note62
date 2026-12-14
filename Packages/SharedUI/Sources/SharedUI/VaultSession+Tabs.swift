@@ -13,7 +13,7 @@ extension VaultSession {
     public var activeTab: NoteTab? { activeTabIndex.map { tabs[$0] } }
 
     private func noteExists(in root: TreeItem) -> (String) -> Bool {
-        { root.item(at: $0)?.kind == .note }
+        { root.item(at: $0)?.opensInEditor == true }
     }
 
     // MARK: Back and forward
