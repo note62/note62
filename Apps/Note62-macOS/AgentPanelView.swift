@@ -121,32 +121,23 @@ private struct AgentEmptyState: View {
     private var introText: String {
         switch model.emptyIntro {
         case .askSearchDraft: String(localized: "Ask about your notes, search them, or have the agent draft a change.")
-        case .askSearch: String(localized: "Ask about your notes or search them.")
         case .askOpenNote: String(localized: "Ask about the open note or the text you selected.")
         }
     }
 
-    /// The promise of approval holds for the direct API; an ACP agent may also write with its own tools.
+    /// The promise of approval holds for the direct API; a local ACP agent works with full rights.
     private var writeNote: String {
         switch model.emptyNote {
         case .ownTools:
             String(
                 localized:
-                    // swiftlint:disable:next line_length
-                    "This agent may write with its own tools if you allow it. Note62 shows every such change with a diff, and you can undo it."
-            )
-        case .ownToolsRefused:
-            String(
-                localized:
-                    // swiftlint:disable:next line_length
-                    "Note62 refuses this agent’s own requests to write, so it has to propose changes. An agent that writes without asking cannot be stopped: Note62 then shows the change with a diff, and you can undo it."
+                    "This agent works with full rights: it reads and changes the files of your vault by itself, without asking."
             )
         case .approval:
             String(
                 localized:
-                    "The agent never changes a note on its own: you approve each change, as the permission level in Settings says."
+                    "The agent never changes a note on its own: you approve each change."
             )
-        case .readOnly: String(localized: "The agent reads and searches your notes and changes nothing.")
         case .answersOnly: String(localized: "This model only answers: it does not change your notes.")
         }
     }
@@ -330,14 +321,10 @@ private struct EntryView: View {
             Text(Self.text(of: notice)).chromeFont(11).foregroundStyle(chrome.muted)
         case .plan(let items):
             AgentPlanCard(items: items)
-        case .permission(let card):
-            AgentPermissionCardView(card: card, model: model)
         case .externalChanges(let paths, let rescan):
             AgentExternalChangesCard(paths: paths, rescan: rescan, session: session)
         case .remoteConflicts(let conflicts):
             AgentRemoteConflictsCard(conflicts: conflicts, session: session)
-        case .fileChange(let change):
-            AgentFileChangeCard(change: change, model: model, session: session)
         }
     }
 
@@ -374,8 +361,6 @@ private struct EntryView: View {
         case .conversationDeleted:
             String(localized: "The conversation was deleted in another window, so a new one started.")
         case .onDeviceFallback(let fallback): QuickActionText.fallback(fallback)
-        case .agentWriteRefused, .agentChangesUnknown, .agentModeLeft, .agentModeLoop, .agentNotRestricted:
-            AgentSafetyNoticeText.text(of: notice)
         }
     }
 }
