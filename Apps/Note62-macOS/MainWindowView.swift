@@ -30,6 +30,9 @@ struct MainWindowView: View {
     @AppStorage(SidebarSection.storageKey) private var sidebarSection = SidebarSection.files
     /// The floating layer of the hidden sidebar is open; it is never remembered.
     @State private var sidebarLayerOpen = false
+    /// The left panel follows the content in the middle (#488); the monitor tells it where the user works.
+    @State private var follow = SidebarFollow()
+    @State private var activity = PanelActivityMonitor()
     @AppStorage("sidebarWidth") private var sidebarWidth = PanelWidth.sidebarDefault
     @AppStorage("agentPanelWidth") private var agentPanelWidth = PanelWidth.agentDefault
     @State private var isFullScreen = false
@@ -70,7 +73,9 @@ struct MainWindowView: View {
                     SidebarView(
                         session: session, model: model, section: sidebarSection, width: clampedSidebarWidth,
                         lockFlow: $lockFlow, refactor: $refactor, unpin: { changeSidebar { $0.unpin() } },
-                        openTag: showTag)
+                        openTag: showTag
+                    )
+                    .marksPanel(for: activity)
                     PanelDivider(
                         width: $sidebarWidth, side: .leading, range: PanelWidth.sidebarRange,
                         defaultWidth: PanelWidth.sidebarDefault, label: "Resize Sidebar")
@@ -81,6 +86,7 @@ struct MainWindowView: View {
                     contextMenu: { editorContextMenu() }
                 )
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
+                .marksContent(for: activity)
                 .overlay(alignment: .topLeading) { sidebarLayer }
                 if agentPanelVisible {
                     PanelDivider(
@@ -110,7 +116,10 @@ struct MainWindowView: View {
             TextSizeControl.startMonitoring()
             host.showEditor = { viewMode = .editor }
             connectLinks()
+            activity.start(
+                panelUsed: { follow.panelUsed(at: Date()) }, contentClicked: { followContent(afterClick: true) })
         }
+        .onDisappear { activity.stop() }
         .onChange(of: ObjectIdentifier(session), initial: true) { makeAgent() }
         .onDisappear { mcp.revokeScope(for: session) }
         .modifier(ShutdownOnQuit(agent: agent))
@@ -132,9 +141,16 @@ struct MainWindowView: View {
         }
         .focusedSceneValue(\.sidebarVisible, dockedBinding)
         .environment(\.revealSidebarSection) { section in changeSidebar(restoresFocus: false) { $0.reveal(section) } }
-        .onChange(of: contentKey) { changeSidebar { $0.contentChanged() } }
+        .onChange(of: contentKey) {
+            changeSidebar { $0.contentChanged() }
+            followContent(afterClick: false)
+        }
         .onChange(of: ObjectIdentifier(session)) { changeSidebar(restoresFocus: false) { $0.closeLayer() } }
         .overlay { overlayPanel }
+        // The search started from the panel (a tag) belongs to it: what it opens does not move the panel (#488).
+        .onChange(of: overlay) { old, new in
+            if old == .search || new == .search { follow.panelUsed(at: Date()) }
+        }
         .animation(.easeOut(duration: 0.12), value: overlay)
         .animation(.easeOut(duration: 0.12), value: sidebarLayerOpen)
         #if DEBUG
@@ -511,6 +527,15 @@ extension MainWindowView {
         if layerClosed && restoresFocus { EditorFocus.restore() }
     }
 
+    /// The panel shows the section that belongs to the content in the middle (#488). A content opened from the
+    /// panel keeps it (`SidebarFollow`); a hidden panel stays hidden, only the section of the ribbon changes.
+    fileprivate func followContent(afterClick: Bool) {
+        let current = sidebarSection.area
+        guard let area = follow.target(in: session, current: current, afterClick: afterClick) else { return }
+        if area != current { changeSidebar(restoresFocus: false) { $0.follow(SidebarSection(area)) } }
+        if area == .files { session.revealActiveFileInTree() }
+    }
+
     /// What the menu item and ⌃⌘S see: any change of it toggles the docked state (and drops the layer).
     private var dockedBinding: Binding<Bool> {
         Binding(get: { sidebarVisible }, set: { _ in changeSidebar { $0.toggleDocked() } })
@@ -539,6 +564,7 @@ extension MainWindowView {
                     showTag(name)
                 }
             )
+            .marksPanel(for: activity)
             .transition(.opacity)
         }
     }
