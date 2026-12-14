@@ -11,15 +11,49 @@ public enum FavoritesProblem: Equatable, Sendable {
     case writeFailed(String)
 }
 
-/// The state of the favorites that ``VaultSession`` keeps (`VaultSession.swift` has no room for more).
+/// The state of the favorites that ``VaultSession`` keeps (`VaultSession.swift` has no room for more). The list
+/// shown is what the file had when it was last read or written (`base`) with the changes that are not written yet
+/// (`pending`) on top of it. The changes stay until the file has taken them.
 @MainActor
 @Observable
 final class FavoritesTracking {
-    var list = FavoritesList()
+    private(set) var list = FavoritesList()
     var problem: FavoritesProblem?
-    /// The list was changed and is not on disk yet.
-    @ObservationIgnored var writeRequested = false
+    /// What the file had when it was last read or written.
+    private(set) var base = FavoritesList()
+    /// The changes made in this window that the file has not taken yet.
+    private(set) var pending: [FavoritesChange] = []
+    /// Grows whenever `base` is set, so that a read that started earlier is not taken for newer than a write.
+    @ObservationIgnored private(set) var generation = 0
     @ObservationIgnored var writeTask: Task<Void, Never>?
+
+    func append(_ change: FavoritesChange) {
+        pending.append(change)
+        list.apply(change)
+    }
+
+    func setBase(_ new: FavoritesList) {
+        base = new
+        generation += 1
+        recompute()
+    }
+
+    /// The first `count` changes were written.
+    func didWrite(_ count: Int, result: FavoritesList) {
+        pending.removeFirst(count)
+        setBase(result)
+    }
+
+    func dropPending() {
+        pending = []
+        recompute()
+    }
+
+    private func recompute() {
+        var result = base
+        for change in pending { result.apply(change) }
+        list = result
+    }
 }
 
 extension VaultSession {
@@ -61,12 +95,12 @@ extension VaultSession {
     public func setFavorite(_ path: String, _ favorite: Bool) {
         guard canChangeFavorites else { return }
         if favorite {
-            guard canFavorite(path) else { return }
-            favorites.list.add(path)
+            guard canFavorite(path), !isFavorite(path) else { return }
+            change(.add(path))
         } else {
-            favorites.list.remove(path)
+            guard isFavorite(path) else { return }
+            change(.remove(path))
         }
-        persistFavorites()
     }
 
     public func toggleFavorite(_ path: String) {
@@ -75,33 +109,39 @@ extension VaultSession {
 
     /// Puts the favorite in front of another one (the drag), or at the end when `target` is `nil`.
     public func moveFavorite(_ path: String, before target: String?) {
-        guard canChangeFavorites else { return }
         var list = favorites.list
         list.move(path, before: target)
         guard list != favorites.list else { return }
-        favorites.list = list
-        persistFavorites()
+        change(.move(path, before: target))
     }
 
     /// Reads `.note62/favorites.json`, at the start and when the section appears (another window or a program
-    /// may have changed it). A list that waits to be written is not replaced.
+    /// may have changed it). Changes of this window that are not written yet stay on top of what is read, and
+    /// so does the message that they could not be written.
     public func refreshFavorites() async {
-        guard favorites.writeTask == nil, !favorites.writeRequested else { return }
+        guard favorites.writeTask == nil else { return }
+        let generation = favorites.generation
         let store = FavoritesStore(vault: vault)
         let state = await OffMain.job { store.read() }.value
-        // A change made while the file was read is newer than what was read.
-        guard favorites.writeTask == nil, !favorites.writeRequested, !isStopped else { return }
+        // A write that finished meanwhile is newer than this read.
+        guard favorites.writeTask == nil, favorites.generation == generation, !isStopped else { return }
         switch state {
         case .missing:
-            favorites.list = FavoritesList()
-            favorites.problem = nil
+            adoptFavorites(FavoritesList())
         case .list(let list):
-            favorites.list = list
-            favorites.problem = nil
+            adoptFavorites(list)
         case .invalid(let reason):
-            favorites.list = FavoritesList()
+            favorites.dropPending()
+            favorites.setBase(FavoritesList())
             favorites.problem = .unreadable(reason)
         }
+    }
+
+    /// The file has this list: the changes that wait come on top of it. Without waiting changes the list is the
+    /// file, so a message about a failed write goes.
+    private func adoptFavorites(_ list: FavoritesList) {
+        favorites.setBase(list)
+        if favorites.pending.isEmpty { favorites.problem = nil }
     }
 
     /// The favorites in the given order, with the names the tree shows (`modified` is from ``modifiedDates(of:)``).
@@ -136,9 +176,8 @@ extension VaultSession {
     func remapFavorites(_ moves: [(from: String, to: String)]) {
         var list = favorites.list
         list.apply(moves: moves)
-        guard list != favorites.list, canChangeFavorites else { return }
-        favorites.list = list
-        persistFavorites()
+        guard list != favorites.list else { return }
+        change(.follow(moves.map { FavoriteMove(from: $0.from, to: $0.to) }))
     }
 
     /// The item went to the trash (or was deleted): it is not a favorite any more, and it does not come back when
@@ -146,42 +185,50 @@ extension VaultSession {
     func forgetFavorites(under path: String) {
         var list = favorites.list
         list.remove(under: path)
-        guard list != favorites.list, canChangeFavorites else { return }
-        favorites.list = list
-        persistFavorites()
+        guard list != favorites.list else { return }
+        change(.removeUnder(path))
     }
 
     // MARK: - Writing
 
-    /// Writes the list off the main thread; changes that come meanwhile are written after it, so the file ends
-    /// with the last one.
+    /// Takes a change into the list and writes it. Nothing happens while the file cannot be replaced.
+    private func change(_ change: FavoritesChange) {
+        guard canChangeFavorites else { return }
+        favorites.append(change)
+        persistFavorites()
+    }
+
+    /// Writes the waiting changes off the main thread, one batch after another until none is left. Each batch is
+    /// applied to the file as it is then (`FavoritesStore.update`), so another window's changes are kept. A batch
+    /// that fails stays, with the message, and is tried again with the next change.
     private func persistFavorites() {
-        favorites.writeRequested = true
         guard favorites.writeTask == nil else { return }
         favorites.writeTask = Task { [weak self] in
-            while let self, self.favorites.writeRequested {
-                self.favorites.writeRequested = false
-                let list = self.favorites.list
+            while let self, !self.favorites.pending.isEmpty {
+                let batch = self.favorites.pending
                 let store = FavoritesStore(vault: self.vault)
                 do {
-                    try await OffMain.job { try store.write(list) }.value
-                    if case .writeFailed = self.favorites.problem { self.favorites.problem = nil }
-                    self.shareFavorites(list)
-                } catch let error as FavoritesError {
-                    if case .unreadable(let reason) = error { self.favorites.problem = .unreadable(reason) }
+                    let result = try await OffMain.job { try store.update(applying: batch) }.value
+                    self.favorites.didWrite(batch.count, result: result)
+                    if self.favorites.pending.isEmpty { self.favorites.problem = nil }
+                    self.shareFavorites(result)
+                } catch FavoritesError.unreadable(let reason) {
+                    self.favorites.dropPending()
+                    self.favorites.problem = .unreadable(reason)
+                    break
                 } catch {
                     self.favorites.problem = .writeFailed((error as NSError).localizedDescription)
+                    break
                 }
             }
             self?.favorites.writeTask = nil
         }
     }
 
-    /// The other windows of the vault show what was written.
+    /// The other windows of the vault learn what the file has now (their own waiting changes stay on top of it).
     private func shareFavorites(_ list: FavoritesList) {
-        for window in siblingSessions() where window.favorites.writeTask == nil && !window.favorites.writeRequested {
-            window.favorites.list = list
-            window.favorites.problem = nil
+        for window in siblingSessions() where window.favorites.writeTask == nil {
+            window.adoptFavorites(list)
         }
     }
 }

@@ -1,16 +1,21 @@
 import AppKit
 import SharedUI
 import SwiftUI
+import UniformTypeIdentifiers
 import VaultKit
 
-/// A favorite dragged to another place of the list. Its own type, so that a drop on the tree (which moves files)
-/// does not take it for an item of the tree.
+/// A favorite dragged to another place of the list. Its own content type (exported in the Info.plist), so that a
+/// drop on the tree (`DraggedItem`, plain JSON, which moves files), also in another window, does not accept it.
 struct DraggedFavorite: Codable, Transferable {
     let path: String
 
     static var transferRepresentation: some TransferRepresentation {
-        CodableRepresentation(contentType: .json)
+        CodableRepresentation(contentType: .favoriteRow)
     }
+}
+
+extension UTType {
+    static let favoriteRow = UTType(exportedAs: "com.note62.app.favorite-row", conformingTo: .data)
 }
 
 /// The "Favorites" section of the sidebar (docs/09): the notes marked with the star, in the order the user made by

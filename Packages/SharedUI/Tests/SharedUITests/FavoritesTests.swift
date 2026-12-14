@@ -238,4 +238,70 @@ import VaultKit
         let text = try String(contentsOf: folder.url.appendingPathComponent(".note62/favorites.json"), encoding: .utf8)
         #expect(text == "{\"version\": 9, \"paths\": [\"Garden.md\"]}")
     }
+
+    @Test func twoWindowsChangingTheListAtTheSameTimeKeepBothChanges() async throws {
+        let folder = try vaultFolder()
+        let first = try await session(folder)
+        let second = try await session(folder)
+        defer {
+            first.stop()
+            second.stop()
+        }
+        first.setFavorite("Garden.md", true)
+        second.setFavorite("Inbox.md", true)
+        await first.waitForFavoritesWrite()
+        await second.waitForFavoritesWrite()
+        guard case .list(let list) = try saved(folder) else {
+            Issue.record("no list on disk")
+            return
+        }
+        #expect(Set(list.paths) == ["Garden.md", "Inbox.md"])
+        // A third change from the first window does not drop the one of the second.
+        first.setFavorite("Work/Todo.md", true)
+        await first.waitForFavoritesWrite()
+        guard case .list(let more) = try saved(folder) else {
+            Issue.record("no list on disk")
+            return
+        }
+        #expect(Set(more.paths) == ["Garden.md", "Inbox.md", "Work/Todo.md"])
+    }
+
+    @Test func aFailedWriteKeepsTheChangeAndNeitherARefreshNorASiblingDropsIt() async throws {
+        let folder = try vaultFolder()
+        let session = try await session(folder)
+        defer { session.stop() }
+        let metadata = folder.url.appendingPathComponent(".note62")
+        try FileManager.default.createDirectory(at: metadata, withIntermediateDirectories: true)
+        try FileManager.default.setAttributes([.posixPermissions: 0o555], ofItemAtPath: metadata.path)
+        defer { try? FileManager.default.setAttributes([.posixPermissions: 0o755], ofItemAtPath: metadata.path) }
+        session.setFavorite("Garden.md", true)
+        await session.waitForFavoritesWrite()
+        guard case .writeFailed? = session.favoritesProblem else {
+            Issue.record("the failure is not shown: \(String(describing: session.favoritesProblem))")
+            return
+        }
+        // Reopening the section reads the file, which has nothing: the change is not lost and the message stays.
+        await session.refreshFavorites()
+        #expect(session.favoritePaths == ["Garden.md"])
+        guard case .writeFailed? = session.favoritesProblem else {
+            Issue.record("the message went")
+            return
+        }
+        // A sibling window that writes successfully does not replace it either.
+        let sibling = try await self.session(folder)
+        defer { sibling.stop() }
+        try FileManager.default.setAttributes([.posixPermissions: 0o755], ofItemAtPath: metadata.path)
+        sibling.setFavorite("Inbox.md", true)
+        await sibling.waitForFavoritesWrite()
+        #expect(session.favoritePaths.contains("Garden.md"))
+        // The next change writes the waiting one too, and the message goes.
+        session.setFavorite("Work/Todo.md", true)
+        await session.waitForFavoritesWrite()
+        #expect(session.favoritesProblem == nil)
+        guard case .list(let list) = try saved(folder) else {
+            Issue.record("no list on disk")
+            return
+        }
+        #expect(Set(list.paths) == ["Garden.md", "Inbox.md", "Work/Todo.md"])
+    }
 }

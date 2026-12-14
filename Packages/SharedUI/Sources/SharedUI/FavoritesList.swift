@@ -119,6 +119,39 @@ public struct FavoritesList: Equatable, Sendable {
     }
 }
 
+/// A rename or a move of an item, as the list follows it.
+public struct FavoriteMove: Equatable, Sendable {
+    public var from: String
+    public var to: String
+
+    public init(from: String, to: String) {
+        self.from = from
+        self.to = to
+    }
+}
+
+/// One change of the list. The session keeps the changes that are not written yet, and the store applies them to
+/// the file as it is at that moment, so that two windows changing the list do not overwrite each other.
+public enum FavoritesChange: Equatable, Sendable {
+    case add(String)
+    case remove(String)
+    case removeUnder(String)
+    case move(String, before: String?)
+    case follow([FavoriteMove])
+}
+
+extension FavoritesList {
+    public mutating func apply(_ change: FavoritesChange) {
+        switch change {
+        case .add(let path): add(path)
+        case .remove(let path): remove(path)
+        case .removeUnder(let path): remove(under: path)
+        case .move(let path, let target): move(path, before: target)
+        case .follow(let moves): apply(moves: moves.map { (from: $0.from, to: $0.to) })
+        }
+    }
+}
+
 /// What reading `.note62/favorites.json` found.
 public enum FavoritesFileState: Equatable, Sendable {
     /// There is no file: no favorites yet.
@@ -167,6 +200,27 @@ public struct FavoritesStore: Sendable {
             return .invalid("The file has the version \(file.version) of the format.")
         }
         return .list(FavoritesList(paths: file.paths))
+    }
+
+    /// Serializes the changes of the file in this process (every window of a vault has its own session).
+    private static let coordination = NSLock()
+
+    /// Reads the file as it is now, applies the changes and writes the result (only when something changed), all
+    /// under one lock: changes of two windows made at the same time are both kept. Returns the new list. Refuses
+    /// when the file is not one this version understands.
+    public func update(applying changes: [FavoritesChange]) throws -> FavoritesList {
+        Self.coordination.lock()
+        defer { Self.coordination.unlock() }
+        var list = FavoritesList()
+        switch read() {
+        case .missing: break
+        case .list(let current): list = current
+        case .invalid(let reason): throw FavoritesError.unreadable(reason)
+        }
+        let before = list
+        for change in changes { list.apply(change) }
+        if list != before { try write(list) }
+        return list
     }
 
     /// Writes the list. Refuses when the file that is there is not one this version understands.
