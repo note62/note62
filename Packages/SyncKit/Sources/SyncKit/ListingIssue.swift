@@ -59,7 +59,8 @@ public struct ListingIssue: Sendable, Equatable, Hashable, Codable {
         let named = Set(listing.entries.map(\.path)).union(listing.deleted)
         let folders = (listing.deleted + listing.completeFolders).map { VaultPath.normalized($0) + "/" }
         return known.contains { issue in
-            if seen.contains(issue) { return true }
+            // What the adapter knows about a collision is no part of the name: an incremental listing reports it without.
+            if seen.contains(where: { $0.kind == issue.kind && $0.name == issue.name }) { return true }
             switch issue.kind {
             case .nameNotNFC, .duplicateName:
                 let path = VaultPath.normalized(issue.name)

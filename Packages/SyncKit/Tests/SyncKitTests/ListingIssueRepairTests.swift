@@ -163,6 +163,8 @@ import VaultKit
         #expect(ListingIssue.touched([duplicate], by: listing(deleted: ["dir"]), seen: []))
         #expect(ListingIssue.touched([duplicate], by: listing(folders: ["dir"]), seen: []))
         #expect(ListingIssue.touched([foreign], by: listing(), seen: [foreign]))
+        let colliding = ListingIssue(kind: .nameNotNFC, name: "cafe\u{301}.md", collidesWith: "caf\u{E9}.md")
+        #expect(ListingIssue.touched([colliding], by: listing(), seen: [ListingIssue(kind: .nameNotNFC, name: colliding.name)]))
         #expect(!ListingIssue.touched([duplicate], by: listing(entries: ["dir/b.md"], deleted: ["other"]), seen: []))
         // Opaque names are no paths: a change of a file of the same spelling does not touch them.
         #expect(!ListingIssue.touched([foreign], by: listing(entries: ["dir/a.md"]), seen: []))
