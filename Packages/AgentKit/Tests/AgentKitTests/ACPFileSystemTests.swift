@@ -136,6 +136,16 @@ struct ACPWriteTests {
         await rig.client.shutdown()
     }
 
+    @Test func aLockedPayloadUnderAMarkdownNameIsNotReplaced() async throws {
+        let locked = "N62LOCK 1\n{}\nAAAA\n"
+        let rig = try await ACPHarness.make(files: ["Hidden.md": locked, "Bom.md": "\u{FEFF}" + locked])
+        _ = try await rig.openSession()
+        #expect(await writeRequest(rig, rig.path("Hidden.md"), "overwritten\n")["error"] != nil)
+        #expect(await writeRequest(rig, rig.path("Bom.md"), "overwritten\n")["error"] != nil)
+        #expect(try rig.env.read("Hidden.md") == locked)
+        await rig.client.shutdown()
+    }
+
     @Test func aNewNoteAndItsFoldersAreCreated() async throws {
         let rig = try await harness()
         let response = await writeRequest(rig, rig.path("Deep/Er/New.md"), "# New\n")
