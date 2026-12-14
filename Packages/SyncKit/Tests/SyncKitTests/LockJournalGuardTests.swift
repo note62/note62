@@ -235,6 +235,27 @@ extension LockJournalSyncTests {
         #expect(await mac.local.data("Secret.md.n62lock") == nil)
     }
 
+    @Test func anUnlockFinishedHereIsUploaded() async throws {
+        let mac = device("Mac")
+        await mac.local.put("Secret.md", "one\n")
+        try await mac.sync()
+        try await lock(mac, "Secret.md", as: "mac")
+        try await mac.sync()
+        #expect(await server.data("Secret.md") == nil)
+        // Unlocked for good here: the readable file is back on this device, the server has only the encrypted one.
+        let unlocking = try LockJournalRecord.transition(
+            .unlock, items: [.init(from: "Secret.md.n62lock", to: "Secret.md", mode: .inPlace)], device: "mac",
+            time: Date(timeIntervalSince1970: clock.now + 100))
+        await mac.local.put(unlocking.relativePath, try encoded(unlocking))
+        await mac.local.put("Secret.md", "one\n")
+        await mac.local.remove("Secret.md.n62lock")
+        let report = try await mac.sync()
+        #expect(report.lockDeferred.isEmpty, "not held as an unlock of another device")
+        #expect(await server.data("Secret.md") == Data("one\n".utf8))
+        #expect(await server.data("Secret.md.n62lock") == nil)
+        #expect(await mac.local.text("Secret.md") == "one\n")
+    }
+
     @Test func aNoteLockedAgainAfterAnUnlockIsNotHeldByTheUnlockOfBefore() async throws {
         let mac = device("Mac")
         let phone = device("Phone")
