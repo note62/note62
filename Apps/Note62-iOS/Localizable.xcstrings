@@ -12532,6 +12532,234 @@
           }
         }
       }
+    },
+    "Conversation History": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Historie konverzací"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Conversation History"
+          }
+        }
+      }
+    },
+    "Delete All": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Smazat vše"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Delete All"
+          }
+        }
+      }
+    },
+    "Delete Conversation": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Smazat konverzaci"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Delete Conversation"
+          }
+        }
+      }
+    },
+    "No saved conversations.": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Žádné uložené konverzace."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "No saved conversations."
+          }
+        }
+      }
+    },
+    "Locked Conversation": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Zamčená konverzace"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Locked Conversation"
+          }
+        }
+      }
+    },
+    "Unlock the notes to open this conversation.": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Pro otevření této konverzace odemkni poznámky."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Unlock the notes to open this conversation."
+          }
+        }
+      }
+    },
+    "This conversation can no longer be opened.": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Tuto konverzaci už nelze otevřít."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "This conversation can no longer be opened."
+          }
+        }
+      }
+    },
+    "Delete all saved conversations?": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Smazat všechny uložené konverzace?"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Delete all saved conversations?"
+          }
+        }
+      }
+    },
+    "They cannot be restored.": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Nelze je obnovit."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "They cannot be restored."
+          }
+        }
+      }
+    },
+    "%lld saved conversations held a note that is protected now and could not be encrypted, so they were removed.": {
+      "localizations": {
+        "cs": {
+          "variations": {
+            "plural": {
+              "one": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld uložená konverzace obsahovala nově chráněnou poznámku a nešla zašifrovat, proto byla odstraněna."
+                }
+              },
+              "few": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld uložené konverzace obsahovaly nově chráněnou poznámku a nešly zašifrovat, proto byly odstraněny."
+                }
+              },
+              "many": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld uložené konverzace obsahovaly nově chráněnou poznámku a nešly zašifrovat, proto byly odstraněny."
+                }
+              },
+              "other": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld uložených konverzací obsahovalo nově chráněnou poznámku a nešly zašifrovat, proto bylo odstraněno."
+                }
+              }
+            }
+          }
+        },
+        "en": {
+          "variations": {
+            "plural": {
+              "one": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld saved conversation held a note that is protected now and could not be encrypted, so it was removed."
+                }
+              },
+              "other": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld saved conversations held a note that is protected now and could not be encrypted, so they were removed."
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "Delete the conversation “%@”": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Smazat konverzaci „%@“"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Delete the conversation “%@”"
+          }
+        }
+      }
+    },
+    "Continue the Last Conversation": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Pokračovat v poslední konverzaci"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Continue the Last Conversation"
+          }
+        }
+      }
     }
   },
   "version": "1.0"

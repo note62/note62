@@ -23,11 +23,18 @@ final class AgentSheetHost {
     /// and the providers of the direct API are what the sheet offers (`AgentPlatformPolicy.iOS`).
     var panel: AgentPanelModel {
         if let made { return made }
-        let panel = AgentPanelModel(session: session, settings: settings, isSandboxed: true)
+        // The conversations are kept on the device, outside the vault, as on the Mac: they outlive the vault window and
+        // the app (docs/08).
+        let panel = AgentPanelModel(
+            session: session, settings: settings, isSandboxed: true,
+            historyDirectory: AgentPanelModel.historyDirectory(for: session.vault))
         panel.conform(to: .iOS)
         made = panel
         return panel
     }
+
+    /// Writes the conversation to the disk (the app leaves the foreground, where the system may end it unannounced).
+    func saveHistory() { made?.persistHistory() }
 
     /// Ends the running turn when the vault is closed.
     func shutdown() {
