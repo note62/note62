@@ -301,4 +301,19 @@ import Testing
             links, of: "Note.md", index: NoteLinkIndex(root: tree), renames: [renamed: "copy"])
         #expect(refused)
     }
+
+    /// Whether a URL is in a tag, in code or read already is asked of sorted bounds: the answers are those of a
+    /// plain search through every range, also for ranges that overlap or nest.
+    @Test func coveringRangesAnswerAsAPlainSearch() {
+        let ranges = [10..<20, 0..<5, 12..<40, 15..<16, 50..<50, 60..<70]
+        let covering = CoveringRanges(ranges)
+        for lower in -2..<75 {
+            for upper in lower..<(lower + 12) {
+                let range = lower..<upper
+                let plain = ranges.contains { $0.lowerBound <= lower && $0.upperBound >= upper }
+                #expect(covering.covers(range) == plain, "\(range)")
+            }
+        }
+        #expect(!CoveringRanges([]).covers(0..<1))
+    }
 }

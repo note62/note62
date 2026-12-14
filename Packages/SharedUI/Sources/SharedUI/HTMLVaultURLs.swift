@@ -379,12 +379,11 @@ extension AttachmentProtection {
         let hidden = (document.codeBlocks.map(\.location.range) + document.comments.map(\.location.range))
             .sorted { $0.lowerBound < $1.lowerBound }
         let scanned = HTMLVaultURLs(text, hidden: hidden).scan()
-        func isKnown(_ range: Range<Int>) -> Bool {
-            known.contains { $0.lowerBound <= range.lowerBound && $0.upperBound >= range.upperBound }
-        }
-        func isHidden(_ position: Int) -> Bool {
-            hidden.contains { $0.lowerBound <= position && position < $0.upperBound }
-        }
+        let knownRanges = CoveringRanges(known)
+        let hiddenRanges = CoveringRanges(hidden)
+        let tagRanges = CoveringRanges(scanned.tags)
+        func isKnown(_ range: Range<Int>) -> Bool { knownRanges.covers(range) }
+        func isHidden(_ position: Int) -> Bool { hiddenRanges.covers(position..<(position + 1)) }
         var result: [FileLink] = []
         for url in scanned.urls where !isKnown(url.range) {
             let decoded = VaultURL.decodingHTMLReferences(url.text)
@@ -400,14 +399,42 @@ extension AttachmentProtection {
         for match in pattern.matches(in: text, range: NSRange(location: 0, length: source.length)) {
             let range = match.range.location..<(match.range.location + match.range.length)
             guard !isKnown(range), !isHidden(range.lowerBound),
-                !scanned.tags.contains(where: { $0.lowerBound <= range.lowerBound && range.lowerBound < $0.upperBound }
-                ),
+                !tagRanges.covers(range.lowerBound..<(range.lowerBound + 1)),
                 let found = link(
                     target: VaultURL.decodingHTMLReferences(source.substring(with: match.range)), range: range)
             else { continue }
             result.append(found)
         }
         return result
+    }
+}
+
+/// Ranges asked whether one of them covers a range, in logarithmic time: many URLs of one long note are checked
+/// against many ranges (the tags, the code, the destinations read already).
+struct CoveringRanges {
+    private let lowerBounds: [Int]
+    /// The largest upper bound of the ranges up to each one (sorted by their lower bound).
+    private let reach: [Int]
+
+    init(_ ranges: [Range<Int>]) {
+        let sorted = ranges.sorted { $0.lowerBound < $1.lowerBound }
+        lowerBounds = sorted.map(\.lowerBound)
+        var reach: [Int] = []
+        reach.reserveCapacity(sorted.count)
+        for range in sorted { reach.append(max(reach.last ?? Int.min, range.upperBound)) }
+        self.reach = reach
+    }
+
+    /// Whether a range contains all of `range`.
+    func covers(_ range: Range<Int>) -> Bool {
+        // the number of ranges that start at or before the start of `range`
+        var low = 0
+        var high = lowerBounds.count
+        while low < high {
+            let middle = (low + high) / 2
+            if lowerBounds[middle] <= range.lowerBound { low = middle + 1 } else { high = middle }
+        }
+        return low > 0 && reach[low - 1] >= range.upperBound
     }
 }
 

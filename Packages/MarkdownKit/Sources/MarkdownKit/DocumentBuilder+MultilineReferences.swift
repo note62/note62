@@ -73,9 +73,7 @@ extension DocumentBuilder {
         if end < units.count, units[end] == 0x28 || units[end] == 0x3A { return nil }
         if end < units.count, units[end] == 0x5B {
             // `[text][label]`, or `[text][]` (the text is the label): the second label is as short as any label.
-            let window = units[(end + 1)..<min(units.count, end + 1001)]
-            guard let close = window.firstIndex(where: { $0 == 0x5D || $0 == 0x5B }), units[close] == 0x5D
-            else { return nil }
+            guard let close = labelClose(units, after: end) else { return nil }
             if close > end + 1 { range = (end + 1)..<close } else if !text.isLabel { return nil }
             claimed = end..<(close + 1)
         } else if !text.isLabel {
@@ -86,6 +84,22 @@ extension DocumentBuilder {
         let key = LinkReferences.key(decoded.scalars[...])
         return MultilineReferenceUse(key: key, isImage: text.isImage, claimed: claimed)
     }
+}
+
+/// The `]` that closes the label opened at `open` as `LinkReferences.labelEnd` finds it: escaped brackets are
+/// text, an unescaped `[` ends the search, and the label is at most 999 characters.
+private func labelClose(_ units: [UInt16], after open: Int) -> Int? {
+    let end = min(units.count, open + 1001)
+    var i = open + 1
+    while i < end {
+        switch units[i] {
+        case 0x5C: i += 2
+        case 0x5B: return nil
+        case 0x5D: return i
+        default: i += 1
+        }
+    }
+    return nil
 }
 
 /// The bracketed text of a reference: whether it follows `!` and whether it can be a label itself.
