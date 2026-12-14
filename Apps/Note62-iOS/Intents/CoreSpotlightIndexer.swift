@@ -15,9 +15,13 @@ struct CoreSpotlightIndexer: SpotlightIndexing {
             attributes.displayName = item.title
             attributes.contentDescription = item.excerpt
             attributes.keywords = item.tags
-            return CSSearchableItem(
+            // Without an expiration date the system drops the entry after a month; the vault is built again
+            // before this one passes (`SpotlightPlanner.itemRenewal`).
+            let entry = CSSearchableItem(
                 uniqueIdentifier: item.id, domainIdentifier: SpotlightIdentifier.domain(vault: item.vaultID),
                 attributeSet: attributes)
+            entry.expirationDate = Date(timeIntervalSinceNow: SpotlightPlanner.itemLifetime)
+            return entry
         }
         try await searchable.indexSearchableItems(entries)
     }

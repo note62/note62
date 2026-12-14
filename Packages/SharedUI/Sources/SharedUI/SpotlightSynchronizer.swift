@@ -61,6 +61,9 @@ public final class SpotlightSynchronizer {
     private let settings: @MainActor () -> SpotlightSettings
     private let registry: any SpotlightVaultRegistry
     private let store: any SpotlightStateStoring
+    private let now: @Sendable () -> Date
+    /// Per vault: when it was last built from scratch (every entry is at least this young).
+    private var builtAt: [UUID: Date] = [:]
     /// Per vault: the identifier of every entry made and the fingerprint it was made from.
     private var states: [UUID: [String: String]] = [:]
     /// The operations asked for per vault and not started yet. Everything that touches the system index of a vault
@@ -100,12 +103,14 @@ public final class SpotlightSynchronizer {
     public init(
         indexer: any SpotlightIndexing, settings: @escaping @MainActor () -> SpotlightSettings,
         registry: any SpotlightVaultRegistry = MemorySpotlightVaultRegistry(),
-        store: any SpotlightStateStoring = MemorySpotlightStateStore()
+        store: any SpotlightStateStoring = MemorySpotlightStateStore(),
+        now: @escaping @Sendable () -> Date = { Date() }
     ) {
         self.indexer = indexer
         self.settings = settings
         self.registry = registry
         self.store = store
+        self.now = now
         applied = settings()
     }
 
@@ -283,6 +288,7 @@ public final class SpotlightSynchronizer {
         do {
             try await indexer.removeAll(vault: vault)
             states[vault] = nil
+            builtAt[vault] = nil
             registry.remove(vault)
             pendingCleanups.remove(vault)
             pendingPurges.remove(vault)
@@ -298,12 +304,16 @@ public final class SpotlightSynchronizer {
         guard !session.isStopped, let index = session.index else { return [] }
         handles[vault] = session.vault
         let settings = settings()
+        // The entries expire (``SpotlightPlanner/itemLifetime``): long before that the vault is built again.
+        if let built = builtAt[vault], isStale(built) { states[vault] = nil }
         if states[vault] == nil {
-            if let saved = await loadSaved(vault) {
-                states[vault] = saved
+            if let saved = await loadSaved(vault), !isStale(saved.built) {
+                states[vault] = saved.entries
+                builtAt[vault] = saved.built
             } else {
                 do { try await indexer.removeAll(vault: vault) } catch { return [] }
                 states[vault] = [:]
+                builtAt[vault] = now()
                 await saveState(vault)
             }
             registry.add(vault)
@@ -348,13 +358,18 @@ public final class SpotlightSynchronizer {
         return published
     }
 
-    private func loadSaved(_ vault: UUID) async -> [String: String]? {
+    private func isStale(_ built: Date) -> Bool {
+        now().timeIntervalSince(built) > SpotlightPlanner.itemRenewal
+    }
+
+    private func loadSaved(_ vault: UUID) async -> SpotlightSavedState? {
         let store = store
         return await OffMain.job { store.load(vault: vault) }.value
     }
 
     private func saveState(_ vault: UUID) async {
-        guard let state = states[vault] else { return }
+        guard let entries = states[vault], let built = builtAt[vault] else { return }
+        let state = SpotlightSavedState(entries: entries, built: built)
         let store = store
         await OffMain.job { store.save(state, vault: vault) }.value
     }
