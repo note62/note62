@@ -4,7 +4,7 @@ import SwiftUI
 /// The top bar of the middle column (docs/09), at the very top of the window: the tabs in the
 /// style of Obsidian (fixed width, the active one is the surface of the note with round top corners, thin lines
 /// between the others, × shows on the active tab and on hover) and, on the right, the
-/// button for a new tab, the list of all tabs and the button of the right panel. Empty space of the bar drags the window.
+/// list of all tabs and the button of the right panel. Empty space of the bar drags the window.
 struct TabBarView: View {
     let session: VaultSession
     /// The sidebar is docked: the traffic lights hang over it, not over the tabs.
@@ -63,7 +63,6 @@ struct TabBarView: View {
                 }
             }
             HStack(spacing: 0) {
-                HeaderIconButton(symbol: "plus", label: "New Tab", help: "New tab (⌘T)") { session.newTab() }
                 tabList
             }
             .frame(height: WindowChrome.barHeight - 1)
@@ -147,7 +146,7 @@ private struct TabItemView: View {
             return shortened(session.draftTitle(id), limit: limit)
         case nil: break
         }
-        guard let path = tab.path else { return String(localized: "New Tab") }
+        guard let path = tab.path else { return "" }
         return shortened(LockedNoteName.stem(URL(fileURLWithPath: path).lastPathComponent), limit: limit)
     }
 
