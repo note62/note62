@@ -46,6 +46,13 @@ public final class AgentPanelModel {
     public internal(set) var backend: AgentBackend
     /// The provider of the direct API (used while `backend` is `.api`). It starts as the one of the settings.
     public internal(set) var provider: ProviderChoice
+    /// The conversation of the history that is shown was held with an agent or provider that is not there any more. It
+    /// is shown for reading, nothing goes out, and its text is handed to another agent only after the person chooses
+    /// one (`selectBackend`, `selectProvider`).
+    public internal(set) var recipientGone = false
+    /// The recipient the shown conversation was saved with while `recipientGone`: what is saved, exported and shown as
+    /// its agent until the person chooses one, whatever the panel itself has selected.
+    @ObservationIgnored var goneRecipient: StoredAgent?
 
     @ObservationIgnored let vault: Vault
     @ObservationIgnored let indexProvider: @MainActor () -> VaultIndex?
@@ -244,7 +251,8 @@ public final class AgentPanelModel {
     // MARK: State
 
     public var canSend: Bool {
-        !isRunning && availability == .ready && !draft.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+        let hasText = !draft.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+        return !isRunning && !recipientGone && availability == .ready && hasText
     }
 
     // MARK: Sending
@@ -296,7 +304,7 @@ public final class AgentPanelModel {
             backend = provider == .appleOnDevice ? .onDevice : .api
         }
         selectionBox.value = settings.selection(for: provider, vault: vault.id)
-        if isMissingAgent(backend) {
+        if isMissingAgent(backend), !recipientGone {
             // The agent was removed: its conversation is gone with it, the panel is back at the direct provider
             // (the model of the device is its own backend).
             backend = provider == .appleOnDevice ? .onDevice : .api
@@ -358,6 +366,7 @@ public final class AgentPanelModel {
         conversation = nil
         viewed = nil
         viewingOnly = false
+        recipientGone = false
         handoff = []
         transcriptExcluded = nil
         transcriptProtected = nil

@@ -545,6 +545,22 @@
         }
       }
     },
+    "Continue with…": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Pokračovat s…"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Continue with…"
+          }
+        }
+      }
+    },
     "Create the daily note": {
       "localizations": {
         "cs": {
@@ -1517,6 +1533,22 @@
           "stringUnit": {
             "state": "translated",
             "value": "Start With an Empty Window"
+          }
+        }
+      }
+    },
+    "The agent of this conversation is gone.": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Agent této konverzace už není."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The agent of this conversation is gone."
           }
         }
       }
@@ -17649,6 +17681,22 @@
           "stringUnit": {
             "state": "translated",
             "value": "This conflict was changed elsewhere in the meantime. The list is up to date."
+          }
+        }
+      }
+    },
+    "This conversation was held with %@, which is no longer in the settings. It is shown for reading. Choose an agent to continue: only then does it get the earlier messages.": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Tato konverzace byla vedena s agentem %@, který už není v nastavení. Zobrazuje se jen ke čtení. Pro pokračování vyberte agenta: teprve ten dostane dřívější zprávy."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "This conversation was held with %@, which is no longer in the settings. It is shown for reading. Choose an agent to continue: only then does it get the earlier messages."
           }
         }
       }

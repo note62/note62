@@ -31,9 +31,10 @@ extension AgentPanelModel {
         }
     }
 
-    /// Whether the conversation talks to this provider (not to an ACP agent).
+    /// Whether the conversation talks to this provider (not to an ACP agent). A conversation whose recipient is gone
+    /// talks to nobody, so even the provider the panel shows is a choice (the only one set up may be the one to take it).
     public func isSelected(_ choice: ProviderChoice) -> Bool {
-        if backend.usesACP { return false }
+        if backend.usesACP || recipientGone { return false }
         return provider == choice
     }
 
@@ -53,7 +54,7 @@ extension AgentPanelModel {
     public func selectProvider(_ choice: ProviderChoice) {
         providerChosenHere = true
         let target: AgentBackend = choice == .appleOnDevice ? .onDevice : .api
-        guard choice != provider || backend != target else { return }
+        guard choice != provider || backend != target || recipientGone else { return }
         backend = target
         provider = choice
         handOver()
@@ -64,7 +65,7 @@ extension AgentPanelModel {
     /// Switches to another agent. The conversation ends (the agents do not share it) and the next message starts a
     /// new one with the chosen agent.
     public func selectBackend(_ new: AgentBackend) {
-        guard new != backend else { return }
+        guard new != backend || recipientGone else { return }
         if isMissingAgent(new) { return }
         backend = new
         // The provider of the panel follows the backend: the device model is its own backend.

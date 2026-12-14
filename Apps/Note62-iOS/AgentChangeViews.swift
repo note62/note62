@@ -108,7 +108,8 @@ enum AgentSafetyNoticeText {
                     "\(name) could not be put into a mode that does not write. Its own tools may change notes: Note62 shows such changes, and you can undo them."
             )
         case .cancelled, .outputLimit, .refusal, .foldersChanged, .notesProtected, .permissionChanged, .switchedTo,
-            .noteNotSaved, .turnLimit, .onDeviceFallback, .readOnlyHistory, .freshAgentContext, .conversationDeleted:
+            .noteNotSaved, .turnLimit, .onDeviceFallback, .readOnlyHistory, .freshAgentContext, .conversationDeleted,
+            .recipientGone:
             ""
         }
     }
