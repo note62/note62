@@ -7,6 +7,11 @@ import TasksKit
 public enum RecurrenceLabel {
     public static func text(for recurrence: TaskRecurrence) -> String { text(for: recurrence, bundle: .module) }
 
+    /// The short name of a day of the week (`Mon`, `Po`), as it is in the list of days of a repeat.
+    public static func weekdayName(_ day: TaskWeekday) -> String {
+        Bundle.module.localizedString(forKey: "recurrence.weekday.\(day.rawValue)", value: nil, table: nil)
+    }
+
     static func text(for recurrence: TaskRecurrence, bundle: Bundle, language: String? = nil) -> String {
         switch recurrence {
         case .interval(let count, let unit):

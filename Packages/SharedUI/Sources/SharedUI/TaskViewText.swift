@@ -65,9 +65,10 @@ public enum TaskDates {
     public static func day(_ date: Date) -> TaskDate? { TaskDate(date, in: .current) }
 }
 
-/// The due date as a short text: "Today", "Tomorrow", else the day and month, with the time when there is one.
+/// The due date as a short text: "Today", "Tomorrow", else the day and month, with the time when there is one. The
+/// day and the time are written the way `locale` does (the month, the 12 or 24 hours); the file keeps `HH:MM`.
 public enum TaskDueText {
-    public static func text(_ due: TaskDue, now: Date = Date()) -> String {
+    public static func text(_ due: TaskDue, now: Date = Date(), locale: Locale = .current) -> String {
         var parts: [String] = []
         if let today = TaskDates.day(now) {
             if due.date == today {
@@ -78,12 +79,12 @@ public enum TaskDueText {
                 let sameYear = due.date.year == today.year
                 parts.append(
                     sameYear
-                        ? date.formatted(.dateTime.day().month(.abbreviated))
-                        : date.formatted(.dateTime.day().month(.abbreviated).year()))
+                        ? date.formatted(.dateTime.day().month(.abbreviated).locale(locale))
+                        : date.formatted(.dateTime.day().month(.abbreviated).year().locale(locale)))
             }
         }
         if parts.isEmpty { parts.append("\(due.date)") }
-        if let time = due.time { parts.append("\(time)") }
+        if let time = due.time { parts.append(time.formatted(locale: locale)) }
         return parts.joined(separator: " ")
     }
 }
