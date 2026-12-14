@@ -75,3 +75,45 @@ import Testing
                 == "attachments/Scan.PDF.n62lock")
     }
 }
+
+/// The preview paths are looked up in an index that is built once; the mapping is the one of the plain scan.
+@Suite struct NoteLinkIndexPreviewIndexTests {
+    private func tree(_ count: Int) -> TreeItem {
+        var files: [TreeItem] = []
+        for number in 0..<count {
+            let folder = "F\(number % 7)"
+            let name = number % 5 == 0 ? "img\(number).png.n62lock" : "img\(number).png"
+            files.append(TreeItem(id: "\(folder)/\(name)", name: name, kind: .attachment))
+        }
+        files.append(TreeItem(id: "Other/img1.png", name: "img1.png", kind: .attachment))
+        return TreeItem(
+            id: "", name: "Vault", kind: .folder,
+            children: files + [
+                TreeItem(id: "Note.md", name: "Note.md", kind: .note)
+            ])
+    }
+
+    @Test func theIndexIsBuiltOnceForAllTheAttachments() {
+        let index = NoteLinkIndex(root: tree(300))
+        #expect(index.previewIndexCount == 301)
+        _ = index.targets(from: "Note.md")
+        #expect(index.previewIndexCount == 301)
+    }
+
+    /// The scan the index replaced: every attachment sorted by stored path, the first one with the shown path.
+    @Test func theTargetsAreTheSameAsTheScanGave() {
+        let root = tree(120)
+        let index = NoteLinkIndex(root: root)
+        let all = root.children.filter { $0.kind == .attachment }.map(\.id).sorted()
+        func shown(_ path: String) -> String { LockedAttachment.plainPath(of: path) ?? path }
+        let targets = index.targets(from: "Note.md")
+        for path in all {
+            let expected = all.first { shown($0) == shown(path) }.map(shown)
+            #expect(targets[shown(path)]?.path == expected)
+            #expect(targets[shown(path).lowercased()]?.path == expected)
+        }
+        #expect(
+            index.resolveAttachment(linkTarget: "F1/IMG1.PNG", isWikilink: true, from: "Note.md")?.path == "F1/img1.png"
+        )
+    }
+}

@@ -329,6 +329,9 @@ extension SyncEngine {
     /// The encrypted file as downloaded on this device (it goes through the ordinary decision first), `nil` when
     /// it cannot be had now.
     private func fetchedLocalCopy(of path: String) async throws -> Data? {
+        // What the ignore rules of this vault (or the scope of the run) leave out is not downloaded: the readable
+        // file waits instead (the caller holds it), never erased for a twin that cannot be had here.
+        guard inScope(path), !skippedPaths.contains(path) else { return nil }
         do {
             try await process(path)
         } catch let error as SyncAdapterError {

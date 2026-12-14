@@ -17,22 +17,22 @@ struct TestDevice: Sendable {
     init(
         _ name: String, server: InMemoryRemoteServer, clock: TestClock,
         capabilities: SyncCapabilities = .full, options: ((inout SyncOptions) -> Void)? = nil,
-        lock: SyncLockSupport? = nil
+        lock: SyncLockSupport? = nil, ignoringSuffixes: [String] = []
     ) {
         let hooks = AdapterHooks()
         self.init(
             name, clock: clock, adapter: InMemorySyncAdapter(server: server, capabilities: capabilities, hooks: hooks),
-            hooks: hooks, options: options, lock: lock)
+            hooks: hooks, options: options, lock: lock, ignoringSuffixes: ignoringSuffixes)
     }
 
     /// A device whose adapter is any adapter; `hooks` must be the ones the adapter was built with.
     init(
         _ name: String, clock: TestClock, adapter: any SyncAdapter, hooks: AdapterHooks,
-        options: ((inout SyncOptions) -> Void)? = nil, lock: SyncLockSupport? = nil
+        options: ((inout SyncOptions) -> Void)? = nil, lock: SyncLockSupport? = nil, ignoringSuffixes: [String] = []
     ) {
         self.name = name
         self.clock = clock
-        local = InMemoryLocalStore(clock: clock)
+        local = InMemoryLocalStore(clock: clock, ignoringSuffixes: ignoringSuffixes)
         storage = InMemoryStateStorage()
         let history = InMemorySyncHistory()
         self.history = history

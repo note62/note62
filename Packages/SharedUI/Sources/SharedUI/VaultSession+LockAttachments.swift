@@ -533,7 +533,11 @@ extension VaultSession {
                 switch outcome {
                 case .settled: break
                 case .unresolved: unresolved = true
-                case .kept(let path): result.kept.append(path)
+                case .kept(let path):
+                    result.kept.append(path)
+                    // A lock that stops here (the encrypted file is not ours, or not proven) is abandoned: the
+                    // other devices must not go on treating the readable source as locked.
+                    if record.direction == .lock { refused.insert(item.from) }
                 }
                 let after = (
                     AttachmentProtection.regularFile(vault, item.from) != nil,

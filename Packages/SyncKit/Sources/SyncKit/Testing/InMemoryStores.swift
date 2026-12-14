@@ -83,14 +83,17 @@ public actor InMemoryLocalStore: SyncLocalStore {
 
     /// Folders the store leaves out on purpose, like the ignore rules of a vault.
     public nonisolated let ignoredFolders: [String]
+    /// File name endings the store leaves out as well (a rule such as `*.n62lock`).
+    public nonisolated let ignoredSuffixes: [String]
 
-    public init(clock: TestClock, ignoring ignoredFolders: [String] = []) {
+    public init(clock: TestClock, ignoring ignoredFolders: [String] = [], ignoringSuffixes: [String] = []) {
         self.clock = clock
         self.ignoredFolders = ignoredFolders
+        self.ignoredSuffixes = ignoringSuffixes
     }
 
     public nonisolated func isIgnored(_ path: String) -> Bool {
-        ignoredFolders.contains { path.hasPrefix($0 + "/") }
+        ignoredFolders.contains { path.hasPrefix($0 + "/") } || ignoredSuffixes.contains { path.hasSuffix($0) }
     }
 
     public func setBeforeOperation(_ hook: (@Sendable (InMemoryLocalStore, String) async -> Void)?) {

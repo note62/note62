@@ -149,6 +149,23 @@ extension LockJournalSyncTests {
         #expect(await mac.local.text("Secret.md") == nil, "the note is still protected: never downloaded readable")
     }
 
+    @Test func anEncryptedTwinTheVaultIgnoresIsNotFetchedAndTheReadableNoteStays() async throws {
+        let mac = TestDevice(
+            "Mac", server: server, clock: clock, lock: support("mac", encrypting: true, holdsKey: true),
+            ignoringSuffixes: [".n62lock"])
+        let phone = device("Phone")
+        await mac.local.put("Secret.md", "one\n")
+        try await mac.sync()
+        try await phone.sync()
+        try await lock(phone, "Secret.md", as: "phone")
+        try await phone.sync()
+        let report = try await mac.sync()
+        #expect(await mac.local.text("Secret.md") == "one\n", "the readable note is not erased")
+        #expect(await mac.local.data("Secret.md.n62lock") == nil, "the ignored twin is not downloaded")
+        #expect(report.lockDeferred == ["Secret.md"])
+        #expect(report.lockErased.isEmpty)
+    }
+
     @Test func aReadableNoteRecreatedAfterAnUnlockIsNotTouchedByTheLockOfBefore() async throws {
         let mac = device("Mac")
         let phone = device("Phone")

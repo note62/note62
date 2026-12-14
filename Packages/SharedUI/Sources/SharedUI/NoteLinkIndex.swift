@@ -34,6 +34,12 @@ public struct NoteLinkIndex: Sendable {
     private var attachmentsByName: [String: [Entry]] = [:]
     /// The same by the whole path (folded), the path of a protected attachment without `.n62lock`.
     private var attachmentsByPath: [String: [Entry]] = [:]
+    /// What the preview draws for a wikilink with a path, built once: the file by the path it is shown under (the
+    /// plain path of a protected one), as written and in lower case. Of several files the first by stored path.
+    private var previewByShown: [String: Entry] = [:]
+    private var previewByShownLower: [String: Entry] = [:]
+    /// How many attachments the index of the preview paths holds (tests: it is built once, not for every link).
+    var previewIndexCount: Int { previewByShown.count }
 
     public init(root: TreeItem) {
         func visit(_ item: TreeItem) {
@@ -53,6 +59,12 @@ public struct NoteLinkIndex: Sendable {
             item.children.forEach(visit)
         }
         visit(root)
+        // Sorted once, so that every lookup of a path is a dictionary access.
+        for entry in attachmentsByName.values.joined().sorted(by: { $0.path < $1.path }) {
+            let shown = LockedAttachment.plainPath(of: entry.path) ?? entry.path
+            if previewByShown[shown] == nil { previewByShown[shown] = entry }
+            if previewByShownLower[shown.lowercased()] == nil { previewByShownLower[shown.lowercased()] = entry }
+        }
     }
 
     private static func fold(_ text: String) -> String {
@@ -154,9 +166,7 @@ public struct NoteLinkIndex: Sendable {
         let key = written.trimmingCharacters(in: .whitespaces)
         guard !key.isEmpty else { return nil }
         guard key.contains("/") else { return resolveAttachment(key, from: note) }
-        func shown(_ entry: Entry) -> String { LockedAttachment.plainPath(of: entry.path) ?? entry.path }
-        let all = attachmentsByName.values.joined().sorted { $0.path < $1.path }
-        let found = all.first { shown($0) == key } ?? all.first { shown($0).lowercased() == key.lowercased() }
+        let found = previewByShown[key] ?? previewByShownLower[key.lowercased()]
         return found.map { NoteLinkTarget(path: $0.path) }
     }
 

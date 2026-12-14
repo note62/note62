@@ -103,4 +103,20 @@ import VaultKit
         #expect(folder.exists(pic + ".n62lock"))
         #expect(journal.pending().isEmpty)
     }
+
+    @Test func aLockThatMeetsAnEncryptedFileOfAnotherDeviceIsWithdrawn() async throws {
+        let (folder, session) = try await vault()
+        defer { session.stop() }
+        // The encrypted file was there before the lock began (it is not ours) and cannot be shown to be the same.
+        try folder.writeBytes(secretNote + ".n62lock", Array("N62LOCK 1\nforeign".utf8))
+        let record = try LockJournalRecord.transition(
+            .lock, items: [.init(from: secretNote, to: secretNote + ".n62lock")], device: "mac-test")
+        try session.lockJournal.beginPending(
+            record, existingTargets: [secretNote + ".n62lock"], covered: [secretNote: [pic]])
+        await session.recoverLockTransitions()
+        #expect(folder.exists(secretNote), "the readable note stays")
+        #expect(session.lockJournal.pending().isEmpty)
+        let cancel = session.lockJournal.records().first { $0.kind == .cancel }
+        #expect(cancel?.cancels == record.id && cancel?.items.map(\.from) == [secretNote])
+    }
 }
