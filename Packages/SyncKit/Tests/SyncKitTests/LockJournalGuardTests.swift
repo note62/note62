@@ -235,6 +235,28 @@ extension LockJournalSyncTests {
         #expect(await mac.local.data("Secret.md.n62lock") == nil)
     }
 
+    @Test func aNoteLockedAgainAfterAnUnlockIsNotHeldByTheUnlockOfBefore() async throws {
+        let mac = device("Mac")
+        let phone = device("Phone")
+        await mac.local.put("Secret.md", "one\n")
+        try await mac.sync()
+        try await phone.sync()
+        try await lock(mac, "Secret.md", as: "mac")
+        try await mac.sync()
+        // Unlocked for good elsewhere (finished), then locked again here, all within the wait window.
+        let unlocking = try LockJournalRecord.transition(
+            .unlock, items: [.init(from: "Secret.md.n62lock", to: "Secret.md", mode: .inPlace)], device: "phone",
+            time: Date(timeIntervalSince1970: clock.now + 100))
+        await server.put(unlocking.relativePath, try encoded(unlocking))
+        let relocking = try LockJournalRecord.transition(
+            .lock, items: [.init(from: "Secret.md", to: "Secret.md.n62lock", mode: .inPlace)], device: "mac",
+            time: Date(timeIntervalSince1970: clock.now + 200))
+        await mac.local.put(relocking.relativePath, try encoded(relocking))
+        let report = try await mac.sync()
+        #expect(report.lockDeferred.isEmpty, "the old unlock is history: nothing is held")
+        #expect(await mac.local.data("Secret.md.n62lock") != nil)
+    }
+
     @Test func aLockStartedHereWaitsWhenTheServerCannotRefuseADeletionOfAChangedSource() async throws {
         let hooks = AdapterHooks()
         let adapter = InMemorySyncAdapter(server: server, capabilities: [.changeToken], hooks: hooks)

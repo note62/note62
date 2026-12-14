@@ -146,6 +146,9 @@ extension SyncEngine {
         var id: String
         /// Seconds since 1970 at which this device first had the record file (or now).
         var seen: Double
+        /// A lock of the note that is newer than this unlock and not withdrawn: the unlock is history, it is not
+        /// going on.
+        var relocked = false
     }
 
     /// The newest in-place unlock per encrypted path (`X.n62lock`), not withdrawn.
@@ -159,6 +162,14 @@ extension SyncEngine {
                 let key = VaultPath.normalized(item.from)
                 if let known = result[key], (known.time, known.id) >= (record.time, record.id) { continue }
                 result[key] = UnlockMark(time: record.time, id: record.id, seen: seenAt[record.id] ?? now)
+            }
+        }
+        for record in records where record.kind == .transition && record.direction == .lock {
+            for item in record.items where item.mode == .inPlace {
+                guard !cancelled.contains(cancelKey(record.id, item.from)),
+                    let mark = result[VaultPath.normalized(item.to)], (record.time, record.id) > (mark.time, mark.id)
+                else { continue }
+                result[VaultPath.normalized(item.to)]?.relocked = true
             }
         }
         return result
@@ -183,7 +194,7 @@ extension SyncEngine {
     private func isUnlockUnderWay(
         _ item: LockJournalRecord.Item, by unlock: UnlockMark?, after record: LockJournalRecord
     ) -> Bool {
-        guard let unlock, (unlock.time, unlock.id) > (record.time, record.id) else { return false }
+        guard let unlock, !unlock.relocked, (unlock.time, unlock.id) > (record.time, record.id) else { return false }
         let counted = min(unlock.time.timeIntervalSince1970, unlock.seen)
         return clock() - counted < Self.lockWaitWindow
     }

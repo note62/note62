@@ -395,6 +395,17 @@ extension VaultSession {
             AttachmentProtection.planProtection(vault: vault, tree: tree, notes: paths)
         }.value
         let names = shared == .copy ? copyNames(for: plan.shared) : [:]
+        // An attachment that only these notes use is encrypted and removed: its editor (a diagram file) is settled
+        // first, as the editor of a note is, so that its text is not written as a readable copy afterwards.
+        let attachmentEditor: String?
+        do {
+            try settleClosedNotes(in: plan.exclusive)
+            attachmentEditor = try closeOpenNote(in: plan.exclusive)
+        } catch {
+            pathsBeingLocked.subtract(locking)
+            if let reopened { startOpening(reopened) }  // nothing was changed
+            throw error
+        }
         let job = await runningTransition {
             await OffMain.job {
                 Self.runLock(
@@ -407,9 +418,11 @@ extension VaultSession {
         scrubWanted = true
         guard case .done(let outcomes, let attachments) = job else {
             if let reopened { startOpening(reopened) }  // nothing was changed
+            if let attachmentEditor { startOpening(attachmentEditor) }
             throw NoteLockFailure.failed("the transition journal cannot be written")
         }
-        return await finish(outcomes, attachments: attachments, reopen: reopened, lockSession: lockSession)
+        return await finish(
+            outcomes, attachments: attachments, reopen: reopened ?? attachmentEditor, lockSession: lockSession)
     }
 
     /// Makes a locked note a plain note again: `Note.md.n62lock` becomes `Note.md`. Needs the unlocked key.
@@ -526,8 +539,14 @@ extension VaultSession {
         // Also when nothing needed converting (the folder held only locked notes, one of them open).
         if lockSession { locks.lock() }
         if let reopen {
-            // The note that was open: its new file (or the old one when it failed) is shown again.
-            startOpening(renamed[VaultPath.normalized(reopen)] ?? reopen, continuing: true)
+            // The note that was open: its new file (or the old one when it failed) is shown again. An attachment
+            // that was encrypted is shown as the protected file it is now.
+            let protected = reopen + Vault.lockedSuffix
+            if attachments.protected.contains(protected) {
+                select(protected)
+            } else {
+                startOpening(renamed[VaultPath.normalized(reopen)] ?? reopen, continuing: true)
+            }
         }
         persistWorkspace()
         return result
