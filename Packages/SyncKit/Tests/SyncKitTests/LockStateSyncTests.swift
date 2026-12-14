@@ -280,6 +280,40 @@ extension LockJournalSyncTests {
         #expect(await mac.local.data(entry.path) == nil)
     }
 
+    @Test func anUpdateOfAnAlreadySyncedLockStateFileThatCannotBeDownloadedIsRetried() async throws {
+        let hooks = AdapterHooks()
+        let refusal = RefusalSwitch()
+        let capabilities: SyncCapabilities = [.conditionalWrite, .changeToken]
+        let refusing = PathReadRefusingAdapter(
+            base: InMemorySyncAdapter(server: server, capabilities: capabilities, hooks: hooks), refusal: refusal
+        ) { $0 == ".note62/locked.json" }
+        let mac = TestDevice("Mac", clock: clock, adapter: refusing, hooks: hooks, lock: support("mac"))
+        refusal.refuses = false
+        await server.put(".note62/locked.json", "{\"version\":1}")
+        await mac.local.put("a.md", "one\n")
+        try await mac.sync()
+        try await mac.sync()
+        #expect(await mac.local.text(".note62/locked.json") == "{\"version\":1}")
+
+        // Another device updates the index; this device cannot download it, and the cursor moves on.
+        refusal.refuses = true
+        await server.put(".note62/locked.json", "{\"version\":2}")
+        let first = try await mac.sync()
+        #expect(first.lockJournalFailures.map(\.path) == [".note62/locked.json"])
+        #expect(await mac.storage.state?.lockRetry == [".note62/locked.json"])
+        #expect(await mac.local.text(".note62/locked.json") == "{\"version\":1}")
+
+        // Nothing is listed again, but the queued path is asked for.
+        let second = try await mac.sync()
+        #expect(second.lockJournalFailures.map(\.path) == [".note62/locked.json"])
+
+        refusal.refuses = false
+        try await mac.sync()
+        #expect(await mac.local.text(".note62/locked.json") == "{\"version\":2}")
+        #expect(await mac.storage.state?.lockRetry == [])
+        #expect(await server.text(".note62/locked.json") == "{\"version\":2}")
+    }
+
     @Test func theRetryQueueSurvivesARestartAndAnOldStateHasNone() throws {
         var state = SyncState()
         state.lockRetry = [".note62/lock-journal/a.json"]

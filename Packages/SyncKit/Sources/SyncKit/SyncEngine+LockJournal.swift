@@ -250,7 +250,9 @@ extension SyncEngine {
     /// server for the queued paths until they arrive or are gone, so one record that never downloads holds nothing.
     private func noteJournalFailure(_ path: String, _ message: String) {
         report.lockJournalFailures.append(.init(path: path, message: message))
-        guard localInfos[path] == nil, remoteView.entries[path] != nil else { return }
+        // An update of a file that is already here (`locked.json`, a key, a folder marker) is queued as well: the cursor
+        // moves on, and the unchanged remote update would not be named again, so the local lock state would stay old.
+        guard remoteView.entries[path] != nil else { return }
         unfetchedLockFiles.insert(path)
         if !state.lockRetry.contains(path) { state.lockRetry.append(path) }
     }
@@ -258,10 +260,11 @@ extension SyncEngine {
     /// The queued lock files (see ``SyncState/lockRetry``) that the listing of this run did not name: an incremental
     /// listing names a changed file once. They are asked for by path and join the listing, so the run tries them
     /// again. A path that the server no longer has (or that this run does not synchronize) leaves the queue; one
-    /// that cannot be asked about stays.
+    /// that cannot be asked about stays. A queued path that already has a base entry (an update that could not be
+    /// downloaded) is added only when the server version differs from the base.
     func addQueuedLockFiles() async throws {
         guard lock != nil else { return }
-        for path in state.lockRetry where remoteView.entries[path] == nil && state.entries[path] == nil {
+        for path in state.lockRetry where remoteView.entries[path] == nil {
             let gone = remoteView.deleted.contains(path) || remoteView.isComplete
             guard inScope(path), !skippedPaths.contains(path), !gone else {
                 state.lockRetry.removeAll { $0 == path }
@@ -270,6 +273,10 @@ extension SyncEngine {
             do {
                 guard let info = try await adapter.stat(path), info.size <= options.maximumFileSize else {
                     state.lockRetry.removeAll { $0 == path }
+                    continue
+                }
+                if let base = state.entries[path], base.remoteVersion == info.version {
+                    state.lockRetry.removeAll { $0 == path }  // nothing newer than what this device has
                     continue
                 }
                 var named = info
