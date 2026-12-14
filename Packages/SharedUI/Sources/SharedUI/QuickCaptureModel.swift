@@ -82,12 +82,9 @@ public final class QuickCaptureModel {
             case .task: try await session.captureTask(sent)
             }
             saved = savedName
-            if draft == sent {
-                textKind = nil
-                draft = ""
-            } else {
-                draft = Self.remainder(of: draft, after: sent)
-            }
+            let left = QuickCapture.draft(after: sent, current: draft)
+            draft = left.text
+            if left.close { textKind = nil }
         } catch {
             record(error)
         }
@@ -95,8 +92,7 @@ public final class QuickCaptureModel {
 
     /// What was typed after `sent` (the whole `draft` when it does not start with it: nothing is dropped).
     static func remainder(of draft: String, after sent: String) -> String {
-        guard draft.hasPrefix(sent) else { return draft }
-        return String(draft.dropFirst(sent.count)).drop(while: \.isNewline).description
+        QuickCapture.draft(after: sent, current: draft).text
     }
 
     // MARK: Files and notes

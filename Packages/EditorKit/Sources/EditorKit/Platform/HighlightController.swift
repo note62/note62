@@ -24,6 +24,15 @@ final class HighlightController: NSObject, NSTextStorageDelegate {
         didSet { restyleAll() }
     }
     private(set) var syntax = SyntaxModel("")
+    /// The text is not Markdown (a diagram source): it has the base style only and no tokens. Set before the text
+    /// is loaded; changing it restyles what is there.
+    var isPlainText = false {
+        didSet {
+            guard isPlainText != oldValue else { return }
+            syntax = SyntaxModel(isPlainText ? "" : storage.string)
+            restyleAll()
+        }
+    }
     /// Everything before this offset is styled with the current tokens; what follows is waiting for a slice.
     private(set) var styledEnd = 0
     private var suppressed = false
@@ -47,7 +56,7 @@ final class HighlightController: NSObject, NSTextStorageDelegate {
         storage.delegate = self
     }
 
-    var isFullyStyled: Bool { styledEnd >= storage.length && !syntax.needsRecompute }
+    var isFullyStyled: Bool { isPlainText || (styledEnd >= storage.length && !syntax.needsRecompute) }
 
     // MARK: Loading
 
@@ -56,15 +65,17 @@ final class HighlightController: NSObject, NSTextStorageDelegate {
         suppressed = true
         storage.replaceCharacters(in: NSRange(location: 0, length: storage.length), with: text)
         suppressed = false
-        syntax = SyntaxModel(storage.string)
+        syntax = SyntaxModel(isPlainText ? "" : storage.string)
         storage.setAttributes(style.baseAttributes, range: NSRange(location: 0, length: storage.length))
         styledEnd = 0
+        if isPlainText { return }
         styleNext(maxUnits: initialUnits)
         scheduleSlice()
     }
 
     /// Styles everything now (tests, and the first use of a feature that needs the whole note).
     func styleAllNow() {
+        if isPlainText { return }
         finishRecompute()
         styleNext(maxUnits: Int.max)
     }
@@ -73,6 +84,7 @@ final class HighlightController: NSObject, NSTextStorageDelegate {
         guard storage.length > 0 else { return }
         storage.setAttributes(style.baseAttributes, range: NSRange(location: 0, length: storage.length))
         styledEnd = 0
+        if isPlainText { return }
         styleNext(maxUnits: 20_000)
         scheduleSlice()
     }
@@ -167,7 +179,7 @@ final class HighlightController: NSObject, NSTextStorageDelegate {
         changeInLength delta: Int
     ) {
         MainActor.assumeIsolated {
-            guard editedMask.contains(.editedCharacters), !suppressed else { return }
+            guard editedMask.contains(.editedCharacters), !suppressed, !isPlainText else { return }
             didEdit(range: editedRange, changeInLength: delta)
         }
     }
@@ -215,6 +227,7 @@ final class HighlightController: NSObject, NSTextStorageDelegate {
     /// pending (the answer would force all of it on the spot) and on the empty last line of the note (it is told
     /// by tokenizing a copy of the whole note). For what only wants a hint (the buttons above the keyboard).
     func settledLineKind(at location: Int) -> LineKind? {
+        if isPlainText { return .plain }
         guard !syntax.needsRecompute else { return nil }
         let string = storage.string as NSString
         let line = string.lineRange(for: NSRange(location: min(location, string.length), length: 0))
@@ -225,6 +238,7 @@ final class HighlightController: NSObject, NSTextStorageDelegate {
     /// Whether the character before `location` is in a `%% comment %%` or in inline code: no command of the
     /// slash menu applies there (the menu's lines of code and frontmatter are told by ``lineKind(at:)``).
     func isInCommentOrInlineCode(before location: Int) -> Bool {
+        if isPlainText { return false }
         finishRecompute()
         guard location > 0, location <= storage.length else { return false }
         return syntax.tokens(in: (location - 1)..<location).contains { $0.kind == .comment || $0.kind == .inlineCode }
@@ -232,6 +246,7 @@ final class HighlightController: NSObject, NSTextStorageDelegate {
 
     /// What the line at `location` is, for the keys.
     func lineKind(at location: Int) -> LineKind {
+        if isPlainText { return .plain }
         finishRecompute()
         let string = storage.string as NSString
         let line = string.lineRange(for: NSRange(location: min(location, string.length), length: 0))

@@ -46,6 +46,18 @@
 - PDF: v náhledu první stránka nebo stránka z `#page=N` jako obrázek. Klik otevře plný prohlížeč `PDFView` (PDFKit) v kartě s hledáním a miniaturami.
 - Ostatní soubory (zip, docx …) jako karta s ikonou, názvem a velikostí, klik otevře Quick Look.
 
+## Soubory diagramů
+
+Soubory s příponou `.mermaid`, `.mmd` (Mermaid) a `.puml`, `.plantuml` (PlantUML), bez ohledu na velikost písmen, jsou **soubory diagramů** (`VaultKit.DiagramFile`). Pro vault, index a synchronizaci jsou to přílohy: přejmenování, přesun, koš, vyloučené složky a synchronizace se chovají jako u ostatních souborů a refaktor odkazů je bere jako přílohy. Na rozdíl od ostatních příloh se **otevřou v záložce v editoru** jako prostý text ([03](03-editor.md)) a vykreslí se v náhledu jako jeden diagram ([04](04-nahled.md)). Nejsou to poznámky: neindexuje se z nich nic (žádné tagy, vlastnosti, zpětné odkazy ani úkoly), karty Zpětné odkazy, Osnova, Vlastnosti, Tagy a Informace píšou „Platí jen pro poznámky“ a „Nepoužité přílohy“ je nenabídne ke smazání jen proto, že na ně nic neodkazuje. Ve stromu mají vlastní ikonu, v záložce a v drobečkové navigaci název včetně přípony (`tok.puml` a `tok.mmd` jsou dva soubory). Najdou se rychlým otevřením (⌘O) podle názvu.
+
+**Zamčené složky:** šifrují se jen poznámky `.md` (viz [16](16-zamcene-poznamky.md): přílohy zůstávají nešifrované), takže soubor diagramu v zamčené složce zůstane v prostém textu, jako každá jiná příloha. Přípona `.n62lock` za příponou diagramu z něj diagram neudělá.
+
+**Vložení a odkaz:** `![[tok.puml]]` vykreslí v náhledu poznámky diagram ze souboru ([04](04-nahled.md)), `[[tok.puml]]` je odkaz, který soubor otevře v editoru. Přípona se píše vždy (`MarkdownKit` pozná jako přípony diagramu i `.mermaid` a `.plantuml`, delší než šest znaků; běžné názvy poznámek s tečkou, `Verze 1.2`, zůstávají poznámkami). Odkaz se rozlišuje podle názvu jako u jiných příloh (nejbližší složka vyhrává) a není „nevyřešený“. Přejmenování a přesun souboru diagramu přepíšou odkazy i vložení ve všech poznámkách stejně jako u ostatních příloh. Chybějící soubor je nenalezené vložení.
+
+**Nový diagram:** Soubor › „Nový diagram“ (Mermaid, PlantUML), kontextová nabídka složky ve stromu a paleta příkazů založí v aktuální složce (složka vybrané položky) soubor `Untitled.mermaid` nebo `Untitled.puml` (při kolizi `Untitled 2…`, nic se nepřepíše) s minimální kostrou (`flowchart TD` s dvěma uzly, `@startuml` s jednou zprávou `@enduml`) a otevře ho v editoru. V zamčené složce se soubor zapíše nešifrovaný jako každá příloha.
+
+**Stav:** hotové na Macu; na iOS jsou soubory diagramů zatím jen přílohy (nenabízejí se v rychlém otevření a netvoří záložku, `TreeItem.editsDiagrams`), dokud editor iOS nemá režim prostého textu (navazující issue). Kopie při konfliktu uložení si ponechá příponu diagramu (`tok (local copy).puml`); `LockedNoteName.stem` vrací u diagramu celou cestu s příponou.
+
 ## Správa příloh
 
 - Příkaz „Nepoužité přílohy“: seznam příloh, na které neodkazuje žádná poznámka, s možností smazat. Se zamčenými poznámkami ve vaultu jen po odemknutí, viz [16](16-zamcene-poznamky.md).

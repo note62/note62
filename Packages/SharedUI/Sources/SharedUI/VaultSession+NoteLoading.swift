@@ -46,8 +46,11 @@ extension VaultSession {
                 lockedCopy: { [weak self] in self?.lockedCopyWriter() })
             openNote = opened
             // Attachments of a locked note would have to be encrypted too (docs/16): not yet.
-            if !isLockedPath(path) { connectAttachments(of: opened) }
-            connectLinks(of: opened)
+            // A diagram source is plain text: no attachments, links, tags or templates (docs/03).
+            if !DiagramFile.isDiagram(path) {
+                if !isLockedPath(path) { connectAttachments(of: opened) }
+                connectLinks(of: opened)
+            }
         }
         applyPendingReveal(path)
     }

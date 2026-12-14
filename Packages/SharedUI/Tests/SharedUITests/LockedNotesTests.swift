@@ -165,6 +165,63 @@ import VaultKit
         #expect(try #require(session.openNote).text.contains("neulozeno-pri-zamknuti"))
     }
 
+    /// Going to the background (iOS) locks at once, with the idle timeout still running and an unsaved edit in the
+    /// editor; the control center and the like (`.inactive`) do not lock.
+    @Test func theBackgroundLocksAtOnceAndInactiveDoesNot() async throws {
+        let folder = try lockNotesFolder()
+        let session = try await makeLockSession(folder, services: lockServices(idle: 300))
+        defer { session.stop() }
+        _ = try await session.locks.setUp(password: "pw", withRecovery: false)
+        try await session.lockNote("Secret.md")
+        try await session.locks.unlock(password: "pw")  // locking the note locked the session
+        session.open("Secret.md.n62lock")
+        #expect(await eventually { session.openNote != nil })
+        let note = try #require(session.openNote)
+        let buffer = FakeBuffer()
+        note.editor.attach(buffer)
+        buffer.type("pred-pozadim\n", in: note)
+
+        #expect(session.scenePhaseDidChange(to: .inactive))
+        #expect(session.locks.state == .unlocked)
+        #expect(session.openNote != nil)
+        #expect(session.scenePhaseDidChange(to: .active))
+        #expect(session.locks.state == .unlocked)
+
+        #expect(session.scenePhaseDidChange(to: .background))
+        #expect(session.locks.state == .locked)
+        #expect(session.openNote == nil)
+        let locked = try fileBytes(folder, "Secret.md.n62lock")
+        #expect(!dataContains(locked, "pred-pozadim"))
+        try await session.locks.unlock(password: "pw")
+        #expect(await eventually { session.openNote != nil })
+        let reopened = try #require(session.openNote)
+        #expect(reopened.text.contains("pred-pozadim"))
+        withExtendedLifetime(buffer) {}
+    }
+
+    /// An open note that cannot be saved keeps the notes open at the background too, and says so.
+    @Test func theBackgroundDoesNotLockWhenTheNoteCannotBeSaved() async throws {
+        let folder = try lockNotesFolder()
+        let session = try await makeLockSession(folder, services: lockServices())
+        defer { session.stop() }
+        _ = try await session.locks.setUp(password: "pw", withRecovery: false)
+        try await session.lockNote("Secret.md")
+        try await session.locks.unlock(password: "pw")
+        session.open("Secret.md.n62lock")
+        #expect(await eventually { session.openNote != nil })
+        let note = try #require(session.openNote)
+        let buffer = FakeBuffer()
+        note.editor.attach(buffer)
+        buffer.type("x", in: note)
+        try folder.remove("Secret.md.n62lock")
+        try FileManager.default.createDirectory(
+            at: folder.url.appendingPathComponent("Secret.md.n62lock"), withIntermediateDirectories: true)
+        #expect(!session.scenePhaseDidChange(to: .background))
+        #expect(session.locks.state == .unlocked)
+        #expect(session.locks.lockBlocked)
+        withExtendedLifetime(buffer) {}
+    }
+
     private func unlockedKey(_ folder: TempFolder, password: String) throws -> UnlockedKey {
         let storage = LockKeyStorage(vaultRoot: folder.url)
         let index = try #require(try storage.loadIndex())
