@@ -139,6 +139,23 @@ public struct MarkdownTokenizer: Sendable {
         }
     }
 
+    /// The fenced code block that has the line at `offset` (UTF-16 offset) among its lines, the fences included;
+    /// nil for a line outside any fence. Reads the stored scan, so finish a pending recompute first or the
+    /// answer may be out of date.
+    public func codeBlockExtent(containingLineAt offset: Int) -> CodeBlockExtent? {
+        guard !lines.isEmpty, offset >= 0, offset <= units.count else { return nil }
+        var first = lineIndex(at: min(offset, max(units.count - 1, 0)))
+        guard lines[first].startState.fence != nil || lines[first].endState.fence != nil else { return nil }
+        while first > 0, lines[first].startState.fence != nil { first -= 1 }
+        var last = first
+        while last + 1 < lines.count, lines[last].endState.fence != nil { last += 1 }
+        let language = lines[first].tokens.first { $0.kind == .codeLanguage }
+        let base = starts[first]
+        return CodeBlockExtent(
+            language: language.map { ($0.range.lowerBound + base)..<($0.range.upperBound + base) },
+            lines: base..<(starts[last] + lines[last].length))
+    }
+
     // MARK: Editing
 
     /// Replaces `range` (UTF-16 offsets, clamped to the text) with `replacement` and tokenizes the lines it
@@ -523,4 +540,12 @@ public struct MarkdownTokenizer: Sendable {
         }
         return result
     }
+}
+
+/// A fenced code block found by ``MarkdownTokenizer/codeBlockExtent(containingLineAt:)``.
+public struct CodeBlockExtent: Sendable, Equatable {
+    /// The first word of the info string of the opening fence (the `codeLanguage` token), nil without one.
+    public var language: Range<Int>?
+    /// Whole lines from the opening fence to the closing fence (or the end of the block), UTF-16 offsets.
+    public var lines: Range<Int>
 }
