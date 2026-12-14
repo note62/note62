@@ -7,6 +7,11 @@ extension AppearanceModel {
         active(system: scheme == .dark ? .dark : .light, increaseContrast: contrast == .increased)
     }
 
+    /// The theme of the note surface (the editor and the preview) in a window with this scheme and contrast.
+    public func surface(_ scheme: ColorScheme, _ contrast: ColorSchemeContrast) -> ActiveTheme {
+        surface(system: scheme == .dark ? .dark : .light, increaseContrast: contrast == .increased)
+    }
+
     /// `nil` follows the system.
     public var preferredColorScheme: ColorScheme? {
         switch settings.mode {

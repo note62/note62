@@ -53,6 +53,37 @@ import VaultKit
         #expect(report.listingIssues.isEmpty)
     }
 
+    @Test func markingCollisionsNamesTheComposedFileOnlyWhenItIsKept() {
+        let issues = [
+            ListingIssue(kind: .nameNotNFC, name: "cafe\u{301}.md"),
+            ListingIssue(kind: .nameNotNFC, name: "tea\u{301}.md"),
+            ListingIssue(kind: .foreignName, name: "caf\u{E9}.md"),
+        ]
+        let marked = ListingIssue.markingCollisions(issues, keptPaths: ["caf\u{E9}.md"])
+        #expect(marked[0].collidesWith == "caf\u{E9}.md")
+        #expect(marked[1].collidesWith == nil)
+        #expect(marked[2].collidesWith == nil)
+        #expect(marked[0].description == "name not in NFC on the server, collides with caf\u{E9}.md: cafe\u{301}.md")
+    }
+
+    @Test func aChangeListingKeepsWhatIsKnownAboutACollision() {
+        let known = [ListingIssue(kind: .nameNotNFC, name: "a\u{301}", collidesWith: "\u{E1}")]
+        let seen = [ListingIssue(kind: .nameNotNFC, name: "a\u{301}")]
+        #expect(ListingIssue.updated(known, with: seen, complete: false) == known)
+        #expect(ListingIssue.updated(seen, with: known, complete: false) == known)
+        #expect(ListingIssue.updated(known, with: seen, complete: true) == seen)
+    }
+
+    @Test func issuesFromAnOlderStateStillDecode() throws {
+        let old = Data(#"{"kind":"nameNotNFC","name":"a"}"#.utf8)
+        let decoded = try JSONDecoder().decode(ListingIssue.self, from: old)
+        #expect(decoded == ListingIssue(kind: .nameNotNFC, name: "a"))
+        let round = try JSONDecoder().decode(
+            ListingIssue.self,
+            from: JSONEncoder().encode(ListingIssue(kind: .nameNotNFC, name: "a", collidesWith: "b")))
+        #expect(round.collidesWith == "b")
+    }
+
     @Test func descriptionsKeepTheDiagnosticText() {
         #expect(ListingIssue(kind: .duplicateName, name: "a.md").description == "duplicate name: a.md")
         #expect(ListingIssue(kind: .foreignName, name: "README.txt").description == "README.txt")
