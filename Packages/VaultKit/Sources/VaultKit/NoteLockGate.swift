@@ -11,7 +11,9 @@ import Foundation
 /// write either started before the path was added (and ``waitForWriters(of:)`` waits for it) or is refused.
 public final class NoteLockGate: @unchecked Sendable {
     private let condition = NSCondition()
-    private var locking: Set<String> = []
+    /// How many lockings hold each note: two windows may lock the same note, and the one that ends first must not
+    /// let the other's note be written.
+    private var locking: [String: Int] = [:]
     private var running: [String: Int] = [:]
 
     private static let registryLock = NSLock()
@@ -32,29 +34,33 @@ public final class NoteLockGate: @unchecked Sendable {
     public var paths: Set<String> {
         condition.lock()
         defer { condition.unlock() }
-        return locking
+        return Set(locking.keys)
     }
 
     /// Whether the note at `path` is being locked.
     public func isLocking(_ path: String) -> Bool {
         condition.lock()
         defer { condition.unlock() }
-        return locking.contains(VaultPath.normalized(path))
+        return locking[VaultPath.normalized(path)] != nil
     }
 
     /// Marks notes as being locked: from now on every write to them is refused with
     /// ``VaultError/noteBeingLocked(_:)``. A write that is already running is not interrupted; call
-    /// ``waitForWriters(of:)`` (off the main thread) before the files are read for encryption.
+    /// ``waitForWriters(of:)`` (off the main thread) before the files are read for encryption. Every `begin` is
+    /// matched by one ``end(_:)`` of the same paths.
     public func begin(_ paths: some Sequence<String>) {
         condition.lock()
-        locking.formUnion(paths.map(VaultPath.normalized))
+        for key in Set(paths.map(VaultPath.normalized)) { locking[key, default: 0] += 1 }
         condition.unlock()
     }
 
-    /// Lets the notes be written again (the locking is done or failed).
+    /// Ends one locking of the notes: they can be written again when no other locking holds them.
     public func end(_ paths: some Sequence<String>) {
         condition.lock()
-        locking.subtract(paths.map(VaultPath.normalized))
+        for key in Set(paths.map(VaultPath.normalized)) {
+            let left = (locking[key] ?? 1) - 1
+            locking[key] = left > 0 ? left : nil
+        }
         condition.unlock()
     }
 
@@ -71,7 +77,7 @@ public final class NoteLockGate: @unchecked Sendable {
     func write<T>(to path: String, _ body: () throws -> T) throws -> T {
         let key = VaultPath.normalized(path)
         condition.lock()
-        if locking.contains(key) {
+        if locking[key] != nil {
             condition.unlock()
             throw VaultError.noteBeingLocked(path)
         }

@@ -29,6 +29,23 @@ import Testing
         }
     }
 
+    @Test func twoLockingsOfTheSameNoteEachReleaseOnlyTheirOwnHold() throws {
+        try withVault { first, folder in
+            try folder.write("a.md", "one\n")
+            let second = try Vault.open(at: folder.url)
+            // Two windows lock the note (one of them a folder around it); the first to finish does not free it.
+            first.lockGate.begin(["a.md"])
+            second.lockGate.begin(["a.md", "b.md"])
+            first.lockGate.end(["a.md"])
+            #expect(first.lockGate.isLocking("a.md"))
+            #expect(throws: VaultError.noteBeingLocked("a.md")) { try first.replaceNote("two\n", at: "a.md") }
+            second.lockGate.end(["a.md", "b.md"])
+            #expect(!first.lockGate.isLocking("a.md"))
+            try first.replaceNote("two\n", at: "a.md")
+            #expect(try text(folder, "a.md") == "two\n")
+        }
+    }
+
     @Test func aSecondWindowOnTheSameFolderSeesTheLocking() throws {
         try withVault { first, folder in
             try folder.write("a.md", "one\n")
