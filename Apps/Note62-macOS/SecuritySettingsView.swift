@@ -24,7 +24,7 @@ struct SecuritySettingsView: View {
             Text(text).foregroundStyle(.secondary)
         }
         .formStyle(.grouped)
-        .frame(height: 300)
+        .frame(maxHeight: .infinity)
     }
 }
 
@@ -102,7 +102,7 @@ private struct SecurityForm: View {
             }
         }
         .formStyle(.grouped)
-        .frame(height: 420)
+        .frame(maxHeight: .infinity)
         .sheet(item: $flow) { item in
             LockFlowSheet(session: session, flow: item) { flow = nil }
         }

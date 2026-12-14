@@ -1,6 +1,7 @@
 import IndexKit
 import SharedUI
 import SwiftUI
+import ThemeKit
 import UniformTypeIdentifiers
 import VaultKit
 
@@ -175,8 +176,9 @@ struct RefactorUndoBar: View {
                     Text(RefactorText.done(outcome)).lineLimit(1)
                     Text(detail(outcome)).font(.caption).foregroundStyle(.secondary).lineLimit(1)
                 }
-                Spacer(minLength: 8)
+                .padding(.trailing, 8)
                 Button("Undo") { undo() }
+                    .buttonStyle(AppButtonStyle(.secondary, palette: chrome))
                     .disabled(session.openNote?.isDirty == true)
                     .help("Put everything back (⌘Z in the sidebar)")
                 Button {
@@ -187,12 +189,7 @@ struct RefactorUndoBar: View {
                 .buttonStyle(.plain)
                 .accessibilityLabel("Dismiss")
             }
-            .padding(.horizontal, 12)
-            .padding(.vertical, 8)
-            .background(chrome.chrome, in: RoundedRectangle(cornerRadius: 10))
-            .overlay(RoundedRectangle(cornerRadius: 10).strokeBorder(chrome.border))
-            .shadow(color: .black.opacity(0.12), radius: 8, y: 2)
-            .padding(10)
+            .undoToast()
             .alert(
                 "The change could not be taken back",
                 isPresented: Binding(get: { failure != nil }, set: { if !$0 { failure = nil } })
