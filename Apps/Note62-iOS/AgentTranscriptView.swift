@@ -226,7 +226,7 @@ enum AgentTexts {
             String(localized: "A note was locked, so a new conversation started.")
         case .switchedTo(let name): String(localized: "Switched to \(name)")
         case .permissionChanged:
-            String(localized: "The permission level changed, so a new conversation started.")
+            String(localized: "The access of the agent changed, so a new conversation started.")
         case .noteNotSaved:
             String(localized: "The open note could not be saved, so the message was not sent.")
         case .readOnlyHistory:
@@ -246,7 +246,7 @@ enum AgentTexts {
                     """)
         case .turnLimit, .conversationDeleted, .onDeviceFallback:
             String(localized: "A new conversation started.")
-        case .agentWriteRefused, .agentChangesUnknown, .agentModeLeft, .agentModeLoop, .agentNotRestricted:
+        case .agentChangesUnknown:
             AgentSafetyNoticeText.text(of: notice)
         }
     }

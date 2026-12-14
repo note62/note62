@@ -94,6 +94,11 @@ private struct AgentEmptyState: View {
                 Text("Add an agent in the settings or choose another one.")
                     .chromeFont(11.5).foregroundStyle(chrome.muted).multilineTextAlignment(.center)
                 Button("Open Settings…", action: openSettings).controlSize(.regular)
+            case .needsAccessNotice:
+                Text("Before you start").chromeFont(14, .semibold).foregroundStyle(chrome.text)
+                Text(AgentAccessNoticeText.text)
+                    .chromeFont(11.5).foregroundStyle(chrome.muted).multilineTextAlignment(.center)
+                Button("I Understand") { model.acknowledgeAccessNotice() }.controlSize(.regular)
             case .ready:
                 Text(readyTitle).chromeFont(14, .semibold).foregroundStyle(chrome.text)
                 Text(introText)
@@ -121,7 +126,6 @@ private struct AgentEmptyState: View {
     private var introText: String {
         switch model.emptyIntro {
         case .askSearchDraft: String(localized: "Ask about your notes, search them, or have the agent draft a change.")
-        case .askSearch: String(localized: "Ask about your notes or search them.")
         case .askOpenNote: String(localized: "Ask about the open note or the text you selected.")
         }
     }
@@ -129,24 +133,23 @@ private struct AgentEmptyState: View {
     /// The promise of approval holds for the direct API; an ACP agent may also write with its own tools.
     private var writeNote: String {
         switch model.emptyNote {
+        case .fullAccess:
+            String(
+                localized:
+                    // swiftlint:disable:next line_length
+                    "This agent works with full access: it may read, change and delete files without asking. Note62 shows what it changed in your vault with a diff, and you can undo it."
+            )
         case .ownTools:
             String(
                 localized:
                     // swiftlint:disable:next line_length
-                    "This agent may write with its own tools if you allow it. Note62 shows every such change with a diff, and you can undo it."
-            )
-        case .ownToolsRefused:
-            String(
-                localized:
-                    // swiftlint:disable:next line_length
-                    "Note62 refuses this agent’s own requests to write, so it has to propose changes. An agent that writes without asking cannot be stopped: Note62 then shows the change with a diff, and you can undo it."
+                    "This agent asks you about the requests of its own tools. Note62 shows what changed in your vault with a diff, and you can undo it."
             )
         case .approval:
             String(
                 localized:
-                    "The agent never changes a note on its own: you approve each change, as the permission level in Settings says."
+                    "The agent never changes a note on its own: you approve each change."
             )
-        case .readOnly: String(localized: "The agent reads and searches your notes and changes nothing.")
         case .answersOnly: String(localized: "This model only answers: it does not change your notes.")
         }
     }
@@ -352,7 +355,7 @@ private struct EntryView: View {
             String(localized: "A note was locked, so a new conversation started.")
         case .switchedTo(let name): String(localized: "Switched to \(name)")
         case .permissionChanged:
-            String(localized: "The permission level changed, so a new conversation started.")
+            String(localized: "The access of the agent changed, so a new conversation started.")
         case .noteNotSaved:
             String(localized: "The open note could not be saved, so the message was not sent.")
         case .readOnlyHistory:
@@ -374,7 +377,7 @@ private struct EntryView: View {
         case .conversationDeleted:
             String(localized: "The conversation was deleted in another window, so a new one started.")
         case .onDeviceFallback(let fallback): QuickActionText.fallback(fallback)
-        case .agentWriteRefused, .agentChangesUnknown, .agentModeLeft, .agentModeLoop, .agentNotRestricted:
+        case .agentChangesUnknown:
             AgentSafetyNoticeText.text(of: notice)
         }
     }

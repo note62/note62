@@ -65,6 +65,22 @@
         }
       }
     },
+    "A local agent (Claude Code, Codex, …) can read, change and delete files and run commands anywhere your user account has access, also outside the vault. You are responsible for what it does. Note62 shows what it changes in your vault with a diff you can undo (not for very large notes).": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Místní agent (Claude Code, Codex, …) může číst, měnit a mazat soubory a spouštět příkazy kdekoli, kam má přístup váš uživatelský účet, i mimo vault. Za jeho kroky odpovídáte vy. Note62 ukáže, co agent ve vaultu změnil, s rozdílem, který můžete vrátit (ne u velmi velkých poznámek)."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "A local agent (Claude Code, Codex, …) can read, change and delete files and run commands anywhere your user account has access, also outside the vault. You are responsible for what it does. Note62 shows what it changes in your vault with a diff you can undo (not for very large notes)."
+          }
+        }
+      }
+    },
     "A message is longer than %@.": {
       "localizations": {
         "cs": {
@@ -225,6 +241,54 @@
         }
       }
     },
+    "Agent Access": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Přístup agenta"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Agent Access"
+          }
+        }
+      }
+    },
+    "Ask": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ptát se"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ask"
+          }
+        }
+      }
+    },
+    "Before you start": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Než začnete"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Before you start"
+          }
+        }
+      }
+    },
     "Custom order": {
       "localizations": {
         "cs": {
@@ -237,6 +301,22 @@
           "stringUnit": {
             "state": "translated",
             "value": "Custom order"
+          }
+        }
+      }
+    },
+    "Every request of the agent shows a card with the choices it offered, and you decide.": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Každá žádost agenta ukáže kartu s volbami, které agent nabídl, a rozhodujete vy."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Every request of the agent shows a card with the choices it offered, and you decide."
           }
         }
       }
@@ -289,6 +369,22 @@
         }
       }
     },
+    "Full Access": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Plný přístup"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Full Access"
+          }
+        }
+      }
+    },
     "Hide the sidebar; the ribbon opens it over the note (⌃⌘S)": {
       "localizations": {
         "cs": {
@@ -301,6 +397,22 @@
           "stringUnit": {
             "state": "translated",
             "value": "Hide the sidebar; the ribbon opens it over the note (⌃⌘S)"
+          }
+        }
+      }
+    },
+    "I Understand": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Rozumím"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "I Understand"
           }
         }
       }
@@ -369,6 +481,54 @@
         }
       }
     },
+    "The access of the agent changed, so a new conversation started.": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Přístup agenta se změnil, proto začala nová konverzace."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The access of the agent changed, so a new conversation started."
+          }
+        }
+      }
+    },
+    "The agent never changes a note on its own: you approve each change.": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Agent nikdy nezmění poznámku sám: každou změnu schvalujete vy."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The agent never changes a note on its own: you approve each change."
+          }
+        }
+      }
+    },
+    "The agent works as in a terminal: Note62 allows its requests itself and shows no card.": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Agent pracuje jako v terminálu: Note62 jeho žádosti povoluje samo a neukazuje kartu."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The agent works as in a terminal: Note62 allows its requests itself and shows no card."
+          }
+        }
+      }
+    },
     "The favorites cannot be read": {
       "localizations": {
         "cs": {
@@ -429,6 +589,38 @@
           "stringUnit": {
             "state": "translated",
             "value": "The list of favorites of this vault is damaged or newer than this app. It was left as it is."
+          }
+        }
+      }
+    },
+    "This agent asks you about the requests of its own tools. Note62 shows what changed in your vault with a diff, and you can undo it.": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Tento agent se ptá na žádosti svých vlastních nástrojů. Note62 ukáže, co se ve vaultu změnilo, s rozdílem, a můžete to vrátit."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "This agent asks you about the requests of its own tools. Note62 shows what changed in your vault with a diff, and you can undo it."
+          }
+        }
+      }
+    },
+    "This agent works with full access: it may read, change and delete files without asking. Note62 shows what it changed in your vault with a diff, and you can undo it.": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Tento agent pracuje s plným přístupem: může číst, měnit a mazat soubory bez ptaní. Note62 ukáže, co ve vaultu změnil, s rozdílem, a můžete to vrátit."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "This agent works with full access: it may read, change and delete files without asking. Note62 shows what it changed in your vault with a diff, and you can undo it."
           }
         }
       }
@@ -6953,22 +7145,6 @@
         }
       }
     },
-    "Drafts": {
-      "localizations": {
-        "cs": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Koncepty"
-          }
-        },
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Drafts"
-          }
-        }
-      }
-    },
     "Edit Definition…": {
       "localizations": {
         "cs": {
@@ -11721,22 +11897,6 @@
         }
       }
     },
-    "Permission Level": {
-      "localizations": {
-        "cs": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Úroveň oprávnění"
-          }
-        },
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Permission Level"
-          }
-        }
-      }
-    },
     "Pick a note in the sidebar or press ⌘N to create a new one.": {
       "localizations": {
         "cs": {
@@ -12445,22 +12605,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "Ran command %@"
-          }
-        }
-      }
-    },
-    "Read": {
-      "localizations": {
-        "cs": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Čtení"
-          }
-        },
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Read"
           }
         }
       }
@@ -15453,22 +15597,6 @@
         }
       }
     },
-    "The agent reads and searches your notes and changes nothing.": {
-      "localizations": {
-        "cs": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Agent čte a hledá v poznámkách a nic nemění."
-          }
-        },
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "The agent reads and searches your notes and changes nothing."
-          }
-        }
-      }
-    },
     "The agent sees the notes it reads with its tools, and the note and the selection you attach in the panel. With the direct API they go to the provider you chose; an agent program and its provider get what the agent reads. Locked notes and the folders below are never sent.": {
       "localizations": {
         "cs": {
@@ -16953,22 +17081,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "The password is wrong."
-          }
-        }
-      }
-    },
-    "The permission level changed, so a new conversation started.": {
-      "localizations": {
-        "cs": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Úroveň oprávnění se změnila, proto začala nová konverzace."
-          }
-        },
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "The permission level changed, so a new conversation started."
           }
         }
       }
@@ -19405,22 +19517,6 @@
         }
       }
     },
-    "Write": {
-      "localizations": {
-        "cs": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Zápis"
-          }
-        },
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Write"
-          }
-        }
-      }
-    },
     "Write these 24 words down in this order and keep them safe. They are not shown again.": {
       "localizations": {
         "cs": {
@@ -20057,38 +20153,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "Ask about your notes, search them, or have the agent draft a change."
-          }
-        }
-      }
-    },
-    "The agent never changes a note on its own: you approve each change, as the permission level in Settings says.": {
-      "localizations": {
-        "cs": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Agent nikdy nezmění poznámku sám: každou změnu schvaluješ podle úrovně oprávnění v Nastavení."
-          }
-        },
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "The agent never changes a note on its own: you approve each change, as the permission level in Settings says."
-          }
-        }
-      }
-    },
-    "Ask about your notes or search them.": {
-      "localizations": {
-        "cs": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Zeptej se na poznámky nebo v nich hledej."
-          }
-        },
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Ask about your notes or search them."
           }
         }
       }
@@ -23281,150 +23345,6 @@
         }
       }
     },
-    "The agent reads and searches your notes and changes nothing. A local agent’s own tools that write are refused.": {
-      "localizations": {
-        "cs": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Agent čte a hledá v poznámkách a nic nemění. Vlastní nástroje lokálního agenta, které zapisují, se odmítají."
-          }
-        },
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "The agent reads and searches your notes and changes nothing. A local agent’s own tools that write are refused."
-          }
-        }
-      }
-    },
-    "The agent reads, and it proposes changes that only you apply, one by one. A local agent’s own tools that write are refused, so it has to propose.": {
-      "localizations": {
-        "cs": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Agent čte a navrhuje změny, které použijete jen vy, jednu po druhé. Vlastní nástroje lokálního agenta, které zapisují, se odmítají, takže musí navrhovat."
-          }
-        },
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "The agent reads, and it proposes changes that only you apply, one by one. A local agent’s own tools that write are refused, so it has to propose."
-          }
-        }
-      }
-    },
-    "As Drafts, and you may allow a local agent to write with its own tools: its request shows a card, and every change is shown with a diff you can undo.": {
-      "localizations": {
-        "cs": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Jako Koncepty a lokálnímu agentovi můžete dovolit zapisovat vlastními nástroji: jeho žádost ukáže kartu a každá změna se ukáže jako rozdíl, který lze vrátit."
-          }
-        },
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "As Drafts, and you may allow a local agent to write with its own tools: its request shows a card, and every change is shown with a diff you can undo."
-          }
-        }
-      }
-    },
-    "A local agent (Claude Code, Codex, …) has tools of its own that can write to your notes without Note62. Note62 refuses their requests below the level Write and asks the agent for a mode that does not write, but it cannot stop an agent that writes without asking. It shows such changes with a diff you can undo (not for very large notes).": {
-      "localizations": {
-        "cs": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Lokální agent (Claude Code, Codex, …) má vlastní nástroje, které mohou zapisovat do poznámek bez Note62. Note62 jejich žádosti pod úrovní Zápis odmítá a žádá agenta o režim, který nezapisuje, agenta, který zapisuje bez ptaní, ale zastavit neumí. Takové změny ukáže jako rozdíl, který lze vrátit (ne u velmi velkých poznámek)."
-          }
-        },
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "A local agent (Claude Code, Codex, …) has tools of its own that can write to your notes without Note62. Note62 refuses their requests below the level Write and asks the agent for a mode that does not write, but it cannot stop an agent that writes without asking. It shows such changes with a diff you can undo (not for very large notes)."
-          }
-        }
-      }
-    },
-    "A write by the agent’s own tool was refused. At this permission level the agent has to propose changes in Note62.": {
-      "localizations": {
-        "cs": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Zápis vlastním nástrojem agenta byl odmítnut. Na této úrovni oprávnění musí agent změny navrhovat v Note62."
-          }
-        },
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "A write by the agent’s own tool was refused. At this permission level the agent has to propose changes in Note62."
-          }
-        }
-      }
-    },
-    "A write by the agent’s own tool was refused: the permission level is Read.": {
-      "localizations": {
-        "cs": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Zápis vlastním nástrojem agenta byl odmítnut: úroveň oprávnění je Čtení."
-          }
-        },
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "A write by the agent’s own tool was refused: the permission level is Read."
-          }
-        }
-      }
-    },
-    "%@ could not be put into a mode that does not write. Its own tools may change notes: Note62 shows such changes, and you can undo them.": {
-      "localizations": {
-        "cs": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "%@ se nepodařilo přepnout do režimu, který nezapisuje. Jeho vlastní nástroje mohou měnit poznámky: Note62 takové změny ukáže a můžete je vrátit."
-          }
-        },
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "%@ could not be put into a mode that does not write. Its own tools may change notes: Note62 shows such changes, and you can undo them."
-          }
-        }
-      }
-    },
-    "This agent may write with its own tools if you allow it. Note62 shows every such change with a diff, and you can undo it.": {
-      "localizations": {
-        "cs": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Tento agent smí zapisovat vlastními nástroji, pokud mu to povolíte. Note62 každou takovou změnu ukáže jako rozdíl a můžete ji vrátit."
-          }
-        },
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "This agent may write with its own tools if you allow it. Note62 shows every such change with a diff, and you can undo it."
-          }
-        }
-      }
-    },
-    "Note62 refuses this agent’s own requests to write, so it has to propose changes. An agent that writes without asking cannot be stopped: Note62 then shows the change with a diff, and you can undo it.": {
-      "localizations": {
-        "cs": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Note62 odmítá žádosti tohoto agenta o zápis jeho vlastními nástroji, takže musí změny navrhovat. Agenta, který zapisuje bez ptaní, zastavit nejde: Note62 pak změnu ukáže jako rozdíl a můžete ji vrátit."
-          }
-        },
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Note62 refuses this agent’s own requests to write, so it has to propose changes. An agent that writes without asking cannot be stopped: Note62 then shows the change with a diff, and you can undo it."
-          }
-        }
-      }
-    },
     "Created without your approval": {
       "localizations": {
         "cs": {
@@ -23537,54 +23457,6 @@
         }
       }
     },
-    "A request of the agent that touches a locked note, an excluded folder or the internal folder of the vault, or whose target cannot be checked, was refused.": {
-      "localizations": {
-        "cs": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Požadavek agenta, který se dotýká zamčené poznámky, vyloučené složky nebo vnitřní složky vaultu, nebo jehož cíl nejde ověřit, byl odmítnut."
-          }
-        },
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "A request of the agent that touches a locked note, an excluded folder or the internal folder of the vault, or whose target cannot be checked, was refused."
-          }
-        }
-      }
-    },
-    "The agent left its restricted mode and Note62 could not put it back. Its own tools may change notes.": {
-      "localizations": {
-        "cs": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Agent opustil omezený režim a Note62 ho nedokázala vrátit zpět. Jeho vlastní nástroje mohou měnit poznámky."
-          }
-        },
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "The agent left its restricted mode and Note62 could not put it back. Its own tools may change notes."
-          }
-        }
-      }
-    },
-    "The agent left its restricted mode. Note62 put it back.": {
-      "localizations": {
-        "cs": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Agent opustil omezený režim. Note62 ho vrátila zpět."
-          }
-        },
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "The agent left its restricted mode. Note62 put it back."
-          }
-        }
-      }
-    },
     "The note is not UTF-8 text, so it cannot be compared. Check the note yourself: nothing can be undone here.": {
       "localizations": {
         "cs": {
@@ -23665,22 +23537,6 @@
         }
       }
     },
-    "A request of the agent was refused because Note62 cannot check what it would change. Do it yourself or ask the agent for something simpler.": {
-      "localizations": {
-        "cs": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Požadavek agenta byl odmítnut, protože Note62 nedokáže ověřit, co by změnil. Udělejte to sami, nebo požádejte agenta o něco jednoduššího."
-          }
-        },
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "A request of the agent was refused because Note62 cannot check what it would change. Do it yourself or ask the agent for something simpler."
-          }
-        }
-      }
-    },
     "You saved this note from the editor during the turn as well, so the agent’s part cannot be told apart. Check the note yourself: nothing can be undone here.": {
       "localizations": {
         "cs": {
@@ -23693,22 +23549,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "You saved this note from the editor during the turn as well, so the agent’s part cannot be told apart. Check the note yourself: nothing can be undone here."
-          }
-        }
-      }
-    },
-    "The agent kept leaving its restricted mode, so the turn was cancelled.": {
-      "localizations": {
-        "cs": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Agent stále opouštěl omezený režim, proto byl tah zrušen."
-          }
-        },
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "The agent kept leaving its restricted mode, so the turn was cancelled."
           }
         }
       }

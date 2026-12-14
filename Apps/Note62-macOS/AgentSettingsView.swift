@@ -28,7 +28,7 @@ struct AgentSettingsView: View {
                 AgentListSection(vaultID: vaultID, searchPath: searchPath, detecting: detecting)
                 RemoteAgentsSection(vaultID: vaultID)
                 InstructionsSection(vaultID: vaultID)
-                PermissionSection(vaultID: vaultID)
+                AccessSection(vaultID: vaultID)
                 McpSettingsSection()
                 HistorySection(vaultID: vaultID)
                 PrivacySection(vaultID: vaultID)
@@ -390,49 +390,52 @@ private struct InstructionsSection: View {
     }
 }
 
-// MARK: - Permission
+// MARK: - Access
 
-/// What the tools of Note62 let the agent do; a change applies at once.
-private struct PermissionSection: View {
+/// The notice about full access (docs/08, "Plný přístup"): in the settings next to the choice and once before the first
+/// conversation with a local agent.
+enum AgentAccessNoticeText {
+    static var text: String {
+        String(
+            localized:
+                // swiftlint:disable:next line_length
+                "A local agent (Claude Code, Codex, …) can read, change and delete files and run commands anywhere your user account has access, also outside the vault. You are responsible for what it does. Note62 shows what it changes in your vault with a diff you can undo (not for very large notes)."
+        )
+    }
+}
+
+/// How much a local agent may do; a change applies at once.
+private struct AccessSection: View {
     let vaultID: UUID?
     @Environment(AgentSettingsModel.self) private var settings
     @Environment(\.chrome) private var chrome
 
-    private var level: AgentPermissionLevel { settings.settings(for: vaultID).permission }
+    private var access: AgentAccess { settings.settings(for: vaultID).permission }
 
     var body: some View {
         Section {
             AppSegmentedControl(
-                options: [
-                    (AgentPermissionLevel.read, Text("Read")), (.drafts, Text("Drafts")), (.write, Text("Write")),
-                ],
-                selection: Binding(get: { level }, set: { settings.setPermission($0, for: vaultID) })
+                options: [(AgentAccess.full, Text("Full Access")), (.ask, Text("Ask"))],
+                selection: Binding(get: { access }, set: { settings.setAccess($0, for: vaultID) })
             )
-            .accessibilityLabel(Text("Permission Level"))
-            Text(description(level)).chromeFont(12).foregroundStyle(chrome.muted)
+            .accessibilityLabel(Text("Agent Access"))
+            Text(description(access)).chromeFont(12).foregroundStyle(chrome.muted)
         } header: {
-            Text("Permission Level")
+            Text("Agent Access")
         } footer: {
             VStack(alignment: .leading, spacing: 4) {
-                Text(
-                    // swiftlint:disable:next line_length
-                    "A local agent (Claude Code, Codex, …) has tools of its own that can write to your notes without Note62. Note62 refuses their requests below the level Write and asks the agent for a mode that does not write, but it cannot stop an agent that writes without asking. It shows such changes with a diff you can undo (not for very large notes)."
-                )
+                Text(AgentAccessNoticeText.text)
                 Text("A change applies at once.")
             }
         }
     }
 
-    private func description(_ level: AgentPermissionLevel) -> LocalizedStringKey {
-        switch level {
-        case .read:
-            "The agent reads and searches your notes and changes nothing. A local agent’s own tools that write are refused."
-        case .drafts:
-            // swiftlint:disable:next line_length
-            "The agent reads, and it proposes changes that only you apply, one by one. A local agent’s own tools that write are refused, so it has to propose."
-        case .write:
-            // swiftlint:disable:next line_length
-            "As Drafts, and you may allow a local agent to write with its own tools: its request shows a card, and every change is shown with a diff you can undo."
+    private func description(_ access: AgentAccess) -> LocalizedStringKey {
+        switch access {
+        case .full:
+            "The agent works as in a terminal: Note62 allows its requests itself and shows no card."
+        case .ask:
+            "Every request of the agent shows a card with the choices it offered, and you decide."
         }
     }
 }
