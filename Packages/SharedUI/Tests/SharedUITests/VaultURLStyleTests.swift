@@ -43,7 +43,9 @@ import Testing
         #expect(HTMLVaultURLs.cssUnescaped(#"a\(b\29 c\0"#) == "a(b)c\u{FFFD}")
     }
 
-    @Test(arguments: [#"url(note62\3a //vault/attachments/photo.png)"#, #"url( "note\36 2://vault/attachments/photo.png")"#])
+    @Test(arguments: [
+        #"url(note62\3a //vault/attachments/photo.png)"#, #"url( "note\36 2://vault/attachments/photo.png")"#,
+    ])
     func anEscapedSchemeInAStyleIsFound(_ style: String) {
         let markdown = "<div style='background-image:\(style)'>photo</div>\n"
         let path = "attachments/photo.png"
@@ -53,10 +55,47 @@ import Testing
         #expect(found == [path])
     }
 
+    /// A backslash and a line break inside a quoted CSS string is a line continuation: CSS drops both, so the style
+    /// shows `attachments/photo.png`. The break is written as a character reference in the attribute.
+    @Test(arguments: ["pho\\&#10;to", "pho\\&#13;&#10;to", "pho\\&#12;to", "no\\&#10;te62://vault/attachments/photo"])
+    func aLineContinuationInAQuotedStyleURLIsDropped(_ written: String) {
+        let url = written.hasPrefix("no") ? written : "note62://vault/attachments/" + written
+        let markdown = "<div style=\"background-image:url('\(url).png')\">photo</div>\n"
+        let path = "attachments/photo.png"
+        let tree = AttachmentLinkDestinationTests().tree(with: [path])
+        let found = AttachmentProtection.attachments(
+            in: markdown, of: "Note.md", index: NoteLinkIndex(root: tree), tree: tree)
+        #expect(found == [path])
+    }
+
+    @Test func cssUnescapingDropsALineContinuation() {
+        #expect(HTMLVaultURLs.cssUnescaped("a\\\nb\\\r\nc") == "abc")
+    }
+
+    /// The preview resolves the whole destination of an image, so a `#` in it is part of the file name.
+    @Test func aHashInAnImageDestinationIsPartOfItsFileName() {
+        let path = "attachments/photo#1.png"
+        let tree = AttachmentLinkDestinationTests().tree(with: [path])
+        for markdown in ["![](attachments/photo#1.png)\n", "![](attachments/photo%231.png)\n"] {
+            let found = AttachmentProtection.attachments(
+                in: markdown, of: "Note.md", index: NoteLinkIndex(root: tree), tree: tree)
+            #expect(found == [path], "\(markdown)")
+        }
+    }
+
+    @Test func aRedirectedImageWithAHashInItsNameIsRewrittenOnce() {
+        let path = "attachments/photo#1.png"
+        let tree = AttachmentLinkDestinationTests().tree(with: [path, "attachments/photo"])
+        let redirect = AttachmentProtection.redirectedText(
+            "![](attachments/photo#1.png)\n", of: "Note.md", tree: tree, renames: [path: "copy.png"])
+        #expect(redirect == .rewritten("![](attachments/copy.png)\n"))
+    }
+
     /// Every parenthesis of a long URL of another scheme is a place a URL may start: each is rejected by its scheme,
     /// not read to the end of the style again.
     @Test func manyParenthesesInAnotherURLAreReadOnce() {
-        let markdown = "<div style=\"background:url('https://example.com/"
+        let markdown =
+            "<div style=\"background:url('https://example.com/"
             + String(repeating: "(", count: 20000) + "?x=1&y=2')\">x</div>\n"
         let tree = AttachmentLinkDestinationTests().tree(with: [])
         let clock = ContinuousClock()

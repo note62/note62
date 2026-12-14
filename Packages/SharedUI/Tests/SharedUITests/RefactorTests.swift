@@ -39,6 +39,26 @@ import VaultKit
         }
     }
 
+    /// The preview serves a plain file before the protected twin, so an attachment that takes the plain name of a
+    /// protected one would show its image in the notes of the protected one.
+    @Test func anAttachmentCannotTakeThePlainNameOfAProtectedAttachment() async throws {
+        let folder = try vaultFolder()
+        try folder.write("attachments/pic.png.n62lock", "locked image")
+        try folder.write("attachments/other.png", "other image")
+        try folder.write("Other/other.png", "another image")
+        try folder.write("Work/other.png.n62lock", "locked too")
+        let session = try await session(folder)
+        defer { session.stop() }
+        await #expect(throws: RefactorError.refactor(.destinationExists("attachments/pic.png"))) {
+            _ = try await session.planRefactor(.rename(path: "attachments/other.png", name: "pic.png"))
+        }
+        await #expect(throws: RefactorError.refactor(.destinationExists("Work/other.png"))) {
+            _ = try await session.planRefactor(.move(path: "Other/other.png", folder: "Work"))
+        }
+        // Another name is fine.
+        _ = try await session.planRefactor(.rename(path: "attachments/other.png", name: "third.png"))
+    }
+
     /// A note that is being encrypted is replaced by its locked file: a rewrite of its links now would be lost.
     @Test func aRenameThatRewritesANoteThatIsBeingLockedIsRefused() async throws {
         let folder = try vaultFolder()

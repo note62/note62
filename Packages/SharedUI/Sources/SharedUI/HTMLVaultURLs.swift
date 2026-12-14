@@ -218,7 +218,11 @@ struct HTMLVaultURLs {
             var e = p
             var escaped = false
             while e < u.count, !endsStyleURL(u[e], quote: quote) {
-                if u[e] == 0x5C, e + 1 < u.count, !isNewline(u[e + 1]) {
+                if u[e] == 0x5C, quote != nil, e + 1 < u.count, isNewline(u[e + 1]) {
+                    // A line continuation inside a quoted string: CSS drops the backslash and the line break.
+                    escaped = true
+                    e += u[e + 1] == 0x0D && e + 2 < u.count && u[e + 2] == 0x0A ? 3 : 2
+                } else if u[e] == 0x5C, e + 1 < u.count, !isNewline(u[e + 1]) {
                     escaped = true
                     e = endOfEscape(u, after: e)
                 } else {
@@ -261,6 +265,10 @@ struct HTMLVaultURLs {
     private func startsWith(_ prefix: [UInt16], _ u: [UInt16], at p: Int, quote: UInt16?) -> Bool {
         var e = p
         for expected in prefix {
+            // A line continuation inside a quoted string is dropped before the character is read.
+            while quote != nil, e + 1 < u.count, u[e] == 0x5C, isNewline(u[e + 1]) {
+                e += u[e + 1] == 0x0D && e + 2 < u.count && u[e + 2] == 0x0A ? 3 : 2
+            }
             guard e < u.count, !endsStyleURL(u[e], quote: quote) else { return false }
             var unit = u[e]
             if unit == 0x5C {
@@ -328,6 +336,12 @@ extension HTMLVaultURLs {
         while let scalar = scalars.popFirst() {
             guard scalar == "\\", let next = scalars.first else {
                 result.unicodeScalars.append(scalar)
+                continue
+            }
+            if ["\n", "\r", "\u{0C}"].contains(next) {
+                // A line continuation (in a quoted string): the backslash and the line break are dropped.
+                scalars.removeFirst()
+                if next == "\r", scalars.first == "\n" { scalars.removeFirst() }
                 continue
             }
             var hex = ""

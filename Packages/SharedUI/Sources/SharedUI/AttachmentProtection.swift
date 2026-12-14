@@ -113,6 +113,9 @@ enum AttachmentProtection {
         /// The destination is in the scheme of the preview (`note62://vault/…`, `VaultURL`): `target` is the vault path
         /// it names with a leading `/`, and a redirect rewrites the whole URL.
         var isVaultURL = false
+        /// The target is the whole destination, a `#` in it is part of the file name (`photo#1.png`): the preview
+        /// resolves the destination of an image so, while the model reads the link target up to the `#`.
+        var isWholeDestination = false
     }
 
     /// The links of `text` that may point to a file that is not a note: wikilinks, embeds, inline links and images, and
@@ -140,11 +143,12 @@ enum AttachmentProtection {
             link(target: $0.target, range: $0.range)
                 ?? FileLink(target: $0.target, targetRange: $0.range, percentEncoded: true)
         }
+        result += wholeDestinations(of: result, in: document.text)
         result += vaultURLs(in: document, besides: result.compactMap(\.targetRange))
         return result
     }
 
-    private static func isVaultURL(_ target: String) -> Bool { VaultURL.parts(of: target) != nil }
+    static func isVaultURL(_ target: String) -> Bool { VaultURL.parts(of: target) != nil }
 
     /// The link for a destination in the scheme of the preview, `nil` for any other.
     static func link(target: String, range: Range<Int>?) -> FileLink? {
@@ -527,7 +531,10 @@ enum AttachmentProtection {
             else { continue }
             let nsRange = NSRange(location: range.lowerBound, length: range.count)
             guard nsRange.location >= 0, NSMaxRange(nsRange) <= source.length else { return .invalid }
-            let written = source.substring(with: nsRange)
+            // A destination that two readings resolve (with and without its `#`) is rewritten once.
+            guard !edits.contains(where: { $0.range == nsRange }) else { continue }
+            var written = source.substring(with: nsRange)
+            if link.isWholeDestination { written = written.replacingHashes(except: "&", with: "%23") }
             if link.isVaultURL {
                 guard let url = redirectedVaultURL(written, to: newName, from: target.path) else { return .invalid }
                 edits.append((nsRange, url))

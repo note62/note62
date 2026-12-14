@@ -39,6 +39,43 @@ extension LockJournalSyncTests {
         #expect(moved != before)
     }
 
+    @Test func aReadableNoteWaitsWhenTheRecordOfItsLockCannotBeDownloaded() async throws {
+        let hooks = AdapterHooks()
+        let refusal = RefusalSwitch()
+        let refusing = JournalReadRefusingAdapter(
+            base: InMemorySyncAdapter(server: server, capabilities: [.conditionalWrite, .changeToken], hooks: hooks),
+            refusal: refusal)
+        let mac = TestDevice("Mac", clock: clock, adapter: refusing, hooks: hooks, lock: support("mac"))
+        await mac.local.put("Secret.md", "one\n")
+        await mac.local.put("Edited.md", "one\n")
+        try await mac.sync()
+        try await mac.sync()
+        // Another device locked both notes; its records cannot be downloaded here. An edit was made here meanwhile.
+        await mac.local.put("Edited.md", "edited here\n")
+        for name in ["Secret.md", "Edited.md"] {
+            let entry = try record(name, name + ".n62lock", by: "phone")
+            await server.put(entry.path, entry.data)
+            await server.put(name + ".n62lock", cipher)
+            await server.remove(name)
+        }
+
+        let report = try await mac.sync()
+        #expect(report.failed.isEmpty && !report.lockJournalFailures.isEmpty)
+        // Neither is deleted here (plain content into the trash and the history) nor uploaded readable.
+        #expect(await mac.local.text("Secret.md") == "one\n")
+        #expect(await mac.local.text("Edited.md") == "edited here\n")
+        #expect(await server.data("Edited.md") == nil)
+        #expect(Set(report.lockDeferred) == ["Secret.md", "Edited.md"])
+        #expect(report.deletedLocal.isEmpty)
+
+        // The records arrive: the lock is applied as usual.
+        refusal.refuses = false
+        let later = try await mac.sync()
+        #expect(later.lockJournalFailures.isEmpty)
+        #expect(await mac.local.text("Secret.md") == nil)
+        #expect(await server.data("Edited.md") == nil)
+    }
+
     @Test func aLockFollowedByAFinishedUnlockDoesNotHoldTheNote() async throws {
         let mac = device("Mac")
         await mac.local.put("Secret.md", "one\n")

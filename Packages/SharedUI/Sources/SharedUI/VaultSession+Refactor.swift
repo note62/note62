@@ -120,9 +120,11 @@ extension VaultSession {
         return item.children.contains { holdsProtectedAttachment($0) }
     }
 
-    /// A note must not take the name of a locked note (`B.md` beside `B.md.n62lock`): both would be the note `B`.
+    /// A note must not take the name of a locked note (`B.md` beside `B.md.n62lock`): both would be the note `B`. An
+    /// attachment must not take the plain name of a protected one (`pic.png` beside `pic.png.n62lock`): the preview
+    /// serves the plain file before the protected twin, so the notes would show the wrong image.
     private func refuseLockedSibling(_ destination: String, of source: String) throws {
-        guard root.item(at: source)?.kind == .note else { return }
+        guard let kind = root.item(at: source)?.kind, kind == .note || kind == .attachment else { return }
         let locked = destination + Vault.lockedSuffix
         let onDisk = FileManager.default.fileExists(atPath: vault.rootURL.path + "/" + locked)
         if root.item(at: locked) != nil || onDisk {

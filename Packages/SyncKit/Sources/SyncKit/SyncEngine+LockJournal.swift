@@ -33,6 +33,7 @@ extension SyncEngine {
         guard let lock else { return }
         let journal = order.filter { LockJournalPaths.isJournalFile($0) }
         for path in journal { try await processJournalFile(path) }
+        if journalFetchFailed { holdTransitionCandidates() }
         // The backups of files erased earlier are kept for a limited time only.
         try? await local.removeErasedCopies(olderThan: Date(timeIntervalSince1970: clock() - Self.erasedCopyRetention))
 
@@ -223,6 +224,19 @@ extension SyncEngine {
     private func noteJournalFailure(_ path: String, _ message: String) {
         report.lockJournalFailures.append(.init(path: path, message: message))
         if localInfos[path] == nil && remoteView.entries[path] != nil { journalFetchFailed = true }
+    }
+
+    /// A record of the journal that was listed could not be downloaded, so the lock transitions it describes are not
+    /// known. Every readable path that has an encrypted twin (`X.md` beside `X.md.n62lock`) may be the source of such a
+    /// transition: the ordinary decision would take its removal on the server for a deletion (plain content into the
+    /// history and the trash) or upload an edit of it readable beside the twin, and a retry of the journal could not
+    /// undo either. They wait, like a lock that is under way, until the records can be fetched.
+    private func holdTransitionCandidates() {
+        let suffix = "." + LockedFile.pathExtension
+        for path in order where !path.hasSuffix(suffix) && !LockJournalPaths.isJournalFile(path) {
+            let twin = path + suffix
+            if remoteView.entries[twin] != nil || localInfos[twin] != nil { holdLocalFile(path) }
+        }
     }
 
     /// How long a lock record whose encrypted file has not arrived keeps the readable file out of the ordinary

@@ -1,0 +1,40 @@
+import Foundation
+import MarkdownKit
+
+extension AttachmentProtection {
+    /// The renderer resolves the destination of an image as a whole path (`![](attachments/photo#1.png)` shows
+    /// `attachments/photo#1.png`, see `resolveRelative` and `vaultURL` of the web preview), but the model reads a link
+    /// target up to the `#`. For every destination with a `#` this adds the reading of the renderer; one that names no
+    /// file of the vault is ignored by the callers.
+    static func wholeDestinations(of links: [FileLink], in text: String) -> [FileLink] {
+        let source = text as NSString
+        var result: [FileLink] = []
+        for link in links where !link.isWikilink && !link.isVaultURL && link.percentEncoded {
+            guard let range = link.targetRange, range.lowerBound >= 0, range.upperBound <= source.length else {
+                continue
+            }
+            let written = VaultURL.unescapingMarkdown(
+                source.substring(with: NSRange(location: range.lowerBound, length: range.count)))
+            guard written.contains("#"), !written.hasPrefix("#") else { continue }
+            let target = written.removingPercentEncoding ?? written
+            guard target != link.target, !isVaultURL(target) else { continue }
+            var whole = FileLink(target: target, targetRange: range, percentEncoded: true)
+            whole.isWholeDestination = true
+            result.append(whole)
+        }
+        return result
+    }
+}
+
+extension String {
+    /// The `#` characters not directly after `except` (the `#` of `&#38;` is a character reference) replaced.
+    func replacingHashes(except: Character, with replacement: String) -> String {
+        var result = ""
+        var previous: Character?
+        for character in self {
+            result += character == "#" && previous != except ? replacement : String(character)
+            previous = character
+        }
+        return result
+    }
+}
