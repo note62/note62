@@ -106,6 +106,9 @@ public enum ACPPromptBlock: Sendable, Equatable {
     case text(String)
     /// A file the agent may read through `fs/read_text_file` (an absolute `file://` URI).
     case resourceLink(uri: String, name: String, mimeType: String? = nil)
+    /// An image (`ImageContent`): base64 data and the MIME type. Only for an agent that announced
+    /// `promptCapabilities.image`.
+    case image(data: Data, mimeType: String)
 
     var json: JSONValue {
         switch self {
@@ -115,6 +118,10 @@ public enum ACPPromptBlock: Sendable, Equatable {
             var object: [String: JSONValue] = ["type": "resource_link", "uri": .string(uri), "name": .string(name)]
             if let mimeType { object["mimeType"] = .string(mimeType) }
             return .object(object)
+        case .image(let data, let mimeType):
+            return .object([
+                "type": "image", "data": .string(data.base64EncodedString()), "mimeType": .string(mimeType),
+            ])
         }
     }
 }

@@ -20,6 +20,8 @@ struct ViewKanbanView: View {
             }
             .padding(16)
         }
+        // Without the frame a board without lanes is as high as its empty content and cuts the empty state.
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
         .background(chrome.background)
         .overlay {
             if board.cardCount == 0 {
