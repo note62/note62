@@ -304,4 +304,35 @@ import VaultKit
         }
         #expect(Set(list.paths) == ["Garden.md", "Inbox.md", "Work/Todo.md"])
     }
+
+    @Test func aSnapshotOlderThanTheOneAWindowHasIsIgnored() async throws {
+        let folder = try vaultFolder()
+        let session = try await session(folder)
+        defer { session.stop() }
+        let older = FavoritesList(paths: ["Garden.md"])
+        let newer = FavoritesList(paths: ["Garden.md", "Inbox.md"])
+        // The write that finished first is shown, the one that was made first but arrives later is not.
+        session.adoptFavorites(newer, revision: 7)
+        session.adoptFavorites(older, revision: 6)
+        #expect(session.favoritePaths == ["Garden.md", "Inbox.md"])
+        // The same holds for a result that a sibling window hands over.
+        session.adoptFavorites(older, revision: 5)
+        #expect(session.favoritePaths == ["Garden.md", "Inbox.md"])
+        session.adoptFavorites(FavoritesList(paths: ["Inbox.md"]), revision: 8)
+        #expect(session.favoritePaths == ["Inbox.md"])
+    }
+
+    @Test func theStoreNumbersItsWritesPerVault() throws {
+        let one = try TempFolder()
+        let other = try TempFolder()
+        let store = FavoritesStore(vault: try Vault.open(at: one.url))
+        let first = try store.update(applying: [.add("A.md")])
+        let second = try store.update(applying: [.add("B.md")])
+        let unchanged = try store.update(applying: [.add("B.md")])
+        #expect(second.revision > first.revision && unchanged.revision == second.revision)
+        #expect(second.list.paths == ["A.md", "B.md"] && store.snapshot().revision == second.revision)
+        // Another vault counts on its own.
+        let otherStore = FavoritesStore(vault: try Vault.open(at: other.url))
+        #expect(try otherStore.update(applying: [.add("C.md")]).revision == 1)
+    }
 }
