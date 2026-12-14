@@ -16,6 +16,12 @@ extension VaultSession {
         /// Folders that were rescanned (`""` for the whole vault).
         var rescanned: [String] = []
 
+        /// The file at `path` itself may have changed: an event named it, or the whole vault was read again (events
+        /// were lost). A rescan of its folder alone (a sibling came or went) does not say that.
+        func changes(file path: String) -> Bool {
+            changedPaths.contains { VaultPath.normalized($0) == VaultPath.normalized(path) } || rescanned.contains("")
+        }
+
         func affects(_ path: String) -> Bool {
             if changedPaths.contains(where: { VaultPath.normalized($0) == VaultPath.normalized(path) }) { return true }
             return rescanned.contains { VaultPath.isDescendant(path, of: $0) }

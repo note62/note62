@@ -26,12 +26,15 @@ import VaultKit
         #expect(session.openAttachmentPath == "attachments/pic.png.n62lock")
     }
 
-    @Test func aChangeOfAnotherFileLeavesTheGenerationAlone() async throws {
-        let (_, session) = try await session()
-        defer { session.stop() }
-        session.openAttachmentPath = "attachments/pic.png.n62lock"
-        let before = session.attachmentGeneration
-        await session.handle([.changed("Note.md")])
-        #expect(session.attachmentGeneration == before)
+    @Test func onlyTheFileItselfOrALostEventCountsAsAChange() {
+        let tree = TreeItem(id: "", name: "Vault", kind: .folder)
+        func refresh(changed: [String], rescanned: [String]) -> VaultSession.Refresh {
+            VaultSession.Refresh(result: .success(tree), changedPaths: changed, rescanned: rescanned)
+        }
+        let shown = "attachments/pic.png.n62lock"
+        #expect(refresh(changed: [shown], rescanned: []).changes(file: shown))
+        #expect(refresh(changed: [], rescanned: [""]).changes(file: shown), "events were lost")
+        #expect(!refresh(changed: ["Note.md"], rescanned: []).changes(file: shown))
+        #expect(!refresh(changed: ["attachments/new.png"], rescanned: ["attachments"]).changes(file: shown))
     }
 }

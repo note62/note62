@@ -560,7 +560,7 @@ public final class VaultSession {
         if let shown = openAttachmentPath {
             if root.item(at: shown) == nil {
                 openAttachmentPath = nil
-            } else if outcome.affects(shown) {
+            } else if outcome.changes(file: shown) {
                 attachmentGeneration &+= 1
             }
         }
