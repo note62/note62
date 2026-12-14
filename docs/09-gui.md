@@ -254,7 +254,7 @@ Panel agenta (záložka Agent): hlavička (44 pt; `AgentHeader`) má vlevo náze
 
 ### Stav první verze (F5-1, F5-4)
 
-- Vault se vybírá systémovým výběrem složky (security-scoped bookmark, `AppModel` ze `SharedUI`), menu vaultů je v nabídce u názvu v prvním sloupci.
+- Vault se vybírá systémovým výběrem složky (security-scoped bookmark, `AppModel` ze `SharedUI`), menu vaultů je v nabídce u názvu v prvním sloupci. Stejná nabídka má „Spotlight…“: sheet s přepínačem indexování poznámek ve Spotlightu a vyloučenými složkami (viz [10](10-integrace.md)).
 - Poznámka: přepínač Editor / Náhled (na iPadu i Vedle sebe), ukládání přes `OpenNote`.
 - **Synchronizace (F5-6):** ikona stavu (vypnuto / synchronizováno / probíhá / chyba nebo konflikty) je v liště prvního sloupce a otevře sheet Synchronizace se stavem, tlačítkem „Synchronizovat“, konflikty a nastavením (server, šifrování); podrobně v [06](06-sync.md).
 - **iPad:** jeden `NavigationSplitView` se třemi sloupci (složky, poznámky složky, poznámka), bez tab baru, v úzkém okně se sloupce složí sami. V prvním sloupci je nahoře **Dnes** (otevře dnešní denní poznámku, vytvoří ji, když chybí) a **Úkoly** (prostřední sloupec ukáže pohledy úkolů), pod nimi složky; hledání přes index je ve vyhledávacím poli prvního sloupce.
