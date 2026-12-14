@@ -130,4 +130,28 @@ private func notesByAge() throws -> TempFolder {
         await session.emptyWindowTask?.value
         #expect(session.tabs.map(\.path) == ["Sub/B.md"])
     }
+
+    @Test func thePhoneOpensNothingWhenTheOpenNoteIsDeleted() async throws {
+        let folder = try TempFolder()
+        try folder.write("Only.md", "# Only\n")
+        let session = try await windowSession(folder)
+        defer { session.stop() }
+        session.fillsEmptyWindow = false
+        session.open("Only.md")
+        #expect(await eventually { session.openNote?.path == "Only.md" })
+        _ = try await session.moveToTrash("Only.md")
+        #expect(session.emptyWindowTask == nil)
+        #expect(session.tabs.isEmpty)
+        #expect(session.root.children.filter { $0.kind == .note }.isEmpty)
+    }
+
+    @Test func aNoteCreatedWithoutOpeningLeavesTheTabsAlone() async throws {
+        let folder = try notesByAge()
+        let session = try await windowSession(folder)
+        defer { session.stop() }
+        session.open("A.md")
+        let path = try #require(await session.createNote(named: "Fresh", opening: false))
+        #expect(session.root.item(at: path) != nil)
+        #expect(session.tabs.map(\.path) == ["A.md"])
+    }
 }

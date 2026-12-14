@@ -36,7 +36,14 @@ extension VaultSession {
         return .note(newest.path)
     }
 
-    /// Opens ``emptyWindowTarget()`` in a tab, unless a tab was opened meanwhile.
+    #if os(macOS)
+    static let platformFillsEmptyWindow = true
+    #else
+    static let platformFillsEmptyWindow = false
+    #endif
+
+    /// Opens ``emptyWindowTarget()`` in a tab, unless a tab was opened meanwhile (also while the new note of an
+    /// empty vault was being written: it is then only created, not opened over what the person chose).
     func openEmptyWindowTarget() async {
         let target = await emptyWindowTarget()
         guard !isStopped, !Task.isCancelled, tabs.isEmpty else { return }
@@ -44,12 +51,15 @@ extension VaultSession {
         case .note(let path):
             open(path)
         case .newNote:
-            await createNote(named: String(localized: "Untitled"), in: "")
+            let path = await createNote(named: String(localized: "Untitled"), in: "", opening: false)
+            guard let path, !isStopped, !Task.isCancelled, tabs.isEmpty else { return }
+            open(path)
         }
     }
 
     /// Starts ``openEmptyWindowTarget()``; `emptyWindowTask` lets a test wait for it.
     func openEmptyWindowTargetSoon() {
+        guard fillsEmptyWindow else { return }
         emptyWindowTask?.cancel()
         emptyWindowTask = Task { [weak self] in await self?.openEmptyWindowTarget() }
     }
