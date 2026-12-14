@@ -9,6 +9,7 @@ extension EditorCommands {
         case .inProgress: "@"
         case .done: "x"
         case .cancelled: "-"
+        case .postponed: "~"
         }
     }
 
@@ -18,6 +19,7 @@ extension EditorCommands {
         case 0x40: .inProgress
         case 0x78, 0x58: .done
         case 0x2D: .cancelled
+        case 0x7E: .postponed
         default: nil
         }
     }

@@ -120,17 +120,17 @@ public struct TextStyle: Sendable, Hashable {
         case .quoteMarker: TextStyle(foreground: .syntaxMarker)
         case .calloutMarker: TextStyle(foreground: .syntaxCallout, bold: true)
         case .listMarker: TextStyle(foreground: .syntaxMarker)
-        // The checkbox stays visible text (docs/03): `[ ]` quiet like the other syntax, `[@]` accent and bold, `[x]` and
+        // The checkbox stays visible text (docs/03): `[ ]` and `[~]` quiet like the other syntax, `[@]` accent and bold, `[x]` and
         // `[-]` grey and struck through. Clickable circles are only in the preview.
         case .taskCheckbox(let state):
             switch state {
-            case .open: TextStyle(foreground: .syntaxMarker)
+            case .open, .postponed: TextStyle(foreground: .syntaxMarker)
             case .inProgress: TextStyle(foreground: .accent, bold: true)
             case .done, .cancelled: TextStyle(foreground: .syntaxStrikethrough, strikethrough: true)
             }
         case .taskText(let state):
             switch state {
-            case .open, .inProgress: TextStyle()
+            case .open, .inProgress, .postponed: TextStyle()
             case .done: TextStyle(foreground: .syntaxStrikethrough, strikethrough: true)
             case .cancelled: TextStyle(foreground: .syntaxStrikethrough, strikethrough: true)
             }
