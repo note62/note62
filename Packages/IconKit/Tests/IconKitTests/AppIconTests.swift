@@ -12,32 +12,30 @@ import Testing
         return url
     }()
 
-    private static let catalog = root.appendingPathComponent(
-        "Packages/IconKit/Sources/IconKitUI/Resources/Icons.xcassets")
+    private static let icons = root.appendingPathComponent("Packages/IconKit/Sources/IconKitUI/Icons")
 
     @Test func everyIconHasABundledAsset() {
         for icon in AppIcon.allCases {
-            let svg = Self.catalog.appendingPathComponent("\(icon.assetName).imageset/\(icon.assetName).svg")
+            let svg = Self.icons.appendingPathComponent("\(icon.assetName).svg")
             #expect(FileManager.default.fileExists(atPath: svg.path), "\(icon) has no asset")
         }
     }
 
     @Test func noAssetIsLeftWithoutAnIcon() throws {
         let names = Set(AppIcon.allCases.map(\.assetName))
-        let folders = try FileManager.default.contentsOfDirectory(atPath: Self.catalog.path)
-        for folder in folders where folder.hasSuffix(".imageset") {
-            #expect(names.contains(String(folder.dropLast(".imageset".count))), "\(folder) is not used")
+        let files = try FileManager.default.contentsOfDirectory(atPath: Self.icons.path)
+        for file in files {
+            #expect(file.hasSuffix(".svg"), "\(file) is not an SVG")
+            #expect(names.contains(String(file.dropLast(".svg".count))), "\(file) is not used")
         }
     }
 
-    @Test func assetsAreTemplatesThatKeepTheirVectors() throws {
+    @Test func assetsAreSVGsWithoutCurrentColor() throws {
         for icon in AppIcon.allCases {
-            let json = Self.catalog.appendingPathComponent("\(icon.assetName).imageset/Contents.json")
-            let data = try Data(contentsOf: json)
-            let object = try #require(try JSONSerialization.jsonObject(with: data) as? [String: Any])
-            let properties = try #require(object["properties"] as? [String: Any])
-            #expect(properties["template-rendering-intent"] as? String == "template", "\(icon)")
-            #expect(properties["preserves-vector-representation"] as? Bool == true, "\(icon)")
+            let url = Self.icons.appendingPathComponent("\(icon.assetName).svg")
+            let svg = try String(contentsOf: url, encoding: .utf8)
+            #expect(svg.contains("<svg"), "\(icon)")
+            #expect(!svg.contains("currentColor"), "\(icon) is not a fixed color")
         }
     }
 

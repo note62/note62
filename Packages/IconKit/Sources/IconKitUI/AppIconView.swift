@@ -5,7 +5,11 @@ extension AppIcon {
     /// The icon as a template image of its natural size (24 pt): it takes the color of `foregroundStyle`. Use
     /// `AppIconView` where the icon has to be a given size.
     public var image: Image {
-        Image(assetName, bundle: .module).renderingMode(.template)
+        #if canImport(AppKit)
+        Image(nsImage: nsImage).renderingMode(.template)
+        #else
+        Image(uiImage: uiImage).renderingMode(.template)
+        #endif
     }
 
     /// The icon as an image of the size of a `Label` (15 pt on the Mac, 18 pt on iOS). It is a plain `Image`, so
@@ -129,13 +133,21 @@ extension Tab where Value: Hashable, Label == SwiftUI.Label<Text, Image>, Conten
     }
 }
 
+extension AppIcon {
+    /// The bundled SVG of the icon (the `Icons` folder of the resources of `IconKitUI`).
+    var svgURL: URL? {
+        Bundle.module.url(forResource: assetName, withExtension: "svg", subdirectory: "Icons")
+    }
+}
+
 #if canImport(AppKit)
 import AppKit
 
 extension AppIcon {
-    /// The icon as a template `NSImage` for AppKit.
+    /// The icon as a template `NSImage` for AppKit. The SVG is read from the bundle as a plain file: an SVG inside a
+    /// compiled asset catalog did not render on macOS 15 (the image was empty), reading the file works there.
     public var nsImage: NSImage {
-        let image = Bundle.module.image(forResource: NSImage.Name(assetName)) ?? NSImage()
+        let image = svgURL.flatMap { NSImage(contentsOf: $0) } ?? NSImage()
         image.isTemplate = true
         return image
     }
@@ -156,7 +168,8 @@ import UIKit
 extension AppIcon {
     /// The icon as a template `UIImage` for UIKit (the keyboard bar).
     public var uiImage: UIImage {
-        (UIImage(named: assetName, in: .module, with: nil) ?? UIImage()).withRenderingMode(.alwaysTemplate)
+        let image = svgURL.flatMap { UIImage(contentsOfFile: $0.path) } ?? UIImage()
+        return image.withRenderingMode(.alwaysTemplate)
     }
 
     /// A template image of the icon of a given side in points, drawn at the scale of the screen.

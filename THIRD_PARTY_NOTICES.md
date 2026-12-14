@@ -7,7 +7,7 @@ the apps show this file (Mac: About Note62, Licenses; iOS: vault menu, Licenses)
 
 All icons of the app are [Lucide](https://lucide.dev) icons, taken from the SVG files (they only get a fixed color so that
 the system can tint them; the filled star and pin are the same shapes with a fill) from the npm package `lucide-static` in the pinned version **1.91.0**. They live in
-`Packages/IconKit/Sources/IconKitUI/Resources/Icons.xcassets`; `scripts/import-lucide.py` repeats the import. Lucide is
+`Packages/IconKit/Sources/IconKitUI/Icons`; `scripts/import-lucide.py` repeats the import. Lucide is
 under the ISC license; part of the icons comes from the Feather project (MIT license), so both texts follow.
 
 ```

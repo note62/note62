@@ -13,7 +13,7 @@ var targets: [Target] = [
 #if os(macOS)
 products.append(.library(name: "IconKitUI", targets: ["IconKitUI"]))
 targets += [
-    .target(name: "IconKitUI", dependencies: ["IconKit"], resources: [.process("Resources")]),
+    .target(name: "IconKitUI", dependencies: ["IconKit"], resources: [.copy("Icons")]),
     .testTarget(name: "IconKitUITests", dependencies: ["IconKitUI"]),
 ]
 #endif

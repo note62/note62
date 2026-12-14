@@ -9,7 +9,9 @@ import Testing
 @Suite struct RenderingTests {
     @Test func everyIconDrawsSomething() throws {
         for icon in AppIcon.allCases {
+            _ = try #require(icon.svgURL, "\(icon) is not in the bundle")
             let image = icon.nsImage
+            #expect(image.size.width > 0 && image.size.height > 0, "\(icon) has no size")
             #expect(image.isTemplate, "\(icon) is not a template")
             let rep = try #require(
                 NSBitmapImageRep(
@@ -19,14 +21,12 @@ import Testing
             NSGraphicsContext.current = NSGraphicsContext(bitmapImageRep: rep)
             image.draw(in: NSRect(x: 0, y: 0, width: 48, height: 48))
             NSGraphicsContext.restoreGraphicsState()
-            var drawn = false
-            for x in 0..<48 where !drawn {
-                for y in 0..<48 where rep.colorAt(x: x, y: y)?.alphaComponent ?? 0 > 0.5 {
-                    drawn = true
-                    break
-                }
+            var drawn = 0
+            for x in 0..<48 {
+                for y in 0..<48 where rep.colorAt(x: x, y: y)?.alphaComponent ?? 0 > 0.5 { drawn += 1 }
             }
-            #expect(drawn, "\(icon) draws nothing")
+            // Even the thinnest icon (a dot, a minus) covers a few pixels, and none fills the whole square.
+            #expect(drawn >= 8 && drawn < 48 * 48 * 9 / 10, "\(icon) draws \(drawn) pixels")
         }
     }
 }
