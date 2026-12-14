@@ -29,5 +29,10 @@ import Testing
             #expect(drawn >= 8 && drawn < 48 * 48 * 9 / 10, "\(icon) draws \(drawn) pixels")
         }
     }
+
+    /// UIKit reads the icons from the compiled asset catalog (it cannot read a standalone SVG): it must be in the bundle.
+    @Test func theAssetCatalogForUIKitIsCompiledIntoTheBundle() {
+        #expect(Bundle.module.url(forResource: "Assets", withExtension: "car") != nil)
+    }
 }
 #endif

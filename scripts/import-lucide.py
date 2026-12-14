@@ -16,6 +16,7 @@ in `-filled` is the icon of the same name without the suffix with its shapes fil
 """
 
 import argparse
+import json
 import os
 import re
 import shutil
@@ -27,9 +28,17 @@ ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 KIT = os.path.join(ROOT, "Packages", "IconKit")
 ENUM = os.path.join(KIT, "Sources", "IconKit", "AppIcon.swift")
 ICONS = os.path.join(KIT, "Sources", "IconKitUI", "Icons")
+# UIKit cannot read a standalone SVG, so iOS gets the same icons in a compiled asset catalog.
+CATALOG = os.path.join(KIT, "Sources", "IconKitUI", "Resources", "Icons.xcassets")
 NOTICES = os.path.join(ROOT, "THIRD_PARTY_NOTICES.md")
 
 CASE = re.compile(r'^\s*case\s+\w+\s*=\s*"([a-z0-9-]+)"', re.MULTILINE)
+CONTENTS = {
+    "images": [{"filename": None, "idiom": "universal"}],
+    "info": {"author": "xcode", "version": 1},
+    "properties": {"preserves-vector-representation": True, "template-rendering-intent": "template"},
+}
+
 def version():
     with open(os.path.join(KIT, "LUCIDE_VERSION"), encoding="utf-8") as f:
         return f.read().strip()
@@ -55,15 +64,28 @@ def convert(svg, filled):
 def write_icon(name, svg):
     with open(os.path.join(ICONS, name + ".svg"), "w", encoding="utf-8") as f:
         f.write(svg)
+    folder = os.path.join(CATALOG, name + ".imageset")
+    os.makedirs(folder, exist_ok=True)
+    contents = json.loads(json.dumps(CONTENTS))
+    contents["images"][0]["filename"] = name + ".svg"
+    with open(os.path.join(folder, "Contents.json"), "w", encoding="utf-8") as f:
+        json.dump(contents, f, indent=2)
+        f.write("\n")
+    with open(os.path.join(folder, name + ".svg"), "w", encoding="utf-8") as f:
+        f.write(svg)
 
 
 def do_import(source):
     names = icon_names()
     with open(os.path.join(source, "LICENSE"), encoding="utf-8") as f:
         license_text = f.read()
-    if os.path.isdir(ICONS):
-        shutil.rmtree(ICONS)
-    os.makedirs(ICONS)
+    for folder in (ICONS, CATALOG):
+        if os.path.isdir(folder):
+            shutil.rmtree(folder)
+        os.makedirs(folder)
+    with open(os.path.join(CATALOG, "Contents.json"), "w", encoding="utf-8") as f:
+        json.dump({"info": {"author": "xcode", "version": 1}}, f, indent=2)
+        f.write("\n")
     for name in names:
         filled = name.endswith("-filled")
         base = name[: -len("-filled")] if filled else name
@@ -83,6 +105,15 @@ def check():
     names = set(icon_names())
     have = {f[: -len(".svg")] for f in os.listdir(ICONS) if f.endswith(".svg")}
     problems = [f"no asset for {n}" for n in sorted(names - have)] + [f"unused asset {n}" for n in sorted(have - names)]
+    sets = {f[: -len(".imageset")] for f in os.listdir(CATALOG) if f.endswith(".imageset")}
+    problems += [f"no catalog image for {n}" for n in sorted(names - sets)]
+    problems += [f"unused catalog image {n}" for n in sorted(sets - names)]
+    for name in sorted(names & sets & have):
+        with open(os.path.join(ICONS, name + ".svg"), "rb") as a, open(
+            os.path.join(CATALOG, name + ".imageset", name + ".svg"), "rb"
+        ) as b:
+            if a.read() != b.read():
+                problems.append(f"catalog image {name} differs from Icons/{name}.svg")
     for line in problems:
         print(line)
     return 1 if problems else 0

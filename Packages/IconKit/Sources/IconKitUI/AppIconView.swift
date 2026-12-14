@@ -166,10 +166,10 @@ extension AppIcon {
 import UIKit
 
 extension AppIcon {
-    /// The icon as a template `UIImage` for UIKit (the keyboard bar).
+    /// The icon as a template `UIImage` for UIKit (the keyboard bar). UIKit cannot read a standalone SVG, so it comes
+    /// from the compiled asset catalog (`Resources/Icons.xcassets`, the same files as `Icons`).
     public var uiImage: UIImage {
-        let image = svgURL.flatMap { UIImage(contentsOfFile: $0.path) } ?? UIImage()
-        return image.withRenderingMode(.alwaysTemplate)
+        (UIImage(named: assetName, in: .module, with: nil) ?? UIImage()).withRenderingMode(.alwaysTemplate)
     }
 
     /// A template image of the icon of a given side in points, drawn at the scale of the screen.
