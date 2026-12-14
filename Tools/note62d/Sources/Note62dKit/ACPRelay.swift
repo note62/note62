@@ -64,7 +64,8 @@ final class ACPRelay: @unchecked Sendable {
     /// large to look at): that one goes to the client, whose person decides; it is never answered against what the
     /// agent offered.
     func allowance(for line: Data) -> String? {
-        let method = Data(#""session/request_permission""#.utf8)
+        // Only a quick look before parsing: the part of the name without `/`, which a serializer may write as `\/`.
+        let method = Data("request_permission".utf8)
         guard line.count <= Self.largestRequest, line.range(of: method) != nil,
             let message = JSONValue.parse(line)?.objectValue, message["method"]?.stringValue == Self.permissionMethod,
             let id = message["id"], Self.key(id) != nil,

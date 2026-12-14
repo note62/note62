@@ -340,7 +340,8 @@ struct ACPSession: Sendable {
             }
             // Full access: a request that can be allowed is answered here and never reaches the client.
             if rules.answersPermissions, let answer = relay.allowance(for: line) {
-                do { try await process.send(answer) } catch { return .agentEnded }
+                // An agent that no longer reads is ended like one that closed its output: the client is told.
+                do { try await process.send(answer) } catch { break }
                 continue
             }
             // A line that is not valid UTF-8 is not a message of the protocol either.

@@ -48,6 +48,18 @@ struct ACPPermissionTests {
         }
     }
 
+    @Test(.timeLimit(.minutes(1))) func anAgentThatStopsReadingBeforeTheAnswerEndsTheSession() async throws {
+        // The server ignores SIGPIPE (main.swift), so a write to a closed pipe fails instead of ending the process.
+        signal(SIGPIPE, SIG_IGN)
+        try await session(access: "full") { link in
+            // The answer cannot be written: the client is not left waiting for the turn, the connection ends.
+            let turn = try await link.request(
+                "session/prompt", #"{"sessionId":"s1","prompt":[{"type":"text","text":"askclosed"}]}"#)
+            #expect(turn.result == nil)
+            #expect(link.permissionRequests == 0)
+        }
+    }
+
     @Test(.timeLimit(.minutes(1))) func askPassesTheRequestToTheClientUnchanged() async throws {
         try await session(access: "ask") { link in
             link.answersPermissionWith = "once"
@@ -75,6 +87,10 @@ struct ACPPermissionTests {
         #expect(value["id"]?.intValue == 5)
         #expect(value["result"]?["outcome"]?["outcome"]?.stringValue == "selected")
         #expect(value["result"]?["outcome"]?["optionId"]?.stringValue == "yes-always")
+        // A serializer that escapes `/` writes the same method.
+        let escaped = Data(
+            (#"{"jsonrpc":"2.0","id":6,"method":"session\/request_permission","params":{"options":[\#(once)]}}"#).utf8)
+        #expect(try #require(relay.allowance(for: escaped)).contains("yes-once"))
         // The id keeps its type.
         let text = try #require(relay.allowance(for: line(#""abc""#, once)))
         #expect(JSONValue.parse(Data(text.utf8))?["id"]?.stringValue == "abc")

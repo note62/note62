@@ -73,6 +73,7 @@ enum FakeAgent {
               late) ( while [ ! -e "$3" ]; do sleep 0.05; done; printf late > "$1"; : > "$2" ) > /dev/null 2>&1 & out=started ;;
               fds) n=3; while [ $n -lt 4096 ]; do [ -e /dev/fd/$n ] && out="$out$n,"; n=$((n+1)); done ;;
               ask) ask "$1" ;;
+              askclosed) exec 0<&-; ask all ;;
               stderr) head -c "$1" /dev/zero | tr '\0' 'e' >&2; echo >&2; out=done ;;
             esac
             update "$out"
