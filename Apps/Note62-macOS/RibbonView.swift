@@ -172,17 +172,26 @@ struct HeaderIconButton: View {
     }
 }
 
-/// The picture of a ``HeaderIconButton``, also the label of the menus in a header.
+/// The picture of a ``HeaderIconButton``, also the label of the menus in a header. A framed icon (the "+" that adds
+/// something) sits in a thin rounded frame so it stands out from the other icons.
 struct HeaderIcon: View {
     let symbol: String
+    var framed = false
     @Environment(\.chrome) private var chrome
     @Environment(\.isEnabled) private var isEnabled
     @State private var hovering = false
 
     var body: some View {
         Image(systemName: symbol)
-            .font(.system(size: 13, weight: .regular))
-            .foregroundStyle(chrome.muted.opacity(isEnabled ? 1 : 0.4))
+            .font(.system(size: framed ? 11 : 13, weight: framed ? .semibold : .regular))
+            .foregroundStyle((framed ? chrome.text : chrome.muted).opacity(isEnabled ? 1 : 0.4))
+            .frame(width: 20, height: 20)
+            .overlay {
+                if framed {
+                    RoundedRectangle(cornerRadius: 5)
+                        .strokeBorder(chrome.muted.opacity(isEnabled ? 0.7 : 0.3), lineWidth: 1)
+                }
+            }
             .frame(width: 26, height: 26)
             .background(RoundedRectangle(cornerRadius: 6).fill(hovering && isEnabled ? chrome.hover : .clear))
             .contentShape(Rectangle())
