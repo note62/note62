@@ -17,15 +17,13 @@ struct SavedViewsSection: View {
             ScrollView {
                 VStack(alignment: .leading, spacing: 1) {
                     ForEach(session.savedViews) { item in
-                        SavedViewRow(session: session, item: item, renaming: $renaming)
+                        SavedViewRow(session: session, item: item, symbol: "rectangle.stack", renaming: $renaming)
                     }
                 }
                 .padding(.horizontal, 6)
                 .padding(.vertical, 8)
             }
-            .sheet(item: Binding(get: { renaming.map(ViewName.init) }, set: { renaming = $0?.name })) { item in
-                RenameViewSheet(session: session, name: item.name)
-            }
+            .renameViewSheet(session: session, renaming: $renaming)
         }
     }
 }
@@ -33,6 +31,15 @@ struct SavedViewsSection: View {
 private struct ViewName: Identifiable {
     let name: String
     var id: String { name }
+}
+
+extension View {
+    /// The sheet that renames the saved view named in `renaming` (set by the "Rename…" of a row).
+    func renameViewSheet(session: VaultSession, renaming: Binding<String?>) -> some View {
+        let item = Binding(
+            get: { renaming.wrappedValue.map(ViewName.init) }, set: { renaming.wrappedValue = $0?.name })
+        return sheet(item: item) { RenameViewSheet(session: session, name: $0.name) }
+    }
 }
 
 /// The "+" of the header in the views section: a menu of the kinds of a new view.
@@ -60,9 +67,12 @@ struct NewViewMenu: View {
     }
 }
 
-private struct SavedViewRow: View {
+/// A saved view as a row of the sidebar: its click, context menu and deletion are the same in the Views section and
+/// in the Tasks section; only the icon differs.
+struct SavedViewRow: View {
     let session: VaultSession
     let item: SavedViewItem
+    let symbol: String
     @Binding var renaming: String?
     @Environment(\.chrome) private var chrome
     @State private var hovering = false
@@ -72,7 +82,7 @@ private struct SavedViewRow: View {
     var body: some View {
         let isOpen = session.openView?.name == item.name
         HStack(spacing: 8) {
-            Image(systemName: item.isReadable ? "rectangle.stack" : "exclamationmark.triangle")
+            Image(systemName: item.isReadable ? symbol : "exclamationmark.triangle")
                 .font(.system(size: 12, weight: .regular))
                 .foregroundStyle(item.isReadable ? chrome.muted : chrome.dangerText)
                 .frame(width: 15)
