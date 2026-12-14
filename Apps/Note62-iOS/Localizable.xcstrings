@@ -605,6 +605,22 @@
         }
       }
     },
+    "Agent's version, saved when the session ends: %@": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Verze agenta, uloží se při ukončení relace: %@"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Agent's version, saved when the session ends: %@"
+          }
+        }
+      }
+    },
     "Alias: %@": {
       "localizations": {
         "cs": {
@@ -3597,6 +3613,22 @@
         }
       }
     },
+    "Not applied: the note changed meanwhile": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Nepoužito: poznámka se mezitím změnila"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Not applied: the note changed meanwhile"
+          }
+        }
+      }
+    },
     "Not Fully Synchronized": {
       "localizations": {
         "cs": {
@@ -5961,6 +5993,38 @@
           "stringUnit": {
             "state": "translated",
             "value": "The address or the bucket is not valid."
+          }
+        }
+      }
+    },
+    "The agent wanted to delete this note. It was not deleted.": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Agent chtěl tuto poznámku smazat. Nesmazala se."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The agent wanted to delete this note. It was not deleted."
+          }
+        }
+      }
+    },
+    "The agent's change was not written because the note in the vault changed in the meantime. Nothing was overwritten.": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Změna agenta se nezapsala, protože se poznámka ve vaultu mezitím změnila. Nic se nepřepsalo."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The agent's change was not written because the note in the vault changed in the meantime. Nothing was overwritten."
           }
         }
       }

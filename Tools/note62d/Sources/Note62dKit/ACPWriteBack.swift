@@ -22,7 +22,29 @@ struct ACPSyncReport: Sendable, Equatable {
     /// Changes left for the next time (`max_changes_per_sync`).
     var deferred = 0
 
+    /// The conflicts found by this application, for the client (see ``ACPConflictNotice``).
+    var conflictNotices: [ACPConflictNotice] = []
+
     var changedAnything: Bool { written + deleted + conflicts + refused + failed > 0 }
+}
+
+/// A write of the agent that did not go into the vault because the vault changed meanwhile: what the client is told
+/// at the end of the turn (the `conflict` event, docs/13).
+struct ACPConflictNotice: Sendable, Equatable {
+    /// The note the agent changed or deleted.
+    var path: String
+    /// Where the agent's version will be saved next to the note when the session ends; nil for a deletion (nothing
+    /// is saved) or when no free name was found.
+    var copy: String?
+
+    /// The event as one text message of the protocol.
+    var event: String {
+        var fields: [String: JSONValue] = [
+            "event": .string(ACPConfigure.conflictEvent), "path": .string(path),
+        ]
+        if let copy { fields["copy"] = .string(copy) }
+        return JSONValue.object(fields).serializedString()
+    }
 }
 
 /// Applies the changes an agent made in its working copy to the vault, the way the server takes writes from its
@@ -233,6 +255,7 @@ struct ACPWriteBack: Sendable {
                 let precondition = try await precondition(path, existing: existing, base: base)
             else {
                 copy.markConflict(path)
+                await notice(of: path, in: copy, saved: true, &report)
                 report.conflicts += 1
                 await record(path, .conflict, "the note changed in the vault meanwhile, kept in the vault")
                 settle()
@@ -255,7 +278,9 @@ struct ACPWriteBack: Sendable {
             await forgetIfLocked(path, preserved)
             // The vault changed between the check and the commit: the version of the agent is kept for the end.
             switch error as? DAVStore.Failure {
-            case .preconditionFailed?, .conflict?: copy.markConflict(path)
+            case .preconditionFailed?, .conflict?:
+                copy.markConflict(path)
+                await notice(of: path, in: copy, saved: true, &report)
             default: break
             }
             await failed(path, error, in: &report)
@@ -310,6 +335,7 @@ struct ACPWriteBack: Sendable {
                 ContentHash.sha256Hex(current) == base.hash
             else {
                 copy.dropBase(path)
+                await notice(of: path, in: copy, saved: false, &report)
                 report.conflicts += 1
                 await record(path, .conflict, "the note changed in the vault meanwhile, not deleted")
                 return
@@ -328,6 +354,7 @@ struct ACPWriteBack: Sendable {
             await forgetIfLocked(path, preserved)
             if (error as? DAVStore.Failure) == .preconditionFailed {
                 copy.dropBase(path)
+                await notice(of: path, in: copy, saved: false, &report)
                 report.conflicts += 1
                 await record(path, .conflict, "the note changed in the vault meanwhile, not deleted")
             } else {
@@ -354,7 +381,7 @@ struct ACPWriteBack: Sendable {
                 continue
             }
             do {
-                let name = try await freeConflictName(for: path, in: copy)
+                let name = try await savedName(for: path, in: copy)
                 try await ensureFolders(of: name)
                 try await upload(name, data, condition: .createOnly)
                 copy.clearConflict(path)
@@ -365,37 +392,11 @@ struct ACPWriteBack: Sendable {
         }
     }
 
-    private func freeConflictName(for path: String, in copy: ACPWorkingCopy) async throws -> String {
-        let parts = VaultPath.components(path)
-        let file = parts.last ?? path
-        var stem = file.lowercased().hasSuffix(".md") ? String(file.dropLast(3)) : file
-        let formatter = DateFormatter()
-        formatter.locale = Locale(identifier: "en_US_POSIX")
-        formatter.timeZone = TimeZone(identifier: "UTC")
-        formatter.dateFormat = "yyyy-MM-dd HHmm"
-        let label = "konflikt \(agentName) \(formatter.string(from: clock()))"
-        // A name has at most 255 bytes: room is kept for the label, the largest number and the extension, and the
-        // original name is shortened at the border of a character.
-        let tail = " (\(label) 100).md"
-        while stem.utf8.count + tail.utf8.count > 255, !stem.isEmpty { stem.removeLast() }
-        stem = stem.trimmingCharacters(in: .whitespaces)
-        let folder = parts.dropLast().joined(separator: "/")
-        for number in 1...100 {
-            let name = number == 1 ? "\(stem) (\(label)).md" : "\(stem) (\(label) \(number)).md"
-            let candidate = VaultPath.join(folder, name)
-            // The same rules as for any path that is written: a locked twin (`X.md.n62lock`) or a hidden place
-            // means another name.
-            if refusal(candidate, in: copy) != nil { continue }
-            if try await service.store.lookup(candidate) == nil { return candidate }
-        }
-        throw DAVStore.Failure.conflict
-    }
-
     // MARK: Helpers
 
     /// Why a path may not be applied, or nil. The rules of the write tools (a note a tool may write) and the view of
     /// this session (the folders the client excluded).
-    private func refusal(_ path: String, in copy: ACPWorkingCopy) -> String? {
+    func refusal(_ path: String, in copy: ACPWorkingCopy) -> String? {
         if copy.policy.isHidden(path, isDirectory: false) { return "the path is not available to agents" }
         do {
             try service.guardRules.check(path)

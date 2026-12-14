@@ -327,6 +327,8 @@ private struct EntryView: View {
             AgentPermissionCardView(card: card, model: model)
         case .externalChanges(let paths, let rescan):
             AgentExternalChangesCard(paths: paths, rescan: rescan, session: session)
+        case .remoteConflicts(let conflicts):
+            AgentRemoteConflictsCard(conflicts: conflicts, session: session)
         case .fileChange(let change):
             AgentFileChangeCard(change: change, model: model, session: session)
         }

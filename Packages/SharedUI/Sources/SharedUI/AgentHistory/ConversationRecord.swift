@@ -211,7 +211,7 @@ extension StoredEntry {
                     failure: card.status == .failed ? card.failure : nil, exitCode: card.exitCode))
         case .externalChanges(let paths, let rescan):
             self = .externalChanges(paths: paths, rescan: rescan)
-        case .failure, .permission, .fileChange:
+        case .failure, .permission, .fileChange, .remoteConflicts:
             // Not kept: a card of a change holds the texts that the undo needs, and they go with the conversation.
             return nil
         }
