@@ -335,11 +335,12 @@ extension VaultSession {
         named name: String, in folder: String = "", text: String = "", opening: Bool = true
     ) async -> String? {
         guard !isHeldByMove(folder) else { return nil }
+        let included = rewriteInclusion()
         let vault = vault
         // A locked folder: the note is written encrypted, and never as plain text when the keys cannot be read.
         guard let key = keyForNewNote(in: folder) else { return nil }
         let path = await OffMain.job {
-            Self.writeNewNote(vault: vault, name: name, folder: folder, text: text, key: key)
+            Self.writeNewNote(vault: vault, name: name, folder: folder, text: text, key: key, included: included)
         }.value
         guard let path else { return nil }
         await handle([.changed(path)])
@@ -409,7 +410,8 @@ extension VaultSession {
     /// With `key` the note is written encrypted as `Name.md.n62lock` (a locked folder, docs/16); the path of that
     /// file is returned. A plain note of the name takes the name too.
     nonisolated static func writeNewNote(
-        vault: Vault, name: String, folder: String, text: String, key: LockPublicKey?
+        vault: Vault, name: String, folder: String, text: String, key: LockPublicKey?,
+        included: RewriteInclusion? = nil
     ) -> String? {
         let base = fileName(forTitle: name)
         guard !base.isEmpty else { return nil }
@@ -429,6 +431,7 @@ extension VaultSession {
             if key != nil, FileManager.default.fileExists(atPath: vault.rootURL.path + "/" + path) { continue }
             do {
                 if key != nil {
+                    included?.stamp(data, at: path + "." + LockedFile.pathExtension)
                     try vault.createFile(data, at: path + "." + LockedFile.pathExtension)
                     return path + "." + LockedFile.pathExtension
                 }

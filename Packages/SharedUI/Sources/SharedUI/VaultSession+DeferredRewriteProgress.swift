@@ -66,6 +66,13 @@ extension VaultSession {
         }
     }
 
+    /// The rewrite records that exist now: a locked note that is created from now on is written against the vault after
+    /// them, so they are stamped as included in it (`nil` when there are none).
+    func rewriteInclusion() -> RewriteInclusion? {
+        let ids = lockJournal.records().filter { $0.kind == .rewrite }.map(\.id)
+        return ids.isEmpty ? nil : RewriteInclusion(journal: lockJournal, device: lockDeviceID, ids: ids)
+    }
+
     /// A note that was plain until now already has the text that every existing record produces (the links of plain
     /// notes are rewritten at once): it is stamped as looked at, so the pass does not replay the older records on it.
     func markRewritesIncluded(inLockedNotes lockedPaths: [String]) {
@@ -78,5 +85,21 @@ extension VaultSession {
             for id in ids { entries[id, default: [:]][locked] = LockRewriteStamp(before: hash, after: hash) }
         }
         if !entries.isEmpty { try? lockJournal.recordRewriteProgress(entries, device: lockDeviceID) }
+    }
+}
+
+/// The rewrite records that a newly created locked note already includes: taken on the main actor before the note is
+/// written, so a record that a rename adds meanwhile is not among them and is replayed on the note (docs/16).
+struct RewriteInclusion: Sendable {
+    let journal: LockJournalStorage
+    let device: String
+    let ids: [String]
+
+    /// Stamps the encrypted `data` at `path` as unchanged by every record. Called before the file is created.
+    func stamp(_ data: Data, at path: String) {
+        let hash = LockRewriteStamp.hash(of: data)
+        var entries: [String: [String: LockRewriteStamp]] = [:]
+        for id in ids { entries[id] = [path: LockRewriteStamp(before: hash, after: hash)] }
+        try? journal.recordRewriteProgress(entries, device: device)
     }
 }

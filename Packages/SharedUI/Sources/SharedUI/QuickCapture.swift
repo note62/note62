@@ -224,9 +224,10 @@ extension VaultSession {
         guard !isHeldByMove(folder) else { throw QuickCaptureError.failed(message: "") }
         // A protected Inbox: the note is encrypted, and never written as plain text when the keys cannot be read.
         guard let key = keyForNewNote(in: folder) else { throw QuickCaptureError.locked }
+        let included = rewriteInclusion()
         let vault = vault
         let path = await OffMain.job {
-            Self.writeNewNote(vault: vault, name: title, folder: folder, text: text, key: key)
+            Self.writeNewNote(vault: vault, name: title, folder: folder, text: text, key: key, included: included)
         }.value
         guard let path else { throw QuickCaptureError.failed(message: "") }
         await handle([.changed(path)])

@@ -51,6 +51,7 @@ extension VaultSession {
     @discardableResult
     public func createNote(fromTemplate template: String, named name: String, in folder: String = "") async -> String? {
         guard !isHeldByMove(folder) else { return nil }
+        let included = rewriteInclusion()
         let vault = vault
         let settings = settings
         let moment = now()
@@ -67,7 +68,8 @@ extension VaultSession {
                 key = publicKey
             }
             guard
-                let path = Self.writeNewNote(vault: vault, name: name, folder: target, text: rendered.text, key: key)
+                let path = Self.writeNewNote(
+                    vault: vault, name: name, folder: target, text: rendered.text, key: key, included: included)
             else { return nil }
             return (path, rendered.cursorLine)
         }.value
@@ -143,6 +145,7 @@ extension VaultSession {
             return lockedPath
         }
         guard !isHeldByMove(path) else { return nil }
+        let included = rewriteInclusion()
         let vault = vault
         let settings = settings
         let template = settings.dailyTemplate.flatMap { resolveTemplate($0)?.path }
@@ -168,7 +171,8 @@ extension VaultSession {
             // The tree may not show a note that was just locked: the disk says.
             if FileManager.default.fileExists(atPath: vault.rootURL.path + "/" + lockedPath) { return .existedLocked }
             return Self.writeDaily(
-                Data(NoteText.normalized(text).utf8), vault: vault, path: path, key: dailyKey, line: line)
+                Data(NoteText.normalized(text).utf8), vault: vault, path: path, key: dailyKey, line: line,
+                included: included)
         }.value
         switch outcome {
         case .created(let line):
@@ -193,7 +197,7 @@ extension VaultSession {
 
     /// Creates the daily note exclusively, encrypted when the folder is locked (`key`).
     private nonisolated static func writeDaily(
-        _ plain: Data, vault: Vault, path: String, key: LockPublicKey?, line: Int?
+        _ plain: Data, vault: Vault, path: String, key: LockPublicKey?, line: Int?, included: RewriteInclusion? = nil
     ) -> DailyOutcome {
         do {
             let lockedPath = path + "." + LockedFile.pathExtension
@@ -203,7 +207,9 @@ extension VaultSession {
             }
             if FileManager.default.fileExists(atPath: vault.rootURL.path + "/" + path) { return .existed }
             do {
-                try vault.createFile(try LockedFile.encrypt(plain, to: key), at: lockedPath)
+                let encrypted = try LockedFile.encrypt(plain, to: key)
+                included?.stamp(encrypted, at: lockedPath)
+                try vault.createFile(encrypted, at: lockedPath)
             } catch VaultError.alreadyExists {
                 return .existedLocked  // another window created it a moment ago
             }

@@ -267,4 +267,28 @@ import VaultKit
         #expect(await session.applyDeferredRewrites())
         #expect(try plainText(session, folder, "Secret (copy).md.n62lock") == "See [[B]].\n")
     }
+
+    @Test func aLockedNoteCreatedAfterTheRenameIsNotReplayed() async throws {
+        let folder = try TempFolder()
+        try folder.write("A.md", "# A\n")
+        try folder.write("folder/B.md", "# B\n")
+        try folder.write("Secret.md", "See [[A]].\n")
+        try folder.write("Locked/Keep.md", "# Keep\n")
+        let session = try await makeLockSession(folder, services: lockServices(), indexed: true)
+        defer { session.stop() }
+        _ = try await session.locks.setUp(password: "pw", withRecovery: false)
+        try await session.lockNote("Secret.md")
+        _ = try await session.lockFolder("Locked")
+        session.lockNotes()
+        try await renameAToB(session)
+
+        // Written against the vault after the rename: its [[B]] is the new root B.md.
+        let path = await session.createNote(named: "Later", in: "Locked", text: "See [[B]].\n", opening: false)
+        #expect(path == "Locked/Later.md.n62lock")
+
+        try await session.locks.unlock(password: "pw")
+        #expect(await eventually { session.lockJournal.acknowledged(by: session.lockDeviceID).count == 1 })
+        #expect(try plainText(session, folder, "Locked/Later.md.n62lock") == "See [[B]].\n")
+        #expect(try plainText(session, folder, "Secret.md.n62lock") == "See [[B]].\n")
+    }
 }

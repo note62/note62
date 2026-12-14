@@ -340,13 +340,14 @@ extension VaultSession {
 
     /// A note for a link to a note that does not exist yet: an empty note beside the note with the link.
     func createLinkedNote(named name: String, besides note: String) {
+        let included = rewriteInclusion()
         let vault = vault
         let folder = VaultPath.parent(of: note)
         // Beside a note in a locked folder the new note is locked too (never plain text, nothing without the keys).
         guard let key = keyForNewNote(in: folder) else { return }
         Task { [weak self] in
             let path = await OffMain.job {
-                Self.writeNewNote(vault: vault, name: name, folder: folder, text: "", key: key)
+                Self.writeNewNote(vault: vault, name: name, folder: folder, text: "", key: key, included: included)
             }.value
             guard let path, let self else { return }
             await handle([.changed(path)])

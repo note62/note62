@@ -44,9 +44,10 @@ extension VaultSession {
         // A locked Inbox: the note is encrypted, and never written as plain text when the keys cannot be read.
         guard let key = keyForNewNote(in: folder) else { throw NoteIntentFailure.locked }
         let title = NoteIntentPlanner.title(from: text, fallback: "Inbox")
+        let included = rewriteInclusion()
         let vault = vault
         let path = await OffMain.job {
-            Self.writeNewNote(vault: vault, name: title, folder: folder, text: text, key: key)
+            Self.writeNewNote(vault: vault, name: title, folder: folder, text: text, key: key, included: included)
         }.value
         guard let path else { throw NoteIntentFailure.failed }
         await handle([.changed(path)])
