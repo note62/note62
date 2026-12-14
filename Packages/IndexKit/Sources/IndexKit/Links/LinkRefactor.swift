@@ -352,6 +352,30 @@ public struct LinkRefactor: Sendable {
         _ path: String, map: PathMap, before: LinkSnapshot, after: LinkSnapshot, warnings: inout [LinkWarning]
     ) throws -> PlannedNoteEdit? {
         let text = try vault.readNote(at: path)
+        let context = LinkEditContext(path: path, map: map, before: before, after: after)
+        guard let edit = try Self.editedText(text, in: context, warnings: &warnings) else { return nil }
+        let hadBOM = try vault.startsWithBOM(path)
+        return PlannedNoteEdit(
+            path: path, rewrites: edit.rewrites, originalText: text, newText: edit.newText, hadBOM: hadBOM)
+    }
+
+    /// What the links of a note are changed for: the note (at `path` before the move), the moves, and the vault
+    /// before and after them. `keepBrokenPaths` also moves a broken link by a path along with its note; a rewrite that
+    /// is replayed on a text that may have it already must not.
+    struct LinkEditContext {
+        var path: String
+        var map: PathMap
+        var before: LinkSnapshot
+        var after: LinkSnapshot
+        var keepBrokenPaths = true
+    }
+
+    /// The links of the note `text` that must change so that they keep pointing where they pointed, and the text with
+    /// them changed. `nil` when none does.
+    static func editedText(
+        _ text: String, in context: LinkEditContext, warnings: inout [LinkWarning]
+    ) throws -> (rewrites: [LinkRewrite], newText: String)? {
+        let (path, map, before, after) = (context.path, context.map, context.before, context.after)
         let document = MarkdownDocument(text)
         let units = Array(text.utf16)
         let newPath = map.apply(path)
@@ -377,7 +401,8 @@ public struct LinkRefactor: Sendable {
                 if after.resolve(parsed, from: newPath) == expected && !spellingChanged { continue }
             case .unresolved:
                 // A broken link by a path keeps pointing to the same (missing) place when its note moves.
-                guard folderChanged, parsed.kind == .markdown || parsed.kind == .image || LinkTarget.isRelative(parsed),
+                guard context.keepBrokenPaths, folderChanged,
+                    parsed.kind == .markdown || parsed.kind == .image || LinkTarget.isRelative(parsed),
                     let resolvedPath = LinkTarget.resolvedPath(raw: parsed.target, fromPath: path)
                 else { continue }
                 literal = map.apply(resolvedPath)
@@ -428,9 +453,7 @@ public struct LinkRefactor: Sendable {
         let newText = String(decoding: newUnits, as: UTF16.self)
         let context = VerificationContext(path: path, newPath: newPath, original: document, after: after)
         try verify(newText, expectations: expectations, literals: literals, in: context)
-        let hadBOM = try vault.startsWithBOM(path)
-        return PlannedNoteEdit(
-            path: path, rewrites: rewrites, originalText: text, newText: newText, hadBOM: hadBOM)
+        return (rewrites, newText)
     }
 
     private static func text(of link: Link, in units: [UInt16]) -> String {
@@ -446,7 +469,7 @@ public struct LinkRefactor: Sendable {
     }
 
     /// Reads the new text again: it has the same links, and those that were rewritten point where they should.
-    private func verify(
+    private static func verify(
         _ text: String, expectations: [Int: LinkTargetRef], literals: [Int: String], in context: VerificationContext
     ) throws {
         let (path, newPath) = (context.path, context.newPath)

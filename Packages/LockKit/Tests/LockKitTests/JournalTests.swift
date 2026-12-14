@@ -124,6 +124,24 @@ import Testing
         #expect(throws: (any Error).self) { try decoder.decode(LockJournalRecord.self, from: hostile) }
     }
 
+    @Test func aRewriteIsRemovedOnlyAfterItsAuthorReplayedItToo() throws {
+        let root = try Fixtures.temporaryDirectory()
+        defer { try? FileManager.default.removeItem(at: root) }
+        let storage = LockJournalStorage(vaultRoot: root)
+        let rewrite = try LockJournalRecord.rewrite(
+            [.init(from: "a/X.md", to: "b/X.md")], device: "mac-1", time: base)
+        try storage.append(rewrite)
+        try storage.acknowledge([], device: "iphone-2")
+        let now = base.addingTimeInterval(100 * day)
+
+        // The other device has not replayed it, and the author has not either: the locked notes of both wait for it.
+        #expect(try storage.prune(now: now) == 0)
+        try storage.acknowledge([rewrite.id], device: "iphone-2")
+        #expect(try storage.prune(now: now) == 0, "the author wrote it, but its own locked notes were not rewritten")
+        try storage.acknowledge([rewrite.id], device: "mac-1")
+        #expect(try storage.prune(now: now) == 1)
+    }
+
     @Test func recordsAreRemovedOnlyAfterEveryKnownDeviceProcessedThem() throws {
         let root = try Fixtures.temporaryDirectory()
         defer { try? FileManager.default.removeItem(at: root) }

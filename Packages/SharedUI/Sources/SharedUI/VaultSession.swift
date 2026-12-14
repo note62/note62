@@ -127,6 +127,9 @@ public final class VaultSession {
     public var unprotectedMovedNotes: [String] = []
     /// Folders that were renamed or moved and whose protection mark could not be written at the new place.
     public var unmarkedFolders: [String] = []
+    /// Links in locked notes that a deferred rewrite could not fix (docs/16): the person repairs them by hand. Replaced
+    /// by every run that rewrites links.
+    public internal(set) var deferredRewriteIssues: [DeferredRewriteIssue] = []
     /// The synchronization of the vault (docs/06); `nil` when the app has none (tests, tools).
     public let sync: SyncService?
     /// This session uses ``sync`` (several windows of a vault share it; it stops with the last one).
@@ -153,6 +156,8 @@ public final class VaultSession {
     @ObservationIgnored var pathsBeingLocked: Set<String> = []
     /// A note was locked by the app: the next removal from the index has to be scrubbed (docs/16).
     @ObservationIgnored var scrubWanted = false
+    /// The run of the deferred link rewrites of the locked notes that went last (runs follow one another).
+    @ObservationIgnored var deferredRewriteTask: Task<Void, Never>?
     @ObservationIgnored var scrubRunning = false
     @ObservationIgnored var scrubPending = false
     /// How many scrubs of the index ran (tests).

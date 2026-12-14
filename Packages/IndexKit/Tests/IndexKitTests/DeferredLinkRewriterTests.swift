@@ -1,0 +1,84 @@
+import Foundation
+import Testing
+
+@testable import IndexKit
+
+/// Replaying the moves of the deferred rewrite records on the text of a note that could not be read (docs/16).
+struct DeferredLinkRewriterTests {
+    typealias Move = DeferredLinkRewriter.Move
+
+    private func rewriter(notes: [String], files: [String] = []) -> DeferredLinkRewriter {
+        DeferredLinkRewriter(notes: notes.map { .init(path: $0) }, files: files)
+    }
+
+    @Test func renamedNoteLinkFollowsTheNewName() {
+        let vault = rewriter(notes: ["Secret.md", "Beta.md"])
+        let result = vault.rewrite(
+            "See [[Alpha]] and [[Alpha#Part|text]] and [[Gamma]].\n", at: "Secret.md",
+            steps: [[Move(from: "Alpha.md", to: "Beta.md")]])
+        #expect(result.text == "See [[Beta]] and [[Beta#Part|text]] and [[Gamma]].\n")
+        #expect(result.rewrittenLinkCount == 2)
+        #expect(result.issues.isEmpty)
+    }
+
+    @Test func replayingTwiceChangesNothing() {
+        let vault = rewriter(notes: ["Secret.md", "Beta.md"])
+        let steps = [[Move(from: "Alpha.md", to: "Beta.md")]]
+        let first = vault.rewrite("[[Alpha]] [x](Alpha.md)\n", at: "Secret.md", steps: steps)
+        #expect(first.text == "[[Beta]] [x](Beta.md)\n")
+        let second = vault.rewrite(first.text, at: "Secret.md", steps: steps)
+        #expect(second.text == first.text)
+        #expect(!second.isChanged)
+    }
+
+    @Test func chainOfMovesGivesTheSameTextFromAnyStartingPoint() {
+        let vault = rewriter(notes: ["Secret.md", "Gamma.md"])
+        let steps = [[Move(from: "Alpha.md", to: "Beta.md")], [Move(from: "Beta.md", to: "Gamma.md")]]
+        #expect(vault.rewrite("[[Alpha]]\n", at: "Secret.md", steps: steps).text == "[[Gamma]]\n")
+        // the first rename was replayed already (another device, or an earlier unlock)
+        #expect(vault.rewrite("[[Beta]]\n", at: "Secret.md", steps: steps).text == "[[Gamma]]\n")
+        #expect(vault.rewrite("[[Gamma]]\n", at: "Secret.md", steps: steps).text == "[[Gamma]]\n")
+    }
+
+    @Test func renameAndUndoGiveTheOriginalName() {
+        let vault = rewriter(notes: ["Secret.md", "Alpha.md"])
+        let steps = [[Move(from: "Alpha.md", to: "Beta.md")], [Move(from: "Beta.md", to: "Alpha.md")]]
+        let result = vault.rewrite("[[Alpha]]\n", at: "Secret.md", steps: steps)
+        #expect(result.text == "[[Alpha]]\n")
+    }
+
+    @Test func movedAttachmentAndFolderPathsAreRewritten() {
+        let vault = rewriter(
+            notes: ["Secret.md", "new/Doc.md"], files: ["media/photo.png", "new/old.pdf"])
+        let result = vault.rewrite(
+            "![](pics/photo.png) [d](old/Doc.md) [[old/Doc]] [p](old/old.pdf)\n", at: "Secret.md",
+            steps: [
+                [Move(from: "pics/photo.png", to: "media/photo.png")], [Move(from: "old", to: "new")],
+            ])
+        #expect(result.text == "![](media/photo.png) [d](new/Doc.md) [[new/Doc]] [p](new/old.pdf)\n")
+        #expect(result.issues.isEmpty)
+    }
+
+    @Test func linkToAnotherNoteStaysAndAliasLinksAreNotTouched() {
+        let vault = DeferredLinkRewriter(
+            notes: [.init(path: "Secret.md"), .init(path: "Beta.md", aliases: ["Nick"]), .init(path: "Other.md")],
+            files: [])
+        let text = "[[Nick]] [[Other]] [[Missing]]\n"
+        let result = vault.rewrite(text, at: "Secret.md", steps: [[Move(from: "Alpha.md", to: "Beta.md")]])
+        #expect(result.text == text)
+    }
+
+    @Test func brokenRelativePathOfAMovedNoteIsNotShifted() {
+        // The note itself moved with its folder; a broken relative link is not guessed at (it would shift twice
+        // when the text had the move replayed already).
+        let vault = rewriter(notes: ["new/Secret.md"])
+        let text = "[x](../missing.md)\n"
+        let result = vault.rewrite(text, at: "new/Secret.md", steps: [[Move(from: "old", to: "new")]])
+        #expect(result.text == text)
+    }
+
+    @Test func withoutStepsTheTextIsKept() {
+        let result = rewriter(notes: ["Secret.md"]).rewrite("[[A]]\n", at: "Secret.md", steps: [])
+        #expect(result.text == "[[A]]\n")
+    }
+}

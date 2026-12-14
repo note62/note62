@@ -206,6 +206,8 @@ extension VaultSession {
 
     func notesDidUnlock() {
         if case .locked(let path) = note { loadNote(path) }
+        // Renames that happened while the notes could not be read (here or on another device, docs/16).
+        if !lockJournal.records().allSatisfy({ $0.kind != .rewrite }) { Task { await applyDeferredRewrites() } }
         // A transition that could not be finished without the key (docs/16, journal).
         if !lockJournal.pending().isEmpty { Task { await recoverLockTransitions() } }
     }

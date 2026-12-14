@@ -133,7 +133,7 @@ struct RefactorSheet: View {
             }
             if preview.lockedNoteCount > 0 {
                 Label(
-                    "Links in locked notes are not changed (they are never decrypted for this) and may stop working.",
+                    "Links in locked notes are updated the next time the notes are unlocked (they are never decrypted for this).",
                     systemImage: "lock"
                 )
                 .font(.callout)

@@ -8165,18 +8165,18 @@
         }
       }
     },
-    "Links in locked notes are not changed (they are never decrypted for this) and may stop working.": {
+    "Links in locked notes are updated the next time the notes are unlocked (they are never decrypted for this).": {
       "localizations": {
         "cs": {
           "stringUnit": {
             "state": "translated",
-            "value": "Odkazy v zamčených poznámkách se nemění (kvůli tomu se nikdy nedešifrují) a mohou přestat fungovat."
+            "value": "Odkazy v zamčených poznámkách se upraví, až se poznámky příště odemknou (kvůli tomu se nikdy nedešifrují)."
           }
         },
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Links in locked notes are not changed (they are never decrypted for this) and may stop working."
+            "value": "Links in locked notes are updated the next time the notes are unlocked (they are never decrypted for this)."
           }
         }
       }

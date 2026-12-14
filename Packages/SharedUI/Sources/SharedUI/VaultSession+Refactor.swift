@@ -6,8 +6,9 @@ import VaultKit
 // Renaming and moving notes, attachments and folders with the links fixed (docs/02, docs/01): the plan is made
 // by `LinkRefactor`, the user sees what changes, and the operation can be taken back.
 //
-// The index does not know the text of locked notes (docs/16) and the refactor never decrypts them: links in a
-// locked note are not fixed, which the preview says. A locked note itself is not renamed or moved here.
+// The index does not know the text of locked notes (docs/16) and the refactor never decrypts them: the moves are
+// kept in the lock journal and replayed on the locked notes when they are unlocked (`applyDeferredRewrites`). A
+// locked note itself is not renamed or moved here.
 
 /// What the user asks for.
 public enum RefactorRequest: Sendable, Equatable {
@@ -50,7 +51,7 @@ public struct RefactorPreview: Sendable, Equatable {
     public let request: RefactorRequest
     /// The plan: moves, rewritten notes and warnings.
     public let plan: LinkChangePlan
-    /// The notes locked in this vault. Their links are not in the index, so they are not fixed.
+    /// The notes locked in this vault. Their links are not in the index, so they are fixed later (when unlocked).
     public let lockedNoteCount: Int
     /// The paths after the operation, by what is moved.
     public var changedNoteCount: Int { plan.changedNoteCount }
@@ -254,6 +255,8 @@ extension VaultSession {
         moves: [(from: String, to: String)], edited: [String], indexer: VaultIndexer, rewrites: LinkChangeReceipt?,
         shown: (selection: String?, attachment: String?)
     ) async -> Int {
+        // The locked notes could not be rewritten: the moves are kept for them (docs/16).
+        recordDeferredRewrites(moves)
         if let rewrites { try? await indexer.recordRewrites(rewrites) }
         for move in moves { _ = try? await indexer.recordMove(from: move.from, to: move.to) }
         _ = try? await indexer.apply(edited.map { .changed($0) })
@@ -277,6 +280,8 @@ extension VaultSession {
         let autoLock = await lockMovedNotes(moves)
         if !autoLock.failed.isEmpty { unprotectedMovedNotes = autoLock.failed }
         indexRevision += 1
+        // With the key in memory the locked notes are fixed at once; otherwise at the next unlock.
+        if locks.currentSession != nil { await applyDeferredRewrites() }
         return autoLock.locked
     }
 

@@ -412,14 +412,19 @@ public struct LockJournalStorage: Sendable {
     }
 
     /// Removes the records that are older than ``retention`` and that every known device has processed (the device
-    /// that wrote a record has, by definition). Returns the number of removed records.
+    /// that wrote a transition has, by definition; a `rewrite` also needs the acknowledgement of its author). Returns the
+    /// number of removed records.
     @discardableResult
     public func prune(now: Date = Date()) throws -> Int {
         let devices = knownDevices()
         let acks = Dictionary(uniqueKeysWithValues: devices.map { ($0, acknowledged(by: $0)) })
         var removed = 0
         for record in records() where now.timeIntervalSince(record.time) > Self.retention {
-            let processedByAll = devices.allSatisfy { $0 == record.device || acks[$0]?.contains(record.id) == true }
+            // The device that wrote a transition has done it. A rewrite is replayed on the locked notes at an unlock,
+            // by every device, the one that wrote it included.
+            let processedByAll = devices.allSatisfy {
+                ($0 == record.device && record.kind != .rewrite) || acks[$0]?.contains(record.id) == true
+            }
             guard processedByAll || now.timeIntervalSince(record.time) > Self.hardRetention else { continue }
             let url = directory.appendingPathComponent(Self.fileName(for: record))
             do { try FileManager.default.removeItem(at: url) } catch { throw LockError.io("cannot remove a record") }
