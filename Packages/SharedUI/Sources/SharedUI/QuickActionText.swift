@@ -61,6 +61,14 @@ public enum QuickActionText {
         }
     }
 
+    /// The line under the model of the device in the settings: why it cannot be used now, or `nil` when it can.
+    public static func onDeviceStatus(_ availability: OnDeviceAvailability) -> String? {
+        switch availability {
+        case .available: nil
+        case .unavailable(let why): reason(why)
+        }
+    }
+
     /// Why a quick action did not run on the device (the configured provider did the work).
     public static func fallback(_ fallback: QuickActionFallback) -> String {
         let why: String

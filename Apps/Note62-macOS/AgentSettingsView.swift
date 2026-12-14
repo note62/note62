@@ -1,4 +1,5 @@
 import AgentKit
+import IntelligenceKit
 import SharedUI
 import SwiftUI
 import ThemeKit
@@ -14,6 +15,8 @@ struct AgentSettingsView: View {
     /// task on a row of the form would wait until the row is scrolled to.
     @State private var searchPath: String?
     @State private var detecting = true
+    /// The state of the model of the system, read when the pane opens (the download may finish meanwhile).
+    @State private var onDeviceAvailability: OnDeviceAvailability = .available
 
     /// The vault whose settings the pane edits: the one of the window the user was in last (the Settings window is a scene of its own, `ActiveVaultPolicy`).
     private var vault: Vault? { activeSync.service?.vault }
@@ -42,6 +45,7 @@ struct AgentSettingsView: View {
         .padding(.vertical, 4)
         .frame(maxHeight: .infinity)
         .task { await settings.refreshAllKeys() }
+        .task { onDeviceAvailability = SystemOnDeviceModel.make().availability }
         .task {
             if !BuildFlavor.isSandboxed { searchPath = await LoginShellPath.read() }
             detecting = false
@@ -248,7 +252,11 @@ private struct AgentListSection: View {
                     .foregroundStyle(chrome.muted)
             }
         } else {
-            Text("Runs on this device, no key").chromeFont(11.5).foregroundStyle(chrome.muted)
+            if let status = QuickActionText.onDeviceStatus(onDeviceAvailability) {
+                Text(verbatim: status).chromeFont(11.5).foregroundStyle(chrome.muted)
+            } else {
+                Text("Runs on this device, no key").chromeFont(11.5).foregroundStyle(chrome.muted)
+            }
         }
     }
 
