@@ -749,6 +749,22 @@
         }
       }
     },
+    "By Priority": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Podle priority"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "By Priority"
+          }
+        }
+      }
+    },
     "Cancel": {
       "localizations": {
         "cs": {
@@ -2173,6 +2189,22 @@
         }
       }
     },
+    "High Priority": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Vysoká priorita"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "High Priority"
+          }
+        }
+      }
+    },
     "I Have a Saved Key": {
       "localizations": {
         "cs": {
@@ -2685,6 +2717,22 @@
         }
       }
     },
+    "Low Priority": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Nízká priorita"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Low Priority"
+          }
+        }
+      }
+    },
     "Makes a note in the Inbox and opens it.": {
       "localizations": {
         "cs": {
@@ -2713,6 +2761,22 @@
           "stringUnit": {
             "state": "translated",
             "value": "Many files are missing on one side. That looks like a failure, not a deletion, so nothing was deleted."
+          }
+        }
+      }
+    },
+    "Medium Priority": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Střední priorita"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Medium Priority"
           }
         }
       }

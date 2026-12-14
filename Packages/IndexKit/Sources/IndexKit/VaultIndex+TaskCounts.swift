@@ -18,12 +18,14 @@ public struct IndexedTaskCounts: Sendable, Equatable {
     public var done = 0
     /// Every open and in-progress task, whatever its date: what the view by area shows.
     public var byArea = 0
+    /// Open and in-progress tasks that have a priority: what the view by priority shows.
+    public var byPriority = 0
     /// The distinct due times of the tasks counted in ``today``, for the timer that moves them to overdue.
     public var dueTimesToday: [TaskTime] = []
 
     public init(
         today: Int = 0, overdue: Int = 0, inProgress: Int = 0, upcoming: Int = 0, noDate: Int = 0, done: Int = 0,
-        byArea: Int = 0, dueTimesToday: [TaskTime] = []
+        byArea: Int = 0, byPriority: Int = 0, dueTimesToday: [TaskTime] = []
     ) {
         self.today = today
         self.overdue = overdue
@@ -32,6 +34,7 @@ public struct IndexedTaskCounts: Sendable, Equatable {
         self.noDate = noDate
         self.done = done
         self.byArea = byArea
+        self.byPriority = byPriority
         self.dueTimesToday = dueTimesToday
     }
 }
@@ -77,7 +80,8 @@ extension VaultIndex {
               coalesce(sum(status = ' ' AND due IS NULL), 0) AS no_date,
               coalesce(sum(status = 'x' AND :doneDays >= 1 AND done_date IS NOT NULL
                 AND (:doneStart IS NULL OR done_date >= :doneStart)), 0) AS done,
-              coalesce(sum(status IN (' ', '@')), 0) AS by_area
+              coalesce(sum(status IN (' ', '@')), 0) AS by_area,
+              coalesce(sum(status IN (' ', '@') AND priority IS NOT NULL), 0) AS by_priority
             FROM tasks WHERE status IN (' ', '@', 'x')
             """
         let timesSQL = """
@@ -95,6 +99,7 @@ extension VaultIndex {
             return IndexedTaskCounts(
                 today: row["today"], overdue: row["overdue"], inProgress: row["in_progress"],
                 upcoming: row["upcoming"], noDate: row["no_date"], done: row["done"], byArea: row["by_area"],
+                byPriority: row["by_priority"],
                 dueTimesToday: times.sorted())
         }
     }

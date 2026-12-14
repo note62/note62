@@ -123,10 +123,11 @@ Pevné pohledy místo dotazovacího jazyka:
 | **Nadcházející** | termín v příštích 14 dnech, seskupené po dnech |
 | **Rozpracované** | stav `[@]` |
 | **Bez termínu** | otevřené bez termínu (volitelně skryté) |
+| **Podle priority** | otevřené a rozpracované s prioritou `!`, `!!` nebo `!!!` (s termínem i bez), úkoly bez priority v pohledu nejsou; skupiny Vysoká (`!!!`), Střední (`!!`), Nízká (`!`), prázdná se neukáže; uvnitř skupiny termín (bez termínu nakonec), cesta poznámky, řádek. Úkol, kterému se priorita odebere, z pohledu odejde, změněná priorita ho přesune do jiné skupiny. Jen na Macu |
 | **Podle tagu** | výběr tagu v postranním panelu |
 | **Hotové** | dokončené za posledních 7/30 dnů podle `done:` |
 
-V postranním panelu na Macu jdou pohledy v pořadí Dnes, Podle oblasti, Po termínu, Rozpracované, Nadcházející, Bez termínu, Hotové a každý má počet úkolů, které po otevření ukáže. Počty se počítají v indexu (`VaultIndex.taskCounts`): Podle oblasti = všechny otevřené a rozpracované úkoly (sjednocení otevřených pohledů), Bez termínu = stav `[ ]` bez termínu, Hotové = stav `[x]` s `done:` v posledních 7 dnech.
+V postranním panelu na Macu jdou pohledy v pořadí Dnes, Podle oblasti, Podle priority, Po termínu, Rozpracované, Nadcházející, Bez termínu, Hotové a každý má počet úkolů, které po otevření ukáže. Počty se počítají v indexu (`VaultIndex.taskCounts`): Podle oblasti = všechny otevřené a rozpracované úkoly (sjednocení otevřených pohledů), Podle priority = z nich jen úkoly s prioritou `!`, `!!` nebo `!!!`, Bez termínu = stav `[ ]` bez termínu, Hotové = stav `[x]` s `done:` v posledních 7 dnech.
 
 - Řazení: termín, potom priorita, potom poznámka. Filtry nad pohledem: složka, tag, priorita.
 - **Upřesnění (TasksKit):**
