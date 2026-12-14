@@ -95,6 +95,8 @@ private struct QuickCaptureModifier: ViewModifier {
         let support =
             FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask).first
             ?? FileManager.default.temporaryDirectory
+        // One directory per vault: a recording that was left is stored only into the vault it was made in.
+        let directory = VaultSupportFolder.root(applicationSupport: support, vaultID: session.vault.id)
         return VoiceNoteModel(
             session: session, recorder: AVVoiceRecorder(), transcriber: DeviceSpeechTranscriber(),
             pendingDirectory: directory.appendingPathComponent("VoiceNotes", isDirectory: true),
