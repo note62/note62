@@ -29,7 +29,7 @@ Společné volby příkazů nad vaultem (`index`, `search`, `tasks`, `links`):
 
 ### Pohledy na úkoly
 
-`today`, `overdue`, `upcoming`, `in-progress`, `no-date`, `tag` (vyžaduje `--tag`), `done`.
+`today`, `overdue`, `upcoming`, `in-progress`, `postponed`, `no-date`, `tag` (vyžaduje `--tag`), `done`.
 
 | Volba | Význam |
 | --- | --- |
@@ -98,7 +98,7 @@ Jeden dokument (JSON objekt) na řádek, klíče seřazené abecedně. Každý m
 ```
 
 - `groups[].kind`: `overdue`, `today`, `day` (s `date`, pohled `upcoming`) nebo `all` (pohledy bez dělení). Prázdné skupiny se vynechávají.
-- `state`: `open`, `in-progress`, `done`, `cancelled`. `priority`: 1 (`!`), 2 (`!!`), 3 (`!!!`). `recurrence`: `every day`, `every 2 weeks`, `every mon,thu`. `due`, `priority`, `recurrence`, `doneDate`, `blockID` se vynechají, když úkol nic takového nemá.
+- `state`: `open`, `in-progress`, `done`, `cancelled`, `postponed`. `priority`: 1 (`!`), 2 (`!!`), 3 (`!!!`). `recurrence`: `every day`, `every 2 weeks`, `every mon,thu`. `due`, `priority`, `recurrence`, `doneDate`, `blockID` se vynechají, když úkol nic takového nemá.
 
 `links --broken`:
 

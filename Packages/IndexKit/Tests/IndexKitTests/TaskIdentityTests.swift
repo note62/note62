@@ -193,6 +193,23 @@ struct TaskIdentityTests {
         #expect(after.first { $0.task.text == "Jiný" }?.id == other)
     }
 
+    @Test func aPostponedRecurringTaskCompletedElsewhereKeepsTheIdentityOnTheDoneLine() async throws {
+        try await write("a.md", "- [~] Vynést bioodpad @2026-12-17 every week\n")
+        let original = try await id("a.md", containing: "bioodpad")
+        try await write(
+            "a.md",
+            """
+            - [ ] Vynést bioodpad @2026-12-24 every week
+            - [x] Vynést bioodpad @2026-12-17 every week done:2026-12-17
+
+            """)
+        let after = try await tasks("a.md")
+        let done = try #require(after.first { $0.task.state == .done })
+        let reopened = try #require(after.first { $0.task.state == .open })
+        #expect(done.id == original)
+        #expect(reopened.id != original)
+    }
+
     @Test func reopeningACompletedRecurringTaskKeepsTheIdentityOfTheOriginal() async throws {
         try await write("a.md", "- [ ] Vynést bioodpad @2026-12-17 every week\n- [ ] Jiný @2026-12-17 every week\n")
         let original = try await id("a.md", containing: "bioodpad")

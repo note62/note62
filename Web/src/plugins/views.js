@@ -9,7 +9,7 @@ import { tasksBlockKey } from "./tasks.js";
 import { formatNumber, formatTime } from "../hydrate.js";
 
 const esc = (s) => String(s).replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
-const STATES = new Set(["open", "progress", "done", "cancelled"]);
+const STATES = new Set(["open", "progress", "done", "cancelled", "postponed"]);
 
 /** "N more not shown" in the plural form of the language: the host hands over `view.more.<category>` (CLDR: one, few,
  *  many, other) and the language of the templates (`pluralLocale`, which can differ from the locale of dates and

@@ -20,7 +20,7 @@ public struct PreviewLinkTarget: Sendable, Hashable {
 
 /// One task of a ```` ```tasks ```` block, as the host computed it from the index.
 public struct PreviewTaskItem: Sendable, Hashable {
-    /// `open`, `progress`, `done` or `cancelled`.
+    /// `open`, `progress`, `done`, `cancelled` or `postponed`.
     public var state: String
     public var text: String
     /// The note of the task, its 0-based line and the line as the index knew it. Without a path the circle does nothing.
@@ -188,7 +188,7 @@ public enum PreviewLabels {
         for type in ["note", "info", "tip", "success", "question", "warning", "danger", "bug", "example", "quote"] {
             labels["callout.\(type)"] = string("callout.\(type)")
         }
-        for state in ["open", "progress", "done", "cancelled"] {
+        for state in ["open", "progress", "done", "cancelled", "postponed"] {
             labels["task.\(state)"] = string("task.\(state)")
         }
         // The page writes dates like the app does (the same ICU locale, region included).

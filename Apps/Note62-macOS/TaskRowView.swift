@@ -17,6 +17,8 @@ struct TaskRowView: View {
 
     private var task: TaskItem { row.task }
     private var isClosed: Bool { task.state == .done || task.state == .cancelled }
+    /// Muted like a closed task, but not struck through: the task is not finished, it is only put aside.
+    private var isMuted: Bool { isClosed || task.state == .postponed }
 
     var body: some View {
         // One line per task: the marker, the text (it gives way first), the date, tags and repeat, and the note at
@@ -70,7 +72,7 @@ struct TaskRowView: View {
             Text(verbatim: task.text)
                 .chromeFont(13)
                 .strikethrough(isClosed)
-                .foregroundStyle(isClosed ? chrome.muted : chrome.text)
+                .foregroundStyle(isMuted ? chrome.muted : chrome.text)
                 .lineLimit(1)
                 .truncationMode(.tail)
                 .help(Text(verbatim: task.text))
@@ -168,6 +170,7 @@ struct TaskRowView: View {
         Divider()
         Button("Mark as Open") { model.setState(.open, of: row) }.disabled(task.state == .open)
         Button("Mark as In Progress") { model.setState(.inProgress, of: row) }.disabled(task.state == .inProgress)
+        Button("Mark as Postponed") { model.setState(.postponed, of: row) }.disabled(task.state == .postponed)
         Button("Mark as Done") { model.setState(.done, of: row) }.disabled(task.state == .done)
         Button("Mark as Cancelled") { model.setState(.cancelled, of: row) }.disabled(task.state == .cancelled)
         Divider()
@@ -216,6 +219,7 @@ struct TaskRowView: View {
         case .inProgress: "Task in progress"
         case .done: "Task done"
         case .cancelled: "Task cancelled"
+        case .postponed: "Task postponed"
         }
     }
 
@@ -246,7 +250,7 @@ struct TaskDueChip: View {
 }
 
 /// The marker in front of a task, as in the preview: a rounded square, empty, half filled, filled with a check, or
-/// with a minus (cancelled).
+/// with a minus (cancelled) or a tilde (postponed).
 struct TaskCircle: View {
     let state: TaskState
     let label: LocalizedStringKey
@@ -273,6 +277,9 @@ struct TaskCircle: View {
                 case .cancelled:
                     square.strokeBorder(chrome.faint, lineWidth: 1.5)
                     Rectangle().fill(chrome.faint).frame(width: 8, height: 1.5)
+                case .postponed:
+                    square.strokeBorder(chrome.faint, lineWidth: 1.5)
+                    Text(verbatim: "~").font(.system(size: 11, weight: .bold)).foregroundStyle(chrome.faint)
                 }
             }
             .frame(width: 16, height: 16)

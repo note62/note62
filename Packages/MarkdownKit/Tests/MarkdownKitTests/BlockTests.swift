@@ -92,13 +92,14 @@ import Testing
 }
 
 @Test func tasks() {
-    let note = "- [ ] a\n* [@] b\n+ [x] c\n1. [X] d\n- [-] e\n- [y] no\n- [ ]no\n-  [ ]   spaced\n- [ ]\n"
+    let note = "- [ ] a\n* [@] b\n+ [x] c\n1. [X] d\n- [-] e\n- [~] f\n- [y] no\n- [ ]no\n-  [ ]   spaced\n- [ ]\n"
     let states = MarkdownTokenizer(note).tokens.compactMap { token -> TaskMarkerState? in
         if case .taskCheckbox(let state) = token.kind { return state }
         return nil
     }
-    #expect(states == [.open, .inProgress, .done, .done, .cancelled, .open, .open])
+    #expect(states == [.open, .inProgress, .done, .done, .cancelled, .postponed, .open, .open])
     #expect(texts(note, .taskCheckbox(.cancelled)) == ["[-]"])
+    #expect(texts(note, .taskCheckbox(.postponed)) == ["[~]"])
     // Tasks in quotes and callouts; sub-tasks; not after a second marker.
     #expect(texts("> - [ ] q\n- a\n  - [x] sub\n", .taskCheckbox(.open)) == ["[ ]"])
     #expect(texts("- - [ ] nested\n", .taskCheckbox(.open)).isEmpty)
