@@ -136,3 +136,36 @@ import VaultKit
         #expect(VaultSession.indexFailureText(CocoaError(.fileReadNoSuchFile)).isEmpty == false)
     }
 }
+
+@MainActor
+@Suite struct VaultSessionIndexProgressFixTests {
+    @Test func switchingEnrichmentOffClearsItsProgress() async throws {
+        let folder = try TempFolder()
+        try folder.write("A.md", "# A\n")
+        let session = try await makeIndexedSession(folder)
+        defer { session.stop() }
+        session.enrichment = .system
+        session.activity.enrichment = EnrichmentProgress(remaining: 5, total: 10)
+        session.setEnrichment(.none)
+        #expect(session.enrichmentProgress == nil)
+    }
+
+    @Test func aDeletedProblemFileLeavesTheListAfterARunThatChangedNoCounter() async throws {
+        let folder = try TempFolder()
+        try folder.write("A.md", "# A\n")
+        try folder.writeBytes("Broken.md", [0xFF, 0xFE, 0x00, 0xC3, 0x28])
+        let session = try await makeIndexedSession(folder)
+        defer { session.stop() }
+        #expect(session.indexProblems.map(\.path) == ["Broken.md"])
+        try FileManager.default.removeItem(at: folder.url.appendingPathComponent("Broken.md"))
+        let index = try #require(session.index)
+        _ = try await VaultIndexer(vault: session.vault, index: index).sync()
+        session.indexRunDone(.success(IndexReport()), index: index)  // nothing changed in the counters
+        var cleared = false
+        for _ in 0..<200 where !cleared {
+            cleared = session.indexProblems.isEmpty
+            if !cleared { try await Task.sleep(for: .milliseconds(10)) }
+        }
+        #expect(cleared)
+    }
+}

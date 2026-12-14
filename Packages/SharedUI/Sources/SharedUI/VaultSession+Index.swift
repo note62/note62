@@ -83,10 +83,12 @@ extension VaultSession {
             activity.runFailure = Self.indexFailureText(error)
         case .success(let report):
             activity.runFailure = nil
+            // Also when nothing changed in the counters: a deleted file that was a problem, or a problem of the
+            // folder tree, changes the list without changing the report.
+            Task { await refreshIndexProblems(index: index) }
             guard report.changedAnything else { return }
             if report.removed > 0 { scrubAfterRemoval() }
             if report.attachmentTextRemoved > 0 { requestScrub() }
-            Task { await refreshIndexProblems(index: index) }
             indexRevision += 1
             scheduleEnrichment()
         }
@@ -176,7 +178,9 @@ extension VaultSession {
 
     /// Reads how much of the background work is left, for the status bar. `reset` starts a new run of the work.
     func updateEnrichmentProgress(index: VaultIndex, reset: Bool = false) async {
-        guard let backlog = try? await index.enrichmentBacklog(), !Task.isCancelled else { return }
+        guard let backlog = try? await index.enrichmentBacklog(), !Task.isCancelled, enrichment == .system else {
+            return
+        }
         let remaining = backlog.chunks + backlog.attachments
         let total = reset ? remaining : max(remaining, activity.enrichment?.total ?? 0)
         let next = remaining > 0 ? EnrichmentProgress(remaining: remaining, total: total) : nil
@@ -209,6 +213,7 @@ extension VaultSession {
         job.enricher = nil
         embedder = nil
         isEnriching = false
+        activity.enrichment = nil  // the status bar must not keep showing work that was switched off
         removeEnrichment(after: running)
     }
 
