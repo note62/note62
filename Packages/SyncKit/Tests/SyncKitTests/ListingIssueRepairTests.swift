@@ -12,6 +12,10 @@ import VaultKit
         private let lock = NSLock()
         private var value: [ListingIssue] = []
         private var queued: [[ListingIssue]] = []
+        private var lists: [String?] = []
+        /// Tokens of the listings asked for so far (`nil` for a complete one).
+        var tokens: [String?] { lock.withLock { lists } }
+        func recordList(_ token: String?) { lock.withLock { lists.append(token) } }
         var current: [ListingIssue] {
             get { lock.withLock { value } }
             set { lock.withLock { value = newValue } }
@@ -24,9 +28,16 @@ import VaultKit
     private struct Adapter: SyncAdapter {
         let base: InMemorySyncAdapter
         let problems: Problems
+        /// Answers every listing as incomplete, as an encrypted store does while a name cannot be opened.
+        var neverComplete = false
         var identifier: String { base.identifier }
         var capabilities: SyncCapabilities { base.capabilities }
-        func list(since token: String?) async throws -> RemoteListing { try await base.list(since: token) }
+        func list(since token: String?) async throws -> RemoteListing {
+            problems.recordList(token)
+            var listing = try await base.list(since: token)
+            if neverComplete { listing.isComplete = false }
+            return listing
+        }
         func stat(_ path: String) async throws -> RemoteFileInfo? { try await base.stat(path) }
         func read(_ path: String) async throws -> RemoteFile { try await base.read(path) }
         func write(_ path: String, data: Data, condition: WriteCondition) async throws -> RemoteFileInfo {
@@ -50,11 +61,13 @@ import VaultKit
 
         init() { local = InMemoryLocalStore(clock: clock) }
 
-        func sync() async throws -> SyncReport {
+        func sync(tokens: Bool = true, neverComplete: Bool = false) async throws -> SyncReport {
+            let capabilities: SyncCapabilities = tokens ? [.conditionalWrite, .changeToken] : [.conditionalWrite]
             clock.advance(by: 10)
-            let base = InMemorySyncAdapter(server: server, capabilities: [.conditionalWrite, .changeToken])
+            let base = InMemorySyncAdapter(server: server, capabilities: capabilities)
+            let adapter = Adapter(base: base, problems: problems, neverComplete: neverComplete)
             return try await SyncEngine(
-                local: local, adapter: Adapter(base: base, problems: problems), storage: storage,
+                local: local, adapter: adapter, storage: storage,
                 options: SyncOptions(deviceName: "Mac"), clock: { [clock] in clock.now }
             ).sync()
         }
@@ -123,6 +136,17 @@ import VaultKit
         let report = try await setup.sync()
         #expect(!report.listingWasComplete)
         #expect(report.listingIssues == [issue])
+    }
+
+    @Test func aListingAskedForWithoutATokenIsNotRepeated() async throws {
+        let setup = Setup()
+        await setup.local.put("a.md", "a\n")
+        let issue = ListingIssue(kind: .unopenableName, name: "lost")
+        setup.problems.current = [issue]
+        _ = try await setup.sync(tokens: false, neverComplete: true)
+        _ = try await setup.sync(tokens: false, neverComplete: true)
+        // The store reports the name that cannot be opened every time, yet each run lists the server only once.
+        #expect(setup.problems.tokens == [nil, nil])
     }
 
     @Test func touchedIsDecidedByTheNamesOfTheListing() {
