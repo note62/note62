@@ -109,7 +109,7 @@ enum AttachmentProtection {
 
     /// The links of `text` that may point to a file that is not a note: wikilinks, embeds, inline links and images, and
     /// the definitions of reference links (`[pic]: attachments/scan.png`, used by `![scan][pic]`, `![pic][]` and
-    /// `[pic]`). A definition counts whether or not something uses it: reading it as a link errs on the side of
+    /// `[pic]`), also those that span lines. A definition counts whether or not something uses it: reading it as a link errs on the side of
     /// protecting too much, never too little.
     static func fileLinks(in text: String) -> [FileLink] {
         let document = MarkdownDocument(text)
@@ -124,6 +124,12 @@ enum AttachmentProtection {
         // The model lists the first definition of a label itself; a repeated one (ignored by CommonMark) is still read.
         let known = Set(result.compactMap(\.targetRange))
         result += definitionLinks(in: document).filter { link in link.targetRange.map { !known.contains($0) } ?? true }
+        // A link whose parentheses span lines (`![photo](`, the path, `)`) is shown by the renderer but not reported
+        // by the line-based model: read apart, so that no attachment a note shows escapes the protection.
+        let seen = Set(result.compactMap(\.targetRange))
+        result += document.multilineDestinations.filter { !seen.contains($0.range) }.map {
+            FileLink(target: $0.target, targetRange: $0.range, percentEncoded: true)
+        }
         return result
     }
 

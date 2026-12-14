@@ -36,7 +36,7 @@ const redirects = JSON.parse(fs.readFileSync(REDIRECTS, "utf8"));
 
 describe("redirected link destinations", () => {
   it("has every case of the table", () => {
-    expect(redirects.length).toBe(cases.length);
+    expect(redirects.length).toBe(cases.filter((c) => c.path).length);
   });
 
   for (const { rewritten, path: expected } of redirects) {

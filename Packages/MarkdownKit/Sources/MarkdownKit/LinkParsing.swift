@@ -87,13 +87,18 @@ enum LinkParsing {
         return String(result)
     }
 
+    /// The longest reference between `&` and `;` (the longest name has 31 characters; a number has up to 8 digits).
+    private static let maxReferenceLength = 33
+
     /// The character reference (`&name;`, `&#123;`, `&#x1F;`) that starts at `start`, and where it ends.
     private static func characterReference(
         in scalars: ArraySlice<Unicode.Scalar>, at start: Int
     ) -> (text: String, end: Int)? {
-        guard let close = scalars[start...].firstIndex(of: ";"), close - start >= 3, close - start <= 33 else {
-            return nil
-        }
+        // Only the window a reference can fit in is searched: an `&` with no `;` near it must not read to the end of
+        // the text (a destination full of them would take quadratic time).
+        let window = scalars[start..<min(scalars.endIndex, start + maxReferenceLength + 1)]
+        tick(window.count)
+        guard let close = window.firstIndex(of: ";"), close - start >= 3 else { return nil }
         let body = scalars[(start + 1)..<close]
         guard let first = body.first, first == "#" || isASCIILetter(first),
             body.allSatisfy({ isASCIILetter($0) || isASCIIDigit($0) || $0 == "#" })

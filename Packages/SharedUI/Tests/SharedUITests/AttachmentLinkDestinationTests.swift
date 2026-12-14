@@ -9,7 +9,8 @@ import Testing
 @Suite struct AttachmentLinkDestinationTests {
     struct Case: Decodable, Sendable, CustomTestStringConvertible {
         var markdown: String
-        var path: String
+        /// What the renderer shows; `nil` when the text is not a link to a file at all (a blank line inside it).
+        var path: String?
         var testDescription: String { markdown }
     }
 
@@ -34,16 +35,29 @@ import Testing
             children: [item, TreeItem(id: "Note.md", name: "Note.md", kind: .note)])
     }
 
+    /// A vault that has the files the cases that are not links write, so that only a wrong reading finds them.
+    func treeOfDecoys() -> TreeItem {
+        let files = ["photo.png", "a b.png", "a.pdf"].map {
+            TreeItem(id: "attachments/\($0)", name: $0, kind: .attachment)
+        }
+        return TreeItem(
+            id: "", name: "Vault", kind: .folder,
+            children: [
+                TreeItem(id: "attachments", name: "attachments", kind: .folder, children: files),
+                TreeItem(id: "Note.md", name: "Note.md", kind: .note),
+            ])
+    }
+
     @Test func theTableIsThere() {
         #expect(Self.cases.count > 30)
     }
 
     @Test(arguments: AttachmentLinkDestinationTests.cases)
     func protectionFindsTheFileTheRendererShows(_ example: Case) {
-        let tree = tree(with: example.path)
+        let tree = example.path.map { tree(with: $0) } ?? treeOfDecoys()
         let found = AttachmentProtection.attachments(
             in: example.markdown, of: "Note.md", index: NoteLinkIndex(root: tree), tree: tree)
-        #expect(found == [example.path], "\(example.markdown.debugDescription)")
+        #expect(found == example.path.map { [$0] } ?? [], "\(example.markdown.debugDescription)")
     }
 }
 
@@ -72,20 +86,20 @@ import Testing
     }
 
     static func redirected(_ example: AttachmentLinkDestinationTests.Case) -> String? {
-        let tree = AttachmentLinkDestinationTests().tree(with: example.path)
+        guard let path = example.path else { return nil }
+        let tree = AttachmentLinkDestinationTests().tree(with: path)
         let result = AttachmentProtection.redirectedText(
             example.markdown, of: "Note.md", tree: tree,
-            renames: [example.path: (copyPath(of: example.path) as NSString).lastPathComponent])
+            renames: [path: (copyPath(of: path) as NSString).lastPathComponent])
         if case .rewritten(let text) = result { return text }
         return nil
     }
 
     static let cases: [Redirect] = {
         if ProcessInfo.processInfo.environment["LINK_REDIRECT_WRITE"] != nil {
-            let written = AttachmentLinkDestinationTests.cases.compactMap { example in
-                redirected(example).map {
-                    Redirect(markdown: example.markdown, rewritten: $0, path: copyPath(of: example.path))
-                }
+            let written = AttachmentLinkDestinationTests.cases.compactMap { example -> Redirect? in
+                guard let path = example.path, let text = redirected(example) else { return nil }
+                return Redirect(markdown: example.markdown, rewritten: text, path: copyPath(of: path))
             }
             let encoder = JSONEncoder()
             encoder.outputFormatting = [.prettyPrinted, .sortedKeys, .withoutEscapingSlashes]
@@ -95,16 +109,19 @@ import Testing
     }()
 
     @Test func everyCaseOfTheTableIsRedirected() {
-        #expect(Self.cases.count == AttachmentLinkDestinationTests.cases.count)
+        #expect(Self.cases.count == AttachmentLinkDestinationTests.cases.filter { $0.path != nil }.count)
     }
 
     @Test(arguments: AttachmentLinkRedirectTests.cases) func theRedirectedLinkIsReadBack(_ example: Redirect) {
         let original = AttachmentLinkDestinationTests.cases.first { $0.markdown == example.markdown }
         #expect(original.flatMap(Self.redirected) == example.rewritten)
-        let links = MarkdownDocument(example.rewritten).links.filter { !$0.target.isEmpty && !$0.isExternal }
+        let document = MarkdownDocument(example.rewritten)
+        let targets =
+            document.links.filter { !$0.target.isEmpty && !$0.isExternal }.map(\.target)
+            + document.multilineDestinations.map(\.target)
         // The renderer reads a leading `/` as the root of the vault; the model keeps it (resolved by the index).
         #expect(
-            links.first.map { String($0.target.drop(while: { $0 == "/" })) } == example.path,
+            targets.first.map { String($0.drop(while: { $0 == "/" })) } == example.path,
             "\(example.rewritten.debugDescription)")
     }
 }

@@ -8,7 +8,8 @@ import Testing
 @Suite struct LinkDestinationTests {
     struct Case: Decodable, Sendable, CustomTestStringConvertible {
         var markdown: String
-        var path: String
+        /// `nil` when the renderer shows no link (a blank line inside it).
+        var path: String?
         var testDescription: String { markdown }
     }
 
@@ -21,10 +22,14 @@ import Testing
     }
 
     @Test(arguments: LinkDestinationTests.cases) func theTargetIsTheOneTheRendererShows(_ example: Case) {
-        let links = MarkdownDocument(example.markdown).links.filter { !$0.target.isEmpty && !$0.isExternal }
+        let document = MarkdownDocument(example.markdown)
+        // A link whose parentheses span lines is not in `links` (the tokenizer reads lines); it is listed apart.
+        let targets =
+            document.links.filter { !$0.target.isEmpty && !$0.isExternal }.map(\.target)
+            + document.multilineDestinations.map(\.target)
         // The renderer reads a leading `/` as the root of the vault; the model keeps it (resolved by the index).
         #expect(
-            links.first.map { String($0.target.drop(while: { $0 == "/" })) } == example.path,
+            targets.first.map { String($0.drop(while: { $0 == "/" })) } == example.path,
             "\(example.markdown.debugDescription)")
     }
 

@@ -190,5 +190,89 @@
   {
     "markdown": "[t](attachments%2Fa.pdf#page=2)",
     "path": "attachments/a.pdf"
+  },
+  {
+    "markdown": "![photo](\nattachments/photo.png\n)",
+    "path": "attachments/photo.png"
+  },
+  {
+    "markdown": "![photo](\n  attachments/photo.png\n  )",
+    "path": "attachments/photo.png"
+  },
+  {
+    "markdown": "![photo](attachments/photo.png\n\"title\")",
+    "path": "attachments/photo.png"
+  },
+  {
+    "markdown": "![photo](attachments/photo.png\n'title'\n)",
+    "path": "attachments/photo.png"
+  },
+  {
+    "markdown": "![photo](attachments/photo.png (title\ncontinued))",
+    "path": "attachments/photo.png"
+  },
+  {
+    "markdown": "![photo](\n<attachments/a b.png>\n)",
+    "path": "attachments/a b.png"
+  },
+  {
+    "markdown": "![photo](<attachments/a\nb.png>)",
+    "path": null
+  },
+  {
+    "markdown": "![photo](\n\nattachments/photo.png)",
+    "path": null
+  },
+  {
+    "markdown": "![photo](attachments/photo.png\n\n\"title\")",
+    "path": null
+  },
+  {
+    "markdown": "![photo](attachments/photo.png \"a\n\nb\")",
+    "path": null
+  },
+  {
+    "markdown": "[t](\nattachments/a.pdf\n)",
+    "path": "attachments/a.pdf"
+  },
+  {
+    "markdown": "[t](attachments/a.pdf\n\"x\")",
+    "path": "attachments/a.pdf"
+  },
+  {
+    "markdown": "[t](\n<attachments/a b.pdf>\n)",
+    "path": "attachments/a b.pdf"
+  },
+  {
+    "markdown": "[t](\n\nattachments/a.pdf)",
+    "path": null
+  },
+  {
+    "markdown": "![alt][p]\n\n[p]:\nattachments/photo.png",
+    "path": "attachments/photo.png"
+  },
+  {
+    "markdown": "![alt][p]\n\n[p]:\n  <attachments/a b.png>\n  \"title\"",
+    "path": "attachments/a b.png"
+  },
+  {
+    "markdown": "![alt][p]\n\n[p]: attachments/photo.png\n\"title\"",
+    "path": "attachments/photo.png"
+  },
+  {
+    "markdown": "![alt][p]\n\n[p]:\n\nattachments/photo.png",
+    "path": null
+  },
+  {
+    "markdown": "text ![photo](\nattachments/photo.png\n) more\ntext",
+    "path": "attachments/photo.png"
+  },
+  {
+    "markdown": "> ![photo](\n> attachments/photo.png\n> )",
+    "path": "attachments/photo.png"
+  },
+  {
+    "markdown": "- ![photo](\n  attachments/photo.png\n  )",
+    "path": "attachments/photo.png"
   }
 ]
