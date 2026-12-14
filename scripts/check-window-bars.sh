@@ -71,11 +71,13 @@ for y in 10 20 30; do
     click $((WW - 21)) "$y"; [ "$(side)" != "$BEFORE" ] && ok=1 || ok=0; report "Right panel button (y=$y)" $ok
     click $((WW - 21)) "$y"
 done
-# The appearance switch at the right end of the status bar changes the colors of the window.
+# The appearance switch in the ribbon, above the settings, changes the colors of the window. The ribbon is 40 pt
+# wide and ends 8 pt above the 26 pt status bar; its buttons are 32 pt high, 2 pt apart: the settings take
+# WH-66..WH-34, the appearance switch WH-100..WH-68.
 LIGHT=$(content)
-for y in $((WH - 20)) $((WH - 13)) $((WH - 6)); do
-    click $((WW - 19)) "$y"; [ "$(content)" != "$LIGHT" ] && ok=1 || ok=0; report "Appearance switch (y=$y)" $ok
-    click $((WW - 19)) "$y"
+for y in $((WH - 95)) $((WH - 84)) $((WH - 73)); do
+    click 20 "$y"; [ "$(content)" != "$LIGHT" ] && ok=1 || ok=0; report "Appearance switch (y=$y)" $ok
+    click 20 "$y"
 done
 
 # Empty space of every bar: a drag moves the window, a double click zooms it and back.
