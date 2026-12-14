@@ -8,14 +8,14 @@ extension AttachmentProtection {
     /// part before its `#fragment`; a definition that an image and a link share has both readings.
     static func protocolRelativeLinks(in document: MarkdownDocument) -> [FileLink] {
         document.links.filter {
-            ($0.kind == .image || $0.kind == .markdown) && $0.target.hasPrefix("//")
+            ($0.kind == .image || $0.kind == .markdown) && $0.isExternal && $0.target.hasPrefix("//")
         }.flatMap { link -> [FileLink] in
-            guard let range = link.targetRange else { return [] }
-            if link.kind == .image { return protocolRelativeImage(link.target, range: range).map { [$0] } ?? [] }
-            var readings = protocolRelativeLink(link.target, range: range).map { [$0] } ?? []
+            guard let range = link.targetRange, let written = written(range, in: document.text) else { return [] }
+            if link.kind == .image { return protocolRelativeImage(written, range: range).map { [$0] } ?? [] }
+            var readings = protocolRelativeLink(written, range: range).map { [$0] } ?? []
             guard link.isUsedByImage else { return readings }
             // A mixed definition: both readings are marked, so a copy of either one refuses the rewrite.
-            if var whole = protocolRelativeImage(link.target, range: range) {
+            if var whole = protocolRelativeImage(written, range: range) {
                 whole.isImage = false
                 readings.append(whole)
             }
@@ -27,26 +27,36 @@ extension AttachmentProtection {
         }
     }
 
-    /// The path of the vault the preview shows for `//path`: from the root, without the empty segments.
+    /// The destination at `range` as written, with the Markdown escapes resolved but not percent-decoded: the preview
+    /// splits off the fragment and decodes once, in that order.
+    private static func written(_ range: Range<Int>, in text: String) -> String? {
+        let source = text as NSString
+        guard range.lowerBound >= 0, range.upperBound <= source.length else { return nil }
+        return VaultURL.unescapingMarkdown(
+            source.substring(with: NSRange(location: range.lowerBound, length: range.count)))
+    }
+
+    /// The path of the vault the preview shows for `//path` (as written, percent-decoded here once): from the root,
+    /// without the empty segments.
     private static func rootPath(_ written: String) -> String? {
         let decoded = written.removingPercentEncoding ?? written
         let path = decoded.split(separator: "/").joined(separator: "/")
         return path.isEmpty ? nil : "/" + path
     }
 
-    /// An image at `//path` as the preview shows it.
-    private static func protocolRelativeImage(_ target: String, range: Range<Int>) -> FileLink? {
-        guard let path = rootPath(target) else { return nil }
+    /// An image at `//path` (as written) as the preview shows it.
+    private static func protocolRelativeImage(_ written: String, range: Range<Int>) -> FileLink? {
+        guard let path = rootPath(written) else { return nil }
         var file = FileLink(target: path, targetRange: range, percentEncoded: true)
         file.isImage = true
         file.isWholeDestination = true
         return file
     }
 
-    /// A link to `//path#fragment` as the preview follows it: the path before the `#`.
-    private static func protocolRelativeLink(_ target: String, range: Range<Int>) -> FileLink? {
-        let written = target.split(separator: "#", maxSplits: 1, omittingEmptySubsequences: false).first ?? ""
-        guard let path = rootPath(String(written)) else { return nil }
+    /// A link to `//path#fragment` (as written) as the preview follows it: the path before the `#`.
+    private static func protocolRelativeLink(_ written: String, range: Range<Int>) -> FileLink? {
+        let path = written.split(separator: "#", maxSplits: 1, omittingEmptySubsequences: false).first ?? ""
+        guard let path = rootPath(String(path)) else { return nil }
         return FileLink(target: path, targetRange: range, percentEncoded: true)
     }
 
@@ -55,9 +65,9 @@ extension AttachmentProtection {
     static func multilineLinks(in document: MarkdownDocument, besides seen: Set<Range<Int>>) -> [FileLink] {
         document.inlineDestinations.filter { !seen.contains($0.range) }.compactMap {
             if $0.target.hasPrefix("//") {
+                guard let written = written($0.range, in: document.text) else { return nil }
                 return $0.isImage
-                    ? protocolRelativeImage($0.target, range: $0.range)
-                    : protocolRelativeLink($0.target, range: $0.range)
+                    ? protocolRelativeImage(written, range: $0.range) : protocolRelativeLink(written, range: $0.range)
             }
             var file =
                 link(target: $0.target, range: $0.range)
