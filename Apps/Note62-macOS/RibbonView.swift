@@ -65,10 +65,8 @@ struct RibbonView: View {
                 sectionButton(.views, help: "Views")
                 if session.dailyNoteCommands.contains(.today) {
                     RibbonButton(symbol: "book.closed", label: "Daily Note", help: "Open today’s daily note (⌘D)") {
-                        // Like the buttons of the sections, the ribbon shows a sidebar that was hidden.
-                        Task {
-                            if await DailyNoteCommand.today.performAndReveal(in: session) { sidebarVisible = true }
-                        }
+                        // A hidden sidebar stays hidden: its layer would close at once, because a note opens.
+                        Task { await DailyNoteCommand.today.performAndReveal(in: session) }
                     }
                 }
                 sectionButton(.tags, help: "Tags")
