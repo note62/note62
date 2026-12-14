@@ -8377,6 +8377,282 @@
         }
       }
     },
+    "Scanning the vault…": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Procházím vault…"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Scanning the vault…"
+          }
+        }
+      }
+    },
+    "Indexing %@ of %@": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Indexuji %@ z %@"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Indexing %@ of %@"
+          }
+        }
+      }
+    },
+    "Preparing search %@ of %@": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Připravuji hledání %@ z %@"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Preparing search %@ of %@"
+          }
+        }
+      }
+    },
+    "The vault is being indexed. Tasks, links and search fill in as the notes are done.": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Vault se indexuje. Úkoly, odkazy a hledání se doplňují, jak jsou poznámky hotové."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The vault is being indexed. Tasks, links and search fill in as the notes are done."
+          }
+        }
+      }
+    },
+    "Index error": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Chyba indexu"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Index error"
+          }
+        }
+      }
+    },
+    "The index of the vault has a problem: %@": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "S indexem vaultu je problém: %@"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The index of the vault has a problem: %@"
+          }
+        }
+      }
+    },
+    "Files the index could not read. The rest of the vault is indexed.": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Soubory, které index nepřečetl. Zbytek vaultu je zaindexovaný."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Files the index could not read. The rest of the vault is indexed."
+          }
+        }
+      }
+    },
+    "%lld files not indexed": {
+      "localizations": {
+        "cs": {
+          "variations": {
+            "plural": {
+              "one": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld soubor nezaindexován"
+                }
+              },
+              "few": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld soubory nezaindexovány"
+                }
+              },
+              "many": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld souboru nezaindexováno"
+                }
+              },
+              "other": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld souborů nezaindexováno"
+                }
+              }
+            }
+          }
+        },
+        "en": {
+          "variations": {
+            "plural": {
+              "one": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld file not indexed"
+                }
+              },
+              "other": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld files not indexed"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "These files could not be indexed": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Tyto soubory se nepodařilo zaindexovat"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "These files could not be indexed"
+          }
+        }
+      }
+    },
+    "Indexing… (%@ of %@)": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Indexuji… (%@ z %@)"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Indexing… (%@ of %@)"
+          }
+        }
+      }
+    },
+    "Indexing… Results appear as the notes are indexed.": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Indexuji… Výsledky se objeví, jak budou poznámky zaindexované."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Indexing… Results appear as the notes are indexed."
+          }
+        }
+      }
+    },
+    "Indexing… (%@ of %@) Results appear as the notes are indexed.": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Indexuji… (%@ z %@) Výsledky se objeví, jak budou poznámky zaindexované."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Indexing… (%@ of %@) Results appear as the notes are indexed."
+          }
+        }
+      }
+    },
+    "The search index is damaged and has to be rebuilt.": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Index hledání je poškozený a musí se postavit znovu."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The search index is damaged and has to be rebuilt."
+          }
+        }
+      }
+    },
+    "This system lacks a feature the search index needs.": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Systému chybí funkce, kterou index hledání potřebuje."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "This system lacks a feature the search index needs."
+          }
+        }
+      }
+    },
+    "The search index could not be read or written.": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Index hledání se nepodařilo přečíst nebo zapsat."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The search index could not be read or written."
+          }
+        }
+      }
+    },
     "Info": {
       "localizations": {
         "cs": {
