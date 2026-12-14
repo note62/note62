@@ -13381,22 +13381,6 @@
         }
       }
     },
-    "Settings for This Vault": {
-      "localizations": {
-        "cs": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Nastavení pro tento vault"
-          }
-        },
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Settings for This Vault"
-          }
-        }
-      }
-    },
     "Settings…": {
       "localizations": {
         "cs": {
@@ -17137,22 +17121,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "The view no longer exists."
-          }
-        }
-      }
-    },
-    "These settings apply to this vault only. They are kept on this Mac and are not synchronized.": {
-      "localizations": {
-        "cs": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Nastavení platí jen pro tento vault. Je uložené na tomto Macu a nesynchronizuje se."
-          }
-        },
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "These settings apply to this vault only. They are kept on this Mac and are not synchronized."
           }
         }
       }

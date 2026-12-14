@@ -23,8 +23,7 @@ struct AgentSettingsView: View {
 
     var body: some View {
         Form {
-            if let vault {
-                scopeSection(vault)
+            if vault != nil {
                 AgentListSection(vaultID: vaultID, searchPath: searchPath, detecting: detecting)
                 RemoteAgentsSection(vaultID: vaultID)
                 InstructionsSection(vaultID: vaultID)
@@ -50,19 +49,6 @@ struct AgentSettingsView: View {
             // A vault that has no settings of its own yet gets them (a copy of the earlier shared ones, or an empty start).
             if let vaultID { settings.ensureOwnSettings(for: vaultID) }
             await settings.refreshACPSecrets(for: vaultID)
-        }
-    }
-
-    // MARK: Scope
-
-    /// The settings are the vault's own (docs/09): a note says whose they are and where they live.
-    private func scopeSection(_ vault: Vault) -> some View {
-        Section {
-            LabeledContent("Vault") { Text(verbatim: vault.name) }
-        } header: {
-            Text("Settings for This Vault")
-        } footer: {
-            Text("These settings apply to this vault only. They are kept on this Mac and are not synchronized.")
         }
     }
 }
