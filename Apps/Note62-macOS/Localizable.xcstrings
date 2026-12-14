@@ -24752,6 +24752,166 @@
           }
         }
       }
+    },
+    "Home Page": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Úvodní stránka"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Home Page"
+          }
+        }
+      }
+    },
+    "None": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Žádná"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "None"
+          }
+        }
+      }
+    },
+    "Today’s Daily Note": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Dnešní denní poznámka"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Today’s Daily Note"
+          }
+        }
+      }
+    },
+    "Note…": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Poznámka…"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Note…"
+          }
+        }
+      }
+    },
+    "Note": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Poznámka"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Note"
+          }
+        }
+      }
+    },
+    "The home page note is gone, so no home page is shown. Choose another note or None.": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Poznámka úvodní stránky zmizela, proto se žádná úvodní stránka neukazuje. Vyberte jinou poznámku, nebo Žádná."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The home page note is gone, so no home page is shown. Choose another note or None."
+          }
+        }
+      }
+    },
+    "The home page could not be saved.": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Úvodní stránku se nepodařilo uložit."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The home page could not be saved."
+          }
+        }
+      }
+    },
+    "Choose Home Page Note": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Výběr poznámky úvodní stránky"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Choose Home Page Note"
+          }
+        }
+      }
+    },
+    "Search notes": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Hledat poznámky"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Search notes"
+          }
+        }
+      }
+    },
+    "Home page hint": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Úvodní stránka se otevře jako aktivní karta při otevření vaultu (ostatní karty zůstanou) a po zavření poslední karty. Je-li už otevřená, jen se aktivuje. Bez ní se po zavření poslední karty otevře naposledy upravená poznámka. Cesta k poznámce sleduje její přejmenování a přesun. Nastavení patří vaultu a platí pro všechna jeho okna."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The home page opens as the active tab when the vault is opened (the other tabs stay) and when the last tab is closed. If it is open already, it is only activated. Without one, the note changed last opens when the last tab is closed. The path follows a rename or a move of the note. The setting belongs to the vault and applies to all its windows."
+          }
+        }
+      }
     }
   },
   "version": "1.0"
