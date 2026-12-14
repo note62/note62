@@ -91,6 +91,21 @@ import Testing
         #expect(redirect == .rewritten("![](attachments/copy.png)\n"))
     }
 
+    /// Where both readings name a moved file, an image follows the whole destination (as the preview shows it) and
+    /// a link the part up to the `#`.
+    @Test func overlappingReadingsAreRedirectedTheWayThePreviewReadsThem() {
+        let whole = "attachments/photo.png#1.png"
+        let cut = "attachments/photo.png"
+        let tree = AttachmentLinkDestinationTests().tree(with: [whole, cut])
+        let renames = [whole: "whole-2.png", cut: "photo-2.png"]
+        let image = AttachmentProtection.redirectedText(
+            "![](attachments/photo.png#1.png)\n", of: "Note.md", tree: tree, renames: renames)
+        #expect(image == .rewritten("![](attachments/whole-2.png)\n"))
+        let link = AttachmentProtection.redirectedText(
+            "[x](attachments/photo.png#1.png)\n", of: "Note.md", tree: tree, renames: renames)
+        #expect(link == .rewritten("[x](attachments/photo-2.png#1.png)\n"))
+    }
+
     /// Every parenthesis of a long URL of another scheme is a place a URL may start: each is rejected by its scheme,
     /// not read to the end of the style again.
     @Test func manyParenthesesInAnotherURLAreReadOnce() {

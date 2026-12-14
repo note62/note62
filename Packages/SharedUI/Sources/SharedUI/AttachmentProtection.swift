@@ -116,6 +116,8 @@ enum AttachmentProtection {
         /// The target is the whole destination, a `#` in it is part of the file name (`photo#1.png`): the preview
         /// resolves the destination of an image so, while the model reads the link target up to the `#`.
         var isWholeDestination = false
+        /// The destination of an image (`![](…)`): where both readings name a file, the preview shows the whole one.
+        var isImage = false
     }
 
     /// The links of `text` that may point to a file that is not a note: wikilinks, embeds, inline links and images, and
@@ -124,14 +126,16 @@ enum AttachmentProtection {
     /// protecting too much, never too little.
     static func fileLinks(in text: String) -> [FileLink] {
         let document = MarkdownDocument(text)
-        // Not filtered by the kind of the target: the Markdown model takes a name with a long extension (`.geojson`)
-        // or none for a note. The callers resolve a link against the attachments of the vault, which decides.
+        // Not filtered by the kind of the target (`.geojson`, no extension): the attachments of the vault decide.
         var result = document.links.filter { !$0.target.isEmpty && (!$0.isExternal || isVaultURL($0.target)) }.map {
-            link(target: $0.target, range: $0.targetRange)
+            var file =
+                link(target: $0.target, range: $0.targetRange)
                 ?? FileLink(
                     target: $0.target, targetRange: $0.targetRange,
                     percentEncoded: $0.kind == .markdown || $0.kind == .image,
                     isWikilink: $0.kind == .wikilink || $0.kind == .embed)
+            file.isImage = $0.kind == .image
+            return file
         }
         // The model lists the first definition of a label itself; a repeated one (ignored by CommonMark) is still read.
         let known = Set(result.compactMap(\.targetRange))
@@ -531,8 +535,11 @@ enum AttachmentProtection {
             else { continue }
             let nsRange = NSRange(location: range.lowerBound, length: range.count)
             guard nsRange.location >= 0, NSMaxRange(nsRange) <= source.length else { return .invalid }
-            // A destination that two readings resolve (with and without its `#`) is rewritten once.
-            guard !edits.contains(where: { $0.range == nsRange }) else { continue }
+            // Two readings of one destination: rewritten once, an image as a whole (as the preview), a link to the `#`.
+            if let earlier = edits.firstIndex(where: { $0.range == nsRange }) {
+                guard link.isWholeDestination, link.isImage else { continue }
+                edits.remove(at: earlier)
+            }
             var written = source.substring(with: nsRange)
             if link.isWholeDestination { written = written.replacingHashes(except: "&", with: "%23") }
             if link.isVaultURL {

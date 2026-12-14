@@ -20,6 +20,7 @@ extension AttachmentProtection {
             guard target != link.target, !isVaultURL(target) else { continue }
             var whole = FileLink(target: target, targetRange: range, percentEncoded: true)
             whole.isWholeDestination = true
+            whole.isImage = link.isImage
             result.append(whole)
         }
         return result
