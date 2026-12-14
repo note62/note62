@@ -164,6 +164,7 @@ struct AppearanceSettingsView: View {
                         .disabled(model.accent == nil)
                 }
             }
+            sidebarFoldersSection
             optionsSection(for: active.theme)
             userThemesSection
             Section {
@@ -185,6 +186,23 @@ struct AppearanceSettingsView: View {
                 selection: Binding(
                     get: { appearance.selectedTheme(for: appearanceKind).id },
                     set: { appearance.select(theme: $0, for: appearanceKind) }))
+        }
+    }
+
+    // MARK: Folders
+
+    /// How the folders look in the sidebar: the same for every theme.
+    private var sidebarFoldersSection: some View {
+        Section {
+            Toggle(
+                "Bold Folders",
+                isOn: Binding(get: { appearance.settings.boldFolders }, set: { appearance.setBoldFolders($0) }))
+            FoldersField(
+                label: String(localized: "Dimmed Folders"), stored: appearance.settings.dimFolders,
+                hint: String(localized: "Dimmed folders hint")
+            ) { appearance.setDimFolders($0) }
+        } header: {
+            Text("Sidebar Folders")
         }
     }
 
@@ -318,7 +336,9 @@ struct OptionRow: View {
                     selection: binding(get: { $0.stringValue ?? "" }, set: { .string($0) }))
             }
         case .folders:
-            FoldersField(label: label, option: option, theme: theme)
+            FoldersField(label: label, stored: value.foldersValue ?? [], hint: option.hint?.resolved()) {
+                appearance.setOption(option.id, to: .strings($0), theme: theme)
+            }
         }
     }
 
@@ -336,12 +356,12 @@ extension OptionValue {
     var foldersValue: [String]? { if case .strings(let value) = self { value } else { nil } }
 }
 
-/// A list of folders typed as text; the text is kept while typing and stored on every change.
+/// A list of folders typed as text; the text is kept while typing and reported on every change.
 private struct FoldersField: View {
     let label: String
-    let option: ThemeOption
-    let theme: Theme
-    @Environment(AppearanceModel.self) private var appearance
+    let stored: [String]
+    let hint: String?
+    let onChange: ([String]) -> Void
     @State private var text = ""
 
     var body: some View {
@@ -350,14 +370,15 @@ private struct FoldersField: View {
             TextField("Folders, separated by commas", text: $text, prompt: Text(verbatim: ""))
                 .labelsHidden()
                 .textFieldStyle(.roundedBorder)
+            if let hint {
+                Text(hint).font(.caption).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
+            }
         }
         .onAppear { text = stored.joined(separator: ", ") }
         // The list can change under the field (another theme, Reset Appearance); the text then shows the new one.
         .onChange(of: stored) { if stored != typed { text = stored.joined(separator: ", ") } }
-        .onChange(of: text) { appearance.setOption(option.id, to: .strings(typed), theme: theme) }
+        .onChange(of: text) { onChange(typed) }
     }
-
-    private var stored: [String] { appearance.options(of: theme)[option.id]?.foldersValue ?? [] }
 
     private var typed: [String] {
         text.split(separator: ",").map { $0.trimmingCharacters(in: CharacterSet(charactersIn: " /")) }
