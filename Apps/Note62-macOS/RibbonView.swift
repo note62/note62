@@ -34,7 +34,7 @@ enum SidebarSection: String, CaseIterable, Identifiable {
 }
 
 /// The narrow strip of icons at the far left (docs/09): the sections of the sidebar, the search and the daily
-/// note, and the settings at the bottom. Its top is empty, at the height of the top bar, where the traffic lights
+/// note, and at the bottom the lock, the switch of the light and dark appearance and the settings. Its top is empty, at the height of the top bar, where the traffic lights
 /// are. All icons are SF Symbols of one weight.
 struct RibbonView: View {
     static let width: CGFloat = 40
@@ -46,6 +46,8 @@ struct RibbonView: View {
     @Binding var lockFlow: LockFlow?
     @Environment(\.chrome) private var chrome
     @Environment(\.openSettings) private var openSettings
+    @Environment(AppearanceModel.self) private var appearance
+    @Environment(\.colorScheme) private var colorScheme
 
     var body: some View {
         VStack(spacing: 0) {
@@ -70,6 +72,7 @@ struct RibbonView: View {
                 sectionButton(.tags, help: "Tags")
                 Spacer(minLength: 0)
                 lockButton
+                appearanceButton
                 RibbonButton(symbol: "gearshape", label: "Settings", help: "Settings… (⌘,)") {
                     openSettings()
                 }
@@ -102,6 +105,15 @@ struct RibbonView: View {
             RibbonButton(symbol: "lock", label: "Unlock All", help: "Unlock All…") {
                 lockFlow = .unlockAll
             }
+        }
+    }
+
+    /// Switches the window between the light and the dark appearance.
+    private var appearanceButton: some View {
+        let dark = colorScheme == .dark
+        let label: LocalizedStringKey = dark ? "Switch to the light appearance" : "Switch to the dark appearance"
+        return RibbonButton(symbol: dark ? "sun.max" : "moon", label: label, help: label) {
+            appearance.setMode(dark ? .light : .dark)
         }
     }
 

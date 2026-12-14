@@ -305,6 +305,22 @@
         }
       }
     },
+    "Conversation with %@": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Konverzace s %@"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Conversation with %@"
+          }
+        }
+      }
+    },
     "Copy Version": {
       "localizations": {
         "cs": {
@@ -337,6 +353,22 @@
         }
       }
     },
+    "Delete Conversation…": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Smazat konverzaci…"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Delete Conversation…"
+          }
+        }
+      }
+    },
     "Delete Permanently": {
       "localizations": {
         "cs": {
@@ -349,6 +381,22 @@
           "stringUnit": {
             "state": "translated",
             "value": "Delete Permanently"
+          }
+        }
+      }
+    },
+    "Delete this conversation?": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Smazat tuto konverzaci?"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Delete this conversation?"
           }
         }
       }
@@ -429,6 +477,22 @@
           "stringUnit": {
             "state": "translated",
             "value": "Files on the server that do not open"
+          }
+        }
+      }
+    },
+    "It is removed from the history. Notes you saved from it stay.": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Odstraní se z historie. Poznámky, které jste z ní uložili, zůstanou."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "It is removed from the history. Notes you saved from it stay."
           }
         }
       }
@@ -801,6 +865,38 @@
         }
       }
     },
+    "Save the Conversation as a Note": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Uložit konverzaci jako poznámku"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Save the Conversation as a Note"
+          }
+        }
+      }
+    },
+    "Saved to the Inbox": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Uloženo do Inboxu"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Saved to the Inbox"
+          }
+        }
+      }
+    },
     "Source Code": {
       "localizations": {
         "cs": {
@@ -849,6 +945,22 @@
         }
       }
     },
+    "The conversation could not be saved.": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Konverzaci se nepodařilo uložit."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The conversation could not be saved."
+          }
+        }
+      }
+    },
     "The folder and its notes (%lld) go to the trash of the vault, with other files (%lld).": {
       "localizations": {
         "cs": {
@@ -893,6 +1005,22 @@
           "stringUnit": {
             "state": "translated",
             "value": "The folder has a role, or contains a folder that has one. Assign the role to another folder first."
+          }
+        }
+      }
+    },
+    "The Inbox folder is locked, so the conversation was not saved.": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Složka Inbox je zamčená, konverzace se proto neuložila."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The Inbox folder is locked, so the conversation was not saved."
           }
         }
       }
@@ -2317,6 +2445,58 @@
         }
       }
     },
+    "%lld lines": {
+      "localizations": {
+        "cs": {
+          "variations": {
+            "plural": {
+              "one": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld řádek"
+                }
+              },
+              "few": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld řádky"
+                }
+              },
+              "many": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld řádku"
+                }
+              },
+              "other": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld řádků"
+                }
+              }
+            }
+          }
+        },
+        "en": {
+          "variations": {
+            "plural": {
+              "one": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld line"
+                }
+              },
+              "other": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld lines"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "%lld words": {
       "localizations": {
         "cs": {
@@ -2989,22 +3169,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "Agent in the Panel"
-          }
-        }
-      }
-    },
-    "Agents": {
-      "localizations": {
-        "cs": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Agenti"
-          }
-        },
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Agents"
           }
         }
       }
@@ -4541,22 +4705,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "Choose or create a folder for the new vault"
-          }
-        }
-      }
-    },
-    "Choose the Agent": {
-      "localizations": {
-        "cs": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Vybrat agenta"
-          }
-        },
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Choose the Agent"
           }
         }
       }
@@ -6813,38 +6961,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "In progress"
-          }
-        }
-      }
-    },
-    "In the Vault": {
-      "localizations": {
-        "cs": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Ve vaultu"
-          }
-        },
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "In the Vault"
-          }
-        }
-      }
-    },
-    "In This Note": {
-      "localizations": {
-        "cs": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "V této poznámce"
-          }
-        },
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "In This Note"
           }
         }
       }
@@ -12449,22 +12565,6 @@
         }
       }
     },
-    "Search Notes with the Tag": {
-      "localizations": {
-        "cs": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Hledat poznámky s tagem"
-          }
-        },
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Search Notes with the Tag"
-          }
-        }
-      }
-    },
     "Search Vault": {
       "localizations": {
         "cs": {
@@ -13037,22 +13137,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "Show Sidebar"
-          }
-        }
-      }
-    },
-    "Show Tasks with the Tag": {
-      "localizations": {
-        "cs": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Ukázat úkoly s tagem"
-          }
-        },
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Show Tasks with the Tag"
           }
         }
       }
@@ -13885,38 +13969,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "Tags"
-          }
-        }
-      }
-    },
-    "Tags of open tasks, like #home, show up here.": {
-      "localizations": {
-        "cs": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Tady se objeví tagy otevřených úkolů, třeba #doma."
-          }
-        },
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Tags of open tasks, like #home, show up here."
-          }
-        }
-      }
-    },
-    "Tags of the note and of the vault, like #garden, show up here.": {
-      "localizations": {
-        "cs": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Tady se objeví tagy poznámky a vaultu, třeba #zahrada."
-          }
-        },
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Tags of the note and of the vault, like #garden, show up here."
           }
         }
       }
@@ -16881,22 +16933,6 @@
         }
       }
     },
-    "This note has no tags.": {
-      "localizations": {
-        "cs": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Tato poznámka nemá žádné tagy."
-          }
-        },
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "This note has no tags."
-          }
-        }
-      }
-    },
     "This note is locked or excluded from the agent.": {
       "localizations": {
         "cs": {
@@ -18141,6 +18177,22 @@
           "stringUnit": {
             "state": "translated",
             "value": "Written to the note"
+          }
+        }
+      }
+    },
+    "You": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Vy"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "You"
           }
         }
       }
@@ -21789,6 +21841,54 @@
           "stringUnit": {
             "state": "translated",
             "value": "Board of Tasks"
+          }
+        }
+      }
+    },
+    "Show Notes": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ukázat poznámky"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Show Notes"
+          }
+        }
+      }
+    },
+    "Show Open Tasks": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ukázat otevřené úkoly"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Show Open Tasks"
+          }
+        }
+      }
+    },
+    "Tags of notes and tasks, like #home, show up here.": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Tagy z poznámek a úkolů, třeba #doma, se ukážou tady."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Tags of notes and tasks, like #home, show up here."
           }
         }
       }
