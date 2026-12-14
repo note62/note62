@@ -28,6 +28,7 @@ struct AgentSheet: View {
     let settings: AgentSettingsModel
     @Environment(\.dismiss) private var dismiss
     @State private var showsSettings = false
+    @State private var showsHistory = false
 
     private var needsSetup: Bool {
         !model.hasConfiguredAgent(.iOS) || model.availability == .needsAPIKey
@@ -48,6 +49,14 @@ struct AgentSheet: View {
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) { providerMenu }
                 ToolbarItemGroup(placement: .confirmationAction) {
+                    if model.hasHistory {
+                        Button {
+                            showsHistory = true
+                        } label: {
+                            Image(systemName: "clock.arrow.circlepath")
+                        }
+                        .accessibilityLabel(Text("Conversation History"))
+                    }
                     Button {
                         model.newConversation()
                     } label: {
@@ -61,6 +70,9 @@ struct AgentSheet: View {
         }
         .presentationDetents([.medium, .large])
         .presentationDragIndicator(.visible)
+        .sheet(isPresented: $showsHistory) {
+            AgentHistorySheet(model: model) { showsHistory = false }
+        }
         .sheet(
             isPresented: $showsSettings, onDismiss: { model.conform(to: .iOS) },
             content: {
@@ -71,6 +83,8 @@ struct AgentSheet: View {
             await settings.refreshAllKeys()
             model.conform(to: .iOS)
         }
+        // The conversation the vault had last is offered in the empty sheet, also after the app was closed.
+        .task { await model.refreshHistory() }
         .task(id: ObjectIdentifier(model)) {
             // The editor does not report a changed selection, so the chips read it a few times a second.
             while !Task.isCancelled {
@@ -151,6 +165,7 @@ private struct AgentEmptyView: View {
                         }
                         .buttonStyle(.bordered)
                     }
+                    if let latest = model.latestConversation { continueButton(latest) }
                     Text(note).font(.footnote).foregroundStyle(.tertiary).multilineTextAlignment(.center)
                         .padding(.top, 4)
                 }
@@ -158,6 +173,18 @@ private struct AgentEmptyView: View {
             .padding(24)
             .frame(maxWidth: .infinity)
         }
+    }
+
+    /// Goes on with the conversation the vault had last (the history is kept on the device, docs/08).
+    private func continueButton(_ latest: AgentHistoryItem) -> some View {
+        VStack(spacing: 4) {
+            Button("Continue the Last Conversation") { model.resumeLatestConversation() }
+                .buttonStyle(.bordered)
+            if case .conversation(let title, _) = latest.content {
+                Text(title).font(.caption).foregroundStyle(.secondary).lineLimit(1)
+            }
+        }
+        .padding(.top, 4)
     }
 
     private var intro: String {

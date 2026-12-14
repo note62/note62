@@ -35,6 +35,7 @@ struct VaultView: View {
     @State private var attachmentPreview: URL?
     @State private var attachmentIssue: AttachmentOpening?
     @Environment(\.horizontalSizeClass) private var sizeClass
+    @Environment(\.scenePhase) private var scenePhase
     /// The phone gets the tab bar, whatever its orientation; the tablet always the columns (they fold by themselves
     /// in a narrow window).
     private let isPhone = UIDevice.current.userInterfaceIdiom == .phone
@@ -63,6 +64,7 @@ struct VaultView: View {
         .environment(metrics)
         .environment(agent)
         .onDisappear { agent.shutdown() }
+        .onChange(of: scenePhase) { if scenePhase != .active { agent.saveHistory() } }
         .background(WindowSceneReader(handle: window))
         // The shortcuts of the hardware keyboard and the menu that ⌘ shows (the iPad only).
         .focusedSceneValue(\.tabletScene, isPhone ? nil : TabletScene(context: shortcutContext, perform: perform))
@@ -87,6 +89,7 @@ struct VaultView: View {
             // A link to an attachment in a note opens it with Quick Look (docs/05).
             session.attachmentOpener = { path in openAttachment(path) }
             session.taskTexts = .localized
+            agent.followHistoryProtection()
             if let path = session.openNotePath { folder = VaultPath.parent(of: path) }
             #if DEBUG
             // Screenshots: `-N62Column content|detail` starts on that column of the phone stack, `-N62Columns all`
