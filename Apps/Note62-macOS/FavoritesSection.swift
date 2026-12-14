@@ -41,7 +41,7 @@ struct FavoritesSection: View {
             content
             // Also when the list is empty: the removal of the last favorite may be the change that failed.
             if case .writeFailed? = session.favoritesProblem {
-                Label("The favorites could not be saved.", systemImage: "exclamationmark.triangle")
+                Label("The favorites could not be saved.", icon: .alert)
                     .font(.caption)
                     .foregroundStyle(chrome.muted)
                     .padding(6)
@@ -57,12 +57,12 @@ struct FavoritesSection: View {
     @ViewBuilder private var content: some View {
         if case .unreadable? = session.favoritesProblem {
             SidebarEmptyText(
-                symbol: "exclamationmark.triangle", title: "The favorites cannot be read",
+                symbol: .alert, title: "The favorites cannot be read",
                 text: "The list of favorites of this vault is damaged or newer than this app. It was left as it is."
             )
         } else if session.favoritePaths.isEmpty {
             SidebarEmptyText(
-                symbol: "star", title: "No favorites",
+                symbol: .favorite, title: "No favorites",
                 text: "Add a note with the star at the top right of the note.")
         } else {
             list
@@ -132,8 +132,7 @@ private struct FavoriteRow: View {
 
     var body: some View {
         HStack(spacing: 6) {
-            Image(systemName: item.map(SidebarRow.symbol(for:)) ?? "doc.text")
-                .font(.system(size: 12, weight: .regular))
+            AppIconView(item.map(SidebarRow.symbol(for:)) ?? .note, size: 13)
                 .foregroundStyle(isSelected ? chrome.accentText : chrome.muted)
                 .frame(width: 15)
                 .accessibilityHidden(true)

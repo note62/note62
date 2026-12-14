@@ -42,7 +42,7 @@ struct TaskRowView: View {
                 Button {
                     model.complete(row)
                 } label: {
-                    Label("Done", systemImage: "checkmark").foregroundStyle(palette.background)
+                    Label("Done", icon: .check).foregroundStyle(palette.background)
                 }
                 .tint(palette.accent)
             }
@@ -52,7 +52,7 @@ struct TaskRowView: View {
                 Button {
                     model.postponeToTomorrow(row)
                 } label: {
-                    Label("Tomorrow", systemImage: "calendar.badge.clock").foregroundStyle(palette.background)
+                    Label("Tomorrow", icon: .calendarClock).foregroundStyle(palette.background)
                 }
                 .tint(palette.text)
             }
@@ -91,7 +91,7 @@ struct TaskRowView: View {
     private var noteLink: some View {
         let link = row.noteLink
         return HStack(spacing: 0) {
-            Image(systemName: "doc.text").padding(.trailing, 4)
+            AppIconView(.note).padding(.trailing, 4)
             if let prefix = link.folderPrefix {
                 Text(verbatim: prefix).lineLimit(1).truncationMode(.head).layoutPriority(-1)
             }
@@ -137,7 +137,7 @@ struct TaskMarker: View {
                         .mask(alignment: .leading) { Rectangle().frame(width: side / 2) }
                 case .done:
                     square.fill(palette.accent)
-                    Image(systemName: "checkmark").font(.caption.weight(.bold)).foregroundStyle(palette.background)
+                    AppIconView(.check, size: 14.5).foregroundStyle(palette.background)
                 case .cancelled:
                     square.strokeBorder(palette.faint, lineWidth: 1.5)
                     Rectangle().fill(palette.faint).frame(width: side / 2, height: 1.5)

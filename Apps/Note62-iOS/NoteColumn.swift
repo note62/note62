@@ -35,7 +35,7 @@ struct NoteColumn: View {
                     ToolbarItem(placement: .topBarTrailing) {
                         Picker("View Mode", selection: Binding(get: { effectiveMode }, set: { mode = $0 })) {
                             ForEach(modes) { mode in
-                                Label(mode.title, systemImage: mode.symbol).tag(mode)
+                                Label(mode.title, icon: mode.symbol).tag(mode)
                             }
                         }
                         .pickerStyle(.segmented)
@@ -73,7 +73,7 @@ struct NoteColumn: View {
             case .none, .loaded:
                 ContentUnavailableView(
                     "No note selected",
-                    systemImage: "doc.text",
+                    icon: .note,
                     description: Text("Pick a note in the list."))
             case .loading:
                 ProgressView().frame(maxWidth: .infinity, maxHeight: .infinity)
@@ -82,7 +82,7 @@ struct NoteColumn: View {
             case .failed(_, let failure):
                 ContentUnavailableView(
                     "The note cannot be shown",
-                    systemImage: "exclamationmark.triangle",
+                    icon: .alert,
                     description: Text(NoteFailureText.message(failure)))
             }
         }
@@ -108,7 +108,7 @@ private struct SaveStatusFooter: View {
             case .unsaved, .saving:
                 Text("Saving…").foregroundStyle(palette.muted)
             case .failed:
-                Label("Not saved", systemImage: "exclamationmark.triangle.fill").foregroundStyle(.red)
+                Label("Not saved", icon: .alert).foregroundStyle(.red)
             }
         }
         .font(.caption)

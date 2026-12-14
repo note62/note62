@@ -84,7 +84,7 @@ private struct AgentListSection: View {
                         direct API with your key, or the version distributed outside the App Store.
                         """)
                 } icon: {
-                    Image(systemName: "exclamationmark.triangle.fill").foregroundStyle(chrome.danger)
+                    AppIconView(.alert).foregroundStyle(chrome.danger)
                 }
                 .chromeFont(12)
             }
@@ -229,7 +229,7 @@ private struct AgentListSection: View {
         if let kind = choice.kind {
             switch settings.keyState(for: kind) {
             case .stored:
-                Label("Key in the Keychain", systemImage: "checkmark.circle.fill").foregroundStyle(chrome.accentText)
+                Label("Key in the Keychain", icon: .checkCircle).foregroundStyle(chrome.accentText)
                     .chromeFont(11.5)
             case .unavailable:
                 Text("The Keychain is not available").chromeFont(11.5).foregroundStyle(chrome.danger)

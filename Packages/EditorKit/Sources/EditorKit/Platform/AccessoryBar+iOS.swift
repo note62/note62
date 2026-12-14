@@ -1,5 +1,6 @@
 #if canImport(UIKit) && !canImport(AppKit)
 import GameController
+import IconKitUI
 import ThemeKit
 import UIKit
 
@@ -153,7 +154,7 @@ final class AccessoryBar: UIView, UIScrollViewDelegate {
         button.accessibilityLabel = label
         button.showsLargeContentViewer = true
         button.largeContentTitle = label
-        if let symbol = action.symbol { button.largeContentImage = UIImage(systemName: symbol) }
+        if let symbol = action.symbol { button.largeContentImage = symbol.uiImage }
         button.addAction(
             UIAction { [weak self] _ in self?.perform?(action) }, for: .touchUpInside)
         return button
@@ -186,7 +187,7 @@ final class AccessoryBar: UIView, UIScrollViewDelegate {
                     title, attributes: AttributeContainer([.font: font]))
                 configuration.titleLineBreakMode = .byClipping
             } else if let symbol = action.symbol {
-                configuration.image = UIImage(systemName: symbol)
+                configuration.image = symbol.uiImage
                 configuration.preferredSymbolConfigurationForImage = UIImage.SymbolConfiguration(
                     textStyle: .body, scale: .medium)
             }

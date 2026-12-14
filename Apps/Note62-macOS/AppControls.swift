@@ -63,7 +63,7 @@ struct AppPopup<Value: Hashable>: View {
                         Label {
                             option.title
                         } icon: {
-                            Image(systemName: "checkmark")
+                            AppIconView(.check)
                         }
                     } else {
                         option.title
@@ -73,7 +73,7 @@ struct AppPopup<Value: Hashable>: View {
         } label: {
             HStack(spacing: 6) {
                 (options.first { $0.value == selection }?.title ?? Text("")).lineLimit(1)
-                Image(systemName: "chevron.up.chevron.down").font(.system(size: 8, weight: .semibold))
+                AppIconView(.chevronsUpDown, size: 9)
             }
         }
         .menuStyle(.button)

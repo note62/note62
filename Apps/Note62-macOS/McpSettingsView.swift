@@ -26,7 +26,7 @@ struct McpSettingsSection: View {
         Section {
             Toggle("Enable MCP Server", isOn: Binding(get: { mcp.isEnabled }, set: { mcp.setEnabled($0) }))
             if let failure = failureText {
-                Label(failure, systemImage: "exclamationmark.triangle.fill")
+                Label(failure, icon: .alert)
                     .foregroundStyle(.orange)
                     .font(.callout)
             }

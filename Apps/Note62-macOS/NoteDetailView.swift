@@ -79,7 +79,7 @@ struct NoteDetailView: View {
             case .none, .loaded:
                 ContentUnavailableView(
                     "No note selected",
-                    systemImage: "doc.text",
+                    icon: .note,
                     description: Text("Pick a note in the sidebar or press ⌘N to create a new one.")
                 )
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
@@ -93,7 +93,7 @@ struct NoteDetailView: View {
             case .failed(_, let failure):
                 ContentUnavailableView(
                     "The note cannot be shown",
-                    systemImage: "exclamationmark.triangle",
+                    icon: .alert,
                     description: Text(NoteFailureText.message(failure)))
             }
         }

@@ -24,7 +24,7 @@ struct ViewKanbanView: View {
         .overlay {
             if board.cardCount == 0 {
                 ContentUnavailableView(
-                    "No cards", systemImage: "rectangle.split.3x1",
+                    "No cards", icon: .kanban,
                     description: Text("Change the source, the filter or the lanes in the definition of the view."))
             }
         }

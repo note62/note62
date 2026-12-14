@@ -16,7 +16,7 @@ struct AgentPermissionCardView: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 8) {
-            Label("The agent asks for permission", systemImage: "hand.raised.fill")
+            Label("The agent asks for permission", icon: .hand)
                 .font(.subheadline.weight(.semibold))
             if !card.title.isEmpty {
                 Text(card.title).font(.footnote).frame(maxWidth: .infinity, alignment: .leading)
@@ -47,11 +47,11 @@ struct AgentPermissionCardView: View {
                 let option = card.options.first { $0.id == id }
                 Label(
                     String(localized: "Your answer: \(option?.name ?? id)"),
-                    systemImage: option?.allows == true ? "checkmark.circle.fill" : "xmark.circle"
+                    icon: option?.allows == true ? .checkCircle : .closeCircle
                 )
                 .font(.footnote.weight(.medium)).foregroundStyle(.secondary)
             case .cancelled:
-                Label("Not answered", systemImage: "minus.circle").font(.footnote.weight(.medium))
+                Label("Not answered", icon: .minusCircle).font(.footnote.weight(.medium))
                     .foregroundStyle(.secondary)
             }
         }

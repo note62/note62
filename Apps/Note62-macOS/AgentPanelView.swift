@@ -51,7 +51,7 @@ private struct AgentEmptyState: View {
     var body: some View {
         VStack(spacing: 10) {
             Spacer()
-            Image(systemName: "sparkles").font(.system(size: 26)).foregroundStyle(chrome.accent)
+            AppIconView(.agent, size: 28.5).foregroundStyle(chrome.accent)
                 .accessibilityHidden(true)
             switch model.availability {
             case .needsAPIKey:
@@ -393,7 +393,7 @@ private struct FailureView: View {
                 Text(message).chromeFont(11.5).foregroundStyle(chrome.dangerText)
                     .frame(maxWidth: .infinity, alignment: .leading)
             } icon: {
-                Image(systemName: "exclamationmark.triangle.fill").foregroundStyle(chrome.danger)
+                AppIconView(.alert).foregroundStyle(chrome.danger)
             }
             if failure == .missingAPIKey {
                 Button("Open Settings…", action: openSettings).controlSize(.small)
@@ -483,9 +483,9 @@ private struct AgentComposer: View {
                     if model.isRunning { model.cancel() } else { model.send() }
                 } label: {
                     if model.isRunning {
-                        Label("Stop", systemImage: "stop.fill")
+                        Label("Stop", icon: .stop)
                     } else {
-                        Label("Send", systemImage: "arrow.up")
+                        Label("Send", icon: .arrowUp)
                     }
                 }
                 .buttonStyle(AppButtonStyle(model.isRunning ? .secondary : .primary, palette: chrome))
@@ -514,7 +514,7 @@ private struct ContextChip: View {
             Circle().fill(chrome.accent).frame(width: 6, height: 6).accessibilityHidden(true)
             Text(title).chromeFont(10.5, .semibold).lineLimit(1)
             Button(action: remove) {
-                Image(systemName: "xmark").font(.system(size: 8, weight: .bold))
+                AppIconView(.close, size: 9)
             }
             .buttonStyle(.plain)
             .help(Text(removeLabel))

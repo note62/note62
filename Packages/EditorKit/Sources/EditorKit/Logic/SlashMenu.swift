@@ -1,4 +1,5 @@
 import Foundation
+import IconKit
 
 /// A `/` that opens the menu of commands and what was typed behind it (docs/03, "Lomítkové menu").
 public struct SlashContext: Equatable, Sendable {
@@ -45,8 +46,8 @@ public struct SlashItem: Equatable, Sendable, Identifiable {
     public let keywords: [String]
     /// A command that makes a block: only at the start of a line.
     public let isBlock: Bool
-    /// The SF Symbol of the row.
-    public let symbol: String
+    /// The icon of the row.
+    public let symbol: AppIcon
     public let followUp: FollowUp
     public let group: Group
 
@@ -54,7 +55,7 @@ public struct SlashItem: Equatable, Sendable, Identifiable {
     public let templateName: String?
 
     public init(
-        id: String, english: String, czech: String, keywords: [String], isBlock: Bool, symbol: String,
+        id: String, english: String, czech: String, keywords: [String], isBlock: Bool, symbol: AppIcon,
         followUp: FollowUp, group: Group = .blocks, templateName: String? = nil
     ) {
         self.id = id
@@ -133,7 +134,7 @@ public enum SlashMenu {
     // MARK: Commands
 
     private static func item(
-        _ id: String, _ english: String, _ czech: String, _ symbol: String, _ group: SlashItem.Group = .blocks,
+        _ id: String, _ english: String, _ czech: String, _ symbol: AppIcon, _ group: SlashItem.Group = .blocks,
         block: Bool = true, followUp: SlashItem.FollowUp = .none, keywords: [String] = []
     ) -> SlashItem {
         SlashItem(
@@ -142,40 +143,40 @@ public enum SlashMenu {
     }
 
     public static let items: [SlashItem] = [
-        item("h1", "Heading 1", "Nadpis 1", "textformat.size.larger", .headings, keywords: ["h1", "title", "nadpis"]),
-        item("h2", "Heading 2", "Nadpis 2", "textformat.size", .headings, keywords: ["h2", "title", "nadpis"]),
-        item("h3", "Heading 3", "Nadpis 3", "textformat.size.smaller", .headings, keywords: ["h3", "title", "nadpis"]),
-        item("task", "Task", "Úkol", "checkmark.circle", .lists, keywords: ["todo", "checkbox", "ukol"]),
-        item("bullets", "List", "Seznam", "list.bullet", .lists, keywords: ["bullet", "odrazky", "list"]),
-        item("numbers", "Numbered list", "Číslovaný seznam", "list.number", .lists, keywords: ["ordered", "cisla"]),
-        item("quote", "Quote", "Citace", "text.quote", keywords: ["blockquote"]),
-        item("callout-note", "Callout: note", "Callout: poznámka", "info.circle", keywords: ["callout", "note"]),
-        item("callout-tip", "Callout: tip", "Callout: tip", "lightbulb", keywords: ["callout", "hint"]),
+        item("h1", "Heading 1", "Nadpis 1", .heading1, .headings, keywords: ["h1", "title", "nadpis"]),
+        item("h2", "Heading 2", "Nadpis 2", .heading2, .headings, keywords: ["h2", "title", "nadpis"]),
+        item("h3", "Heading 3", "Nadpis 3", .heading3, .headings, keywords: ["h3", "title", "nadpis"]),
+        item("task", "Task", "Úkol", .tasks, .lists, keywords: ["todo", "checkbox", "ukol"]),
+        item("bullets", "List", "Seznam", .bulletList, .lists, keywords: ["bullet", "odrazky", "list"]),
+        item("numbers", "Numbered list", "Číslovaný seznam", .numberedList, .lists, keywords: ["ordered", "cisla"]),
+        item("quote", "Quote", "Citace", .quote, keywords: ["blockquote"]),
+        item("callout-note", "Callout: note", "Callout: poznámka", .info, keywords: ["callout", "note"]),
+        item("callout-tip", "Callout: tip", "Callout: tip", .tip, keywords: ["callout", "hint"]),
         item(
-            "callout-warning", "Callout: warning", "Callout: varování", "exclamationmark.triangle",
+            "callout-warning", "Callout: warning", "Callout: varování", .alert,
             keywords: ["callout", "caution", "varovani"]),
         item(
-            "callout-danger", "Callout: danger", "Callout: nebezpečí", "xmark.octagon", keywords: ["callout", "error"]),
-        item("table", "Table", "Tabulka", "tablecells", keywords: ["grid"]),
+            "callout-danger", "Callout: danger", "Callout: nebezpečí", .danger, keywords: ["callout", "error"]),
+        item("table", "Table", "Tabulka", .table, keywords: ["grid"]),
         item(
-            "code", "Code block", "Kódový blok", "chevron.left.forwardslash.chevron.right", keywords: ["fence", "kod"]),
+            "code", "Code block", "Kódový blok", .codeBlock, keywords: ["fence", "kod"]),
         item(
-            "mermaid", "Mermaid diagram", "Diagram Mermaid", "point.3.connected.trianglepath.dotted", keywords: ["graf"]
+            "mermaid", "Mermaid diagram", "Diagram Mermaid", .diagram, keywords: ["graf"]
         ),
         item(
-            "plantuml", "PlantUML diagram", "Diagram PlantUML", "rectangle.connected.to.line.below",
+            "plantuml", "PlantUML diagram", "Diagram PlantUML", .plantuml,
             keywords: ["uml", "diagram", "graf"]),
-        item("math", "Math", "Matematika", "function", keywords: ["latex", "katex", "rovnice", "equation"]),
-        item("divider", "Divider", "Oddělovač", "minus", keywords: ["rule", "hr", "cara", "line"]),
-        item("toc", "Table of contents", "Obsah", "list.bullet.indent", keywords: ["toc", "osnova"]),
+        item("math", "Math", "Matematika", .math, keywords: ["latex", "katex", "rovnice", "equation"]),
+        item("divider", "Divider", "Oddělovač", .minus, keywords: ["rule", "hr", "cara", "line"]),
+        item("toc", "Table of contents", "Obsah", .outline, keywords: ["toc", "osnova"]),
         item(
-            "date", "Today's date", "Dnešní datum", "calendar", .inserts, block: false, followUp: .date,
+            "date", "Today's date", "Dnešní datum", .calendar, .inserts, block: false, followUp: .date,
             keywords: ["datum", "date"]),
         item(
-            "badge", "Badge", "Štítek", "tag", .inserts, block: false, followUp: .badge,
+            "badge", "Badge", "Štítek", .tag, .inserts, block: false, followUp: .badge,
             keywords: ["stitek", "label", "chip"]),
         item(
-            "link", "Link to a note", "Odkaz na poznámku", "link", .inserts, block: false, followUp: .link,
+            "link", "Link to a note", "Odkaz na poznámku", .link, .inserts, block: false, followUp: .link,
             keywords: ["wikilink", "odkaz"]),
     ]
 
@@ -192,7 +193,7 @@ public enum SlashMenu {
                 SlashItem(
                     id: "template:" + template.path, english: "Template: " + template.name,
                     czech: "Šablona: " + template.name, keywords: ["template", "sablona"], isBlock: true,
-                    symbol: "doc.badge.plus", followUp: .none, group: .templates,
+                    symbol: .noteAdd, followUp: .none, group: .templates,
                     templateName: template.name)
             }
         }

@@ -26,7 +26,7 @@ struct SaveViewSheet: View {
                     }
                 }
             if let failure {
-                Label(failure, systemImage: "exclamationmark.triangle.fill").chromeFont(12).foregroundStyle(
+                Label(failure, icon: .alert).chromeFont(12).foregroundStyle(
                     chrome.dangerText)
             }
             HStack {
@@ -80,7 +80,7 @@ struct RenameViewSheet: View {
             Text("Rename View").chromeFont(14, .semibold)
             TextField("Name", text: $newName).modifier(QueryFieldStyle(width: 320)).onSubmit { rename() }
             if let failure {
-                Label(failure, systemImage: "exclamationmark.triangle.fill").chromeFont(12).foregroundStyle(
+                Label(failure, icon: .alert).chromeFont(12).foregroundStyle(
                     chrome.dangerText)
             }
             HStack {

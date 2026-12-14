@@ -128,8 +128,8 @@ private struct AgentStepLineView: View {
         HStack(spacing: 6) {
             switch row.state {
             case .running: ProgressView().controlSize(.mini)
-            case .done: Image(systemName: "checkmark").foregroundStyle(.secondary)
-            case .failed, .interrupted: Image(systemName: "exclamationmark.triangle").foregroundStyle(.orange)
+            case .done: AppIconView(.check).foregroundStyle(.secondary)
+            case .failed, .interrupted: AppIconView(.alert).foregroundStyle(.orange)
             }
             Text(row.title).lineLimit(1).truncationMode(.middle)
         }
@@ -165,7 +165,7 @@ private struct AgentEntryView: View {
             Text("“\(AgentNames.title(of: path))” was left out: it is locked, excluded or missing.")
                 .font(.footnote).foregroundStyle(.secondary)
         case .failure(let failure):
-            Label(AgentTexts.message(of: failure), systemImage: "exclamationmark.triangle.fill")
+            Label(AgentTexts.message(of: failure), icon: .alert)
                 .font(.footnote).foregroundStyle(.red)
                 .padding(10)
                 .frame(maxWidth: .infinity, alignment: .leading)

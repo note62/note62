@@ -34,8 +34,7 @@ struct ProposalCard: View {
     private var header: some View {
         VStack(alignment: .leading, spacing: 3) {
             HStack(spacing: 8) {
-                Image(systemName: proposal.kind == .create ? "doc.badge.plus" : "pencil")
-                    .font(.system(size: 12, weight: .semibold)).foregroundStyle(chrome.accent)
+                AppIconView(proposal.kind == .create ? .noteAdd : .edit, size: 13).foregroundStyle(chrome.accent)
                     .accessibilityHidden(true)
                 Text(title).chromeFont(11.5, .semibold).foregroundStyle(chrome.text).lineLimit(1)
             }
@@ -73,13 +72,13 @@ struct ProposalCard: View {
                 .disabled(isBusy)
             case .applied:
                 HStack {
-                    Label("Written to the note", systemImage: "checkmark.circle.fill")
+                    Label("Written to the note", icon: .checkCircle)
                         .chromeFont(11.5, .medium).foregroundStyle(chrome.addedText)
                     Spacer()
                     Button("Open Note") { session.open(proposal.path) }.controlSize(.small)
                 }
             case .rejected:
-                Label("Rejected", systemImage: "xmark.circle").chromeFont(11.5, .medium).foregroundStyle(chrome.muted)
+                Label("Rejected", icon: .closeCircle).chromeFont(11.5, .medium).foregroundStyle(chrome.muted)
             case .conflicted:
                 Label {
                     Text(
@@ -87,7 +86,7 @@ struct ProposalCard: View {
                             ? "A note with this name appeared meanwhile. Nothing was written."
                             : "The note changed since this proposal. Nothing was written. Ask the agent again.")
                 } icon: {
-                    Image(systemName: "exclamationmark.triangle.fill")
+                    AppIconView(.alert)
                 }
                 .chromeFont(11.5, .medium).foregroundStyle(chrome.dangerText)
             }

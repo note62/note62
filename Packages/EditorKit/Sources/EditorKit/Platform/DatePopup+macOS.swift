@@ -1,5 +1,7 @@
 #if canImport(AppKit)
 import AppKit
+import IconKit
+import IconKitUI
 import Observation
 import SwiftUI
 import TasksKit
@@ -176,21 +178,20 @@ private struct MonthGridView: View {
                 .foregroundStyle(palette.text)
                 .lineLimit(1)
             Spacer()
-            arrow("chevron.left", "date.previousMonth") {
+            arrow(.chevronLeft, "date.previousMonth") {
                 model.move(months: -1)
                 model.onRefocus()
             }
-            arrow("chevron.right", "date.nextMonth") {
+            arrow(.chevronRight, "date.nextMonth") {
                 model.move(months: 1)
                 model.onRefocus()
             }
         }
     }
 
-    private func arrow(_ symbol: String, _ label: LocalizedStringKey, action: @escaping () -> Void) -> some View {
+    private func arrow(_ symbol: AppIcon, _ label: LocalizedStringKey, action: @escaping () -> Void) -> some View {
         Button(action: action) {
-            Image(systemName: symbol)
-                .font(.system(size: 10, weight: .semibold))
+            AppIconView(symbol, size: 11)
                 .foregroundStyle(palette.muted)
                 .frame(width: 24, height: 22)
                 .contentShape(Rectangle())
@@ -395,7 +396,7 @@ public struct DatePickerPanel: View {
         } label: {
             HStack(spacing: 5) {
                 Text(Self.title(of: model.value.recurrence))
-                Image(systemName: "chevron.down").font(.system(size: 8, weight: .semibold))
+                AppIconView(.chevronDown, size: 9)
             }
         }
         .menuStyle(.button)

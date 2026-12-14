@@ -29,11 +29,11 @@ struct BacklinksPanel: View {
                     ProgressView("Indexing…").frame(maxWidth: .infinity, maxHeight: .infinity)
                 } else if session.index == nil {
                     PanelEmpty(
-                        symbol: "link", title: "Backlinks are not available",
+                        symbol: .link, title: "Backlinks are not available",
                         text: "The index of the vault is not ready.")
                 } else if let path = notePath, session.root.item(at: path)?.isLocked == true {
                     PanelEmpty(
-                        symbol: "lock", title: "Locked note",
+                        symbol: .lock, title: "Locked note",
                         text: "The index does not know the links of locked notes.")
                 } else {
                     list
@@ -78,7 +78,7 @@ struct BacklinksPanel: View {
                             session.open(group.path, line: group.mentions.first?.line)
                         } label: {
                             HStack(spacing: 6) {
-                                Image(systemName: "doc.text").font(.system(size: 11)).foregroundStyle(chrome.muted)
+                                AppIconView(.note, size: 12).foregroundStyle(chrome.muted)
                                 Text(group.title).lineLimit(1)
                             }
                             .chromeFont(12.5, .medium)
@@ -103,7 +103,7 @@ struct BacklinksPanel: View {
                                 session.open(mention.path, line: mention.line)
                             } label: {
                                 HStack(spacing: 6) {
-                                    Image(systemName: "doc.text").font(.system(size: 11)).foregroundStyle(chrome.muted)
+                                    AppIconView(.note, size: 12).foregroundStyle(chrome.muted)
                                     Text(mention.title).lineLimit(1)
                                 }
                                 .chromeFont(12.5, .medium)

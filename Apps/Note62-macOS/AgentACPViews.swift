@@ -28,8 +28,7 @@ struct AgentPlanCard: View {
             Text("Plan").chromeFont(11, .semibold).foregroundStyle(chrome.muted)
             ForEach(Array(items.enumerated()), id: \.offset) { _, item in
                 HStack(alignment: .firstTextBaseline, spacing: 8) {
-                    Image(systemName: symbol(item.status))
-                        .font(.system(size: 11))
+                    AppIconView(symbol(item.status), size: 12)
                         .foregroundStyle(item.status == .completed ? chrome.addedText : chrome.accent)
                         .accessibilityHidden(true)
                     Text(item.content).chromeFont(11.5)
@@ -46,11 +45,11 @@ struct AgentPlanCard: View {
         .modifier(CardBackground())
     }
 
-    private func symbol(_ status: AgentPlanItem.Status) -> String {
+    private func symbol(_ status: AgentPlanItem.Status) -> AppIcon {
         switch status {
-        case .completed: "checkmark.circle.fill"
-        case .inProgress: "circle.lefthalf.filled"
-        case .pending: "circle"
+        case .completed: .checkCircle
+        case .inProgress: .inProgress
+        case .pending: .circle
         }
     }
 
@@ -66,22 +65,22 @@ struct AgentPlanCard: View {
 // MARK: - Steps
 
 private extension AgentStep.Action {
-    var symbol: String {
+    var symbol: AppIcon {
         switch self {
-        case .readNote: "doc.text"
-        case .listFolder: "folder"
-        case .searchNotes: "magnifyingglass"
-        case .listTasks: "checklist"
-        case .listTags: "tag"
-        case .backlinks: "link"
-        case .proposeEdit, .editNote: "pencil"
-        case .createNote: "doc.badge.plus"
-        case .deleteNote: "trash"
-        case .moveNote: "arrow.right.doc.on.clipboard"
-        case .runCommand: "terminal"
-        case .fetch: "globe"
-        case .think: "brain"
-        case .other: "wrench.and.screwdriver"
+        case .readNote: .note
+        case .listFolder: .folder
+        case .searchNotes: .search
+        case .listTasks: .tasks
+        case .listTags: .tag
+        case .backlinks: .link
+        case .proposeEdit, .editNote: .edit
+        case .createNote: .noteAdd
+        case .deleteNote: .trash
+        case .moveNote: .moveNote
+        case .runCommand: .terminal
+        case .fetch: .globe
+        case .think: .brain
+        case .other: .tools
         }
     }
 }
@@ -118,8 +117,7 @@ struct AgentStepRowView: View {
 
     private var line: some View {
         HStack(spacing: 6) {
-            Image(systemName: row.action.symbol)
-                .font(.system(size: 10.5, weight: .medium))
+            AppIconView(row.action.symbol, size: 11.5)
                 .foregroundStyle(chrome.muted)
                 .frame(width: 14)
                 .accessibilityHidden(true)
@@ -128,8 +126,7 @@ struct AgentStepRowView: View {
                 .lineLimit(1).truncationMode(.middle)
             status
             if row.hasDetail {
-                Image(systemName: isExpanded ? "chevron.down" : "chevron.right")
-                    .font(.system(size: 8, weight: .semibold)).foregroundStyle(chrome.muted)
+                AppIconView(isExpanded ? .chevronDown : .chevronRight, size: 9).foregroundStyle(chrome.muted)
                     .accessibilityHidden(true)
             }
             Spacer(minLength: 0)
@@ -146,13 +143,13 @@ struct AgentStepRowView: View {
             ProgressView().controlSize(.mini).scaleEffect(0.7).frame(width: 12, height: 12)
                 .accessibilityHidden(true)
         case .done:
-            Image(systemName: "checkmark").font(.system(size: 8.5, weight: .bold))
+            AppIconView(.check, size: 9.5)
                 .foregroundStyle(chrome.addedText).accessibilityHidden(true)
         case .failed:
-            Image(systemName: "exclamationmark.triangle.fill").font(.system(size: 9.5))
+            AppIconView(.alert, size: 10.5)
                 .foregroundStyle(chrome.danger).accessibilityHidden(true)
         case .interrupted:
-            Image(systemName: "minus.circle").font(.system(size: 9.5))
+            AppIconView(.minusCircle, size: 10.5)
                 .foregroundStyle(chrome.muted).accessibilityHidden(true)
         }
     }
@@ -211,7 +208,7 @@ struct AgentPermissionCardView: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 8) {
             HStack(spacing: 8) {
-                Image(systemName: "hand.raised.fill").font(.system(size: 12, weight: .semibold))
+                AppIconView(.hand, size: 13)
                     .foregroundStyle(chrome.accent).accessibilityHidden(true)
                 Text("The agent asks for permission").chromeFont(11.5, .semibold).foregroundStyle(chrome.text)
             }
@@ -245,12 +242,12 @@ struct AgentPermissionCardView: View {
                 let option = card.options.first { $0.id == id }
                 Label(
                     String(localized: "Your answer: \(option?.name ?? id)"),
-                    systemImage: option?.allows == true ? "checkmark.circle.fill" : "xmark.circle"
+                    icon: option?.allows == true ? .checkCircle : .closeCircle
                 )
                 .chromeFont(11.5, .medium)
                 .foregroundStyle(option?.allows == true ? chrome.addedText : chrome.muted)
             case .cancelled:
-                Label("Not answered", systemImage: "minus.circle").chromeFont(11.5, .medium)
+                Label("Not answered", icon: .minusCircle).chromeFont(11.5, .medium)
                     .foregroundStyle(chrome.muted)
             }
         }
@@ -291,7 +288,7 @@ struct AgentExternalChangesCard: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 8) {
-            Label("Changed without your approval", systemImage: "exclamationmark.triangle.fill")
+            Label("Changed without your approval", icon: .alert)
                 .chromeFont(11.5, .semibold).foregroundStyle(chrome.dangerText)
             Text(
                 "The agent changed these files with its own tools, not through Note62. Check them in the notes."
@@ -299,7 +296,7 @@ struct AgentExternalChangesCard: View {
             .chromeFont(11).foregroundStyle(chrome.muted).fixedSize(horizontal: false, vertical: true)
             ForEach(paths, id: \.self) { path in
                 HStack(spacing: 8) {
-                    Image(systemName: isNote(path) ? "doc.text" : "folder").font(.system(size: 11))
+                    AppIconView(isNote(path) ? .note : .folder, size: 12)
                         .foregroundStyle(chrome.muted).accessibilityHidden(true)
                     Text(path).chromeFont(11).foregroundStyle(chrome.text).lineLimit(2).truncationMode(.middle)
                         .frame(maxWidth: .infinity, alignment: .leading)
@@ -336,7 +333,7 @@ struct AgentRemoteConflictsCard: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 8) {
-            Label("Not applied: the note changed meanwhile", systemImage: "exclamationmark.triangle.fill")
+            Label("Not applied: the note changed meanwhile", icon: .alert)
                 .chromeFont(11.5, .semibold).foregroundStyle(chrome.dangerText)
             Text(
                 """
@@ -348,7 +345,7 @@ struct AgentRemoteConflictsCard: View {
             ForEach(conflicts, id: \.path) { conflict in
                 VStack(alignment: .leading, spacing: 2) {
                     HStack(spacing: 8) {
-                        Image(systemName: "doc.text").font(.system(size: 11))
+                        AppIconView(.note, size: 12)
                             .foregroundStyle(chrome.muted).accessibilityHidden(true)
                         Text(conflict.path).chromeFont(11).foregroundStyle(chrome.text).lineLimit(2)
                             .truncationMode(.middle).frame(maxWidth: .infinity, alignment: .leading)
@@ -401,7 +398,7 @@ struct AgentFileChangeCard: View {
 
     private var header: some View {
         VStack(alignment: .leading, spacing: 4) {
-            Label(title, systemImage: "exclamationmark.triangle.fill")
+            Label(title, icon: .alert)
                 .chromeFont(11.5, .semibold).foregroundStyle(chrome.dangerText)
             Text(change.path).chromeFont(11).foregroundStyle(chrome.text).lineLimit(2).truncationMode(.middle)
             if !change.isRevertible {
@@ -462,22 +459,22 @@ struct AgentFileChangeCard: View {
                         }
                     }
                 case .undone:
-                    Label("Change undone", systemImage: "arrow.uturn.backward.circle.fill")
+                    Label("Change undone", icon: .undo)
                         .chromeFont(11.5, .medium).foregroundStyle(chrome.addedText)
                 case .conflict:
                     Label(
                         "The note changed again since. Nothing was undone.",
-                        systemImage: "exclamationmark.triangle.fill"
+                        icon: .alert
                     )
                     .chromeFont(11.5, .medium).foregroundStyle(chrome.dangerText)
                 case .expired:
                     Label(
                         "A newer turn replaced this one: the undo is not available here any more.",
-                        systemImage: "clock.arrow.circlepath"
+                        icon: .historyRestore
                     )
                     .chromeFont(11.5, .medium).foregroundStyle(chrome.muted)
                 case .failed:
-                    Label("The change could not be undone.", systemImage: "exclamationmark.triangle.fill")
+                    Label("The change could not be undone.", icon: .alert)
                         .chromeFont(11.5, .medium).foregroundStyle(chrome.dangerText)
                 }
             }

@@ -63,14 +63,14 @@ struct TabBarView: View {
                 }
             }
             HStack(spacing: 0) {
-                HeaderIconButton(symbol: "plus", label: "New Tab", help: "New tab (⌘T)") { session.newTab() }
+                HeaderIconButton(symbol: .add, label: "New Tab", help: "New tab (⌘T)") { session.newTab() }
                 tabList
             }
             .frame(height: WindowChrome.barHeight - 1)
             // While the right panel is open, its own bar has the button that hides it.
             if !agentPanelVisible {
                 HeaderIconButton(
-                    symbol: "sidebar.right", label: "Show Right Panel", help: "Show or hide the right panel (⇧⌘A)"
+                    symbol: .rightPanel, label: "Show Right Panel", help: "Show or hide the right panel (⇧⌘A)"
                 ) {
                     agentPanelVisible = true
                 }
@@ -96,14 +96,14 @@ struct TabBarView: View {
                     session.activateTab(tab.id)
                 } label: {
                     if tab.id == session.activeTabID {
-                        Label(TabItemView.title(of: tab, session: session, limit: 40), systemImage: "checkmark")
+                        Label(TabItemView.title(of: tab, session: session, limit: 40), icon: .check)
                     } else {
                         Text(TabItemView.title(of: tab, session: session, limit: 40))
                     }
                 }
             }
         } label: {
-            HeaderIcon(symbol: "chevron.down")
+            HeaderIcon(symbol: .chevronDown)
         }
         .menuStyle(.button)
         .menuIndicator(.hidden)
@@ -130,11 +130,11 @@ private struct TabItemView: View {
     @State private var hovering = false
 
     /// The title and the icon of a tab that shows a view: a view of tasks has its localized name, a saved view its own.
-    private var viewSymbol: String? {
+    private var viewSymbol: AppIcon? {
         switch tab.view {
         case .tasks(let kind): TaskViewTitle.symbol(kind)
-        case .saved: "tablecells"
-        case .draft(let id)?: session.draftModel(id).map { ViewText.symbol(of: $0.definition.layout) } ?? "tablecells"
+        case .saved: .table
+        case .draft(let id)?: session.draftModel(id).map { ViewText.symbol(of: $0.definition.layout) } ?? .table
         case nil: nil
         }
     }
@@ -165,15 +165,14 @@ private struct TabItemView: View {
     var body: some View {
         HStack(spacing: 6) {
             if let viewSymbol {
-                Image(systemName: viewSymbol).font(.system(size: 11, weight: .regular)).accessibilityHidden(true)
+                AppIconView(viewSymbol, size: 12).accessibilityHidden(true)
             }
             Text(Self.title(of: tab, session: session, limit: 200))
                 .lineLimit(1)
                 .truncationMode(.tail)
                 .frame(maxWidth: .infinity, alignment: .leading)
             Button(action: close) {
-                Image(systemName: "xmark")
-                    .font(.system(size: 9, weight: .semibold))
+                AppIconView(.close, size: 10)
                     .frame(width: 16, height: 16)
                     .background(Circle().fill(hovering ? chrome.hover : .clear))
                     .contentShape(Rectangle())
