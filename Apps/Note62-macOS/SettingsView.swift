@@ -19,6 +19,11 @@ struct SettingsView: View {
         let symbol: String
     }
 
+    /// Wide enough for the row of tabs in every language of the app.
+    static let width: CGFloat = 740
+    static let minHeight: CGFloat = 420
+    static let defaultHeight: CGFloat = 760
+
     private static let tabs = [
         TabItem(id: SettingsTab.general, title: "General", symbol: "gearshape"),
         TabItem(id: SettingsTab.appearance, title: "Appearance", symbol: "paintpalette"),
@@ -33,16 +38,19 @@ struct SettingsView: View {
     /// The tabs are a row of the buttons of the app on a solid bar (no system toolbar, which is translucent).
     var body: some View {
         VStack(spacing: 0) {
-            HStack(spacing: 2) {
+            HStack(spacing: 4) {
                 ForEach(Self.tabs, id: \.id) { item in
                     Button {
                         tab = item.id
                     } label: {
                         VStack(spacing: 3) {
                             Image(systemName: item.symbol).font(.system(size: 16, weight: .regular)).frame(height: 20)
-                            Text(item.title).lineLimit(1).minimumScaleFactor(0.8)
+                            Text(item.title).lineLimit(1).fixedSize()
                         }
-                        .frame(maxWidth: .infinity)
+                        // As wide as its title: equal widths cut the long ones (“Synchronization”).
+                        .frame(minWidth: 56)
+                        // Room around the title, so that the tint of the selected tab does not end at the text.
+                        .padding(.horizontal, 14)
                     }
                     .buttonStyle(SettingsTabStyle(isSelected: tab == item.id, colors: AppButtonColors(chrome)))
                     .accessibilityAddTraits(tab == item.id ? .isSelected : [])
@@ -50,6 +58,7 @@ struct SettingsView: View {
             }
             .padding(.horizontal, 6)
             .padding(.vertical, 8)
+            .frame(maxWidth: .infinity)
             .background(chrome.chrome)
             .overlay(alignment: .bottom) { chrome.hairline.frame(height: 1) }
             vaultBanner
@@ -57,7 +66,13 @@ struct SettingsView: View {
         }
         .background(chrome.background)
         .environment(\.chrome, chrome)
-        .frame(width: 520)
+        // The width is fixed, the height is the user's: long panes (roles of folders, agents) need the room.
+        .frame(width: Self.width)
+        .frame(minHeight: Self.minHeight, idealHeight: Self.defaultHeight, maxHeight: .infinity)
+        .background(
+            SettingsWindowSizing(
+                width: Self.width, minHeight: Self.minHeight, title: String(localized: "Settings"))
+        )
         .preferredColorScheme(appearance.preferredColorScheme)
         .tint(appearance.active(colorScheme, contrast).tint)
         #if DEBUG
@@ -325,7 +340,7 @@ private struct FoldersField: View {
     var body: some View {
         VStack(alignment: .leading) {
             Text(label)
-            TextField("Folders, separated by commas", text: $text, prompt: Text("Projects, Archive/2024"))
+            TextField("Folders, separated by commas", text: $text, prompt: Text(verbatim: ""))
                 .labelsHidden()
                 .textFieldStyle(.roundedBorder)
         }
@@ -404,7 +419,7 @@ private struct SettingsTabStyle: ButtonStyle {
             configuration.label
                 .font(colors.font(11, .medium))
                 .foregroundStyle(isSelected ? colors.accentText : colors.muted)
-                .padding(.vertical, 6)
+                .padding(.vertical, 8)
                 .background(shape.fill(isSelected ? colors.accentSoft : (hovering ? colors.hover : .clear)))
                 .contentShape(shape)
                 .opacity(configuration.isPressed ? 0.8 : 1)

@@ -175,7 +175,13 @@ private struct FilesSidebar: View {
                 .onChange(of: session.selection) { _, path in
                     if let path { proxy.scrollTo(path) }
                 }
+                // The tree may come on screen with a selection already made (a daily note opened from another
+                // section of the sidebar): that row is brought into view too.
+                .onAppear {
+                    if let path = session.selection { proxy.scrollTo(path) }
+                }
             }
+            SidebarTrashRow()
             status
         }
         .overlay {
