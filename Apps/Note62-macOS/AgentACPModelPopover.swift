@@ -2,7 +2,7 @@ import AgentKit
 import SharedUI
 import SwiftUI
 
-/// What the header shows after the name of the agent (docs/08, "Model a úsilí"): the button with the model and the
+/// What the row under the message field shows left of Send (docs/08, "Model a úsilí"): the button with the model and the
 /// effort of the direct API, or of an ACP agent when it announces them. An agent with nothing to choose has none.
 struct AgentModelBar: View {
     let model: AgentPanelModel
@@ -51,7 +51,7 @@ struct AgentACPModelButton: View {
         .disabled(model.isRunning)
         .help("Choose the model and the effort")
         .accessibilityLabel(Text("Model and effort \(title)"))
-        .popover(isPresented: $open, arrowEdge: .top) {
+        .popover(isPresented: $open, arrowEdge: .bottom) {
             AgentACPModelPopover(model: model).solidPopover()
         }
     }

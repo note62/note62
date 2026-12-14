@@ -104,7 +104,7 @@ extension VaultSession {
             case .overdue: title = texts.overdue
             case .today: title = texts.today
             case .day(let date): title = Self.date(date).map(texts.day) ?? date.description
-            case .all: title = ""
+            case .all, .priority: title = ""  // a `tasks` block has no view by priority
             }
             return group.tasks.map { previewItem($0, group: title, context: context) }
         }

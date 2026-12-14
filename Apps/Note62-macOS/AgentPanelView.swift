@@ -11,16 +11,22 @@ struct AgentPanelView: View {
     @Environment(\.openSettings) private var openSettings
     @Environment(\.chrome) private var chrome
 
+    /// Opens the settings window on the Agent tab, not on the tab it showed last.
+    private func openAgentSettings() {
+        UserDefaults.standard.set(SettingsTab.agent, forKey: SettingsTab.storageKey)
+        openSettings()
+    }
+
     var body: some View {
         VStack(spacing: 0) {
-            AgentHeader(model: model, session: session) { openSettings() }
+            AgentHeader(model: model, session: session) { openAgentSettings() }
             chrome.hairline.frame(height: 1)
             if model.entries.isEmpty {
-                AgentEmptyState(model: model) { openSettings() }
+                AgentEmptyState(model: model) { openAgentSettings() }
             } else {
-                AgentTranscript(model: model, session: session) { openSettings() }
+                AgentTranscript(model: model, session: session) { openAgentSettings() }
             }
-            AgentRemoteStatusStrip(model: model) { openSettings() }
+            AgentRemoteStatusStrip(model: model) { openAgentSettings() }
             AgentComposer(model: model)
         }
         .task(id: ObjectIdentifier(model)) {
@@ -456,13 +462,14 @@ private struct AgentComposer: View {
                 .focused($focused)
                 .onSubmit { model.send() }
                 .accessibilityLabel(Text("Message to the agent"))
-            // The row under the field: what the conversation costs on the left, Send on the right.
+            // The row under the field: what the conversation costs on the left, the model and Send on the right.
             HStack(spacing: 8) {
                 if model.usage.totalTokens > 0 {
                     Text("\(model.usage.totalTokens) tokens in this conversation")
                         .chromeFont(10.5).foregroundStyle(chrome.muted).lineLimit(1)
                 }
                 Spacer(minLength: 0)
+                AgentModelBar(model: model)
                 Button {
                     if model.isRunning { model.cancel() } else { model.send() }
                 } label: {

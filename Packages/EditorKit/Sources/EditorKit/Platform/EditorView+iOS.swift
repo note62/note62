@@ -161,6 +161,7 @@ final class EditorController: NSObject, UITextViewDelegate, EditorBuffer {
         // view needs it (for the first characters typed).
         if textView.textStorage.length == 0 { textView.font = style.baseFont }
         textView.backgroundColor = style.backgroundColor
+        textView.overrideUserInterfaceStyle = style.appearance == .dark ? .dark : .light
         textView.tintColor = style.cursorColor
         textView.typingAttributes = style.baseAttributes
         accessoryBar.apply(style: style)
@@ -371,11 +372,14 @@ public struct EditorView: UIViewRepresentable {
         self.configuration = configuration
     }
 
+    /// The surface of the note can differ from the window (`EditorConfiguration.appearance`).
+    private var resolvedAppearance: Appearance { configuration.appearance ?? (colorScheme == .dark ? .dark : .light) }
+
     public func makeCoordinator() -> Coordinator { Coordinator() }
 
     public func makeUIView(context: Context) -> UITextView {
         let controller = EditorController(
-            session: session, configuration: configuration, appearance: colorScheme == .dark ? .dark : .light)
+            session: session, configuration: configuration, appearance: resolvedAppearance)
         context.coordinator.controller = controller
         controller.textView.isEditable = configuration.isEditable
         return controller.textView
@@ -384,7 +388,7 @@ public struct EditorView: UIViewRepresentable {
     public func updateUIView(_ view: UITextView, context: Context) {
         context.coordinator.controller?.use(session)
         context.coordinator.controller?.update(
-            configuration: configuration, appearance: colorScheme == .dark ? .dark : .light)
+            configuration: configuration, appearance: resolvedAppearance)
     }
 
     public static func dismantleUIView(_ view: UITextView, coordinator: Coordinator) {

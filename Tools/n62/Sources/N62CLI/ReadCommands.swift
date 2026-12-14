@@ -231,6 +231,7 @@ struct TasksCommand: ParsableCommand, CLIExecutable {
         case .today: "Today (\(today))"
         case .day(let day): "\(day) \(day.weekday.rawValue)"
         case .all: view.rawValue
+        case .priority(let level): "Priority \(level.token)"
         }
     }
 

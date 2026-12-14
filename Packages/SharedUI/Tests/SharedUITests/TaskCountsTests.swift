@@ -35,15 +35,15 @@ import Testing
         try folder.write(
             "Tasks.md",
             """
-            - [ ] due today @\(try day(0))
+            - [ ] due today @\(try day(0)) !!
             - [ ] late @\(try day(-1))
             - [ ] later @\(try day(3))
             - [ ] far away @\(try day(400))
             - [@] working on it @\(try day(2))
-            - [@] working on it without a date
+            - [@] working on it without a date !!!
             - [ ] no date
             - [ ] no date either #home
-            - [x] done today done:\(try day(0))
+            - [x] done today !! done:\(try day(0))
             - [x] done at the start of the week done:\(try day(-6))
             - [x] done last week done:\(try day(-7))
             - [x] done without a date
@@ -52,12 +52,13 @@ import Testing
         let session = try await makeIndexedSession(folder)
         defer { session.stop() }
         let expected = TaskViewCounts(
-            today: 1, overdue: 1, inProgress: 2, upcoming: 2, noDate: 2, done: 2, byArea: 8)
+            today: 1, overdue: 1, inProgress: 2, upcoming: 2, noDate: 2, done: 2, byArea: 8, byPriority: 2)
         #expect(await eventually { session.taskCounts == expected })
         let counts = session.taskCounts
         let numbers: [(TaskViewKind, Int)] = [
             (.today, counts.today), (.overdue, counts.overdue), (.inProgress, counts.inProgress),
             (.upcoming, counts.upcoming), (.noDate, counts.noDate), (.done, counts.done), (.byArea, counts.byArea),
+            (.byPriority, counts.byPriority),
         ]
         for (kind, number) in numbers {
             let model = TaskViewModel(session: session, kind: kind)

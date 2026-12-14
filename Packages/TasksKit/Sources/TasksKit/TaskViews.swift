@@ -93,6 +93,8 @@ public enum TaskGroupKind: Sendable, Hashable {
     case day(TaskDate)
     /// A view without grouping.
     case all
+    /// The view by priority: one group per priority (high first).
+    case priority(TaskPriority)
 }
 
 public struct TaskGroup: Sendable, Hashable {

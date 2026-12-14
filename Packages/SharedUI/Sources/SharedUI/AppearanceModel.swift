@@ -20,10 +20,33 @@ public enum AppearanceMode: String, Sendable, Codable, CaseIterable, Identifiabl
     }
 }
 
+/// The appearance of the note surface (the editor and the preview) next to the one of the app (docs/09, "Plocha
+/// poznámky"). Every theme has a light and a dark palette, so the window can be dark with a light page and the
+/// other way round.
+public enum NoteSurface: String, Sendable, Codable, CaseIterable, Identifiable {
+    /// The surface looks like the rest of the app (the default).
+    case followApp
+    case light
+    case dark
+
+    public var id: String { rawValue }
+
+    /// The appearance of the surface when the app shows `app`.
+    public func appearance(app: Appearance) -> Appearance {
+        switch self {
+        case .followApp: app
+        case .light: .light
+        case .dark: .dark
+        }
+    }
+}
+
 /// What the user chose about the look of the app. Stored on the device (docs/14), apart from the themes, so a
 /// theme update never overwrites it.
 public struct AppearanceSettings: Sendable, Codable, Equatable {
     public var mode: AppearanceMode = .system
+    /// The appearance of the note surface; it does not depend on `mode`.
+    public var noteSurface: NoteSurface = .followApp
     /// The theme used in the light appearance and in the dark one (ids; unknown ids fall back to Note62).
     public var lightTheme = Theme.note62.id
     public var darkTheme = Theme.note62.id
@@ -33,6 +56,12 @@ public struct AppearanceSettings: Sendable, Codable, Equatable {
     public var highContrastAutomatic = true
     /// Values of the options of the themes: theme id -> option id -> value.
     public var options: [String: [String: OptionValue]] = [:]
+    /// The dimmed folders (paths from the vault root). Paths in the vault, not a look, so one list for every
+    /// theme and both palettes (the `dimFolders` option of the themes reads and writes this).
+    public var dimFolders: [String] = []
+
+    /// The id of the option of the themes that is stored in `dimFolders`.
+    public static let dimFoldersOption = "dimFolders"
 
     public init() {}
 
@@ -40,6 +69,8 @@ public struct AppearanceSettings: Sendable, Codable, Equatable {
         let container = try decoder.container(keyedBy: CodingKeys.self)
         let defaults = AppearanceSettings()
         mode = (try? container.decodeIfPresent(AppearanceMode.self, forKey: .mode)) ?? defaults.mode
+        noteSurface =
+            (try? container.decodeIfPresent(NoteSurface.self, forKey: .noteSurface)) ?? defaults.noteSurface
         lightTheme = (try? container.decodeIfPresent(String.self, forKey: .lightTheme)) ?? defaults.lightTheme
         darkTheme = (try? container.decodeIfPresent(String.self, forKey: .darkTheme)) ?? defaults.darkTheme
         accent = try? container.decodeIfPresent(String.self, forKey: .accent)
@@ -47,7 +78,39 @@ public struct AppearanceSettings: Sendable, Codable, Equatable {
             (try? container.decodeIfPresent(Bool.self, forKey: .highContrastAutomatic))
             ?? defaults.highContrastAutomatic
         options = (try? container.decodeIfPresent([String: [String: OptionValue]].self, forKey: .options)) ?? [:]
+        if let stored = try? container.decodeIfPresent([String].self, forKey: .dimFolders) {
+            dimFolders = Self.cleaned(stored)
+        } else {
+            migrateDimFolders()
+        }
     }
+
+    /// Settings of the versions that kept the dimmed folders per theme: the lists of all themes are united (the
+    /// themes in use first, the rest by id), so nothing the user typed is lost and a theme switch changes
+    /// nothing. Dimming a folder more is harmless and easy to undo; the choice of one theme would drop the
+    /// lists typed under the others. The per-theme copies are removed.
+    private mutating func migrateDimFolders() {
+        let key = Self.dimFoldersOption
+        let used = [lightTheme, darkTheme]
+        let order = used + options.keys.filter { !used.contains($0) }.sorted()
+        var united: [String] = []
+        for id in order {
+            if let folders = options[id]?[key]?.foldersValue { united += folders }
+            options[id]?[key] = nil
+            if options[id]?.isEmpty == true { options[id] = nil }
+        }
+        dimFolders = Self.cleaned(united)
+    }
+
+    /// Without empty entries and duplicates, at most `ThemeOption.maxFolders` of them.
+    static func cleaned(_ paths: [String]) -> [String] {
+        var seen = Set<String>()
+        return Array(paths.filter { !$0.isEmpty && seen.insert($0).inserted }.prefix(ThemeOption.maxFolders))
+    }
+}
+
+extension OptionValue {
+    fileprivate var foldersValue: [String]? { if case .strings(let value) = self { value } else { nil } }
 }
 
 /// Where the settings live.
@@ -202,6 +265,10 @@ public final class AppearanceModel {
         update { $0.mode = mode }
     }
 
+    public func setNoteSurface(_ surface: NoteSurface) {
+        update { $0.noteSurface = surface }
+    }
+
     /// Chooses the theme for one appearance. A theme that does not define it is refused.
     @discardableResult
     public func select(theme id: String, for appearance: Appearance) -> Bool {
@@ -233,16 +300,24 @@ public final class AppearanceModel {
     public func setOption(_ optionID: String, to value: OptionValue, theme: Theme) -> Bool {
         guard let option = theme.options.first(where: { $0.id == optionID }), let valid = option.validated(value)
         else { return false }
-        update { $0.options[theme.id, default: [:]][optionID] = valid }
+        if optionID == AppearanceSettings.dimFoldersOption, case .strings(let folders) = valid {
+            update { $0.dimFolders = folders }
+        } else {
+            update { $0.options[theme.id, default: [:]][optionID] = valid }
+        }
         return true
     }
 
-    /// The options of a theme with the stored values over the defaults.
+    /// The options of a theme with the stored values over the defaults. The dimmed folders are the same for
+    /// every theme.
     public func options(of theme: Theme) -> [String: OptionValue] {
-        theme.effectiveOptions(stored: settings.options[theme.id] ?? [:])
+        var values = theme.effectiveOptions(stored: settings.options[theme.id] ?? [:])
+        let key = AppearanceSettings.dimFoldersOption
+        if theme.options.contains(where: { $0.id == key }) { values[key] = .strings(settings.dimFolders) }
+        return values
     }
 
-    /// Forgets the stored values of the options of a theme.
+    /// Forgets the stored values of the options of a theme (not the dimmed folders, which belong to the vault).
     public func resetOptions(of theme: Theme) {
         update { $0.options[theme.id] = nil }
     }
@@ -272,6 +347,20 @@ public final class AppearanceModel {
         let theme =
             increaseContrast && settings.highContrastAutomatic ? Theme.highContrast : selectedTheme(for: appearance)
         return ActiveTheme(theme: theme, appearance: appearance, accent: accent, options: options(of: theme))
+    }
+
+    /// The appearance of the note surface while the app shows `app` (the appearance SwiftUI reports, which already
+    /// includes a forced mode).
+    public func surfaceAppearance(app: Appearance) -> Appearance { settings.noteSurface.appearance(app: app) }
+
+    /// The theme of the note surface (the editor, the preview, the export): the same theme as the window uses
+    /// (``active(system:increaseContrast:)``), in the palette of the appearance of the surface. A theme that does not
+    /// define that palette (a custom theme for one appearance) keeps its own, so the surface looks like the window.
+    public func surface(system: Appearance, increaseContrast: Bool = false) -> ActiveTheme {
+        var result = active(system: system, increaseContrast: increaseContrast)
+        let wanted = surfaceAppearance(app: result.appearance)
+        if result.theme.supports(wanted) { result.appearance = wanted }
+        return result
     }
 
     /// The theme for printing: the light appearance of the chosen light theme, whatever the window shows
