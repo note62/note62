@@ -350,6 +350,18 @@ struct DeleteToolsTests {
         #expect(try env.env.vault.listTrash().isEmpty)
     }
 
+    @Test func doesNotDeleteAFileWhenALockedNoteArrivesWhileTheCallWaits() async throws {
+        let box = RootBox()
+        let swapper = SwappingSerializer {
+            guard let root = box.root else { return }
+            try Self.lockPayload.write(to: root.appendingPathComponent("Tajná.md.n62lock"))
+        }
+        let env = try await WriteEnv(prepare: { box.root = $0 }, serializer: swapper)
+        await expectRefused(env, "delete_file", Self.unused, "locked notes")
+        #expect(env.exists(Self.unused))
+        #expect(try env.env.vault.listTrash().isEmpty)
+    }
+
     @Test func doesNotDeleteAFileWhenAFolderIsProtected() async throws {
         let env = try await WriteEnv(prepare: protectFolder("Areas"))
         await expectRefused(env, "delete_file", Self.unused)

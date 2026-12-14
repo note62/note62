@@ -137,11 +137,7 @@ extension NoteWriter {
         try Self.requireRegularFile(path, in: vault)
         // The links inside locked notes are not known (docs/16, "Přílohy a Nepoužité přílohy"): a plain attachment
         // may be the one a locked note shows, and the trash would break that note without anybody seeing it.
-        if try vaultHoldsLockedNotes() {
-            throw ToolError(
-                "This vault has locked notes. Links inside them are not known to agents, so a file that one of them "
-                    + "may use is not deleted by agents. Ask the owner to delete it in the app.")
-        }
+        if try Self.vaultHoldsLockedNotes(vault) { throw Self.lockedNotesRefusal }
         let broken = try await brokenLinks(toFile: path)
         let summary = Self.deleteSummary("a file", broken)
         if actor.proposalsOnly {
@@ -158,6 +154,8 @@ extension NoteWriter {
                 try policy.allowed(path)
                 // Replaced by a folder or a link while the call waited: that is not what was checked.
                 try Self.requireRegularFile(path, in: vault)
+                // A locked note (or a protected folder) that arrived while the call waited, e.g. by sync, may use it.
+                if try Self.vaultHoldsLockedNotes(vault) { throw Self.lockedNotesRefusal }
                 return try vault.moveToTrash(path, at: moment)
             }
         } catch VaultError.notFound, VaultError.symbolicLink, VaultError.invalidPath {
@@ -203,7 +201,11 @@ extension NoteWriter {
     }
 
     /// True when the vault has a locked note or a protected folder (the index does not know what they link to).
-    private func vaultHoldsLockedNotes() throws -> Bool {
+    private static let lockedNotesRefusal = ToolError(
+        "This vault has locked notes. Links inside them are not known to agents, so a file that one of them "
+            + "may use is not deleted by agents. Ask the owner to delete it in the app.")
+
+    private static func vaultHoldsLockedNotes(_ vault: Vault) throws -> Bool {
         if !(try ProtectedFolders(vault: vault)).folders.isEmpty { return true }
         guard
             let walk = FileManager.default.enumerator(
