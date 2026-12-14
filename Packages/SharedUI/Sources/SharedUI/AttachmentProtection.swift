@@ -543,24 +543,6 @@ enum AttachmentProtection {
         return .rewritten(result as String)
     }
 
-    /// `note62://vault/attachments/photo.jpg?x#page=2` (written) with `photo-2.jpg` for the file stored at `stored` gives
-    /// `note62://vault/attachments/photo-2.jpg?x#page=2`: the folder of the file the URL names, the new name, and the
-    /// query and the fragment as written. `nil` when the text is not a URL of the vault (it was read through
-    /// escapes this rewrite does not repeat): the caller keeps the link and reports it.
-    static func redirectedVaultURL(_ written: String, to name: String, from stored: String) -> String? {
-        // Read as the parser reads it: `&#38;` is not the `#` of a fragment. The query and the fragment are written
-        // back with `&` as `&amp;`, which HTML and a Markdown destination both read as `&`.
-        guard
-            let parts = VaultURL.parts(of: VaultURL.decodingHTMLReferences(written))
-                ?? VaultURL.parts(of: VaultURL.unescapingMarkdown(written))
-        else { return nil }
-        let suffix = parts.suffix.replacingOccurrences(of: "&", with: "&amp;")
-        let folder = VaultPath.parent(of: LockedAttachment.plainPath(of: stored) ?? stored)
-        let segments = (folder.isEmpty ? [] : folder.split(separator: "/").map(String.init)) + [name]
-        return parts.prefix + "/" + segments.map { AttachmentLink.encodedSegment($0) }.joined(separator: "/")
-            + suffix
-    }
-
     /// `attachments/photo.jpg#page=2` with `photo-2.jpg` gives `attachments/photo-2.jpg#page=2`.
     /// `decoded` is the destination as the model reads it (backslashes, character references and percent encoding
     /// resolved). When the written text does not split into the same segments (`attachments%2Fpic.png`), the new

@@ -1,5 +1,7 @@
 import Foundation
+import LockKit
 import MarkdownKit
+import VaultKit
 
 // Index arithmetic over UTF-16 units reads best with short names.
 // swiftlint:disable identifier_name
@@ -265,6 +267,43 @@ extension AttachmentProtection {
                     target: VaultURL.decodingHTMLReferences(source.substring(with: match.range)), range: range)
             else { continue }
             result.append(found)
+        }
+        return result
+    }
+}
+
+extension AttachmentProtection {
+    /// `note62://vault/attachments/photo.jpg?x#page=2` (written) with `photo-2.jpg` for the file stored at `stored` gives
+    /// `note62://vault/attachments/photo-2.jpg?x#page=2`: the folder of the file the URL names, the new name, and the
+    /// query and the fragment as written. `nil` when the text is not a URL of the vault (it was read through
+    /// escapes this rewrite does not repeat): the caller keeps the link and reports it.
+    static func redirectedVaultURL(_ written: String, to name: String, from stored: String) -> String? {
+        // Read as the parser reads it: `&#38;` is not the `#` of a fragment. The query and the fragment are written
+        // back with `&` as `&amp;`, which HTML and a Markdown destination both read as `&`.
+        guard
+            let parts = VaultURL.parts(of: VaultURL.decodingHTMLReferences(written))
+                ?? VaultURL.parts(of: VaultURL.unescapingMarkdown(written))
+        else { return nil }
+        let suffix = safeSuffix(parts.suffix)
+        let folder = VaultPath.parent(of: LockedAttachment.plainPath(of: stored) ?? stored)
+        let segments = (folder.isEmpty ? [] : folder.split(separator: "/").map(String.init)) + [name]
+        return parts.prefix + "/" + segments.map { AttachmentLink.encodedSegment($0) }.joined(separator: "/")
+            + suffix
+    }
+
+    /// The query and the fragment as they are written into any context (an attribute in either quote or none, `srcset`,
+    /// `url(…)` with or without quotes, a Markdown destination with or without `<…>`): what ends one of them is
+    /// percent-encoded, `&` is written as `&amp;`.
+    private static func safeSuffix(_ suffix: String) -> String {
+        var result = ""
+        for character in suffix {
+            switch character {
+            case "&": result += "&amp;"
+            case "'", "\"", "`", "<", ">", "(", ")", "\\", ",", ";":
+                result += character.unicodeScalars.map { String(format: "%%%02X", $0.value) }.joined()
+            case _ where character.isWhitespace: result += character.utf8.map { String(format: "%%%02X", $0) }.joined()
+            default: result.append(character)
+            }
         }
         return result
     }

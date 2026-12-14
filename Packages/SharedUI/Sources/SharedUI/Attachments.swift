@@ -120,8 +120,9 @@ public enum AttachmentLink {
     private static let segmentAllowed: CharacterSet = {
         var set = CharacterSet.urlPathAllowed
         // `/` separates segments; the parentheses end a Markdown link destination (`scan)-2.png` would end it early).
-        // `&` starts a character reference (`&amp;` in a name would be read as `&`).
-        set.remove(charactersIn: "/()&")
+        // `&` starts a character reference (`&amp;` in a name would be read as `&`). The quotes end an HTML attribute
+        // or a `url('…')` the name is written into, so a name never carries them raw, whatever the context.
+        set.remove(charactersIn: "/()&'\"`<>\\")
         return set
     }()
 
