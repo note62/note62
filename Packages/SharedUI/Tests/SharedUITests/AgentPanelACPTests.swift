@@ -6,6 +6,8 @@ import VaultKit
 @testable import SharedUI
 
 /// The panel over an ACP agent played by a script (`ScriptedACPAgent`): no process is started, no real agent runs.
+private let gardenFile: JSONValue = ["file_path": "Garden.md"]
+
 @MainActor
 @Suite struct AgentPanelACPTests {
     struct Setup {
@@ -17,17 +19,10 @@ import VaultKit
         let launches: Launches
     }
 
-    /// The commands the launcher was asked to start.
-    final class Launches: @unchecked Sendable {
-        private let lock = NSLock()
-        private var items: [ACPAgentCommand] = []
-        var commands: [ACPAgentCommand] { lock.withLock { items } }
-        func record(_ command: ACPAgentCommand) { lock.withLock { items.append(command) } }
-    }
-
     func setup(
         _ prompts: [[ScriptedACPAgent.Step]], sandboxed: Bool = false, mcp: [ACPMCPServer] = [],
-        launchError: ACPError? = nil, secrets: [String: String] = [:]
+        launchError: ACPError? = nil, secrets: [String: String] = [:], permission: AgentPermissionLevel = .write,
+        modes: JSONValue? = nil
     ) async throws -> Setup {
         let folder = try TempFolder()
         try folder.write("Garden.md", "# Garden\n\n- [ ] Water the plants\n- [ ] Buy seeds\n")
@@ -35,7 +30,8 @@ import VaultKit
         let settings = AgentSettingsModel(store: MemoryAgentSettingsStore(), secrets: InMemorySecretStore(secrets))
         settings.addACPAgent(preset: ACPAgentCommand(id: "fake", name: "Fake Agent", executable: "fake-acp"))
         settings.setDefaultAgent("fake")
-        let agent = ScriptedACPAgent(prompts)
+        settings.setPermission(permission)
+        let agent = ScriptedACPAgent(prompts, modes: modes)
         let launches = Launches()
         let launcher: ACPAgentLauncher = { command, directory in
             launches.record(command)
@@ -187,7 +183,7 @@ import VaultKit
                     options: [
                         .init("allow", "Allow once", "allow_once"),
                         .init("deny", "Reject", "reject_once"),
-                    ]),
+                    ], rawInput: gardenFile),
                 .text("Done."),
             ]
         ])
@@ -213,7 +209,9 @@ import VaultKit
 
     @Test func aRejectingChoiceIsPassedOnToo() async throws {
         let setup = try await setup([
-            [.permission(title: "Delete", options: [.init("no", "Reject", "reject_once")])]
+            [
+                .permission(title: "Delete", options: [.init("no", "Reject", "reject_once")], rawInput: gardenFile)
+            ]
         ])
         defer { finish(setup) }
         #expect(await ask(setup, "Delete it", wait: false))
@@ -225,7 +223,9 @@ import VaultKit
 
     @Test func cancellingAnswersAWaitingPermissionAsCancelled() async throws {
         let setup = try await setup([
-            [.permission(title: "Edit", options: [.init("yes", "Allow", "allow_once")])]
+            [
+                .permission(title: "Edit", options: [.init("yes", "Allow", "allow_once")], rawInput: gardenFile)
+            ]
         ])
         defer { finish(setup) }
         #expect(await ask(setup, "Edit it", wait: false))

@@ -124,6 +124,7 @@ extension AgentPanelModel {
             }
             for path in prompt.skipped { append(.skipped(path: path)) }
             let before = run.endedTurns
+            expireChangeCards()
             turnsBeforePrompt = before
             beginRemoteTurn()
             let reason = try await run.client.prompt(session: run.sessionID, prompt.blocks)
@@ -231,9 +232,10 @@ extension AgentPanelModel {
         let excluded = effective.excludedFolders
         let proposals = ProposalStore(vault: vault, excludedFolders: excluded)
         let runID = UUID()
-        let bridge = ACPPermissionBridge(model: self, runID: runID)
+        let level = effective.permission
+        let bridge = levelHandler(wrapping: ACPPermissionBridge(model: self, runID: runID), level: level)
         var configuration = ACPClientConfiguration()
-        let allowsWrites = effective.permission.allowsProposals
+        let allowsWrites = level.allowsProposals
         configuration.allowsWrites = allowsWrites
         configuration.isRemote = launched.isRemote
         let client = ACPClient(
@@ -241,16 +243,17 @@ extension AgentPanelModel {
             proposals: proposals, permissionHandler: bridge, configuration: configuration)
         let events = client.events
         var restart = false
+        var restriction = ACPModeRestriction.notEnforced(.noModes)
         do {
             let capabilities = try await client.initialize().capabilities
             var session: ACPSessionID
-            let resumed = await resumedACPSession(client: client, capabilities: capabilities)
+            let resumed = await resumedACPSession(client: client, capabilities: capabilities, level: level)
             var isRestored = resumed != nil
             if let resumed {
                 // The agent kept the conversation (docs/08, "Historie konverzací").
                 session = resumed
             } else {
-                session = try await newACPSession(client: client, capabilities: capabilities)
+                session = try await newACPSession(client: client, capabilities: capabilities, level: level)
             }
             guard turn == generation, !isShutDown else { throw CancellationError() }
             if let resumed {
@@ -259,7 +262,7 @@ extension AgentPanelModel {
                 // and the process, which only forgets the old session by its own rules, is not restarted.
                 adoptSealingByAnotherWindow(endingTurn: false)
                 if conversation?.acpResume != resumed {
-                    session = try await newACPSession(client: client, capabilities: capabilities)
+                    session = try await newACPSession(client: client, capabilities: capabilities, level: level)
                     isRestored = false
                     guard turn == generation, !isShutDown else { throw CancellationError() }
                 }
@@ -268,8 +271,9 @@ extension AgentPanelModel {
                 // another window may have protected a note it quotes while the session was being made.
                 adoptSealingByAnotherWindow(endingTurn: false)
             }
+            restriction = await client.restrictMode(session: session, intent: level.modeIntent)
             guard turn == generation, !isShutDown else { throw CancellationError() }
-            guard excluded == effective.excludedFolders, allowsWrites == effective.permission.allowsProposals,
+            guard excluded == effective.excludedFolders, level == effective.permission,
                 !(launched.isRemote && remoteTargetDiffers), !(launched.isRemote && remoteCopyOutdated && attempt < 2)
             else {
                 // The excluded folders or the permission changed while the agent was starting. `applySettings()` cannot see a run that
@@ -279,21 +283,17 @@ extension AgentPanelModel {
             }
             let run = ACPRun(
                 id: runID, client: client, launched: launched, sessionID: session, proposals: proposals,
-                excludedFolders: excluded, allowsWrites: allowsWrites, isRestored: isRestored)
+                excludedFolders: excluded, allowsWrites: allowsWrites, level: level,
+                isRestored: isRestored)
             conversation?.acpSessionID = session
             // Cards that were restored from the history belong to another session unless this one is that session: the
             // IDs of the tools of a new session are not theirs.
             cardScopeStart = isRestored ? 0 : entries.count
             conversation?.acpResume = nil
-            run.eventTask = Task { [weak self, weak run] in
-                defer { run?.eventsFinished = true }
-                for await event in events {
-                    guard let self, let run else { return }
-                    await acpEventGate?(event)
-                    handleACP(event, run: run)
-                }
-            }
+            run.eventTask = consumeACPEvents(events, of: run)
             acp.run = run
+            acp.changeClient = client
+            noteRestriction(restriction)
             if case .acp(let agent) = backend {
                 // Stop does not wait for the agent to answer the remembered choices: the run is dropped.
                 let options = await valueUnlessCancelled {
@@ -330,12 +330,27 @@ extension AgentPanelModel {
         announceACPOptions(options)
     }
 
-    private func newACPSession(client: ACPClient, capabilities: ACPAgentCapabilities) async throws -> ACPSessionID {
+    /// Hands the events of the agent to the panel, one after another, until the connection ends.
+    private func consumeACPEvents(_ events: AsyncStream<ACPEvent>, of run: ACPRun) -> Task<Void, Never> {
+        Task { [weak self, weak run] in
+            defer { run?.eventsFinished = true }
+            for await event in events {
+                guard let self, let run else { return }
+                await acpEventGate?(event)
+                handleACP(event, run: run)
+            }
+        }
+    }
+
+    private func newACPSession(
+        client: ACPClient, capabilities: ACPAgentCapabilities, level: AgentPermissionLevel
+    ) async throws -> ACPSessionID {
         do {
-            return try await client.newSession(mcpServers: acpMCPServers(capabilities))
+            return try await client.newSession(
+                mcpServers: acpMCPServers(capabilities), disallowedTools: level.disallowedAgentTools)
         } catch ACPError.unsupported {
             // The agent cannot connect to this kind of MCP server: it works without it.
-            return try await client.newSession(mcpServers: [])
+            return try await client.newSession(mcpServers: [], disallowedTools: level.disallowedAgentTools)
         }
     }
 
@@ -347,6 +362,8 @@ extension AgentPanelModel {
         acp.earlyCancelled = []
         acp.agentWrites = []
         acp.lastProposals = nil
+        // What Note62 kept for the undo (texts and bytes of the notes) goes with the conversation.
+        acp.changeClient = nil
         resetACPOptions()
         acp.configTask = nil
         guard let run = acp.run else { return }
@@ -420,7 +437,16 @@ extension AgentPanelModel {
             append(.proposal(proposal, problem: nil, isBusy: false))
         case .externalChange(let change):
             flushText()
-            noteExternalChange(change)
+            noteExternalPaths(change.paths, rescan: change.needsRescan)
+        case .changesSettled(let changes):
+            noteSettledChanges(changes)
+        case .changesUnknown:
+            noteChangesUnknown()
+        case .modeLeft(_, let restored):
+            noteModeLeft(restored: restored)
+        case .modeLoopStopped:
+            flushText()
+            append(.notice(.agentModeLoop))
         case .turnEnded:
             run.endedTurns += 1
             if run.launched.isRemote { endRemoteTurn() }
@@ -549,27 +575,22 @@ extension AgentPanelModel {
 
     // MARK: Changes outside ACP
 
-    private func noteExternalChange(_ change: ACPExternalChange) {
-        let paths = change.paths.filter { path in
+    func noteExternalPaths(_ changed: [String], rescan needsRescan: Bool = false) {
+        let paths = changed.filter { path in
             let parts = VaultPath.components(path)
             // Not the index folder, and not the temporary file of an atomic write (`Name.md.sb-1a2b-c3d4`).
             return !parts.contains { $0.lowercased() == ".note62" } && !(parts.last?.contains(".sb-") ?? false)
         }
-        guard !paths.isEmpty || change.needsRescan else { return }
+        guard !paths.isEmpty || needsRescan else { return }
         let turnStart = entries.lastIndex { if case .user = $0.kind { true } else { false } } ?? -1
         let existing = entries.indices.last { index in
             index > turnStart && { if case .externalChanges = entries[index].kind { true } else { false } }()
         }
         if let existing, case .externalChanges(let known, let rescan) = entries[existing].kind {
             let merged = known + paths.filter { !known.contains($0) }
-            entries[existing].kind = .externalChanges(paths: merged, rescan: rescan || change.needsRescan)
+            entries[existing].kind = .externalChanges(paths: merged, rescan: rescan || needsRescan)
         } else {
-            append(.externalChanges(paths: paths, rescan: change.needsRescan))
+            append(.externalChanges(paths: paths, rescan: needsRescan))
         }
     }
-}
-
-/// What goes wrong before a conversation with an ACP agent starts.
-enum ACPPanelError: Error, Equatable {
-    case agentMissing
 }

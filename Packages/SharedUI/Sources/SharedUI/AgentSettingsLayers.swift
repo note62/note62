@@ -1,17 +1,34 @@
 import AgentKit
 import Foundation
 
-/// What the tools of Note62 let an agent do (docs/08, docs/09 "Úroveň oprávnění"). A change applies at once.
+/// What an agent may do with the notes (docs/08, docs/09 "Úroveň oprávnění"). A change applies at once. The default is
+/// "Drafts", the strictest level that lets the agent change anything.
 public enum AgentPermissionLevel: String, Sendable, Codable, CaseIterable {
-    /// The agent reads and searches notes; it changes nothing.
+    /// The agent reads and searches notes; it changes nothing. An ACP agent is asked for a mode that does not write, and
+    /// every request of its own tools to write is refused.
     case read
-    /// The agent reads, and it may write drafts: proposals of changes that only the person can apply.
+    /// The agent reads, and its changes are drafts: proposals that only the person applies, one by one. An ACP agent's own
+    /// tools that write (a shell, an editor of files) are refused, so it has to go through the proposals.
     case drafts
-    /// The agent proposes changes to the notes and the person confirms each one.
+    /// Like "Drafts", and the person may also allow an ACP agent to write with its own tools: its request shows a card, and
+    /// whatever the agent then changes is shown as a diff that can be undone. Note62 never writes without the person
+    /// either approving a proposal or answering such a card.
     case write
+
+    /// The default for new settings and for settings that say nothing (or something unknown).
+    public static let standard = AgentPermissionLevel.drafts
 
     /// Whether a tool that proposes a change to a note may be offered to the agent.
     public var allowsProposals: Bool { self != .read }
+
+    /// The file editing tools of the agent that are not offered to it below the level of writing (the adapter of Claude
+    /// Code reads them from the session; other agents ignore them). The refusal of their permission requests stays.
+    var disallowedAgentTools: [String] {
+        self == .write ? [] : ["Edit", "MultiEdit", "Write", "NotebookEdit"]
+    }
+
+    /// What an ACP agent is asked of its mode (docs/08).
+    var modeIntent: ACPModeIntent { self == .read ? .readOnly : .askBeforeChange }
 }
 
 /// The basic instructions of the agent: the system prompt it gets from a new conversation on (docs/08).

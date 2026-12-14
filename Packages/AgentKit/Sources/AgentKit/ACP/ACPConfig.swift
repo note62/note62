@@ -46,6 +46,7 @@ public struct ACPConfigOption: Sendable, Equatable, Identifiable, Codable {
 
     public static let modelCategory = "model"
     public static let effortCategory = "thought_level"
+    public static let modeCategory = "mode"
 
     /// The name of the current value (the value itself when the agent does not list it).
     public var currentName: String { choices.first { $0.value == currentValue }?.name ?? currentValue }
@@ -160,7 +161,9 @@ extension ACPClient {
         guard initializeResult != nil else { throw ACPError.notInitialized }
         guard let state = sessions[sessionID] else { throw ACPError.unknownSession(sessionID) }
         guard let known = state.configOptions.first(where: { $0.id == option }),
-            known.choices.contains(where: { $0.value == value })
+            known.choices.contains(where: { $0.value == value }),
+            // The mode is the application's to set (`restrictMode`): an option of that category would widen it.
+            known.category != ACPConfigOption.modeCategory
         else { throw ACPError.unsupported("session/set_config_option") }
         if known.isLegacyModel {
             // Answers `{}`; an agent that does not know the method answers "method not found" (the caller ignores it).

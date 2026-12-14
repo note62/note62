@@ -71,6 +71,29 @@ extension Vault {
         }
     }
 
+    /// The path with every component spelled as the directory has it: on a case-insensitive volume `notes/plan.md`
+    /// is the file `Notes/Plan.md`. The other spelling is only used when the file system says that both lead to the
+    /// same item (same device and inode, checked for the longest part of the path that exists); on a case-sensitive
+    /// volume `notes/plan.md` is another file than `Notes/Plan.md` and stays as it was given. For keys that are
+    /// compared with the paths a scan or the watcher reports.
+    public func actualPath(of path: String) -> String {
+        let candidate = actualSpelling(of: path)
+        guard candidate != path else { return path }
+        let given = VaultPath.components(path)
+        let actual = VaultPath.components(candidate)
+        guard given.count == actual.count else { return path }
+        for length in stride(from: given.count, to: 0, by: -1) {
+            var first = stat()
+            guard stat(rootURL.path + "/" + given[..<length].joined(separator: "/"), &first) == 0 else { continue }
+            var second = stat()
+            guard stat(rootURL.path + "/" + actual[..<length].joined(separator: "/"), &second) == 0,
+                first.st_dev == second.st_dev, first.st_ino == second.st_ino
+            else { return path }
+            return candidate
+        }
+        return path
+    }
+
     /// Moves a file or folder into `.trash/` at the vault root, keeping its relative path
     /// (`Notes/a.md` becomes `.trash/Notes/a.md`); a name collision gets a numeric suffix
     /// (`a 2.md`). Returns the path inside the trash, relative to the vault root. Like ``move(from:to:)`` the
@@ -92,6 +115,55 @@ extension Vault {
             followFolderRoles(from: actualPath, to: nil, locked: locked)
             return target
         }
+    }
+
+    /// Like ``moveToTrash(_:at:)`` for a note, but only while the note still has the content the caller saw: `expected`
+    /// is compared with the file as ``readNote(at:maxBytes:)`` returns it, after ``NoteText/normalized(_:)`` on both
+    /// sides (line endings and the final newline do not count as a change).
+    ///
+    /// The check is not a separate step in front of the move: the note is moved into the trash in one atomic step
+    /// and what was moved is checked afterwards; on a difference it is put back, so a save that came in between is
+    /// never taken out of the vault. If the name was taken again meanwhile, the newer content stays in the trash.
+    /// - Throws: ``VaultError/conflict(_:)`` when the note differs from `expected`, ``VaultError/notFound(_:)`` when it
+    ///   does not exist, ``VaultError/invalidPath(_:)`` for what is not a regular file.
+    @discardableResult
+    public func moveToTrash(
+        _ path: String, ifUnchangedFrom expected: String, at moment: Date = Date()
+    ) throws -> String {
+        try serializingFolderRoles(requireLock: false) { locked in
+            let actualPath = actualSpelling(of: path)
+            let target = try withTrashLock(briefly: true) { held in
+                try performMoveToTrash(path) { noteTrashed($0, at: moment, identity: $1, locked: held) }
+            }
+            let wantedBytes = Array(NoteText.normalized(expected).utf8)
+            let trashed = rootURL.path + "/" + target
+            let matches =
+                FileKind.of(path: trashed) == .file
+                && (try? Data(contentsOf: URL(fileURLWithPath: trashed))).map { data in
+                    data == Data(wantedBytes)
+                        || NoteText.decode(data).map { Array(NoteText.normalized($0).utf8) } == wantedBytes
+                } == true
+            guard matches else {
+                try? performRestoreFromTrash(target, to: path)
+                throw VaultError.conflict(path)
+            }
+            followFolderRoles(from: actualPath, to: nil, locked: locked)
+            return target
+        }
+    }
+
+    /// Puts an item that `performMoveToTrash` has just moved back; never replaces what is at `path` now.
+    private func performRestoreFromTrash(_ trashPath: String, to path: String) throws {
+        let fromParts = try VaultPath.validatedComponents(trashPath)
+        let toParts = try VaultPath.validatedComponents(path)
+        let fromDirectory = try openDirectory(Array(fromParts.dropLast()), create: false, path: trashPath)
+        defer { close(fromDirectory) }
+        let toDirectory = try openDirectory(Array(toParts.dropLast()), create: true, path: path)
+        defer { close(toDirectory) }
+        try AtomicMove.renameWithoutReplacing(
+            from: AtomicMove.Location(directory: fromDirectory, name: fromParts[fromParts.count - 1]),
+            to: AtomicMove.Location(directory: toDirectory, name: toParts[toParts.count - 1]),
+            isDirectory: false, lockPath: moveLockPath)
     }
 
     private func performMoveToTrash(_ path: String, willMove: (String, TrashLedger.Identity) -> Void) throws -> String {

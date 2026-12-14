@@ -67,6 +67,16 @@ public struct AgentNoteAccess: Sendable {
         return !head.starts(with: Data("N62LOCK ".utf8))
     }
 
+    /// The plain file of a note is there (not locked as a twin) but cannot be opened.
+    func isUnreadable(_ path: String) -> Bool {
+        guard isPresent(path), !isPresent(path + Vault.lockedSuffix), let url = try? vault.url(for: path) else {
+            return false
+        }
+        guard let handle = try? FileHandle(forReadingFrom: url) else { return true }
+        try? handle.close()
+        return false
+    }
+
     private static let byteOrderMark = Data([0xEF, 0xBB, 0xBF])
 
     /// A Markdown note the agent may read and propose changes to.

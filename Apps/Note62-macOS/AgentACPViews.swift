@@ -219,6 +219,16 @@ struct AgentPermissionCardView: View {
                 Text(card.title).chromeFont(11.5).foregroundStyle(chrome.text)
                     .frame(maxWidth: .infinity, alignment: .leading)
             }
+            if let detail = card.detail, detail != card.title {
+                // The whole of it, as the agent wrote it: the person decides on what will run, not on a part of it.
+                ScrollView(.vertical) {
+                    Text(detail).font(.system(size: 11, design: .monospaced)).foregroundStyle(chrome.text)
+                        .textSelection(.enabled).fixedSize(horizontal: false, vertical: true)
+                        .frame(maxWidth: .infinity, alignment: .leading).padding(6)
+                }
+                .frame(maxHeight: 160)
+                .background(chrome.background, in: RoundedRectangle(cornerRadius: 6))
+            }
             switch card.state {
             case .pending:
                 VStack(spacing: 6) {
@@ -313,4 +323,172 @@ struct AgentExternalChangesCard: View {
     }
 
     private func isNote(_ path: String) -> Bool { path.lowercased().hasSuffix(".md") }
+}
+
+// MARK: - Notes changed by the agent's own tools
+
+/// A note the agent changed with its own tools: the diff against the text before the turn, and the way back.
+struct AgentFileChangeCard: View {
+    let change: AgentFileChange
+    let model: AgentPanelModel
+    let session: VaultSession
+    @Environment(\.chrome) private var chrome
+
+    var body: some View {
+        VStack(spacing: 0) {
+            header
+            if change.isRevertible {
+                chrome.hairline.opacity(0.6).frame(height: 1)
+                DiffView(diff: change.diff)
+            }
+            footer
+        }
+        .modifier(CardBackground())
+        .accessibilityElement(children: .contain)
+    }
+
+    private var header: some View {
+        VStack(alignment: .leading, spacing: 4) {
+            Label(title, systemImage: "exclamationmark.triangle.fill")
+                .chromeFont(11.5, .semibold).foregroundStyle(chrome.dangerText)
+            Text(change.path).chromeFont(11).foregroundStyle(chrome.text).lineLimit(2).truncationMode(.middle)
+            if !change.isRevertible {
+                Text(unknownReason)
+                    .chromeFont(11).foregroundStyle(chrome.muted).fixedSize(horizontal: false, vertical: true)
+            }
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .padding(.horizontal, 12)
+        .padding(.vertical, 10)
+    }
+
+    private var unknownReason: LocalizedStringKey {
+        switch change.reason {
+        case .notText?:
+            "The note is not UTF-8 text, so it cannot be compared. Check the note yourself: nothing can be undone here."
+        case .limit?: "Too many notes to compare in detail. Check the note yourself: nothing can be undone here."
+        case .incompleteSnapshot?:
+            // swiftlint:disable:next line_length
+            "The notes could not be read completely before the turn, so it is not known whether this note is new. Check the note yourself: nothing can be undone here."
+        case .editedByYou?:
+            // swiftlint:disable:next line_length
+            "You saved this note from the editor during the turn as well, so the agent’s part cannot be told apart. Check the note yourself: nothing can be undone here."
+        case .tooLarge?, nil: "Too large to compare. Check the note yourself: nothing can be undone here."
+        }
+    }
+
+    private var title: LocalizedStringKey {
+        switch change.kind {
+        case .created: "Created without your approval"
+        case .deleted: "Deleted without your approval"
+        case .modified, .changed: "Changed without your approval"
+        }
+    }
+
+    @ViewBuilder
+    private var footer: some View {
+        if change.isRevertible {
+            VStack(alignment: .leading, spacing: 8) {
+                switch change.state {
+                case .pending:
+                    HStack(spacing: 8) {
+                        Button {
+                            Task { await model.undoChange(path: change.path) }
+                        } label: {
+                            Text("Undo the Change").chromeFont(11.5, .semibold).frame(
+                                maxWidth: .infinity, minHeight: 30)
+                        }
+                        .buttonStyle(AgentChoiceButtonStyle(prominent: true))
+                        if change.kind != .deleted {
+                            Button {
+                                session.open(change.path)
+                            } label: {
+                                Text("Open Note").chromeFont(11.5, .semibold).frame(
+                                    maxWidth: .infinity, minHeight: 30)
+                            }
+                            .buttonStyle(AgentChoiceButtonStyle(prominent: false))
+                        }
+                    }
+                case .undone:
+                    Label("Change undone", systemImage: "arrow.uturn.backward.circle.fill")
+                        .chromeFont(11.5, .medium).foregroundStyle(chrome.addedText)
+                case .conflict:
+                    Label(
+                        "The note changed again since. Nothing was undone.",
+                        systemImage: "exclamationmark.triangle.fill"
+                    )
+                    .chromeFont(11.5, .medium).foregroundStyle(chrome.dangerText)
+                case .expired:
+                    Label(
+                        "A newer turn replaced this one: the undo is not available here any more.",
+                        systemImage: "clock.arrow.circlepath"
+                    )
+                    .chromeFont(11.5, .medium).foregroundStyle(chrome.muted)
+                case .failed:
+                    Label("The change could not be undone.", systemImage: "exclamationmark.triangle.fill")
+                        .chromeFont(11.5, .medium).foregroundStyle(chrome.dangerText)
+                }
+            }
+            .padding(.horizontal, 12)
+            .padding(.vertical, 10)
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .overlay(alignment: .top) { chrome.hairline.opacity(0.6).frame(height: 1) }
+        }
+    }
+}
+
+/// The texts of the notices about an agent that writes with its own tools (docs/08, "Zápis mimo Note62").
+enum AgentSafetyNoticeText {
+    static func text(of notice: AgentNotice) -> String {
+        switch notice {
+        case .agentWriteRefused(let reason):
+            switch reason {
+            case .write:
+                String(
+                    localized:
+                        "A write by the agent’s own tool was refused. At this permission level the agent has to propose changes in Note62."
+                )
+            case .readOnly:
+                String(localized: "A write by the agent’s own tool was refused: the permission level is Read.")
+            case .unverifiable:
+                String(
+                    localized:
+                        // swiftlint:disable:next line_length
+                        "A request of the agent was refused because Note62 cannot check what it would change. Do it yourself or ask the agent for something simpler."
+                )
+            case .protected:
+                String(
+                    localized:
+                        // swiftlint:disable:next line_length
+                        "A request of the agent that touches a locked note, an excluded folder or the internal folder of the vault, or whose target cannot be checked, was refused."
+                )
+            }
+        case .agentChangesUnknown:
+            String(
+                localized:
+                    // swiftlint:disable:next line_length
+                    "The notes could not be compared after the turn, so it is not known whether the agent changed any with its own tools. Check your notes."
+            )
+        case .agentModeLoop:
+            String(localized: "The agent kept leaving its restricted mode, so the turn was cancelled.")
+        case .agentModeLeft(let restored):
+            if restored {
+                String(localized: "The agent left its restricted mode. Note62 put it back.")
+            } else {
+                String(
+                    localized:
+                        "The agent left its restricted mode and Note62 could not put it back. Its own tools may change notes."
+                )
+            }
+        case .agentNotRestricted(let name):
+            String(
+                localized:
+                    // swiftlint:disable:next line_length
+                    "\(name) could not be put into a mode that does not write. Its own tools may change notes: Note62 shows such changes, and you can undo them."
+            )
+        case .cancelled, .outputLimit, .refusal, .foldersChanged, .notesProtected, .permissionChanged, .switchedTo,
+            .noteNotSaved, .turnLimit, .onDeviceFallback, .readOnlyHistory, .freshAgentContext, .conversationDeleted:
+            ""
+        }
+    }
 }

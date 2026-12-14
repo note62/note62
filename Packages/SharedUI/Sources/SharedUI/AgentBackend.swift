@@ -93,6 +93,9 @@ public struct AgentPermissionCard: Equatable, Sendable, Identifiable {
     public var kind: AgentToolCard.Kind
     public var options: [Option]
     public var state: State
+    /// What the agent wants to run or touch (the command, the paths), shown so the person decides on more than the
+    /// title the agent wrote. Untrusted text.
+    public var detail: String?
 }
 
 extension AgentToolCard.Kind {
