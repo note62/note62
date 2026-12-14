@@ -8,7 +8,7 @@ extension AttachmentProtection {
     /// part before its `#fragment`; a definition that an image and a link share has both readings.
     static func protocolRelativeLinks(in document: MarkdownDocument) -> [FileLink] {
         document.links.filter {
-            ($0.kind == .image || $0.kind == .markdown) && $0.isExternal && $0.target.hasPrefix("//")
+            ($0.kind == .image || $0.kind == .markdown) && $0.target.hasPrefix("//")
         }.flatMap { link -> [FileLink] in
             guard let range = link.targetRange else { return [] }
             if link.kind == .image { return protocolRelativeImage(link.target, range: range).map { [$0] } ?? [] }

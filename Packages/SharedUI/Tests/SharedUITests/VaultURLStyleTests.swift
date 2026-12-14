@@ -266,6 +266,8 @@ import Testing
         ("[x](//images/photo.png)\n", "images/photo.png"), ("[x](//images/photo.png#page=2)\n", "images/photo.png"),
         ("[x](\n//images/photo.png)\n", "images/photo.png"),
         ("[x][d]\n\n[d]: //images/photo.png\n", "images/photo.png"),
+        // Percent-encoded slashes: the model does not call it external, the preview decodes it to the same path.
+        ("![](%2F%2Fimages/photo.png)\n", "images/photo.png"), ("[x](%2F%2Fimages/photo.png)\n", "images/photo.png"),
     ])
     func aProtocolRelativeDestinationIsAPathInTheVault(_ markdown: String, _ path: String) {
         let tree = AttachmentLinkDestinationTests().tree(with: [path])
