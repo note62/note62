@@ -15,16 +15,21 @@ struct SidebarView: View {
     let width: CGFloat
     @Binding var lockFlow: LockFlow?
     @Binding var refactor: RefactorModel?
+    /// Set for the floating layer: the pin in the header docks the panel.
+    var pin: (() -> Void)?
+    /// The files tree takes the keyboard focus when it appears (the layer has just opened).
+    var takesFocus = false
     /// Shows the notes with a tag (a search of the vault).
     let openTag: (String) -> Void
     @Environment(\.chrome) private var chrome
 
     var body: some View {
         VStack(spacing: 0) {
-            SidebarHeader(session: session, section: section)
+            SidebarHeader(session: session, section: section, pin: pin)
             Group {
                 switch section {
-                case .files: FilesSidebar(session: session, lockFlow: $lockFlow, refactor: $refactor)
+                case .files:
+                    FilesSidebar(session: session, lockFlow: $lockFlow, refactor: $refactor, takesFocus: takesFocus)
                 case .tasks: TaskViewsSection(session: session)
                 case .views: SavedViewsSection(session: session)
                 // Another session is another view, so that it counts as a panel that appeared.
@@ -46,6 +51,7 @@ struct SidebarView: View {
 private struct SidebarHeader: View {
     let session: VaultSession
     let section: SidebarSection
+    let pin: (() -> Void)?
     @Environment(\.chrome) private var chrome
     @AppStorage("sidebarSort") private var sortRaw = TreeSortOrder.nameAscending.rawValue
 
@@ -66,6 +72,7 @@ private struct SidebarHeader: View {
                 HeaderIconButton(symbol: "chevron.up.chevron.down", label: "Collapse All") {
                     session.collapseAll()
                 }
+                pinButton
             } else {
                 Text(section.title)
                     .chromeFont(13, .semibold)
@@ -75,12 +82,21 @@ private struct SidebarHeader: View {
                 Spacer(minLength: 0)
                 if section == .views { NewViewMenu(session: session) }
                 if section == .tasks { NewTaskButton(session: session) }
+                pinButton
             }
         }
         .padding(.horizontal, 8)
         .frame(height: WindowChrome.barHeight)
         .background { WindowDragArea() }
         .overlay(alignment: .bottom) { chrome.hairline.frame(height: 1) }
+    }
+
+    /// Only in the floating layer: docks the panel again.
+    @ViewBuilder private var pinButton: some View {
+        if let pin {
+            HeaderIconButton(
+                symbol: "pin", label: "Pin Sidebar", help: "Keep the sidebar next to the note (⌃⌘S)", action: pin)
+        }
     }
 
     private var sortMenu: some View {
@@ -110,6 +126,7 @@ private struct FilesSidebar: View {
     let session: VaultSession
     @Binding var lockFlow: LockFlow?
     @Binding var refactor: RefactorModel?
+    var takesFocus = false
     @Environment(AppearanceModel.self) private var appearance
     @Environment(\.colorScheme) private var colorScheme
     @Environment(\.colorSchemeContrast) private var contrast
@@ -148,6 +165,7 @@ private struct FilesSidebar: View {
                 .focusable()
                 .focused($focused)
                 .focusEffectDisabled()
+                .onAppear { if takesFocus { focused = true } }
                 .focusedValue(\.treeItemActions, focused ? selectionActions : nil)
                 .onKeyPress(characters: ["z"], phases: .down) { press in
                     // ⌘Z in the tree takes back the last move to the trash, rename or move.

@@ -40,8 +40,10 @@ struct RibbonView: View {
     static let width: CGFloat = 40
 
     let session: VaultSession
-    @Binding var section: SidebarSection
-    @Binding var sidebarVisible: Bool
+    /// The section the panel shows now, docked or in the layer; `nil` while only the ribbon is visible.
+    let shownSection: SidebarSection?
+    /// A click on the icon of a section (`SidebarLayout.tapSection`).
+    let tapSection: (SidebarSection) -> Void
     @Binding var overlay: WindowOverlay?
     @Binding var lockFlow: LockFlow?
     @Environment(\.chrome) private var chrome
@@ -63,10 +65,8 @@ struct RibbonView: View {
                 sectionButton(.views, help: "Views")
                 if session.dailyNoteCommands.contains(.today) {
                     RibbonButton(symbol: "book.closed", label: "Daily Note", help: "Open today’s daily note (⌘D)") {
-                        // Like the buttons of the sections, the ribbon shows a sidebar that was hidden.
-                        Task {
-                            if await DailyNoteCommand.today.performAndReveal(in: session) { sidebarVisible = true }
-                        }
+                        // A hidden sidebar stays hidden: its layer would close at once, because a note opens.
+                        Task { await DailyNoteCommand.today.performAndReveal(in: session) }
                     }
                 }
                 sectionButton(.tags, help: "Tags")
@@ -119,10 +119,9 @@ struct RibbonView: View {
 
     private func sectionButton(_ item: SidebarSection, help: LocalizedStringKey) -> some View {
         RibbonButton(
-            symbol: item.symbol, label: item.title, help: help, isSelected: sidebarVisible && section == item
+            symbol: item.symbol, label: item.title, help: help, isSelected: shownSection == item
         ) {
-            section = item
-            sidebarVisible = true
+            tapSection(item)
         }
     }
 }

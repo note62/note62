@@ -7637,6 +7637,22 @@
         }
       }
     },
+    "Keep the sidebar next to the note (⌃⌘S)": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ponechat postranní panel vedle poznámky (⌃⌘S)"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Keep the sidebar next to the note (⌃⌘S)"
+          }
+        }
+      }
+    },
     "Kept both": {
       "localizations": {
         "cs": {
@@ -11009,6 +11025,22 @@
           "stringUnit": {
             "state": "translated",
             "value": "Pick a note in the sidebar."
+          }
+        }
+      }
+    },
+    "Pin Sidebar": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Připnout postranní panel"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Pin Sidebar"
           }
         }
       }
