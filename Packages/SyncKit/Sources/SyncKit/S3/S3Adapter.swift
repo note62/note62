@@ -75,6 +75,7 @@ public actor S3Adapter: SyncAdapter {
                 continuation = nil
             }
         } while continuation != nil
+        issues = ListingIssue.markingCollisions(issues, keptPaths: Set(files.map(\.path)))
         return RemoteListing(entries: files.sorted { $0.path < $1.path }, isComplete: true)
     }
 

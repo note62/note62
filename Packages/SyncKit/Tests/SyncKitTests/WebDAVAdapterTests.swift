@@ -195,6 +195,50 @@ import Testing
         #expect(problems == [ListingIssue(kind: .nameNotNFC, name: "cafe\u{301} 2.md")])
     }
 
+    /// Answers the listing of the vault folder with fixed files, everything else is the fake server's: the fake keeps
+    /// names as Swift strings, which cannot hold a composed and a decomposed spelling of one name apart.
+    private struct CannedRootListing: WebDAVTransport {
+        let base: FakeWebDAVServer
+        let hrefs: [String]
+        func send(_ request: WebDAVRequest) async throws -> WebDAVResponse {
+            guard request.method == "PROPFIND", request.url == WebDAVAdapterTests.baseURL else {
+                return try await base.send(request)
+            }
+            var xml = "<?xml version=\"1.0\"?><D:multistatus xmlns:D=\"DAV:\">"
+            xml += "<D:response><D:href>/dav/vault/</D:href><D:propstat><D:prop>"
+            xml += "<D:resourcetype><D:collection/></D:resourcetype></D:prop>"
+            xml += "<D:status>HTTP/1.1 200 OK</D:status></D:propstat></D:response>"
+            for href in hrefs {
+                xml += "<D:response><D:href>\(href)</D:href><D:propstat><D:prop><D:resourcetype/>"
+                xml += "<D:getetag>\"e\"</D:getetag><D:getcontentlength>1</D:getcontentlength></D:prop>"
+                xml += "<D:status>HTTP/1.1 200 OK</D:status></D:propstat></D:response>"
+            }
+            return WebDAVResponse(
+                status: 207, headers: ["content-type": "application/xml"], body: Data((xml + "</D:multistatus>").utf8))
+        }
+    }
+
+    @Test(arguments: [
+        ["/dav/vault/caf%C3%A9.md", "/dav/vault/cafe%CC%81.md"],
+        ["/dav/vault/cafe%CC%81.md", "/dav/vault/caf%C3%A9.md"],
+    ])
+    func aNameInAnotherNormalizationSaysWhichSynchronizedFileItCollidesWith(hrefs: [String]) async throws {
+        let server = FakeWebDAVServer()
+        let profile = try await WebDAVAdapter.probe(
+            baseURL: Self.baseURL, credentials: StaticCredentialProvider(nil), transport: server, sleep: Self.noSleep)
+        let adapter = WebDAVAdapter(
+            baseURL: Self.baseURL, credentials: StaticCredentialProvider(nil), profile: profile,
+            transport: CannedRootListing(base: server, hrefs: hrefs), sleep: Self.noSleep)
+        let listing = try await adapter.list(since: nil)
+        #expect(listing.entries.map(\.path) == ["caf\u{E9}.md"])
+        let problems = await adapter.listingProblems()
+        #expect(problems == [ListingIssue(kind: .nameNotNFC, name: "cafe\u{301}.md", collidesWith: "caf\u{E9}.md")])
+        // `==` of strings ignores the normalization: look at the scalars.
+        let issue = try #require(problems.first)
+        #expect(issue.name.unicodeScalars.count == 5 + 3)
+        #expect(issue.collidesWith?.unicodeScalars.count == 4 + 3)
+    }
+
     // MARK: Limited mode and weak ETags
 
     @Test func versionsOfAServerWithoutETagsComeFromTimeAndSize() async throws {
