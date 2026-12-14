@@ -249,25 +249,27 @@ import VaultKit
         #expect(await eventually { session.note == .loaded(path: "Inbox.md", text: "# Changed\n") })
     }
 
-    @Test func deletingOpenNoteShowsNotFoundAndClearsSelection() async throws {
+    @Test func deletingOpenNoteClosesItsTabAndClearsSelection() async throws {
         let folder = try sampleFolder()
         let session = try await makeSession(folder)
         defer { session.stop() }
         session.select("Inbox.md")
         #expect(await eventually { session.note == .loaded(path: "Inbox.md", text: "# Inbox\n") })
         try folder.remove("Inbox.md")
-        #expect(await eventually { session.note == .failed(path: "Inbox.md", .notFound) })
+        #expect(await eventually { session.tabs.isEmpty })
+        #expect(session.note == .none)
         #expect(session.selection == nil)
     }
 
-    @Test func folderRenameWithOpenNoteInsideReportsNotFound() async throws {
+    @Test func folderRenameWithOpenNoteInsideClosesItsTab() async throws {
         let folder = try sampleFolder()
         let session = try await makeSession(folder)
         defer { session.stop() }
         session.reveal("Projects/Overview.md")
         #expect(await eventually { session.note == .loaded(path: "Projects/Overview.md", text: "# Overview\n") })
         try folder.move("Projects", "Work")
-        #expect(await eventually { session.note == .failed(path: "Projects/Overview.md", .notFound) })
+        #expect(await eventually { session.tabs.isEmpty })
+        #expect(session.note == .none)
     }
 
     @Test func rescanEventRefreshesWholeTree() async throws {

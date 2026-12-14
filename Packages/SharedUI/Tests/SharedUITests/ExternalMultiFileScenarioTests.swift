@@ -205,7 +205,7 @@ private let gitIsInstalled: Bool = {
         _ = try #require(await openForEditing(session, "A.md"))
 
         try folder.move("A.md", "Archive/A.md")
-        #expect(await eventually { session.note == .failed(path: "A.md", .notFound) })
+        #expect(await eventually { session.tabs.isEmpty })
         #expect(await eventually { session.root.item(at: "Archive/A.md") != nil })
 
         try folder.move("Archive/A.md", "A.md")

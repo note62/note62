@@ -13,31 +13,26 @@ import VaultKit
     // MARK: - The open note
 
     @Test(.timeLimit(.minutes(1)))
-    func aCleanNoteThatIsRenamedLeavesTheEditorAndTheNewNameOpensNormally() async throws {
+    func aCleanNoteThatIsRenamedClosesItsTabAndTheNewNameOpensNormally() async throws {
         let folder = try TempFolder()
         try folder.write("A.md", "# A\ntext\n")
         try folder.write("Other.md", "# Other\n")
         let session = try await scenarioSession(folder)
         defer { session.stop() }
-        // The history of the tab is Other, A.
         session.open("Other.md")
         #expect(await eventually { session.openNote?.path == "Other.md" })
         _ = try #require(await openForEditing(session, "A.md"))
 
         try folder.move("A.md", "Renamed.md")
 
-        #expect(await eventually { session.note == .failed(path: "A.md", .notFound) })
+        // The note is gone for the app (docs/09): its tab closes, no empty tab stays and nothing else opens.
+        #expect(await eventually { session.tabs.isEmpty })
         #expect(session.openNote == nil)
         #expect(await eventually { session.root.item(at: "Renamed.md") != nil && session.root.item(at: "A.md") == nil })
-        // The new name opens. Going back skips the old name (it is gone) and lands on the note before it.
+        // The new name opens normally.
         session.select("Renamed.md")
         #expect(await eventually { session.openNote?.path == "Renamed.md" })
         #expect(session.note == .loaded(path: "Renamed.md", text: "# A\ntext\n"))
-        #expect(session.canGoBack)
-        session.goBack()
-        #expect(await eventually { session.openNote?.path == "Other.md" })
-        session.goForward()
-        #expect(await eventually { session.openNote?.path == "Renamed.md" })
         try await session.settle(folder)
         #expect(session.notePaths() == ["Other.md", "Renamed.md"])
     }
@@ -113,7 +108,7 @@ import VaultKit
     }
 
     @Test(.timeLimit(.minutes(1)))
-    func aTabWhoseNoteWasRenamedShowsThatItIsGoneAndWritesNothing() async throws {
+    func aTabWhoseNoteWasRenamedIsClosedAndWritesNothing() async throws {
         let folder = try TempFolder()
         try folder.write("A.md", "# A\n")
         try folder.write("B.md", "# B\n")
@@ -131,16 +126,14 @@ import VaultKit
         try folder.move("B.md", "B renamed.md")
         #expect(await eventually { session.root.item(at: "B.md") == nil })
 
+        // The note of the tab is gone (docs/09): the tab closes when it is shown, and nothing is written.
         session.activateTab(tabOfB)
-        #expect(await eventually { session.note == .failed(path: "B.md", .notFound) })
-        #expect(session.openNote == nil)
+        #expect(await eventually { session.tabs.map(\.path) == ["A.md"] })
         try await session.settle(folder)
         #expect(session.notePaths() == ["A.md", "B renamed.md"], "opening the tab did not create anything")
         #expect(try folder.readText("B renamed.md") == "# B\n")
         // The other tab and its note are fine.
-        session.activateTab(tabOfA)
         #expect(await eventually { session.openNote?.path == "A.md" })
-        #expect(session.tabs.count == 2)
     }
 
     // MARK: - Notes that link to it
