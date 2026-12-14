@@ -211,7 +211,7 @@ private struct TaskViewListRow: View {
     }
 }
 
-/// The vault switcher in the status bar: switch between remembered vaults, open a folder, create a vault.
+/// The vault switcher at the bottom of the sidebar: switch between remembered vaults, open a folder, create a vault.
 struct VaultPicker: View {
     let session: VaultSession
     let model: AppModel

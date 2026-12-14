@@ -3,8 +3,7 @@ import Foundation
 import SharedUI
 import SwiftUI
 
-/// The status bar over the whole width of the window (docs/09), 26 pt: on the left the vault switcher, the state
-/// of synchronization and of saving and, while it works, of the indexing, on the right the facts about the open
+/// The status bar over the whole width of the window (docs/09), 26 pt: on the left the state of synchronization and of saving and, while it works, of the indexing, on the right the facts about the open
 /// note (the format, the number of backlinks, of words, of characters and of lines and, while the editor is shown,
 /// the line and column of the cursor) and the state of the agent. The backlinks and the agent open their cards of
 /// the right panel.
@@ -12,7 +11,6 @@ struct WindowStatusBar: View {
     static let height: CGFloat = 26
 
     let session: VaultSession
-    let model: AppModel
     let agent: AgentPanelModel?
     /// The cursor is in the editor: its position is shown only while the editor is.
     let mode: ViewMode
@@ -29,7 +27,6 @@ struct WindowStatusBar: View {
 
     var body: some View {
         HStack(spacing: 12) {
-            VaultPicker(session: session, model: model)
             SyncPill(session: session)
             if let note { SaveStatusView(status: note.status) }
             IndexingStatus(session: session)

@@ -92,7 +92,7 @@ struct MainWindowView: View {
                     .frame(width: clampedAgentWidth)
                 }
             }
-            WindowStatusBar(session: session, model: model, agent: agent, mode: viewMode) { card in
+            WindowStatusBar(session: session, agent: agent, mode: viewMode) { card in
                 inspectorTab = card
                 agentPanelVisible = true
             }
