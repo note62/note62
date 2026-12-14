@@ -179,8 +179,9 @@ import VaultKit
         // What was typed is in the trashed file, the editor is closed, and the file did not come back.
         let kept = try String(contentsOf: folder.url.appendingPathComponent(trashed.trashPath), encoding: .utf8)
         #expect(kept.contains("typed before the delete"))
-        #expect(session.openNote == nil)
-        #expect(session.openNotePath == nil)
+        // The window opens another note in its place (docs/09), never the trashed one.
+        #expect(session.openNote?.path != "B.md")
+        #expect(session.openNotePath != "B.md")
         try await Task.sleep(for: .milliseconds(300))
         #expect(!folder.exists("B.md"))
     }
@@ -192,9 +193,11 @@ import VaultKit
         session.open("Work/Deep/D.md")
         #expect(await eventually { session.openNote?.path == "Work/Deep/D.md" })
         _ = try await session.moveToTrash("Work")
-        #expect(session.openNote == nil)
-        #expect(session.activeTab?.path == nil)
-        #expect(session.selection == nil)
+        // Another note of the vault takes its place (docs/09), nothing of the folder stays open.
+        let inFolder = { (path: String?) in path.map { VaultPath.isDescendant($0, of: "Work") } ?? false }
+        #expect(!inFolder(session.openNote?.path))
+        #expect(!inFolder(session.activeTab?.path))
+        #expect(!inFolder(session.selection))
     }
 
     @Test func lockedNotesAreNotTrashed() async throws {
@@ -368,7 +371,7 @@ import VaultKit
         _ = try await session.moveToTrash("B.md")
         #expect(!session.recentPaths.contains("B.md"))
         // The tab that showed it is closed (docs/09); the notes of the other tabs stay.
-        #expect(session.tabs.isEmpty)
+        #expect(!session.tabs.contains { $0.path == "B.md" })
     }
 
     // MARK: Folders

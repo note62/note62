@@ -99,7 +99,7 @@ extension AgentPanelModel {
     /// again only when one of them changes (it looks at the files of the vault).
     func stepVisibility() -> AgentStepVisibility {
         let excluded = acp.run?.excludedFolders ?? built?.excludedFolders ?? effective.excludedFolders
-        let protected = protectedPaths()
+        let protected = cachedProtectedPaths()
         let key = StepCache.Key(root: vault.rootURL.path, excluded: excluded, protected: protected)
         if let cached = stepCache.visibility, cached.key == key { return cached.value }
         let access = AgentNoteAccess(vault: vault, excludedFolders: excluded)

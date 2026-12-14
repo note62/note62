@@ -457,7 +457,7 @@ private final class TopLeftView: NSView {
 /// The date popover, a subview of the text view that sits under the caret (like the list of suggestions, so it
 /// moves with the text and is part of the window).
 @MainActor
-final class DatePopupView: NSView {
+final class DatePopupView: NSView, EditorFloatingPanel {
     let model: DatePopupModel
     private let host: NSHostingView<DatePickerPanel>
     private let scroll = NSScrollView()
@@ -493,6 +493,10 @@ final class DatePopupView: NSView {
 
     @available(*, unavailable)
     required init?(coder: NSCoder) { fatalError("init(coder:) is not supported") }
+
+    override func resetCursorRects() {
+        addArrowCursorRect()
+    }
 
     /// Makes the view at most `maxHeight` high, so a small editor does not clip the lower controls: the panel
     /// scrolls instead (scrolled to the top when it is made lower).

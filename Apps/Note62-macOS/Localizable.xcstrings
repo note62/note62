@@ -225,6 +225,22 @@
         }
       }
     },
+    "Bold Folders": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Tučné složky"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Bold Folders"
+          }
+        }
+      }
+    },
     "Custom order": {
       "localizations": {
         "cs": {
@@ -237,6 +253,38 @@
           "stringUnit": {
             "state": "translated",
             "value": "Custom order"
+          }
+        }
+      }
+    },
+    "Dimmed Folders": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ztlumené složky"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Dimmed Folders"
+          }
+        }
+      }
+    },
+    "Dimmed folders hint": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Zeslabí tyto složky a vše v nich v postranním panelu. Cesty od kořene vaultu, oddělené čárkami."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Fades these folders and everything in them in the sidebar. Paths relative to the vault, separated by commas."
           }
         }
       }
@@ -365,6 +413,22 @@
           "stringUnit": {
             "state": "translated",
             "value": "Show in Tree"
+          }
+        }
+      }
+    },
+    "Sidebar Folders": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Složky v postranním panelu"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Sidebar Folders"
           }
         }
       }
@@ -9801,22 +9865,6 @@
         }
       }
     },
-    "New Tab": {
-      "localizations": {
-        "cs": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Nová karta"
-          }
-        },
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "New Tab"
-          }
-        }
-      }
-    },
     "New Table": {
       "localizations": {
         "cs": {
@@ -9957,22 +10005,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "New password"
-          }
-        }
-      }
-    },
-    "New tab (⌘T)": {
-      "localizations": {
-        "cs": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Nová karta (⌘T)"
-          }
-        },
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "New tab (⌘T)"
           }
         }
       }
@@ -11733,22 +11765,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "Permission Level"
-          }
-        }
-      }
-    },
-    "Pick a note in the sidebar or press ⌘N to create a new one.": {
-      "localizations": {
-        "cs": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Vyberte poznámku v levém panelu, nebo vytvořte novou pomocí ⌘N."
-          }
-        },
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Pick a note in the sidebar or press ⌘N to create a new one."
           }
         }
       }

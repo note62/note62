@@ -124,6 +124,15 @@ Logika je v `AgentPanelModel` (SharedUI) nad `ACPClient`, aplikace kreslí jen k
 
 Snímky s falešným agentem (`-N62AgentDemoACP permission|write|changes|steps`, jen Debug; `-N62AgentStepsOpen YES` rozbalí detaily řádků): `docs/screenshots/f7-6-acp-povoleni-svetly.png`, `f7-6-acp-navrh-zapisu-tmavy.png`, `f7-6-acp-zmeny-mimo-acp.png`.
 
+### Zaseknutí agenta (#498)
+
+Agent, který zahltí aplikaci, přestane číst nebo odpovídat, ji nesmí zablokovat; panel jde vždy zastavit.
+
+- **Hlavní vlákno nečeká na agenta ani na vault.** Komunikace s procesem (zápis do stdin, čtení stdout) běží na vlastních vláknech a v `ACPConnection`, snímek vaultu před tahem a porovnání po něm v odděleném tasku. Co panel dělá pro každou událost agenta na hlavním vlákně, nesmí růst s velikostí vaultu: chráněná místa (`VaultSession.protectedPaths` prochází celý strom) se čtou znovu až po změně stromu (`AgentPanelModel.cachedProtectedPaths`), karty změn se hledají podle cesty a rozdíl poznámky (`ACPFileChange.diff`) se počítá v porovnání, ne v panelu.
+- **Zastavit.** Klient pošle `session/cancel` a po `cancelGrace` (5 s) vrátí tah jako zrušený, i když agent neodpověděl. Takového agenta (lokálního) pak odpojí (`ACPClientConfiguration.endsUnresponsiveAgent`); panel na konec spojení ukončí proces (zavře stdin, po 2 s SIGTERM, po dalších 2 s SIGKILL) a řekne, že agent skončil. Další zpráva spustí nového. Snímek vaultu na začátku tahu zrušený tah nečeká, porovnání na konci a při ukončení spojení čeká nejvýš `settleTimeout` (5 s); pomalejší doběhne na pozadí a výsledek oznámí, jen když mezitím nezačal nový tah.
+- **Nová konverzace, zavření panelu a okna.** Proces se ukončuje nezávisle na klientovi (klient může ještě porovnávat vault), takže zaseknutý agent nic nezdrží.
+- **Zahlcení.** Souběžně se zpracuje nejvýš 64 požadavků agenta, další dostanou chybu hned (`ACPConnection.maxPeerRequests`). Když agent žádá o oprávnění častěji než `permissionRequestLimit` (50) za `permissionRequestWindow` (10 s), klient další žádosti zamítne, tah zruší (`ACPEvent.requestsThrottled`) a panel ukáže hlášku o limitu požadavků v tahu. Rychlost žádostí se počítá bez ohledu na to, kdo je zamítl.
+
 ### Zápis mimo Note62 (#180)
 
 Agent spuštěný přes ACP má vlastní nástroje (shell, editor souborů), kterými zapíše do poznámky bez Note62. Jediné místo, kde ho Note62 před zápisem zastaví, je jeho žádost `session/request_permission`; agent, který zapisuje bez ptaní, zastavit nejde. Proto Note62 dělá tři věci: odmítá, co smí, žádá agenta o přísný režim a vždy ukáže, co se změnilo. Všechno, co agent pošle (druh nástroje, název, argumenty, cesty), je **nedůvěryhodný vstup**; rozhodování je fail-closed.

@@ -59,16 +59,47 @@ func builtInThemeCSSMatchesSnapshot(id: String, appearance: Appearance) throws {
 }
 
 @Test func cssAppliesAccentAndOptions() throws {
+    let theme = try Theme(
+        json: themeJSON(
+            extra: """
+                "options": [
+                  {"id": "tintedChrome", "label": "T", "type": "toggle", "default": false},
+                  {"id": "chromeAmount", "label": "C", "type": "slider", "min": 0, "max": 0.3, "default": 0.1},
+                  {"id": "headingRule", "label": "H", "type": "toggle", "default": true}
+                ]
+                """))
     let css = try #require(
         ThemeCSS.render(
-            Theme.note62, appearance: .light, accent: RGBA(hex: "#FF8800"),
+            theme, appearance: .light, accent: RGBA(hex: "#FF8800"),
             options: ["tintedChrome": .bool(false), "chromeAmount": .number(0.125), "headingRule": .string("bad")]))
     #expect(css.contains("  --n62-accent: #FF8800;\n"))
-    #expect(css.contains("  --n62-heading: #FF8800;\n"))
     #expect(css.contains("  --n62-opt-tinted-chrome: 0;\n"))
     #expect(css.contains("  --n62-opt-chrome-amount: 0.125;\n"))
     #expect(css.contains("  --n62-opt-heading-rule: 1;\n"))  // wrong type: the default
     #expect(!css.contains("dim-folders"))
+}
+
+@Test func builtInThemesKeepTheirFormerOptionValues() throws {
+    // What the options of the built-in themes were by default before they became fixed by the themes.
+    let expected: [String: [String]] = [
+        "note62": ["tinted-chrome: 0", "chrome-amount: 0.1", "heading-rule: 1"],
+        "paper": ["heading-rule: 0"],
+        "high-contrast": [],
+        "studio": ["heading-rule: 0"],
+    ]
+    for theme in Theme.builtIn {
+        for appearance in Appearance.allCases {
+            let css = try #require(ThemeCSS.render(theme, appearance: appearance))
+            let found = css.split(separator: "\n").filter { $0.contains("--n62-opt-") }
+                .map { $0.replacingOccurrences(of: "  --n62-opt-", with: "").dropLast() }
+            #expect(found.map(String.init) == expected[theme.id], "\(theme.id) \(appearance)")
+        }
+    }
+}
+
+@Test func aUserThemeNamedLikeABuiltInOneFixesNothing() throws {
+    let css = try #require(ThemeCSS.render(try Theme(json: themeJSON(id: "paper")), appearance: .light))
+    #expect(!css.contains("--n62-opt-"))
 }
 
 @Test func translucentColorsUseRgba() throws {
