@@ -47,4 +47,17 @@ import Testing
             #expect(PropertyDateText.date(from: text, locale: locale) == value)
         }
     }
+
+    /// A locale that writes other digits (`٥‏/٣‏/٢٠٢٧`) reads back what its field shows.
+    @Test(arguments: ["ar_EG", "fa_IR"])
+    func theDigitsOfTheLocaleAreReadBack(_ identifier: String) {
+        let locale = Locale(identifier: identifier)
+        let value = day(2027, 3, 5)
+        let text = PropertyDateText.text(for: value, locale: locale)
+        #expect(PropertyDateText.date(from: text, locale: locale) == value, "\(text)")
+    }
+
+    @Test func digitsThatAreNotDecimalAreRejected() {
+        #expect(PropertyDateText.date(from: "1. 1. 202²", locale: cs) == nil)
+    }
 }

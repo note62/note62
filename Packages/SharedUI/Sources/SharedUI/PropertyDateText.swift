@@ -23,13 +23,27 @@ public enum PropertyDateText {
         let trimmed = input.trimmingCharacters(in: .whitespaces)
         if let iso = TaskDate(trimmed) { return iso }
         let groups = trimmed.split(whereSeparator: { !$0.isNumber }).map(String.init)
-        guard groups.count == 3, groups.allSatisfy({ $0.allSatisfy(\.isASCII) && $0.count <= 4 }) else { return nil }
-        let numbers = groups.compactMap(Int.init)
+        guard groups.count == 3, groups.allSatisfy({ $0.count <= 4 }) else { return nil }
+        let numbers = groups.compactMap(decimal)
         let order = fieldOrder(locale)
         guard numbers.count == 3, let y = order.firstIndex(of: "y"), let m = order.firstIndex(of: "M"),
             let d = order.firstIndex(of: "d"), groups[y].count == 4
         else { return nil }
         return TaskDate(year: numbers[y], month: numbers[m], day: numbers[d])
+    }
+
+    /// A number written in the decimal digits of any script (`2027`, `٢٠٢٧`), as the formatter of the locale writes
+    /// it. Nil for anything else (`²`, `½`).
+    private static func decimal(_ group: String) -> Int? {
+        var value = 0
+        for character in group {
+            guard character.unicodeScalars.count == 1,
+                character.unicodeScalars.first?.properties.numericType == .decimal,
+                let digit = character.wholeNumberValue
+            else { return nil }
+            value = value * 10 + digit
+        }
+        return value
     }
 
     private static let calendar: Calendar = {
