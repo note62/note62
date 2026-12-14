@@ -15,6 +15,8 @@ import Testing
         var url: String?
         /// The file of the vault the URL names; `nil` when it names none.
         var served: String?
+        /// More files of the vault the same text shows (a `srcset`, a `poster` and a `src`).
+        var also: [String]?
         /// `false` when the handler gets the URL in another form than the table shows (a browser resolves dot
         /// segments, and writes the scheme and the host in lower case, before the request).
         var handled: Bool?
@@ -61,12 +63,12 @@ import Testing
     }
 
     @Test(arguments: VaultURLProtectionTests.cases) func protectionFindsTheFileTheUrlNames(_ example: Case) {
-        let tree =
-            example.served.map { AttachmentLinkDestinationTests().tree(with: $0) }
-            ?? AttachmentLinkDestinationTests().treeOfDecoys()
+        let expected = (example.served.map { [$0] } ?? []) + (example.also ?? [])
+        let tests = AttachmentLinkDestinationTests()
+        let tree = expected.isEmpty ? tests.treeOfDecoys() : tests.tree(with: expected)
         let found = AttachmentProtection.attachments(
             in: example.markdown, of: "Note.md", index: NoteLinkIndex(root: tree), tree: tree)
-        #expect(found == example.served.map { [$0] } ?? [], "\(example.markdown.debugDescription)")
+        #expect(found.sorted() == expected.sorted(), "\(example.markdown.debugDescription)")
     }
 
     @Test(arguments: VaultURLProtectionTests.cases.filter { $0.url != nil })

@@ -13,14 +13,32 @@ import { sanitize } from "../src/sanitize.js";
 const DIR = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "../../Fixtures/Conformance");
 const cases = JSON.parse(fs.readFileSync(path.join(DIR, "vault-urls.json"), "utf8"));
 
-/** The first URL of the page: an image, a link or the `url(...)` of a style, as the sanitized page has it. */
+const URL_ATTRIBUTES = ["src", "href", "xlink:href", "poster", "data", "background", "action", "formaction", "cite", "longdesc", "usemap", "manifest", "ping"];
+
+function unescapeHTML(text) {
+  return text.replace(/&quot;/g, '"').replace(/&lt;/g, "<").replace(/&gt;/g, ">").replace(/&#39;/g, "'").replace(/&amp;/g, "&");
+}
+
+/** The URLs the sanitized page loads or opens, in the order of the page: URL attributes, `srcset` candidates, `url(...)` of a style. */
 function emitted(markdown) {
   const out = renderMarkdown(markdown, { notePath: "Note.md" });
   const html = sanitize(DOMPurify, typeof out === "string" ? out : out.html);
-  const found = /(?:src|href)="([^"]*)"|url\(([^)]*)\)/.exec(html);
-  if (!found) return null;
-  const text = found[1] ?? found[2];
-  return text.replace(/&quot;/g, '"').replace(/&lt;/g, "<").replace(/&gt;/g, ">").replace(/&#39;/g, "'").replace(/&amp;/g, "&");
+  const urls = [];
+  for (const m of html.matchAll(/\s([a-z][a-z:-]*)="([^"]*)"/gi)) {
+    const name = m[1].toLowerCase();
+    const value = unescapeHTML(m[2]);
+    if (name === "srcset") {
+      for (const candidate of value.split(",")) {
+        const first = candidate.trim().split(/\s+/)[0];
+        if (first) urls.push(first);
+      }
+    } else if (name === "style") {
+      for (const u of value.matchAll(/url\(\s*(?:"([^"]*)"|'([^']*)'|([^)\s]*))\s*\)/gi)) urls.push(u[1] ?? u[2] ?? u[3]);
+    } else if (URL_ATTRIBUTES.includes(name)) {
+      urls.push(value.trim());
+    }
+  }
+  return urls;
 }
 
 /** The file of the vault a URL names, as a browser reads the URL (dot segments resolved, they stop at the root). */
@@ -54,11 +72,13 @@ describe("vault URLs", () => {
   });
 
   // A key that is absent means `null` (the table is written by SharedUITests, which leaves out what is nil).
-  for (const { markdown, url = null, served: expected = null } of cases) {
+  for (const { markdown, url = null, served: expected = null, also = [] } of cases) {
     it(`renders ${JSON.stringify(markdown)} as ${JSON.stringify(url)}, the file ${JSON.stringify(expected)}`, () => {
       const found = emitted(markdown);
-      expect(found).toBe(url);
-      expect(found === null ? null : served(found)).toBe(expected);
+      // The first URL, and every file of the vault the page shows: that is what protection must find.
+      expect(found[0] ?? null).toBe(url);
+      const files = found.map(served).filter((file) => file !== null);
+      expect(files).toEqual(expected === null ? [] : [expected, ...also]);
     });
   }
 });
@@ -68,8 +88,7 @@ describe("vault URLs", () => {
 describe("redirected vault URLs", () => {
   for (const { markdown, rewritten, copy } of cases.filter((c) => c.rewritten)) {
     it(`renders ${JSON.stringify(rewritten)} as the copy ${JSON.stringify(copy)}`, () => {
-      const found = emitted(rewritten);
-      expect(found === null ? null : served(found)).toBe(copy);
+      expect(emitted(rewritten).map(served).filter((file) => file !== null)[0]).toBe(copy);
       expect(markdown).not.toBe(rewritten);
     });
   }

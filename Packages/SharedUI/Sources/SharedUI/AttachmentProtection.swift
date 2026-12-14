@@ -147,32 +147,9 @@ enum AttachmentProtection {
     private static func isVaultURL(_ target: String) -> Bool { VaultURL.parts(of: target) != nil }
 
     /// The link for a destination in the scheme of the preview, `nil` for any other.
-    private static func link(target: String, range: Range<Int>?) -> FileLink? {
+    static func link(target: String, range: Range<Int>?) -> FileLink? {
         guard let parts = VaultURL.parts(of: target) else { return nil }
         return FileLink(target: "/" + parts.path, targetRange: range, percentEncoded: true, isVaultURL: true)
-    }
-
-    /// Every URL in the scheme of the preview that is written anywhere else in the text (an attribute of raw HTML:
-    /// `<img src="note62://vault/…">`, `url(…)` of a style): the preview serves the file whatever shows it. Code and
-    /// comments are left out, a destination that was read already is not listed twice.
-    private static func vaultURLs(in document: MarkdownDocument, besides known: [Range<Int>]) -> [FileLink] {
-        let text = document.text
-        guard text.localizedCaseInsensitiveContains("note62://"),
-            let pattern = try? NSRegularExpression(pattern: "note62://[^\\s\"'<>)\\]]+", options: .caseInsensitive)
-        else { return [] }
-        let hidden = (document.codeBlocks.map(\.location.range) + document.comments.map(\.location.range))
-        let source = text as NSString
-        var result: [FileLink] = []
-        for match in pattern.matches(in: text, range: NSRange(location: 0, length: source.length)) {
-            let range = match.range.location..<(match.range.location + match.range.length)
-            guard !known.contains(where: { $0.contains(range.lowerBound) && $0.upperBound >= range.upperBound }),
-                !hidden.contains(where: { $0.lowerBound <= range.lowerBound && range.lowerBound < $0.upperBound }),
-                let found = link(
-                    target: VaultURL.decodingHTMLReferences(source.substring(with: match.range)), range: range)
-            else { continue }
-            result.append(found)
-        }
-        return result
     }
 
     /// The destinations of the link definitions of `document` that are files of the vault.
