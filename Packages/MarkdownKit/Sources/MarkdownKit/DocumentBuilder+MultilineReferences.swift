@@ -109,7 +109,8 @@ struct LineTable {
     /// `units[range]` as the renderer reads a label in a block quote: a line break takes the markers of the quote
     /// with it (as many `>` as the line of the label starts with), so `> ![image][pi` / `> c]` is the label `pi c`.
     func withoutQuoteMarkers(_ units: [UInt16], _ range: Range<Int>) -> ArraySlice<UInt16> {
-        let depth = Self.quoteMarkers(units, from: starts[breaks[range.lowerBound]], end: range.lowerBound).count
+        let lineStart = starts[breaks[range.lowerBound]]
+        let depth = Self.quoteMarkers(units, from: lineStart, end: range.lowerBound, listMarkers: true).count
         guard depth > 0, breaks[range.upperBound] > breaks[range.lowerBound] else { return units[range] }
         var result: [UInt16] = []
         var i = range.lowerBound
@@ -128,15 +129,21 @@ struct LineTable {
     }
 
     /// The `>` markers of a block quote at `start` (each after optional white space, with one space after it), at
-    /// most `limit`: where they end and how many there are.
+    /// most `limit`: where they end and how many there are. With `listMarkers`, the markers of list items around or
+    /// inside the quotes (`- > `, `1. > `) are passed over: the first line of an item carries them, its later lines
+    /// only the indent, which the white space before a `>` takes.
     static func quoteMarkers(
-        _ units: [UInt16], from start: Int, end: Int, limit: Int = Int.max
+        _ units: [UInt16], from start: Int, end: Int, limit: Int = Int.max, listMarkers: Bool = false
     ) -> (end: Int, count: Int) {
         var i = start
         var count = 0
         var afterMarker = start
         while count < limit {
             while i < end, units[i] == 0x20 || units[i] == 0x09 { i += 1 }
+            if listMarkers, let next = listMarkerEnd(units, at: i, end: end) {
+                i = next
+                continue
+            }
             guard i < end, units[i] == 0x3E else { break }
             i += 1
             if i < end, units[i] == 0x20 { i += 1 }
@@ -144,6 +151,21 @@ struct LineTable {
             afterMarker = i
         }
         return (afterMarker, count)
+    }
+
+    /// The end of a list marker (`-`, `+`, `*`, or one to nine digits and `.` or `)`) at `i` with the white space
+    /// after it, or nil when there is none.
+    private static func listMarkerEnd(_ units: [UInt16], at i: Int, end: Int) -> Int? {
+        var j = i
+        if j < end, units[j] == 0x2D || units[j] == 0x2B || units[j] == 0x2A {
+            j += 1
+        } else {
+            while j < end, j - i < 9, (0x30...0x39).contains(units[j]) { j += 1 }
+            guard j > i, j < end, units[j] == 0x2E || units[j] == 0x29 else { return nil }
+            j += 1
+        }
+        guard j < end, units[j] == 0x20 || units[j] == 0x09 else { return nil }
+        return j + 1
     }
 }
 

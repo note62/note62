@@ -401,6 +401,9 @@ private func tokenizer(_ text: String, applying edits: [(Range<Int>, String)]) -
     // In a block quote the markers of the next line are not part of the label.
     "> ![image][pi\n> c]\n\n[pi c]: #p.png\n", "> ![multi\n> line]\n\n[multi line]: #p.png\n",
     "> > ![image][pi\n> > c]\n\n[pi c]: #p.png\n",
+    // A block quote in a list item: the marker of the item is not a marker of the quote.
+    "- > ![image][pi\n  > c]\n\n[pi c]: #p.png\n", "1. > ![image][pi\n   > c]\n\n[pi c]: #p.png\n",
+    "> - > ![image][pi\n>   > c]\n\n[pi c]: #p.png\n",
 ])
 func aReferenceWithAMultilineLabelMakesItsDefinitionAnImage(_ text: String) {
     let definition = MarkdownDocument(text).links.first { $0.targetRange != nil }
