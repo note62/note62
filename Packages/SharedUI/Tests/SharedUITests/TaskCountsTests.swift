@@ -52,7 +52,8 @@ import Testing
         let session = try await makeIndexedSession(folder)
         defer { session.stop() }
         let expected = TaskViewCounts(
-            today: 1, overdue: 1, inProgress: 2, upcoming: 2, noDate: 2, done: 2, byArea: 8, byPriority: 2)
+            today: 1, overdue: 1, inProgress: 2, upcoming: 2, noDate: 2, done: 2, byArea: 8, byPriority: 2,
+            highPriority: 1)
         #expect(await eventually { session.taskCounts == expected })
         let counts = session.taskCounts
         let numbers: [(TaskViewKind, Int)] = [

@@ -1,4 +1,5 @@
 import AgentKit
+import IntelligenceKit
 import SharedUI
 import SwiftUI
 import ThemeKit
@@ -66,6 +67,8 @@ private struct AgentListSection: View {
     @Environment(AgentSettingsModel.self) private var settings
     @Environment(\.chrome) private var chrome
     @State private var customCommand = ""
+    /// The state of the model of the system, read when the pane opens (the download may finish meanwhile).
+    @State private var onDeviceAvailability: OnDeviceAvailability = .available
 
     private var current: AgentSettings { settings.settings(for: vaultID) }
     /// Changes with the vault, so the editors below start over with the settings of the new vault.
@@ -93,6 +96,7 @@ private struct AgentListSection: View {
         } footer: {
             Text(footer)
         }
+        .task { onDeviceAvailability = SystemOnDeviceModel.make().availability }
         Section {
             ForEach(ProviderChoice.allCases, id: \.self) { choice in apiRow(choice) }
         } header: {
@@ -234,7 +238,11 @@ private struct AgentListSection: View {
                     .foregroundStyle(chrome.muted)
             }
         } else {
-            Text("Runs on this device, no key").chromeFont(11.5).foregroundStyle(chrome.muted)
+            if let status = QuickActionText.onDeviceStatus(onDeviceAvailability) {
+                Text(verbatim: status).chromeFont(11.5).foregroundStyle(chrome.muted)
+            } else {
+                Text("Runs on this device, no key").chromeFont(11.5).foregroundStyle(chrome.muted)
+            }
         }
     }
 

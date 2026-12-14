@@ -76,6 +76,7 @@ targets:
       base:
         PRODUCT_BUNDLE_IDENTIFIER: com.note62.app
         PRODUCT_NAME: Note62
+        INFOPLIST_FILE: Config/Note62-macOS-Info.plist
         GENERATE_INFOPLIST_FILE: YES
         INFOPLIST_KEY_CFBundleDisplayName: Note62
         INFOPLIST_KEY_NSHumanReadableCopyright: "© 2026 Note62"

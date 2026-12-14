@@ -177,6 +177,38 @@
         }
       }
     },
+    "Frequency (most notes first)": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Četnost (nejvíc poznámek nahoře)"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Frequency (most notes first)"
+          }
+        }
+      }
+    },
+    "Agent's version, saved when the session ends: %@": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Verze agenta, uloží se při ukončení relace: %@"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Agent's version, saved when the session ends: %@"
+          }
+        }
+      }
+    },
     "Hide the sidebar; the ribbon opens it over the note (⌃⌘S)": {
       "localizations": {
         "cs": {
@@ -237,6 +269,22 @@
           "stringUnit": {
             "state": "translated",
             "value": "Always Light"
+          }
+        }
+      }
+    },
+    "The note keeps the vault's version.": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Poznámka zůstala ve verzi z vaultu."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The note keeps the vault's version."
           }
         }
       }
@@ -317,6 +365,22 @@
           "stringUnit": {
             "state": "translated",
             "value": "Build %@"
+          }
+        }
+      }
+    },
+    "Cannot open the link": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Odkaz nejde otevřít"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Cannot open the link"
           }
         }
       }
@@ -833,6 +897,22 @@
         }
       }
     },
+    "More vaults are called “%@”, so the link does not say which one it means.": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Víc vaultů se jmenuje „%@“, odkaz proto neurčuje, který z nich myslí."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "More vaults are called “%@”, so the link does not say which one it means."
+          }
+        }
+      }
+    },
     "Low Priority": {
       "localizations": {
         "cs": {
@@ -1041,6 +1121,22 @@
         }
       }
     },
+    "Not applied: the note changed meanwhile": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Nepoužito: poznámka se mezitím změnila"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Not applied: the note changed meanwhile"
+          }
+        }
+      }
+    },
     "Note Actions": {
       "localizations": {
         "cs": {
@@ -1053,6 +1149,22 @@
           "stringUnit": {
             "state": "translated",
             "value": "Note Actions"
+          }
+        }
+      }
+    },
+    "Note62 does not know a vault called “%@”. Open it once with Open Vault and try the link again.": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Note62 nezná vault „%@“. Otevři ho jednou přes Otevřít vault a zkus odkaz znovu."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Note62 does not know a vault called “%@”. Open it once with Open Vault and try the link again."
           }
         }
       }
@@ -1437,6 +1549,38 @@
           "stringUnit": {
             "state": "translated",
             "value": "The agent of this conversation is gone."
+          }
+        }
+      }
+    },
+    "The agent wanted to delete this note. It was not deleted.": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Agent chtěl tuto poznámku smazat. Nesmazala se."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The agent wanted to delete this note. It was not deleted."
+          }
+        }
+      }
+    },
+    "The agent's change was not written because the note in the vault changed in the meantime. Nothing was overwritten.": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Změna agenta se nezapsala, protože se poznámka ve vaultu mezitím změnila. Nic se nepřepsalo."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The agent's change was not written because the note in the vault changed in the meantime. Nothing was overwritten."
           }
         }
       }
@@ -1853,6 +1997,22 @@
           "stringUnit": {
             "state": "translated",
             "value": "There is no folder for the archive"
+          }
+        }
+      }
+    },
+    "There is no note “%@” in the vault “%@”.": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "V vaultu „%2$@“ není poznámka „%1$@“."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "There is no note “%@” in the vault “%@”."
           }
         }
       }
@@ -17557,6 +17717,22 @@
         }
       }
     },
+    "This link to a note is not valid.": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Tento odkaz na poznámku není platný."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "This link to a note is not valid."
+          }
+        }
+      }
+    },
     "This Mac does not support Apple Intelligence.": {
       "localizations": {
         "cs": {
@@ -20041,6 +20217,426 @@
           "stringUnit": {
             "state": "translated",
             "value": "Show the backlinks of the note"
+          }
+        }
+      }
+    },
+    "%lld open": {
+      "localizations": {
+        "cs": {
+          "variations": {
+            "plural": {
+              "one": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld otevřený"
+                }
+              },
+              "few": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld otevřené"
+                }
+              },
+              "many": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld otevřeného"
+                }
+              },
+              "other": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld otevřených"
+                }
+              }
+            }
+          }
+        },
+        "en": {
+          "variations": {
+            "plural": {
+              "one": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld open"
+                }
+              },
+              "other": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld open"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "%lld today": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%lld dnes"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%lld today"
+          }
+        }
+      }
+    },
+    "%lld overdue": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%lld po termínu"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%lld overdue"
+          }
+        }
+      }
+    },
+    "%lld high priority": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%lld s vysokou prioritou"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%lld high priority"
+          }
+        }
+      }
+    },
+    "%lld done": {
+      "localizations": {
+        "cs": {
+          "variations": {
+            "plural": {
+              "one": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld hotový"
+                }
+              },
+              "few": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld hotové"
+                }
+              },
+              "many": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld hotového"
+                }
+              },
+              "other": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld hotových"
+                }
+              }
+            }
+          }
+        },
+        "en": {
+          "variations": {
+            "plural": {
+              "one": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld done"
+                }
+              },
+              "other": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld done"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "%lld tags": {
+      "localizations": {
+        "cs": {
+          "variations": {
+            "plural": {
+              "one": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld tag"
+                }
+              },
+              "few": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld tagy"
+                }
+              },
+              "many": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld tagu"
+                }
+              },
+              "other": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld tagů"
+                }
+              }
+            }
+          }
+        },
+        "en": {
+          "variations": {
+            "plural": {
+              "one": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld tag"
+                }
+              },
+              "other": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld tags"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "%lld notes with tags": {
+      "localizations": {
+        "cs": {
+          "variations": {
+            "plural": {
+              "one": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld poznámka s tagy"
+                }
+              },
+              "few": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld poznámky s tagy"
+                }
+              },
+              "many": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld poznámky s tagy"
+                }
+              },
+              "other": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld poznámek s tagy"
+                }
+              }
+            }
+          }
+        },
+        "en": {
+          "variations": {
+            "plural": {
+              "one": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld note with tags"
+                }
+              },
+              "other": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld notes with tags"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "%lld tags with tasks": {
+      "localizations": {
+        "cs": {
+          "variations": {
+            "plural": {
+              "one": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld tag s úkoly"
+                }
+              },
+              "few": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld tagy s úkoly"
+                }
+              },
+              "many": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld tagu s úkoly"
+                }
+              },
+              "other": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld tagů s úkoly"
+                }
+              }
+            }
+          }
+        },
+        "en": {
+          "variations": {
+            "plural": {
+              "one": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld tag with tasks"
+                }
+              },
+              "other": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld tags with tasks"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "most used #%@ (%lld)": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "nejčastější #%@ (%lld)"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "most used #%@ (%lld)"
+          }
+        }
+      }
+    },
+    "Show the open tasks": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Zobrazit otevřené úkoly"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Show the open tasks"
+          }
+        }
+      }
+    },
+    "Show the tasks due today": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Zobrazit úkoly na dnes"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Show the tasks due today"
+          }
+        }
+      }
+    },
+    "Show the overdue tasks": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Zobrazit úkoly po termínu"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Show the overdue tasks"
+          }
+        }
+      }
+    },
+    "Show the tasks by priority": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Zobrazit úkoly podle priority"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Show the tasks by priority"
+          }
+        }
+      }
+    },
+    "Show the done tasks": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Zobrazit hotové úkoly"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Show the done tasks"
+          }
+        }
+      }
+    },
+    "Show the notes with the most used tag": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Zobrazit poznámky s nejčastějším tagem"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Show the notes with the most used tag"
           }
         }
       }

@@ -55,6 +55,8 @@ struct ACPRemoteLinkConnectTests {
         let configuration = try #require(server.configuration)
         #expect(configuration["permission"]?.stringValue == "drafts")
         #expect(configuration["excludedFolders"] == ["Personal", "Work/Private"])
+        // The client says which events it understands, so an older server is not asked for more.
+        #expect(configuration["events"] == ["conflict"])
         #expect(server.sent.first == configuration.text)
         #expect(
             transport.serverInfo

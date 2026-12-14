@@ -1,4 +1,5 @@
 import AgentKit
+import AppKit
 import EditorKit
 import IndexKit
 import IntelligenceKit
@@ -16,6 +17,7 @@ import ViewsKit
 
 @main
 struct Note62App: App {
+    @NSApplicationDelegateAdaptor(AppDelegate.self) private var appDelegate
     @State private var appearance = AppearanceSetup.makeModel()
     @State private var mcp = McpServerSetup.makeModel()
     @State private var activeSync = ActiveSync()

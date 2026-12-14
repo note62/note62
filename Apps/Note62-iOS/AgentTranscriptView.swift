@@ -151,6 +151,8 @@ private struct AgentEntryView: View {
             EmptyView()
         case .externalChanges(let paths, let rescan):
             AgentExternalChangesView(paths: paths, rescan: rescan)
+        case .remoteConflicts(let conflicts):
+            AgentRemoteConflictsView(conflicts: conflicts)
         case .fileChange(let change):
             AgentFileChangeView(change: change)
         case .assistant(let text):

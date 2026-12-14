@@ -204,6 +204,8 @@ struct TaskCountsTests {
         #expect(counts.byArea == 9)
         // Open and in-progress tasks with a priority only: not the done and cancelled ones, not the ones without.
         #expect(counts.byPriority == 3)
+        // Only the open `!!!` one: the done `!!!` task and the lower priorities are not counted.
+        #expect(counts.highPriority == 1)
         let lateTime = try #require(TaskTime(hour: 23, minute: 59))
         #expect(counts.dueTimesToday == [lateTime])
         for (view, number) in [

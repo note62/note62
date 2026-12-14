@@ -75,6 +75,7 @@ private struct SidebarHeader: View {
     let unpin: (() -> Void)?
     @Environment(\.chrome) private var chrome
     @AppStorage("sidebarSort") private var sortRaw = TreeSortOrder.nameAscending.rawValue
+    @AppStorage("tagsSort") private var tagSortRaw = TagSortOrder.frequency.rawValue
 
     private var sort: TreeSortOrder { TreeSortOrder(rawValue: sortRaw) ?? .nameAscending }
 
@@ -105,6 +106,7 @@ private struct SidebarHeader: View {
                 Spacer(minLength: 0)
                 if section == .views { NewViewMenu(session: session) }
                 if section == .tasks { NewTaskButton(session: session) }
+                if section == .tags { tagSortMenu }
             }
         }
         .padding(.horizontal, 8)
@@ -123,6 +125,26 @@ private struct SidebarHeader: View {
                 symbol: "pin.slash", label: "Unpin Sidebar",
                 help: "Hide the sidebar; the ribbon opens it over the note (⌃⌘S)", action: unpin)
         }
+    }
+
+    /// The order of the list of tags, kept apart from the order of the files.
+    private var tagSortMenu: some View {
+        Menu {
+            Picker("Sort", selection: $tagSortRaw) {
+                Text("Name (A to Z)").tag(TagSortOrder.name.rawValue)
+                Text("Frequency (most notes first)").tag(TagSortOrder.frequency.rawValue)
+            }
+            .pickerStyle(.inline)
+            .labelsHidden()
+        } label: {
+            HeaderIcon(symbol: "arrow.up.arrow.down")
+        }
+        .menuStyle(.button)
+        .menuIndicator(.hidden)
+        .buttonStyle(.plain)
+        .fixedSize()
+        .help("Sort")
+        .accessibilityLabel(Text("Sort"))
     }
 
     private var sortMenu: some View {

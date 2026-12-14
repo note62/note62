@@ -101,6 +101,51 @@ public enum ACPRemotePermission: String, Sendable, Equatable, CaseIterable {
     case write
 }
 
+/// A write of the remote agent that did not go into the vault because the vault changed meanwhile (the `conflict`
+/// event of the server, docs/08 and docs/13). The server sends it at the end of the turn, before the response to the
+/// prompt, so it does not wait for the synchronization.
+public struct ACPRemoteConflict: Sendable, Equatable {
+    /// The note the agent changed or deleted (a path in the vault).
+    public var path: String
+    /// Where the agent's version is saved next to the note when the session ends; `nil` when the agent deleted the
+    /// note (nothing is saved) or the server found no free name.
+    public var copy: String?
+    /// The agent deleted the note rather than changed it (`deleted` of the event); without it a missing `copy` says
+    /// nothing about what the agent did.
+    public var deleted: Bool
+
+    public init(path: String, copy: String? = nil, deleted: Bool = false) {
+        self.path = path
+        self.copy = copy
+        self.deleted = deleted
+    }
+
+    /// The events a client asks the server to send (`events` of `configure`).
+    static let eventName = "conflict"
+    static let maxBytes = 16_384
+
+    /// The conflict an event message holds, `nil` for any other message (also for an event of another name or one
+    /// that is not well formed: those are not passed on to the agent connection either, see ``isEvent(_:)``).
+    static func parse(_ data: Data) -> ACPRemoteConflict? {
+        guard data.count <= maxBytes, let value = JSONValue.parse(data), value["event"]?.stringValue == eventName,
+            let path = value["path"]?.stringValue, !path.isEmpty
+        else { return nil }
+        let copy = value["copy"]?.stringValue
+        let deleted = value["deleted"]?.boolValue ?? false
+        return ACPRemoteConflict(path: path, copy: (copy?.isEmpty ?? true) ? nil : copy, deleted: deleted)
+    }
+
+    /// Whether the message is an event of the server (an object with `event` and without `method`) rather than a message
+    /// of the agent; a JSON-RPC message never has a top-level `event`.
+    static func isEvent(_ data: Data) -> Bool {
+        // The cheap look first: most messages are not events, and none of them is parsed twice for nothing.
+        guard data.count <= maxBytes, data.range(of: Data(#""event""#.utf8)) != nil,
+            let value = JSONValue.parse(data), value.objectValue != nil
+        else { return false }
+        return value["event"]?.stringValue != nil && value["method"] == nil
+    }
+}
+
 /// What the server said in its hello.
 public struct ACPRemoteServerInfo: Sendable, Equatable {
     public var protocolVersion: Int
