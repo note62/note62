@@ -20,7 +20,7 @@ struct SidebarLayerView: View {
     /// The pin in the header: docks the panel.
     let pin: () -> Void
     /// A click outside of the layer (and outside the ribbon).
-    let clickedOutside: () -> Void
+    let clickedOutside: @MainActor () -> Void
     /// Esc; the flag says that a text field inside is being edited.
     let escape: (_ isEditing: Bool) -> Void
     /// Shows the notes with a tag (a search of the vault).
