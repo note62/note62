@@ -2,6 +2,7 @@ import EditorKit
 import Foundation
 import SharedUI
 import SwiftUI
+import VaultKit
 
 /// The status bar over the whole width of the window (docs/09), 26 pt: on the left the facts about the open note
 /// (the format, the number of backlinks, of lines, of words and of characters and, while the editor is shown, the
@@ -26,10 +27,19 @@ struct WindowStatusBar: View {
         session.openAttachmentPath == nil && session.taskView == nil && session.openView == nil ? session.openNote : nil
     }
 
+    /// The name of the format of the open file: the language of a diagram file, Markdown otherwise.
+    static func format(of path: String) -> String {
+        switch DiagramFile(fileName: path) {
+        case .mermaid: "Mermaid"
+        case .plantuml: "PlantUML"
+        case nil: "Markdown"
+        }
+    }
+
     var body: some View {
         HStack(spacing: 12) {
             if let note {
-                Text(verbatim: "Markdown")
+                Text(verbatim: Self.format(of: note.path))
                 if showsBacklinks(of: note) {
                     StatusItemButton(
                         help: "Show the backlinks of the note", action: { showCard(.backlinks) },
