@@ -1,6 +1,8 @@
 import AppKit
+import EditorKit
 import SharedUI
 import SwiftUI
+import TasksKit
 
 /// The Properties tab (docs/09): the frontmatter of the open note as fields, each with the editor of its type. A
 /// change is an edit of the open editor (`OpenNote.editProperties`), so it is saved like typing, ⌘Z takes it back,
@@ -164,26 +166,12 @@ private enum AddKind: String, CaseIterable, Identifiable {
         switch self {
         case .text: .text("")
         case .number: .number("0")
-        case .date: .date(PropertyDate.string(from: Date()))
+        case .date: .date((TaskDates.day(Date())?.description ?? "1970-01-01"))
         case .checkbox: .bool(false)
         case .list: .list([])
         case .tags: .tags([])
         }
     }
-}
-
-/// `2026-12-10` and `Date` both ways, in the calendar and the time zone of the user.
-private enum PropertyDate {
-    private static let formatter: DateFormatter = {
-        let formatter = DateFormatter()
-        formatter.locale = Locale(identifier: "en_US_POSIX")
-        formatter.calendar = Calendar(identifier: .gregorian)
-        formatter.dateFormat = "yyyy-MM-dd"
-        return formatter
-    }()
-
-    static func string(from date: Date) -> String { formatter.string(from: date) }
-    static func date(from string: String) -> Date { formatter.date(from: string) ?? Date() }
 }
 
 // MARK: - Rows
@@ -242,16 +230,7 @@ private struct PropertyRow: View {
                 text: text, placeholder: "0", validate: { FrontmatterEditing.isNumber($0) },
                 commit: { set(.number($0)) })
         case .date(let text):
-            DatePicker(
-                "",
-                selection: Binding(
-                    get: { PropertyDate.date(from: text) },
-                    set: { set(.date(PropertyDate.string(from: $0))) }),
-                displayedComponents: .date
-            )
-            .labelsHidden()
-            .datePickerStyle(.compact)
-            .fixedSize()
+            DateField(text: text) { set(.date($0)) }
         case .dateTime(let text):
             CommitField(
                 text: text, placeholder: "", validate: { FrontmatterEditing.isTimestamp($0) },
@@ -321,6 +300,66 @@ private struct CommitField: View {
     private func save() {
         guard draft != text else { return }
         if validate(draft) { commit(draft) } else { draft = text }
+    }
+}
+
+/// A date without a time: the day as text in the form of the locale (`1. 1. 2027`) in the look of the other fields.
+/// A click opens the date picker of the due date of a task (no repeat, no time); typing a day is allowed too, and
+/// text that is not a day is dropped. The note keeps `YYYY-MM-DD`.
+private struct DateField: View {
+    let text: String
+    let commit: (String) -> Void
+    @State private var picking = false
+    @Environment(\.chrome) private var chrome
+
+    private var day: TaskDate? { TaskDate(text) }
+
+    var body: some View {
+        CommitField(
+            text: day.map { PropertyDateText.text(for: $0) } ?? text, placeholder: "Date",
+            validate: { PropertyDateText.date(from: $0) != nil },
+            commit: { input in PropertyDateText.date(from: input).map { commit($0.description) } }
+        )
+        .overlay(alignment: .trailing) {
+            Button {
+                picking = true
+            } label: {
+                Image(systemName: "calendar").font(.system(size: 10)).foregroundStyle(chrome.faint)
+                    .frame(width: 20, height: 18).contentShape(Rectangle())
+            }
+            .buttonStyle(.plain)
+            .help("Pick a date")
+            .accessibilityLabel(Text("Pick a date"))
+        }
+        .popover(isPresented: $picking, arrowEdge: .bottom) {
+            PropertyDatePopover(date: day) { picked in
+                picking = false
+                commit(picked.description)
+            }
+        }
+    }
+}
+
+/// The date picker of the due date of a task (`DatePickerPanel`), without time and without repeat.
+private struct PropertyDatePopover: View {
+    let apply: (TaskDate) -> Void
+    @Environment(\.chrome) private var chrome
+    @Environment(\.dismiss) private var dismiss
+    @State private var model: DatePopupModel
+
+    init(date: TaskDate?, apply: @escaping (TaskDate) -> Void) {
+        self.apply = apply
+        let today = TaskDates.day(Date()) ?? TaskDate(year: 1970, month: 1, day: 1)!
+        let model = DatePopupModel(
+            value: DatePickerValue(date: date ?? today), allowsTime: false, today: today, mode: .edit(canRemove: false))
+        model.onAccept = { apply($0.date) }
+        _model = State(initialValue: model)
+    }
+
+    var body: some View {
+        DatePickerPanel(model: model, palette: DuePopover.palette(chrome), capturesKeys: true)
+            .solidPopover()
+            .onAppear { model.onCancel = { dismiss() } }
     }
 }
 
