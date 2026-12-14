@@ -60,13 +60,16 @@ public struct EditorConfiguration {
     /// Shows the text as it is: no Markdown highlighting, no commands, suggestions, chips or checkboxes, the keys
     /// only type. For the files that are not Markdown (a diagram source, docs/03).
     public var isPlainText: Bool
+    /// The language of the diagram that the plain text is the source of: it is highlighted (keywords, arrows,
+    /// texts, comments). Only with `isPlainText`; `nil` leaves the text in the base style.
+    public var diagramLanguage: DiagramLanguage?
 
     public init(
         theme: Theme = .note62, fontSize: CGFloat? = nil, lineWidth: Int? = 72, accent: RGBA? = nil,
         isEditable: Bool = true, taskToggle: (@MainActor (NSString, Int) -> TextEdit?)? = nil,
         horizontalMargin: CGFloat? = nil, verticalMargin: CGFloat? = nil, lineHeight: CGFloat? = nil,
         contextMenu: (@MainActor () -> EditorContextMenu?)? = nil, showsLineNumbers: Bool = false,
-        isPlainText: Bool = false
+        isPlainText: Bool = false, diagramLanguage: DiagramLanguage? = nil
     ) {
         self.contextMenu = contextMenu
         self.theme = theme
@@ -80,6 +83,7 @@ public struct EditorConfiguration {
         self.isEditable = isEditable
         self.taskToggle = taskToggle
         self.isPlainText = isPlainText
+        self.diagramLanguage = diagramLanguage
     }
 }
 
@@ -104,6 +108,7 @@ final class EditorCore {
         chrome = EditorChrome(style: style)
         highlight = HighlightController(storage: storage, style: style)
         fragmentFactory = FragmentFactory(chrome: chrome)
+        highlight.diagramLanguage = configuration.diagramLanguage
         highlight.isPlainText = configuration.isPlainText
     }
 
@@ -131,6 +136,7 @@ final class EditorCore {
             || newConfiguration.showsLineNumbers != configuration.showsLineNumbers
         configuration = newConfiguration
         appearance = newAppearance
+        highlight.diagramLanguage = newConfiguration.diagramLanguage
         highlight.isPlainText = newConfiguration.isPlainText
         // A new line width only moves the insets; the view recomputes them in the same place as for a style.
         guard restyle else { return widthChanged }
