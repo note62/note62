@@ -173,7 +173,11 @@ extension AttachmentProtection {
             let target = path.removingPercentEncoding ?? path
             let name = target.split(separator: "/", omittingEmptySubsequences: false).last.map(String.init) ?? ""
             let fileExtension = (name as NSString).pathExtension.lowercased()
-            if let vault = link(target: VaultURL.unescapingMarkdown(written), range: destination.range) {
+            // `//vault/…` in Markdown is a path of the vault for the renderer (`protocolRelativeLinks`), not a URL.
+            let vault =
+                written.hasPrefix("//")
+                ? nil : link(target: VaultURL.unescapingMarkdown(written), range: destination.range)
+            if let vault {
                 result.append(vault)
                 continue
             }

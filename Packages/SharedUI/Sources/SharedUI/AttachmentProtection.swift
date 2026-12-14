@@ -129,7 +129,9 @@ enum AttachmentProtection {
     static func fileLinks(in text: String) -> [FileLink] {
         let document = MarkdownDocument(text)
         // Not filtered by the kind of the target (`.geojson`, no extension): the attachments of the vault decide.
-        var result = document.links.filter { !$0.target.isEmpty && (!$0.isExternal || isVaultURL($0.target)) }.map {
+        var result = document.links.filter {
+            !$0.target.isEmpty && (!$0.isExternal || isVaultURL($0.target)) && !$0.target.hasPrefix("//")
+        }.map {
             var file =
                 link(target: $0.target, range: $0.targetRange)
                 ?? FileLink(

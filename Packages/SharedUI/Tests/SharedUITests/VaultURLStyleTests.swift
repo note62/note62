@@ -141,12 +141,12 @@ import Testing
         #expect(elapsed < .seconds(2))
     }
 
-    /// The page of the preview is `note62://app/…`: a URL without the scheme (`//vault/…`) shows a file of the vault.
+    /// The page of the preview is `note62://app/…`: a URL without the scheme (`//vault/…`) in raw HTML shows a file of
+    /// the vault. In Markdown the renderer reads it as a path (`aProtocolRelativeVaultPathIsNotAVaultURL`).
     @Test(arguments: [
         "<img src=\"//vault/attachments/photo.png\">\n",
         "<div style=\"background:url(//vault/attachments/photo.png)\">x</div>\n",
         "<img srcset=\"//vault/attachments/photo.png 2x\">\n",
-        "![photo](//vault/attachments/photo.png)\n",
     ])
     func aSchemeRelativeVaultURLIsFound(_ markdown: String) {
         let path = "attachments/photo.png"
@@ -263,6 +263,19 @@ import Testing
         let found = AttachmentProtection.attachments(
             in: markdown, of: "Note.md", index: NoteLinkIndex(root: tree), tree: tree)
         #expect(found == [path])
+    }
+
+    /// In Markdown `//vault/…` is the folder `vault` of the vault, not the scheme of the preview: the only reading
+    /// is the one of the renderer, so no copy is planned for `attachments/photo.png`.
+    @Test(arguments: [
+        "[x](//vault/attachments/photo.png)\n", "![](//vault/attachments/photo.png)\n",
+        "[x][d]\n\n[d]: //vault/attachments/photo.png\n",
+    ])
+    func aProtocolRelativeVaultPathIsNotAVaultURL(_ markdown: String) {
+        let tree = AttachmentLinkDestinationTests().tree(with: ["vault/attachments/photo.png", "attachments/photo.png"])
+        let found = AttachmentProtection.attachments(
+            in: markdown, of: "Note.md", index: NoteLinkIndex(root: tree), tree: tree)
+        #expect(found == ["vault/attachments/photo.png"])
     }
 
     /// From a note in a folder, `//images/photo.png` is the file at the root of the vault, as the preview shows it,
