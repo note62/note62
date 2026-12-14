@@ -59,7 +59,9 @@ extension VaultSession {
         case .note(let path):
             return homeNotePath(path)
         case .dailyNote:
-            guard dailyNotesEnabled, let path = await openDailyNote(reveal: false), !isLockedPath(path) else {
+            guard dailyNotesEnabled, let path = await openDailyNote(reveal: false), !isLockedPath(path),
+                !isHeldByMove(path)
+            else {
                 return nil
             }
             return path

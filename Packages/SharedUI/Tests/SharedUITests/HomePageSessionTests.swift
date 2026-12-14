@@ -164,6 +164,19 @@ private func homeSession(
         #expect(await session.emptyWindowTarget() == .note("Home.md"))
     }
 
+    /// Today's daily note being moved to the trash from the last tab: the note changed last takes its place.
+    @Test func aDailyHomeNoteBeingTrashedIsNotTheReplacement() async throws {
+        let (session, folder) = try await homeSession(.dailyNote)
+        defer {
+            session.stop()
+            withExtendedLifetime(folder) {}
+        }
+        session.items.beingTrashed.insert("Journal/2026-12-11.md")
+        session.closeActiveTab()
+        await session.emptyWindowTask?.value
+        #expect(session.tabs.map(\.path) == ["Sub/B.md"])
+    }
+
     @Test func closingTheLastTabOpensTheHomeNote() async throws {
         let (session, folder) = try await homeSession(.note("Home.md"))
         defer {

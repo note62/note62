@@ -39,7 +39,7 @@ extension VaultSession {
             for child in item.children {
                 if child.isFolder {
                     collect(child)
-                } else if child.kind == .note && !child.isLocked {
+                } else if child.kind == .note && !child.isLocked && !isHeldByMove(child.id) {
                     candidates.append(child.id)
                 }
             }
@@ -68,7 +68,8 @@ extension VaultSession {
             // The daily note is made when it is missing; when that fails the note changed last is opened.
             let path = await openDailyNote(reveal: false)
             guard !isStopped, !Task.isCancelled, tabs.isEmpty else { return }
-            if let path, !isLockedPath(path) {
+            // A daily note being moved to the trash cannot be opened: the note changed last takes its place.
+            if let path, !isLockedPath(path), !isHeldByMove(path) {
                 open(path)
                 return
             }
