@@ -250,6 +250,7 @@ enum AttachmentProtection {
     static func planProtection(vault: Vault, tree: TreeItem, notes: [String]) -> AttachmentProtectionPlan {
         var plan = AttachmentProtectionPlan()
         let index = NoteLinkIndex(root: tree)
+        let used = UsageContext(index: index, tree: tree, vault: vault, session: nil)
         let protecting = Set(notes.map(VaultPath.normalized))
         var all = Set<String>()
         for note in notes {
@@ -269,7 +270,7 @@ enum AttachmentProtection {
                 unreadable.append(other.id)
                 continue
             }
-            for path in attachments(in: text, of: other.id, index: index, tree: tree) where all.contains(path) {
+            for path in filesUsed(by: text, of: other.id, in: used) where all.contains(path) {
                 sharedWith[path, default: []].append(other.id)
             }
         }
@@ -304,6 +305,7 @@ enum AttachmentProtection {
         vault: Vault, tree: TreeItem, notes: [String], session: LockSession
     ) -> ReleasePlan {
         let index = NoteLinkIndex(root: tree)
+        let used = UsageContext(index: index, tree: tree, vault: vault, session: session)
         let releasing = Set(notes.map(VaultPath.normalized))
         var candidates = Set<String>()
         var issues: [AttachmentIssue] = []
@@ -327,7 +329,8 @@ enum AttachmentProtection {
                 issues.append(AttachmentIssue(path: other.id, reason: .noteUnreadable))
                 return ReleasePlan(release: [], issues: issues, owners: owners)
             }
-            candidates.subtract(attachments(in: text, of: other.id, index: index, tree: tree))
+            candidates.subtract(
+                filesUsed(by: text, of: other.id, in: used))
         }
         return ReleasePlan(release: candidates.sorted(), issues: issues, owners: owners)
     }
@@ -338,12 +341,13 @@ enum AttachmentProtection {
     static func sharedNow(paths: [String], vault: Vault, tree: TreeItem, locking: [String]) -> Set<String> {
         guard !paths.isEmpty else { return [] }
         let index = NoteLinkIndex(root: tree)
+        let used = UsageContext(index: index, tree: tree, vault: vault, session: nil)
         let own = Set(locking.map(VaultPath.normalized))
         let wanted = Set(paths)
         var shared = Set<String>()
         for other in notes(in: tree, where: { !$0.isLocked && !own.contains(VaultPath.normalized($0.id)) }) {
             guard let text = plainText(vault, other.id) else { return wanted }
-            shared.formUnion(attachments(in: text, of: other.id, index: index, tree: tree).filter(wanted.contains))
+            shared.formUnion(filesUsed(by: text, of: other.id, in: used).filter(wanted.contains))
         }
         return shared
     }
@@ -354,11 +358,12 @@ enum AttachmentProtection {
         vault: Vault, tree: TreeItem, releasing: [String], session: LockSession
     ) -> Set<String>? {
         let index = NoteLinkIndex(root: tree)
+        let used = UsageContext(index: index, tree: tree, vault: vault, session: session)
         let own = Set(releasing.map(VaultPath.normalized))
         var linked = Set<String>()
         for other in notes(in: tree, where: { $0.isLocked && !own.contains(VaultPath.normalized($0.id)) }) {
             guard let text = lockedText(vault, other.id, session: session) else { return nil }
-            linked.formUnion(attachments(in: text, of: other.id, index: index, tree: tree))
+            linked.formUnion(filesUsed(by: text, of: other.id, in: used))
         }
         return linked
     }
