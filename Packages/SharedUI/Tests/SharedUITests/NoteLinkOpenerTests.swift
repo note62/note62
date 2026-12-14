@@ -6,9 +6,9 @@ import VaultKit
 
 @MainActor
 @Suite struct NoteLinkOpenerTests {
-    private func makeModel(store: InMemoryVaultStore = InMemoryVaultStore(), bookmarks: FakeBookmarks = FakeBookmarks())
-        -> AppModel
-    {
+    private func makeModel(
+        store: InMemoryVaultStore = InMemoryVaultStore(), bookmarks: FakeBookmarks = FakeBookmarks()
+    ) -> AppModel {
         AppModel(
             store: store, bookmarks: bookmarks.service,
             welcomeNote: { WelcomeNote(fileName: "Welcome.md", text: "# Welcome\n") },
