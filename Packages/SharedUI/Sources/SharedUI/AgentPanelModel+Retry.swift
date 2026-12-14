@@ -7,6 +7,8 @@ enum RetryRecipient: Equatable {
     case provider(ProviderChoice, baseURL: URL?)
     case device
     case acp(id: String, command: ACPAgentCommand)
+    /// A remote agent at its address: a changed address or agent of the server is another recipient.
+    case remote(id: String, address: String, agentID: String?)
 }
 
 /// The last message of the conversation as it was sent, kept for "Try Again".
@@ -32,6 +34,9 @@ extension AgentPanelModel {
                 return nil
             }
             return .acp(id: id, command: agent.command)
+        case .remote(let id):
+            guard enabled.isAgentEnabled(AgentChoiceKey.remote(id)), let agent = remoteAgent(id) else { return nil }
+            return .remote(id: id, address: agent.address, agentID: agent.agentID)
         case .onDevice:
             return enabled.isAgentEnabled(AgentChoiceKey.device) ? .device : nil
         case .api:
@@ -66,11 +71,13 @@ extension AgentPanelModel {
         applySettings()
         leaveConversationThatCannotGoOn()
         guard let turn = retryTarget else { return }
+        let unsaved = hasUnsavedEdits()
         guard willSend(nil) else {
             // The failure stays retryable: the warning is shown once and does not end the offer.
             if entries.last?.kind != .notice(.noteNotSaved) { append(.notice(.noteNotSaved)) }
             return
         }
+        if unsaved { noteVaultChange() }
         _ = beginTurn(turn.text, attached: turn.attached, retrying: turn)
     }
 
@@ -79,7 +86,7 @@ extension AgentPanelModel {
     func beginTurn(_ text: String, attached: AgentContext, retrying: RetryableTurn?) -> Bool {
         // An ACP agent has its own session (made in `runACP`); the direct API and the device model use `AgentSession`.
         var session: AgentSession?
-        if !backend.isACP {
+        if !backend.usesACP {
             guard let prepared = try? prepareSession() else { return false }
             session = prepared
         }
@@ -88,6 +95,7 @@ extension AgentPanelModel {
         if let retrying {
             dropFailedAttempt(of: retrying)
             userEntryID = retrying.userEntryID
+            rebuildRemoteHandoff(before: retrying.userEntryID)
         } else {
             draft = ""
             append(
@@ -110,6 +118,19 @@ extension AgentPanelModel {
         return true
     }
 
+    /// A remote agent that has no connection now gets the conversation as context when it cannot load the session. What
+    /// was kept when the connection broke holds the question of the failed attempt and the part of the answer that came,
+    /// and the retry sends that question as the prompt and discards the part: the context is made again from the
+    /// transcript as it stands, up to (not including) the question.
+    private func rebuildRemoteHandoff(before userEntryID: Int) {
+        guard case .remote = backend, acp.run == nil, !viewingOnly,
+            let end = entries.firstIndex(where: { $0.id == userEntryID })
+        else { return }
+        handoff = Self.handoffTurns(
+            of: Array(entries[min(freshContextStart, end)..<end]),
+            limit: Self.handoffLimit(backend: backend, provider: provider))
+    }
+
     /// Takes the failure and the answer that arrived before it out of the transcript (the attempt starts again).
     /// Steps, plans, proposals and notices stay: they happened.
     private func dropFailedAttempt(of turn: RetryableTurn) {
@@ -127,11 +148,5 @@ extension AgentPanelModel {
     func noteTurnFailure() {
         guard let last = entries.last, case .failure(let failure) = last.kind, failure.allowsRetry else { return }
         retryableTurn?.failureID = last.id
-    }
-}
-
-extension AgentBackend {
-    fileprivate var isACP: Bool {
-        if case .acp = self { true } else { false }
     }
 }

@@ -188,6 +188,7 @@ enum AgentTexts {
             String(localized: "The agent used more than \(rounds) rounds of tools and was stopped.")
         case .acpSandboxed, .acpAgentMissing, .acpLaunch, .acpDisconnected, .quickAction, .onDevice:
             String(localized: "This agent is not available on this device.")
+        case .remoteLink(let issue): RemoteAgentText.issue(issue)
         case .noteNotAvailable: String(localized: "This note is locked or excluded from the agent.")
         case .other(let detail): detail
         }

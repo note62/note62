@@ -38,7 +38,7 @@ extension AgentPanelModel {
     }
 
     public var emptyNote: AgentEmptyNote {
-        if case .acp = backend { return .ownTools }
+        if backend.usesACP { return .ownTools }
         if backend == .onDevice { return .answersOnly }
         return effective.permission.allowsProposals ? .approval : .readOnly
     }
@@ -51,10 +51,7 @@ extension AgentPanelModel {
     /// What the panel needs before it can send: an agent, a key, the index, or nothing.
     public var availability: AgentAvailability {
         if choices.isEmpty { return .noAgent }
-        if case .acp(let id) = backend {
-            if acpAgent(id) == nil { return .acpAgentMissing }
-            return isSandboxed ? .acpSandboxed : .ready
-        }
+        if let acp = acpAvailability { return acp }
         if backend == .onDevice {
             if case .unavailable(let reason) = onDevice.availability { return .onDeviceUnavailable(reason) }
             return indexProvider() == nil ? .needsIndex : .ready

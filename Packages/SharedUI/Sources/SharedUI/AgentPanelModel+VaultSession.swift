@@ -33,5 +33,16 @@ extension AgentPanelModel {
             acpLauncher: acpLauncher, isSandboxed: isSandboxed, mcpServers: mcpServers,
             vaultChanges: session.changes(), protectedPaths: { [weak session] in session?.protectedPaths ?? [] },
             history: historyDirectory.map { AgentHistoryConfiguration(session: session, directory: $0) })
+        hasUnsavedEdits = { [weak session] in session?.openNote?.isDirty ?? false }
+        // What a remote agent changes on the server comes into the vault with the synchronization.
+        if let sync = session.sync {
+            attachSyncRuns(
+                sync.reports.stream(), requestSync: { [weak sync] in Task { await sync?.syncNow() } },
+                // Twice inside: a run that was going when it is called may have looked at the vault before the last edit.
+                syncPending: { [weak sync] in
+                    guard let sync else { return .ready }
+                    return await sync.synchronizeBeforeConnecting()
+                })
+        }
     }
 }

@@ -178,6 +178,7 @@ struct AgentNewConversationButton: View {
         switch choice {
         case .provider(let provider): ProviderTitle.text(provider)
         case .acp(let id): String(localized: "\(model.acpAgentTitle(id)) · ACP · local")
+        case .remote(let id): String(localized: "\(model.remoteAgentTitle(id)) · ACP · remote")
         }
     }
 
