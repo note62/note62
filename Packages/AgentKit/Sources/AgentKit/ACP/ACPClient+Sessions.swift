@@ -54,6 +54,7 @@ extension ACPClient {
             throw error
         }
         sessions[id]?.replaying = false
+        sessions[id]?.configOptions = ACPConfigOption.list(response: result)
         adoptModes(of: id, from: result)
     }
 }

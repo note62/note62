@@ -37,7 +37,7 @@ Blok se v náhledu poznámky (04) vyhodnotí nad indexem stejným kódem jako po
 
 ## Definice pohledu (blok ` ```view `)
 
-Na Macu se definice upravuje klikáním na liště pohledu (Filtr, Řazení, Seskupení, Vlastnosti; co kterému tlačítku patří, je v [09](09-gui.md)). Text níže je tentýž zápis, který lišta mění; je za tlačítkem „Pokročilé“ a hodí se na to, co lišta neumí vyjádřit (komentáře, sloupce s typem, `totals`).
+Na Macu se definice upravuje klikáním na liště pohledu (Filtr, Řazení, Seskupení, Vlastnosti; co kterému tlačítku patří, je v [09](09-gui.md)). Text níže je tentýž zápis, který lišta mění; je za tlačítkem „Pokročilé“ (pod polem je výčet klíčů platných pro typ pohledu a odkaz na průvodce) a hodí se na to, co lišta neumí vyjádřit (komentáře, sloupce s typem, `totals`).
 
 Řádky `klíč: hodnota`, prázdné řádky a řádky začínající `#` se přeskočí. Seznamy jdou v hranatých závorkách nebo bez nich, oddělené čárkami; hodnotu s čárkou nebo mezerami na kraji dej do uvozovek (`"…"`, v nich `\"` a `\\`). `type` je povinný, klíč, který pro daný typ nepatří, je chyba (nic se tiše neignoruje). Chyba má řádek a sloupec v těle bloku a v náhledu se ukáže místo pohledu.
 

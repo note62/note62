@@ -18,6 +18,7 @@ extension ACPClient {
                 return
             }
             let parsed = ACPSessionUpdate(update)
+            if handleConfigOptionsUpdate(parsed, sessionID: sessionID) { return }
             eventSink.yield(.update(sessionID: sessionID, parsed))
             yieldLimits(of: parsed, update: update, params: params, sessionID: sessionID)
             let isModeUpdate = update["sessionUpdate"]?.stringValue == "current_mode_update"

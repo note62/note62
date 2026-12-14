@@ -446,7 +446,8 @@ private let gardenFile: JSONValue = ["file_path": "Garden.md"]
         let setup = try await setup([[.text("One.")]])
         defer { finish(setup) }
         #expect(await ask(setup, "Hello"))
-        setup.settings.addExcludedFolder("Personal")
+        // The agent announced its options, which gave the vault settings of its own: the folder goes there.
+        setup.settings.updateSettings(for: setup.session.vault.id) { $0.excludedFolders.append("Personal") }
         setup.panel.applySettings()
         #expect(setup.panel.entries.map(\.kind) == [.notice(.foldersChanged)])
     }

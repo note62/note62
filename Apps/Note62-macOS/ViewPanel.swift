@@ -255,7 +255,9 @@ struct ViewPanel: View {
         if let failure = model.loadFailure {
             ContentUnavailableView(
                 "The view cannot be shown", systemImage: "exclamationmark.triangle",
-                description: Text(ViewText.message(failure)))
+                description: Text(ViewText.message(failure))
+            )
+            .frame(maxWidth: .infinity, maxHeight: .infinity)
         } else {
             switch model.result {
             case .table(let table)?: ViewTableView(session: session, model: model, table: table)

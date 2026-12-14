@@ -139,7 +139,7 @@ actor FakeAgent {
 /// The standard answers of an agent to `initialize` and `session/new`; everything else goes to `other`.
 func scriptedAgent(
     protocolVersion: Int = 1, mcpHTTP: Bool = true, session: String = "sess-1", loadSession: Bool = false,
-    modes: JSONValue? = nil,
+    modes: JSONValue? = nil, sessionExtra: [String: JSONValue] = [:],
     other: @escaping FakeAgent.Handler = { _, _, _, _ in }
 ) -> FakeAgent.Handler {
     { agent, method, id, params in
@@ -157,7 +157,7 @@ func scriptedAgent(
                     "authMethods": [],
                 ])
         case "session/new":
-            var result: JSONValue = ["sessionId": .string(session)]
+            var result: JSONValue = .object(["sessionId": .string(session)].merging(sessionExtra) { $1 })
             if let modes, case .object(var fields) = result {
                 fields["modes"] = modes
                 result = .object(fields)
@@ -262,13 +262,15 @@ struct ACPHarness {
         permissions: RecordingPermissions = RecordingPermissions { _ in .cancelled },
         cancelGrace: Duration = .seconds(5), mcpHTTP: Bool = true, loadSession: Bool = false,
         maxReadBytes: Int? = nil, allowsWrites: Bool = true, modes: JSONValue? = nil,
+        sessionExtra: [String: JSONValue] = [:],
         other: @escaping FakeAgent.Handler = { _, _, _, _ in }
     ) async throws -> ACPHarness {
         let env = try await Env(files: files, excluded: excluded)
         let (clientTransport, agentTransport) = makePipePair()
         let agent = FakeAgent(
             transport: agentTransport,
-            handler: scriptedAgent(mcpHTTP: mcpHTTP, loadSession: loadSession, modes: modes, other: other))
+            handler: scriptedAgent(
+                mcpHTTP: mcpHTTP, loadSession: loadSession, modes: modes, sessionExtra: sessionExtra, other: other))
         await agent.start()
         var configuration = ACPClientConfiguration()
         configuration.cancelGrace = cancelGrace

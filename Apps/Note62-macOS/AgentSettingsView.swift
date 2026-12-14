@@ -40,7 +40,7 @@ struct AgentSettingsView: View {
         }
         .formStyle(.grouped)
         .padding(.vertical, 4)
-        .frame(height: 640)
+        .frame(maxHeight: .infinity)
         .task { await settings.refreshAllKeys() }
         .task {
             if !BuildFlavor.isSandboxed { searchPath = await LoginShellPath.read() }
@@ -187,7 +187,7 @@ private struct AgentListSection: View {
     private var customCommandRow: some View {
         LabeledContent("Program and arguments") {
             HStack(spacing: 8) {
-                TextField("Program and arguments", text: $customCommand, prompt: Text(verbatim: "my-agent --acp"))
+                TextField("Program and arguments", text: $customCommand, prompt: Text(verbatim: ""))
                     .labelsHidden()
                     .multilineTextAlignment(.trailing)
                     .autocorrectionDisabled()

@@ -42,8 +42,8 @@ struct AgentEditor: View {
 
     @ViewBuilder private func fields(_ agent: ACPAgentSetting) -> some View {
         field("Name", text: $name, prompt: Text("Name"))
-        field("Command", text: $executable, prompt: Text(verbatim: "claude-agent-acp"))
-        field("Arguments", text: $arguments, prompt: Text(verbatim: "--flag value"))
+        field("Command", text: $executable, prompt: Text(verbatim: ""))
+        field("Arguments", text: $arguments, prompt: Text(verbatim: ""))
         VStack(alignment: .leading, spacing: 4) {
             Text("Environment variables").font(.callout)
             TextEditor(text: $environment)
@@ -103,7 +103,7 @@ struct AgentEditor: View {
                 }
             }
             HStack {
-                TextField("Variable", text: $secretName, prompt: Text(verbatim: "ANTHROPIC_API_KEY"))
+                TextField("Variable", text: $secretName, prompt: Text(verbatim: ""))
                     .autocorrectionDisabled()
                 SecureField("Value", text: $secretValue, prompt: Text("Value"))
                 Button("Save") {

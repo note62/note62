@@ -62,6 +62,8 @@ public actor ACPClient {
         var replaying = false
         /// The mode the agent announced while it replayed a loaded session.
         var replayedMode: String?
+        /// The options the agent announced (`ACPConfigOption`).
+        var configOptions: [ACPConfigOption] = []
     }
 
     /// Updates, proposals, outside changes and the end of the connection. Has one consumer.
@@ -200,7 +202,9 @@ public actor ACPClient {
         guard let id = result["sessionId"]?.stringValue, !id.isEmpty else {
             throw ACPError.malformed("The response to session/new has no session id.")
         }
-        sessions[id] = SessionState()
+        var state = SessionState()
+        state.configOptions = ACPConfigOption.list(response: result)
+        sessions[id] = state
         adoptModes(of: id, from: result)
         return id
     }
