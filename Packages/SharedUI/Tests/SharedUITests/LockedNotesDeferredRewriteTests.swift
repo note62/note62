@@ -171,4 +171,43 @@ import VaultKit
             try plainText(session, folder, "Secret.md.n62lock")
                 == "See [[Manuals/Page]] and [p](Manuals/Page.md).\n")
     }
+
+    @Test func recordsStayWhenAFolderCannotBeListed() async throws {
+        let folder = try vaultFolder()
+        try folder.write("Hidden/Other.md", "# Other\n")
+        let session = try await lockedVault(folder)
+        defer { session.stop() }
+        try await rename(session, "Garden.md", to: "Orchard")
+        VaultSession.ScanIO.setUnreadable(["Hidden"], in: session.vault)
+        defer { VaultSession.ScanIO.setUnreadable([], in: session.vault) }
+
+        try await session.locks.unlock(password: "pw")
+        await session.applyDeferredRewrites()
+        #expect(session.lockJournal.acknowledged(by: session.lockDeviceID).isEmpty)
+        #expect(try plainText(session, folder, "Secret.md.n62lock").contains("[[Garden]]"))
+
+        VaultSession.ScanIO.setUnreadable([], in: session.vault)
+        await session.applyDeferredRewrites()
+        #expect(session.lockJournal.acknowledged(by: session.lockDeviceID).count == 1)
+        #expect(try plainText(session, folder, "Secret.md.n62lock").contains("[[Orchard]]"))
+    }
+
+    @Test func unlockingForGoodWaitsForTheRewritesThatRun() async throws {
+        let folder = try vaultFolder()
+        let session = try await lockedVault(folder)
+        defer { session.stop() }
+        try await rename(session, "Garden.md", to: "Orchard")
+        try await session.locks.unlock(password: "pw")
+        await session.applyDeferredRewrites()
+
+        // A pass that is still running.
+        let (stream, release) = AsyncStream<Void>.makeStream()
+        session.deferredRewriteTask = Task { for await _ in stream { break } }
+        let unlocking = Task { try await session.unlockNotePermanently("Secret.md.n62lock") }
+        try? await Task.sleep(for: .milliseconds(300))
+        #expect(folder.exists("Secret.md.n62lock") && !folder.exists("Secret.md"))
+        release.yield()
+        _ = try await unlocking.value
+        #expect(folder.exists("Secret.md") && !folder.exists("Secret.md.n62lock"))
+    }
 }

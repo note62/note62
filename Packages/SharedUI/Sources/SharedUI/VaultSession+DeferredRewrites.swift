@@ -25,8 +25,8 @@ public struct DeferredRewriteIssue: Sendable, Equatable {
 /// What a pass over the locked notes needs.
 struct DeferredRewriteJob: Sendable {
     var vault: Vault
-    var notes: [String]
-    var rewriter: DeferredLinkRewriter
+    /// The aliases of the notes by their plain paths (the index knows them, the pass does not read plain notes).
+    var aliases: [String: [String]]
     var steps: [[DeferredLinkRewriter.Move]]
     var session: LockSession
     var key: LockPublicKey
@@ -79,6 +79,19 @@ extension VaultSession {
         await task.value
     }
 
+    /// Unlocks for good after the rewrites that run (or are queued) are done: the pass would find the plain note
+    /// instead of the encrypted one, skip it and acknowledge the records, and its links would never be fixed.
+    func unlockNotes(at paths: [String]) async throws -> FolderLockResult {
+        let previous = deferredRewriteTask
+        let work = Task { @MainActor [weak self] () -> Result<FolderLockResult, Error> in
+            await previous?.value
+            guard let self else { return .failure(NoteLockFailure.failed("the vault is closed")) }
+            do { return .success(try await self.unlockNotesNow(at: paths)) } catch { return .failure(error) }
+        }
+        deferredRewriteTask = Task { _ = await work.value }
+        return try await work.value.get()
+    }
+
     private func runDeferredRewrites() async {
         guard let unlocked = locks.currentSession, !isStopped else { return }
         let journal = lockJournal
@@ -94,13 +107,15 @@ extension VaultSession {
         }
         let key = unlocked.encryptionKey
         guard key.suite.isSupportedHere else { return }
-        let snapshot = linkSnapshotForRewrites()
+        let aliases = Dictionary(
+            indexedNotes.map { (VaultPath.normalized($0.path), Self.aliases(inFrontmatter: $0.frontmatterJSON)) },
+            uniquingKeysWith: { _, last in last })
         let vault = vault
         let outcome = await runningTransition {
             await OffMain.job {
                 Self.replayRewrites(
                     DeferredRewriteJob(
-                        vault: vault, notes: snapshot.locked, rewriter: snapshot.rewriter, steps: steps,
+                        vault: vault, aliases: aliases, steps: steps,
                         session: unlocked, key: key))
             }.value
         }
@@ -114,11 +129,9 @@ extension VaultSession {
 
     /// The vault as it is now, as the links see it, and the locked notes to go through. A locked note is a note of
     /// its plain name (`Note.md`), a protected attachment a file of its plain name.
-    private func linkSnapshotForRewrites() -> (rewriter: DeferredLinkRewriter, locked: [String]) {
-        var aliases: [String: [String]] = [:]
-        for note in indexedNotes {
-            aliases[VaultPath.normalized(note.path)] = Self.aliases(inFrontmatter: note.frontmatterJSON)
-        }
+    private nonisolated static func linkSnapshotForRewrites(
+        _ root: TreeItem, aliases: [String: [String]]
+    ) -> (rewriter: DeferredLinkRewriter, locked: [String]) {
         var notes: [DeferredLinkRewriter.Note] = []
         var files: [String] = []
         var locked: [String] = []
@@ -144,7 +157,14 @@ extension VaultSession {
     nonisolated static func replayRewrites(_ job: DeferredRewriteJob) -> DeferredRewriteOutcome {
         let (vault, session, key) = (job.vault, job.session, job.key)
         var outcome = DeferredRewriteOutcome()
-        for path in job.notes {
+        // The notes come from the whole inventory: a folder that cannot be listed leaves its locked notes out, and
+        // the records must not be acknowledged then (the notes would never be fixed).
+        guard case .success(let tree) = scanInventory(job.vault) else {
+            outcome.incomplete = true
+            return outcome
+        }
+        let snapshot = linkSnapshotForRewrites(tree, aliases: job.aliases)
+        for path in snapshot.locked {
             guard let url = try? vault.url(for: path) else { continue }
             guard FileManager.default.fileExists(atPath: url.path) else { continue }  // gone since the tree was read
             guard let data = try? Data(contentsOf: url), let plain = try? session.decrypt(data),
@@ -154,7 +174,7 @@ extension VaultSession {
                 continue
             }
             let plainPath = String(path.dropLast(Vault.lockedSuffix.count))
-            let result = job.rewriter.rewrite(text, at: plainPath, steps: job.steps)
+            let result = snapshot.rewriter.rewrite(text, at: plainPath, steps: job.steps)
             for issue in result.issues {
                 outcome.issues.append(DeferredRewriteIssue(path: path, line: issue.line, message: issue.message))
             }

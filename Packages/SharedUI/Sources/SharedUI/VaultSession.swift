@@ -127,8 +127,7 @@ public final class VaultSession {
     public var unprotectedMovedNotes: [String] = []
     /// Folders that were renamed or moved and whose protection mark could not be written at the new place.
     public var unmarkedFolders: [String] = []
-    /// Links in locked notes that a deferred rewrite could not fix (docs/16): the person repairs them by hand. Replaced
-    /// by every run that rewrites links.
+    /// Links in locked notes that a deferred rewrite could not fix (docs/16), for a repair by hand.
     public internal(set) var deferredRewriteIssues: [DeferredRewriteIssue] = []
     /// The synchronization of the vault (docs/06); `nil` when the app has none (tests, tools).
     public let sync: SyncService?

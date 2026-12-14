@@ -31,6 +31,18 @@ struct DeferredLinkRewriterTests {
         #expect(!second.isChanged)
     }
 
+    @Test func replayKeepsALinkThatWasFixedAlreadyWhenTheNamesCollide() {
+        // `A.md` became `B.md` while `folder/B.md` exists: `[[B]]` is the link that was fixed already. Read against the
+        // vault as it was before the move it points to `folder/B.md`, which must not be "disambiguated" into
+        // `[[folder/B]]`.
+        let vault = rewriter(notes: ["Secret.md", "B.md", "folder/B.md"])
+        let steps = [[Move(from: "A.md", to: "B.md")]]
+        let result = vault.rewrite("[[B]] and [x](B.md)\n", at: "Secret.md", steps: steps)
+        #expect(result.text == "[[B]] and [x](B.md)\n")
+        #expect(!result.isChanged)
+        #expect(vault.rewrite(result.text, at: "Secret.md", steps: steps).text == result.text)
+    }
+
     @Test func chainOfMovesGivesTheSameTextFromAnyStartingPoint() {
         let vault = rewriter(notes: ["Secret.md", "Gamma.md"])
         let steps = [[Move(from: "Alpha.md", to: "Beta.md")], [Move(from: "Beta.md", to: "Gamma.md")]]

@@ -79,7 +79,8 @@ public struct DeferredLinkRewriter: Sendable {
             let before = after[step].applying(reverses[step])
             var warnings: [LinkWarning] = []
             let context = LinkRefactor.LinkEditContext(
-                path: paths[step], map: maps[step], before: before, after: after[step], keepBrokenPaths: false)
+                path: paths[step], map: maps[step], before: before, after: after[step], keepBrokenPaths: false,
+                movedTargetsOnly: true)
             do {
                 let edit = try LinkRefactor.editedText(result.text, in: context, warnings: &warnings)
                 if let edit {

@@ -451,7 +451,7 @@ extension VaultSession {
         return try await unlockNotes(at: Self.lockedNotePaths(in: folder))
     }
 
-    private func unlockNotes(at paths: [String]) async throws -> FolderLockResult {
+    func unlockNotesNow(at paths: [String]) async throws -> FolderLockResult {
         for path in paths {
             guard let item = root.item(at: path), item.isLocked else { throw NoteLockFailure.notAvailable(path) }
         }
