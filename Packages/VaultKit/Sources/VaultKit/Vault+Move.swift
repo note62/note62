@@ -18,7 +18,10 @@ extension Vault {
             // on a case-insensitive volume.
             let actualSource = actualSpelling(of: source)
             try performMove(from: source, to: destination)
-            followFolderRoles(from: actualSource, to: actualSpelling(of: destination), locked: locked)
+            let actualDestination = actualSpelling(of: destination)
+            followFolderRoles(from: actualSource, to: actualDestination, locked: locked)
+            // The home page follows every move, also one of an agent through the server (no window sees it).
+            if locked { try? applyHomePageChange { $0.following([(from: actualSource, to: actualDestination)]) } }
         }
     }
 

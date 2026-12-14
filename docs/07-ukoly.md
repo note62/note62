@@ -149,6 +149,7 @@ V postranním panelu na Macu jdou pohledy v pořadí Dnes, Podle oblasti, Podle 
 
 Struktura vaultu se nevynucuje; seskupení funguje bez nastavení a s nastavením se zpřesní.
 
+- **Odkazy v textu úkolu** (Mac, #518): v pohledu úkolů se wikiodkaz a Markdown odkaz ukáže svým popiskem (`[[Poznámka|alias]]` jako „alias“, `[[Poznámka#Nadpis]]` jako „Poznámka › Nadpis“, `.md` se vynechá), ne syntaxí. Odkaz, který někam vede, je barevný a klik ho otevře stejně jako ⌘-klik v poznámce; adresa (`https://…`) se otevře v prohlížeči. Odkaz, který nikam nevede, je jen jeho popisek, neklikací (`TaskTextParts` v SharedUI).
 - **Seskupit podle** v pohledech úkolů: **složka nejvyšší úrovně** (funguje bez nastavení), **oblast**, **projekt**. Pohled **Úkoly → Podle oblastí** seskupí podle oblastí a uvnitř podle projektů.
 - **Role složek** ([01](01-architektura.md), „Role složek“): oblastí je každá **podsložka** složky s rolí `areas`, projektem každá podsložka složky s rolí `projects`. Poznámka přímo ve složce s rolí (ne v podsložce) do žádné oblasti ani projektu nepatří. Hlubší vnoření se počítá k podsložce první úrovně (`Oblasti/Zdraví/Běh/a.md` je oblast „Zdraví“).
 - **Deník:** složka s rolí `journal` (denní poznámky, [01](01-architektura.md)) není oblast ani projekt, úkoly v denních poznámkách jsou tedy bez oblasti a projektu, pokud je nenesou ve vlastnostech (`task_area`). Role `journal` na seskupení úkolů nic nemění. Při „Nepoužívat“ se denní poznámky nezakládají, úkoly v existujících souborech zůstávají a zobrazují se jako dřív.

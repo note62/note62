@@ -310,6 +310,7 @@ extension VaultSession {
         openAttachmentPath = openAttachmentPath.map(map)
         items.pinned = items.pinned.map(map)
         remapFavorites(moves)
+        remapHomePage(moves)
         recordPathChange(moves: moves)
         if let path = note.path, map(path) != path {
             let newPath = map(path)

@@ -1,3 +1,4 @@
+import EditorKit
 import Foundation
 import IndexKit
 import Observation
@@ -468,5 +469,17 @@ public final class TaskViewModel {
             failure = .unavailable
         }
         return false
+    }
+}
+
+extension TaskViewModel {
+    /// The text of the task of `row` with its links shown by their labels; a link that points nowhere is its label.
+    public func textParts(of row: TaskViewRow) -> [TaskTextPart] {
+        TaskTextParts.parts(of: row.task.text) { session.resolve($0, from: row.notePath) != nil }
+    }
+
+    /// Opens what a link in the text of the task of `row` points to, as a ⌘-click in the note would.
+    public func openLink(_ link: EditorLink, of row: TaskViewRow) {
+        _ = session.openLink(link, from: row.notePath, inNewTab: false)
     }
 }
