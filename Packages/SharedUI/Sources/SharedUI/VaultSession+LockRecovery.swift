@@ -155,9 +155,11 @@ extension VaultSession {
             let record = mark.record
             let locking = record.direction == .lock
             let before = (exists(item.from), exists(item.to))
-            // An attachment is released only once the notes of its operation are plain: a note that stayed
-            // protected needs it encrypted, so it is left as it is.
-            if !locking, item.isAttachment, VaultSession.hasProtectedNote(operation, vault: vault) { return }
+            // Without the key the protected notes cannot be read: an attachment is released only once the notes of
+            // its operation are plain. With it, the check below asks each protected note whether it links to it.
+            if !locking, item.isAttachment, session == nil, VaultSession.hasProtectedNote(operation, vault: vault) {
+                return
+            }
             // Notes of the operation that are plain already were decrypted by the interrupted run: its attachments wait
             // for the key and keep the marks, or a later unlock would leave them encrypted for good.
             let waitsForKey =

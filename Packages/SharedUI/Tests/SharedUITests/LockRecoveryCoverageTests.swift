@@ -104,6 +104,34 @@ import VaultKit
         #expect(journal.pending().isEmpty)
     }
 
+    /// A note of the operation that stays protected (its plain name is taken) does not keep the attachment of
+    /// another note of it: only a protected note that links to the attachment does.
+    @Test func aRecoveredUnlockReleasesTheAttachmentOfADecryptedNoteBesideAKeptOne() async throws {
+        let (folder, session) = try await vault()
+        defer { session.stop() }
+        try folder.write("B.md", "# B\n\nplain\n")
+        await session.reload()
+        try await session.lockNote(secretNote)
+        try await session.lockNote("B.md")
+        // The interrupted run decrypted Secret.md; a plain B.md appeared where B.md.n62lock would go.
+        try folder.write(secretNote, "# Secret\n\n\(secret)\n\n![[pic.png]]\n")
+        try FileManager.default.removeItem(at: folder.url.appendingPathComponent(secretNote + ".n62lock"))
+        try folder.write("B.md", "# B\n\nanother\n")
+        let record = try LockJournalRecord.transition(
+            .unlock,
+            items: [
+                .init(from: secretNote + ".n62lock", to: secretNote), .init(from: "B.md.n62lock", to: "B.md"),
+                .init(from: pic + ".n62lock", to: pic, isAttachment: true),
+            ], device: "mac-test")
+        try session.lockJournal.beginPending(record)
+        await session.reload()
+        try await session.locks.unlock(password: "pw")
+        await session.recoverLockTransitions()
+        #expect(folder.exists(pic), "no protected note links to it")
+        #expect(!folder.exists(pic + ".n62lock"))
+        #expect(folder.exists("B.md.n62lock"))
+    }
+
     @Test func aLockThatMeetsAnEncryptedFileOfAnotherDeviceIsWithdrawn() async throws {
         let (folder, session) = try await vault()
         defer { session.stop() }

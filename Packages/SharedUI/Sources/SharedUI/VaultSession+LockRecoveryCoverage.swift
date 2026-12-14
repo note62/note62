@@ -48,13 +48,16 @@ extension VaultSession {
             ? .covered : .uncovered
     }
 
-    /// Whether the attachment of an unlock may become readable: no other protected note links to it now.
+    /// Whether the attachment of an unlock may become readable: no protected note links to it now (the notes the
+    /// operation already decrypted aside).
     nonisolated static func releaseCoverage(
         of item: LockJournalRecord.Item, operation: [LockPendingMark], vault: Vault, session: LockSession
     ) -> Coverage {
         guard item.isAttachment, AttachmentProtection.regularFile(vault, item.from) != nil else { return .covered }
         guard case .success(let tree) = scanInventory(vault) else { return .unknown }
-        let notes = operation.flatMap { $0.record.items }.filter { !$0.isAttachment }.map(\.from)
+        // A note of the operation that is still protected counts like any other: it may link to the attachment.
+        let notes = operation.flatMap { $0.record.items }
+            .filter { !$0.isAttachment && AttachmentProtection.regularFile(vault, $0.from) == nil }.map(\.from)
         guard
             let linked = AttachmentProtection.stillReferenced(
                 vault: vault, tree: tree, releasing: notes, session: session)
