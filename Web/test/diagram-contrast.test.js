@@ -291,4 +291,19 @@ describe("Mermaid text contrast", () => {
     expect(fixMermaidTextContrast("<p>no svg</p>", LIGHT_PALETTE)).toBe("<p>no svg</p>");
     expect(document.body.children).toHaveLength(0);
   });
+  it("a node of several fill layers (ER entity, class box) is left alone, a nested node is judged by its own fill", () => {
+    const html = (c) => `<foreignObject width="40" height="20"><div xmlns="http://www.w3.org/1999/xhtml"><span style="color:${c}">%T</span></div></foreignObject>`;
+    const row = (fill, text, c) => `<rect style="fill:${fill}" x="0" y="0" width="60" height="10"/><g class="label">${html(c).replace("%T", text)}</g>`;
+    // dark box (mainBkg), light rows (rowOdd / rowEven), dark text on the rows
+    const er = `<g class="node"><path style="fill:#1f2020" d="M0 0 L60 0 L60 40 L0 40 Z"/>${row("#ffffff", "odd", "#131300")}${row("#f0f0f0", "even", "#131300")}</g>`;
+    // a cluster with a dark fill and a light node inside it (the node is a descendant)
+    const nested = `<g class="cluster"><rect style="fill:#000080" width="90" height="60"/><g class="label">${html("#ffffff").replace("%T", "outer")}</g>` +
+      `<g class="node"><rect style="fill:#ffffff" width="30" height="20"/><g class="label">${html("#131300").replace("%T", "inner")}</g></g></g>`;
+    const svg = `<svg id="mmd-1" xmlns="http://www.w3.org/2000/svg"><g>${er}${nested}</g></svg>`;
+    const out = labelColors(fixMermaidTextContrast(svg, LIGHT_PALETTE));
+    expect(out.odd).toBe("rgb(19, 19, 0)");
+    expect(out.even).toBe("rgb(19, 19, 0)");
+    expect(out.outer).toBe("rgb(255, 255, 255)"); // readable on navy already
+    expect(out.inner).toBe("rgb(19, 19, 0)"); // not compared with the navy of the cluster
+  });
 });

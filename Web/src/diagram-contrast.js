@@ -262,23 +262,33 @@ export function fixMermaidTextContrast(svgText, palette) {
     if (!svg) return svgText;
     let changed = false;
     for (const node of svg.querySelectorAll("g.node, g.cluster")) {
+      // The fill is known only when every shape of the node has the same one. A node of layers (an ER entity: the box
+      // and rows of two colours; a class box with a header) would compare each label with the wrong layer, and
+      // without layout there is no telling which shape lies behind which label, so such a node is left alone.
       let fill = null;
+      let uniform = true;
       for (const shape of node.querySelectorAll("rect, path, polygon, circle, ellipse")) {
-        if (shape.closest("foreignObject")) continue;
-        fill = opaqueFill(shape);
-        if (fill) break;
+        if (shape.closest("foreignObject") || shape.closest("g.node, g.cluster") !== node) continue;
+        const own = opaqueFill(shape);
+        if (!own) continue;
+        if (!fill) fill = own;
+        else if (own.r !== fill.r || own.g !== fill.g || own.b !== fill.b) uniform = false;
       }
-      if (!fill) continue;
+      if (!fill || !uniform) continue;
       const fix = (el, prop, set) => {
         const color = parseColor(getComputedStyle(el)[prop]);
         if (!color || color.a === 0 || contrast(fill, color) >= MIN_CONTRAST) return;
         set(readableOn(fill, palette));
         changed = true;
       };
+      // a nested node or cluster is judged against its own fill
+      const own = (el) => el.closest("g.node, g.cluster") === node;
       for (const text of node.querySelectorAll("text, text tspan")) {
+        if (!own(text)) continue;
         fix(text, "fill", (c) => text.style.setProperty("fill", c, "important"));
       }
       for (const label of node.querySelectorAll("foreignObject span, foreignObject p, foreignObject div")) {
+        if (!own(label)) continue;
         fix(label, "color", (c) => label.style.setProperty("color", c, "important"));
       }
     }
