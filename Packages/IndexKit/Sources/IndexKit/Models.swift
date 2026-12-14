@@ -216,12 +216,19 @@ extension IndexError: LocalizedError {
     /// A readable message; the detail of the database stays in ``failureReason``.
     public var errorDescription: String? {
         switch self {
-        case .unavailable: String(localized: "The search index is not available.")
-        case .corrupted: String(localized: "The search index is damaged and has to be rebuilt.")
-        case .missingCapability: String(localized: "This system lacks a feature the search index needs.")
-        case .database: String(localized: "The search index could not be read or written.")
+        case .unavailable: indexText("The search index is not available.")
+        case .corrupted: indexText("The search index is damaged and has to be rebuilt.")
+        case .missingCapability: indexText("This system lacks a feature the search index needs.")
+        case .database: indexText("The search index could not be read or written.")
         }
     }
+
+    // `String(localized:)` is not in Foundation on Linux (the core packages build there too): English there.
+    #if canImport(Darwin)
+    private func indexText(_ key: String.LocalizationValue) -> String { String(localized: key) }
+    #else
+    private func indexText(_ key: String) -> String { key }
+    #endif
 
     public var failureReason: String? {
         switch self {
