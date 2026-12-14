@@ -173,6 +173,22 @@ import Testing
         #expect(listing.entries.map(\.path) == ["Caf\u{E9}.md", "ok.md"])
         #expect(listing.entries.map(\.path).first?.unicodeScalars.count == 7)
         #expect(await adapter.listingIssues().count == 1)
+        // The decomposed key collides with the composed one that is listed, whichever comes first.
+        let problems = await adapter.listingProblems()
+        #expect(problems == [ListingIssue(kind: .nameNotNFC, name: "Cafe\u{301}.md", collidesWith: "Caf\u{E9}.md")])
+        let partner = try #require(problems.first?.collidesWith)
+        #expect(partner.unicodeScalars.count == 7)
+    }
+
+    @Test func aKeyNotInNFCWithoutAComposedTwinNamesNoCollision() async throws {
+        let fake = server()
+        let adapter = try await makeAdapter(fake)
+        fake.forcedListing = Data(
+            ("<ListBucketResult><IsTruncated>false</IsTruncated><Contents><Key>vault/Cafe\u{301}.md</Key>"
+                + "<ETag>&quot;e&quot;</ETag><Size>1</Size></Contents></ListBucketResult>").utf8)
+        let listing = try await adapter.list(since: nil)
+        #expect(listing.entries.isEmpty)
+        #expect(await adapter.listingProblems() == [ListingIssue(kind: .nameNotNFC, name: "Cafe\u{301}.md")])
     }
 
     @Test func aTruncatedListingThatDoesNotContinueIsAnError() async throws {

@@ -445,6 +445,22 @@
         }
       }
     },
+    "A recording that was left unsaved was saved without a transcript.": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Nahrávka, která zůstala neuložená, se uložila bez přepisu."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "A recording that was left unsaved was saved without a transcript."
+          }
+        }
+      }
+    },
     "A recovery key opens the locked notes when you forget the password. It replaces an earlier one. Keep it somewhere safe and offline.": {
       "localizations": {
         "cs": {
@@ -1517,6 +1533,22 @@
         }
       }
     },
+    "Discard": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Zahodit"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Discard"
+          }
+        }
+      }
+    },
     "Dismiss": {
       "localizations": {
         "cs": {
@@ -1901,6 +1933,54 @@
         }
       }
     },
+    "Exclude Folder": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Vyloučit složku"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Exclude Folder"
+          }
+        }
+      }
+    },
+    "Exclude Folder…": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Vyloučit složku…"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Exclude Folder…"
+          }
+        }
+      }
+    },
+    "Excluded Folders": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Vyloučené složky"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Excluded Folders"
+          }
+        }
+      }
+    },
     "Expand": {
       "localizations": {
         "cs": {
@@ -2249,6 +2329,22 @@
           "stringUnit": {
             "state": "translated",
             "value": "In Progress"
+          }
+        }
+      }
+    },
+    "Include Again": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Zahrnout znovu"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Include Again"
           }
         }
       }
@@ -3181,6 +3277,22 @@
         }
       }
     },
+    "No folders are excluded.": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Žádná složka není vyloučena."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "No folders are excluded."
+          }
+        }
+      }
+    },
     "No note is called “%@”.": {
       "localizations": {
         "cs": {
@@ -3225,6 +3337,22 @@
           "stringUnit": {
             "state": "translated",
             "value": "No notes"
+          }
+        }
+      }
+    },
+    "No other folders in this vault.": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Tento vault nemá další složky."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "No other folders in this vault."
           }
         }
       }
@@ -3469,6 +3597,22 @@
         }
       }
     },
+    "Note62 may not use the microphone. Allow it in Settings > Note62 > Microphone.": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Note62 nesmí používat mikrofon. Povolte ho v Nastavení > Note62 > Mikrofon."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Note62 may not use the microphone. Allow it in Settings > Note62 > Microphone."
+          }
+        }
+      }
+    },
     "Note62 no longer has access to this folder. Choose it again with Open Vault.": {
       "localizations": {
         "cs": {
@@ -3501,6 +3645,22 @@
         }
       }
     },
+    "Notes in these folders and their subfolders are not in Spotlight. This applies to every vault.": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Poznámky v těchto složkách i v jejich podsložkách nejsou ve Spotlightu. Nastavení platí pro všechny vaulty."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Notes in these folders and their subfolders are not in Spotlight. This applies to every vault."
+          }
+        }
+      }
+    },
     "Nothing is burning today": {
       "localizations": {
         "cs": {
@@ -3529,6 +3689,22 @@
           "stringUnit": {
             "state": "translated",
             "value": "Nothing to synchronize."
+          }
+        }
+      }
+    },
+    "Nothing was recorded.": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Nic se nenahrálo."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Nothing was recorded."
           }
         }
       }
@@ -3577,6 +3753,70 @@
           "stringUnit": {
             "state": "translated",
             "value": "On this device"
+          }
+        }
+      }
+    },
+    "Only the recording is saved: no words were recognized.": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Uložila se jen nahrávka: nebyla rozpoznána žádná slova."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Only the recording is saved: no words were recognized."
+          }
+        }
+      }
+    },
+    "Only the recording is saved: speech recognition is not allowed. Allow it in Settings > Note62 > Speech Recognition.": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Uložila se jen nahrávka: rozpoznávání řeči není povoleno. Povolte ho v Nastavení > Note62 > Rozpoznávání řeči."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Only the recording is saved: speech recognition is not allowed. Allow it in Settings > Note62 > Speech Recognition."
+          }
+        }
+      }
+    },
+    "Only the recording is saved: the speech cannot be turned into text on this device in its language.": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Uložila se jen nahrávka: řeč nejde v tomto zařízení v jeho jazyce přepsat na text."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Only the recording is saved: the speech cannot be turned into text on this device in its language."
+          }
+        }
+      }
+    },
+    "Only the recording is saved: the speech could not be turned into text.": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Uložila se jen nahrávka: řeč se nepodařilo přepsat na text."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Only the recording is saved: the speech could not be turned into text."
           }
         }
       }
@@ -3689,6 +3929,22 @@
           "stringUnit": {
             "state": "translated",
             "value": "Open Note in New Window"
+          }
+        }
+      }
+    },
+    "Open Settings": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Otevřít Nastavení"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Open Settings"
           }
         }
       }
@@ -4333,6 +4589,38 @@
         }
       }
     },
+    "Record": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Nahrát"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Record"
+          }
+        }
+      }
+    },
+    "Recording": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Nahrávání"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Recording"
+          }
+        }
+      }
+    },
     "Recovery Key": {
       "localizations": {
         "cs": {
@@ -4909,6 +5197,22 @@
         }
       }
     },
+    "Search Notes in Spotlight": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Hledat poznámky ve Spotlightu"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Search Notes in Spotlight"
+          }
+        }
+      }
+    },
     "Search the vault": {
       "localizations": {
         "cs": {
@@ -5081,6 +5385,38 @@
           "stringUnit": {
             "state": "translated",
             "value": "Something went wrong."
+          }
+        }
+      }
+    },
+    "Spotlight": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Spotlight"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Spotlight"
+          }
+        }
+      }
+    },
+    "Spotlight…": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Spotlight…"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Spotlight…"
           }
         }
       }
@@ -5513,6 +5849,38 @@
           "stringUnit": {
             "state": "translated",
             "value": "The address or the bucket is not valid."
+          }
+        }
+      }
+    },
+    "The attachment could not be opened": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Přílohu se nepodařilo otevřít"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The attachment could not be opened"
+          }
+        }
+      }
+    },
+    "The attachment is not in the vault any more.": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Příloha už ve vaultu není."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The attachment is not in the vault any more."
           }
         }
       }
@@ -6557,6 +6925,70 @@
         }
       }
     },
+    "The recording could not be made.": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Nahrávku se nepodařilo pořídit."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The recording could not be made."
+          }
+        }
+      }
+    },
+    "The recording could not be saved. It is kept, so you can try again.": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Nahrávku se nepodařilo uložit. Zůstala zachována, můžete to zkusit znovu."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The recording could not be saved. It is kept, so you can try again."
+          }
+        }
+      }
+    },
+    "The recording could not be saved: %@ It is kept, so you can try again.": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Nahrávku se nepodařilo uložit: %@ Zůstala zachována, můžete to zkusit znovu."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The recording could not be saved: %@ It is kept, so you can try again."
+          }
+        }
+      }
+    },
+    "The recording was interrupted and is saved without a transcript.": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Nahrávání se přerušilo a uložilo se bez přepisu."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The recording was interrupted and is saved without a transcript."
+          }
+        }
+      }
+    },
     "The recovery key does not belong to this vault.": {
       "localizations": {
         "cs": {
@@ -6745,6 +7177,38 @@
           "stringUnit": {
             "state": "translated",
             "value": "The server stores these names in another Unicode form, so they are skipped and never overwritten. Rename or remove them on the server."
+          }
+        }
+      }
+    },
+    "The speech cannot be turned into text on this device, so only the recording is saved.": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Řeč nejde v tomto zařízení přepsat na text, uloží se proto jen nahrávka."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The speech cannot be turned into text on this device, so only the recording is saved."
+          }
+        }
+      }
+    },
+    "The speech is turned into text on this device.": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Řeč se přepíše na text přímo v tomto zařízení."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The speech is turned into text on this device."
           }
         }
       }
@@ -7165,6 +7629,22 @@
         }
       }
     },
+    "This file is protected and cannot be opened here.": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Tento soubor je chráněný a nejde tu otevřít."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "This file is protected and cannot be opened here."
+          }
+        }
+      }
+    },
     "This header is set by the app itself and cannot be replaced.": {
       "localizations": {
         "cs": {
@@ -7373,6 +7853,22 @@
         }
       }
     },
+    "Titles, tags and the first lines of notes can appear in the system search. Protected notes never do.": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Názvy, tagy a první řádky poznámek se mohou objevit ve vyhledávání systému. Chráněné poznámky nikdy."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Titles, tags and the first lines of notes can appear in the system search. Protected notes never do."
+          }
+        }
+      }
+    },
     "To encrypt, turn the synchronization off first and use an empty server.": {
       "localizations": {
         "cs": {
@@ -7465,6 +7961,22 @@
           "stringUnit": {
             "state": "translated",
             "value": "Face ID or Touch ID is not available for this vault yet. Unlock with the password once."
+          }
+        }
+      }
+    },
+    "Transcribing on this device…": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Přepisuji v zařízení…"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Transcribing on this device…"
           }
         }
       }
@@ -7897,6 +8409,38 @@
           "stringUnit": {
             "state": "translated",
             "value": "Views of tasks"
+          }
+        }
+      }
+    },
+    "Voice Note": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Hlasová poznámka"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Voice Note"
+          }
+        }
+      }
+    },
+    "Voice note": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Hlasová poznámka"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Voice note"
           }
         }
       }
@@ -11457,6 +12001,438 @@
           "stringUnit": {
             "state": "translated",
             "value": "Apple Intelligence is turned off. Turn it on in Settings."
+          }
+        }
+      }
+    },
+    "Same name as the synchronized file %@ in another Unicode form, so only that file is synchronized. Rename one of the two on the server.": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Stejné jméno jako synchronizovaný soubor %@, jen v jiné podobě Unicode, proto se synchronizuje jen ten. Přejmenujte jeden ze dvou souborů na serveru."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Same name as the synchronized file %@ in another Unicode form, so only that file is synchronized. Rename one of the two on the server."
+          }
+        }
+      }
+    },
+    "%@ could not be put into a mode that does not write. Its own tools may change notes: Note62 shows such changes, and you can undo them.": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ se nepodařilo přepnout do režimu, který nezapisuje. Jeho vlastní nástroje mohou měnit poznámky: Note62 takové změny ukáže a můžete je vrátit."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ could not be put into a mode that does not write. Its own tools may change notes: Note62 shows such changes, and you can undo them."
+          }
+        }
+      }
+    },
+    "A newer turn replaced this one: the undo is not available here any more.": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Novější tah tento nahradil: vrácení tu už není k dispozici."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "A newer turn replaced this one: the undo is not available here any more."
+          }
+        }
+      }
+    },
+    "A request of the agent that touches a locked note, an excluded folder or the internal folder of the vault, or whose target cannot be checked, was refused.": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Požadavek agenta, který se dotýká zamčené poznámky, vyloučené složky nebo vnitřní složky vaultu, nebo jehož cíl nejde ověřit, byl odmítnut."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "A request of the agent that touches a locked note, an excluded folder or the internal folder of the vault, or whose target cannot be checked, was refused."
+          }
+        }
+      }
+    },
+    "A request of the agent was refused because Note62 cannot check what it would change. Do it yourself or ask the agent for something simpler.": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Požadavek agenta byl odmítnut, protože Note62 nedokáže ověřit, co by změnil. Udělejte to sami, nebo požádejte agenta o něco jednoduššího."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "A request of the agent was refused because Note62 cannot check what it would change. Do it yourself or ask the agent for something simpler."
+          }
+        }
+      }
+    },
+    "A write by the agent’s own tool was refused. At this permission level the agent has to propose changes in Note62.": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Zápis vlastním nástrojem agenta byl odmítnut. Na této úrovni oprávnění musí agent změny navrhovat v Note62."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "A write by the agent’s own tool was refused. At this permission level the agent has to propose changes in Note62."
+          }
+        }
+      }
+    },
+    "A write by the agent’s own tool was refused: the permission level is Read.": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Zápis vlastním nástrojem agenta byl odmítnut: úroveň oprávnění je Čtení."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "A write by the agent’s own tool was refused: the permission level is Read."
+          }
+        }
+      }
+    },
+    "Change undone": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Změna vrácena"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Change undone"
+          }
+        }
+      }
+    },
+    "Changed without your approval": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Změněno bez vašeho schválení"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Changed without your approval"
+          }
+        }
+      }
+    },
+    "Created without your approval": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Vytvořeno bez vašeho schválení"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Created without your approval"
+          }
+        }
+      }
+    },
+    "Deleted without your approval": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Smazáno bez vašeho schválení"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Deleted without your approval"
+          }
+        }
+      }
+    },
+    "Note62 refuses this agent’s own requests to write, so it has to propose changes. An agent that writes without asking cannot be stopped: Note62 then shows the change with a diff, and you can undo it.": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Note62 odmítá žádosti tohoto agenta o zápis jeho vlastními nástroji, takže musí změny navrhovat. Agenta, který zapisuje bez ptaní, zastavit nejde: Note62 pak změnu ukáže jako rozdíl a můžete ji vrátit."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Note62 refuses this agent’s own requests to write, so it has to propose changes. An agent that writes without asking cannot be stopped: Note62 then shows the change with a diff, and you can undo it."
+          }
+        }
+      }
+    },
+    "The agent changed these files with its own tools, not through Note62. Check them in the notes.": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Agent změnil tyto soubory vlastními nástroji, ne přes Note62. Zkontrolujte je v poznámkách."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The agent changed these files with its own tools, not through Note62. Check them in the notes."
+          }
+        }
+      }
+    },
+    "The agent kept leaving its restricted mode, so the turn was cancelled.": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Agent stále opouštěl omezený režim, proto byl tah zrušen."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The agent kept leaving its restricted mode, so the turn was cancelled."
+          }
+        }
+      }
+    },
+    "The agent left its restricted mode and Note62 could not put it back. Its own tools may change notes.": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Agent opustil omezený režim a Note62 ho nedokázala vrátit zpět. Jeho vlastní nástroje mohou měnit poznámky."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The agent left its restricted mode and Note62 could not put it back. Its own tools may change notes."
+          }
+        }
+      }
+    },
+    "The agent left its restricted mode. Note62 put it back.": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Agent opustil omezený režim. Note62 ho vrátila zpět."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The agent left its restricted mode. Note62 put it back."
+          }
+        }
+      }
+    },
+    "The change could not be undone.": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Změnu se nepodařilo vrátit."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The change could not be undone."
+          }
+        }
+      }
+    },
+    "The list may be incomplete: more files could have changed.": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Seznam může být neúplný: změnit se mohlo víc souborů."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The list may be incomplete: more files could have changed."
+          }
+        }
+      }
+    },
+    "The note changed again since. Nothing was undone.": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Poznámka se mezitím znovu změnila. Nic nebylo vráceno."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The note changed again since. Nothing was undone."
+          }
+        }
+      }
+    },
+    "The note is not UTF-8 text, so it cannot be compared. Check the note yourself: nothing can be undone here.": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Poznámka není text v UTF-8, takže ji nejde porovnat. Zkontrolujte ji sami: tady se nedá nic vrátit."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The note is not UTF-8 text, so it cannot be compared. Check the note yourself: nothing can be undone here."
+          }
+        }
+      }
+    },
+    "The notes could not be compared after the turn, so it is not known whether the agent changed any with its own tools. Check your notes.": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Po tahu se poznámky nepodařilo porovnat, takže není známo, zda agent nějaké změnil vlastními nástroji. Zkontrolujte své poznámky."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The notes could not be compared after the turn, so it is not known whether the agent changed any with its own tools. Check your notes."
+          }
+        }
+      }
+    },
+    "The notes could not be read completely before the turn, so it is not known whether this note is new. Check the note yourself: nothing can be undone here.": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Před tahem se poznámky nepodařilo přečíst celé, takže není známo, zda je tato poznámka nová. Zkontrolujte ji sami: tady se nedá nic vrátit."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The notes could not be read completely before the turn, so it is not known whether this note is new. Check the note yourself: nothing can be undone here."
+          }
+        }
+      }
+    },
+    "This agent may write with its own tools if you allow it. Note62 shows every such change with a diff, and you can undo it.": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Tento agent smí zapisovat vlastními nástroji, pokud mu to povolíte. Note62 každou takovou změnu ukáže jako rozdíl a můžete ji vrátit."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "This agent may write with its own tools if you allow it. Note62 shows every such change with a diff, and you can undo it."
+          }
+        }
+      }
+    },
+    "Too large to compare. Check the note yourself: nothing can be undone here.": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Příliš velké na porovnání. Zkontrolujte poznámku sami: tady se nedá nic vrátit."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Too large to compare. Check the note yourself: nothing can be undone here."
+          }
+        }
+      }
+    },
+    "Too many notes to compare in detail. Check the note yourself: nothing can be undone here.": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Poznámek je příliš mnoho na podrobné porovnání. Zkontrolujte poznámku sami: tady se nedá nic vrátit."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Too many notes to compare in detail. Check the note yourself: nothing can be undone here."
+          }
+        }
+      }
+    },
+    "You can undo this change on a Mac.": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Změnu můžete vrátit na Macu."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "You can undo this change on a Mac."
+          }
+        }
+      }
+    },
+    "You saved this note from the editor during the turn as well, so the agent’s part cannot be told apart. Check the note yourself: nothing can be undone here.": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Tuto poznámku jste během tahu uložili i z editoru, takže podíl agenta nejde oddělit. Zkontrolujte ji sami: tady se nedá nic vrátit."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "You saved this note from the editor during the turn as well, so the agent’s part cannot be told apart. Check the note yourself: nothing can be undone here."
           }
         }
       }

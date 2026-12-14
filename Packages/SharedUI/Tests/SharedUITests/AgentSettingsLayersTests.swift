@@ -30,7 +30,7 @@ import Testing
         #expect(settings.provider == .gemini)
         #expect(settings.providerModels == ["gemini": "gemini-x"])
         #expect(settings.instructions == nil)
-        #expect(settings.permission == .write)
+        #expect(settings.permission == .drafts)
         #expect(settings.disabledAgents.isEmpty)
     }
 
@@ -61,13 +61,13 @@ import Testing
         first.setInstructions("Answer in verse.", for: vaultA)
 
         let second = model(UserDefaultsAgentSettingsStore(defaults: defaults))
-        #expect(second.settings.permission == .write)
+        #expect(second.settings.permission == .drafts)
         #expect(second.settings.instructions == nil)
         #expect(second.settings(for: vaultA).permission == .read)
         #expect(second.settings(for: vaultA).instructions == "Answer in verse.")
         // The copy started from the global model.
         #expect(second.settings(for: vaultA).model == "claude-opus-5-5")
-        #expect(second.settings(for: vaultB).permission == .write)
+        #expect(second.settings(for: vaultB).permission == .drafts)
     }
 
     // MARK: Layers
@@ -155,7 +155,7 @@ import Testing
 
     @Test func aSettingOfAnUnknownLevelFallsBackToTheDefault() throws {
         let settings = try JSONDecoder().decode(AgentSettings.self, from: Data(#"{"permission":"root"}"#.utf8))
-        #expect(settings.permission == .write)
+        #expect(settings.permission == .drafts)
     }
 
     @Test func theAddressFieldWritesOnlyWhatWasEdited() {

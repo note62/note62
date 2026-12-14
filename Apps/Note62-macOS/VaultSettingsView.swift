@@ -10,31 +10,70 @@ extension ParaFolderNames {
     }
 }
 
-/// Settings › Vault: the role of the folders of the open vault (docs/01, "Role složek") and the PARA structure.
+/// Settings › Vault: split into parts (`VaultSettingsSection`) behind a switch, so that each part fits the window.
+/// The part shown last is remembered.
 struct VaultSettingsView: View {
     @Environment(ActiveSync.self) private var active
-    @AppStorage(SearchSettings.enrichmentKey) private var enrichmentOn = true
+    @AppStorage(VaultSettingsSection.storageKey) private var storedSection = VaultSettingsSection.default.rawValue
+
+    private var section: Binding<VaultSettingsSection> {
+        Binding(
+            get: { VaultSettingsSection(stored: storedSection) },
+            set: { storedSection = $0.rawValue })
+    }
 
     var body: some View {
         VStack(spacing: 0) {
-            if let vault = active.service?.vault {
-                VaultRolesForm(vault: vault) { active.session?.folderRolesDidChange() }.id(vault.id)
-            } else {
-                Form {
-                    Text("Open a vault to set the roles of its folders.").foregroundStyle(.secondary)
-                }
-                .formStyle(.grouped)
-                .frame(maxHeight: .infinity)
+            AppSegmentedControl(
+                options: VaultSettingsSection.allCases.map { ($0, Text($0.title)) },
+                selection: section
+            )
+            .padding(.top, 12)
+            .padding(.bottom, 4)
+            switch section.wrappedValue {
+            case .roles: rolesPart
+            case .search: SearchSettingsForm()
             }
+        }
+    }
+
+    @ViewBuilder private var rolesPart: some View {
+        if let vault = active.service?.vault {
+            VaultRolesForm(vault: vault) { active.session?.folderRolesDidChange() }.id(vault.id)
+        } else {
             Form {
-                Section {
-                    Toggle("Search by meaning and in images and PDFs", isOn: $enrichmentOn)
-                } footer: {
-                    Text("Search by meaning hint")
-                }
+                Text("Open a vault to set the roles of its folders.").foregroundStyle(.secondary)
             }
             .formStyle(.grouped)
+            .frame(maxHeight: .infinity)
         }
+    }
+}
+
+extension VaultSettingsSection {
+    /// The name of the part on the switch.
+    var title: LocalizedStringKey {
+        switch self {
+        case .roles: "Folder Roles"
+        case .search: "Search"
+        }
+    }
+}
+
+/// The search part of Settings › Vault.
+private struct SearchSettingsForm: View {
+    @AppStorage(SearchSettings.enrichmentKey) private var enrichmentOn = true
+
+    var body: some View {
+        Form {
+            Section {
+                Toggle("Search by meaning and in images and PDFs", isOn: $enrichmentOn)
+            } footer: {
+                Text("Search by meaning hint")
+            }
+        }
+        .formStyle(.grouped)
+        .padding(.vertical, 4)
     }
 }
 

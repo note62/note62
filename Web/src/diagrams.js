@@ -4,7 +4,7 @@
 // Errors become a red block in place of the diagram, the rest of the preview keeps working.
 
 import DOMPurify from "dompurify";
-import { fixSvgTextContrast } from "./diagram-contrast.js";
+import { fixMermaidTextContrast, fixSvgTextContrast } from "./diagram-contrast.js";
 import { own } from "./util.js";
 import { PURIFY_CONFIG } from "./sanitize.js";
 
@@ -68,17 +68,19 @@ async function loadMermaid(theme) {
   return mermaid;
 }
 
-async function renderMermaid(src, theme) {
+async function renderMermaid(src, theme, ctx) {
   const mermaid = await loadMermaid(theme);
   const id = "mmd-" + nextId++;
+  let svg;
   try {
-    const { svg } = await mermaid.render(id, src);
-    return svg;
+    ({ svg } = await mermaid.render(id, src));
   } finally {
     // mermaid leaves its scratch element in <body> when the source is invalid
     document.getElementById(id)?.remove();
     document.getElementById("d" + id)?.remove();
   }
+  // text on a node with a custom fill must stay readable in both themes
+  return fixMermaidTextContrast(svg, ctx.palette);
 }
 
 async function loadPlantUML() {
@@ -86,7 +88,7 @@ async function loadPlantUML() {
   return plantumlPromise;
 }
 
-async function renderPlantUML(src, theme) {
+async function renderPlantUML(src, theme, ctx) {
   const { renderToString } = await loadPlantUML();
   const svg = await new Promise((resolve, reject) => {
     renderToString(src.split("\n"), resolve, (msg) => reject(new Error(String(msg))), { dark: theme === "dark" });
@@ -94,7 +96,7 @@ async function renderPlantUML(src, theme) {
   // the engine output is trusted code, but sanitise anyway: the diagram text is user input
   const clean = DOMPurify.sanitize(svg, { USE_PROFILES: { svg: true, svgFilters: true } });
   // text on a shape with a custom fill must stay readable in both themes
-  return fixSvgTextContrast(clean, theme);
+  return fixSvgTextContrast(clean, theme, { palette: ctx.palette });
 }
 
 const SANITIZE_SVG = { USE_PROFILES: { svg: true, svgFilters: true } };
@@ -104,11 +106,17 @@ function themeText() {
   return v || (theme === "dark" ? "#f2f2f7" : "#1d1d1f");
 }
 
-async function renderGraphviz(src, _jobTheme, ctx) {
+function themeBackground() {
+  const v = getComputedStyle(document.documentElement).getPropertyValue("--n62-background").trim();
+  return v || (theme === "dark" ? "#1c1c1e" : "#ffffff");
+}
+
+async function renderGraphviz(src, jobTheme, ctx) {
   graphvizPromise ||= import("./graphviz-loader.js");
   const { renderDot } = await graphvizPromise;
   const svg = await renderDot(src, { text: ctx.text });
-  return DOMPurify.sanitize(svg, SANITIZE_SVG);
+  // Graphviz writes fills by name or hex; text on a custom fill must stay readable (all shapes share g.graph's transform)
+  return fixSvgTextContrast(DOMPurify.sanitize(svg, SANITIZE_SVG), jobTheme, { themeText: ctx.text, palette: ctx.palette, root: "g.graph" });
 }
 
 async function renderMarkmapDiagram(src, _jobTheme, ctx) {
@@ -132,8 +140,8 @@ async function renderMarkmapDiagram(src, _jobTheme, ctx) {
 }
 
 const RENDERERS = {
-  mermaid: (src, jobTheme) => renderMermaid(src, jobTheme),
-  plantuml: (src, jobTheme) => renderPlantUML(src, jobTheme),
+  mermaid: renderMermaid,
+  plantuml: renderPlantUML,
   graphviz: renderGraphviz,
   markmap: renderMarkmapDiagram,
 };
@@ -189,7 +197,8 @@ export function hydrateDiagrams(root, onChange, scopes = null) {
     const kind = el.dataset.kind;
     const jobTheme = theme; // captured now: the queue runs later, possibly after a theme switch
     // captured now too: the colour belongs to the cache key's theme, not to whatever is current when the job runs
-    const ctx = { text: themeText(), notePath: el.dataset.note || "" };
+    const text = themeText();
+    const ctx = { text, palette: { text, background: themeBackground() }, notePath: el.dataset.note || "" };
     const key = `${jobTheme}:${hash}`;
     el.dataset.theme = jobTheme;
     const hit = cache.get(key);

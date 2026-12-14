@@ -24,7 +24,7 @@ import Testing
             session: session, settings: settings, acpLauncher: agent.launcher, mcpServers: { _ in [] })
         return AgentPanelACPTests.Setup(
             folder: folder, session: session, settings: settings, agent: agent, panel: panel,
-            launches: AgentPanelACPTests.Launches())
+            launches: Launches())
     }
 
     var options: [ScriptedACPAgent.ConfigOption] {

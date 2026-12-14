@@ -177,7 +177,18 @@ private struct AgentEmptyView: View {
             )
         case .readOnly: String(localized: "The agent reads and searches your notes and changes nothing.")
         case .answersOnly: String(localized: "This model only answers: it does not change your notes.")
-        case .ownTools: ""
+        case .ownTools:
+            String(
+                localized:
+                    // swiftlint:disable:next line_length
+                    "This agent may write with its own tools if you allow it. Note62 shows every such change with a diff, and you can undo it."
+            )
+        case .ownToolsRefused:
+            String(
+                localized:
+                    // swiftlint:disable:next line_length
+                    "Note62 refuses this agent’s own requests to write, so it has to propose changes. An agent that writes without asking cannot be stopped: Note62 then shows the change with a diff, and you can undo it."
+            )
         }
     }
 

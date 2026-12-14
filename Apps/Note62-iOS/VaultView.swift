@@ -1,3 +1,4 @@
+import QuickLook
 import SharedUI
 import SwiftUI
 import VaultKit
@@ -30,6 +31,9 @@ struct VaultView: View {
     @State private var metrics = NoteColumnMetrics()
     @State private var agent: AgentSheetHost
     @State private var window = WindowHandle()
+    /// The attachment shown by Quick Look, and why an attachment could not be opened.
+    @State private var attachmentPreview: URL?
+    @State private var attachmentIssue: AttachmentOpening?
     @Environment(\.horizontalSizeClass) private var sizeClass
     /// The phone gets the tab bar, whatever its orientation; the tablet always the columns (they fold by themselves
     /// in a narrow window).
@@ -80,8 +84,8 @@ struct VaultView: View {
         .onAppear {
             showOpenedNote()
             host.showEditor = { mode = .editor }
-            // Opening an attachment (a link in a note) comes with the attachments of F5.
-            session.attachmentOpener = { _ in }
+            // A link to an attachment in a note opens it with Quick Look (docs/05).
+            session.attachmentOpener = { path in openAttachment(path) }
             session.taskTexts = .localized
             if let path = session.openNotePath { folder = VaultPath.parent(of: path) }
             #if DEBUG
@@ -99,6 +103,19 @@ struct VaultView: View {
         }
         // The folder of the list follows a rename or a move, and gives way to its parent when it is deleted.
         .onChange(of: session.pathChange.revision) { folder = session.pathChange.followed(folder: folder) }
+        .quickLookPreview($attachmentPreview)
+        .alert(
+            "The attachment could not be opened",
+            isPresented: Binding(get: { attachmentIssue != nil }, set: { if !$0 { attachmentIssue = nil } })
+        ) {
+            Button("OK", role: .cancel) {}
+        } message: {
+            if attachmentIssue == .locked {
+                Text("This file is protected and cannot be opened here.")
+            } else {
+                Text("The attachment is not in the vault any more.")
+            }
+        }
         // Automatic locking of the protected notes and the cover of the app switcher (docs/16).
         .lockLifecycle(session: session)
         .onChange(of: session.indexRevision) { search.refresh() }
@@ -114,6 +131,12 @@ enum TabletOverlay: String, Identifiable {
 }
 
 extension VaultView {
+    /// Shows the attachment in Quick Look (what to open is decided by `VaultSession.attachmentOpening`).
+    private func openAttachment(_ path: String) {
+        let opening = session.attachmentOpening(for: path)
+        if case .file(let url) = opening { attachmentPreview = url } else { attachmentIssue = opening }
+    }
+
     /// A note opened by the window itself or by an intent shows in the note column (in a narrow window the columns are
     /// a stack), on the Notes tab of the phone.
     private func showOpenedNote() {

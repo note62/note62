@@ -6,6 +6,14 @@ vi.mock("../src/graphviz-loader.js", () => ({
   async renderDot(src, colors) {
     dotCalls.push({ src, colors });
     if (src.includes("BROKEN")) throw new Error("syntax error in line 1");
+    if (src.includes("FILLED")) {
+      const t = colors.text;
+      return (
+        `<svg xmlns="http://www.w3.org/2000/svg"><g class="graph" transform="translate(4 40)"><g class="node">` +
+        `<polygon fill="navy" stroke="${t}" points="0,0 80,0 80,30 0,30"/><text x="5" y="20" font-size="14" fill="${t}">filled</text></g>` +
+        `<g class="node"><polygon fill="none" stroke="${t}" points="100,0 180,0 180,30 100,30"/><text x="105" y="20" font-size="14" fill="${t}">open</text></g></g></svg>`
+      );
+    }
     return `<svg xmlns="http://www.w3.org/2000/svg"><script>alert(1)</script><text onload="x()">${src.length}</text></svg>`;
   },
 }));
@@ -62,6 +70,24 @@ describe("Graphviz and Markmap blocks", () => {
     expect(el.innerHTML).not.toContain("<script");
     expect(el.innerHTML).not.toContain("onload");
     expect(dotCalls[0].colors.text).toMatch(/^#/);
+  });
+
+  it("text on a filled node follows the theme palette (text / background variables), open nodes keep the text colour", async () => {
+    const root = document.documentElement.style;
+    root.setProperty("--n62-text", "#222222");
+    root.setProperty("--n62-background", "#fafafa");
+    setTheme("light", {});
+    const host = document.createElement("div");
+    const el = placeholder("graphviz", "f1-2", "FILLED");
+    host.append(el);
+    document.body.append(host);
+    await hydrateDiagrams(host);
+    await whenIdle();
+    const fill = (name) => [...el.querySelectorAll("text")].find((t) => t.textContent === name).getAttribute("fill");
+    expect(fill("filled")).toBe("#fafafa");
+    expect(fill("open")).toBe("#222222");
+    root.removeProperty("--n62-text");
+    root.removeProperty("--n62-background");
   });
 
   it("an invalid DOT source becomes an error block, the next diagram still renders", async () => {

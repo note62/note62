@@ -218,12 +218,23 @@ public actor SyncEngine {
         let useToken = adapter.capabilities.contains(.changeToken)
         // A token taken under another filter or size limit would skip changes that were left out then.
         if state.remoteToken != nil && state.remoteTokenScope != tokenScope { state.remoteToken = nil }
-        let listing = try await adapter.list(since: useToken ? state.remoteToken : nil)
+        let token = useToken ? state.remoteToken : nil
+        var listing = try await adapter.list(since: token)
+        var problems = await adapter.listingProblems()
+        // An incremental listing only adds issues. When it touches one that is known (the item was repaired, renamed
+        // or deleted), only a complete listing can tell whether it is gone: ask for it, once. A listing asked for
+        // without a token is as complete as the adapter can give (an encrypted store says incomplete while a name
+        // cannot be opened), so asking again would only repeat it.
+        let known = state.listingIssues ?? []
+        if token != nil, !listing.isComplete, ListingIssue.touched(known, by: listing, seen: problems) {
+            listing = try await adapter.list(since: nil)
+            problems = await adapter.listingProblems()
+        }
         // The state keeps everything the listings left out: a rule that ignores a path may be removed later, and an
         // incremental listing would not show the unchanged name again. Only the report is limited to what this run
         // synchronizes.
         state.listingIssues = ListingIssue.updated(
-            state.listingIssues ?? [], with: await adapter.listingProblems(), complete: listing.isComplete)
+            state.listingIssues ?? [], with: problems, complete: listing.isComplete)
         report.listingIssues = (state.listingIssues ?? []).filter(concernsSynchronizedPath)
         report.listingWasComplete = listing.isComplete
         var view = RemoteView()

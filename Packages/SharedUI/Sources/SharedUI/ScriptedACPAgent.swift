@@ -75,7 +75,9 @@ public final class ScriptedACPAgent: @unchecked Sendable {
         /// Any `session/update` as the agent would send it (a `usage_update`, one with a `_meta`).
         case update(JSONValue)
         /// `session/request_permission`; the choice is recorded as `permission:<option id>` (or `permission:cancelled`).
-        case permission(title: String, options: [Choice])
+        case permission(title: String, options: [Choice], kind: String = "edit", rawInput: JSONValue? = nil)
+        /// The agent writes a file with its own tools, outside ACP (a path relative to the vault).
+        case ownWrite(path: String, content: String)
         /// `fs/write_text_file` with a vault-relative path; waits for the answer and records `write:ok` or
         /// `write:error:<message>`.
         case write(path: String, content: String)
@@ -103,6 +105,7 @@ public final class ScriptedACPAgent: @unchecked Sendable {
     private var cancelled = false
     private var directory = ""
     private var servers: [JSONValue] = []
+    private let modes: JSONValue?
     private let loadableSessions: Set<String>?
     private let replay: [String]
     private let loadDelay: Duration
@@ -112,6 +115,8 @@ public final class ScriptedACPAgent: @unchecked Sendable {
 
     /// - Parameters:
     ///   - prompts: the steps of each `session/prompt`, in order.
+    ///   - modes: the `modes` of the answer to `session/new` (`nil`: the agent has none). A `session/set_mode` is
+    ///     recorded as `mode:<id>`.
     ///   - loadableSessions: the sessions `session/load` finds (it is advertised in `initialize`); `nil`: the agent cannot
     ///     load sessions.
     ///   - replay: what the agent replays as answer text before it answers `session/load` (the client drops it).
@@ -119,13 +124,14 @@ public final class ScriptedACPAgent: @unchecked Sendable {
     ///   - configOptions: the options of the session (the model, the effort); empty: the agent announces none and does
     ///     not know `session/set_config_option`.
     public init(
-        _ prompts: [[Step]], loadableSessions: Set<String>? = nil, replay: [String] = [], loadDelay: Duration = .zero,
-        configOptions: [ConfigOption] = [], legacyModels: LegacyModels? = nil
+        _ prompts: [[Step]], modes: JSONValue? = nil, loadableSessions: Set<String>? = nil, replay: [String] = [],
+        loadDelay: Duration = .zero, configOptions: [ConfigOption] = [], legacyModels: LegacyModels? = nil
     ) {
         self.configOptions = configOptions
         self.legacyModels = legacyModels
         self.loadDelay = loadDelay
         self.prompts = prompts
+        self.modes = modes
         self.loadableSessions = loadableSessions
         self.replay = replay
         let toAgent = Pipe()
@@ -206,6 +212,9 @@ public final class ScriptedACPAgent: @unchecked Sendable {
                 servers = params["mcpServers"]?.arrayValue ?? []
             }
             Task { await replyNewSession(id) }
+        case "session/set_mode":
+            record("mode:\(params["modeId"]?.stringValue ?? "")")
+            Task { await reply(id, [:]) }
         case "session/load":
             let known = loadableSessions?.contains(params["sessionId"]?.stringValue ?? "") ?? false
             lock.withLock { recorded.append("load:" + (params["sessionId"]?.stringValue ?? "")) }
@@ -255,6 +264,7 @@ public final class ScriptedACPAgent: @unchecked Sendable {
     private func replyNewSession(_ id: JSONValue?) async {
         let options = lock.withLock { configOptions }
         var result: [String: JSONValue] = ["sessionId": "scripted-1"]
+        if let modes { result["modes"] = modes }
         if !options.isEmpty { result["configOptions"] = .array(options.map(\.json)) }
         if let legacy = lock.withLock({ legacyModels }) {
             result["models"] = [
@@ -360,12 +370,19 @@ public final class ScriptedACPAgent: @unchecked Sendable {
                 await self.update(.object(update))
             case .update(let value):
                 await update(value)
-            case .permission(let title, let options):
+            case .permission(let title, let options, let kind, let rawInput):
+                var toolCall: JSONValue = [
+                    "toolCallId": "permission-1", "title": .string(title), "kind": .string(kind),
+                ]
+                if let rawInput, case .object(var fields) = toolCall {
+                    fields["rawInput"] = rawInput
+                    toolCall = .object(fields)
+                }
                 let response = await call(
                     "session/request_permission",
                     [
                         "sessionId": "scripted-1",
-                        "toolCall": ["toolCallId": "permission-1", "title": .string(title), "kind": "edit"],
+                        "toolCall": toolCall,
                         "options": .array(
                             options.map {
                                 ["optionId": .string($0.id), "name": .string($0.name), "kind": .string($0.kind)]
@@ -387,6 +404,11 @@ public final class ScriptedACPAgent: @unchecked Sendable {
                 } else {
                     record("write:ok")
                 }
+            case .ownWrite(let path, let content):
+                let url = URL(fileURLWithPath: workingDirectory).appendingPathComponent(path)
+                try? FileManager.default.createDirectory(
+                    at: url.deletingLastPathComponent(), withIntermediateDirectories: true)
+                try? Data(content.utf8).write(to: url)
             case .read(let path):
                 let absolute = workingDirectory + "/" + path
                 let response = await call(

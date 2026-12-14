@@ -11,7 +11,7 @@ private func readRequest(_ rig: ACPHarness, _ path: String, line: Int? = nil, li
     return await rig.agent.call("fs/read_text_file", .object(params))
 }
 
-private func writeRequest(_ rig: ACPHarness, _ path: String, _ content: String) async -> JSONValue {
+func writeRequest(_ rig: ACPHarness, _ path: String, _ content: String) async -> JSONValue {
     await rig.agent.call(
         "fs/write_text_file", ["sessionId": "sess-1", "path": .string(path), "content": .string(content)])
 }

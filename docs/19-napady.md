@@ -36,6 +36,15 @@ Více lidí nad jedním WebDAV vaultem (rodina, malý tým).
 - Šablona založí složky pojmenované podle jazyka aplikace a přiřadí jim role; existující složky nechá být. Vlastní šablony v `.note62/` jsou otevřené.
 - Bez šablony: Johnny.Decimal je číslovací konvence (rolím se nemapuje, stačí jí nepřekážet), Zettelkasten a styl „jen deník a odkazy“ stojí na odkazech a zpětných odkazech, GTD pokrývají pohledy na úkoly.
 
+## Odběr kalendáře úkolů z aplikace
+
+Kalendáře úkolů (iCal) už `note62d` publikuje ([13](13-headless.md#ical-export-úkolů)), nastavují se ale jen v konfiguraci serveru a aplikace o nich neví.
+
+- V Nastavení › Synchronizace u účtu `note62d` seznam kanálů iCal (název a filtr: složka, tag) s adresou k odběru. Tlačítka „Kopírovat adresu“ (`webcal://…`) a „Přidat do Kalendáře“ (otevře adresu `webcal://` v systému).
+- Server by kanály nabídl přes vlastní rozhraní jen pro přihlášený token: názvy, filtry a adresy, tajemství jen s oprávněním. Adresa s tokenem se ukáže až na vyžádání (jako heslo) a nikdy se nezapíše do logu.
+- Později: založení, změna a zrušení kanálu z aplikace, nový token kanálu (staré odběry přestanou fungovat).
+- Otevřené: zda kanál zakládat z aplikace (server by musel konfiguraci zapisovat), nebo zůstat jen u zobrazení kanálů z konfigurace.
+
 ## Další drobnosti
 
 Nápady z dřívějších částí, které zatím nemají fázi: Apple Watch (úkoly na dnes, diktování), vim režim, více kurzorů, přemapování zkratek, galerie komunitních témat, webové rozhraní headless.
