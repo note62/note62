@@ -402,7 +402,7 @@ extension AgentPanelModel {
     }
 
     private static func describe(_ error: any Error) -> String {
-        (error as? ACPError)?.description ?? (error as NSError).localizedDescription
+        (error as? ACPError)?.panelText ?? (error as NSError).localizedDescription
     }
 
     /// The agent exited or the connection broke: shown once, with the end of its error output.
@@ -457,7 +457,7 @@ extension AgentPanelModel {
             resetACPOptions()
             acp.lastProposals = run.proposals
             Task { await run.launched.terminate() }
-            let reason = (error as ACPError).description
+            let reason = error.panelText
             // A running turn reports it itself (its call to the agent fails); without one, it is shown here.
             // A remote one also when the prompt was answered already and the turn is being finished: nothing throws then.
             if !isRunning || run.launched.isRemote { reportDisconnect(run: run, reason: reason) }

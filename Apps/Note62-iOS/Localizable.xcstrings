@@ -253,6 +253,38 @@
         }
       }
     },
+    "A message is longer than %@.": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Zpráva je delší než %@."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "A message is longer than %@."
+          }
+        }
+      }
+    },
+    "The file is larger than %@.": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Soubor je větší než %@."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The file is larger than %@."
+          }
+        }
+      }
+    },
     "This conversation was saved with other excluded folders, so it is shown for reading only.": {
       "localizations": {
         "cs": {
@@ -736,15 +768,51 @@
     "and %lld more": {
       "localizations": {
         "cs": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "a dalších %lld"
+          "variations": {
+            "plural": {
+              "one": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "a další %lld"
+                }
+              },
+              "few": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "a další %lld"
+                }
+              },
+              "many": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "a dalšího %lld"
+                }
+              },
+              "other": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "a dalších %lld"
+                }
+              }
+            }
           }
         },
         "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "and %lld more"
+          "variations": {
+            "plural": {
+              "one": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "and %lld more"
+                }
+              },
+              "other": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "and %lld more"
+                }
+              }
+            }
           }
         }
       }
@@ -2528,15 +2596,51 @@
     "Items stay here for %lld days, then they are deleted for good.": {
       "localizations": {
         "cs": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Položky zůstanou v koši %lld dní, pak se smažou natrvalo."
+          "variations": {
+            "plural": {
+              "one": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "Položky zůstanou v koši %lld den, pak se smažou natrvalo."
+                }
+              },
+              "few": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "Položky zůstanou v koši %lld dny, pak se smažou natrvalo."
+                }
+              },
+              "many": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "Položky zůstanou v koši %lld dne, pak se smažou natrvalo."
+                }
+              },
+              "other": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "Položky zůstanou v koši %lld dní, pak se smažou natrvalo."
+                }
+              }
+            }
           }
         },
         "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Items stay here for %lld days, then they are deleted for good."
+          "variations": {
+            "plural": {
+              "one": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "Items stay here for %lld day, then they are deleted for good."
+                }
+              },
+              "other": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "Items stay here for %lld days, then they are deleted for good."
+                }
+              }
+            }
           }
         }
       }
@@ -9728,15 +9832,51 @@
     "Selection · %lld characters": {
       "localizations": {
         "cs": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Výběr · %lld znaků"
+          "variations": {
+            "plural": {
+              "one": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "Výběr · %lld znak"
+                }
+              },
+              "few": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "Výběr · %lld znaky"
+                }
+              },
+              "many": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "Výběr · %lld znaku"
+                }
+              },
+              "other": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "Výběr · %lld znaků"
+                }
+              }
+            }
           }
         },
         "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Selection · %lld characters"
+          "variations": {
+            "plural": {
+              "one": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "Selection · %lld character"
+                }
+              },
+              "other": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "Selection · %lld characters"
+                }
+              }
+            }
           }
         }
       }
@@ -9824,15 +9964,51 @@
     "%lld tokens in this conversation": {
       "localizations": {
         "cs": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Tokenů v této konverzaci: %lld"
+          "variations": {
+            "plural": {
+              "one": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld token v této konverzaci"
+                }
+              },
+              "few": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld tokeny v této konverzaci"
+                }
+              },
+              "many": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld tokenu v této konverzaci"
+                }
+              },
+              "other": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld tokenů v této konverzaci"
+                }
+              }
+            }
           }
         },
         "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "%lld tokens in this conversation"
+          "variations": {
+            "plural": {
+              "one": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld token in this conversation"
+                }
+              },
+              "other": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld tokens in this conversation"
+                }
+              }
+            }
           }
         }
       }
@@ -9890,13 +10066,69 @@
         "cs": {
           "stringUnit": {
             "state": "translated",
-            "value": "Kontext: %@, výběr o %lld znacích"
+            "value": "Kontext: %@, výběr o %#@count@"
+          },
+          "substitutions": {
+            "count": {
+              "argNum": 2,
+              "formatSpecifier": "lld",
+              "variations": {
+                "plural": {
+                  "one": {
+                    "stringUnit": {
+                      "state": "translated",
+                      "value": "%lld znaku"
+                    }
+                  },
+                  "few": {
+                    "stringUnit": {
+                      "state": "translated",
+                      "value": "%lld znacích"
+                    }
+                  },
+                  "many": {
+                    "stringUnit": {
+                      "state": "translated",
+                      "value": "%lld znaku"
+                    }
+                  },
+                  "other": {
+                    "stringUnit": {
+                      "state": "translated",
+                      "value": "%lld znacích"
+                    }
+                  }
+                }
+              }
+            }
           }
         },
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Context: %@, selection of %lld characters"
+            "value": "Context: %@, selection of %#@count@"
+          },
+          "substitutions": {
+            "count": {
+              "argNum": 2,
+              "formatSpecifier": "lld",
+              "variations": {
+                "plural": {
+                  "one": {
+                    "stringUnit": {
+                      "state": "translated",
+                      "value": "%lld character"
+                    }
+                  },
+                  "other": {
+                    "stringUnit": {
+                      "state": "translated",
+                      "value": "%lld characters"
+                    }
+                  }
+                }
+              }
+            }
           }
         }
       }
