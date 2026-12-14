@@ -35,7 +35,7 @@ extension TaskDate {
     /// Reads a day typed by the person: numbers in the order of the locale (`10. 12. 2026`, `12/10/2026`), or the
     /// written form `2026-12-10`. Returns nil when it is not a day that exists.
     public static func parse(localized text: String, locale: Locale = .current) -> TaskDate? {
-        let runs = text.split(whereSeparator: { !($0.isASCII && $0.isNumber) })
+        let runs = asciiDigits(text).split(whereSeparator: { !($0.isASCII && $0.isNumber) })
         guard runs.count == 3, runs.allSatisfy({ $0.count <= 4 }) else { return nil }
         let order = runs[0].count == 4 ? [DatePart.year, .month, .day] : DatePart.order(of: locale)
         var values: [DatePart: Int] = [:]
@@ -56,7 +56,9 @@ extension TaskDate {
             guard let sample = TaskDate(year: 2031, month: 4, day: 5)?.numericText(locale: locale) else {
                 return [.year, .month, .day]
             }
-            let runs = sample.split(whereSeparator: { !($0.isASCII && $0.isNumber) }).compactMap { Int($0) }
+            let runs = asciiDigits(sample).split(whereSeparator: { !($0.isASCII && $0.isNumber) }).compactMap {
+                Int($0)
+            }
             let parts = runs.compactMap { value -> DatePart? in
                 switch value {
                 case 2031: .year
@@ -84,7 +86,8 @@ extension TaskTime {
     /// `9:30 pm`, `9 AM` (the marker of the locale, or `am` / `pm`, after the time or before it). Returns nil when
     /// it is not a time.
     public static func parse(localized text: String, locale: Locale = .current) -> TaskTime? {
-        var body = text.replacingOccurrences(of: "\u{202F}", with: " ").replacingOccurrences(of: "\u{00A0}", with: " ")
+        var body = asciiDigits(text).replacingOccurrences(of: "\u{202F}", with: " ")
+            .replacingOccurrences(of: "\u{00A0}", with: " ")
         body = body.trimmingCharacters(in: .whitespaces)
         var calendar = Calendar(identifier: .gregorian)
         calendar.locale = locale
@@ -129,4 +132,19 @@ extension TaskTime {
         default: return nil
         }
     }
+}
+
+/// `text` with the decimal digits of any script (`٣:٠٥`, what a formatter writes in such a locale) as ASCII digits, and
+/// without the marks of direction around them, so the parsers read what the formatters write.
+func asciiDigits(_ text: String) -> String {
+    var result = String.UnicodeScalarView()
+    for scalar in text.unicodeScalars {
+        if scalar.properties.generalCategory == .format { continue }
+        if !scalar.isASCII, scalar.properties.numericType == .decimal, let value = scalar.properties.numericValue {
+            result.append(Unicode.Scalar(UInt8(48 + Int(value))))
+        } else {
+            result.append(scalar)
+        }
+    }
+    return String(result)
 }

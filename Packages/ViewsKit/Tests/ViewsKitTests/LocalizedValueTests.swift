@@ -72,6 +72,22 @@ private func plain(_ text: String) -> String {
         #expect(ViewValue.parse("tomorrow", as: .date, locale: american) == nil)
     }
 
+    /// A list is edited in the stored form, so a decimal comma does not split an item in two.
+    @Test func aListIsEditedInTheFormItsParserReads() throws {
+        let list = ViewValue.list([.number(1.5), .text("x"), .date(day)])
+        let text = list.editText(locale: czech)
+        #expect(text == "1.5, x, 2026-12-10")
+        let edited = try #require(ViewValue.parse(text.replacingOccurrences(of: "x", with: "y"), as: .list, locale: czech))
+        #expect(edited == ViewValue.parse("1.5, y, 2026-12-10", as: .list))
+    }
+
+    /// A number the fixed number of places would round keeps its digits.
+    @Test func aSmallNumberIsNotRoundedAway() {
+        #expect(ViewValue.number(0.000_000_000_000_000_1).localizedText(locale: american) == "0.0000000000000001")
+        #expect(ViewValue.number(0.000_000_000_000_001_4).editText(locale: czech) == "0,0000000000000014")
+        #expect(ViewValue.number(1234.5).localizedText(locale: american) == "1,234.5")
+    }
+
     @Test func whatIsShownForEditingIsReadBack() {
         for locale in [czech, american, british] {
             for value in [ViewValue.number(1234.5), .number(-7), .date(day), .date(moment)] {

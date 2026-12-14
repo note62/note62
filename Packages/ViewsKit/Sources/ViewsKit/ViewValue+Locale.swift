@@ -84,14 +84,20 @@ extension ViewValue {
     public func editText(locale: Locale = .current) -> String {
         switch self {
         case .number(let number): Self.format(number, locale: locale, grouping: false)
-        case .list(let items): items.filter { !$0.isEmpty }.map { $0.editText(locale: locale) }.joined(separator: ", ")
+        // A list is offered in the stored form: its parser splits at commas, so a decimal comma or a localized date
+        // would come back as other items.
+        case .list: displayText
         default: localizedText(locale: locale)
         }
     }
 
     private static func format(_ number: Double, locale: Locale, grouping: Bool) -> String {
         guard number.isFinite else { return String(number) }
-        let style = FloatingPointFormatStyle<Double>.number.locale(locale).precision(.fractionLength(0...15))
+        let base = FloatingPointFormatStyle<Double>.number.locale(locale)
+        let fixed = base.precision(.fractionLength(0...15))
+        // A number the fixed form rounds (more than 15 places, `0.0000000000000001`) keeps all its digits instead.
+        let exact = parseNumber(localized: number.formatted(fixed.grouping(.never)), locale: locale) == number
+        let style = exact ? fixed : base.precision(.significantDigits(1...17))
         return number.formatted(grouping ? style : style.grouping(.never))
     }
 

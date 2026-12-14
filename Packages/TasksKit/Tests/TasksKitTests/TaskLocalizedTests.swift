@@ -38,6 +38,17 @@ private func plain(_ text: String) -> String {
         #expect(plain(morning.formatted(locale: czech)) == "9:30")
     }
 
+    /// What the formatter writes is read back also in a locale with other digits (`٣:٠٥ م`).
+    @Test func aTimeAndADayWrittenWithOtherDigitsAreReadBack() throws {
+        let time = try #require(TaskTime(hour: 15, minute: 5))
+        for identifier in ["ar_EG", "fa_IR", "cs_CZ", "en_US"] {
+            let locale = Locale(identifier: identifier)
+            #expect(TaskTime.parse(localized: time.formatted(locale: locale), locale: locale) == time, "\(identifier)")
+        }
+        let egypt = Locale(identifier: "ar_EG")
+        #expect(TaskDate.parse(localized: day.numericText(locale: egypt), locale: egypt) == day)
+    }
+
     @Test func aTypedTimeIsReadInEitherClock() {
         #expect(TaskTime.parse(localized: "9:30", locale: czech) == TaskTime(hour: 9, minute: 30))
         #expect(TaskTime.parse(localized: "9.30", locale: czech) == TaskTime(hour: 9, minute: 30))
