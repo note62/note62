@@ -33,7 +33,7 @@ Soubor `.mermaid`, `.mmd`, `.puml` nebo `.plantuml` ([05](05-prilohy.md)) se ote
 | `#tag` | fialový text (chip bez pozadí) |
 | `@2026-12-11 09:30` | chip (modrý text na světle modrém pozadí), po termínu červený (i dnes, když čas termínu už nastal), dnes oranžový |
 | `!`, `!!`, `!!!` | oranžová až červená |
-| `- [ ]`, `- [@]`, `- [x]`, `- [-]` | značka zůstává viditelným textem: `[ ]` šedě tlumeně, `[@]` modře tučně, `[x]` a `[-]` šedě přeškrtnutě, text hotového a zrušeného úkolu stejně; klikací čtverečky jsou jen v [náhledu](04-nahled.md) |
+| `- [ ]`, `- [@]`, `- [x]`, `- [-]`, `- [~]` | značka zůstává viditelným textem: `[ ]` a `[~]` šedě tlumeně, `[@]` modře tučně, `[x]` a `[-]` šedě přeškrtnutě, text hotového a zrušeného úkolu stejně; klikací čtverečky jsou jen v [náhledu](04-nahled.md) |
 | callout `> [!warning]` | značka `[!warning]` a `>` v akcentové barvě, text běžný |
 | kód | monospace, blok bez pozadí; inline kód s jemným pozadím |
 | frontmatter | bez pozadí, šedé hodnoty, klíče fialově |
@@ -57,7 +57,7 @@ Zdroj Mermaid, PlantUML a Graphviz (DOT) se barví v souboru diagramu (`.mermaid
 | Tab / ⇧Tab v seznamu | odsadí / předsadí položku; v tabulce přeskakuje buňky |
 | ⌥↑ / ⌥↓ | přesune řádek nebo blok (položku seznamu i s podpoložkami) |
 | ⌘Enter | přepne úkol otevřený ↔ hotový (doplní `done:`) |
-| ⌘⇧. / ⌘⇧- | úkol rozpracovaný / zrušený (návrh) |
+| ⌘⇧. / ⌘⇧- / ⌘⇧, | úkol rozpracovaný / zrušený / odložený (návrh; ⌘⇧` by kolidovalo s přepínáním oken v systému) |
 | ⌘B, ⌘I, ⌘⇧X, ⌘⇧H | tučně, kurzíva, přeškrtnutí, zvýraznění – obalí výběr |
 | ⇧⌘K | vloží odkaz (⌘K je hledání ve vaultu, viz [09](09-gui.md)); nad výběrem s URL ze schránky rovnou `[výběr](url)` |
 | ⌘1–⌘6 | nastaví úroveň nadpisu |

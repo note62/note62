@@ -8,13 +8,14 @@
 - [ ] Promazat řetěz @2026-12-13 every week #kolo
 - [x] Odeslat fakturu @2026-12-10 done:2026-12-10
 - [-] Zrušený úkol
+- [~] Odložený úkol @2026-12-20 #kolo
 ```
 
 ## Gramatika
 
 ```
 úkol      = odsazení ("-" | "*" | "+" | číslo ("." | ")")) " [" stav "]" [ " " text { " " token } ]
-stav      = " " | "@" | "x" | "X" | "-"
+stav      = " " | "@" | "x" | "X" | "-" | "~"
 token     = termín | priorita | opakování | tag | hotovo
 termín    = "@" YYYY "-" MM "-" DD [ " " HH ":" MM ]
 priorita  = "!" | "!!" | "!!!"
@@ -54,10 +55,12 @@ hotovo    = "done:" YYYY "-" MM "-" DD
 | `[@]` | rozpracovaný | napůl vyplněný kroužek | `[@]` modře tučně (akcent) |
 | `[x]` | hotový | vyplněný kroužek s fajfkou, text šedě | `[x]` i text šedě (`#8A919C`) přeškrtnutě |
 | `[-]` | zrušený | přeškrtnutý kroužek, text přeškrtnutý | `[-]` i text šedě přeškrtnutě |
+| `[~]` | odložený | kroužek s vlnovkou, text šedě, nepřeškrtnutý | `[~]` šedě tlumeně (jako `[ ]`), text běžně |
 
-Klikací čtverečky jsou **jen v náhledu**; editor ukazuje značky jako text a stav se v něm mění zkratkami (⌘Enter, ⌘⇧. a ⌘⇧-, viz [03](03-editor.md)).
+Klikací čtverečky jsou **jen v náhledu**; editor ukazuje značky jako text a stav se v něm mění zkratkami (⌘Enter, ⌘⇧., ⌘⇧- a ⌘⇧,, viz [03](03-editor.md)).
 
-- Klik v náhledu: otevřený ↔ hotový, rozpracovaný → hotový. Podržení (dlouhý stisk, pravé tlačítko) nabídne všechny stavy.
+- Klik v náhledu: otevřený ↔ hotový, rozpracovaný → hotový, odložený → otevřený. Podržení (dlouhý stisk, pravé tlačítko) nabídne všechny stavy.
+- **Odložený úkol** (`[~]`) není hotový ani zrušený, jen se na něj teď nepracuje. Nepočítá se mezi aktivní: nepatří do pohledů Dnes, Po termínu, Rozpracované, Nadcházející a Bez termínu ani do jejich počtů a do počtu otevřených úkolů ve stavovém pruhu, nedostává notifikace termínu a v náhledu a v pohledech se nezobrazuje jako po termínu. Termín i ostatní tokeny zůstávají beze změny a po návratu do otevřeného stavu (klik v náhledu, nabídka stavů) platí jako dřív. Vlastní pohled **Odložené** je v postranním panelu. Odložení opakovaného úkolu nevytváří další výskyt, ten vzniká jen dokončením. Úkol se z odloženého nedokončuje přímo, nejdřív se vrátí do otevřeného stavu.
 - Při označení jako hotový se doplní `done:YYYY-MM-DD`, při znovuotevření se odstraní.
 
 ## Identita úkolu
@@ -89,7 +92,7 @@ Exporty (iCal, Připomínky, Kalendář) a notifikace potřebují stabilní ID �
   - Hotový řádek dostane `done:` s dnešním datem (starý `done:` na otevřeném řádku se přepíše). Nový řádek nemá `done:` ani blokové ID (to zůstává u hotového řádku, který si ponechává identitu), má stejné odsazení, odrážku, prefix citace a konec řádku. Podúkoly a text pod úkolem zůstávají pod hotovým řádkem. Dokončit jde jen otevřený nebo rozpracovaný úkol s opakováním; jinak se text nemění.
   - **Znovuotevření je vrácením dokončení** (`TaskItem.reopenRecurring`): hotový opakovaný úkol (`[x]` → `[ ]` nebo `[@]`) ztratí `done:` a zároveň se odstraní výskyt, který dokončení vložilo, tedy řádek těsně nad ním se stejným odsazením, prefixem citace, textem a tokeny, otevřený, bez `done:` a blokového ID a s termínem, který by úkolu dalo dokončení (počítá se od `done:` hotového řádku, bez něj od dneška). Řádek, který uživatel mezitím upravil, přesunul nebo dokončil, se neodstraní a změní se jen stav. Úkol si ponechá své ID: index pozná, že z hotového řádku a výskytu nad ním vznikl jediný otevřený řádek s termínem hotového, a ID dostane hotový řádek (výskyt zaniká).
   - **Pojistka při dokončení:** je-li těsně nad dokončovaným úkolem už otevřený výskyt přesně shodný s tím, který by dokončení vložilo, další se nevloží (řádek se jen označí jako hotový). Odškrtávání a vracení tak nezanechá víc než jeden následující výskyt. Vrácení pak neumí rozeznat výskyt, který tu byl dřív, od vloženého, a odstraní ho; takový už existující následující výskyt tedy po dokončení a vrácení zmizí.
-  - Stejnou logiku používají všechny cesty, které stav mění: náhled (klik i kontextové menu přes editor), editor (⌘Enter, ⌘⇧. a ⌘⇧-), pohledy úkolů a blok `tasks` (`ViewsKit`, `TaskLineEditor`), akce z notifikace (`TaskReminderAction`, jen dokončení), iOS (sdílí `EditorKit` a `SharedUI`) a MCP (`update_task`; vrácení dokončeného opakovaného úkolu spolu se změnou `due` nebo `priority` v jednom volání odmítne, protože by úkol přišel o identitu).
+  - Stejnou logiku používají všechny cesty, které stav mění: náhled (klik i kontextové menu přes editor), editor (⌘Enter, ⌘⇧., ⌘⇧- a ⌘⇧,), pohledy úkolů a blok `tasks` (`ViewsKit`, `TaskLineEditor`), akce z notifikace (`TaskReminderAction`, jen dokončení), iOS (sdílí `EditorKit` a `SharedUI`) a MCP (`update_task`; vrácení dokončeného opakovaného úkolu spolu se změnou `due` nebo `priority` v jednom volání odmítne, protože by úkol přišel o identitu).
 - Otevřená otázka: zda podporovat i opakování „od dokončení“ (např. `every 2 weeks!`), užitečné pro údržbu typu výměna filtru.
 
 ## Termín a notifikace
@@ -122,12 +125,13 @@ Pevné pohledy místo dotazovacího jazyka:
 | **Po termínu** | termín v minulosti, nebo dnes s časem, který už nastal (úkol s termínem jen s datem je „dnes“ celý den; od času platí `čas ≤ teď` na minuty v pásmu zařízení) |
 | **Nadcházející** | termín v příštích 14 dnech, seskupené po dnech |
 | **Rozpracované** | stav `[@]` |
+| **Odložené** | stav `[~]`, s termínem i bez |
 | **Bez termínu** | otevřené bez termínu (volitelně skryté) |
 | **Podle priority** | otevřené a rozpracované s prioritou `!`, `!!` nebo `!!!` (s termínem i bez), úkoly bez priority v pohledu nejsou; skupiny Vysoká (`!!!`), Střední (`!!`), Nízká (`!`), prázdná se neukáže; uvnitř skupiny termín (bez termínu nakonec), cesta poznámky, řádek. Úkol, kterému se priorita odebere, z pohledu odejde, změněná priorita ho přesune do jiné skupiny. Jen na Macu |
 | **Podle tagu** | výběr tagu v postranním panelu |
 | **Hotové** | dokončené za posledních 7/30 dnů podle `done:` |
 
-V postranním panelu na Macu jdou pohledy v pořadí Dnes, Podle oblasti, Podle priority, Po termínu, Rozpracované, Nadcházející, Bez termínu, Hotové a každý má počet úkolů, které po otevření ukáže. Počty se počítají v indexu (`VaultIndex.taskCounts`): Podle oblasti = všechny otevřené a rozpracované úkoly (sjednocení otevřených pohledů), Podle priority = z nich jen úkoly s prioritou `!`, `!!` nebo `!!!`, Bez termínu = stav `[ ]` bez termínu, Hotové = stav `[x]` s `done:` v posledních 7 dnech.
+V postranním panelu na Macu jdou pohledy v pořadí Dnes, Podle oblasti, Podle priority, Po termínu, Rozpracované, Nadcházející, Bez termínu, Odložené, Hotové a každý má počet úkolů, které po otevření ukáže. Počty se počítají v indexu (`VaultIndex.taskCounts`): Podle oblasti = všechny otevřené a rozpracované úkoly (sjednocení otevřených pohledů), Podle priority = z nich jen úkoly s prioritou `!`, `!!` nebo `!!!`, Bez termínu = stav `[ ]` bez termínu, Odložené = stav `[~]`, Hotové = stav `[x]` s `done:` v posledních 7 dnech.
 
 - Řazení: termín, potom priorita, potom poznámka. Filtry nad pohledem: složka, tag, priorita.
 - **Upřesnění (TasksKit):**
