@@ -33,18 +33,23 @@ extension ACPClient {
         return ["content": .string(ACPTextSlice.lines(of: text, from: startLine, limit: limit))]
     }
 
+    /// Reads the file a link leads to, never more than `maxReadBytes`: the size of a link is its own, not its target's.
     private func readUTF8(_ url: URL) throws -> String {
-        let manager = FileManager.default
+        let target = url.resolvingSymlinksInPath()
         var isDirectory: ObjCBool = false
-        guard manager.fileExists(atPath: url.path, isDirectory: &isDirectory) else {
+        guard FileManager.default.fileExists(atPath: target.path, isDirectory: &isDirectory) else {
             throw ACPError.rpc(code: ACPErrorCode.resourceNotFound, message: "The file does not exist.")
         }
         guard !isDirectory.boolValue else { throw invalid("The path is a folder.") }
-        let size = (try? manager.attributesOfItem(atPath: url.path)[.size] as? Int) ?? 0
-        guard size <= configuration.maxReadBytes else { throw invalid("The file is too large.") }
-        guard let data = manager.contents(atPath: url.path) else {
+        let data: Data
+        do {
+            let handle = try FileHandle(forReadingFrom: target)
+            defer { try? handle.close() }
+            data = try handle.read(upToCount: configuration.maxReadBytes + 1) ?? Data()
+        } catch {
             throw ACPError.rpc(code: ACPErrorCode.resourceNotFound, message: "The file cannot be read.")
         }
+        guard data.count <= configuration.maxReadBytes else { throw invalid("The file is too large.") }
         guard let text = String(data: data, encoding: .utf8) else { throw invalid("The file is not UTF-8 text.") }
         return text
     }
@@ -56,10 +61,12 @@ extension ACPClient {
         guard sessions[sessionID]?.cancelling != true else {
             throw ACPError.rpc(code: ACPErrorCode.requestCancelled, message: "The turn was cancelled.")
         }
+        // A link stays a link: the file it leads to is written, as a terminal would.
+        let target = url.resolvingSymlinksInPath()
         do {
             try FileManager.default.createDirectory(
-                at: url.deletingLastPathComponent(), withIntermediateDirectories: true)
-            try Data(content.utf8).write(to: url, options: .atomic)
+                at: target.deletingLastPathComponent(), withIntermediateDirectories: true)
+            try Data(content.utf8).write(to: target, options: .atomic)
         } catch {
             throw ACPError.rpc(code: ACPErrorCode.internalError, message: "The file cannot be written.")
         }

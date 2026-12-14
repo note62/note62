@@ -135,6 +135,34 @@ struct ACPFullAccessTests {
         await rig.client.shutdown()
     }
 
+    @Test func aLinkToALargeFileIsHeldToTheReadLimit() async throws {
+        let rig = try await ACPHarness.make(
+            files: vaultFiles, fullFileAccess: true, configure: { $0.maxReadBytes = 16 })
+        _ = try await rig.openSession()
+        let outside = try OutsideFolder()
+        try String(repeating: "x", count: 1_000).write(
+            toFile: outside.path("big.txt"), atomically: true, encoding: .utf8)
+        try FileManager.default.createSymbolicLink(
+            atPath: outside.path("link.txt"), withDestinationPath: outside.path("big.txt"))
+        let response = await readRequest(rig, outside.path("link.txt"), limit: 1)
+        #expect(response["error"]?["code"]?.intValue == ACPErrorCode.invalidParams)
+        await rig.client.shutdown()
+    }
+
+    @Test func aWriteThroughALinkChangesItsTargetAndKeepsTheLink() async throws {
+        let rig = try await harness()
+        let outside = try OutsideFolder()
+        try "before\n".write(toFile: outside.path("target.txt"), atomically: true, encoding: .utf8)
+        try FileManager.default.createSymbolicLink(
+            atPath: outside.path("link.txt"), withDestinationPath: outside.path("target.txt"))
+        #expect(await writeRequest(rig, outside.path("link.txt"), "after\n")["error"] == nil)
+        #expect(try String(contentsOfFile: outside.path("target.txt"), encoding: .utf8) == "after\n")
+        let kind =
+            try FileManager.default.attributesOfItem(atPath: outside.path("link.txt"))[.type] as? FileAttributeType
+        #expect(kind == .typeSymbolicLink)
+        await rig.client.shutdown()
+    }
+
     @Test func withoutFullAccessTheVaultRulesStay() async throws {
         let rig = try await ACPHarness.make(files: vaultFiles, excluded: ["Personal"])
         _ = try await rig.openSession()
