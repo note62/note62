@@ -290,17 +290,20 @@ extension VaultSession {
     ) -> Bool {
         do {
             let encrypted = try LockedFile.encrypt(plain, to: job.key)
-            guard let again = try? Data(contentsOf: note.url), again == note.data else { return false }
-            let newHash = LockRewriteStamp.hash(of: encrypted)
-            // The records that the note has already stay in it (their stamps would point at the file that is replaced).
-            for (id, notes) in job.journal.carriedRewriteProgress(from: note.hash, to: newHash) {
-                for (path, stamp) in notes { visited[id, default: [:]][path] = stamp }
+            // Check and replacement under the lock of editor saves: a save in between leaves the note to the next pass.
+            return try LockedNoteWrites.serialized {
+                guard let again = try? Data(contentsOf: note.url), again == note.data else { return false }
+                let newHash = LockRewriteStamp.hash(of: encrypted)
+                // The records that the note has already stay in it (their stamps would point at the replaced file).
+                for (id, notes) in job.journal.carriedRewriteProgress(from: note.hash, to: newHash) {
+                    for (path, stamp) in notes { visited[id, default: [:]][path] = stamp }
+                }
+                let stamp = LockRewriteStamp(before: note.hash, after: newHash)
+                for id in note.pending { visited[id, default: [:]][note.path] = stamp }
+                guard flushProgress(&visited, job: job) else { return false }
+                try encrypted.write(to: note.url, options: .atomic)
+                return true
             }
-            let stamp = LockRewriteStamp(before: note.hash, after: newHash)
-            for id in note.pending { visited[id, default: [:]][note.path] = stamp }
-            guard flushProgress(&visited, job: job) else { return false }
-            try encrypted.write(to: note.url, options: .atomic)
-            return true
         } catch {
             return false
         }

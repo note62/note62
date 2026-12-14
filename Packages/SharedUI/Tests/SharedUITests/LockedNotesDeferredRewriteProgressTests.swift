@@ -216,4 +216,29 @@ import VaultKit
         #expect(await session.applyDeferredRewrites())
         #expect(try plainText(session, folder, "Secret.md.n62lock") == "See [[B]] and more.\n")
     }
+
+    @Test func anEditorSaveDuringAReplayIsNotOverwritten() async throws {
+        let folder = try TempFolder()
+        let session = try await lockedVault(folder, notes: ["Secret.md": "See [[A]].\n"])
+        defer { session.stop() }
+        try await renameAToB(session)
+        let url = folder.url.appendingPathComponent("Secret.md.n62lock")
+        let original = try Data(contentsOf: url)
+        let edited = try LockedFile.encrypt(Data("Edited.\n".utf8), to: try session.locks.publicKey())
+
+        // An editor save holds the note while the replay that unlocking starts reaches it.
+        let save = Task.detached { () -> Bool in
+            LockedNoteWrites.serialized {
+                Thread.sleep(forTimeInterval: 1)
+                let untouched = (try? Data(contentsOf: url)) == original
+                try? edited.write(to: url, options: .atomic)
+                return untouched
+            }
+        }
+        try await Task.sleep(for: .milliseconds(100))
+        try await session.locks.unlock(password: "pw")
+        #expect(await save.value, "the replay waits for the save")
+        _ = await session.applyDeferredRewrites()
+        #expect(try plainText(session, folder, "Secret.md.n62lock") == "Edited.\n")
+    }
 }

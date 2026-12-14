@@ -118,31 +118,35 @@ extension VaultSession {
     ) -> OpenNote.Access {
         let writer: OpenNote.GuardedWriter = { text, _ in
             let url = try vault.url(for: path)
-            var previous: Data?
-            switch Self.kind(of: url) {
-            case .file:
-                // An error of the read is an error of the write, not a note that is gone.
-                let current = try Data(contentsOf: url)
-                if !state.matches(current) { throw VaultError.conflict(path) }
-                previous = current
-            case .missing:
-                // A note that is gone is written again, as a plain note is, unless an ordinary note took its place.
-                let isLockedName = !OpenNote.lockedSuffix(of: path).isEmpty
-                let plain = String(path.dropLast(Vault.lockedSuffix.count))
-                if isLockedName, Self.kind(of: try vault.url(for: plain)) != .missing {
-                    throw VaultError.conflict(path)
+            // Check and replacement under the same lock as a deferred rewrite of the note (docs/16).
+            return try LockedNoteWrites.serialized {
+                var previous: Data?
+                switch Self.kind(of: url) {
+                case .file:
+                    // An error of the read is an error of the write, not a note that is gone.
+                    let current = try Data(contentsOf: url)
+                    if !state.matches(current) { throw VaultError.conflict(path) }
+                    previous = current
+                case .missing:
+                    // A note that is gone is written again, as a plain note is, unless an ordinary note took its place.
+                    let isLockedName = !OpenNote.lockedSuffix(of: path).isEmpty
+                    let plain = String(path.dropLast(Vault.lockedSuffix.count))
+                    if isLockedName, Self.kind(of: try vault.url(for: plain)) != .missing {
+                        throw VaultError.conflict(path)
+                    }
+                case .other:
+                    throw VaultError.invalidPath(path)
                 }
-            case .other:
-                throw VaultError.invalidPath(path)
+                let normalized = NoteText.normalized(text)
+                // The note keeps the BOM and line endings of the plain text that was read or written last (issue 252).
+                let plain = NoteText.stored(text, like: state.plain)
+                let encrypted = try LockedFile.encrypt(plain, to: key)
+                // The records the note has stay applied (docs/16).
+                if let previous { carryProgress?(previous, encrypted) }
+                try encrypted.write(to: url, options: .atomic)
+                state.set(encrypted, plain: plain)
+                return normalized
             }
-            let normalized = NoteText.normalized(text)
-            // The note keeps the BOM and line endings of the plain text that was read or written last (issue 252).
-            let plain = NoteText.stored(text, like: state.plain)
-            let encrypted = try LockedFile.encrypt(plain, to: key)
-            if let previous { carryProgress?(previous, encrypted) }  // the records the note has stay applied (docs/16)
-            try encrypted.write(to: url, options: .atomic)
-            state.set(encrypted, plain: plain)
-            return normalized
         }
         let reader: OpenNote.DiskReader = {
             let url = try vault.url(for: path)

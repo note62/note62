@@ -43,3 +43,16 @@ final class LockedFileState: @unchecked Sendable {
         return hash == value
     }
 }
+
+/// Serializes the replacement of a locked note's file: an editor save and a deferred rewrite each check that the file
+/// is still the one they read and replace it inside this lock, so neither overwrites a version the other just wrote
+/// (docs/16).
+enum LockedNoteWrites {
+    private static let lock = NSLock()
+
+    static func serialized<T>(_ body: () throws -> T) rethrows -> T {
+        lock.lock()
+        defer { lock.unlock() }
+        return try body()
+    }
+}
