@@ -6317,6 +6317,22 @@
         }
       }
     },
+    "The file is not a valid protected file.": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Soubor není platný chráněný soubor."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The file is not a valid protected file."
+          }
+        }
+      }
+    },
     "The file is not valid UTF-8 text.": {
       "localizations": {
         "cs": {

@@ -490,7 +490,8 @@ enum AttachmentProtection {
         _ text: String, of note: String, tree: TreeItem, renames: [String: String]
     ) -> Redirect {
         let index = NoteLinkIndex(root: tree)
-        var edits: [(range: NSRange, replacement: String)] = []
+        // By the range they replace: a second reading of one destination is found without a walk of all edits.
+        var edits: [Range<Int>: String] = [:]
         let source = text as NSString
         let links = fileLinks(in: text)
         if hasUnrewritableReference(links, of: note, index: index, renames: renames) { return .invalid }
@@ -502,28 +503,21 @@ enum AttachmentProtection {
             let nsRange = NSRange(location: range.lowerBound, length: range.count)
             guard nsRange.location >= 0, NSMaxRange(nsRange) <= source.length else { return .invalid }
             // Two readings of one destination: rewritten once, an image as a whole (as the preview), a link to the `#`.
-            if let earlier = edits.firstIndex(where: { $0.range == nsRange }) {
-                guard link.isWholeDestination, link.isImage else { continue }
-                edits.remove(at: earlier)
-            }
+            if edits[range] != nil, !(link.isWholeDestination && link.isImage) { continue }
             var written = source.substring(with: nsRange)
             if link.isWholeDestination { written = written.replacingHashes(except: "&", with: "%23") }
             if link.isVaultURL {
                 guard let url = redirectedVaultURL(written, to: newName, from: target.path) else { return .invalid }
-                edits.append((nsRange, url))
+                edits[range] = url
                 continue
             }
-            edits.append(
-                (
-                    nsRange,
-                    replacingFileName(
-                        in: written, with: newName, percentEncoded: link.percentEncoded, decoded: link.target)
-                ))
+            edits[range] = replacingFileName(
+                in: written, with: newName, percentEncoded: link.percentEncoded, decoded: link.target)
         }
         guard !edits.isEmpty else { return .unchanged }
         let result = NSMutableString(string: text)
-        for edit in edits.sorted(by: { $0.range.location > $1.range.location }) {
-            result.replaceCharacters(in: edit.range, with: edit.replacement)
+        for (range, replacement) in edits.sorted(by: { $0.key.lowerBound > $1.key.lowerBound }) {
+            result.replaceCharacters(in: NSRange(location: range.lowerBound, length: range.count), with: replacement)
         }
         return .rewritten(result as String)
     }

@@ -129,7 +129,15 @@ extension VaultSession {
                         name: name, message: String(localized: "The keys of the protected notes cannot be read."))
                     continue
                 }
-                if fileExtension.lowercased() == "md" {
+                if fileExtension.lowercased() == LockedFile.pathExtension {
+                    // Protected already (a backup of the vault): stored as it is, never encrypted twice. What only
+                    // has the name and is no container is refused, as it would be stored readable.
+                    guard (try? LockedFile.keyID(of: data)) != nil else {
+                        attachmentFailure = AttachmentFailure(
+                            name: name, message: String(localized: "The file is not a valid protected file."))
+                        continue
+                    }
+                } else if fileExtension.lowercased() == "md" {
                     guard let encrypted = try? LockedFile.encrypt(data, to: publicKey) else {
                         attachmentFailure = AttachmentFailure(
                             name: name, message: String(localized: "The file could not be encrypted."))
