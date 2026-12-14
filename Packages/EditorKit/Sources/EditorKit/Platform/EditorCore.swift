@@ -63,14 +63,18 @@ public struct EditorConfiguration {
     /// The language of the diagram that the plain text is the source of: it is highlighted (keywords, arrows,
     /// texts, comments). Only with `isPlainText`; `nil` leaves the text in the base style.
     public var diagramLanguage: DiagramLanguage?
+    /// The appearance of the text surface when it differs from the one of the window (docs/09, "Plocha poznámky");
+    /// `nil` follows the window.
+    public var appearance: Appearance?
 
     public init(
         theme: Theme = .note62, fontSize: CGFloat? = nil, lineWidth: Int? = 72, accent: RGBA? = nil,
         isEditable: Bool = true, taskToggle: (@MainActor (NSString, Int) -> TextEdit?)? = nil,
         horizontalMargin: CGFloat? = nil, verticalMargin: CGFloat? = nil, lineHeight: CGFloat? = nil,
         contextMenu: (@MainActor () -> EditorContextMenu?)? = nil, showsLineNumbers: Bool = false,
-        isPlainText: Bool = false, diagramLanguage: DiagramLanguage? = nil
+        isPlainText: Bool = false, diagramLanguage: DiagramLanguage? = nil, appearance: Appearance? = nil
     ) {
+        self.appearance = appearance
         self.contextMenu = contextMenu
         self.theme = theme
         self.fontSize = fontSize

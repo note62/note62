@@ -22,7 +22,9 @@ public struct NoteWorkspace: View {
     @Environment(\.colorScheme) private var colorScheme
     @Environment(\.colorSchemeContrast) private var contrast
 
-    private var theme: ActiveTheme { appearance.active(colorScheme, contrast) }
+    /// The theme of the surface: the editor and the preview can be light in a dark window and the other way round
+    /// (docs/09, "Plocha poznámky").
+    private var theme: ActiveTheme { appearance.surface(colorScheme, contrast) }
 
     /// - Parameters:
     ///   - configuration: the editor settings for the theme (fonts, margins, line width differ per platform).
@@ -74,6 +76,8 @@ public struct NoteWorkspace: View {
                 .onChange(of: shown, initial: true) { connectFind(preview: shown == .preview) }
             }
         }
+        // No stripe of the colors of the window shows between the surface and its edge.
+        .background(ThemePalette(theme).background)
         .onDisappear {
             stopScrollSync()
             note.editor.find.detachPreview()
@@ -150,7 +154,9 @@ public struct NoteWorkspace: View {
     /// The editor. Alone under the preview it is hidden for AppKit too: a view that is only transparent keeps its
     /// cursor rects, and its I-beam would flash over the hand of a task circle in the preview above it.
     private func editorView(shown: ViewMode) -> EditorView {
-        let configuration = Self.visibleConfiguration(configuration(theme), shown: shown)
+        var base = configuration(theme)
+        base.appearance = theme.appearance
+        let configuration = Self.visibleConfiguration(base, shown: shown)
         var view = EditorView(session: note.editor, configuration: configuration)
         #if os(macOS)
         view.isObscured = shown == .preview

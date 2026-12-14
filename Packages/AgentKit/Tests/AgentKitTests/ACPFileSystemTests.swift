@@ -315,6 +315,21 @@ struct ACPWriteTests {
         #expect(try rig.env.read("Plan.md") == "one\ntwo\nthree\n")
     }
 
+    @Test func aCrashRejectsAProposalWhoseWaitingWriteWasCancelledFirst() async throws {
+        let rig = try await harness()
+        let turn = Task { try await rig.client.prompt(session: "sess-1", [.text("write")]) }
+        _ = turn
+        let request = Task { await writeRequest(rig, rig.path("Plan.md"), "agent\n") }
+        defer { request.cancel() }
+        let proposal = try await proposal(rig)
+        // The connection cancels the handler of the write before it handles its own end; the handler must not take the
+        // proposal out of the session in that time, or nothing rejects it.
+        await rig.client.setBeforeConnectionEnded { try? await Task.sleep(for: .milliseconds(300)) }
+        await rig.agent.crash()
+        await eventually("disconnected event") { await rig.log.disconnection() != nil }
+        #expect(await rig.env.proposals.proposal(id: proposal.id)?.status == .rejected)
+    }
+
     @Test func theProposalIsRejectedBeforeTheDisconnectIsAnnounced() async throws {
         let rig = try await harness()
         let request = Task { await writeRequest(rig, rig.path("Plan.md"), "agent\n") }

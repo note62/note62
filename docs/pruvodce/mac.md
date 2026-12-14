@@ -243,7 +243,7 @@ Do pole „Zeptejte se agenta…“ napište otázku; agent vidí otevřenou poz
 
 ### Nastavení › Agent
 
-- **„Nastavení pro tento vault“:** „Výchozí“ nebo „Vlastní“ (vault dostane vlastní kopii nastavení).
+- **Vault:** nastavení agenta platí pro vault okna, ve kterém jsi byl naposledy (říká to pruh nahoře na kartě), a zůstává jen na tomto Macu.
 - **„Agent v panelu“:** lokální agenti přes protokol ACP – Claude Code, Codex, Antigravity, GitHub Copilot CLI nebo vlastní příkaz („Přidat příkaz“). Program musí být nainstalovaný („Nalezeno“ / „Nenalezeno“). Ve verzi z App Store: „V této verzi není k dispozici“. Pozor: Codex může spouštět příkazy bez ptaní.
 - **„Přímé API“:** Anthropic (Claude), OpenAI, Google Gemini, Ollama (jen na tomto počítači). Klíč API se ukládá do Klíčenky.
 - **„Vzdálení agenti“:** adresa `wss://…`, agent na serveru, token, „Otestovat spojení“. Server pro ně umí `note62d` (viz [provoz note62d](note62d.md#vzdálení-agenti)). V panelu je zatím vybrat nejde (rozpracováno, #302).

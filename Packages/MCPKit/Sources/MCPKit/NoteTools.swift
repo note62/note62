@@ -339,6 +339,7 @@ private func groupLabel(_ kind: TaskGroupKind) -> String {
     case .today: "today"
     case .day(let date): date.description
     case .all: "all"
+    case .priority(let priority): "priority-\(priority.token.count)"
     }
 }
 
