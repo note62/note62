@@ -3,9 +3,9 @@ import Foundation
 import SharedUI
 import SwiftUI
 
-/// The status bar over the whole width of the window (docs/09), 26 pt: on the left the state of saving and, while it
-/// works, of the indexing, on the right the facts about the open note (the format, the number of backlinks, of
-/// lines, of words and of characters and, while the editor is shown, the line and column of the cursor), the state
+/// The status bar over the whole width of the window (docs/09), 26 pt: on the left the facts about the open note
+/// (the format, the number of backlinks, of lines, of words and of characters and, while the editor is shown, the
+/// line and column of the cursor), the state of saving and, while it works, of the indexing; on the right the state
 /// of the agent and, last, the state of synchronization in words. The backlinks and the agent open their cards of
 /// the right panel.
 struct WindowStatusBar: View {
@@ -28,9 +28,6 @@ struct WindowStatusBar: View {
 
     var body: some View {
         HStack(spacing: 12) {
-            if let note { SaveStatusView(status: note.status) }
-            IndexingStatus(session: session)
-            Spacer(minLength: 0)
             if let note {
                 Text(verbatim: "Markdown")
                 if showsBacklinks(of: note) {
@@ -53,7 +50,10 @@ struct WindowStatusBar: View {
                         Text("Ln \(position.line), Col \(position.column)")
                     }
                 }
+                SaveStatusView(status: note.status)
             }
+            IndexingStatus(session: session)
+            Spacer(minLength: 0)
             if let agent { AgentStatusButton(model: agent) { showCard(.agent) } }
             SyncPill(session: session)
         }

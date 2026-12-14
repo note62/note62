@@ -249,6 +249,7 @@ struct VaultPicker: View {
                     .chromeFont(11.5, .medium)
                     .foregroundStyle(chrome.text)
                     .lineLimit(1)
+                    .truncationMode(.tail)
                 Image(systemName: "chevron.up.chevron.down")
                     .font(.system(size: 7, weight: .semibold))
                     .foregroundStyle(chrome.faint)
@@ -260,7 +261,8 @@ struct VaultPicker: View {
         .menuStyle(.button)
         .menuIndicator(.hidden)
         .buttonStyle(.plain)
-        .fixedSize()
+        // Only the height is fixed: a long name is cut off to the width of the sidebar.
+        .fixedSize(horizontal: false, vertical: true)
         .accessibilityLabel(Text("Vaults"))
     }
 }
