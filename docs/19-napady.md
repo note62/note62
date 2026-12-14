@@ -49,8 +49,11 @@ Kalendáře úkolů (iCal) už `note62d` publikuje ([13](13-headless.md#ical-exp
 
 Ikona Note62 v řádku nabídek (horní lišta macOS) pro rychlé zachycení bez přepínání do hlavního okna, obdoba rychlého zachycení na iOS ([09](09-gui.md)).
 
-- Klik na ikonu (nebo globální zkratka) otevře malé okno s polem pro text: Enter uloží novou poznámku do Inboxu (stejné určení složky a stejná cesta zápisu jako zachycení na iOS, `VaultSession.captureFolder`), volba „Úkol“ uloží řádek `- [ ]` (s datem `@…` a tagy jako v editoru).
-- Další položky nabídky: Do Inboxu ze schránky (text nebo odkaz), poslední poznámky, Dnešní poznámka, otevřít hlavní okno.
+- Pracuje s **denní poznámkou**: klik na ikonu (nebo globální zkratka) otevře malé okno s polem pro text a Enter ho připíše na konec dnešní denní poznámky (když neexistuje, vytvoří se ze šablony jako ⌘D, viz [03](03-editor.md); existující obsah se nepřepisuje). Volba „Úkol“ připíše řádek `- [ ]` (s datem `@…` a tagy jako v editoru), takže úkol se hned objeví v přehledech úkolů.
+- Okno ukazuje i náhled dnešní poznámky (poslední zápisy a nesplněné úkoly dne) s odkazem „Otevřít v Note62“.
+- Volitelně se zápis dá poslat místo toho jako nová poznámka do Inboxu (stejné určení složky a stejná cesta zápisu jako zachycení na iOS, `VaultSession.captureFolder`); totéž platí, když má vault roli Deník „Nepoužívat“ (denní poznámky vypnuté, [01](01-architektura.md)).
+- Další položky nabídky: vložit ze schránky do denní poznámky (text nebo odkaz), denní poznámka včera / zítra, poslední poznámky, otevřít hlavní okno.
+- Otevřené: zda zápisy dostávají čas (`- 14:32 text`) a zda jdou pod pevný nadpis denní poznámky (např. `## Zápisky`) místo na konec.
 - Funguje i se zavřeným hlavním oknem; volitelně se aplikace spouští při přihlášení jen jako ikona v liště.
 - Otevřené: vault, do kterého se zachycuje, když je jich víc (poslední otevřený, nebo volba v Nastavení); zachycení do zamčeného Inboxu (zašifrovat, jako uložení konverzace agenta v [08](08-agent.md)).
 
