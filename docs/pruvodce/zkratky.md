@@ -9,7 +9,6 @@ Zdroj: nabídky `Apps/Note62-macOS/VaultActions.swift` (`Note62Commands`) a klá
 | Note62 | „Nastavení…“ | ⌘, |
 | Soubor | „Nová poznámka“ | ⌘N |
 | Soubor | „Nové okno“ | ⇧⌘N |
-| Soubor | „Nová karta“ | ⌘T |
 | Soubor | „Otevřít vault…“ | ⇧⌘O |
 | Soubor | „Rychlé otevření…“ | ⌘O |
 | Soubor | „Hledat ve vaultu…“ | ⌘K |
