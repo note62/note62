@@ -455,6 +455,7 @@ extension VaultSession {
                 result.succeeded.append(newPath)
                 renamed[VaultPath.normalized(path)] = newPath
                 for index in tabs.indices { tabs[index].history.replacePath(path, with: newPath) }
+                remapFavorites([(from: path, to: newPath)])
                 if selection.map({ VaultPath.normalized($0) == VaultPath.normalized(path) }) == true {
                     selection = newPath
                 }

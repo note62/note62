@@ -26,6 +26,7 @@ struct NoteBarView: View {
             Spacer(minLength: 8)
             // Only a note has modes: not the tasks, a view, an attachment or an empty tab.
             if showsModes {
+                favoriteButton
                 noteMenu
                 ViewModeSwitch(mode: $mode)
             }
@@ -35,6 +36,29 @@ struct NoteBarView: View {
         .background { WindowDragArea() }
         .background(chrome.background)
         .accessibilityElement(children: .contain)
+    }
+
+    /// The star of the open note (docs/09): empty when the note is not a favorite, filled in the accent color when it
+    /// is. The same action is in the menu "…", the menu of the tree and the palette.
+    @ViewBuilder private var favoriteButton: some View {
+        if let path = session.openNotePath, session.canFavorite(path) {
+            let isFavorite = session.isFavorite(path)
+            let label: LocalizedStringKey = isFavorite ? "Remove from Favorites" : "Add to Favorites"
+            Button {
+                session.toggleFavorite(path)
+            } label: {
+                Image(systemName: isFavorite ? "star.fill" : "star")
+                    .font(.system(size: 13, weight: .regular))
+                    .foregroundStyle(isFavorite ? chrome.accent : chrome.muted)
+                    .frame(width: 26, height: 26)
+                    .contentShape(Rectangle())
+            }
+            .buttonStyle(.plain)
+            .disabled(!session.canChangeFavorites)
+            .help(label)
+            .accessibilityLabel(Text(label))
+            .accessibilityAddTraits(isFavorite ? .isSelected : [])
+        }
     }
 
     /// The menu "…" of the open note: its actions (`NoteActionList`: rename, move, password protection, export to
