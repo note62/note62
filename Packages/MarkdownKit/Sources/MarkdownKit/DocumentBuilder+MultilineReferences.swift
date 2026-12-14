@@ -25,10 +25,7 @@ extension DocumentBuilder {
     static func multilineReferenceUses(in units: [UInt16]) -> [MultilineReferenceUse] {
         guard units.contains(10) || units.contains(13) else { return [] }
         let scan = MultilineScan(units)
-        // Line breaks before each position, so whether a text spans lines costs nothing however long it is.
-        var breaks = [0]
-        breaks.reserveCapacity(units.count + 1)
-        for u in units { breaks.append(breaks[breaks.count - 1] + (u == 10 || u == 13 ? 1 : 0)) }
+        let lines = LineTable(units)
         var uses: [MultilineReferenceUse] = []
         var openers: [Int] = []
         var lastBracket = -1  // the last unescaped bracket seen
@@ -51,7 +48,7 @@ extension DocumentBuilder {
                     let text = ReferenceText(
                         range: (open + 1)..<i, isImage: open > 0 && units[open - 1] == 0x21,
                         isLabel: lastBracket == open && i - open <= 1000)
-                    if let use = multilineUse(units, text, breaks: breaks) { uses.append(use) }
+                    if let use = multilineUse(units, text, lines: lines) { uses.append(use) }
                 }
                 lastBracket = i
             }
@@ -63,9 +60,11 @@ extension DocumentBuilder {
     /// The use of the label `label` closed at its end, `nil` when it is not a reference (an inline link, a
     /// definition) or has no line break in the text nor in the label after it (`![image][pi` / `c]`).
     private static func multilineUse(
-        _ units: [UInt16], _ text: ReferenceText, breaks: [Int]
+        _ units: [UInt16], _ text: ReferenceText, lines: LineTable
     ) -> MultilineReferenceUse? {
-        func spansLines(_ range: Range<Int>) -> Bool { breaks[range.upperBound] > breaks[range.lowerBound] }
+        func spansLines(_ range: Range<Int>) -> Bool {
+            lines.breaks[range.upperBound] > lines.breaks[range.lowerBound]
+        }
         let label = text.range
         let end = label.upperBound + 1
         var range = label
@@ -80,9 +79,71 @@ extension DocumentBuilder {
             return nil
         }
         guard spansLines(label) || spansLines(range) else { return nil }
-        let decoded = DecodedLine(units[range])
+        let decoded = DecodedLine(lines.withoutQuoteMarkers(units, range))
         let key = LinkReferences.key(decoded.scalars[...])
         return MultilineReferenceUse(key: key, isImage: text.isImage, claimed: claimed)
+    }
+}
+
+/// The line breaks of a text, so that whether a range spans lines and where its line starts cost nothing however
+/// long the text is.
+struct LineTable {
+    /// The number of line breaks before each position (`\r\n` counts twice).
+    let breaks: [Int]
+    /// The start of the line after each line break, by the count of breaks before it (the text starts the first).
+    let starts: [Int]
+
+    init(_ units: [UInt16]) {
+        var breaks = [0]
+        var starts = [0]
+        breaks.reserveCapacity(units.count + 1)
+        for (index, u) in units.enumerated() {
+            let isBreak = u == 10 || u == 13
+            breaks.append(breaks[breaks.count - 1] + (isBreak ? 1 : 0))
+            if isBreak { starts.append(index + 1) }
+        }
+        self.breaks = breaks
+        self.starts = starts
+    }
+
+    /// `units[range]` as the renderer reads a label in a block quote: a line break takes the markers of the quote
+    /// with it (as many `>` as the line of the label starts with), so `> ![image][pi` / `> c]` is the label `pi c`.
+    func withoutQuoteMarkers(_ units: [UInt16], _ range: Range<Int>) -> ArraySlice<UInt16> {
+        let depth = Self.quoteMarkers(units, from: starts[breaks[range.lowerBound]], end: range.lowerBound).count
+        guard depth > 0, breaks[range.upperBound] > breaks[range.lowerBound] else { return units[range] }
+        var result: [UInt16] = []
+        var i = range.lowerBound
+        while i < range.upperBound {
+            let u = units[i]
+            result.append(u)
+            i += 1
+            guard u == 10 || u == 13 else { continue }
+            if u == 13, i < range.upperBound, units[i] == 10 {
+                result.append(10)
+                i += 1
+            }
+            i = Self.quoteMarkers(units, from: i, end: range.upperBound, limit: depth).end
+        }
+        return result[...]
+    }
+
+    /// The `>` markers of a block quote at `start` (each after optional white space, with one space after it), at
+    /// most `limit`: where they end and how many there are.
+    static func quoteMarkers(
+        _ units: [UInt16], from start: Int, end: Int, limit: Int = Int.max
+    ) -> (end: Int, count: Int) {
+        var i = start
+        var count = 0
+        var afterMarker = start
+        while count < limit {
+            while i < end, units[i] == 0x20 || units[i] == 0x09 { i += 1 }
+            guard i < end, units[i] == 0x3E else { break }
+            i += 1
+            if i < end, units[i] == 0x20 { i += 1 }
+            count += 1
+            afterMarker = i
+        }
+        return (afterMarker, count)
     }
 }
 

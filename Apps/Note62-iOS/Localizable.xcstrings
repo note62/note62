@@ -253,6 +253,22 @@
         }
       }
     },
+    "The attachments of the notes changed. Check the choice and protect again.": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Přílohy poznámek se změnily. Zkontrolujte volbu a ochraňte znovu."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The attachments of the notes changed. Check the choice and protect again."
+          }
+        }
+      }
+    },
     "`view: tag` needs a `tag` key": {
       "localizations": {
         "cs": {

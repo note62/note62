@@ -398,6 +398,9 @@ private func tokenizer(_ text: String, applying edits: [(Range<Int>, String)]) -
     "![multi [nested]\nline][pic]\n\n[pic]: #p.png\n",
     // An escaped bracket in the label after the text is part of it.
     "![multi\nline][pi\\]c]\n\n[pi\\]c]: #p.png\n",
+    // In a block quote the markers of the next line are not part of the label.
+    "> ![image][pi\n> c]\n\n[pi c]: #p.png\n", "> ![multi\n> line]\n\n[multi line]: #p.png\n",
+    "> > ![image][pi\n> > c]\n\n[pi c]: #p.png\n",
 ])
 func aReferenceWithAMultilineLabelMakesItsDefinitionAnImage(_ text: String) {
     let definition = MarkdownDocument(text).links.first { $0.targetRange != nil }

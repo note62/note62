@@ -70,8 +70,14 @@ public final class LockFlowModel {
         isPlanning = true
         defer { isPlanning = false }
         await whilePlanning?()
-        plan =
-            isFolder
+        plan = await currentPlan(path, isFolder: isFolder)
+    }
+
+    /// The plan of the text as it is in the editor: unsaved changes are written first, so that a link typed a moment
+    /// ago is in it.
+    private func currentPlan(_ path: String, isFolder: Bool) async -> AttachmentProtectionPlan {
+        session.saveOpenNote()
+        return isFolder
             ? await session.attachmentPlan(forLockingFolder: path) : await session.attachmentPlan(forLocking: [path])
     }
 
@@ -186,6 +192,14 @@ public final class LockFlowModel {
     }
 
     private func lock(_ path: String, isFolder: Bool) async throws -> Bool {
+        // The notes changed since the dialog showed the plan: a shared attachment it did not name is not handled by a
+        // choice nobody saw. The dialog shows the new plan and protects at the next request.
+        let fresh = await currentPlan(path, isFolder: isFolder)
+        if fresh.shared != plan.shared {
+            plan = fresh
+            error = String(localized: "The attachments of the notes changed. Check the choice and protect again.")
+            return false
+        }
         var created: RecoveryKey?
         let wasSetUp = needsSetUp
         if wasSetUp {

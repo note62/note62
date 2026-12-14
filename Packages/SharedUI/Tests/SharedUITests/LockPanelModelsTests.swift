@@ -187,6 +187,28 @@ import VaultKit
         #expect(folder.exists("Secret.md.n62lock"))
     }
 
+    /// A shared attachment that appeared after the dialog showed its plan is not handled by a choice nobody saw: the
+    /// dialog shows the new plan and protects nothing until asked again.
+    @Test func aPlanThatChangedBeforeProtectingIsShownFirst() async throws {
+        let folder = try TempFolder()
+        try folder.write("Secret.md", "# Secret\n\n![[chart.png]]\n")
+        try folder.writeBytes("attachments/chart.png", [0x89, 0x50, 0x4E, 0x47])
+        let session = try await makeLockSession(folder, services: lockServices())
+        defer { session.stop() }
+        _ = try await session.locks.setUp(password: "pw", withRecovery: false)
+        let dialog = LockFlowModel(session: session, flow: .lock(path: "Secret.md", isFolder: false))
+        await dialog.loadPlan()
+        #expect(dialog.plan.shared.isEmpty)
+        try folder.write("Public.md", "# Public\n\n![[chart.png]]\n")
+        await session.reload()
+        #expect(!(await dialog.perform()))
+        #expect(dialog.plan.shared.map(\.path) == ["attachments/chart.png"])
+        #expect(dialog.error != nil)
+        #expect(!folder.exists("Secret.md.n62lock"))
+        #expect(await dialog.perform())
+        #expect(folder.exists("Secret.md.n62lock"))
+    }
+
     @Test func aMissingKeyStoreIsToldAfterTheSetUp() async throws {
         let folder = try lockNotesFolder()
         let store = MemoryKeyStore()
