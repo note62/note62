@@ -15,9 +15,13 @@ struct CoreSpotlightIndexer: SpotlightIndexing {
             attributes.displayName = item.title
             attributes.contentDescription = item.excerpt
             attributes.keywords = item.tags
-            return CSSearchableItem(
+            // Without an expiration date the system drops the entry after a month; the vault is built again
+            // before this one passes (`SpotlightPlanner.itemRenewal`).
+            let entry = CSSearchableItem(
                 uniqueIdentifier: item.id, domainIdentifier: SpotlightIdentifier.domain(vault: item.vaultID),
                 attributeSet: attributes)
+            entry.expirationDate = Date(timeIntervalSinceNow: SpotlightPlanner.itemLifetime)
+            return entry
         }
         try await searchable.indexSearchableItems(entries)
     }
@@ -35,18 +39,22 @@ struct CoreSpotlightIndexer: SpotlightIndexing {
 /// drives it.
 @MainActor
 enum SpotlightService {
-    static let settingsKey = "spotlight.settings"
     static let vaultsKey = "spotlight.vaults"
 
     static let synchronizer = SpotlightSynchronizer(
-        indexer: CoreSpotlightIndexer(), settings: { settings() }, registry: DefaultsSpotlightVaultRegistry())
+        indexer: CoreSpotlightIndexer(), settings: { settings() }, registry: DefaultsSpotlightVaultRegistry(),
+        store: FileSpotlightStateStore(directory: stateDirectory))
+
+    /// What the app remembers of the index between launches; a cache, which the system may clear (the next launch
+    /// then makes the entries again).
+    private static var stateDirectory: URL {
+        let caches = FileManager.default.urls(for: .cachesDirectory, in: .userDomainMask)[0]
+        return caches.appendingPathComponent("Spotlight", isDirectory: true)
+    }
 
     /// What the user chose; the defaults (everything indexed) when nothing is stored.
     static func settings(_ defaults: UserDefaults = .standard) -> SpotlightSettings {
-        guard let data = defaults.data(forKey: settingsKey),
-            let stored = try? JSONDecoder().decode(SpotlightSettings.self, from: data)
-        else { return SpotlightSettings() }
-        return stored
+        SpotlightSettingsStore.load(defaults)
     }
 
     /// Called for every change of the defaults, by every window: the synchronizer compares with what the system

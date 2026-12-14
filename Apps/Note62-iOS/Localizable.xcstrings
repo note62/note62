@@ -1869,6 +1869,54 @@
         }
       }
     },
+    "Exclude Folder": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Vyloučit složku"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Exclude Folder"
+          }
+        }
+      }
+    },
+    "Exclude Folder…": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Vyloučit složku…"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Exclude Folder…"
+          }
+        }
+      }
+    },
+    "Excluded Folders": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Vyloučené složky"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Excluded Folders"
+          }
+        }
+      }
+    },
     "Expand": {
       "localizations": {
         "cs": {
@@ -2217,6 +2265,22 @@
           "stringUnit": {
             "state": "translated",
             "value": "In Progress"
+          }
+        }
+      }
+    },
+    "Include Again": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Zahrnout znovu"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Include Again"
           }
         }
       }
@@ -3149,6 +3213,22 @@
         }
       }
     },
+    "No folders are excluded.": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Žádná složka není vyloučena."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "No folders are excluded."
+          }
+        }
+      }
+    },
     "No note is called “%@”.": {
       "localizations": {
         "cs": {
@@ -3193,6 +3273,22 @@
           "stringUnit": {
             "state": "translated",
             "value": "No notes"
+          }
+        }
+      }
+    },
+    "No other folders in this vault.": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Tento vault nemá další složky."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "No other folders in this vault."
           }
         }
       }
@@ -3481,6 +3577,22 @@
           "stringUnit": {
             "state": "translated",
             "value": "Notes"
+          }
+        }
+      }
+    },
+    "Notes in these folders and their subfolders are not in Spotlight. This applies to every vault.": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Poznámky v těchto složkách i v jejich podsložkách nejsou ve Spotlightu. Nastavení platí pro všechny vaulty."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Notes in these folders and their subfolders are not in Spotlight. This applies to every vault."
           }
         }
       }
@@ -4989,6 +5101,22 @@
         }
       }
     },
+    "Search Notes in Spotlight": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Hledat poznámky ve Spotlightu"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Search Notes in Spotlight"
+          }
+        }
+      }
+    },
     "Search the vault": {
       "localizations": {
         "cs": {
@@ -5161,6 +5289,38 @@
           "stringUnit": {
             "state": "translated",
             "value": "Something went wrong."
+          }
+        }
+      }
+    },
+    "Spotlight": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Spotlight"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Spotlight"
+          }
+        }
+      }
+    },
+    "Spotlight…": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Spotlight…"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Spotlight…"
           }
         }
       }
@@ -7561,6 +7721,22 @@
           "stringUnit": {
             "state": "translated",
             "value": "Title"
+          }
+        }
+      }
+    },
+    "Titles, tags and the first lines of notes can appear in the system search. Protected notes never do.": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Názvy, tagy a první řádky poznámek se mohou objevit ve vyhledávání systému. Chráněné poznámky nikdy."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Titles, tags and the first lines of notes can appear in the system search. Protected notes never do."
           }
         }
       }
