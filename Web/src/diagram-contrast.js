@@ -183,11 +183,17 @@ function opacityOf(el, name) {
 
 /** The fill of a shape with its own alpha, `fill-opacity` and the `opacity` of the shape and its ancestors multiplied in. */
 function effectiveFill(el) {
-  const fill = parseColor(el.getAttribute("fill"));
+  const fill = parseColor(rawFill(el));
   if (!fill) return null;
   let a = fill.a * opacityOf(el, "fill-opacity");
   for (let n = el; n && n.nodeType === 1; n = n.parentElement) a *= opacityOf(n, "opacity");
   return { ...fill, a };
+}
+
+/** The fill of a shape as written: the inline style wins over the attribute; "" when the shape has none. */
+function rawFill(el) {
+  const inline = /(?:^|;)\s*fill\s*:\s*([^;]+)/.exec(el.getAttribute("style") || "");
+  return (inline ? inline[1] : el.getAttribute("fill") || "").trim();
 }
 
 /**
@@ -201,12 +207,17 @@ export function fixTextContrast(svg, theme, { themeText: given, palette, root: r
   const root = (rootSelector && svg.querySelector(rootSelector)) || svg;
   const shapes = [];
   for (const el of svg.querySelectorAll(SHAPES)) {
+    const raw = rawFill(el).toLowerCase();
+    if (!raw || raw === "none") continue; // nothing is painted
     const fill = effectiveFill(el);
-    if (!fill || fill.a === 0 || transformed(el, root)) continue; // invisible, gradient or moved
-    const box = boxOf(el);
-    if (!box) continue;
-    // a translucent fill has no known colour without compositing: text on it is left alone
-    shapes.push({ fill, opaque: fill.a === 1, box, area: (box[2] - box[0]) * (box[3] - box[1]) });
+    if (fill && fill.a === 0) continue; // invisible
+    const box = transformed(el, root) ? null : boxOf(el);
+    // Fail-safe: a visible shape that cannot be placed (moved by a transform, a path with arcs or relative
+    // commands) might lie behind any text, so no text of the diagram is judged at all.
+    if (!box) return;
+    // A fill that is not a plain colour (gradient, pattern, unknown keyword) still covers what lies under it: it
+    // takes the text that lies in it, and the text stays as it is, instead of being compared with the background.
+    shapes.push({ fill, opaque: !!fill && fill.a === 1, box, area: (box[2] - box[0]) * (box[3] - box[1]) });
   }
   if (!shapes.length) return;
   for (const text of svg.querySelectorAll("text")) {
@@ -270,7 +281,12 @@ export function fixMermaidTextContrast(svgText, palette) {
       for (const shape of node.querySelectorAll("rect, path, polygon, circle, ellipse")) {
         if (shape.closest("foreignObject") || shape.closest("g.node, g.cluster") !== node) continue;
         const own = opaqueFill(shape);
-        if (!own) continue;
+        if (!own) {
+          // painted, but not with a plain opaque colour (gradient, translucent): the node has a layer of unknown colour
+          const painted = (getComputedStyle(shape).fill || shape.getAttribute("fill") || "none").trim().toLowerCase();
+          if (painted !== "none" && painted !== "transparent") uniform = false;
+          continue;
+        }
         if (!fill) fill = own;
         else if (own.r !== fill.r || own.g !== fill.g || own.b !== fill.b) uniform = false;
       }

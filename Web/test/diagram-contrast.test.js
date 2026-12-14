@@ -1,5 +1,6 @@
 // @vitest-environment jsdom
 import { describe, expect, it } from "vitest";
+import { renderDot } from "../src/graphviz-loader.js";
 import { contrast, fixMermaidTextContrast, fixSvgTextContrast, parseColor, readableOn } from "../src/diagram-contrast.js";
 
 // Trimmed from real PlantUML output: `participant "Web App" #navy`, `participant DB`, a message and a note.
@@ -216,6 +217,37 @@ describe("Graphviz text contrast", () => {
     expect(fills(fixSvgTextContrast(dot("#1d1d1f", ["navy", "navy"]), "light", { themeText: "#1d1d1f", palette: GV.light })).navy).toBe("#1d1d1f");
   });
 
+  it("a gradient (or other non-colour) fill blocks the text: it is not compared with the background below", () => {
+    const base = (fill) => `<svg><g class="graph"><rect x="0" y="0" width="200" height="100" fill="navy"/><ellipse cx="50" cy="50" rx="40" ry="20" fill="${fill}"/>` +
+      `<text x="50" y="54" text-anchor="middle" font-size="14" fill="#1d1d1f">t</text></g></svg>`;
+    const run = (fill) => fills(fixSvgTextContrast(base(fill), "light", { themeText: "#1d1d1f", palette: GV.light, root: "g.graph" })).t;
+    expect(run("url(#node1_l_0)")).toBe("#1d1d1f");
+    expect(run("url(#pattern)")).toBe("#1d1d1f");
+    expect(run("currentColor")).toBe("#1d1d1f");
+    expect(run("inherit")).toBe("#1d1d1f");
+    expect(run("navy")).toBe("#ffffff"); // a plain colour still works
+    // an inline style fill is read like the attribute
+    const styled = base("white").replace('fill="white"', 'style="fill:url(#g)"');
+    expect(fills(fixSvgTextContrast(styled, "light", { themeText: "#1d1d1f", palette: GV.light, root: "g.graph" })).t).toBe("#1d1d1f");
+  });
+
+  it("a visible shape that cannot be placed stops the fix of the whole diagram", () => {
+    const svg = `<svg><rect x="0" y="0" width="100" height="40" fill="navy"/><path d="M0 0 a5 5 0 0 1 10 10" fill="#eeeeee"/>` +
+      `<text x="5" y="20" font-size="14" fill="#000000">t</text></svg>`;
+    expect(fills(fixSvgTextContrast(svg, "light")).t).toBe("#000000");
+  });
+
+  it("real Graphviz output: a gradient node on a dark graph background keeps its text, plain fills are still fixed", async () => {
+    const src = 'digraph { bgcolor=navy; a [style=filled, fillcolor="white:lightyellow", label="grad"]; ' +
+      'b [style=filled, fillcolor=navy, label="dark"]; c [style=filled, fillcolor="#00008080", label="half"] }';
+    const svg = await renderDot(src, { text: "#1d1d1f" });
+    expect(svg).toContain("url(#");
+    const out = fills(fixSvgTextContrast(svg, "light", { themeText: "#1d1d1f", palette: GV.light, root: "g.graph" }));
+    expect(out.grad).toBe("#1d1d1f");
+    expect(out.dark).toBe("#ffffff");
+    expect(out.half).toBe("#1d1d1f"); // translucent
+  });
+
   it("an ellipse does not take the text that lies in its bounding box corner", () => {
     const svg = `<svg><ellipse cx="50" cy="50" rx="50" ry="20" fill="navy"/><text x="2" y="38" font-size="10" fill="#000000">corner</text></svg>`;
     expect(fills(fixSvgTextContrast(svg, "light")).corner).toBe("#000000");
@@ -283,6 +315,12 @@ describe("Mermaid text contrast", () => {
     expect(fixMermaidTextContrast(mermaid(), LIGHT_PALETTE)).toContain('style="fill:#ffffff"');
     const bad = fixMermaidTextContrast(mermaid().replace("fill:#ffffff", "fill:#000090"), LIGHT_PALETTE);
     expect(bad).toMatch(/<text[^>]*style="[^"]*fill: ?rgb\(255, 255, 255\)/);
+  });
+
+  it("a node with a gradient layer next to a dark one is left alone", () => {
+    const svg = `<svg id="mmd-1" xmlns="http://www.w3.org/2000/svg"><g class="node"><rect style="fill:#000080" width="60" height="30"/>` +
+      `<rect style="fill:url(#grad)" width="60" height="30"/><g class="label"><foreignObject width="40" height="20"><div xmlns="http://www.w3.org/1999/xhtml"><span style="color:#131300">g</span></div></foreignObject></g></g></svg>`;
+    expect(labelColors(fixMermaidTextContrast(svg, LIGHT_PALETTE)).g).toBe("rgb(19, 19, 0)");
   });
 
   it("returns the input unchanged when no text needs fixing, and leaves no scratch element behind", () => {
