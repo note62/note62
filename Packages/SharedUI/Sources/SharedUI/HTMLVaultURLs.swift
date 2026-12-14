@@ -199,6 +199,11 @@ struct HTMLVaultURLs {
                 continue
             }
             let quote = p > 0 && (u[p - 1] == 0x22 || u[p - 1] == 0x27) ? u[p - 1] : nil
+            // Only the scheme is read before the rest: what starts otherwise is not scanned to its end.
+            guard startsWithScheme(u, at: p, quote: quote) else {
+                p += 1
+                continue
+            }
             var e = p
             var escaped = false
             while e < u.count, !endsStyleURL(u[e], quote: quote) {
@@ -230,6 +235,28 @@ struct HTMLVaultURLs {
         if u[b] == 0x22 || u[b] == 0x27 { return true }
         while b > 0, isSpace(u[b]) { b -= 1 }
         return u[b] == 0x28
+    }
+
+    /// Whether the style URL at `p` starts with the scheme, its escapes read: at most the length of the scheme in
+    /// characters (and their escapes) is looked at.
+    private func startsWithScheme(_ u: [UInt16], at p: Int, quote: UInt16?) -> Bool {
+        var e = p
+        for expected in Self.scheme {
+            guard e < u.count, !endsStyleURL(u[e], quote: quote) else { return false }
+            var unit = u[e]
+            if unit == 0x5C {
+                guard e + 1 < u.count, !isNewline(u[e + 1]) else { return false }
+                let end = endOfEscape(u, after: e)
+                let read = Array(Self.cssUnescaped(String(decoding: u[e..<end], as: UTF16.self)).utf16)
+                guard read.count == 1 else { return false }
+                unit = read[0]
+                e = end
+            } else {
+                e += 1
+            }
+            guard lower(unit) == expected else { return false }
+        }
+        return true
     }
 
     private func isNewline(_ unit: UInt16) -> Bool { unit == 0x0A || unit == 0x0C || unit == 0x0D }

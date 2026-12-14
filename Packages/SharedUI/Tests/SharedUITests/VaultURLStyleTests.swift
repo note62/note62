@@ -52,4 +52,18 @@ import Testing
             in: markdown, of: "Note.md", index: NoteLinkIndex(root: tree), tree: tree)
         #expect(found == [path])
     }
+
+    /// Every parenthesis of a long URL of another scheme is a place a URL may start: each is rejected by its scheme,
+    /// not read to the end of the style again.
+    @Test func manyParenthesesInAnotherURLAreReadOnce() {
+        let markdown = "<div style=\"background:url('https://example.com/"
+            + String(repeating: "(", count: 20000) + "?x=1&y=2')\">x</div>\n"
+        let tree = AttachmentLinkDestinationTests().tree(with: [])
+        let clock = ContinuousClock()
+        let elapsed = clock.measure {
+            _ = AttachmentProtection.attachments(
+                in: markdown, of: "Note.md", index: NoteLinkIndex(root: tree), tree: tree)
+        }
+        #expect(elapsed < .seconds(2))
+    }
 }
