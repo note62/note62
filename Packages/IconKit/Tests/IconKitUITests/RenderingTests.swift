@@ -30,9 +30,16 @@ import Testing
         }
     }
 
-    /// UIKit reads the icons from the compiled asset catalog (it cannot read a standalone SVG): it must be in the bundle.
-    @Test func theAssetCatalogForUIKitIsCompiledIntoTheBundle() {
-        #expect(Bundle.module.url(forResource: "Assets", withExtension: "car") != nil)
+    /// UIKit reads the icons from the asset catalog (it cannot read a standalone SVG): it must be in the bundle with every
+    /// icon. Xcode compiles it to `Assets.car`; SwiftPM without `actool` (as on CI) only copies the catalog, so there the
+    /// copied catalog must hold an image set for every icon.
+    @Test func theAssetCatalogForUIKitHoldsEveryIcon() throws {
+        if Bundle.module.url(forResource: "Assets", withExtension: "car") != nil { return }
+        let catalog = try #require(Bundle.module.url(forResource: "Icons", withExtension: "xcassets"))
+        for icon in AppIcon.allCases {
+            let set = catalog.appendingPathComponent(icon.assetName + ".imageset")
+            #expect(FileManager.default.fileExists(atPath: set.path), "\(icon) is not in the asset catalog")
+        }
     }
 }
 #endif
