@@ -23,7 +23,7 @@ public struct Theme: Sendable, Equatable {
     /// The localization key of the name of a built-in theme; `nil` for user themes.
     let nameKey: String?
     /// CSS declarations (`--n62-opt-…: value;`) a built-in theme fixes itself instead of offering an option
-    /// (the tint of the chrome, the rule under H1 and H2); empty for user themes.
+    /// (the tint of the chrome); empty for user themes.
     let fixedVariables: [String]
 
     var resolvedTokens: [Appearance: ResolvedTokens] { resolvedBase }
