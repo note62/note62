@@ -90,11 +90,24 @@ import Testing
         // A folder in place of the file: the index cannot be opened again.
         try FileManager.default.createDirectory(at: old.databaseURL, withIntermediateDirectories: true)
 
+        let model = TaskViewModel(session: session, kind: .byArea)
         session.refreshTaskCounts()
         #expect(
             await eventually {
                 if case .failed = session.indexState { return true }
                 return false
             })
+        // The view shows the failure instead of a spinner (or the tasks of the old index).
+        await model.reload()
+        #expect(model.loadFailure != nil)
+
+        // The folder is fixed: the button opens the index again.
+        try FileManager.default.removeItem(at: old.databaseURL)
+        await model.retry()
+        #expect(model.loadFailure == nil)
+        #expect(await eventually { session.indexState == .ready && session.index != nil })
+        await model.reload()
+        #expect(model.loadFailure == nil)
+        #expect(model.isLoaded)
     }
 }

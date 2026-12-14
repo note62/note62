@@ -81,7 +81,13 @@ public final class VaultIndex: Sendable {
         // it under the first one (which then reads a file that is gone). Opens are serialised for the same reason.
         return try openIndexes.withLock { shared in
             let key = file.resolvingSymlinksInPath().standardizedFileURL.path
-            if let live = shared[key]?.index, !live.isReplacedOnDisk, !live.closedFlag.isSet { return live }
+            if let live = shared[key]?.index, !live.isReplacedOnDisk, !live.closedFlag.isSet {
+                // The database of another vault is never handed out (the files would mix); the owner keeps it.
+                guard live.vaultID == vault.id else {
+                    throw IndexError.database("\(file.path) is the index of another open vault")
+                }
+                return live
+            }
             let opened = try openReadWrite(vault: vault, folder: folder, file: file)
             shared[key] = WeakIndex(index: opened)
             return opened

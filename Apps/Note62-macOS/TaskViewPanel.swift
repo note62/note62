@@ -84,11 +84,11 @@ struct TaskViewPanel: View {
     @ViewBuilder private var content: some View {
         if let failure = model.loadFailure {
             ContentUnavailableView {
-                Label("The tasks can’t be loaded", systemImage: "exclamationmark.triangle")
+                Text("The tasks can’t be loaded")
             } description: {
                 Text(failure)
             } actions: {
-                Button("Try Again") { Task { await model.reload() } }
+                Button("Try Again") { Task { await model.retry() } }
             }
             .frame(maxWidth: .infinity, maxHeight: .infinity)
         } else if !model.isLoaded {

@@ -31,6 +31,9 @@ extension VaultSession {
             switch opened {
             case .failure(let failure):
                 indexState = .failed(failure.message)
+                // Another try (``retryIndexing()``) may start; the views read again and show the failure.
+                indexTask = nil
+                indexRevision += 1
             case .success(let index):
                 let indexer = VaultIndexer(vault: vault, index: index)
                 self.index = index
@@ -68,6 +71,15 @@ extension VaultSession {
                 }
             }
         }
+    }
+
+    /// Opens the index again after it could not be opened (``IndexState/failed(_:)`` without an index), e.g. when
+    /// the user fixed the folder. Returns false when there is nothing to retry.
+    @discardableResult
+    func retryIndexing() -> Bool {
+        guard !isStopped, index == nil, case .failed = indexState else { return false }
+        startIndexing()
+        return true
     }
 
     /// When the database file of the index was deleted or created again under the open index (a rebuild by another

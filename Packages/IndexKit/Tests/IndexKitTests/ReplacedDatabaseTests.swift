@@ -17,6 +17,17 @@ struct ReplacedDatabaseTests {
         #expect(try await second.stats().notes == 1)
     }
 
+    /// The open index of one vault is never handed to another vault that names the same directory.
+    @Test func theOpenIndexOfAnotherVaultIsNotShared() async throws {
+        let env = try TestVault()
+        let other = try TestVault()
+        let first = try env.openIndex()
+        #expect(throws: IndexError.self) {
+            try VaultIndex.open(vault: other.vault, directory: env.indexDirectory)
+        }
+        withExtendedLifetime(first) {}
+    }
+
     @Test func aDatabaseThatWasDeletedAndCreatedAgainIsReplaced() async throws {
         let env = try TestVault()
         let first = try env.openIndex()

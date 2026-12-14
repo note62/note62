@@ -255,12 +255,26 @@ public final class TaskViewModel {
         }
     }
 
+    /// The button of the failure: opens the index again when it could not be opened, else reads the view again.
+    public func retry() async {
+        if session.retryIndexing() {
+            loadFailure = nil
+            return
+        }
+        await reload()
+    }
+
     /// Evaluates the view over the index again (after a change of the index, of the day, or of ``doneDays``).
     public func reload(now: Date? = nil) async {
         let date = now ?? clock()
         // An index whose file was replaced on disk is opened again; the session reloads the view when it is ready.
         if session.recoverIndexIfReplaced() { return }
-        guard let index = session.index, let context = TaskViewContext(now: date, timeZone: .current) else { return }
+        guard let index = session.index else {
+            // The index could not be opened (again): the view says so instead of waiting for it.
+            if case .failed(let message) = session.indexState { loadFailure = message }
+            return
+        }
+        guard let context = TaskViewContext(now: date, timeZone: .current) else { return }
         var query = TaskQuery(view: kind.view)
         if case .tag(let name) = kind { query.tag = name }
         query.doneDays = doneDays
