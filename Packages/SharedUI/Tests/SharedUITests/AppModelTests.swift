@@ -397,4 +397,45 @@ final class FakeBookmarks: @unchecked Sendable {
         reloaded.lastVaultID = nil
         #expect(store.lastVaultID == nil)
     }
+
+    @Test func forgettingAVaultTellsTheHostItIsUnavailable() async throws {
+        let folder = try TempFolder()
+        let model = makeModel(store: InMemoryVaultStore())
+        var gone: [UUID] = []
+        model.vaultsDidBecomeUnavailable = { gone += $0 }
+        await model.open(folder: folder.url)
+        let recent = try #require(model.recents.first)
+        #expect(gone.isEmpty)
+        model.closeVault()
+        #expect(gone.isEmpty)
+        model.forget(recent)
+        #expect(gone == [recent.id])
+    }
+
+    @Test func aVaultWhoseFolderIsGoneOrUnreachableIsReportedUnavailable() async throws {
+        let folder = try TempFolder()
+        let store = InMemoryVaultStore()
+        let bookmarks = FakeBookmarks()
+        let model = makeModel(store: store, bookmarks: bookmarks)
+        var gone: [UUID] = []
+        model.vaultsDidBecomeUnavailable = { gone += $0 }
+        await model.open(folder: folder.url)
+        let recent = try #require(model.recents.first)
+        model.closeVault()
+        // Opened fine again: nothing is reported.
+        await model.open(recent: recent)
+        #expect(gone.isEmpty)
+        model.closeVault()
+        // The access is lost.
+        bookmarks.broken = true
+        await model.open(recent: recent)
+        #expect(gone == [recent.id])
+        // The folder is deleted.
+        bookmarks.broken = false
+        try FileManager.default.removeItem(at: folder.url)
+        await model.open(recent: recent)
+        #expect(gone == [recent.id, recent.id])
+        // The entry stays in the list: the user may choose the folder again.
+        #expect(model.recents.count == 1)
+    }
 }
