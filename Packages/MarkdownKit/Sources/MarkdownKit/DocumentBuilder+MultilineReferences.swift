@@ -62,7 +62,9 @@ extension DocumentBuilder {
 
     /// The use of the label `label` closed at its end, `nil` when it is not a reference (an inline link, a
     /// definition) or has no line break in the text nor in the label after it (`![image][pi` / `c]`).
-    private static func multilineUse(_ units: [UInt16], _ text: ReferenceText, breaks: [Int]) -> MultilineReferenceUse? {
+    private static func multilineUse(
+        _ units: [UInt16], _ text: ReferenceText, breaks: [Int]
+    ) -> MultilineReferenceUse? {
         func spansLines(_ range: Range<Int>) -> Bool { breaks[range.upperBound] > breaks[range.lowerBound] }
         let label = text.range
         let end = label.upperBound + 1
