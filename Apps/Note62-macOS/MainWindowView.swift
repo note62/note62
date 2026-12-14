@@ -27,7 +27,7 @@ struct MainWindowView: View {
     @State private var searchSeed = ""
     @AppStorage(EditorSetting.lineNumbersKey) private var lineNumbers = true
     @AppStorage("sidebarVisible") private var sidebarVisible = true
-    @AppStorage("sidebarSection") private var sidebarSection = SidebarSection.files
+    @AppStorage(SidebarSection.storageKey) private var sidebarSection = SidebarSection.files
     /// The floating layer of the hidden sidebar is open; it is never remembered.
     @State private var sidebarLayerOpen = false
     @AppStorage("sidebarWidth") private var sidebarWidth = PanelWidth.sidebarDefault

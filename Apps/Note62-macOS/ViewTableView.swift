@@ -23,7 +23,9 @@ struct ViewTableView: View {
         if table.rowCount == 0 {
             ContentUnavailableView(
                 "No notes match", systemImage: "tablecells",
-                description: Text("Change the source or the filter in the definition of the view."))
+                description: Text("Change the source or the filter in the definition of the view.")
+            )
+            .frame(maxWidth: .infinity, maxHeight: .infinity)
         } else {
             ScrollView([.horizontal, .vertical]) {
                 LazyVStack(alignment: .leading, spacing: 0, pinnedViews: [.sectionHeaders]) {

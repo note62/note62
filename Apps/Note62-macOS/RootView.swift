@@ -11,7 +11,8 @@ struct RootView: View {
         recentsStore: UserDefaultsNoteRecentsStore(), workspaceStore: Self.workspaceStore,
         trashSweepStore: UserDefaultsTrashSweepStore(),
         lockServices: .app, syncServices: Self.syncServices)
-    @State private var agentPanelVisible = false
+    /// Shown after the installation; what the user chooses afterwards is kept, as with the sidebar.
+    @AppStorage("agentPanelVisible") private var agentPanelVisible = true
     @State private var inspectorTab = InspectorTab.agent
     @State private var overlay: WindowOverlay?
     @AppStorage("viewMode") private var viewMode = ViewMode.editor
@@ -115,6 +116,10 @@ struct RootView: View {
             } message: { failure in
                 Text(OpenFailureText.message(failure))
             }
+            .sheet(isPresented: $model.isCreatingVault) {
+                NewVaultSheet(appModel: model)
+                    .environment(\.chrome, ChromePalette(appearance.active(colorScheme, contrast)))
+            }
             .onReceive(NotificationCenter.default.publisher(for: UserDefaults.didChangeNotification)) { _ in
                 model.refreshRecents()
             }
@@ -194,9 +199,11 @@ struct RootView: View {
                 inspectorTab = panel
             }
             if let mode = UserDefaults.standard.string(forKey: "N62ViewMode").flatMap(ViewMode.init) { viewMode = mode }
-            agentPanelVisible =
-                UserDefaults.standard.bool(forKey: "N62Agent")
-                || UserDefaults.standard.string(forKey: "N62Panel") != nil
+            // The flags only open the panel: without them it stays as the user left it.
+            let asksForPanel = UserDefaults.standard.string(forKey: "N62Panel") != nil
+            if UserDefaults.standard.bool(forKey: "N62Agent") || asksForPanel {
+                agentPanelVisible = true
+            }
             // `-N62Overlay quickOpen|search|commands` (with `-N62Query <text>`) opens a panel once the index is
             // ready; the state of the index goes to `<prefix>-index.txt` with `-N62Screenshot`.
             await model.session?.waitForIndex()

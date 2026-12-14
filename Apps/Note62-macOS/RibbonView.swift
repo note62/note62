@@ -9,6 +9,9 @@ enum SidebarSection: String, CaseIterable, Identifiable {
     case views
     case tags
 
+    /// Where the main window keeps the section between launches.
+    static let storageKey = "sidebarSection"
+
     var id: String { rawValue }
 
     var symbol: String {
@@ -62,7 +65,10 @@ struct RibbonView: View {
                 sectionButton(.views, help: "Views")
                 if session.dailyNoteCommands.contains(.today) {
                     RibbonButton(symbol: "book.closed", label: "Daily Note", help: "Open today’s daily note (⌘D)") {
-                        Task { await session.openDailyNote() }
+                        // Like the buttons of the sections, the ribbon shows a sidebar that was hidden.
+                        Task {
+                            if await DailyNoteCommand.today.performAndReveal(in: session) { sidebarVisible = true }
+                        }
                     }
                 }
                 sectionButton(.tags, help: "Tags")

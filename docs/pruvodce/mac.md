@@ -29,7 +29,7 @@ Návod odpovídá stavu na větvi `main`. Požadavky: macOS 15 nebo novější; 
 Při prvním spuštění se ukáže obrazovka **„Vítejte v Note62“** s textem „Poznámky jsou obyčejné soubory Markdown ve složce, kterou si vyberete.“:
 
 - **„Otevřít existující složku…“** – vyberete složku, kde už poznámky máte (dialog „Vyberte složku s poznámkami“). Note62 v ní založí skrytou složku `.note62` se souborem `vault.json` (identita vaultu) a nic dalšího nemění.
-- **„Vytvořit nový vault…“** – vyberete nebo vytvoříte prázdnou složku („Vyberte nebo vytvořte složku pro nový vault“, tlačítko „Vytvořit vault“). Zaškrtnutím **„Vytvořit strukturu PARA“** vzniknou složky Inbox, Projekty, Oblasti, Zdroje, Archiv a Deník s přiřazenými rolemi. Do prázdného vaultu se přidá uvítací poznámka.
+- **„Vytvořit nový vault…“** – otevře dialog „Nový vault“: zadáte název, umístění (tlačítko „Vybrat…“) a případně zaškrtnete **„Vytvořit strukturu PARA“** (složky Inbox, Projekty, Oblasti, Zdroje, Archiv a Deník s přiřazenými rolemi). Tlačítko „Vytvořit“ je vypnuté, dokud je název neplatný (prázdný, s „/“ nebo „:“, začíná tečkou, je příliš dlouhý); dialog napíše proč. Do nového vaultu se přidá uvítací poznámka. Když složka s tímto názvem v umístění už je, Note62 nabídne „Otevřít jako vault“ (složka se otevře beze změny, bez struktury PARA) nebo „Zvolit jiný název“; nic se nepřepisuje ani nemaže.
 - **„Poslední vaulty“** – seznam naposledy otevřených; položku odeberete z kontextové nabídky „Odebrat ze seznamu“.
 
 Note62 si složku pamatuje (záložka s oprávněním) a při dalším spuštění otevře poslední vault. Když k ní přístup ztratí (složka se přesunula), ohlásí to a nechá vás ji vybrat znovu.
