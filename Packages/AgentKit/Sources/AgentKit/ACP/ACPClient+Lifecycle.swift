@@ -12,20 +12,13 @@ extension ACPClient {
                 return
             }
             if sessions[sessionID]?.replaying == true {
-                // Not shown, but the mode the agent is in after the replay is still the mode it announced last.
-                let isModeUpdate = update["sessionUpdate"]?.stringValue == "current_mode_update"
-                if isModeUpdate { sessions[sessionID]?.replayedMode = update["currentModeId"]?.stringValue }
+                // Not shown: the panel has the conversation from its own record.
                 return
             }
             let parsed = ACPSessionUpdate(update)
             if handleConfigOptionsUpdate(parsed, sessionID: sessionID) { return }
             eventSink.yield(.update(sessionID: sessionID, parsed))
             yieldLimits(of: parsed, update: update, params: params, sessionID: sessionID)
-            let isModeUpdate = update["sessionUpdate"]?.stringValue == "current_mode_update"
-            if isModeUpdate, let mode = update["currentModeId"]?.stringValue {
-                // Not awaited: the answer to `session/set_mode` arrives through the loop that delivers this notification.
-                Task { await self.modeChanged(sessionID, to: mode) }
-            }
         default:
             // `$/…` notifications and extensions are optional for the receiver.
             if !method.hasPrefix("$/") { eventSink.yield(.diagnostic("Ignored notification \(method).")) }

@@ -271,7 +271,6 @@ extension ACPClient {
         settled = [:]
         userEdited = []
         editorTexts = [:]
-        for id in sessions.keys { sessions[id]?.modeRestores = 0 }
         // A remote agent writes into the copy of the vault on its server: what this device has is only what the
         // synchronization brings, which the panel follows with its own window (`RemoteChangeTracker`). Comparing the
         // local tree would take the pulls of others for the agent's work, and offer to undo them.

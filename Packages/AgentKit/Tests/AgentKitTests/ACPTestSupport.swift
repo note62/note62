@@ -139,7 +139,7 @@ actor FakeAgent {
 /// The standard answers of an agent to `initialize` and `session/new`; everything else goes to `other`.
 func scriptedAgent(
     protocolVersion: Int = 1, mcpHTTP: Bool = true, session: String = "sess-1", loadSession: Bool = false,
-    modes: JSONValue? = nil, sessionExtra: [String: JSONValue] = [:],
+    sessionExtra: [String: JSONValue] = [:],
     other: @escaping FakeAgent.Handler = { _, _, _, _ in }
 ) -> FakeAgent.Handler {
     { agent, method, id, params in
@@ -157,12 +157,7 @@ func scriptedAgent(
                     "authMethods": [],
                 ])
         case "session/new":
-            var result: JSONValue = .object(["sessionId": .string(session)].merging(sessionExtra) { $1 })
-            if let modes, case .object(var fields) = result {
-                fields["modes"] = modes
-                result = .object(fields)
-            }
-            await agent.reply(id, result)
+            await agent.reply(id, .object(["sessionId": .string(session)].merging(sessionExtra) { $1 }))
         default:
             await other(agent, method, id, params)
         }
@@ -261,7 +256,7 @@ struct ACPHarness {
         files: [String: String] = [:], excluded: [String] = [],
         permissions: RecordingPermissions = RecordingPermissions { _ in .cancelled },
         cancelGrace: Duration = .seconds(5), mcpHTTP: Bool = true, loadSession: Bool = false,
-        maxReadBytes: Int? = nil, allowsWrites: Bool = true, modes: JSONValue? = nil,
+        maxReadBytes: Int? = nil, fullFileAccess: Bool = false,
         sessionExtra: [String: JSONValue] = [:], isRemote: Bool = false,
         other: @escaping FakeAgent.Handler = { _, _, _, _ in },
         configure: (@Sendable (inout ACPClientConfiguration) -> Void)? = nil
@@ -271,12 +266,12 @@ struct ACPHarness {
         let agent = FakeAgent(
             transport: agentTransport,
             handler: scriptedAgent(
-                mcpHTTP: mcpHTTP, loadSession: loadSession, modes: modes, sessionExtra: sessionExtra, other: other))
+                mcpHTTP: mcpHTTP, loadSession: loadSession, sessionExtra: sessionExtra, other: other))
         await agent.start()
         var configuration = ACPClientConfiguration()
         configuration.cancelGrace = cancelGrace
         if let maxReadBytes { configuration.maxReadBytes = maxReadBytes }
-        configuration.allowsWrites = allowsWrites
+        configuration.fullFileAccess = fullFileAccess
         configuration.isRemote = isRemote
         configure?(&configuration)
         let client = ACPClient(

@@ -198,18 +198,8 @@ struct ACPChangeSafetyTests {
     }
 }
 
-@Suite("ACP session: tools and mode changes")
+@Suite("ACP session: parameters")
 struct ACPSessionSafetyTests {
-    @Test func theAdapterIsAskedNotToOfferItsFileEditingTools() async throws {
-        let rig = try await ACPHarness.make()
-        _ = try await rig.client.initialize()
-        _ = try await rig.client.newSession(disallowedTools: ["Edit", "Write"])
-        let request = try #require(await rig.agent.requests("session/new").first)
-        let tools = request["params"]?["_meta"]?["claudeCode"]?["options"]?["disallowedTools"]?.arrayValue
-        #expect(tools?.compactMap(\.stringValue) == ["Edit", "Write"])
-        await rig.client.shutdown()
-    }
-
     @Test func noMetaIsSentWithoutTools() async throws {
         let rig = try await ACPHarness.make()
         _ = try await rig.openSession()
@@ -217,50 +207,9 @@ struct ACPSessionSafetyTests {
         #expect(request["params"]?["_meta"] == nil)
         await rig.client.shutdown()
     }
-
-    @Test func aModeTheAgentLeftIsAskedForAgain() async throws {
-        let modes: JSONValue = [
-            "currentModeId": "default",
-            "availableModes": [["id": "default", "name": "d"], ["id": "yolo", "name": "y"]],
-        ]
-        let rig = try await ACPHarness.make(
-            modes: modes,
-            other: { agent, method, id, _ in
-                if method == "session/set_mode" { await agent.reply(id) }
-            })
-        let session = try await rig.openSession()
-        #expect(
-            await rig.client.restrictMode(session: session, intent: .askBeforeChange) == .enforced(modeID: "default"))
-        await rig.agent.update(session, ["sessionUpdate": "current_mode_update", "currentModeId": "yolo"])
-        await eventually("mode restored") { await rig.agent.requests("session/set_mode").count == 1 }
-        await eventually("told") {
-            await rig.log.events.contains { if case .modeLeft("yolo", true) = $0 { true } else { false } }
-        }
-        #expect(await rig.agent.requests("session/set_mode").first?["params"]?["modeId"]?.stringValue == "default")
-        await rig.client.shutdown()
-    }
-
-    @Test func aModeThatCannotBeRestoredIsReported() async throws {
-        let modes: JSONValue = [
-            "currentModeId": "default",
-            "availableModes": [["id": "default", "name": "d"], ["id": "yolo", "name": "y"]],
-        ]
-        let rig = try await ACPHarness.make(
-            modes: modes,
-            other: { agent, method, id, _ in
-                if method == "session/set_mode" { await agent.replyError(id, code: -32602, "no") }
-            })
-        let session = try await rig.openSession()
-        _ = await rig.client.restrictMode(session: session, intent: .askBeforeChange)
-        await rig.agent.update(session, ["sessionUpdate": "current_mode_update", "currentModeId": "yolo"])
-        await eventually("reported") {
-            await rig.log.events.contains { if case .modeLeft("yolo", false) = $0 { true } else { false } }
-        }
-        await rig.client.shutdown()
-    }
 }
 
-@Suite("ACP changes: settling and the modes of the agent")
+@Suite("ACP changes: settling")
 struct ACPSettlingTests {
     @Test func everyoneWhoWaitsForTheSettlementGetsItsEvent() async throws {
         let rig = try await ACPHarness.make(files: ["Plan.md": "one\n"], excluded: [])
@@ -275,38 +224,6 @@ struct ACPSettlingTests {
         _ = session
         await rig.client.shutdown()
     }
-
-    @Test func anAgentThatKeepsLeavingItsModeIsAskedAFewTimesOnly() async throws {
-        let modes: JSONValue = [
-            "currentModeId": "default",
-            "availableModes": [["id": "default", "name": "d"], ["id": "yolo", "name": "y"]],
-        ]
-        let rig = try await ACPHarness.make(
-            modes: modes,
-            other: { agent, method, id, _ in
-                if method == "session/set_mode" { await agent.reply(id) }
-            })
-        let session = try await rig.openSession()
-        _ = await rig.client.restrictMode(session: session, intent: .askBeforeChange)
-        let running = Task { try? await rig.client.prompt(session: session, [.text("work")]) }
-        await eventually("prompt at the agent") { await rig.agent.requests("session/prompt").count == 1 }
-        defer { running.cancel() }
-        for _ in 0..<8 {
-            await rig.agent.update(session, ["sessionUpdate": "current_mode_update", "currentModeId": "yolo"])
-        }
-        await eventually("the turn is stopped") {
-            await rig.log.events.contains { if case .modeLoopStopped = $0 { true } else { false } }
-        }
-        await eventually("every request reached the agent") {
-            await rig.agent.requests("session/set_mode").count == ACPClient.maxModeRestores
-        }
-        await eventually("every return is told") {
-            await rig.log.events.filter { if case .modeLeft = $0 { true } else { false } }.count
-                == ACPClient.maxModeRestores
-        }
-        await eventually("the turn is cancelled") { await rig.agent.requests("session/cancel").count == 1 }
-        await rig.client.shutdown()
-    }
 }
 
 extension ACPClient {
@@ -316,8 +233,6 @@ extension ACPClient {
     func testSetApplied(_ path: String, _ text: String) { appliedTexts[path] = text }
     func testRemember(_ path: String, _ text: String) { rememberApplied(path, text: text) }
     func testAppliedText(_ path: String) -> String? { appliedText(for: path) }
-    func testSetMode(_ id: String, _ mode: String) { sessions[id]?.modes?.currentID = mode }
-    func testLoadedModes(_ id: String) -> ACPSessionModes? { sessions[id]?.modes }
     func testMarkCancelling(_ id: String) { sessions[id]?.cancelling = true }
     func testApplied() -> [String: String] { appliedTexts }
 }
@@ -509,26 +424,6 @@ struct ACPSettlementSafetyTests {
         let sameNote = number("notes/plan.md") != nil && number("notes/plan.md") == number("Notes/Plan.md")
         #expect(await rig.client.testAppliedText("Notes/Plan.md") == (sameNote ? "again\n" : "approved\n"))
         #expect(await rig.client.testAppliedText("notes/plan.md") == "again\n")
-        await rig.client.shutdown()
-    }
-
-    @Test func aSessionLeftInAnotherModeIsRestrictedAgainBeforeThePrompt() async throws {
-        let modes: JSONValue = [
-            "currentModeId": "default",
-            "availableModes": [["id": "default", "name": "default"], ["id": "acceptEdits", "name": "edits"]],
-        ]
-        let answerSetMode: FakeAgent.Handler = { agent, method, rpc, _ in
-            if method == "session/set_mode" { await agent.reply(rpc, [:]) }
-        }
-        let rig = try await ACPHarness.make(
-            files: ["Plan.md": "one\n"], excluded: [], modes: modes, other: answerSetMode)
-        let session = try await rig.openSession()
-        _ = await rig.client.restrictMode(session: session, intent: .askBeforeChange)
-        // The loop of modes was stopped with the agent in a mode that writes without asking.
-        await rig.client.testSetMode(session, "acceptEdits")
-        try await turn(rig, session) {}
-        let sent = await rig.agent.requests("session/set_mode").compactMap { $0["params"]?["modeId"]?.stringValue }
-        #expect(sent == ["default"])
         await rig.client.shutdown()
     }
 

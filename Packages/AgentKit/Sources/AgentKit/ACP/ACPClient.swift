@@ -26,9 +26,10 @@ public struct ACPClientConfiguration: Sendable {
     public var permissionRequestWindow: Duration = .seconds(10)
     /// A selection sent with a prompt is cut to this many characters.
     public var maxSelectionCharacters = 40_000
-    /// Whether `fs/write_text_file` makes proposals. Off, the client does not advertise the capability and refuses
-    /// the request (the permission level "Read" of the settings).
-    public var allowsWrites = true
+    /// Full access (docs/08, "Plný přístup"): `fs/read_text_file` and `fs/write_text_file` read and write the files
+    /// themselves, anywhere the account can, with no proposal. Off ("Ask"), reads go through the vault and a write is a
+    /// proposal the person approves.
+    public var fullFileAccess = false
     /// The agent runs on a server over the vault copy there (docs/08, "Vzdálení agenti"): the client serves none of
     /// its file requests, advertises no `fs` capability, sends no local path (`cwd` is `/`, notes are named by their
     /// vault-relative path) and keeps the permission requests as for a local agent.
@@ -47,10 +48,10 @@ public struct ACPClientConfiguration: Sendable {
 /// Rules the client keeps whatever the agent asks for:
 /// - It advertises `fs.readTextFile` and `fs.writeTextFile` and **not** `terminal`; every `terminal/*` request is
 ///   answered with "method not found".
-/// - `fs/read_text_file` reads through the vault and refuses everything outside it, ignored paths, `.note62/`,
-///   folders excluded from agents and locked notes (`AgentNoteAccess`, docs/08 "Soukromí").
-/// - `fs/write_text_file` never writes to the disk. It creates an `EditProposal` (the same as `propose_edit`) and
-///   answers the agent only when the user approves it (success) or rejects it (an error).
+/// - Unless `fullFileAccess` is on, `fs/read_text_file` reads through the vault and refuses everything outside it,
+///   ignored paths, `.note62/`, folders excluded from agents and locked notes (`AgentNoteAccess`, docs/08 "Soukromí").
+/// - Unless `fullFileAccess` is on, `fs/write_text_file` never writes to the disk. It creates an `EditProposal` (the
+///   same as `propose_edit`) and answers the agent only when the user approves it (success) or rejects it (an error).
 /// - A permission request without a valid choice of the user is answered as cancelled, never as approval.
 public actor ACPClient {
     struct PermissionWait {
@@ -74,14 +75,8 @@ public actor ACPClient {
         var cancelling = false
         var proposals: Set<UUID> = []
         var permissions: [UUID: PermissionWait] = [:]
-        var modes: ACPSessionModes?
-        var modeIntent: ACPModeIntent?
-        /// How many times the agent was put back into its mode during this turn.
-        var modeRestores = 0
         /// `session/load` is running: the agent replays the conversation as updates, which the panel already has.
         var replaying = false
-        /// The mode the agent announced while it replayed a loaded session.
-        var replayedMode: String?
         /// The options the agent announced (`ACPConfigOption`).
         var configOptions: [ACPConfigOption] = []
     }
@@ -187,7 +182,7 @@ public actor ACPClient {
             "clientCapabilities": [
                 "fs": [
                     "readTextFile": .bool(!configuration.isRemote),
-                    "writeTextFile": .bool(configuration.allowsWrites && !configuration.isRemote),
+                    "writeTextFile": .bool(!configuration.isRemote),
                 ],
                 "terminal": false,
             ],
@@ -219,22 +214,16 @@ public actor ACPClient {
     }
 
     /// `session/new` with the vault root as the working directory.
-    /// - Parameter disallowedTools: tools the agent is asked not to offer itself (`_meta.claudeCode.options`, which
-    ///   Claude Code's adapter reads; other agents ignore it).
-    public func newSession(
-        mcpServers: [ACPMCPServer] = [], disallowedTools: [String] = []
-    ) async throws -> ACPSessionID {
+    public func newSession(mcpServers: [ACPMCPServer] = []) async throws -> ACPSessionID {
         guard let initializeResult else { throw ACPError.notInitialized }
-        let params = try sessionParams(
-            mcpServers: mcpServers, disallowedTools: disallowedTools, capabilities: initializeResult.capabilities)
-        let result = try await connection.request("session/new", params)
+        let params = try sessionParameters(mcpServers: mcpServers, capabilities: initializeResult.capabilities)
+        let result = try await connection.request("session/new", .object(params))
         guard let id = result["sessionId"]?.stringValue, !id.isEmpty else {
             throw ACPError.malformed("The response to session/new has no session id.")
         }
         var state = SessionState()
         state.configOptions = ACPConfigOption.list(response: result)
         sessions[id] = state
-        adoptModes(of: id, from: result)
         return id
     }
 
@@ -258,7 +247,6 @@ public actor ACPClient {
             sessions[sessionID]?.promptActive = false
             sessions[sessionID]?.promptRequest = nil
         }
-        await reapplyModeRestriction(sessionID)
         // What the notes are before the agent starts: the changes it makes with its own tools are shown against it.
         await captureBaseline()
         await afterCaptureHook?()
@@ -399,8 +387,10 @@ public actor ACPClient {
     fileprivate func handle(method: String, params: JSONValue?) async throws -> JSONValue {
         switch method {
         case "session/request_permission": return try await requestPermission(params)
-        case "fs/read_text_file" where !configuration.isRemote: return try readTextFile(params)
-        case "fs/write_text_file" where !configuration.isRemote: return try await writeTextFile(params)
+        case "fs/read_text_file" where !configuration.isRemote:
+            return try configuration.fullFileAccess ? readTextFileFully(params) : readTextFile(params)
+        case "fs/write_text_file" where !configuration.isRemote:
+            return try await configuration.fullFileAccess ? writeTextFileFully(params) : writeTextFile(params)
         default:
             // `terminal/*` too: the client has not advertised it.
             throw ACPError.rpc(code: ACPErrorCode.methodNotFound, message: "Method not found: \(method)")
@@ -450,15 +440,8 @@ public actor ACPClient {
         return ["outcome": ["outcome": "cancelled"]]
     }
 
-    private func requireWritesAllowed() throws {
-        guard configuration.allowsWrites else {
-            throw invalid("Writing is turned off in the settings (permission: read).")
-        }
-    }
-
     private func writeTextFile(_ params: JSONValue?) async throws -> JSONValue {
         let sessionID = try knownSession(params)
-        try requireWritesAllowed()
         let relative = try relativePath(params?["path"]?.stringValue)
         guard let content = params?["content"]?.stringValue else { throw invalid("Missing content.") }
         guard sessions[sessionID]?.cancelling != true else {

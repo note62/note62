@@ -162,7 +162,7 @@ extension ACPClient {
         guard let state = sessions[sessionID] else { throw ACPError.unknownSession(sessionID) }
         guard let known = state.configOptions.first(where: { $0.id == option }),
             known.choices.contains(where: { $0.value == value }),
-            // The mode is the application's to set (`restrictMode`): an option of that category would widen it.
+            // The mode is the agent's own (and the person's, in the arguments of the agent): the panel does not set it.
             known.category != ACPConfigOption.modeCategory
         else { throw ACPError.unsupported("session/set_config_option") }
         if known.isLegacyModel {

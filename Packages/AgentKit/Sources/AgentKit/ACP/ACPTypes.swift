@@ -379,14 +379,9 @@ public enum ACPEvent: Sendable {
     case changesSettled([ACPFileChange])
     /// The turn is over, but the vault could not be compared with the state before it: the agent may have changed notes.
     case changesUnknown
-    /// The agent left the mode the client had put it in (`current_mode_update`); `restored` says whether the client put
-    /// it back.
-    case modeLeft(mode: String, restored: Bool)
     /// The agent asked for permission again and again (more often than `ACPClientConfiguration.permissionRequestLimit`
     /// allows), so the turn was cancelled (`session/cancel`).
     case requestsThrottled(sessionID: ACPSessionID)
-    /// The agent kept leaving the mode, so the turn was cancelled (`session/cancel`).
-    case modeLoopStopped
     /// The agent read this note (vault-relative path) through `fs/read_text_file`: its text is in the conversation.
     case noteRead(sessionID: ACPSessionID, path: String)
     /// `prompt` is about to return: every update of the turn is in the stream before this event.
