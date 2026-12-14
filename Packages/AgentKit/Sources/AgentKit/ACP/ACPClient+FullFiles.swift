@@ -16,7 +16,7 @@ extension ACPClient {
         return URL(fileURLWithPath: path).standardizedFileURL
     }
 
-    func readTextFileFully(_ params: JSONValue?) throws -> JSONValue {
+    func readTextFileFully(_ params: JSONValue?) async throws -> JSONValue {
         let sessionID = try knownSession(params)
         let url = try fullAccessURL(params?["path"]?.stringValue)
         let startLine = params?["line"].flatMap { $0 == .null ? nil : $0.intValue }
@@ -24,34 +24,47 @@ extension ACPClient {
         if let startLine, startLine < 1 { throw invalid("'line' starts at 1.") }
         if let limit, limit < 0 { throw invalid("'limit' must not be negative.") }
 
-        let text = try readUTF8(url)
-        // A note of the vault is evidence of the conversation (what the agent read may be protected later).
-        if let relative = try? relativePath(url.path) {
+        // The file is read away from the client, so a slow disk does not hold up the other messages.
+        let target = url.resolvingSymlinksInPath()
+        let maxBytes = configuration.maxReadBytes
+        let text = try await Task.detached { try Self.readUTF8(target, maxBytes: maxBytes) }.value
+        // A note of the vault is evidence of the conversation (what the agent read may be protected later). It is the
+        // file that was read, so a link outside the vault to a note counts, and a link inside to elsewhere does not.
+        if let relative = try? relativePath(target.path) {
             eventSink.yield(.noteRead(sessionID: sessionID, path: relative))
         }
         guard startLine != nil || limit != nil else { return ["content": .string(text)] }
         return ["content": .string(ACPTextSlice.lines(of: text, from: startLine, limit: limit))]
     }
 
-    /// Reads the file a link leads to, never more than `maxReadBytes`: the size of a link is its own, not its target's.
-    private func readUTF8(_ url: URL) throws -> String {
-        let target = url.resolvingSymlinksInPath()
-        var isDirectory: ObjCBool = false
-        guard FileManager.default.fileExists(atPath: target.path, isDirectory: &isDirectory) else {
+    /// Reads a regular file, never more than `maxBytes`. `target` has its links resolved already, so the size is the
+    /// file's own; a pipe or a device is refused before it is opened, as opening it could wait forever.
+    nonisolated private static func readUTF8(_ target: URL, maxBytes: Int) throws -> String {
+        let type: FileAttributeType
+        do {
+            type =
+                try FileManager.default.attributesOfItem(atPath: target.path)[.type] as? FileAttributeType
+                ?? .typeUnknown
+        } catch {
             throw ACPError.rpc(code: ACPErrorCode.resourceNotFound, message: "The file does not exist.")
         }
-        guard !isDirectory.boolValue else { throw invalid("The path is a folder.") }
+        guard type != .typeDirectory else { throw invalidParams("The path is a folder.") }
+        guard type == .typeRegular else { throw invalidParams("The path is not a regular file.") }
         let data: Data
         do {
             let handle = try FileHandle(forReadingFrom: target)
             defer { try? handle.close() }
-            data = try handle.read(upToCount: configuration.maxReadBytes + 1) ?? Data()
+            data = try handle.read(upToCount: maxBytes + 1) ?? Data()
         } catch {
             throw ACPError.rpc(code: ACPErrorCode.resourceNotFound, message: "The file cannot be read.")
         }
-        guard data.count <= configuration.maxReadBytes else { throw invalid("The file is too large.") }
-        guard let text = String(data: data, encoding: .utf8) else { throw invalid("The file is not UTF-8 text.") }
+        guard data.count <= maxBytes else { throw invalidParams("The file is too large.") }
+        guard let text = String(data: data, encoding: .utf8) else { throw invalidParams("The file is not UTF-8 text.") }
         return text
+    }
+
+    nonisolated private static func invalidParams(_ message: String) -> ACPError {
+        .rpc(code: ACPErrorCode.invalidParams, message: message)
     }
 
     func writeTextFileFully(_ params: JSONValue?) throws -> JSONValue {

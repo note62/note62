@@ -28,6 +28,8 @@ struct AgentPanelView: View {
             }
             AgentRemoteStatusStrip(model: model) { openAgentSettings() }
             if model.awaitsRecipient { AgentContinueBar(model: model) }
+            // A conversation that was taken over still asks for the notice before the first message.
+            if !model.entries.isEmpty, model.availability == .needsAccessNotice { AgentAccessNoticeBar(model: model) }
             AgentComposer(model: model)
         }
         .task(id: ObjectIdentifier(model)) {
@@ -37,6 +39,30 @@ struct AgentPanelView: View {
                 model.refreshContext()
                 try? await Task.sleep(for: .milliseconds(250))
             }
+        }
+    }
+}
+
+// MARK: - Access notice
+
+/// The full-access notice above the composer, for a panel that already shows a conversation.
+private struct AgentAccessNoticeBar: View {
+    let model: AgentPanelModel
+    @Environment(\.chrome) private var chrome
+
+    var body: some View {
+        VStack(spacing: 0) {
+            chrome.hairline.frame(height: 1)
+            VStack(alignment: .leading, spacing: 6) {
+                Text("Before you start").chromeFont(12, .semibold).foregroundStyle(chrome.text)
+                Text(AgentAccessNoticeText.text).chromeFont(11).foregroundStyle(chrome.muted)
+                    .fixedSize(horizontal: false, vertical: true)
+                Button("I Understand") { model.acknowledgeAccessNotice() }
+                    .buttonStyle(AppButtonStyle(.primary, palette: chrome))
+            }
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .padding(.horizontal, 16)
+            .padding(.vertical, 8)
         }
     }
 }

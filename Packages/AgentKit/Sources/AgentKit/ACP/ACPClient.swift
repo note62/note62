@@ -388,7 +388,7 @@ public actor ACPClient {
         switch method {
         case "session/request_permission": return try await requestPermission(params)
         case "fs/read_text_file" where !configuration.isRemote:
-            return try configuration.fullFileAccess ? readTextFileFully(params) : readTextFile(params)
+            return try await configuration.fullFileAccess ? readTextFileFully(params) : readTextFile(params)
         case "fs/write_text_file" where !configuration.isRemote:
             return try await configuration.fullFileAccess ? writeTextFileFully(params) : writeTextFile(params)
         default:

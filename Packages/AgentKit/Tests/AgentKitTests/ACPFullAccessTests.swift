@@ -149,6 +149,33 @@ struct ACPFullAccessTests {
         await rig.client.shutdown()
     }
 
+    @Test func aReadThroughALinkIsReportedByTheFileItReads() async throws {
+        let rig = try await harness()
+        let outside = try OutsideFolder()
+        try "x\n".write(toFile: outside.path("a.txt"), atomically: true, encoding: .utf8)
+        // A link outside the vault to a note is a read of the note; a link in the vault to elsewhere is not.
+        try FileManager.default.createSymbolicLink(
+            atPath: outside.path("plan.md"), withDestinationPath: rig.path("Plan.md"))
+        try FileManager.default.createSymbolicLink(
+            atPath: rig.path("Away.md"), withDestinationPath: outside.path("a.txt"))
+        #expect(
+            await readRequest(rig, outside.path("plan.md"))["result"]?["content"]?.stringValue == "one\ntwo\nthree\n")
+        #expect(await readRequest(rig, rig.path("Away.md"))["result"]?["content"]?.stringValue == "x\n")
+        await eventually("the read event") { await rig.log.noteReads() == ["Plan.md"] }
+        #expect(await rig.log.noteReads() == ["Plan.md"])
+        await rig.client.shutdown()
+    }
+
+    @Test func aPipeIsRefusedWithoutBeingOpened() async throws {
+        let rig = try await harness()
+        let outside = try OutsideFolder()
+        #expect(mkfifo(outside.path("pipe"), 0o600) == 0)
+        // Opening a pipe with no writer would wait forever; the read is refused at once instead.
+        let response = await readRequest(rig, outside.path("pipe"))
+        #expect(response["error"]?["code"]?.intValue == ACPErrorCode.invalidParams)
+        await rig.client.shutdown()
+    }
+
     @Test func aWriteThroughALinkChangesItsTargetAndKeepsTheLink() async throws {
         let rig = try await harness()
         let outside = try OutsideFolder()
