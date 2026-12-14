@@ -226,4 +226,25 @@ import Testing
         let model = DiagramSyntaxModel(text, language: .mermaid)
         #expect(model.allTokens.filter { $0.kind == .string }.count == 2_000)
     }
+
+    @Test func aLongRunWithoutALineIsReadForArrowsOnce() {
+        let units = Array((String(repeating: "<", count: 32_000) + " a --> b").utf16)
+        var run = DiagramLineRun(
+            units: units, lo: 0, end: units.count, language: .mermaid, rules: DiagramRules.rules(for: .mermaid),
+            base: 0)
+        run.scanLine(inComment: false)
+        // The first `<` remembers where the run ends, the others start no new scan; the arrow after it still counts.
+        #expect(run.arrowlessUntil == 32_000)
+        #expect(run.tokens.filter { $0.kind == .operator }.count == 1)
+    }
+
+    @Test func aPlantUMLBracketWithoutAnEndIsSearchedOnce() {
+        let units = Array(String(repeating: "a --[", count: 8_000).utf16)
+        var run = DiagramLineRun(
+            units: units, lo: 0, end: units.count, language: .plantuml, rules: DiagramRules.rules(for: .plantuml),
+            base: 0)
+        run.scanLine(inComment: false)
+        #expect(run.noBracketFrom == 4)
+        #expect(run.tokens.filter { $0.kind == .operator }.count == 8_000)
+    }
 }

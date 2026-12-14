@@ -45,6 +45,10 @@ struct DiagramLineRun {
     /// The units the scans of labels read so far, and what they may read on this line: a few times its length.
     var labelSteps = 0
     let labelBudget: Int
+    /// The end of the last run of `< > ~` without a line in it: no arrow starts inside it, so it is not read again.
+    var arrowlessUntil = 0
+    /// Where a PlantUML `[` found no `]` up to the end of the line: no later `[` finds one either.
+    var noBracketFrom = Int.max
 
     init(units: [UInt16], lo: Int, end: Int, language: DiagramLanguage, rules: DiagramRules, base: Int) {
         self.units = units

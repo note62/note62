@@ -122,7 +122,8 @@ extension DiagramLineRun {
 
     /// Where the arrow that starts at `i` ends: a run of `- = . < > ~` (with a `|` or `*` inside, a `[#red]` for
     /// PlantUML) of at least two characters with a line in it, and a marker `x`, `o`, `*` after it.
-    private func arrowEnd() -> Int? {
+    private mutating func arrowEnd() -> Int? {
+        guard i >= arrowlessUntil else { return nil }
         let ch = units[i]
         var j = i
         if ch == 0x2A || (ch == 0x6F && language != .graphviz && !isIdent(at(i - 1))) {
@@ -139,13 +140,22 @@ extension DiagramLineRun {
                 j += 1
             } else if (ch == 0x7C || ch == 0x2A) && j > i && isCore(at(j + 1)) {
                 j += 1
-            } else if ch == 0x5B, language == .plantuml, hasLine, let close = index(of: 0x5D, from: j) {
+            } else if ch == 0x5B, language == .plantuml, hasLine, j < noBracketFrom {
+                guard let close = index(of: 0x5D, from: j) else {
+                    noBracketFrom = j
+                    break
+                }
                 j = close + 1
             } else {
                 break
             }
         }
-        guard hasLine, j - i >= 2 else { return nil }
+        guard hasLine else {
+            // Every later start inside this run reads up to the same `j` and finds no line either.
+            arrowlessUntil = j
+            return nil
+        }
+        guard j - i >= 2 else { return nil }
         if let marker = at(j), isArrowMarker(marker), !isIdent(at(j + 1)) { j += 1 }
         return j
     }
