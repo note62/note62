@@ -118,9 +118,8 @@ extension VaultSession {
             var dates: [String: Date] = [:]
             for path in paths {
                 let url = root.appendingPathComponent(path)
-                if let date = (try? url.resourceValues(forKeys: [.contentModificationDateKey]))?.contentModificationDate {
-                    dates[path] = date
-                }
+                let values = try? url.resourceValues(forKeys: [.contentModificationDateKey])
+                if let date = values?.contentModificationDate { dates[path] = date }
             }
             return dates
         }.value

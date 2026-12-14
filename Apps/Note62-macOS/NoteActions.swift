@@ -57,6 +57,18 @@ struct NoteActionList {
         ) { items.archive(path) }
     }
 
+    /// Add to or remove from the favorites (docs/09): for notes and files of diagrams. ⇧⌘B belongs only to the
+    /// File menu, like the shortcuts of the other actions.
+    private func favoriteAction(for path: String) -> NoteAction? {
+        guard session.canFavorite(path) else { return nil }
+        let isFavorite = session.isFavorite(path)
+        return NoteAction(
+            id: "favorite", group: .manage, title: isFavorite ? "Remove from Favorites" : "Add to Favorites",
+            shortcut: withShortcut || archiveShortcut ? KeyboardShortcut("b", modifiers: [.command, .shift]) : nil,
+            places: [.noteMenu, .contextMenu, .tabMenu, .fileMenu], isEnabled: session.canChangeFavorites
+        ) { session.toggleFavorite(path) }
+    }
+
     func actions(for path: String) -> [NoteAction] {
         guard let item = session.root.item(at: path), !path.isEmpty else { return [] }
         var list: [NoteAction] = [
@@ -66,6 +78,7 @@ struct NoteActionList {
             NoteAction(id: "move", group: .manage, title: "Move…", isEnabled: !item.isLocked) { items.move(path) },
         ]
         if let archive = archiveAction(for: path) { list.insert(archive, at: 2) }
+        if let favorite = favoriteAction(for: path) { list.insert(favorite, at: 0) }
         let unlocked = session.locks.state == .unlocked
         switch item.kind {
         case .note:

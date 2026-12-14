@@ -46,9 +46,10 @@ import VaultKit
         let new = Date(timeIntervalSince1970: 2000)
         // The newest first, a path without a time last, equal times keep the order of the list.
         let modified = ["Alpha.md": old, "Work/note 2.md": new, "Work/note 10.md": old]
-        #expect(list.sorted(by: .modified, modified: modified) == [
-            "Work/note 2.md", "Alpha.md", "Work/note 10.md", "z/Beta.md",
-        ])
+        #expect(
+            list.sorted(by: .modified, modified: modified) == [
+                "Work/note 2.md", "Alpha.md", "Work/note 10.md", "z/Beta.md",
+            ])
     }
 
     @Test func followsARenameAndAMoveOfANote() {
