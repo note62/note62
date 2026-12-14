@@ -714,5 +714,215 @@
   "conditional": [
    "!include a.puml"
   ]
+ },
+ {
+  "name": "while false",
+  "source": "@startuml\n!while (0)\n!include a.puml\n!endwhile\n!include b.puml\nA -> B\n@enduml",
+  "includes": [
+   "!include b.puml"
+  ],
+  "conditional": [
+   "!include a.puml"
+  ]
+ },
+ {
+  "name": "while runs once",
+  "source": "@startuml\n!$i = 0\n!while ($i < 1)\n!include a.puml\n!$i = $i + 1\n!endwhile\nA -> B\n@enduml",
+  "includes": [
+   "!include a.puml"
+  ],
+  "conditional": [
+   "!include a.puml"
+  ]
+ },
+ {
+  "name": "foreach empty",
+  "source": "@startuml\n!foreach $x in []\n!include a.puml\n!endfor\n!include b.puml\nA -> B\n@enduml",
+  "includes": [
+   "!include b.puml"
+  ],
+  "conditional": [
+   "!include a.puml"
+  ]
+ },
+ {
+  "name": "foreach two items",
+  "source": "@startuml\n!foreach $x in [1, 2]\n!include a.puml\n!endfor\n!include b.puml\nA -> B\n@enduml",
+  "includes": [
+   "!include a.puml",
+   "!include b.puml"
+  ],
+  "conditional": [
+   "!include a.puml"
+  ]
+ },
+ {
+  "name": "foreach with a procedure inside",
+  "source": "@startuml\n!foreach $x in []\n!procedure p()\n!include a.puml\n!endprocedure\n!endfor\n!include b.puml\nA -> B\n@enduml",
+  "includes": [
+   "!include b.puml"
+  ],
+  "conditional": [
+   "!include a.puml"
+  ]
+ },
+ {
+  "name": "nested while in false if",
+  "source": "@startuml\n!if (1==0)\n!while (1==1)\n!include a.puml\n!endwhile\n!endif\n!include b.puml\nA -> B\n@enduml",
+  "includes": [
+   "!include b.puml"
+  ],
+  "conditional": [
+   "!include a.puml"
+  ]
+ },
+ {
+  "name": "nested foreach in while",
+  "source": "@startuml\n!while (0)\n!foreach $x in [1]\n!include a.puml\n!endfor\n!endwhile\n!include b.puml\nA -> B\n@enduml",
+  "includes": [
+   "!include b.puml"
+  ],
+  "conditional": [
+   "!include a.puml"
+  ]
+ },
+ {
+  "name": "inner end closes inner only",
+  "source": "@startuml\n!while (0)\n!while (0)\n!include a.puml\n!endwhile\n!include b.puml\n!endwhile\n!include c.puml\nA -> B\n@enduml",
+  "includes": [
+   "!include c.puml"
+  ],
+  "conditional": [
+   "!include a.puml",
+   "!include b.puml"
+  ]
+ },
+ {
+  "name": "if inside while false",
+  "source": "@startuml\n!while (0)\n!if (1==1)\n!include a.puml\n!endif\n!include b.puml\n!endwhile\n!include c.puml\nA -> B\n@enduml",
+  "includes": [
+   "!include c.puml"
+  ],
+  "conditional": [
+   "!include a.puml",
+   "!include b.puml"
+  ]
+ },
+ {
+  "name": "while keyword in comment",
+  "source": "@startuml\n/'\n!while (0)\n'/\n!include a.puml\nA -> B\n@enduml",
+  "includes": [
+   "!include a.puml"
+  ]
+ },
+ {
+  "name": "definelong unused",
+  "source": "@startuml\n!definelong FOO\n!include a.puml\n!enddefinelong\n!include b.puml\nA -> B\n@enduml",
+  "includes": [
+   "!include b.puml"
+  ],
+  "conditional": [
+   "!include a.puml"
+  ]
+ },
+ {
+  "name": "define one line",
+  "source": "@startuml\n!define FOO !include a.puml\n!include b.puml\nA -> B\n@enduml",
+  "includes": [
+   "!include b.puml"
+  ]
+ },
+ {
+  "name": "startsub in main",
+  "source": "@startuml\n!startsub X\n!include a.puml\n!endsub\n!include b.puml\nA -> B\n@enduml",
+  "includes": [
+   "!include a.puml",
+   "!include b.puml"
+  ]
+ },
+ {
+  "name": "elseif taken",
+  "source": "@startuml\n!if (1==0)\n!include a.puml\n!elseif (1==1)\n!include b.puml\n!endif\nA -> B\n@enduml",
+  "includes": [
+   "!include b.puml"
+  ],
+  "conditional": [
+   "!include a.puml",
+   "!include b.puml"
+  ]
+ },
+ {
+  "name": "else not taken",
+  "source": "@startuml\n!if (1==1)\n!include a.puml\n!else\n!include b.puml\n!endif\nA -> B\n@enduml",
+  "includes": [
+   "!include a.puml"
+  ],
+  "conditional": [
+   "!include a.puml",
+   "!include b.puml"
+  ]
+ },
+ {
+  "name": "ifndef else",
+  "source": "@startuml\n!ifndef FOO\n!include a.puml\n!else\n!include b.puml\n!endif\nA -> B\n@enduml",
+  "includes": [
+   "!include a.puml"
+  ],
+  "conditional": [
+   "!include a.puml",
+   "!include b.puml"
+  ]
+ },
+ {
+  "name": "ifdef else defined",
+  "source": "@startuml\n!define FOO\n!ifdef FOO\n!include a.puml\n!else\n!include b.puml\n!endif\nA -> B\n@enduml",
+  "includes": [
+   "!include a.puml"
+  ],
+  "conditional": [
+   "!include a.puml",
+   "!include b.puml"
+  ]
+ },
+ {
+  "name": "break in while",
+  "source": "@startuml\n!$i = 0\n!while ($i < 3)\n!$i = $i + 1\n!if ($i == 2)\n!break\n!endif\n!include a.puml\n!endwhile\n!include b.puml\nA -> B\n@enduml",
+  "includes": [
+   "!include a.puml",
+   "!include b.puml"
+  ],
+  "conditional": [
+   "!include a.puml"
+  ]
+ },
+ {
+  "name": "function containing while",
+  "source": "@startuml\n!function $f()\n!while (0)\n!include a.puml\n!endwhile\n!return 1\n!endfunction\n!include b.puml\nA -> B\n@enduml",
+  "includes": [
+   "!include b.puml"
+  ],
+  "conditional": [
+   "!include a.puml"
+  ]
+ },
+ {
+  "name": "local procedure",
+  "source": "@startuml\n!procedure p()\n!local $x = 1\n!include a.puml\n!endprocedure\n!include b.puml\nA -> B\n@enduml",
+  "includes": [
+   "!include b.puml"
+  ],
+  "conditional": [
+   "!include a.puml"
+  ]
+ },
+ {
+  "name": "while zero inside foreach empty",
+  "source": "@startuml\n!foreach $x in []\n!while (0)\n!include a.puml\n!endwhile\n!endfor\n!include b.puml\nA -> B\n@enduml",
+  "includes": [
+   "!include b.puml"
+  ],
+  "conditional": [
+   "!include a.puml"
+  ]
  }
 ]
