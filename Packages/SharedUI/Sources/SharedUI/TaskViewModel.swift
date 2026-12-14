@@ -17,6 +17,8 @@ public enum TaskViewKind: Hashable, Codable, Sendable {
     case done
     /// All open and in-progress tasks (any date), by area by default (docs/07, "Oblasti, projekty a seskupení").
     case byArea
+    /// Open and in-progress tasks that have a priority, in a group for each priority (docs/07, "Pohledy").
+    case byPriority
 
     /// The name the grouping of the view is remembered under.
     var storageKey: String {
@@ -29,6 +31,7 @@ public enum TaskViewKind: Hashable, Codable, Sendable {
         case .tag: "tag"
         case .done: "done"
         case .byArea: "byArea"
+        case .byPriority: "byPriority"
         }
     }
 
@@ -41,7 +44,8 @@ public enum TaskViewKind: Hashable, Codable, Sendable {
         case .noDate: .noDate
         case .tag: .tag
         case .done: .done
-        case .byArea: .inProgress  // not used: the view is the union of the open views, see `reload`
+        // Not used by these two: they are the union of the open views, see `reload`.
+        case .byArea, .byPriority: .inProgress
         }
     }
 }
@@ -104,6 +108,7 @@ public struct TaskViewSection: Identifiable, Hashable, Sendable {
         case .today: "today"
         case .day(let date): "day-\(date)"
         case .all: "all"
+        case .priority(let priority): "priority-\(priority.rawValue)"
         }
     }
 }
@@ -255,6 +260,9 @@ public final class TaskViewModel {
         if kind == .byArea {
             guard let all = await Self.openTasks(index, context: context), requested == kind else { return }
             groups = [(.all, all)]
+        } else if kind == .byPriority {
+            guard let all = await Self.openTasks(index, context: context), requested == kind else { return }
+            groups = Self.priorityGroups(all)
         } else {
             guard let found = try? await index.tasks(query, context: context), requested == kind else { return }
             groups = found.map { ($0.kind, $0.tasks) }

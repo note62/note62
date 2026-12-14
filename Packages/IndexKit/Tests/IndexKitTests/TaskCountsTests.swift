@@ -37,16 +37,20 @@ struct TaskCountsTests {
         let queries = [TaskQuery(view: .today), later, TaskQuery(view: .noDate), TaskQuery(view: .inProgress)]
         var seen: Set<String> = []
         var union = 0
+        var prioritized = 0
         for query in queries {
             for entry in query.evaluate(entries, context: context).flatMap(\.entries) {
                 guard seen.insert("\(entry.notePath):\(entry.task.lineNumber)").inserted else { continue }
                 union += 1
+                if entry.task.priority != nil { prioritized += 1 }
                 guard !lockedPaths.contains(entry.notePath) else { continue }
                 for tag in Set(entry.task.tags.map(TagKey.of)) { result.tags[tag, default: 0] += 1 }
             }
         }
         // The view by area is that union.
         result.counts.byArea = union
+        // The view by priority: the open ones of it that have a priority.
+        result.counts.byPriority = prioritized
         return result
     }
 
@@ -171,18 +175,18 @@ struct TaskCountsTests {
         try env.write(
             "A.md",
             """
-            - [ ] bez data
+            - [ ] bez data !!!
             - [ ] dnes @2026-12-10
             - [ ] dnes pozdě @2026-12-10 23:59
             - [ ] dnes po čase @2026-12-10 08:00
-            - [@] rozdělaný včera @2026-12-09
+            - [@] rozdělaný včera @2026-12-09 !!
             - [@] rozdělaný bez data
-            - [x] hotový @2026-12-10 done:2026-12-10
+            - [x] hotový @2026-12-10 !!! done:2026-12-10
             - [x] hotový dřív done:2026-12-04
             - [x] hotový před týdnem done:2026-12-03
             - [x] hotový bez data
-            - [-] zrušený @2026-12-10
-            - [ ] za 14 dní @2026-12-24
+            - [-] zrušený @2026-12-10 !!
+            - [ ] za 14 dní @2026-12-24 !
             - [ ] za 15 dní @2026-12-25
             - [ ] opakovaný @2026-12-11 every day
             """)
@@ -198,6 +202,8 @@ struct TaskCountsTests {
         #expect(counts.noDate == 1)
         #expect(counts.done == 2)
         #expect(counts.byArea == 9)
+        // Open and in-progress tasks with a priority only: not the done and cancelled ones, not the ones without.
+        #expect(counts.byPriority == 3)
         let lateTime = try #require(TaskTime(hour: 23, minute: 59))
         #expect(counts.dueTimesToday == [lateTime])
         for (view, number) in [

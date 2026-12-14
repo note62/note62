@@ -43,6 +43,15 @@ extension TaskViewModel {
         return tasks
     }
 
+    /// The tasks that have a priority, in a group for each of them, high first; a priority without tasks has no
+    /// group. The order inside a group is the one of `tasks`.
+    static func priorityGroups(_ tasks: [IndexedTask]) -> [(kind: TaskGroupKind, tasks: [IndexedTask])] {
+        [TaskPriority.high, .medium, .low].compactMap { priority in
+            let own = tasks.filter { $0.task.priority == priority }
+            return own.isEmpty ? nil : (.priority(priority), own)
+        }
+    }
+
     /// Due date (none last), priority (high first, none last), note path, line: the order of the views (docs/07).
     static func orderedBefore(_ lhs: IndexedTask, _ rhs: IndexedTask) -> Bool {
         let (a, b) = (lhs.task, rhs.task)

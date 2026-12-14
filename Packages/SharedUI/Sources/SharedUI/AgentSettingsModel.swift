@@ -81,6 +81,7 @@ public struct AgentSettings: Sendable, Codable, Equatable {
             ((try? container.decodeIfPresent(Int.self, forKey: .historyRetentionDays)) ?? nil)
             .flatMap { $0 >= 0 ? $0 : nil } ?? AgentSettings.defaultRetentionDays
         LegacyGeminiPreset.migrate(&self)
+        LegacyPresetNames.migrate(&self)
     }
 }
 

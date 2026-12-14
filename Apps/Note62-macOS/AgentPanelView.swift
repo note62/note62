@@ -11,16 +11,22 @@ struct AgentPanelView: View {
     @Environment(\.openSettings) private var openSettings
     @Environment(\.chrome) private var chrome
 
+    /// Opens the settings window on the Agent tab, not on the tab it showed last.
+    private func openAgentSettings() {
+        UserDefaults.standard.set(SettingsTab.agent, forKey: SettingsTab.storageKey)
+        openSettings()
+    }
+
     var body: some View {
         VStack(spacing: 0) {
-            AgentHeader(model: model, session: session) { openSettings() }
+            AgentHeader(model: model, session: session) { openAgentSettings() }
             chrome.hairline.frame(height: 1)
             if model.entries.isEmpty {
-                AgentEmptyState(model: model) { openSettings() }
+                AgentEmptyState(model: model) { openAgentSettings() }
             } else {
-                AgentTranscript(model: model, session: session) { openSettings() }
+                AgentTranscript(model: model, session: session) { openAgentSettings() }
             }
-            AgentRemoteStatusStrip(model: model) { openSettings() }
+            AgentRemoteStatusStrip(model: model) { openAgentSettings() }
             if model.awaitsRecipient { AgentContinueBar(model: model) }
             AgentComposer(model: model)
         }

@@ -36,3 +36,24 @@ enum LegacyGeminiPreset {
         }
     }
 }
+
+/// Renames the presets saved under the names they shipped with before (Claude Code, Codex, Antigravity, GitHub
+/// Copilot CLI) to the names people know the agents by. A name the person changed is left alone. Idempotent.
+enum LegacyPresetNames {
+    static let oldNames: [String: String] = [
+        "claude-code": "Claude Code",
+        "codex": "Codex",
+        "antigravity": "Antigravity",
+        "copilot": "GitHub Copilot CLI",
+    ]
+
+    static func migrate(_ settings: inout AgentSettings) {
+        for index in settings.acpAgents.indices {
+            let agent = settings.acpAgents[index]
+            guard oldNames[agent.id] == agent.name,
+                let preset = ACPAgentCommand.presets.first(where: { $0.id == agent.id })
+            else { continue }
+            settings.acpAgents[index].name = preset.name
+        }
+    }
+}
