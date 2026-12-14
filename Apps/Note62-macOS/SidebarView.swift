@@ -75,6 +75,7 @@ private struct SidebarHeader: View {
     let pin: (() -> Void)?
     let unpin: (() -> Void)?
     @Environment(\.chrome) private var chrome
+    @Environment(\.newItemBinding) private var newItem
     @AppStorage("sidebarSort") private var sortRaw = TreeSortOrder.nameAscending.rawValue
     @AppStorage("tagsSort") private var tagSortRaw = TagSortOrder.frequency.rawValue
     @AppStorage("favoritesSort") private var favoritesSortRaw = FavoriteOrder.custom.rawValue
@@ -90,7 +91,7 @@ private struct SidebarHeader: View {
             if section == .files {
                 Spacer(minLength: 0)
                 HeaderIconButton(symbol: .newNote, label: "New Note", help: "New Note (⌘N)") {
-                    Task { await session.createNote(named: String(localized: "Untitled"), in: session.newNoteFolder) }
+                    newItem?.wrappedValue = session.newItemModel(.note)
                 }
                 HeaderIconButton(symbol: .newFolder, label: "New Folder") {
                     let name = String(localized: "New Folder")
@@ -202,6 +203,7 @@ private struct FilesSidebar: View {
     @Environment(AppearanceModel.self) private var appearance
     @Environment(\.chrome) private var chrome
     @Environment(\.itemActions) private var itemActions
+    @Environment(\.newItemBinding) private var newItem
     @FocusState private var focused: Bool
 
     /// The actions on the selected item, for the File menu while the tree has the focus (⌘⌫ moves it to the trash).
@@ -325,7 +327,7 @@ private struct FilesSidebar: View {
             Button("Show in Finder") { AttachmentOpener.showInFinder(row.id, in: session) }
             Divider()
         case .folder:
-            Menu("New Diagram") { NewDiagramButtons(session: session) { row.id } }
+            Menu("New Diagram") { NewDiagramButtons(session: session, newItem: newItem) { row.id } }
             Divider()
         }
         let list = NoteActionList(session: session, items: itemActions, lockFlow: $lockFlow)

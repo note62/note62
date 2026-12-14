@@ -165,6 +165,7 @@ extension PanelHeader where Actions == EmptyView {
 struct PanelSectionTitle: View {
     let title: LocalizedStringKey
     var count: Int?
+    var help: LocalizedStringKey?
     @Environment(\.chrome) private var chrome
 
     var body: some View {
@@ -179,6 +180,7 @@ struct PanelSectionTitle: View {
         .padding(.bottom, 4)
         .frame(maxWidth: .infinity, alignment: .leading)
         .accessibilityAddTraits(.isHeader)
+        .help(help ?? "")
     }
 }
 

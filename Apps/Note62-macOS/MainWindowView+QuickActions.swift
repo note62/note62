@@ -46,9 +46,7 @@ extension MainWindowView {
     /// New Diagram (Mermaid, PlantUML): a new file with the skeleton of the language, opened in the editor (docs/05).
     func newDiagramCommand(_ language: DiagramFile) -> PaletteCommand {
         PaletteCommand(id: "newDiagram-\(language.rawValue)", title: language.paletteTitle) {
-            Task {
-                await session.createDiagram(language, named: String(localized: "Untitled"), in: session.newNoteFolder)
-            }
+            newItem = session.newItemModel(.diagram(language))
         }
     }
 

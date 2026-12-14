@@ -22,6 +22,8 @@ struct MainWindowView: View {
     @State private var host = PreviewHost()
     @State private var lockFlow: LockFlow?
     @State var refactor: RefactorModel?
+    /// The dialog that asks for the name of a new note or diagram.
+    @State var newItem: NewItemModel?
     @State var trashing = ItemTrashing()
     /// The text the search of the vault starts with (a tag clicked in the right panel).
     @State private var searchSeed = ""
@@ -148,6 +150,11 @@ struct MainWindowView: View {
         .sheet(item: $refactor) { item in
             RefactorSheet(session: session, model: item) { refactor = nil }
         }
+        .sheet(item: $newItem) { item in
+            NewItemSheet(model: item) { newItem = nil }
+        }
+        .focusedSceneValue(\.newItem, $newItem)
+        .environment(\.newItemBinding, $newItem)
         .trashBrowser(of: session)
         .itemManagement(session, model: trashing, refactor: $refactor, lockFlow: $lockFlow)
         .lockLifecycle(session: session)
@@ -343,7 +350,7 @@ extension MainWindowView {
         let note = NoteExport.actions(session: session, host: host, themes: themes)
         return [
             PaletteCommand(id: "newNote", title: String(localized: "New Note"), shortcut: "⌘N") {
-                Task { await session.createNote(named: String(localized: "Untitled"), in: session.newNoteFolder) }
+                newItem = session.newItemModel(.note)
             },
             insertBadgeCommand,
             newDiagramCommand(.mermaid),

@@ -181,6 +181,7 @@ Soubory `workspace-<zařízení>.json`, `snippets/` a `templates/` z návrhu (`d
 | `name` | String | název složky při založení |
 | `folderRoles` | `{role: cesta}`, nepovinné | role `inbox`, `projects`, `areas`, `resources`, `archive`, `journal` → složka vaultu |
 | `unusedRoles` | `[role]`, nepovinné | role, které uživatel vypnul („Nepoužívat“) |
+| `homePage` | `{kind, path}`, nepovinné | úvodní stránka vaultu: `kind` je `note` (s `path` poznámky) nebo `daily` (dnešní denní poznámka) |
 
 Cesta role musí být relativní, ne kořen, bez `.`, `..` a skrytých částí. Pokud dvě role ukazují na stejnou složku, vyhraje první v pořadí `FolderRole.allCases`.
 

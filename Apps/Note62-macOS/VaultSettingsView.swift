@@ -38,8 +38,8 @@ struct VaultSettingsView: View {
     }
 
     @ViewBuilder private var rolesPart: some View {
-        if let vault = active.service?.vault {
-            VaultRolesForm(vault: vault) { active.session?.folderRolesDidChange() }.id(vault.id)
+        if let vault = active.service?.vault, let session = active.session {
+            VaultRolesForm(vault: vault, session: session) { session.folderRolesDidChange() }.id(vault.id)
         } else {
             Form {
                 Text("Open a vault to set the roles of its folders.").foregroundStyle(.secondary)
@@ -91,6 +91,7 @@ enum SearchSettings {
 
 private struct VaultRolesForm: View {
     let vault: Vault
+    let session: VaultSession
     /// Called after a role changed: the session follows (the daily folder, the daily note commands).
     let didChange: () -> Void
     @Environment(\.chrome) private var chrome
@@ -98,8 +99,9 @@ private struct VaultRolesForm: View {
     @State private var folders: [String]
     @State private var failure: String?
 
-    init(vault: Vault, didChange: @escaping () -> Void) {
+    init(vault: Vault, session: VaultSession, didChange: @escaping () -> Void) {
         self.vault = vault
+        self.session = session
         self.didChange = didChange
         _roles = State(initialValue: vault.folderRoles)
         _folders = State(initialValue: Self.topLevelFolders(of: vault))
@@ -120,6 +122,7 @@ private struct VaultRolesForm: View {
             } footer: {
                 Text("Folder roles hint")
             }
+            HomePageSection(session: session)
             Section {
                 HStack {
                     Button("Create PARA Structure") { applyTemplate() }
