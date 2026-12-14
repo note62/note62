@@ -413,6 +413,22 @@
         }
       }
     },
+    "A recording that was left unsaved was saved without a transcript.": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Nahrávka, která zůstala neuložená, se uložila bez přepisu."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "A recording that was left unsaved was saved without a transcript."
+          }
+        }
+      }
+    },
     "A recovery key opens the locked notes when you forget the password. It replaces an earlier one. Keep it somewhere safe and offline.": {
       "localizations": {
         "cs": {
@@ -1449,6 +1465,22 @@
           "stringUnit": {
             "state": "translated",
             "value": "Deleted for good in %lld d"
+          }
+        }
+      }
+    },
+    "Discard": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Zahodit"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Discard"
           }
         }
       }
@@ -3405,6 +3437,22 @@
         }
       }
     },
+    "Note62 may not use the microphone. Allow it in Settings > Note62 > Microphone.": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Note62 nesmí používat mikrofon. Povolte ho v Nastavení > Note62 > Mikrofon."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Note62 may not use the microphone. Allow it in Settings > Note62 > Microphone."
+          }
+        }
+      }
+    },
     "Note62 no longer has access to this folder. Choose it again with Open Vault.": {
       "localizations": {
         "cs": {
@@ -3469,6 +3517,22 @@
         }
       }
     },
+    "Nothing was recorded.": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Nic se nenahrálo."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Nothing was recorded."
+          }
+        }
+      }
+    },
     "OK": {
       "localizations": {
         "cs": {
@@ -3513,6 +3577,70 @@
           "stringUnit": {
             "state": "translated",
             "value": "On this device"
+          }
+        }
+      }
+    },
+    "Only the recording is saved: no words were recognized.": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Uložila se jen nahrávka: nebyla rozpoznána žádná slova."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Only the recording is saved: no words were recognized."
+          }
+        }
+      }
+    },
+    "Only the recording is saved: speech recognition is not allowed. Allow it in Settings > Note62 > Speech Recognition.": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Uložila se jen nahrávka: rozpoznávání řeči není povoleno. Povolte ho v Nastavení > Note62 > Rozpoznávání řeči."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Only the recording is saved: speech recognition is not allowed. Allow it in Settings > Note62 > Speech Recognition."
+          }
+        }
+      }
+    },
+    "Only the recording is saved: the speech cannot be turned into text on this device in its language.": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Uložila se jen nahrávka: řeč nejde v tomto zařízení v jeho jazyce přepsat na text."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Only the recording is saved: the speech cannot be turned into text on this device in its language."
+          }
+        }
+      }
+    },
+    "Only the recording is saved: the speech could not be turned into text.": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Uložila se jen nahrávka: řeč se nepodařilo přepsat na text."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Only the recording is saved: the speech could not be turned into text."
           }
         }
       }
@@ -3625,6 +3753,22 @@
           "stringUnit": {
             "state": "translated",
             "value": "Open Note in New Window"
+          }
+        }
+      }
+    },
+    "Open Settings": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Otevřít Nastavení"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Open Settings"
           }
         }
       }
@@ -4233,6 +4377,38 @@
           "stringUnit": {
             "state": "translated",
             "value": "Recently Settled"
+          }
+        }
+      }
+    },
+    "Record": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Nahrát"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Record"
+          }
+        }
+      }
+    },
+    "Recording": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Nahrávání"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Recording"
           }
         }
       }
@@ -5421,6 +5597,38 @@
         }
       }
     },
+    "The attachment could not be opened": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Přílohu se nepodařilo otevřít"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The attachment could not be opened"
+          }
+        }
+      }
+    },
+    "The attachment is not in the vault any more.": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Příloha už ve vaultu není."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The attachment is not in the vault any more."
+          }
+        }
+      }
+    },
     "The attachment “%@” stays where it is.": {
       "localizations": {
         "cs": {
@@ -6429,6 +6637,70 @@
         }
       }
     },
+    "The recording could not be made.": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Nahrávku se nepodařilo pořídit."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The recording could not be made."
+          }
+        }
+      }
+    },
+    "The recording could not be saved. It is kept, so you can try again.": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Nahrávku se nepodařilo uložit. Zůstala zachována, můžete to zkusit znovu."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The recording could not be saved. It is kept, so you can try again."
+          }
+        }
+      }
+    },
+    "The recording could not be saved: %@ It is kept, so you can try again.": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Nahrávku se nepodařilo uložit: %@ Zůstala zachována, můžete to zkusit znovu."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The recording could not be saved: %@ It is kept, so you can try again."
+          }
+        }
+      }
+    },
+    "The recording was interrupted and is saved without a transcript.": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Nahrávání se přerušilo a uložilo se bez přepisu."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The recording was interrupted and is saved without a transcript."
+          }
+        }
+      }
+    },
     "The recovery key does not belong to this vault.": {
       "localizations": {
         "cs": {
@@ -6617,6 +6889,38 @@
           "stringUnit": {
             "state": "translated",
             "value": "The server stores these names in another Unicode form, so they are skipped and never overwritten. Rename or remove them on the server."
+          }
+        }
+      }
+    },
+    "The speech cannot be turned into text on this device, so only the recording is saved.": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Řeč nejde v tomto zařízení přepsat na text, uloží se proto jen nahrávka."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The speech cannot be turned into text on this device, so only the recording is saved."
+          }
+        }
+      }
+    },
+    "The speech is turned into text on this device.": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Řeč se přepíše na text přímo v tomto zařízení."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The speech is turned into text on this device."
           }
         }
       }
@@ -7037,6 +7341,22 @@
         }
       }
     },
+    "This file is protected and cannot be opened here.": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Tento soubor je chráněný a nejde tu otevřít."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "This file is protected and cannot be opened here."
+          }
+        }
+      }
+    },
     "This header is set by the app itself and cannot be replaced.": {
       "localizations": {
         "cs": {
@@ -7337,6 +7657,22 @@
           "stringUnit": {
             "state": "translated",
             "value": "Face ID or Touch ID is not available for this vault yet. Unlock with the password once."
+          }
+        }
+      }
+    },
+    "Transcribing on this device…": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Přepisuji v zařízení…"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Transcribing on this device…"
           }
         }
       }
@@ -7769,6 +8105,38 @@
           "stringUnit": {
             "state": "translated",
             "value": "Views of tasks"
+          }
+        }
+      }
+    },
+    "Voice Note": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Hlasová poznámka"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Voice Note"
+          }
+        }
+      }
+    },
+    "Voice note": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Hlasová poznámka"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Voice note"
           }
         }
       }
