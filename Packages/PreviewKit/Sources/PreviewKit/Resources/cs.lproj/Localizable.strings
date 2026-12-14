@@ -25,7 +25,10 @@
 "view.empty" = "Žádné poznámky nevyhovují";
 "view.error" = "Chyba v bloku view";
 "view.open" = "Otevřít jako pohled";
-"view.more" = "%d dalších se nezobrazuje";
+"view.more.one" = "%d další se nezobrazuje";
+"view.more.few" = "%d další se nezobrazují";
+"view.more.many" = "%d dalšího se nezobrazuje";
+"view.more.other" = "%d dalších se nezobrazuje";
 "view.undated" = "Bez termínu";
 "due.today" = "Dnes";
 "due.tomorrow" = "Zítra";

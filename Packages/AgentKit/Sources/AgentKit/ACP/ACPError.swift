@@ -36,7 +36,7 @@ public enum ACPError: Error, Equatable, Sendable, CustomStringConvertible {
         case .unknownSession(let id): "Unknown session \(id)."
         case .promptInProgress: "The previous prompt is still running."
         case .unsupported(let what): "Not supported by the agent: \(what)"
-        case .lineTooLong(let limit): "A message is longer than \(limit) bytes."
+        case .lineTooLong(let limit): "A message is longer than \(Int64(limit).formatted(.byteCount(style: .binary)))."
         case .launchFailed(let message): "The agent could not be started: \(message)"
         }
     }

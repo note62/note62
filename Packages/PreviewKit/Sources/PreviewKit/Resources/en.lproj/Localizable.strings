@@ -25,7 +25,10 @@
 "view.empty" = "No notes match";
 "view.error" = "Error in the view block";
 "view.open" = "Open as a view";
-"view.more" = "%d more not shown";
+"view.more.one" = "%d more not shown";
+"view.more.few" = "%d more not shown";
+"view.more.many" = "%d more not shown";
+"view.more.other" = "%d more not shown";
 "view.undated" = "Undated";
 "due.today" = "Today";
 "due.tomorrow" = "Tomorrow";

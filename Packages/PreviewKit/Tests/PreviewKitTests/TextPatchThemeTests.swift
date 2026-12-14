@@ -155,11 +155,12 @@ import Testing
 
     @Test func localisedStringsExistForEveryLabel() {
         let labels = PreviewLabels.localized()
-        #expect(labels.count == 10 + 4 + 6 + 6 + 2 + 4 + 1)
+        #expect(labels.count == 10 + 4 + 6 + 6 + 2 + 4 + 1 + 3 + 1)
         for (key, text) in labels {
             // an untranslated key would show as "callout.note"
-            // (the locale of the page is an identifier, not a string of the catalog)
-            #expect(!text.isEmpty && (key == "locale" || !text.contains(".")), "\(key): \(text)")
+            // (the locales of the page are identifiers, not a string of the catalog)
+            let isIdentifier = key == "locale" || key == "pluralLocale"
+            #expect(!text.isEmpty && (isIdentifier || !text.contains(".")), "\(key): \(text)")
         }
     }
 }

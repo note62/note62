@@ -194,6 +194,9 @@ public enum PreviewLabels {
         // The page writes dates like the app does (the same ICU locale, region included).
         labels["locale"] = Locale.current.identifier(.bcp47)
         // The 12 or 24 hours the person has chosen (the page writes the times of tasks and events with it).
+        // The plural forms are picked by the language of the templates (the localization of the bundle), which can
+        // differ from the locale of dates above (an app in Czech on a system with another region or language).
+        labels["pluralLocale"] = Bundle.module.preferredLocalizations.first ?? "en"
         labels["hourCycle"] = hourCycle(of: .current)
         labels["today"] = string("due.today")
         labels["tomorrow"] = string("due.tomorrow")
@@ -206,7 +209,9 @@ public enum PreviewLabels {
         labels["tasksPlaceholder"] = string("tasks.placeholder")
         labels["tasksEmpty"] = string("tasks.empty")
         labels["tasksError"] = string("tasks.error")
-        for name in ["placeholder", "empty", "error", "open", "more", "undated"] {
+        // The number of rows left out is written in the page, so every plural form goes there (CLDR categories).
+        let viewNames = ["placeholder", "empty", "error", "open", "undated"]
+        for name in viewNames + ["more.one", "more.few", "more.many", "more.other"] {
             labels["view.\(name)"] = string("view.\(name)")
         }
         return labels

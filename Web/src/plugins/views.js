@@ -11,6 +11,20 @@ import { formatNumber, formatTime } from "../hydrate.js";
 const esc = (s) => String(s).replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
 const STATES = new Set(["open", "progress", "done", "cancelled"]);
 
+/** "N more not shown" in the plural form of the language: the host hands over `view.more.<category>` (CLDR: one, few,
+ *  many, other) and the language of the templates (`pluralLocale`, which can differ from the locale of dates and
+ *  numbers, `locale`); the category of the count comes from Intl.PluralRules. */
+function moreText(labels, count) {
+  let category = "other";
+  try {
+    category = new Intl.PluralRules(own(labels, "pluralLocale") || own(labels, "locale") || "en").select(count);
+  } catch {
+    // an unknown locale: the form for "other"
+  }
+  const text = own(labels, `view.more.${category}`) || own(labels, "view.more.other") || "%d more not shown";
+  return text.replace("%d", formatNumber(count, labels));
+}
+
 export default function viewsPlugin(md) {
   md.renderer.rules.note62_view_block = (tokens, idx, _o, env) => {
     const tok = tokens[idx];
@@ -42,7 +56,7 @@ export default function viewsPlugin(md) {
       body = renderCalendar(data, link, label, labels);
     }
     if (data.hidden > 0) {
-      body += `<p class="view-more">${esc((own(labels, "view.more") || "%d more not shown").replace("%d", formatNumber(Number(data.hidden) || 0, labels)))}</p>`;
+      body += `<p class="view-more">${esc(moreText(labels, Number(data.hidden) || 0))}</p>`;
     }
     let head = "";
     if (kind !== "error") {
