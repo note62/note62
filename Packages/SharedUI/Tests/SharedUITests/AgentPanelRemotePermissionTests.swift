@@ -57,7 +57,7 @@ import Testing
     @Test func aQuestionThatIsStillOpenWhenThePanelIsShutDownIsMarkedNotAnswered() async throws {
         let setup = try await RemoteSetup.make()
         defer { setup.finish() }
-        setup.settings.setPermission(.drafts)
+        setup.settings.setAccess(.ask)
         let agent = ScriptedACPAgent([
             [
                 .permission(
