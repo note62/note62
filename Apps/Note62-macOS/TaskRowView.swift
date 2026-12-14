@@ -97,7 +97,7 @@ struct TaskRowView: View {
                 .lineLimit(1)
             }
             if row.subtaskCount > 0 {
-                Text(verbatim: "\(row.completedSubtaskCount)/\(row.subtaskCount)")
+                Text(verbatim: CountText.ratio(row.completedSubtaskCount, of: row.subtaskCount))
                     .chromeFont(12)
                     .foregroundStyle(chrome.muted)
                     .monospacedDigit()

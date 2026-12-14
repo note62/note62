@@ -68,7 +68,8 @@ struct NoteDetailView: View {
                     accent: theme.accent, horizontalMargin: TextSize.horizontalMargin(for: fontSize),
                     verticalMargin: ContentMetrics.topInset, lineHeight: TextSize.lineHeight(for: fontSize),
                     contextMenu: note.diagram == nil ? contextMenu : nil, showsLineNumbers: lineNumbers,
-                    isPlainText: note.diagram != nil)
+                    isPlainText: note.diagram != nil,
+                    diagramLanguage: note.diagram.flatMap { DiagramLanguage(info: $0.fenceLanguage) })
             }
             .id(note.path)
             .focusedSceneValue(

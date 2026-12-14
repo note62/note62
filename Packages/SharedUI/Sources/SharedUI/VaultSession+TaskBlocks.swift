@@ -134,7 +134,8 @@ extension VaultSession {
             note: name.hasSuffix(".md") ? String(name.dropLast(3)) : name, due: due,
             isOverdue: task.due.map { context.isOverdue($0) } ?? false, priority: task.priority?.rawValue ?? 0,
             repeatText: repeatText,
-            subtasks: indexed.subtaskCount > 0 ? "\(indexed.completedSubtaskCount)/\(indexed.subtaskCount)" : nil,
+            subtasks: indexed.subtaskCount > 0
+                ? CountText.ratio(indexed.completedSubtaskCount, of: indexed.subtaskCount) : nil,
             group: group)
     }
 

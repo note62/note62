@@ -1,5 +1,6 @@
 import SharedUI
 import SwiftUI
+import TasksKit
 import ThemeKit
 
 /// The bar above an open view (docs/09, docs/18), as high and as plain as the bar of a note: a button for the filter,
@@ -94,7 +95,7 @@ private struct SectionButton: View {
                 Text(section.title)
                 switch activity {
                 case .none: EmptyView()
-                case .count(let count): Text(String(count)).monospacedDigit()
+                case .count(let count): Text(verbatim: CountText.number(count)).monospacedDigit()
                 case .text(let text): Text(text).lineLimit(1).frame(maxWidth: 140)
                 }
             }

@@ -1,4 +1,5 @@
 import Foundation
+import TasksKit
 import ViewsKit
 
 /// The buttons of the bar above an open view (docs/09, docs/18).
@@ -41,7 +42,7 @@ public enum ViewBarActivity: Equatable, Sendable {
     public var spoken: String? {
         switch self {
         case .none: nil
-        case .count(let count): String(count)
+        case .count(let count): CountText.number(count)
         case .text(let text): text
         }
     }

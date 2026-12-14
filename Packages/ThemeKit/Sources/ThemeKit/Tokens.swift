@@ -26,6 +26,7 @@ public enum Appearance: String, Sendable, CaseIterable, Hashable, Codable {
 /// | `syntax.frontmatter`, `syntax.frontmatterKey` | `frontmatter`, `frontmatterKey` (`frontmatterDelimiter` uses `marker`) |
 /// | `syntax.priority` | `priority` |
 /// | `syntax.blockId` | `blockID` |
+/// | `syntax.keyword`, `syntax.operator`, `syntax.string`, `syntax.number` | the source of diagrams (Mermaid, PlantUML, Graphviz): keywords and directives, arrows and edges, texts and labels, numbers (comments use `syntax.comment`) |
 /// | `heading` | `heading` |
 /// | `gutter.fg`, `gutter.current` | the line numbers of the editor (the current line has `gutter.current`) |
 /// | `tag.*`, `date.*`, `badge.*`, `highlight.*` | the chips `tag`, `date`, `badge`/`badgeAttributes`, `highlight` |
@@ -67,6 +68,10 @@ public enum ColorToken: String, Sendable, CaseIterable, Hashable {
     case syntaxFrontmatterKey = "syntax.frontmatterKey"
     case syntaxPriority = "syntax.priority"
     case syntaxBlockId = "syntax.blockId"
+    case syntaxKeyword = "syntax.keyword"
+    case syntaxOperator = "syntax.operator"
+    case syntaxString = "syntax.string"
+    case syntaxNumber = "syntax.number"
 
     /// The path of the only boolean token (`highlight.bold`: whether highlighted text is bold).
     static let highlightBoldPath = "highlight.bold"

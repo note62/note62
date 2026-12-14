@@ -1,6 +1,7 @@
 import AppKit
 import SharedUI
 import SwiftUI
+import TasksKit
 
 /// The views of tasks with the number of tasks, from the index of the vault (docs/07): Today, By Area, By Priority,
 /// Overdue, In Progress, Upcoming, No Date and Done, and under them the board and the calendar of tasks. A click
@@ -115,7 +116,7 @@ private struct TagListRowView: View {
                 HStack(spacing: 6) {
                     Text(verbatim: "#\(row.name)").lineLimit(1)
                     Spacer(minLength: 0)
-                    Text(verbatim: String(row.noteCount)).chromeFont(11.5).foregroundStyle(chrome.muted)
+                    Text(verbatim: CountText.number(row.noteCount)).chromeFont(11.5).foregroundStyle(chrome.muted)
                         .monospacedDigit()
                 }
                 .chromeFont(12.5)
@@ -129,7 +130,7 @@ private struct TagListRowView: View {
                 Button(action: showTasks) {
                     HStack(spacing: 3) {
                         Image(systemName: "checkmark.circle").font(.system(size: 10.5))
-                        Text(verbatim: String(row.openTaskCount)).chromeFont(11.5).monospacedDigit()
+                        Text(verbatim: CountText.number(row.openTaskCount)).chromeFont(11.5).monospacedDigit()
                     }
                     .foregroundStyle(chrome.muted)
                     .padding(.horizontal, 4)
@@ -194,7 +195,7 @@ private struct TaskViewListRow: View {
             }
             title.frame(maxWidth: .infinity, alignment: .leading).lineLimit(1)
             if let count {
-                Text(verbatim: String(count))
+                Text(verbatim: CountText.number(count))
                     .chromeFont(11.5, alert && count > 0 ? .semibold : .regular)
                     .foregroundStyle(alert && count > 0 ? chrome.dangerText : chrome.muted)
                     .monospacedDigit()

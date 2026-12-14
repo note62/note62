@@ -101,7 +101,7 @@
 "find.toggleReplace" = "Nahrazování";
 "find.replace" = "Nahradit";
 "find.replaceAll" = "Nahradit vše";
-"find.position" = "%1$d z %2$d";
-"find.total" = "Výsledků: %d";
+"find.position" = "%1$@ z %2$@";
+"find.total" = "Výsledků: %@";
 "find.none" = "Nic nenalezeno";
 "find.invalid" = "Neplatný regulární výraz";

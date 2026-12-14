@@ -21,6 +21,11 @@ public struct SyntaxModel: Sendable {
 
     public func tokens(in range: Range<Int>) -> [Token] { tokenizer.tokens(in: range) }
 
+    /// The fenced code block that has the line at `offset` among its lines (fences included), if any.
+    public func codeBlockExtent(containingLineAt offset: Int) -> CodeBlockExtent? {
+        tokenizer.codeBlockExtent(containingLineAt: offset)
+    }
+
     /// Applies an edit of the text (UTF-16 offsets, as `NSTextStorage` reports them).
     @discardableResult
     public mutating func replace(
