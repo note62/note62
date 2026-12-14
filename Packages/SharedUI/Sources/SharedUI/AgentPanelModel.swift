@@ -155,8 +155,6 @@ public final class AgentPanelModel {
         let session: AgentSession
         let proposals: ProposalStore
         let excludedFolders: [String]
-        /// Whether the session was built with the tools that propose changes (the permission level then).
-        let allowsProposals: Bool
         let index: VaultIndex
     }
 
@@ -321,7 +319,7 @@ public final class AgentPanelModel {
             resetConversation(notice: entries.isEmpty ? nil : .foldersChanged)
             return
         }
-        if let run = acp.run, run.level != effective.permission {
+        if let run = acp.run, run.access != effective.permission {
             resetConversation(notice: entries.isEmpty ? nil : .permissionChanged)
             return
         }
@@ -334,8 +332,6 @@ public final class AgentPanelModel {
         guard let built else { return }
         if built.excludedFolders != effective.excludedFolders {
             resetConversation(notice: entries.isEmpty ? nil : .foldersChanged)
-        } else if built.allowsProposals != effective.permission.allowsProposals {
-            resetConversation(notice: entries.isEmpty ? nil : .permissionChanged)
         }
     }
 

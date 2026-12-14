@@ -88,7 +88,8 @@ extension AgentPanelModel {
         switch backend {
         case .acp(let id):
             if acpAgent(id) == nil { return .acpAgentMissing }
-            return isSandboxed ? .acpSandboxed : .ready
+            if isSandboxed { return .acpSandboxed }
+            return effective.permission == .full && !settings.accessNoticeAcknowledged ? .needsAccessNotice : .ready
         case .remote(let id):
             return remoteAgent(id) == nil ? .acpAgentMissing : .ready
         case .api, .onDevice:

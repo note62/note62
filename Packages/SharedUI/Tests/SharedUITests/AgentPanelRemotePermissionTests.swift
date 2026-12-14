@@ -14,29 +14,27 @@ import Testing
         setup.panel.entries.compactMap { if case .permission(let card) = $0.kind { card } else { nil } }
     }
 
-    @Test func atDraftsARemoteAgentsWritesAreRefusedBeforeThePersonSeesACard() async throws {
+    @Test func aRemoteAgentsRequestsAlwaysShowACardWhateverTheAccessIs() async throws {
         let setup = try await RemoteSetup.make()
         defer { setup.finish() }
-        setup.settings.setPermission(.drafts)
+        // Full access is for local agents: a remote one is on the terms of its server, and the person answers.
+        #expect(setup.settings.settings.permission == .full)
         let agent = ScriptedACPAgent([
-            [
-                .permission(title: "Edit Garden.md", options: [allow, reject], kind: "edit"),
-                .permission(
-                    title: "echo x > Garden.md", options: [allow, reject], kind: "execute",
-                    rawInput: ["command": "echo x > Garden.md"]),
-            ]
+            [.permission(title: "Edit Garden.md", options: [allow, reject], kind: "edit")]
         ])
         _ = setup.connector.serve(agent)
         setup.panel.selectBackend(.remote(setup.agentID))
-        #expect(await setup.ask("Edit it"))
-        #expect(agent.outcomes == ["permission:no", "permission:no"])
-        #expect(cards(setup).isEmpty)
+        setup.panel.draft = "Edit it"
+        setup.panel.send()
+        #expect(await eventually { !cards(setup).isEmpty })
+        setup.panel.answerPermission(try #require(cards(setup).first).id, option: "no")
+        #expect(await eventually { !setup.panel.isRunning })
+        #expect(agent.outcomes == ["permission:no"])
     }
 
     @Test func aRemoteAgentsReadIsStillAskedAndATurnLeavesNoChangeCardOfItsOwn() async throws {
         let setup = try await RemoteSetup.make()
         defer { setup.finish() }
-        setup.settings.setPermission(.drafts)
         let agent = ScriptedACPAgent([
             [
                 .permission(

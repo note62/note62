@@ -131,37 +131,35 @@ import VaultKit
 
     // MARK: The rules change
 
-    @Test func aChangeOfThePermissionLevelEndsTheConnectionBecauseTheServerWouldNotLearnOfIt() async throws {
+    @Test func aChangeOfTheAccessEndsTheConnectionAndTheNextOneIsMadeAgain() async throws {
         let setup = try await RemoteSetup.make()
         defer { setup.finish() }
-        setup.settings.setPermission(.drafts)
         let socket = try await started(setup, ScriptedACPAgent([[.text("First answer.")]]))
-        // `drafts` and `write` both allow proposals: only the rules the server was told tell them apart.
-        setup.settings.setPermission(.write)
+        setup.settings.setAccess(.ask)
         setup.panel.applySettings()
         #expect(setup.panel.entries.contains { if case .notice(.permissionChanged) = $0.kind { true } else { false } })
         #expect(await eventually { socket.closedWith.contains(ACPRemoteCloseCode.normal) })
         let second = ScriptedACPAgent([[.text("Second answer.")]])
         let next = setup.connector.serve(second)
         #expect(await setup.ask("Again"))
-        #expect(next.configuration?["permission"]?.stringValue == "write")
+        // The server is told its own level, not the access of the settings (a separate issue).
+        #expect(next.configuration?["permission"]?.stringValue == "drafts")
     }
 
-    @Test func aChangeOfThePermissionWhileTheAgentStartsMakesTheConnectionAgain() async throws {
+    @Test func aChangeOfTheRulesWhileTheAgentStartsMakesTheConnectionAgain() async throws {
         let setup = try await RemoteSetup.make()
         defer { setup.finish() }
-        setup.settings.setPermission(.drafts)
         let stale = ScriptedACPAgent([[.text("Old rules.")]])
         let fresh = ScriptedACPAgent([[.text("New rules.")]])
         let settings = setup.settings
         setup.connector.serve(stale)
         let next = setup.connector.serve(fresh)
-        setup.connector.onFirstConnect { await MainActor.run { settings.setPermission(.write) } }
+        setup.connector.onFirstConnect { await MainActor.run { _ = settings.addExcludedFolder("Secret") } }
         setup.panel.selectBackend(.remote(setup.agentID))
         #expect(await setup.ask("Hi"))
         #expect(setup.connector.requests.count == 2)
         #expect(setup.answers == ["New rules."])
-        #expect(next.configuration?["permission"]?.stringValue == "write")
+        #expect(next.configuration?["excludedFolders"] == ["Secret"])
         #expect(!promptTexts(stale).contains("Hi"))
     }
 

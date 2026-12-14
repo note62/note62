@@ -31,8 +31,8 @@ public struct AgentSettings: Sendable, Codable, Equatable {
     public var ollamaURL: URL?
     /// The basic instructions of the agent (the system prompt); `nil` is the default text (`AgentInstructions`).
     public var instructions: String?
-    /// What the tools of Note62 let the agent do (`AgentPermissionLevel`).
-    public var permission = AgentPermissionLevel.standard
+    /// How much an agent may do (`AgentAccess`). Stored under the key of the earlier permission level.
+    public var permission = AgentAccess.standard
     /// Agents the person switched off for the panel, by `AgentChoiceKey` (`acp:<id>`, `api:<provider>`, `device`).
     public var disabledAgents: [String] = []
     /// After how many days a saved conversation is deleted (docs/08, "Historie konverzací"); `0` keeps them for ever.
@@ -41,7 +41,7 @@ public struct AgentSettings: Sendable, Codable, Equatable {
     public static let defaultRetentionDays = 90
 
     /// What a vault starts with (docs/09): no agent, no provider (every provider and the model of the device are off in
-    /// the panel), the default permission level. API keys are kept for the whole device, so they are not part of it.
+    /// the panel), the default access. API keys are kept for the whole device, so they are not part of it.
     public static var forNewVault: AgentSettings {
         var settings = AgentSettings()
         settings.disabledAgents =
@@ -75,7 +75,9 @@ public struct AgentSettings: Sendable, Codable, Equatable {
         // Settings of an older version have none of these: the defaults apply.
         instructions = (try? container.decodeIfPresent(String.self, forKey: .instructions))
             .flatMap { AgentInstructions.stored($0) }
-        permission = (try? container.decodeIfPresent(AgentPermissionLevel.self, forKey: .permission)) ?? .standard
+        permission =
+            ((try? container.decodeIfPresent(String.self, forKey: .permission)) ?? nil)
+            .flatMap { AgentAccess(stored: $0) } ?? .standard
         disabledAgents = (try? container.decodeIfPresent([String].self, forKey: .disabledAgents)) ?? []
         historyRetentionDays =
             ((try? container.decodeIfPresent(Int.self, forKey: .historyRetentionDays)) ?? nil)
@@ -108,6 +110,10 @@ public protocol AgentSettingsStore: Sendable {
     func setPendingTokenCopies(_ agents: [String], for vault: UUID)
     /// The vaults that have tokens to copy.
     func vaultsWithPendingTokenCopies() -> [UUID]
+    /// Whether the person confirmed the notice about full access on this device ("Rozumím"). It is not part of the
+    /// settings of a vault: it is asked once per device.
+    func accessNoticeAcknowledged() -> Bool
+    func acknowledgeAccessNotice()
 }
 
 extension AgentSettingsStore {
@@ -120,6 +126,8 @@ extension AgentSettingsStore {
     public func pendingTokenCopies(for vault: UUID) -> [String] { [] }
     public func setPendingTokenCopies(_ agents: [String], for vault: UUID) {}
     public func vaultsWithPendingTokenCopies() -> [UUID] { [] }
+    public func accessNoticeAcknowledged() -> Bool { false }
+    public func acknowledgeAccessNotice() {}
 }
 
 /// Settings in `UserDefaults` as one JSON value.
@@ -147,6 +155,11 @@ public struct UserDefaultsAgentSettingsStore: AgentSettingsStore, @unchecked Sen
 
     public func legacyVaultsMigrated() -> Bool { defaults.bool(forKey: migratedKey) }
     public func markLegacyVaultsMigrated() { defaults.set(true, forKey: migratedKey) }
+
+    private var noticeKey: String { "\(key).accessNoticeAcknowledged" }
+
+    public func accessNoticeAcknowledged() -> Bool { defaults.bool(forKey: noticeKey) }
+    public func acknowledgeAccessNotice() { defaults.set(true, forKey: noticeKey) }
 
     private var pendingPrefix: String { "\(key).tokenCopy." }
 
@@ -192,8 +205,17 @@ public final class MemoryAgentSettingsStore: AgentSettingsStore, @unchecked Send
     private var overrides: [UUID: AgentSettings] = [:]
     private var migrated = false
     private var pendingCopies: [UUID: [String]] = [:]
+    private var noticeAcknowledged: Bool
 
-    public init(_ settings: AgentSettings = AgentSettings()) { self.settings = settings }
+    /// - Parameter accessNoticeAcknowledged: tests and previews start with the notice about full access confirmed, so
+    ///   that it does not stand in front of every conversation.
+    public init(_ settings: AgentSettings = AgentSettings(), accessNoticeAcknowledged: Bool = true) {
+        self.settings = settings
+        noticeAcknowledged = accessNoticeAcknowledged
+    }
+
+    public func accessNoticeAcknowledged() -> Bool { lock.withLock { noticeAcknowledged } }
+    public func acknowledgeAccessNotice() { lock.withLock { noticeAcknowledged = true } }
 
     public func load() -> AgentSettings { lock.withLock { settings } }
     public func save(_ settings: AgentSettings) { lock.withLock { self.settings = settings } }
@@ -246,6 +268,9 @@ public final class AgentSettingsModel {
     /// Whether the vaults that existed before every vault got settings of its own have their copy of the global
     /// settings. From then on a vault without settings of its own starts empty (`AgentSettings.forNewVault`).
     public internal(set) var legacyMigrated: Bool
+    /// Whether the person confirmed the notice about full access on this device (shown in the settings and before the
+    /// first conversation with a local agent).
+    public private(set) var accessNoticeAcknowledged: Bool
     /// The cleaning of tokens of a scope that was given up; token operations wait for it.
     @ObservationIgnored var pendingTokenWork: Task<Void, Never>?
     /// Token operations run one at a time (`withTokenLock`), so that a read and the write that depends on it
@@ -273,6 +298,14 @@ public final class AgentSettingsModel {
         self.account = account
         settings = store.load()
         legacyMigrated = store.legacyVaultsMigrated()
+        accessNoticeAcknowledged = store.accessNoticeAcknowledged()
+    }
+
+    /// The person pressed "Rozumím": remembered on this device.
+    public func acknowledgeAccessNotice() {
+        guard !accessNoticeAcknowledged else { return }
+        store.acknowledgeAccessNotice()
+        accessNoticeAcknowledged = true
     }
 
     /// A readable name of a model ID: `claude-sonnet-5-5` is "Claude Sonnet 5.5". An ID of another shape is

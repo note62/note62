@@ -232,11 +232,11 @@ extension AgentPanelModel {
         let excluded = effective.excludedFolders
         let proposals = ProposalStore(vault: vault, excludedFolders: excluded)
         let runID = UUID()
-        let level = effective.permission
-        let bridge = levelHandler(wrapping: ACPPermissionBridge(model: self, runID: runID), level: level)
+        let access = effective.permission
+        let bridge = permissionHandler(
+            wrapping: ACPPermissionBridge(model: self, runID: runID), access: access, isRemote: launched.isRemote)
         var configuration = ACPClientConfiguration()
-        let allowsWrites = level.allowsProposals
-        configuration.allowsWrites = allowsWrites
+        configuration.fullFileAccess = access == .full
         configuration.isRemote = launched.isRemote
         acp.configureClient?(&configuration)
         let client = ACPClient(
@@ -244,17 +244,16 @@ extension AgentPanelModel {
             proposals: proposals, permissionHandler: bridge, configuration: configuration)
         let events = client.events
         var restart = false
-        var restriction = ACPModeRestriction.notEnforced(.noModes)
         do {
             let capabilities = try await client.initialize().capabilities
             var session: ACPSessionID
-            let resumed = await resumedACPSession(client: client, capabilities: capabilities, level: level)
+            let resumed = await resumedACPSession(client: client, capabilities: capabilities)
             var isRestored = resumed != nil
             if let resumed {
                 // The agent kept the conversation (docs/08, "Historie konverzací").
                 session = resumed
             } else {
-                session = try await newACPSession(client: client, capabilities: capabilities, level: level)
+                session = try await newACPSession(client: client, capabilities: capabilities)
             }
             guard turn == generation, !isShutDown else { throw CancellationError() }
             if let resumed {
@@ -263,7 +262,7 @@ extension AgentPanelModel {
                 // and the process, which only forgets the old session by its own rules, is not restarted.
                 adoptSealingByAnotherWindow(endingTurn: false)
                 if conversation?.acpResume != resumed {
-                    session = try await newACPSession(client: client, capabilities: capabilities, level: level)
+                    session = try await newACPSession(client: client, capabilities: capabilities)
                     isRestored = false
                     guard turn == generation, !isShutDown else { throw CancellationError() }
                 }
@@ -272,20 +271,17 @@ extension AgentPanelModel {
                 // another window may have protected a note it quotes while the session was being made.
                 adoptSealingByAnotherWindow(endingTurn: false)
             }
-            restriction = await client.restrictMode(session: session, intent: level.modeIntent)
-            guard turn == generation, !isShutDown else { throw CancellationError() }
-            guard excluded == effective.excludedFolders, level == effective.permission,
+            guard excluded == effective.excludedFolders, access == effective.permission,
                 !(launched.isRemote && remoteTargetDiffers), !(launched.isRemote && remoteCopyOutdated && attempt < 2)
             else {
-                // The excluded folders or the permission changed while the agent was starting. `applySettings()` cannot see a run that
-                // is not published yet, so this one (with the old restrictions) is dropped and started again.
+                // The excluded folders or the access changed while the agent was starting. `applySettings()` cannot see a run that
+                // is not published yet, so this one (with the old settings) is dropped and started again.
                 restart = true
                 throw CancellationError()
             }
             let run = ACPRun(
                 id: runID, client: client, launched: launched, sessionID: session, proposals: proposals,
-                excludedFolders: excluded, allowsWrites: allowsWrites, level: level,
-                isRestored: isRestored)
+                excludedFolders: excluded, access: access, isRestored: isRestored)
             conversation?.acpSessionID = session
             // Cards that were restored from the history belong to another session unless this one is that session: the
             // IDs of the tools of a new session are not theirs.
@@ -296,7 +292,6 @@ extension AgentPanelModel {
             // The cards and the undo now belong to the new client: a late comparison of the old run is dropped.
             acp.endedRun = nil
             acp.changeClient = client
-            noteRestriction(restriction)
             if case .acp(let agent) = backend {
                 // Stop does not wait for the agent to answer the remembered choices: the run is dropped.
                 let options = await valueUnlessCancelled {
@@ -345,15 +340,12 @@ extension AgentPanelModel {
         }
     }
 
-    private func newACPSession(
-        client: ACPClient, capabilities: ACPAgentCapabilities, level: AgentPermissionLevel
-    ) async throws -> ACPSessionID {
+    private func newACPSession(client: ACPClient, capabilities: ACPAgentCapabilities) async throws -> ACPSessionID {
         do {
-            return try await client.newSession(
-                mcpServers: acpMCPServers(capabilities), disallowedTools: level.disallowedAgentTools)
+            return try await client.newSession(mcpServers: acpMCPServers(capabilities))
         } catch ACPError.unsupported {
             // The agent cannot connect to this kind of MCP server: it works without it.
-            return try await client.newSession(mcpServers: [], disallowedTools: level.disallowedAgentTools)
+            return try await client.newSession(mcpServers: [])
         }
     }
 
@@ -442,7 +434,7 @@ extension AgentPanelModel {
             recordProposal(proposal)
             acp.agentWrites.insert(proposal.id)
             append(.proposal(proposal, problem: nil, isBusy: false))
-        case .externalChange, .changesSettled, .changesUnknown, .modeLeft, .modeLoopStopped, .requestsThrottled:
+        case .externalChange, .changesSettled, .changesUnknown, .requestsThrottled:
             handleSafetyEvent(event)
         case .turnEnded:
             run.endedTurns += 1

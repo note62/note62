@@ -2,8 +2,8 @@ import AgentKit
 import Foundation
 import VaultKit
 
-// What the panel does about an ACP agent that writes with its own tools (docs/08, "Zápis mimo Note62"): the requests
-// the permission level refuses, the warning when the agent could not be restricted, and the diffs with the way back.
+// What the panel does about an ACP agent that writes with its own tools (docs/08, "Zápis mimo Note62"): the answers
+// to its permission requests and the diffs with the way back.
 // The protocol and the comparison of files are in `ACPClient`; this file only turns them into entries of the panel.
 
 extension AgentPanelModel {
@@ -20,26 +20,13 @@ extension AgentPanelModel {
     /// waited for the main actor must not write into the transcript that is there after it.
     var transcriptEpoch: Int { shownIDs.epoch }
 
-    /// The handler of the permission requests of a run: the level of the settings first, the person second.
-    func levelHandler(wrapping bridge: ACPPermissionBridge, level: AgentPermissionLevel) -> ACPLevelPermissionHandler {
-        ACPLevelPermissionHandler(
-            inner: bridge, level: level,
-            visibility: { [weak self] in await MainActor.run { self?.stepVisibility() } },
-            denied: { [weak self] reason in await MainActor.run { self?.noteRefusedWrite(reason) } })
-    }
-
-    /// Says once in a row that a request of the agent was refused (the agent may ask again and again).
-    func noteRefusedWrite(_ reason: ACPPermissionDenial) {
-        flushText()
-        if let last = entries.last, case .notice(.agentWriteRefused(let known)) = last.kind, known == reason { return }
-        append(.notice(.agentWriteRefused(reason)))
-    }
-
-    /// Tells that the agent has modes but could not be put into one that does not write without asking. An agent with no
-    /// modes at all is covered by the note of the empty panel and the settings, not by a notice on every conversation.
-    func noteRestriction(_ result: ACPModeRestriction) {
-        guard case .notEnforced(let reason) = result, reason != .noModes else { return }
-        append(.notice(.agentNotRestricted(acpAgentName ?? "")))
+    /// The handler of the permission requests of a run: with full access Note62 allows what the agent asks (a request
+    /// that cannot be allowed goes to the person), otherwise every request shows its card. A remote agent is on its
+    /// server's terms (docs/08, "Vzdálení agenti"): its requests always show the card.
+    func permissionHandler(
+        wrapping bridge: ACPPermissionBridge, access: AgentAccess, isRemote: Bool
+    ) -> any ACPPermissionHandler {
+        access == .full && !isRemote ? ACPAutoAllowHandler(inner: bridge) : bridge
     }
 
     /// The events of a turn that concern what the agent did outside ACP or too often (see the cases of `ACPEvent`).
@@ -52,11 +39,6 @@ extension AgentPanelModel {
             noteSettledChanges(changes)
         case .changesUnknown:
             noteChangesUnknown()
-        case .modeLeft(_, let restored):
-            noteModeLeft(restored: restored)
-        case .modeLoopStopped:
-            flushText()
-            append(.notice(.agentModeLoop))
         case .requestsThrottled:
             // Too many requests in one turn: the same words as for the agent's own limit of requests.
             flushText()
@@ -70,13 +52,6 @@ extension AgentPanelModel {
     func noteChangesUnknown() {
         flushText()
         append(.notice(.agentChangesUnknown))
-    }
-
-    func noteModeLeft(restored: Bool) {
-        flushText()
-        // An agent that leaves its mode again and again is told once in a row.
-        if let last = entries.last, case .notice(.agentModeLeft(let known)) = last.kind, known == restored { return }
-        append(.notice(.agentModeLeft(restored: restored)))
     }
 
     /// A new turn replaces what Note62 keeps for the undo: the cards of the turns before it no longer offer it.

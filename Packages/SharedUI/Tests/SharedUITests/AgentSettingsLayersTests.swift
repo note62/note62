@@ -30,7 +30,7 @@ import Testing
         #expect(settings.provider == .gemini)
         #expect(settings.providerModels == ["gemini": "gemini-x"])
         #expect(settings.instructions == nil)
-        #expect(settings.permission == .drafts)
+        #expect(settings.permission == .full)
         #expect(settings.disabledAgents.isEmpty)
     }
 
@@ -57,17 +57,17 @@ import Testing
         let first = model(UserDefaultsAgentSettingsStore(defaults: defaults))
         first.setModel("claude-opus-5-5")
         first.ensureOwnSettings(for: vaultA)
-        first.setPermission(.read, for: vaultA)
+        first.setAccess(.ask, for: vaultA)
         first.setInstructions("Answer in verse.", for: vaultA)
 
         let second = model(UserDefaultsAgentSettingsStore(defaults: defaults))
-        #expect(second.settings.permission == .drafts)
+        #expect(second.settings.permission == .full)
         #expect(second.settings.instructions == nil)
-        #expect(second.settings(for: vaultA).permission == .read)
+        #expect(second.settings(for: vaultA).permission == .ask)
         #expect(second.settings(for: vaultA).instructions == "Answer in verse.")
         // The copy started from the global model.
         #expect(second.settings(for: vaultA).model == "claude-opus-5-5")
-        #expect(second.settings(for: vaultB).permission == .drafts)
+        #expect(second.settings(for: vaultB).permission == .full)
     }
 
     // MARK: Layers
@@ -75,14 +75,14 @@ import Testing
     @Test func aVaultWithoutSettingsOfItsOwnYetSeesTheGlobalOnesAndAChangeGivesItACopy() {
         let model = model()
         #expect(model.settings(for: vaultA) == model.settings)
-        model.setPermission(.drafts)
-        #expect(model.settings(for: vaultA).permission == .drafts)
-        #expect(model.settings(for: nil).permission == .drafts)
+        model.setAccess(.full)
+        #expect(model.settings(for: vaultA).permission == .full)
+        #expect(model.settings(for: nil).permission == .full)
         // A change for the vault does not touch the global settings: the vault gets a copy first.
-        model.setPermission(.read, for: vaultA)
+        model.setAccess(.ask, for: vaultA)
         #expect(model.usesOwnSettings(vaultA))
-        #expect(model.settings.permission == .drafts)
-        #expect(model.settings(for: vaultA).permission == .read)
+        #expect(model.settings.permission == .full)
+        #expect(model.settings(for: vaultA).permission == .ask)
     }
 
     @Test func theCopyOfTheVaultStartsFromTheGlobalSettingsAndStaysItsOwn() {
@@ -96,16 +96,16 @@ import Testing
         #expect(model.overrideRevision > revision)
 
         // A change of the vault stays in the vault, a change of the global ones stays global.
-        model.setPermission(.read, for: vaultA)
-        model.setPermission(.drafts)
-        #expect(model.settings(for: vaultA).permission == .read)
-        #expect(model.settings.permission == .drafts)
+        model.setAccess(.ask, for: vaultA)
+        model.setAccess(.full)
+        #expect(model.settings(for: vaultA).permission == .ask)
+        #expect(model.settings.permission == .full)
 
         // Asking again changes nothing, and does not copy the global settings over the vault's own.
         let after = model.overrideRevision
         model.ensureOwnSettings(for: vaultA)
         #expect(model.overrideRevision == after)
-        #expect(model.settings(for: vaultA).permission == .read)
+        #expect(model.settings(for: vaultA).permission == .ask)
     }
 
     @Test func theAgentsOfThePanelCanBeSwitchedOffPerVault() {
@@ -147,15 +147,35 @@ import Testing
         #expect(text.count < AgentInstructions.characterLimit)
     }
 
-    @Test func theReadLevelOffersNoProposals() {
-        #expect(!AgentPermissionLevel.read.allowsProposals)
-        #expect(AgentPermissionLevel.drafts.allowsProposals)
-        #expect(AgentPermissionLevel.write.allowsProposals)
+    @Test func theDefaultAccessIsFull() {
+        #expect(AgentAccess.standard == .full)
+        #expect(AgentSettings().permission == .full)
+        #expect(AgentSettings.forNewVault.permission == .full)
+    }
+
+    @Test func storedLevelsOfAnEarlierVersionAreConverted() throws {
+        // "Read" becomes "Ask"; "Drafts" and "Write" become full access; the new values stay as they are.
+        for (stored, expected) in [
+            ("read", AgentAccess.ask), ("drafts", .full), ("write", .full), ("ask", .ask), ("full", .full),
+        ] {
+            let settings = try JSONDecoder().decode(
+                AgentSettings.self, from: Data(#"{"permission":"\#(stored)"}"#.utf8))
+            #expect(settings.permission == expected, "\(stored)")
+        }
+    }
+
+    @Test func theAccessIsStoredAndReadBack() throws {
+        for access in AgentAccess.allCases {
+            var settings = AgentSettings()
+            settings.permission = access
+            let back = try JSONDecoder().decode(AgentSettings.self, from: JSONEncoder().encode(settings))
+            #expect(back.permission == access)
+        }
     }
 
     @Test func aSettingOfAnUnknownLevelFallsBackToTheDefault() throws {
         let settings = try JSONDecoder().decode(AgentSettings.self, from: Data(#"{"permission":"root"}"#.utf8))
-        #expect(settings.permission == .drafts)
+        #expect(settings.permission == .full)
     }
 
     @Test func theAddressFieldWritesOnlyWhatWasEdited() {

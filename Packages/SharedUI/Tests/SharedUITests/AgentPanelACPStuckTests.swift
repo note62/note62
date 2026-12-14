@@ -10,7 +10,7 @@ import VaultKit
 @MainActor
 @Suite struct AgentPanelACPStuckTests {
     private let base = AgentPanelACPTests()
-    private let reject = ScriptedACPAgent.Choice("no", "Reject", "reject_once")
+    private let allow = ScriptedACPAgent.Choice("yes", "Allow", "allow_once")
 
     private func notices(_ panel: AgentPanelModel) -> [AgentNotice] {
         panel.entries.compactMap { if case .notice(let notice) = $0.kind { notice } else { nil } }
@@ -60,20 +60,18 @@ import VaultKit
         #expect(await eventually(timeout: 5) { setup.agent.terminationCount == 1 })
     }
 
-    @Test func anAgentThatKeepsAskingAfterEveryRefusalIsStopped() async throws {
+    @Test func anAgentThatKeepsAskingAfterEveryAnswerIsStopped() async throws {
         let ask = ScriptedACPAgent.Step.permission(
-            title: "cp -r Other/ .", options: [reject], kind: "execute", rawInput: ["command": "cp -r Other/ ."])
-        let setup = try await base.setup([Array(repeating: ask, count: 40)], permission: .drafts)
+            title: "cp -r Other/ .", options: [allow], kind: "execute", rawInput: ["command": "cp -r Other/ ."])
+        let setup = try await base.setup([Array(repeating: ask, count: 40)], permission: .full)
         defer { base.finish(setup) }
         setup.panel.acp.configureClient = { $0.permissionRequestLimit = 10 }
         #expect(await base.ask(setup, "Copy the notes"))
 
         #expect(notices(setup.panel).contains(.turnLimit))
-        let answered = setup.agent.outcomes.filter { $0 == "permission:no" }.count
+        let answered = setup.agent.outcomes.filter { $0 == "permission:yes" }.count
         #expect(answered == 10)
         #expect(setup.agent.outcomes.filter { $0 == "permission:cancelled" }.count == 30)
-        // The person sees one note about the refusals, not forty.
-        #expect(notices(setup.panel).filter { if case .agentWriteRefused = $0 { true } else { false } }.count == 1)
     }
 
     @Test func manyEventsDoNotWalkTheTreeOfTheVaultEachTime() async throws {

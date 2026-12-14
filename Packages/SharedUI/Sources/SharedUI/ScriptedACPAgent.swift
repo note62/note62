@@ -78,10 +78,11 @@ public final class ScriptedACPAgent: @unchecked Sendable {
         case permission(title: String, options: [Choice], kind: String = "edit", rawInput: JSONValue? = nil)
         /// The agent writes a file with its own tools, outside ACP (a path relative to the vault).
         case ownWrite(path: String, content: String)
-        /// `fs/write_text_file` with a vault-relative path; waits for the answer and records `write:ok` or
-        /// `write:error:<message>`.
+        /// `fs/write_text_file` with a vault-relative path (or an absolute one); waits for the answer and records
+        /// `write:ok` or `write:error:<message>`.
         case write(path: String, content: String)
-        /// `fs/read_text_file` with a vault-relative path; records `read:ok` or `read:error:<message>`.
+        /// `fs/read_text_file` with a vault-relative path (or an absolute one); records `read:ok` or
+        /// `read:error:<message>`.
         case read(path: String)
         /// A pause between the steps.
         case pause(Duration)
@@ -404,7 +405,7 @@ public final class ScriptedACPAgent: @unchecked Sendable {
                     record("permission:cancelled")
                 }
             case .write(let path, let content):
-                let absolute = workingDirectory + "/" + path
+                let absolute = path.hasPrefix("/") ? path : workingDirectory + "/" + path
                 let response = await call(
                     "fs/write_text_file",
                     ["sessionId": "scripted-1", "path": .string(absolute), "content": .string(content)])
@@ -419,7 +420,7 @@ public final class ScriptedACPAgent: @unchecked Sendable {
                     at: url.deletingLastPathComponent(), withIntermediateDirectories: true)
                 try? Data(content.utf8).write(to: url)
             case .read(let path):
-                let absolute = workingDirectory + "/" + path
+                let absolute = path.hasPrefix("/") ? path : workingDirectory + "/" + path
                 let response = await call(
                     "fs/read_text_file", ["sessionId": "scripted-1", "path": .string(absolute)])
                 if let message = response["error"]?["message"]?.stringValue {

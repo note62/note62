@@ -26,7 +26,9 @@ extension ACPClient {
 
         let text = try readUTF8(url)
         // A note of the vault is evidence of the conversation (what the agent read may be protected later).
-        if let relative = try? relativePath(url.path) { eventSink.yield(.noteRead(sessionID: sessionID, path: relative)) }
+        if let relative = try? relativePath(url.path) {
+            eventSink.yield(.noteRead(sessionID: sessionID, path: relative))
+        }
         guard startLine != nil || limit != nil else { return ["content": .string(text)] }
         return ["content": .string(ACPTextSlice.lines(of: text, from: startLine, limit: limit))]
     }

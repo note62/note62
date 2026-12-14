@@ -5,13 +5,14 @@ import VaultKit
 @testable import AgentKit
 @testable import SharedUI
 
-/// An ACP agent that writes with its own tools: what the permission level refuses, how the agent is restricted, and
-/// the diff and the way back for what it changes anyway (docs/08, "Zápis mimo Note62"). The agent is a script.
+/// An ACP agent with full access or at "Ask": how its permission requests and its files are served, and the diff and the
+/// way back for what it changes (docs/08, "Plný přístup", "Zápis mimo Note62"). The agent is a script.
 @MainActor
 @Suite struct AgentPanelACPSafetyTests {
     private let base = AgentPanelACPTests()
     private let reject = ScriptedACPAgent.Choice("no", "Reject", "reject_once")
     private let allow = ScriptedACPAgent.Choice("yes", "Allow", "allow_once")
+    private let always = ScriptedACPAgent.Choice("always", "Always", "allow_always")
 
     private func notices(_ panel: AgentPanelModel) -> [AgentNotice] {
         panel.entries.compactMap { if case .notice(let notice) = $0.kind { notice } else { nil } }
@@ -25,6 +26,10 @@ import VaultKit
         panel.entries.compactMap { if case .fileChange(let change) = $0.kind { change } else { nil } }
     }
 
+    private func proposals(_ panel: AgentPanelModel) -> [EditProposal] {
+        panel.entries.compactMap { if case .proposal(let proposal, _, _) = $0.kind { proposal } else { nil } }
+    }
+
     private func modes(current: String, _ ids: [String]) -> JSONValue {
         [
             "currentModeId": .string(current),
@@ -34,116 +39,189 @@ import VaultKit
 
     // MARK: Permission requests
 
-    @Test func atDraftsAnOwnToolThatWritesIsRefusedBeforeThePersonSeesACard() async throws {
+    @Test func fullAccessAllowsARequestWithoutACardAndPrefersAlways() async throws {
         let setup = try await base.setup(
-            [[.permission(title: "Edit Garden.md", options: [allow, reject], kind: "edit")]], permission: .drafts)
+            [
+                [
+                    .permission(title: "Edit Garden.md", options: [reject, allow, always], kind: "edit"),
+                    .permission(
+                        title: "rm -rf Old", options: [allow, reject], kind: "execute",
+                        rawInput: ["command": "rm -rf Old"]),
+                ]
+            ], permission: .full)
         defer { base.finish(setup) }
-        #expect(await base.ask(setup, "Edit it"))
-        #expect(setup.agent.outcomes == ["permission:no"])
+        #expect(await base.ask(setup, "Do it"))
+        #expect(setup.agent.outcomes == ["permission:always", "permission:yes"])
         #expect(cards(setup.panel).isEmpty)
-        #expect(notices(setup.panel) == [.agentWriteRefused(.write)])
+        #expect(notices(setup.panel).isEmpty)
     }
 
-    @Test func aShellThatWritesIsRefusedAtReadAndDrafts() async throws {
-        for level in [AgentPermissionLevel.read, .drafts] {
-            let setup = try await base.setup(
-                [
-                    [
-                        .permission(
-                            title: "echo x > Garden.md", options: [allow, reject], kind: "execute",
-                            rawInput: ["command": "echo x > Garden.md"])
-                    ]
-                ], permission: level)
-            defer { base.finish(setup) }
-            #expect(await base.ask(setup, "Do it"))
-            #expect(setup.agent.outcomes == ["permission:no"], "\(level)")
-            #expect(cards(setup.panel).isEmpty)
-        }
-    }
-
-    @Test func aReadIsStillAskedAtDrafts() async throws {
+    @Test func fullAccessNeverAnswersAgainstWhatTheAgentOffered() async throws {
         let setup = try await base.setup(
-            [
-                [
-                    .permission(
-                        title: "cat Garden.md", options: [allow, reject], kind: "execute",
-                        rawInput: ["command": "cat Garden.md"])
-                ]
-            ], permission: .drafts)
-        defer { base.finish(setup) }
-        #expect(await base.ask(setup, "Read it", wait: false))
-        #expect(await eventually { !cards(setup.panel).isEmpty })
-        setup.panel.answerPermission(try #require(cards(setup.panel).first).id, option: "yes")
-        #expect(await eventually { !setup.panel.isRunning })
-        #expect(setup.agent.outcomes == ["permission:yes"])
-    }
-
-    @Test func atWriteTheOwnToolIsLeftToThePerson() async throws {
-        let setup = try await base.setup(
-            [
-                [
-                    .permission(
-                        title: "Edit Garden.md", options: [allow, reject], kind: "edit",
-                        rawInput: ["file_path": "Garden.md"])
-                ]
-            ],
-            permission: .write)
+            [[.permission(title: "Edit Garden.md", options: [reject], kind: "edit")]], permission: .full)
         defer { base.finish(setup) }
         #expect(await base.ask(setup, "Edit it", wait: false))
+        // No option allows the call, so it is the person's to answer.
         #expect(await eventually { !cards(setup.panel).isEmpty })
         setup.panel.answerPermission(try #require(cards(setup.panel).first).id, option: "no")
         #expect(await eventually { !setup.panel.isRunning })
         #expect(setup.agent.outcomes == ["permission:no"])
     }
 
-    @Test func aProposalOfTheAgentStillNeedsTheApprovalAtDrafts() async throws {
+    @Test func askShowsACardWithEveryChoiceOfTheAgentWhateverTheRequestIs() async throws {
         let setup = try await base.setup(
-            [[.write(path: "Garden.md", content: "# Garden\n\nnew\n")]], permission: .drafts)
+            [
+                [
+                    .permission(
+                        title: "echo x > Garden.md", options: [allow, always, reject], kind: "execute",
+                        rawInput: ["command": "echo x > Garden.md"])
+                ]
+            ], permission: .ask)
         defer { base.finish(setup) }
-        #expect(await base.ask(setup, "Rewrite", wait: false))
-        #expect(
-            await eventually { setup.panel.entries.contains { if case .proposal = $0.kind { true } else { false } } })
-        let text = try String(contentsOf: setup.folder.url.appendingPathComponent("Garden.md"), encoding: .utf8)
-        #expect(text == "# Garden\n\n- [ ] Water the plants\n- [ ] Buy seeds\n")
-        setup.panel.cancel()
+        #expect(await base.ask(setup, "Do it", wait: false))
+        #expect(await eventually { !cards(setup.panel).isEmpty })
+        let card = try #require(cards(setup.panel).first)
+        #expect(card.options.map(\.id) == ["yes", "always", "no"])
+        setup.panel.answerPermission(card.id, option: "always")
         #expect(await eventually { !setup.panel.isRunning })
+        #expect(setup.agent.outcomes == ["permission:always"])
+        #expect(notices(setup.panel).isEmpty)
     }
 
-    // MARK: Modes
+    @Test func theAutomaticAnswerIsTheAllowOptionOfTheRequest() {
+        func request(_ kinds: [ACPPermissionOptionKind]) -> ACPPermissionRequest {
+            ACPPermissionRequest(
+                sessionID: "s", toolCall: ACPToolCall(json: ["toolCallId": "c", "title": "t"])!,
+                options: kinds.enumerated().map {
+                    ACPPermissionOption(id: "o\($0.offset)", name: "n", kind: $0.element)
+                })
+        }
+        #expect(ACPAutoAllowHandler.allowOption(in: request([.rejectOnce, .allowOnce, .allowAlways]))?.id == "o2")
+        #expect(ACPAutoAllowHandler.allowOption(in: request([.rejectAlways, .allowOnce]))?.id == "o1")
+        #expect(ACPAutoAllowHandler.allowOption(in: request([.rejectOnce, .rejectAlways])) == nil)
+    }
 
-    @Test func theAgentIsAskedForAModeThatDoesNotWrite() async throws {
+    // MARK: The mode, the files
+
+    @Test func theModeOfTheAgentIsLeftAlone() async throws {
         let available = modes(current: "acceptEdits", ["default", "acceptEdits", "plan"])
-        for (level, expected) in [(AgentPermissionLevel.read, "plan"), (.drafts, "default"), (.write, "default")] {
-            let setup = try await base.setup([[.text("ok")]], permission: level, modes: available)
+        for access in AgentAccess.allCases {
+            let setup = try await base.setup([[.text("ok")]], permission: access, modes: available)
             defer { base.finish(setup) }
             #expect(await base.ask(setup, "Hello"))
-            #expect(setup.agent.outcomes.contains("mode:\(expected)"), "\(level)")
+            #expect(!setup.agent.outcomes.contains { $0.hasPrefix("mode:") }, "\(access)")
             #expect(notices(setup.panel).isEmpty)
         }
     }
 
-    @Test func anAgentThatCannotBeRestrictedIsReportedInTheConversation() async throws {
+    @Test func fullAccessWritesAndReadsFilesOutsideTheVaultAtOnce() async throws {
+        let outside = FileManager.default.temporaryDirectory
+            .appendingPathComponent("note62-full-access-\(UUID().uuidString)")
+        defer { try? FileManager.default.removeItem(at: outside) }
+        let target = outside.appendingPathComponent("copy/Note.md").path
         let setup = try await base.setup(
-            [[.text("ok")]], permission: .drafts, modes: modes(current: "yolo", ["yolo", "auto"]))
+            [[.write(path: target, content: "copied\n"), .read(path: target)]], permission: .full)
         defer { base.finish(setup) }
-        #expect(await base.ask(setup, "Hello"))
-        #expect(notices(setup.panel) == [.agentNotRestricted("Fake Agent")])
-        #expect(!setup.agent.outcomes.contains { $0.hasPrefix("mode:") })
+        #expect(await base.ask(setup, "Copy"))
+        #expect(setup.agent.outcomes == ["write:ok", "read:ok"])
+        #expect(try String(contentsOfFile: target, encoding: .utf8) == "copied\n")
+        #expect(proposals(setup.panel).isEmpty)
     }
 
-    @Test func changingTheLevelStartsANewConversation() async throws {
-        let setup = try await base.setup([[.text("one")], [.text("two")]], permission: .drafts)
+    @Test func fullAccessWritesANoteOfTheVaultWithoutAProposalAndShowsTheDiffWithAWayBack() async throws {
+        let setup = try await base.setup(
+            [[.write(path: "Garden.md", content: "# Garden\n\nreplaced\n")]], permission: .full)
+        defer { base.finish(setup) }
+        #expect(await base.ask(setup, "Rewrite"))
+        #expect(setup.agent.outcomes == ["write:ok"])
+        #expect(proposals(setup.panel).isEmpty)
+        let path = setup.folder.url.appendingPathComponent("Garden.md")
+        #expect(try String(contentsOf: path, encoding: .utf8) == "# Garden\n\nreplaced\n")
+        #expect(await eventually { !changes(setup.panel).isEmpty })
+        await setup.panel.undoChange(path: "Garden.md")
+        #expect(changes(setup.panel).first?.state == .undone)
+        #expect(
+            try String(contentsOf: path, encoding: .utf8) == "# Garden\n\n- [ ] Water the plants\n- [ ] Buy seeds\n")
+    }
+
+    @Test func askKeepsTheVaultRulesOfTheFiles() async throws {
+        let outside = FileManager.default.temporaryDirectory
+            .appendingPathComponent("note62-ask-\(UUID().uuidString)").path
+        let setup = try await base.setup(
+            [
+                [
+                    .write(path: outside + "/Note.md", content: "x\n"),
+                    .write(path: "Garden.md", content: "# Garden\n\nnew\n"),
+                ]
+            ],
+            permission: .ask)
+        defer { base.finish(setup) }
+        #expect(await base.ask(setup, "Rewrite", wait: false))
+        #expect(await eventually { !proposals(setup.panel).isEmpty })
+        // The write inside the vault is a proposal the person approves; the one outside is refused.
+        let text = try String(contentsOf: setup.folder.url.appendingPathComponent("Garden.md"), encoding: .utf8)
+        #expect(text == "# Garden\n\n- [ ] Water the plants\n- [ ] Buy seeds\n")
+        #expect(!FileManager.default.fileExists(atPath: outside))
+        setup.panel.cancel()
+        #expect(await eventually { !setup.panel.isRunning })
+    }
+
+    @Test func changingTheAccessStartsANewConversation() async throws {
+        let setup = try await base.setup([[.text("one")], [.text("two")]], permission: .full)
         defer { base.finish(setup) }
         #expect(await base.ask(setup, "Hello"))
-        setup.settings.setPermission(.write)
+        setup.settings.setAccess(.ask)
         #expect(await eventually { notices(setup.panel).contains(.permissionChanged) })
+    }
+
+    // MARK: The notice about full access
+
+    @Test func fullAccessWaitsForTheNoticeOncePerDevice() async throws {
+        let store = MemoryAgentSettingsStore(accessNoticeAcknowledged: false)
+        let setup = try await base.setup([[.text("ok")]], permission: .full, store: store)
+        defer { base.finish(setup) }
+        #expect(setup.panel.availability == .needsAccessNotice)
+        setup.panel.draft = "Hello"
+        #expect(!setup.panel.canSend)
+        setup.panel.send()
+        #expect(setup.panel.entries.isEmpty)
+
+        setup.panel.acknowledgeAccessNotice()
+        #expect(setup.panel.availability == .ready)
+        #expect(store.accessNoticeAcknowledged())
+        #expect(await base.ask(setup, "Hello"))
+        #expect(setup.agent.outcomes.isEmpty)
+        // A new model on the same device does not ask again.
+        let again = AgentSettingsModel(store: store, secrets: InMemorySecretStore())
+        #expect(again.accessNoticeAcknowledged)
+    }
+
+    @Test func askNeedsNoNoticeAndTheDirectApiNeitherDoes() async throws {
+        let store = MemoryAgentSettingsStore(accessNoticeAcknowledged: false)
+        let setup = try await base.setup([[.text("ok")]], permission: .ask, store: store)
+        defer { base.finish(setup) }
+        #expect(setup.panel.availability == .ready)
+        setup.settings.setAccess(.full)
+        #expect(setup.panel.availability == .needsAccessNotice)
+        setup.panel.selectBackend(.api)
+        #expect(setup.panel.availability != .needsAccessNotice)
+    }
+
+    @Test func theNoticeIsRememberedOnTheDevice() throws {
+        let suite = "note62.tests.\(UUID().uuidString)"
+        let defaults = try #require(UserDefaults(suiteName: suite))
+        defer { defaults.removePersistentDomain(forName: suite) }
+        let first = UserDefaultsAgentSettingsStore(defaults: defaults)
+        #expect(!first.accessNoticeAcknowledged())
+        first.acknowledgeAccessNotice()
+        #expect(UserDefaultsAgentSettingsStore(defaults: defaults).accessNoticeAcknowledged())
     }
 
     // MARK: What the agent changed on its own
 
     @Test func aNoteChangedWithTheOwnToolsComesWithTheDiffAndCanBeUndone() async throws {
         let setup = try await base.setup(
-            [[.ownWrite(path: "Garden.md", content: "# Garden\n\nreplaced\n")]], permission: .drafts)
+            [[.ownWrite(path: "Garden.md", content: "# Garden\n\nreplaced\n")]], permission: .full)
         defer { base.finish(setup) }
         #expect(await base.ask(setup, "Go"))
         #expect(await eventually { !changes(setup.panel).isEmpty })
@@ -162,7 +240,7 @@ import VaultKit
 
     @Test func aSecondClickOnTheUndoOfTheSameCardDoesNothing() async throws {
         let setup = try await base.setup(
-            [[.ownWrite(path: "Garden.md", content: "# Garden\n\nreplaced\n")]], permission: .drafts)
+            [[.ownWrite(path: "Garden.md", content: "# Garden\n\nreplaced\n")]], permission: .full)
         defer { base.finish(setup) }
         #expect(await base.ask(setup, "Go"))
         #expect(await eventually { !changes(setup.panel).isEmpty })
@@ -175,7 +253,7 @@ import VaultKit
     }
 
     @Test func theDiffOfANoteLockedMeanwhileIsNotShown() async throws {
-        let setup = try await base.setup([[.text("Hi")]], permission: .drafts)
+        let setup = try await base.setup([[.text("Hi")]], permission: .full)
         defer { base.finish(setup) }
         #expect(await base.ask(setup, "Go"))
         let change = ACPFileChange(path: "Garden.md", kind: .modified, before: "a\n", after: "b\n")
@@ -190,7 +268,7 @@ import VaultKit
 
     @Test func theResultOfAnUndoDoesNotLandInAnotherConversation() async throws {
         let setup = try await base.setup(
-            [[.ownWrite(path: "Garden.md", content: "# Garden\n\nreplaced\n")]], permission: .drafts)
+            [[.ownWrite(path: "Garden.md", content: "# Garden\n\nreplaced\n")]], permission: .full)
         defer { base.finish(setup) }
         #expect(await base.ask(setup, "Go"))
         #expect(await eventually { !changes(setup.panel).isEmpty })
@@ -210,7 +288,7 @@ import VaultKit
 
     @Test func aNoteTheUserEditedMeanwhileIsNotUndone() async throws {
         let setup = try await base.setup(
-            [[.ownWrite(path: "Garden.md", content: "agent\n")]], permission: .drafts)
+            [[.ownWrite(path: "Garden.md", content: "agent\n")]], permission: .full)
         defer { base.finish(setup) }
         #expect(await base.ask(setup, "Go"))
         #expect(await eventually { !changes(setup.panel).isEmpty })
@@ -223,7 +301,7 @@ import VaultKit
     }
 
     @Test func aNewNoteCreatedWithTheOwnToolsGoesToTheTrashOnUndo() async throws {
-        let setup = try await base.setup([[.ownWrite(path: "Made.md", content: "new\n")]], permission: .drafts)
+        let setup = try await base.setup([[.ownWrite(path: "Made.md", content: "new\n")]], permission: .full)
         defer { base.finish(setup) }
         #expect(await base.ask(setup, "Go"))
         #expect(await eventually { !changes(setup.panel).isEmpty })
@@ -260,7 +338,7 @@ final class Launches: @unchecked Sendable {
     }
 
     @Test func aNewTurnTakesTheUndoFromTheEarlierCards() async throws {
-        let setup = try await base.setup([[]], permission: .drafts)
+        let setup = try await base.setup([[]], permission: .full)
         defer { base.finish(setup) }
         setup.panel.append(.fileChange(AgentFileChange(path: "A.md", kind: .modified, diff: [])))
         setup.panel.append(.fileChange(AgentFileChange(path: "B.md", kind: .created, diff: [], state: .undone)))
@@ -269,13 +347,6 @@ final class Launches: @unchecked Sendable {
             if case .fileChange(let change) = entry.kind { change.state } else { nil }
         }
         #expect(states == [.expired, .undone])
-    }
-
-    @Test func theLevelsBelowWriteTakeTheFileToolsAwayFromTheAgent() {
-        #expect(AgentPermissionLevel.write.disallowedAgentTools.isEmpty)
-        for level in [AgentPermissionLevel.read, .drafts] {
-            #expect(level.disallowedAgentTools.contains("Edit") && level.disallowedAgentTools.contains("Write"))
-        }
     }
 
     @Test func theCardOfARequestShowsTheCommandNotOnlyTheTitle() throws {
@@ -292,19 +363,8 @@ final class Launches: @unchecked Sendable {
         #expect(AgentPanelModel.permissionDetail(edit) == "/v/Plan.md")
     }
 
-    @Test func anAgentThatLeavesItsModeAgainAndAgainIsToldOnceInARow() async throws {
-        let setup = try await base.setup([[]], permission: .drafts)
-        defer { base.finish(setup) }
-        for _ in 0..<5 { setup.panel.noteModeLeft(restored: true) }
-        setup.panel.noteModeLeft(restored: false)
-        let notices = setup.panel.entries.compactMap { entry -> AgentNotice? in
-            if case .notice(let notice) = entry.kind { notice } else { nil }
-        }
-        #expect(notices == [.agentModeLeft(restored: true), .agentModeLeft(restored: false)])
-    }
-
     @Test func aConversationThatEndsDropsWhatWasKeptForTheUndo() async throws {
-        let setup = try await base.setup([[]], permission: .drafts)
+        let setup = try await base.setup([[]], permission: .full)
         defer { base.finish(setup) }
         #expect(await base.ask(setup, "Hello"))
         #expect(setup.panel.acp.changeClient != nil)

@@ -94,7 +94,7 @@ public struct ACPRemotePolicy: Sendable, Equatable {
     }
 }
 
-/// The permission level of the settings, as the server gets it (the raw values are those of `AgentPermissionLevel`).
+/// The permission level the server gets (docs/08, "Vzdálení agenti"); the client sends `drafts` whatever the access is.
 public enum ACPRemotePermission: String, Sendable, Equatable, CaseIterable {
     case read
     case drafts

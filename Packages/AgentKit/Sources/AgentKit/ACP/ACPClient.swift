@@ -233,7 +233,7 @@ public actor ACPClient {
     /// agent confirms it, or after `ACPClientConfiguration.cancelGrace`.
     public func prompt(session sessionID: ACPSessionID, _ blocks: [ACPPromptBlock]) async throws -> ACPStopReason {
         guard initializeResult != nil else { throw ACPError.notInitialized }
-        guard let state = sessions[sessionID] else { throw ACPError.unknownSession(sessionID) }
+        guard sessions[sessionID] != nil else { throw ACPError.unknownSession(sessionID) }
         // One turn at a time on the client: the baseline, the saves of the person, the approved writes and the changes
         // that can be undone belong to the turn, not to a session, so a second prompt would overwrite the first one's.
         guard !sessions.values.contains(where: \.promptActive) else { throw ACPError.promptInProgress }

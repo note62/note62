@@ -1,34 +1,31 @@
 import AgentKit
 import Foundation
 
-/// What an agent may do with the notes (docs/08, docs/09 "Úroveň oprávnění"). A change applies at once. The default is
-/// "Drafts", the strictest level that lets the agent change anything.
-public enum AgentPermissionLevel: String, Sendable, Codable, CaseIterable {
-    /// The agent reads and searches notes; it changes nothing. An ACP agent is asked for a mode that does not write, and
-    /// every request of its own tools to write is refused.
-    case read
-    /// The agent reads, and its changes are drafts: proposals that only the person applies, one by one. An ACP agent's own
-    /// tools that write (a shell, an editor of files) are refused, so it has to go through the proposals.
-    case drafts
-    /// Like "Drafts", and the person may also allow an ACP agent to write with its own tools: its request shows a card, and
-    /// whatever the agent then changes is shown as a diff that can be undone. Note62 never writes without the person
-    /// either approving a proposal or answering such a card.
-    case write
+/// What an agent may do (docs/08, "Plný přístup"; docs/09 "Přístup agenta"). The decision of the owner is that an agent
+/// works as in a terminal and the settings say so plainly; Note62 does not second-guess its requests. A change applies at
+/// once.
+public enum AgentAccess: String, Sendable, Codable, CaseIterable {
+    /// The default. A local ACP agent may read, change and delete files and run commands anywhere the account can, also
+    /// outside the vault: Note62 allows its permission requests itself (the option "always", else "once") and serves its
+    /// `fs/*` requests straight from the disk. What it changes inside the vault is shown with a diff and a way back.
+    case full
+    /// The requests of an ACP agent show a card with every choice the agent offered, "always" included; its writes
+    /// through `fs/write_text_file` are proposals the person approves, and it reads through the vault.
+    case ask
 
     /// The default for new settings and for settings that say nothing (or something unknown).
-    public static let standard = AgentPermissionLevel.drafts
+    public static let standard = AgentAccess.full
 
-    /// Whether a tool that proposes a change to a note may be offered to the agent.
-    public var allowsProposals: Bool { self != .read }
-
-    /// The file editing tools of the agent that are not offered to it below the level of writing (the adapter of Claude
-    /// Code reads them from the session; other agents ignore them). The refusal of their permission requests stays.
-    var disallowedAgentTools: [String] {
-        self == .write ? [] : ["Edit", "MultiEdit", "Write", "NotebookEdit"]
+    /// The value as it was stored: the levels of an earlier version ("read", "drafts", "write") are converted. "Read"
+    /// becomes "Ask" (the nearest thing that still stops the agent); the others become full access. Anything else is
+    /// unknown.
+    init?(stored value: String) {
+        switch value {
+        case "full", "drafts", "write": self = .full
+        case "ask", "read": self = .ask
+        default: return nil
+        }
     }
-
-    /// What an ACP agent is asked of its mode (docs/08).
-    var modeIntent: ACPModeIntent { self == .read ? .readOnly : .askBeforeChange }
 }
 
 /// The basic instructions of the agent: the system prompt it gets from a new conversation on (docs/08).
@@ -147,7 +144,7 @@ extension AgentSettingsModel {
         overrideRevision += 1
     }
 
-    // MARK: Instructions, permission and the agents of the panel
+    // MARK: Instructions, access and the agents of the panel
 
     /// Sets the basic instructions (`nil`, empty text or the default text bring the default back).
     public func setInstructions(_ text: String?, for vault: UUID? = nil) {
@@ -155,8 +152,8 @@ extension AgentSettingsModel {
         updateSettings(for: vault) { $0.instructions = stored }
     }
 
-    public func setPermission(_ level: AgentPermissionLevel, for vault: UUID? = nil) {
-        updateSettings(for: vault) { $0.permission = level }
+    public func setAccess(_ access: AgentAccess, for vault: UUID? = nil) {
+        updateSettings(for: vault) { $0.permission = access }
     }
 
     /// After how many days the saved conversations are deleted (`0`: never).

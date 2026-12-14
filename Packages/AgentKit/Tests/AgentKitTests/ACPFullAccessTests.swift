@@ -61,7 +61,8 @@ struct ACPFullAccessTests {
         // The agent gets the file as it is on the disk; the plain name does not exist, nothing is decrypted.
         let locked = await readRequest(rig, rig.path("Secret.md.n62lock"))
         #expect(locked["result"]?["content"]?.stringValue == "N62LOCK 1\n{}\nAAAA\n")
-        #expect(await readRequest(rig, rig.path("Secret.md"))["error"]?["code"]?.intValue == ACPErrorCode.resourceNotFound)
+        let plain = await readRequest(rig, rig.path("Secret.md"))
+        #expect(plain["error"]?["code"]?.intValue == ACPErrorCode.resourceNotFound)
         await rig.client.shutdown()
     }
 
@@ -116,7 +117,8 @@ struct ACPFullAccessTests {
     }
 
     @Test func aWriteHasNoLimitOfSizeOrOfType() async throws {
-        let rig = try await ACPHarness.make(files: vaultFiles, fullFileAccess: true, configure: { $0.maxWriteCharacters = 10 })
+        let rig = try await ACPHarness.make(
+            files: vaultFiles, fullFileAccess: true, configure: { $0.maxWriteCharacters = 10 })
         _ = try await rig.openSession()
         let big = String(repeating: "x", count: 1_000)
         #expect(await writeRequest(rig, rig.path("big.bin"), big)["error"] == nil)

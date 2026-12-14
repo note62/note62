@@ -88,16 +88,8 @@ public enum AgentNotice: Equatable, Sendable {
     case turnLimit
     /// A quick action did not run on the device; the provider of the settings did (docs/17).
     case onDeviceFallback(QuickActionFallback)
-    /// The permission level refused a request of the agent's own tool to write (docs/08, "Zápis mimo Note62").
-    case agentWriteRefused(ACPPermissionDenial)
-    /// The agent could not be put into a mode that does not write without asking; its own tools may change notes.
-    case agentNotRestricted(String)
     /// The vault could not be compared after the turn: what the agent changed with its own tools is not known.
     case agentChangesUnknown
-    /// The agent left the mode it was put in; `restored` says whether Note62 put it back.
-    case agentModeLeft(restored: Bool)
-    /// The agent kept leaving its mode, so the turn was cancelled.
-    case agentModeLoop
     /// A conversation of the history was opened for reading only: the excluded folders changed since it was saved, so
     /// the agent does not get it. The next message starts a new conversation.
     case readOnlyHistory
@@ -203,6 +195,9 @@ public enum AgentAvailability: Equatable, Sendable {
     case acpSandboxed
     /// The chosen ACP agent was removed from the settings.
     case acpAgentMissing
+    /// The access is "Full access" and the person has not yet confirmed the notice on this device (docs/08, "Plný
+    /// přístup"): the first message waits for "Rozumím".
+    case needsAccessNotice
     /// There is no usable API key: the panel asks for one in the settings.
     case needsAPIKey
     /// The search index of the vault is not ready (the tools need it).

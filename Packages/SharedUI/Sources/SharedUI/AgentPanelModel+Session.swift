@@ -19,10 +19,7 @@ extension AgentPanelModel {
         guard let index = indexProvider() else { throw AgentError.malformedResponse("The index is not ready.") }
         let current = effective
         if let built, built.index === index {
-            let sameRestrictions =
-                built.excludedFolders == current.excludedFolders
-                && built.allowsProposals == current.permission.allowsProposals
-            if sameRestrictions { return built.session }
+            if built.excludedFolders == current.excludedFolders { return built.session }
         }
         let excluded = effective.excludedFolders
         let proposals = ProposalStore(vault: vault, excludedFolders: excluded)
@@ -32,20 +29,13 @@ extension AgentPanelModel {
             backend == .onDevice
             ? OnDeviceProvider(model: onDevice)
             : LiveProvider(box: selectionBox, secrets: settings.secrets, make: makeProvider)
-        let allowsProposals = effective.permission.allowsProposals
-        // The "Read" level offers the agent no tool that changes a note.
-        let tools = vaultTools(configuration).filter {
-            allowsProposals || !["propose_edit", "create_note"].contains($0.spec.name)
-        }
+        // The direct API still proposes changes (docs/08, "Přímé API"); the access of the settings is for ACP agents.
         let session = AgentSession(
-            provider: provider, tools: tools, proposals: proposals, access: configuration.access,
-            systemPrompt: AgentSession.systemPrompt(
-                instructions: effective.instructions, allowsProposals: allowsProposals),
+            provider: provider, tools: vaultTools(configuration), proposals: proposals, access: configuration.access,
+            systemPrompt: AgentSession.systemPrompt(instructions: effective.instructions),
             history: handoffMessages)
         handoff = []
-        built = Built(
-            session: session, proposals: proposals, excludedFolders: excluded, allowsProposals: allowsProposals,
-            index: index)
+        built = Built(session: session, proposals: proposals, excludedFolders: excluded, index: index)
         return session
     }
 

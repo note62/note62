@@ -14,10 +14,8 @@ final class ACPRun {
     let sessionID: ACPSessionID
     let proposals: ProposalStore
     let excludedFolders: [String]
-    /// Whether the agent was started with the right to propose changes (the permission level then).
-    let allowsWrites: Bool
-    /// The permission level the agent was started with: its mode and its answers to permission requests follow it.
-    let level: AgentPermissionLevel
+    /// The access the agent was started with: its answers to permission requests and its files follow it.
+    let access: AgentAccess
     /// The session was loaded again (`session/load`): the agent has the conversation, so it is not sent as text.
     let isRestored: Bool
     var eventTask: Task<Void, Never>?
@@ -30,7 +28,7 @@ final class ACPRun {
 
     init(
         id: UUID, client: ACPClient, launched: ACPLaunchedAgent, sessionID: ACPSessionID, proposals: ProposalStore,
-        excludedFolders: [String], allowsWrites: Bool, level: AgentPermissionLevel, isRestored: Bool = false
+        excludedFolders: [String], access: AgentAccess, isRestored: Bool = false
     ) {
         self.id = id
         self.client = client
@@ -38,8 +36,7 @@ final class ACPRun {
         self.sessionID = sessionID
         self.proposals = proposals
         self.excludedFolders = excludedFolders
-        self.allowsWrites = allowsWrites
-        self.level = level
+        self.access = access
         self.isRestored = isRestored
     }
 }

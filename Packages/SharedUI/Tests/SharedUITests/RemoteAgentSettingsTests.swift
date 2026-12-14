@@ -280,22 +280,24 @@ private func workingServer(version: Int = 1) -> ScriptedSocket {
         let model = model()
         let id = try await model.addRemoteAgent(name: "Home", address: address)
         _ = await model.saveRemoteToken(token, agent: id)
-        model.update { $0.permission = .read }
+        model.update { $0.excludedFolders = ["Old"] }
         let first = workingServer()
         let second = workingServer()
         let connector = ScriptedConnector([first, second])
         let link = try #require(model.remoteLink(for: id, connector: connector))
         let one = try await link.open()
         model.update {
-            $0.permission = .write
+            $0.permission = .ask
             $0.excludedFolders = ["Private"]
         }
         await one.close()
         let two = try await link.open()
         let before = try #require(first.sentMessages.first.flatMap { JSONValue.parse(Data($0.utf8)) })
         let after = try #require(second.sentMessages.first.flatMap { JSONValue.parse(Data($0.utf8)) })
-        #expect(before["permission"]?.stringValue == "read")
-        #expect(after["permission"]?.stringValue == "write")
+        #expect(before["excludedFolders"] == ["Old"])
+        // The access of the settings does not reach the server (its policy is a separate issue).
+        #expect(before["permission"]?.stringValue == "drafts")
+        #expect(after["permission"]?.stringValue == "drafts")
         #expect(after["excludedFolders"] == ["Private"])
         await two.close()
         await link.close()
@@ -416,7 +418,7 @@ private func workingServer(version: Int = 1) -> ScriptedSocket {
         let id = try await model.addRemoteAgent(name: "Home", address: address, agentID: "claude")
         _ = await model.saveRemoteToken(token, agent: id)
         model.update {
-            $0.permission = .drafts
+            $0.permission = .full
             $0.excludedFolders = ["Personal"]
         }
         let server = workingServer()
