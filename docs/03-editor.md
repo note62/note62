@@ -149,7 +149,12 @@ Fuzzy hledání pracuje bez diakritiky a podle začátků slov (`appn` najde „
 
 ## Hledání v poznámce
 
-- ⌘F v poznámce s regulárními výrazy a nahrazováním (macOS find bar, iOS `UIFindInteraction`) zatím není: kód systémový find bar nezapíná (neověřeno spuštěním). Hledání napříč vaultem je v [17](17-hledani-a-ai.md).
+- **macOS:** ⌘F otevře lištu hledání nad textem poznámky (`FindBar`), ⌘G / ⇧⌘G další a předchozí výskyt (Enter a ⇧Enter v poli totéž), ⌥⌘F přidá řádek s nahrazením, Esc lištu zavře a vrátí fokus do editoru. Volby: rozlišovat velikost písmen, celá slova, regulární výraz. Lišta ukazuje pořadí a počet výsledků; neplatný výraz ohlásí a nic nenajde ani nenahradí. Položky jsou v menu Úpravy › Najít.
+- **Vlastní lišta místo systémové:** `NSTextFinder` (find bar `NSTextView`) neumí regulární výrazy (jeho režimy jsou jen obsahuje / začíná / celé slovo / končí) a nehlásí neplatný výraz, takže issue nesplní. Hledání proto počítá `TextSearch` (čistá logika v `EditorKit/Logic`) a `EditorFind` (model jedné poznámky, `EditorSession.find`); textové view výskyty jen vybarví (rendering atributy layoutu, takže se nedotknou textu ani zásobníku Zpět) a aplikuje úpravy.
+- **Pravidla hledání:** prostý dotaz je doslovný, regulární výraz je ICU (`NSRegularExpression`), `^` a `$` platí na každém řádku. Celá slova znamená, že výskyt nesousedí s písmenem, číslicí ani `_` (platí i pro dotaz začínající `#`). Prázdné shody (`^`, `a*`) se vynechávají. V režimu regulárního výrazu je náhrada šablona (`$1` skupina, `\$` dolar), jinak doslovný text.
+- **Nahrazení:** Nahradit vymění vybraný výskyt a přejde na další, Nahradit vše je jedna úprava od prvního výskytu po poslední, takže ⌘Z ji vrátí celou naráz. Editor jen pro čtení hledá, ale nenahrazuje (řádek nahrazení se nenabídne a ⌥⌘F je vypnuté).
+- **Náhled:** když je na obrazovce jen náhled, lišta hledá v něm přes `WKWebView.find` (jen velikost písmen, bez počtu, bez regulárních výrazů a bez nahrazení); v režimu vedle sebe hledá v editoru. Zvýraznění je nejvýš u 2000 výskytů, počet je vždy úplný.
+- **iOS:** `UIFindInteraction` zatím není (fáze 5).
 - Osnova (outline) nadpisů v pravém panelu nebo v popoveru, klik skočí na nadpis.
 - Sbalování sekcí podle nadpisů a kódových bloků zatím není (návrh: sbalení by bylo jen zobrazení, soubor by se nezměnil).
 

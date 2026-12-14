@@ -43,9 +43,9 @@ Index pro hledání se vytvoří na pozadí; u velkého vaultu chvíli trvá (�
 Zleva doprava:
 
 1. **Lišta ikon** (ribbon): „Soubory“, „Hledání“, „Úkoly“, „Pohledy“, „Denní poznámka“, „Tagy“; dole zámek („Zamknout vše“ / „Odemknout vše…“, jen když vault má zamčené poznámky) a „Nastavení“.
-2. **Postranní panel** – obsah podle ikony: strom složek, seznam pohledů úkolů, uložené pohledy nebo tagy. Skryjete ho ⌃⌘S.
+2. **Postranní panel** – obsah podle ikony: strom složek, seznam pohledů úkolů, uložené pohledy nebo tagy (všechny tagy vaultu s počtem poznámek; číslo s ikonou úkolu u tagu s otevřenými úkoly otevře jejich výpis). Skryjete ho ⌃⌘S.
 3. **Poznámka** – nahoře karty (nová karta ⌘T), pod nimi lišta poznámky s cestou, zámkem a přepínačem zobrazení Editor / Vedle sebe / Náhled.
-4. **Pravý panel** (⇧⌘A) se záložkami „Agent“, „Zpětné odkazy“, „Osnova“, „Tagy“, „Vlastnosti“ a „Informace“.
+4. **Pravý panel** (⇧⌘A) se záložkami „Agent“, „Zpětné odkazy“, „Osnova“, „Vlastnosti“ a „Informace“.
 5. **Stavový pruh** dole: vaulty, stav synchronizace, stav uložení („Uloženo“ / „Ukládání…“ / „Neuloženo“), indexace, počet zpětných odkazů, slova a znaky, pozice kurzoru, stav agenta a přepínač světlého a tmavého vzhledu.
 
 **Paleta příkazů** (⇧⌘P, „Zadejte příkaz…“) nabízí všechny příkazy z nabídek a další (přepnutí zobrazení, vzhled, téma, čísla řádků, rychlé akce AI). **Rychlé otevření** (⌘O, „Otevřít poznámku podle názvu…“) hledá poznámky podle názvu a aliasu; ⌘↩ otevře v nové kartě. Když nic nevyhovuje, Enter poznámku s tím názvem vytvoří.
@@ -102,7 +102,7 @@ Náhled vykreslí callouty (`> [!tip]`), zaškrtávací úkoly (kliknutím se p�
 
 Je-li zapnuté hledání podle významu (Nastavení › Vault › „Hledat podle významu a v obrázcích a PDF“, výchozí zapnuto), objeví se přepínač „Kombinovaně“ / „Přesně“ / „Podle významu“ a hledá se i v textu obrázků (OCR) a PDF. Vše se počítá v tomto Macu. Enter otevře poznámku na místě výskytu.
 
-Kliknutí na tag v panelu Tagy hledá `tag:název`.
+Kliknutí na tag v seznamu Tagy (ikona „Tagy“ v liště) hledá `tag:název`; číslo s ikonou úkolu vedle něj ukáže otevřené úkoly s tagem. Tagy otevřené poznámky jsou v záložce „Vlastnosti“.
 
 ## Úkoly
 
@@ -243,7 +243,7 @@ Do pole „Zeptejte se agenta…“ napište otázku; agent vidí otevřenou poz
 ### Nastavení › Agent
 
 - **„Nastavení pro tento vault“:** „Výchozí“ nebo „Vlastní“ (vault dostane vlastní kopii nastavení).
-- **„Agent v panelu“:** lokální agenti přes protokol ACP – Claude Code, Codex, Gemini CLI, GitHub Copilot CLI nebo vlastní příkaz („Přidat příkaz“). Program musí být nainstalovaný („Nalezeno“ / „Nenalezeno“). Ve verzi z App Store: „V této verzi není k dispozici“. Pozor: Codex může spouštět příkazy bez ptaní.
+- **„Agent v panelu“:** lokální agenti přes protokol ACP – Claude Code, Codex, Antigravity, GitHub Copilot CLI nebo vlastní příkaz („Přidat příkaz“). Program musí být nainstalovaný („Nalezeno“ / „Nenalezeno“). Ve verzi z App Store: „V této verzi není k dispozici“. Pozor: Codex může spouštět příkazy bez ptaní.
 - **„Přímé API“:** Anthropic (Claude), OpenAI, Google Gemini, Ollama (jen na tomto počítači). Klíč API se ukládá do Klíčenky.
 - **„Vzdálení agenti“:** adresa `wss://…`, agent na serveru, token, „Otestovat spojení“. Server pro ně umí `note62d` (viz [provoz note62d](note62d.md#vzdálení-agenti)). V panelu je zatím vybrat nejde (rozpracováno, #302).
 - **„Základní pokyny“:** co se agent o Note62 dozví (do 4000 znaků; „Obnovit výchozí znění“).

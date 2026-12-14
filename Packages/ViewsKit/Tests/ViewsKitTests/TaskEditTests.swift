@@ -84,6 +84,19 @@ import Testing
         #expect(lines(none)[9] == "- [ ] Koupit semínka @2026-12-11 #k-udělání")
     }
 
+    @Test func changesTheRecurrence() throws {
+        let weekly = try edit(.setRecurrence(.interval(count: 1, unit: .week)), line: 14, in: plan)
+        expectOnlyChanged(plan, weekly, lines: [14])
+        #expect(lines(weekly)[14] == "- [ ] Bez termínu a bez tagu every week")
+        let daily = try edit(.setRecurrence(.interval(count: 1, unit: .day)), line: 13, in: plan)
+        expectOnlyChanged(plan, daily, lines: [13])
+        #expect(lines(daily)[13] == "- [ ] Vynést bioodpad @2026-12-10 every day")
+        let none = try edit(.setRecurrence(nil), line: 13, in: plan)
+        #expect(lines(none)[13] == "- [ ] Vynést bioodpad @2026-12-10")
+        let same = try edit(.setRecurrence(.interval(count: 1, unit: .week)), line: 13, in: plan)
+        #expect(same == plan)
+    }
+
     // MARK: Lane tags
 
     private let lanes = ["k-udělání", "čeká", "hotovo"]
@@ -229,5 +242,15 @@ import Testing
                 change: .setLaneTag(lanes: lanes, tag: "hotovo")),
             to: text)
         #expect(moved == "- [ ] Úkol #kolo #hotovo\n")
+    }
+
+    @Test func reopeningACompletedRecurringTaskTakesBackTheNextOccurrence() throws {
+        let note = "- [ ] a @2026-12-11 every week\n- [ ] b\n"
+        let done = try edit(.setState(.done, today: referenceToday), line: 0, in: note)
+        #expect(TaskItem.parseAll(in: done).count == 3)
+        let reopened = try edit(.setState(.open, today: referenceToday), line: 1, in: done)
+        #expect(reopened == note)
+        let again = try edit(.setState(.done, today: referenceToday), line: 0, in: reopened)
+        #expect(again == done)
     }
 }

@@ -22,10 +22,13 @@ struct VaultView: View {
     @State private var host = PreviewHost()
     @State private var search: VaultSearchModel
     @State private var phoneTab = PhoneTab.notes
+    /// The note an intent opened while another tab of the phone was shown, until the Notes tab takes it.
+    @State private var handoff: String?
     @State private var overlay: TabletOverlay?
     @State private var searchRequest = 0
     @State private var windowCount = NoteWindows.count
     @State private var metrics = NoteColumnMetrics()
+    @State private var agent: AgentSheetHost
     @State private var window = WindowHandle()
     @Environment(\.horizontalSizeClass) private var sizeClass
     /// The phone gets the tab bar, whatever its orientation; the tablet always the columns (they fold by themselves
@@ -36,6 +39,7 @@ struct VaultView: View {
         self.session = session
         self.model = model
         _search = State(initialValue: VaultSearchModel(session: session))
+        _agent = State(initialValue: AgentSheetHost(session: session))
     }
 
     var body: some View {
@@ -43,7 +47,8 @@ struct VaultView: View {
             if isPhone {
                 PhoneTabs(
                     session: session, model: model, host: host, mode: $mode, search: search, folder: $folder,
-                    section: $section, column: $column, visibility: $visibility, tab: $phoneTab)
+                    section: $section, column: $column, visibility: $visibility, tab: $phoneTab,
+                    handoff: $handoff)
             } else {
                 NotesSplitView(
                     session: session, model: model, host: host, mode: $mode, search: search, isPhone: false,
@@ -52,6 +57,8 @@ struct VaultView: View {
             }
         }
         .environment(metrics)
+        .environment(agent)
+        .onDisappear { agent.shutdown() }
         .background(WindowSceneReader(handle: window))
         // The shortcuts of the hardware keyboard and the menu that ⌘ shows (the iPad only).
         .focusedSceneValue(\.tabletScene, isPhone ? nil : TabletScene(context: shortcutContext, perform: perform))
@@ -107,10 +114,19 @@ enum TabletOverlay: String, Identifiable {
 }
 
 extension VaultView {
-    /// A note opened by the window itself shows in the note column (in a narrow window the columns are a stack).
+    /// A note opened by the window itself or by an intent shows in the note column (in a narrow window the columns are
+    /// a stack), on the Notes tab of the phone.
     private func showOpenedNote() {
-        guard SceneOpenedNotes.take(session), !isPhone || phoneTab == .notes else { return }
-        column = .detail
+        guard SceneOpenedNotes.take(session) else { return }
+        let target = OpenedNoteDestination.destination(isPhone: isPhone, notesTabSelected: phoneTab == .notes)
+        // The Tasks and Search tabs do not push an editor for a note opened from outside: go to Notes.
+        if target.selectsNotesTab {
+            // The Notes tab gets the note before it is chosen, or it would bring back the note it showed last.
+            handoff = session.openNotePath
+            phoneTab = .notes
+            if let path = session.openNotePath { folder = VaultPath.parent(of: path) }
+        }
+        if target.showsNote { column = .detail }
     }
 
     private var canSplit: Bool {

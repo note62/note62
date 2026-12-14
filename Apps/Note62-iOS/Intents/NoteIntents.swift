@@ -1,0 +1,96 @@
+import AppIntents
+import Foundation
+import SharedUI
+import TasksKit
+
+// The App Intents of Note62 (docs/10). They run in the app (`openAppWhenRun`): the vault is open there, so the writes
+// go through the same session as everything else. What they do is `VaultSession+Intents.swift`, tested without the
+// system.
+
+struct NewNoteIntent: AppIntent {
+    static let title: LocalizedStringResource = "New Note"
+    static let description = IntentDescription("Makes a note in the Inbox and opens it.")
+    static let openAppWhenRun = true
+
+    @Parameter(title: "Title") var noteTitle: String
+    @Parameter(title: "Text") var text: String?
+
+    @MainActor func perform() async throws -> some IntentResult & ProvidesDialog {
+        _ = try await performNoteIntent(opensNote: true) {
+            try await $0.intentCreateNote(title: noteTitle, text: text ?? "")
+        }
+        return .result(dialog: "The note was created.")
+    }
+}
+
+struct AddToInboxIntent: AppIntent {
+    static let title: LocalizedStringResource = "Add to Inbox"
+    static let description = IntentDescription("Saves a text as a new note in the Inbox.")
+    static let openAppWhenRun = true
+
+    @Parameter(title: "Text") var text: String
+
+    @MainActor func perform() async throws -> some IntentResult & ProvidesDialog {
+        _ = try await performNoteIntent { try await $0.intentAddToInbox(text) }
+        return .result(dialog: "Added to the Inbox.")
+    }
+}
+
+struct AddTaskIntent: AppIntent {
+    static let title: LocalizedStringResource = "Add Task"
+    static let description = IntentDescription("Adds a task to the Inbox, with a due date if you give one.")
+    static let openAppWhenRun = true
+
+    @Parameter(title: "Task") var text: String
+    @Parameter(title: "Due Date", kind: .date) var due: Date?
+
+    @MainActor func perform() async throws -> some IntentResult & ProvidesDialog {
+        let date = due.flatMap { TaskDate($0, in: .current) }
+        _ = try await performNoteIntent { try await $0.intentAddTask(text, due: date) }
+        return .result(dialog: "The task was added.")
+    }
+}
+
+struct OpenDailyNoteIntent: AppIntent {
+    static let title: LocalizedStringResource = "Open Today’s Note"
+    static let description = IntentDescription("Opens the daily note of today and makes it when it does not exist.")
+    static let openAppWhenRun = true
+
+    @MainActor func perform() async throws -> some IntentResult {
+        _ = try await performNoteIntent(opensNote: true) { try await $0.intentOpenDaily() }
+        return .result()
+    }
+}
+
+struct OpenNoteIntent: AppIntent {
+    static let title: LocalizedStringResource = "Open Note"
+    static let description = IntentDescription("Opens the note with this name.")
+    static let openAppWhenRun = true
+
+    @Parameter(title: "Note Name") var name: String
+
+    @MainActor func perform() async throws -> some IntentResult {
+        _ = try await performNoteIntent(needsIndex: true, opensNote: true) { try await $0.intentOpenNote(named: name) }
+        return .result()
+    }
+}
+
+struct NoteShortcuts: AppShortcutsProvider {
+    static var appShortcuts: [AppShortcut] {
+        AppShortcut(
+            intent: AddTaskIntent(), phrases: ["Add a task to \(.applicationName)"], shortTitle: "Add Task",
+            systemImageName: "checkmark.circle")
+        AppShortcut(
+            intent: AddToInboxIntent(), phrases: ["Add to the \(.applicationName) Inbox"], shortTitle: "Add to Inbox",
+            systemImageName: "tray.and.arrow.down")
+        AppShortcut(
+            intent: NewNoteIntent(), phrases: ["New note in \(.applicationName)"], shortTitle: "New Note",
+            systemImageName: "square.and.pencil")
+        AppShortcut(
+            intent: OpenDailyNoteIntent(), phrases: ["Open today’s note in \(.applicationName)"],
+            shortTitle: "Open Today’s Note", systemImageName: "calendar")
+        AppShortcut(
+            intent: OpenNoteIntent(), phrases: ["Open a note in \(.applicationName)"], shortTitle: "Open Note",
+            systemImageName: "doc.text")
+    }
+}

@@ -13,7 +13,7 @@ struct AgentPanelView: View {
 
     var body: some View {
         VStack(spacing: 0) {
-            AgentHeader(model: model) { openSettings() }
+            AgentHeader(model: model, session: session) { openSettings() }
             chrome.hairline.frame(height: 1)
             if model.entries.isEmpty {
                 AgentEmptyState(model: model) { openSettings() }
@@ -30,37 +30,6 @@ struct AgentPanelView: View {
                 try? await Task.sleep(for: .milliseconds(250))
             }
         }
-    }
-}
-
-// MARK: - Header
-
-private struct AgentHeader: View {
-    let model: AgentPanelModel
-    let openSettings: () -> Void
-    @Environment(\.chrome) private var chrome
-
-    var body: some View {
-        HStack(spacing: 8) {
-            AgentPicker(model: model, openSettings: openSettings)
-            if model.offersModelChoice { AgentModelButton(model: model) }
-            Spacer(minLength: 0)
-            if model.hasHistory { AgentHistoryButton(model: model) }
-            Button {
-                model.newConversation()
-            } label: {
-                Image(systemName: "plus").font(.system(size: 14, weight: .medium))
-                    .frame(width: 28, height: 28)
-                    .contentShape(Rectangle())
-            }
-            .buttonStyle(.plain)
-            .foregroundStyle(chrome.muted)
-            .disabled(model.entries.isEmpty && !model.isRunning)
-            .help("New Conversation")
-            .accessibilityLabel(Text("New Conversation"))
-        }
-        .padding(.horizontal, 16)
-        .frame(height: 44)
     }
 }
 
@@ -470,32 +439,36 @@ private struct AgentComposer: View {
                     }
                 }
             }
-            HStack(alignment: .bottom, spacing: 8) {
-                TextField("Ask the agent…", text: $model.draft, axis: .vertical)
-                    .textFieldStyle(.plain)
-                    .chromeFont(12.5)
-                    .lineLimit(2...6)
-                    .focused($focused)
-                    .onSubmit { model.send() }
-                    .accessibilityLabel(Text("Message to the agent"))
+            if attached.currentNote == nil, model.openNoteIsOffLimits {
+                Text("This note is locked or excluded from the agent.")
+                    .chromeFont(10.5).foregroundStyle(chrome.muted)
+            }
+            TextField("Ask the agent…", text: $model.draft, axis: .vertical)
+                .textFieldStyle(.plain)
+                .chromeFont(12.5)
+                .lineLimit(2...6)
+                .focused($focused)
+                .onSubmit { model.send() }
+                .accessibilityLabel(Text("Message to the agent"))
+            // The row under the field: what the conversation costs on the left, Send on the right.
+            HStack(spacing: 8) {
+                if model.usage.totalTokens > 0 {
+                    Text("\(model.usage.totalTokens) tokens in this conversation")
+                        .chromeFont(10.5).foregroundStyle(chrome.muted).lineLimit(1)
+                }
+                Spacer(minLength: 0)
                 Button {
                     if model.isRunning { model.cancel() } else { model.send() }
                 } label: {
-                    Image(systemName: model.isRunning ? "stop.fill" : "arrow.up")
-                        .font(.system(size: 13, weight: .bold))
-                        .foregroundStyle(.white)
-                        .frame(width: 32, height: 32)
-                        .background(chrome.accent.opacity(model.isRunning || model.canSend ? 1 : 0.4), in: Circle())
-                        .contentShape(Circle())
+                    if model.isRunning {
+                        Label("Stop", systemImage: "stop.fill")
+                    } else {
+                        Label("Send", systemImage: "arrow.up")
+                    }
                 }
-                .buttonStyle(.plain)
+                .buttonStyle(AppButtonStyle(model.isRunning ? .secondary : .primary, palette: chrome))
                 .disabled(!model.isRunning && !model.canSend)
                 .help(model.isRunning ? Text("Stop") : Text("Send"))
-                .accessibilityLabel(model.isRunning ? Text("Stop") : Text("Send"))
-            }
-            if model.usage.totalTokens > 0 {
-                Text("\(model.usage.totalTokens) tokens in this conversation")
-                    .chromeFont(10.5).foregroundStyle(chrome.muted)
             }
         }
         .padding(.horizontal, 12)

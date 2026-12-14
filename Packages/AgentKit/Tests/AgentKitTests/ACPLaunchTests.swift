@@ -73,7 +73,8 @@ struct ACPLaunchTests {
     @Test func presetsAreEditableConfiguration() throws {
         let presets = ACPAgentCommand.presets
         #expect(Set(presets.map(\.id)).count == presets.count)
-        #expect(presets.contains { $0.id == "gemini" && $0.arguments == ["--experimental-acp"] })
+        #expect(!presets.contains { $0.id == "gemini" })
+        #expect(presets.contains { $0.id == "antigravity" && $0.executable == "agy" && $0.arguments == ["acp"] })
         var custom = try #require(presets.first)
         custom.arguments = ["--verbose"]
         custom.environment = ["KEY": "value"]
