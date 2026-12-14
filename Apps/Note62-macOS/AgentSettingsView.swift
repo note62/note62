@@ -393,8 +393,19 @@ private struct InstructionsSection: View {
 // MARK: - Access
 
 /// The notice about full access (docs/08, "Plný přístup"): in the settings next to the choice and once before the first
-/// conversation with a local agent.
+/// conversation with a local or a remote agent.
 enum AgentAccessNoticeText {
+    /// The notice for the panel: the words of the kind of agent the conversation is with.
+    static func text(forRemote isRemote: Bool) -> String { isRemote ? remoteText : text }
+
+    static var remoteText: String {
+        String(
+            localized:
+                // swiftlint:disable:next line_length
+                "A remote agent runs on your server with the rights of the user the server runs as. It can read, change and delete files and run commands anywhere that user has access, also outside the vault, and the server does not limit it. You are responsible for what it does. After the synchronization Note62 lists the notes it changed in your vault."
+        )
+    }
+
     static var text: String {
         String(
             localized:
@@ -404,7 +415,7 @@ enum AgentAccessNoticeText {
     }
 }
 
-/// How much a local agent may do; a change applies at once.
+/// How much an agent may do (a local one, and a remote one through its server); a change applies at once.
 private struct AccessSection: View {
     let vaultID: UUID?
     @Environment(AgentSettingsModel.self) private var settings
@@ -425,6 +436,7 @@ private struct AccessSection: View {
         } footer: {
             VStack(alignment: .leading, spacing: 4) {
                 Text(AgentAccessNoticeText.text)
+                Text(AgentAccessNoticeText.remoteText)
                 Text("A change applies at once.")
             }
         }

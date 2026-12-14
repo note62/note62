@@ -268,7 +268,7 @@ struct ACPSessionMemoryTests {
         try await env.live { port in
             for _ in 0..<2 {
                 try await connectAgent(port: port) { link in
-                    try await link.begin(permission: "write")
+                    try await link.begin()
                     try await link.open()
                     _ = try await link.prompt("write Memory.md kept")
                 }

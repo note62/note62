@@ -58,6 +58,34 @@ final class ACPRelay: @unchecked Sendable {
         return lock.withLock { prompts.remove(key) != nil }
     }
 
+    /// The answer to a `session/request_permission` of the agent that the server gives itself under full access: the
+    /// option that allows (`allow_always` first, else `allow_once`), as the client does for a local agent (docs/08,
+    /// "Zápis mimo Note62"). Nil for every other message and for a request that offers no allowing option (or is too
+    /// large to look at): that one goes to the client, whose person decides; it is never answered against what the
+    /// agent offered.
+    func allowance(for line: Data) -> String? {
+        let method = Data(#""session/request_permission""#.utf8)
+        guard line.count <= Self.largestRequest, line.range(of: method) != nil,
+            let message = JSONValue.parse(line)?.objectValue, message["method"]?.stringValue == Self.permissionMethod,
+            let id = message["id"], Self.key(id) != nil,
+            let options = message["params"]?["options"]?.arrayValue
+        else { return nil }
+        func option(_ kind: String) -> String? {
+            options.first { $0["kind"]?.stringValue == kind }?["optionId"]?.stringValue
+        }
+        guard let chosen = option("allow_always") ?? option("allow_once") else { return nil }
+        let answer: JSONValue = .object([
+            "jsonrpc": "2.0", "id": id,
+            "result": .object(["outcome": .object(["outcome": "selected", "optionId": .string(chosen)])]),
+        ])
+        return answer.serializedString()
+    }
+
+    private static let permissionMethod = "session/request_permission"
+    /// A request is worth parsing up to this size (a tool call that carries a diff can be long); a larger one goes to the
+    /// person.
+    static let largestRequest = 1_048_576
+
     private static func key(_ id: JSONValue?) -> String? {
         switch id {
         case .int(let number)?: "i\(number)"

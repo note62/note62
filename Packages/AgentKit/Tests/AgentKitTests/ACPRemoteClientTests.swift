@@ -251,11 +251,12 @@ struct ACPRemoteProbeTests {
         #expect(connector.requests.count == 1)
     }
 
-    @Test func aServerThatCannotEnforceThePolicyIsNotUsed() async throws {
+    @Test func aServerOfTheEarlierProtocolIsNotUsed() async throws {
+        // Protocol 1 promised to enforce a level of permission; this client sends no level, so it does not talk to it.
         let socket = FakeSocket()
-        socket.hello(excludedFolders: false)
+        socket.hello(version: 1)
         let (result, _) = try await probe(socket)
-        #expect(result == .unreachable(.missingCapabilities))
+        #expect(result == .unreachable(.unsupportedProtocol))
         #expect(socket.configuration == nil)
     }
 

@@ -142,8 +142,8 @@ import VaultKit
         let second = ScriptedACPAgent([[.text("Second answer.")]])
         let next = setup.connector.serve(second)
         #expect(await setup.ask("Again"))
-        // The server is told its own level, not the access of the settings (a separate issue).
-        #expect(next.configuration?["permission"]?.stringValue == "drafts")
+        // The server is told the new access.
+        #expect(next.configuration?["access"]?.stringValue == "ask")
     }
 
     @Test func aChangeOfTheRulesWhileTheAgentStartsMakesTheConnectionAgain() async throws {

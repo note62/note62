@@ -50,7 +50,7 @@ public struct ACPRemoteRequest: Sendable, CustomStringConvertible, CustomDebugSt
 public struct ACPRemoteEndpoint: Sendable, Equatable, CustomStringConvertible {
     public static let maxAddressLength = 2_048
     /// The version of the protocol between the client and the server (`X-Note62-ACP`).
-    public static let protocolVersion = 1
+    public static let protocolVersion = 2
 
     public let url: URL
     /// The agent the server starts (`X-Note62-Agent`); `nil` is the default one of the server.

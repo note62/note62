@@ -40,7 +40,7 @@ private func waitForWaiters(_ link: ACPRemoteLink, _ count: Int = 1) async {
 @Suite("ACP remote link: connecting")
 struct ACPRemoteLinkConnectTests {
     @Test func connectsWithTheTokenInTheHeaderAndSendsThePolicy() async throws {
-        let policy = ACPRemotePolicy(permission: .drafts, excludedFolders: ["Personal", "Work/Private"])
+        let policy = ACPRemotePolicy(access: .full, excludedFolders: ["Personal", "Work/Private"])
         let rig = try LinkRig.make(agent: "claude", policy: policy)
         let server = readyConnector(rig.connector)
         let transport = try await rig.link.open()
@@ -53,14 +53,13 @@ struct ACPRemoteLinkConnectTests {
         #expect(!request.url.absoluteString.contains(remoteToken))
         #expect(rig.connector.maxMessageBytes == [ACPRemoteOptions().maxMessageBytes])
         let configuration = try #require(server.configuration)
-        #expect(configuration["permission"]?.stringValue == "drafts")
+        #expect(configuration["access"]?.stringValue == "full")
+        #expect(configuration["permission"] == nil)
         #expect(configuration["excludedFolders"] == ["Personal", "Work/Private"])
         // The client says which events it understands, so an older server is not asked for more.
         #expect(configuration["events"] == ["conflict"])
         #expect(server.sent.first == configuration.text)
-        #expect(
-            transport.serverInfo
-                == ACPRemoteServerInfo(protocolVersion: 1, enforcesPermission: true, enforcesExcludedFolders: true))
+        #expect(transport.serverInfo == ACPRemoteServerInfo(protocolVersion: 2))
         await transport.close()
         await rig.link.close()
     }
@@ -157,9 +156,9 @@ struct ACPRemoteLinkConnectTests {
 
     @Test func whatRetryingCannotMendIsNotRetried() async throws {
         let cases: [(FakeSocket, ACPRemoteFailure)] = [
-            (socket { $0.hello(version: 2) }, .unsupportedProtocol),
-            (socket { $0.hello(permissions: false) }, .missingCapabilities),
-            (socket { $0.hello(excludedFolders: false) }, .missingCapabilities),
+            // The version 1 of the protocol (a server that still promises to enforce a level) and a newer one.
+            (socket { $0.hello(version: 1) }, .unsupportedProtocol),
+            (socket { $0.hello(version: 3) }, .unsupportedProtocol),
             (socket { $0.reject(status: 404) }, .rejected(status: 404)),
             (socket { $0.reject(status: 426) }, .rejected(status: 426)),
         ]

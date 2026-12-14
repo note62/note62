@@ -87,10 +87,8 @@ final class FakeSocket: ACPRemoteSocket, @unchecked Sendable {
     func serverClose(code: Int?) { continuation.finish(throwing: ACPRemoteSocketError.closed(code: code)) }
     func serverDrop() { continuation.finish(throwing: ACPRemoteSocketError.failed) }
     func reject(status: Int) { continuation.finish(throwing: ACPRemoteSocketError.handshakeRejected(status: status)) }
-    func hello(version: Int = 1, permissions: Bool = true, excludedFolders: Bool = true) {
-        push(
-            "{\"event\":\"hello\",\"protocol\":\(version),\"permissions\":\(permissions),"
-                + "\"excludedFolders\":\(excludedFolders)}")
+    func hello(version: Int = ACPRemoteEndpoint.protocolVersion) {
+        push("{\"event\":\"hello\",\"protocol\":\(version)}")
     }
 
     /// The `configure` message the client sent after the hello, as a value.

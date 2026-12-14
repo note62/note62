@@ -31,10 +31,8 @@ final class PanelServerSocket: ACPRemoteSocket, @unchecked Sendable {
 
     // The server.
     func push(_ text: String) { continuation.yield(.text(text)) }
-    func hello(permissions: Bool = true, excludedFolders: Bool = true) {
-        push(
-            "{\"event\":\"hello\",\"protocol\":1,\"permissions\":\(permissions),\"excludedFolders\":\(excludedFolders)}"
-        )
+    func hello(version: Int = ACPRemoteEndpoint.protocolVersion) {
+        push("{\"event\":\"hello\",\"protocol\":\(version)}")
     }
     func serverClose(code: Int?) { continuation.finish(throwing: ACPRemoteSocketError.closed(code: code)) }
     func serverDrop() { continuation.finish(throwing: ACPRemoteSocketError.failed) }
@@ -110,10 +108,10 @@ final class PanelConnector: ACPRemoteSocketConnector, @unchecked Sendable {
 
     /// The next connection reaches a server that runs this agent.
     @discardableResult
-    func serve(_ agent: ScriptedACPAgent, permissions: Bool = true, excludedFolders: Bool = true) -> PanelServerSocket {
+    func serve(_ agent: ScriptedACPAgent, helloVersion: Int = ACPRemoteEndpoint.protocolVersion) -> PanelServerSocket {
         let socket = PanelServerSocket()
         socket.serve(agent)
-        socket.hello(permissions: permissions, excludedFolders: excludedFolders)
+        socket.hello(version: helloVersion)
         lock.withLock { scripts.append { socket } }
         return socket
     }
@@ -205,14 +203,16 @@ struct RemoteSetup {
     let history: URL
 
     static func make(
-        token: String? = panelRemoteToken, sandboxed: Bool = false,
+        token: String? = panelRemoteToken, sandboxed: Bool = false, accessNoticeAcknowledged: Bool = true,
         mcpServers: @escaping @MainActor (ACPAgentCapabilities) -> [ACPMCPServer] = { _ in [] }
     ) async throws -> RemoteSetup {
         let folder = try TempFolder()
         try folder.write("Garden.md", "# Garden\n\n- [ ] Water the plants\n")
         try folder.write("Secret/Plan.md", "# Plan\n")
         let session = try await makeIndexedSession(folder)
-        let settings = AgentSettingsModel(store: MemoryAgentSettingsStore(), secrets: InMemorySecretStore())
+        let settings = AgentSettingsModel(
+            store: MemoryAgentSettingsStore(accessNoticeAcknowledged: accessNoticeAcknowledged),
+            secrets: InMemorySecretStore())
         let connector = PanelConnector()
         let sleeper = PanelSleeper()
         var options = ACPRemoteOptions()

@@ -96,7 +96,7 @@ private struct AgentEmptyState: View {
                 Button("Open Settings…", action: openSettings).controlSize(.regular)
             case .needsAccessNotice:
                 Text("Before you start").chromeFont(14, .semibold).foregroundStyle(chrome.text)
-                Text(AgentAccessNoticeText.text)
+                Text(AgentAccessNoticeText.text(forRemote: isRemoteAgent))
                     .chromeFont(11.5).foregroundStyle(chrome.muted).multilineTextAlignment(.center)
                 Button("I Understand") { model.acknowledgeAccessNotice() }.controlSize(.regular)
             case .ready:
@@ -121,6 +121,11 @@ private struct AgentEmptyState: View {
         }
         .padding(.horizontal, 28)
         .frame(maxWidth: .infinity, maxHeight: .infinity)
+    }
+
+    /// The conversation is with a remote agent (the notice about full access says so).
+    private var isRemoteAgent: Bool {
+        if case .remote = model.backend { true } else { false }
     }
 
     private var introText: String {

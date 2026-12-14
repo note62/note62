@@ -315,12 +315,15 @@ extension AgentSettingsModel {
         }
     }
 
-    /// What the server is told about the agent: the permission level and the excluded folders of the settings that
-    /// apply to the vault, at the moment of the call (the link asks again at every connection). The access of the
-    /// settings does not reach the server: its policy is a separate issue (docs/08, "Vzdálení agenti"), so the server
-    /// keeps the level it had by default, whatever the access is.
+    /// What the server is told about the agent: the access and the excluded folders of the settings that apply to the
+    /// vault, at the moment of the call (the link asks again at every connection). The server enforces neither as a
+    /// limit: with full access it answers the requests of the agent itself, with ask it passes them on, and the folders
+    /// are left out of what it gives the agent as context (docs/08, "Vzdálení agenti").
     public func remotePolicy(for vault: UUID? = nil) -> ACPRemotePolicy {
-        ACPRemotePolicy(permission: .drafts, excludedFolders: settings(for: vault).excludedFolders)
+        let current = settings(for: vault)
+        return ACPRemotePolicy(
+            access: ACPRemoteAccess(rawValue: current.permission.rawValue) ?? .ask,
+            excludedFolders: current.excludedFolders)
     }
 
     /// The link to a remote agent of the settings, for the panel (`open()` gives the transport of an `ACPClient`

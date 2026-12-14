@@ -24,6 +24,20 @@ enum FakeAgent {
         [ "$mode" = "ignore-term" ] && trap '' TERM
         echo "diagnostics of the agent" >&2
         reply() { printf '%s\n' "$1"; }
+        # `ask all|once|reject`: a `session/request_permission` with the options named, and what was answered.
+        ask() {
+          allow='{"kind":"allow_once","name":"Allow","optionId":"once"}'
+          always='{"kind":"allow_always","name":"Always","optionId":"always"}'
+          reject='{"kind":"reject_once","name":"No","optionId":"no"}'
+          case "$1" in
+            once) options="[$allow,$reject]" ;;
+            reject) options="[$reject]" ;;
+            *) options="[$allow,$always,$reject]" ;;
+          esac
+          reply "{\"id\":900,\"jsonrpc\":\"2.0\",\"method\":\"session/request_permission\",\"params\":{\"options\":$options,\"sessionId\":\"s1\",\"toolCall\":{\"title\":\"run\",\"toolCallId\":\"t1\"}}}"
+          IFS= read -r answer
+          out=$(printf '%s' "$answer" | sed -n 's/.*"optionId":"\([^"]*\)".*/\1/p')
+        }
         update() { printf '{"jsonrpc":"2.0","method":"session/update","params":{"sessionId":"s1","update":{"content":{"text":"%s","type":"text"},"sessionUpdate":"agent_message_chunk"}}}\n' "$1"; }
         while IFS= read -r line; do
           id=$(printf '%s' "$line" | sed -n 's/^{"id":\([0-9]*\),.*/\1/p')
@@ -58,6 +72,7 @@ enum FakeAgent {
               many) mkdir -p "$(dirname "$1")"; i=0; while [ $i -lt "$2" ]; do printf 'text %s\n' "$i" > "$1$i$3"; i=$((i+1)); done; out=done ;;
               late) ( while [ ! -e "$3" ]; do sleep 0.05; done; printf late > "$1"; : > "$2" ) > /dev/null 2>&1 & out=started ;;
               fds) n=3; while [ $n -lt 4096 ]; do [ -e /dev/fd/$n ] && out="$out$n,"; n=$((n+1)); done ;;
+              ask) ask "$1" ;;
               stderr) head -c "$1" /dev/zero | tr '\0' 'e' >&2; echo >&2; out=done ;;
             esac
             update "$out"
@@ -96,8 +111,7 @@ extension Env {
                     AccessToken(name: "agent-reader", secret: acpReadSecret, permission: .read, scopes: [.acp]))
                 configuration.acp.agents = [
                     ACPAgentConfiguration(
-                        name: "fake", command: "/bin/sh", arguments: [script] + (mode.map { [$0] } ?? []),
-                        isIsolated: true)
+                        name: "fake", command: "/bin/sh", arguments: [script] + (mode.map { [$0] } ?? []))
                 ]
                 let base = URL(fileURLWithPath: configuration.vaultPath).deletingLastPathComponent()
                 configuration.acp.workDirectory = base.appendingPathComponent("work", isDirectory: true).path
@@ -142,6 +156,9 @@ final class AgentLink: @unchecked Sendable {
     let outbound: WebSocketOutboundWriter
     private var iterator: WebSocketInboundMessageStream.AsyncIterator
     private var nextID = 1
+    /// How many `session/request_permission` the server passed on to this client, and the option it answers them with.
+    private(set) var permissionRequests = 0
+    var answersPermissionWith = "no"
 
     init(_ inbound: WebSocketInboundStream, _ outbound: WebSocketOutboundWriter) {
         self.outbound = outbound
@@ -164,10 +181,10 @@ final class AgentLink: @unchecked Sendable {
     }
 
     /// The hello and the `configure`, as a client that follows the protocol sends it.
-    func begin(permission: String = "write", excluded: [String] = []) async throws {
+    func begin(access: String = "full", excluded: [String] = []) async throws {
         _ = try await next()
         let list = excluded.map { "\"\($0)\"" }.joined(separator: ",")
-        try await send(#"{"event":"configure","permission":"\#(permission)","excludedFolders":[\#(list)]}"#)
+        try await send(#"{"event":"configure","access":"\#(access)","excludedFolders":[\#(list)]}"#)
     }
 
     /// Sends a request and reads until its response; the `session/update` texts that came before are returned too.
@@ -179,6 +196,14 @@ final class AgentLink: @unchecked Sendable {
         var texts: [String] = []
         while let message = try await json() {
             if let text = message["params"]?["update"]?["content"]?["text"]?.stringValue { texts.append(text) }
+            if message["method"]?.stringValue == "session/request_permission", let asked = message["id"] {
+                permissionRequests += 1
+                let answer: JSONValue = [
+                    "jsonrpc": "2.0", "id": asked,
+                    "result": ["outcome": ["outcome": "selected", "optionId": .string(answersPermissionWith)]],
+                ]
+                try await send(answer.serializedString())
+            }
             if message["id"]?.intValue == id { return (message["result"], texts) }
         }
         return (nil, texts)

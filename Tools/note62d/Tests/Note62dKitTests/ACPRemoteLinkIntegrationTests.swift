@@ -51,11 +51,11 @@ private final class Conversation: @unchecked Sendable {
 }
 
 private func makeLink(
-    port: Int, secret: String = acpWriteSecret, permission: ACPRemotePermission = .write
+    port: Int, secret: String = acpWriteSecret, access: ACPRemoteAccess = .full
 ) throws -> ACPRemoteLink {
     let endpoint = try ACPRemoteEndpoint(address: "ws://localhost:\(port)/.note62d/acp")
     return ACPRemoteLink(
-        endpoint: endpoint, token: { secret }, policy: { ACPRemotePolicy(permission: permission) },
+        endpoint: endpoint, token: { secret }, policy: { ACPRemotePolicy(access: access) },
         connector: URLSessionACPRemoteSocketConnector())
 }
 
@@ -73,7 +73,7 @@ private func wait(
         try await env.live { port in
             let link = try makeLink(port: port)
             let transport = try await link.open()
-            #expect(transport.serverInfo.enforcesPermission && transport.serverInfo.enforcesExcludedFolders)
+            #expect(transport.serverInfo.protocolVersion == ACPRemoteEndpoint.protocolVersion)
             let conversation = Conversation(transport)
             try await conversation.open()
             // The agent works on the copy of the vault the server made for this connection.
