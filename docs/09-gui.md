@@ -8,6 +8,10 @@ Návrh hlavního okna pro Mac: [Note62 – macOS GUI (canvas)](https://claude.ai
 
 Oficiální vektorové logo a ikona jsou v [`Brand/`](../Brand/): `note62-logo.svg` (světlé), `note62-logo-dark.svg` (tmavé), `note62-logo-mono.svg` (jednobarevné) a `note62-icon.svg` (ikona aplikace: bílý zaoblený čtverec s modrým kruhem). Překrývání písmen a puntíku je záměr a přesná podoba je dána křivkami, takže se logo nikdy nesází písmem. V aplikaci pro Mac je logo vektorový asset `Logo` (Preserve Vector Data, varianta pro tmavý režim) v `Apps/Note62-macOS/Assets.xcassets`, ikony `AppIcon` jsou vyrenderované z `note62-icon.svg` (Mac v mřížce 824 pt, iOS plný opaque čtverec 1024) pomocí `rsvg-convert`.
 
+### Ikony
+
+Všechny ikony v aplikaci jsou z [Lucide](https://lucide.dev), jiné sady se nepoužívají ([ADR 0011](adr/0011-ikony-lucide.md)). Výjimkou je jen to, co kreslí systém, a značka Note62 výše. Převod dnešních SF Symbols je issue #504; zmínky o SF Symbols níže popisují stav do jeho sloučení.
+
 ### Přesné hodnoty návrhu (světlá verze)
 
 | Část | Hodnoty |
