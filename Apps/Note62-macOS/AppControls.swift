@@ -63,7 +63,8 @@ struct AppPopup<Value: Hashable>: View {
                         Label {
                             option.title
                         } icon: {
-                            AppIconView(.check)
+                            // A native menu draws only a plain image in the icon of a label.
+                            AppIcon.check.labelImage
                         }
                     } else {
                         option.title

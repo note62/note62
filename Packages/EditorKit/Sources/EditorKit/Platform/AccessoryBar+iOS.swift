@@ -178,6 +178,7 @@ final class AccessoryBar: UIView, UIScrollViewDelegate {
         let font = metrics.scaledFont(
             for: .monospacedSystemFont(ofSize: 15, weight: .medium), maximumPointSize: 26,
             compatibleWith: traitCollection)
+        let iconSize = min(metrics.scaledValue(for: 20, compatibleWith: traitCollection).rounded(), 34)
         for (action, button) in buttons {
             var configuration = UIButton.Configuration.plain()
             configuration.baseForegroundColor = tint
@@ -187,9 +188,8 @@ final class AccessoryBar: UIView, UIScrollViewDelegate {
                     title, attributes: AttributeContainer([.font: font]))
                 configuration.titleLineBreakMode = .byClipping
             } else if let symbol = action.symbol {
-                configuration.image = symbol.uiImage
-                configuration.preferredSymbolConfigurationForImage = UIImage.SymbolConfiguration(
-                    textStyle: .body, scale: .medium)
+                // The icons are images of the asset catalog, not symbols: they grow with the text size by hand.
+                configuration.image = symbol.uiImage(size: iconSize)
             }
             button.configuration = configuration
         }
