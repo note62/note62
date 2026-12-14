@@ -194,7 +194,8 @@ extension ViewValue {
             let groups = halves[0].components(separatedBy: group)
             // Groups of three, or of two inside (`12,34,567`, the Indian grouping), the last one of three.
             let inner = groups.dropFirst().dropLast().allSatisfy { $0.count == 3 || $0.count == 2 }
-            if halves.count <= 2, (1...3).contains(groups[0].count), inner, groups.count == 1 || groups.last?.count == 3 {
+            let lastOfThree = groups.count == 1 || groups.last?.count == 3
+            if halves.count <= 2, (1...3).contains(groups[0].count), inner, lastOfThree {
                 body = groups.joined() + (halves.count == 2 ? "." + halves[1] : "")
             }
         } else if decimal != ".", body.contains(decimal) {

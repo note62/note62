@@ -77,7 +77,8 @@ private func plain(_ text: String) -> String {
         let list = ViewValue.list([.number(1.5), .text("x"), .date(day)])
         let text = list.editText(locale: czech)
         #expect(text == "1.5, x, 2026-12-10")
-        let edited = try #require(ViewValue.parse(text.replacingOccurrences(of: "x", with: "y"), as: .list, locale: czech))
+        let edited = try #require(
+            ViewValue.parse(text.replacingOccurrences(of: "x", with: "y"), as: .list, locale: czech))
         #expect(edited == ViewValue.parse("1.5, y, 2026-12-10", as: .list))
     }
 
@@ -142,14 +143,17 @@ private func plain(_ text: String) -> String {
         #expect(ViewDate.parse(localized: "2026. 12. 10.", locale: korean) == ViewDate.parse("2026-12-10"))
         #expect(ViewDate.parse(localized: "10.12.2026 klo 15.05", locale: Locale(identifier: "fi_FI")) == expected)
         #expect(ViewDate.parse(localized: "10.12.2026 um 15:05", locale: Locale(identifier: "de_DE")) == expected)
-        #expect(ViewDate.parse(localized: "۲۰۲۶/۱۲/۱۰", locale: Locale(identifier: "fa_IR")) == ViewDate.parse("2026-12-10"))
+        #expect(
+            ViewDate.parse(localized: "۲۰۲۶/۱۲/۱۰", locale: Locale(identifier: "fa_IR")) == ViewDate.parse("2026-12-10")
+        )
     }
 
     @Test func aNumberWithArabicSeparatorsAndTheUnicodeMinusIsRead() {
         let arabic = Locale(identifier: "ar_EG")
         #expect(ViewValue.parseNumber(localized: "\u{200F}-١٬٢٣٤٫٥", locale: arabic) == -1234.5)
         #expect(ViewValue.parseNumber(localized: "١٬٢٣٤٫٥", locale: american) == 1234.5)
-        #expect(ViewValue.parseNumber(localized: "\u{2212}1\u{00A0}234,5", locale: Locale(identifier: "fi_FI")) == -1234.5)
+        #expect(
+            ViewValue.parseNumber(localized: "\u{2212}1\u{00A0}234,5", locale: Locale(identifier: "fi_FI")) == -1234.5)
         #expect(ViewValue.parseNumber(localized: "\u{2212}2,5", locale: czech) == -2.5)
     }
 }

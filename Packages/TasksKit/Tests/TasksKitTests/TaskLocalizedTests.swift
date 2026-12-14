@@ -97,7 +97,8 @@ private func plain(_ text: String) -> String {
             let locale = Locale(identifier: identifier)
             for hour in [0, 9, 12, 15, 23] {
                 let time = try #require(TaskTime(hour: hour, minute: 5))
-                #expect(TaskTime.parse(localized: time.formatted(locale: locale), locale: locale) == time, "\(identifier)")
+                #expect(
+                    TaskTime.parse(localized: time.formatted(locale: locale), locale: locale) == time, "\(identifier)")
             }
             #expect(TaskDate.parse(localized: day.numericText(locale: locale), locale: locale) == day, "\(identifier)")
         }
@@ -105,7 +106,8 @@ private func plain(_ text: String) -> String {
 
     @Test func aMarkerWithNonBreakingSpacesIsRead() {
         let colombian = Locale(identifier: "es_CO")
-        #expect(TaskTime.parse(localized: "3:05\u{00A0}p.\u{00A0}m.", locale: colombian) == TaskTime(hour: 15, minute: 5))
+        #expect(
+            TaskTime.parse(localized: "3:05\u{00A0}p.\u{00A0}m.", locale: colombian) == TaskTime(hour: 15, minute: 5))
         #expect(TaskTime.parse(localized: "3:05 p. m.", locale: colombian) == TaskTime(hour: 15, minute: 5))
         // An unknown marker is refused rather than dropped.
         #expect(TaskTime.parse(localized: "下午3:05", locale: american) == nil)

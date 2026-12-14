@@ -1,6 +1,6 @@
 import Foundation
-import Testing
 import TasksKit
+import Testing
 
 @testable import ViewsKit
 
@@ -16,8 +16,10 @@ private let numbers: [Double] = [0, 12, -12, 0.125, -0.5, 1234.5, -1234.5, 1_234
 
 private func dates() -> [ViewDate] {
     let day = TaskDate(year: 2026, month: 12, day: 10)!
-    return [nil, 0, 5 * 60, 9 * 3600 + 5 * 60, 12 * 3600, 15 * 3600 + 5 * 60, 23 * 3600 + 59 * 60, 15 * 3600 + 5 * 60 + 30]
-        .map { ViewDate(day: day, secondOfDay: $0) }
+    return [
+        nil, 0, 5 * 60, 9 * 3600 + 5 * 60, 12 * 3600, 15 * 3600 + 5 * 60, 23 * 3600 + 59 * 60, 15 * 3600 + 5 * 60 + 30,
+    ]
+    .map { ViewDate(day: day, secondOfDay: $0) }
 }
 
 private struct Tally {
@@ -85,8 +87,10 @@ private func roundTrip(_ identifiers: [String]) -> Tally {
     @Test func aTimeOfTheAfternoonIsNeverReadAsTheMorning() {
         let chinese = Locale(identifier: "zh_Hans_SG")
         let moment = ViewDate(day: TaskDate(year: 2026, month: 12, day: 10)!, secondOfDay: 15 * 3600 + 5 * 60)
-        #expect(ViewDate.parse(localized: "2026年12月10日 下午3:05", locale: chinese) != ViewDate(
-            day: moment.day, secondOfDay: 3 * 3600 + 5 * 60))
+        #expect(
+            ViewDate.parse(localized: "2026年12月10日 下午3:05", locale: chinese)
+                != ViewDate(
+                    day: moment.day, secondOfDay: 3 * 3600 + 5 * 60))
         #expect(ViewDate.parse(localized: "10/12/2026 下午 3:05", locale: Locale(identifier: "en_GB")) == nil)
     }
 
@@ -94,7 +98,11 @@ private func roundTrip(_ identifiers: [String]) -> Tally {
         let vietnamese = Locale(identifier: "vi_VN")
         let moment = ViewDate(day: TaskDate(year: 2026, month: 12, day: 10)!, secondOfDay: 15 * 3600 + 5 * 60)
         #expect(ViewDate.parse(localized: "15:05 10/12/2026", locale: vietnamese) == moment)
-        #expect(TaskTime.parse(localized: "3:05\u{00A0}p.\u{00A0}m.", locale: Locale(identifier: "es_CO")) == TaskTime(hour: 15, minute: 5))
-        #expect(ViewValue.parse("12,34,567.125", as: .number, locale: Locale(identifier: "en_IN")) == .number(1_234_567.125))
+        #expect(
+            TaskTime.parse(localized: "3:05\u{00A0}p.\u{00A0}m.", locale: Locale(identifier: "es_CO"))
+                == TaskTime(hour: 15, minute: 5))
+        #expect(
+            ViewValue.parse("12,34,567.125", as: .number, locale: Locale(identifier: "en_IN")) == .number(1_234_567.125)
+        )
     }
 }

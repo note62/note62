@@ -101,12 +101,11 @@ extension TaskTime {
         var body = squeezed(text)
         var calendar = Calendar(identifier: .gregorian)
         calendar.locale = locale
-        let markers: [(String, Bool)] = (
-            [
+        let markers: [(String, Bool)] =
+            ([
                 (squeezed(calendar.amSymbol), false), (squeezed(calendar.pmSymbol), true), ("a.m.", false),
                 ("p.m.", true), ("am", false), ("pm", true),
-            ] + dayPeriodMarkers(locale: locale)
-        ).sorted { $0.0.count > $1.0.count }
+            ] + dayPeriodMarkers(locale: locale)).sorted { $0.0.count > $1.0.count }
         var isPM: Bool?
         for (marker, afternoon) in markers where !marker.isEmpty {
             let lower = body.lowercased()
