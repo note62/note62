@@ -22,6 +22,11 @@ public struct AgentSettings: Sendable, Codable, Equatable {
     public var providerModels: [String: String] = [:]
     /// The effort (how much the model thinks) per provider, by `ProviderChoice.rawValue` and `AgentEffort.rawValue`.
     public var providerEfforts: [String: String] = [:]
+    /// What was chosen for an ACP agent (the model, the effort): its ID, then the ID of the option and the value.
+    public var acpChoices: [String: [String: String]] = [:]
+    /// The last options (the model, the effort) an ACP agent announced, by its ID: the panel offers them while no
+    /// session runs (another conversation, a restart). A session that announces its options replaces them.
+    public var acpOffers: [String: [ACPConfigOption]] = [:]
     /// The address of Ollama; `nil` is the default one. Only a loopback address is stored.
     public var ollamaURL: URL?
     /// The basic instructions of the agent (the system prompt); `nil` is the default text (`AgentInstructions`).
@@ -61,6 +66,10 @@ public struct AgentSettings: Sendable, Codable, Equatable {
             (try? container.decodeIfPresent([String: String].self, forKey: .providerModels)) ?? [:]
         providerEfforts =
             (try? container.decodeIfPresent([String: String].self, forKey: .providerEfforts)) ?? [:]
+        acpChoices =
+            (try? container.decodeIfPresent([String: [String: String]].self, forKey: .acpChoices)) ?? [:]
+        acpOffers =
+            (try? container.decodeIfPresent([String: [ACPConfigOption]].self, forKey: .acpOffers)) ?? [:]
         ollamaURL = (try? container.decodeIfPresent(URL.self, forKey: .ollamaURL))
             .flatMap { ProviderCatalog.isValidOllamaEndpoint($0) ? $0 : nil }
         // Settings of an older version have none of these: the defaults apply.
@@ -244,6 +253,8 @@ public final class AgentSettingsModel {
     /// Numbers the readings of the stored tokens (`refreshRemoteTokens`); only the newest one is kept.
     @ObservationIgnored var remoteRefreshGeneration = 0
     @ObservationIgnored var tokenLockWaiters: [CheckedContinuation<Void, Never>] = []
+    /// The network the panel connects to remote agents with (tests replace it with a fake one).
+    @ObservationIgnored public var remoteEnvironment = RemoteLinkEnvironment.live
     @ObservationIgnored public let secrets: any SecretStore
     @ObservationIgnored let store: any AgentSettingsStore
     /// The settings of the vaults read so far (`nil`: the vault has none).

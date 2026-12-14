@@ -19,7 +19,7 @@ extension AgentPanelModel {
             result.append(.api)
         }
         if enabled.isAgentEnabled(AgentChoiceKey.device) { result.append(.onDevice) }
-        return result + acpChoices
+        return result + acpChoices + remoteChoices
     }
 
     /// The providers of the direct API the header offers: the ones that are on in the settings and set up.
@@ -33,7 +33,7 @@ extension AgentPanelModel {
 
     /// Whether the conversation talks to this provider (not to an ACP agent).
     public func isSelected(_ choice: ProviderChoice) -> Bool {
-        if case .acp = backend { return false }
+        if backend.usesACP { return false }
         return provider == choice
     }
 
@@ -65,7 +65,7 @@ extension AgentPanelModel {
     /// new one with the chosen agent.
     public func selectBackend(_ new: AgentBackend) {
         guard new != backend else { return }
-        if case .acp(let id) = new, acpAgent(id) == nil { return }
+        if isMissingAgent(new) { return }
         backend = new
         // The provider of the panel follows the backend: the device model is its own backend.
         if new == .onDevice {
@@ -103,17 +103,14 @@ extension AgentPanelModel {
         var sentHandoff: [HandoffTurn] = []
         var turnsBeforePrompt: Int?
         do {
-            let run = try await ensureACPRun(turn: turn)
+            let run = try await ensureACPRun(turn: turn, context: context)
             started = run
+            // A change of the model or the effort the user just made is applied before the question is sent.
+            // (Stop does not wait for the agent to answer it.)
+            if let change = acp.configTask { _ = await valueUnlessCancelled { await change.value } }
             guard turn == generation else { return }
             if Task.isCancelled {
-                // Stopped while the agent was starting: nothing was sent.
-                append(.notice(.cancelled))
-                await syncProposals()
-                interruptUnfinishedSteps()
-                isRunning = false
-                runTask = nil
-                saveConversation()
+                await endTurnCancelledBeforePrompt()
                 return
             }
             var prompt = run.client.promptBlocks(text: text, context: context)
@@ -127,23 +124,14 @@ extension AgentPanelModel {
             for path in prompt.skipped { append(.skipped(path: path)) }
             let before = run.endedTurns
             turnsBeforePrompt = before
+            beginRemoteTurn()
             let reason = try await run.client.prompt(session: run.sessionID, prompt.blocks)
             await waitForTurnEnd(run, after: before, generation: turn)
             guard turn == generation else { return }
             flushText()
             noteStop(reason)
         } catch {
-            guard turn == generation else { return }
-            if handoff.isEmpty { handoff = sentHandoff }  // the prompt failed: a retry sends the earlier talk again
-            // The updates the agent sent before the error may still be on their way: they belong above the failure, so
-            // the failure waits for the end of the turn that the client puts after them.
-            if let started, let before = turnsBeforePrompt {
-                await waitForTurnEnd(started, after: before, generation: turn)
-            }
-            guard turn == generation else { return }
-            flushText()
-            failACP(error, run: started)
-            noteTurnFailure()
+            await failTurn(error, started: started, sentHandoff: sentHandoff, before: turnsBeforePrompt, turn: turn)
         }
         guard turn == generation else { return }
         await syncProposals()
@@ -153,6 +141,38 @@ extension AgentPanelModel {
             runTask = nil
             saveConversation()
         }
+    }
+
+    /// Stopped while the agent was starting: nothing was sent.
+    private func endTurnCancelledBeforePrompt() async {
+        acp.remote.tracker.reset()
+        append(.notice(.cancelled))
+        await syncProposals()
+        interruptUnfinishedSteps()
+        isRunning = false
+        runTask = nil
+        saveConversation()
+    }
+
+    /// The turn ended with an error: before the prompt went out (`started` is `nil` when not even the agent started) or
+    /// while it was answered.
+    private func failTurn(
+        _ error: any Error, started: ACPRun?, sentHandoff: [HandoffTurn], before: Int?, turn: Int
+    ) async {
+        guard turn == generation else { return }
+        if started == nil { acp.remote.tracker.reset() }  // no prompt went out: nothing to track
+        if handoff.isEmpty { handoff = sentHandoff }  // the prompt failed: a retry sends the earlier talk again
+        // The updates the agent sent before the error may still be on their way: they belong above the failure, so
+        // the failure waits for the end of the turn that the client puts after them.
+        if let started, let before {
+            await waitForTurnEnd(started, after: before, generation: turn)
+        }
+        guard turn == generation else { return }
+        flushText()
+        // The prompt ended without `turnEnded`: the changes the server made before it failed still come (settling).
+        if let started, started.launched.isRemote { endRemoteTurn() }
+        failACP(error, run: started)
+        noteTurnFailure()
     }
 
     /// `prompt` returns when the agent answered, and the updates of the turn may still be on their way through the
@@ -180,17 +200,33 @@ extension AgentPanelModel {
 
     // MARK: Starting and ending the agent
 
+    /// The run that takes the next message, `nil` when a new one has to be started (a remote run whose settings changed
+    /// is ended, and so is one whose copy of the vault on the server is out of date).
+    private func reusableACPRun(turn: Int, context: AgentContext) async throws -> ACPRun? {
+        guard let run = acp.run else { return nil }
+        if !(run.launched.isRemote && remoteEndpointDiffers) {
+            try await refreshRemoteSnapshot(run, context: context, turn: turn)
+            if acp.run === run { return run }
+            guard turn == generation, !isShutDown else { throw CancellationError() }
+            return nil
+        }
+        // Never talk to the server of the old settings (`applySettings` ends such a run first; this is the net below
+        // it): the run is replaced by one made to the current ones.
+        conversation?.acpResume = nil
+        endACPConversation()
+        return nil
+    }
+
     /// The running agent of the conversation, started on the first message: the process, `initialize` and
     /// `session/new` with the working directory of the vault and the MCP server of Note62.
-    private func ensureACPRun(turn: Int) async throws -> ACPRun {
-        if let run = acp.run { return run }
-        guard !isSandboxed else { throw ACPError.launchFailed("sandboxed") }
-        guard case .acp(let agentID) = backend,
-            let command = await settings.launchCommand(for: agentID, vault: vault.id)
-        else {
-            throw ACPPanelError.agentMissing
+    private func ensureACPRun(turn: Int, context: AgentContext, attempt: Int = 0) async throws -> ACPRun {
+        if let run = try await reusableACPRun(turn: turn, context: context) { return run }
+        let launched = try await launchACPAgent(context: context, turn: turn)
+        guard turn == generation, !isShutDown else {
+            // The conversation was reset (or the window closed) while the agent was starting: nothing uses it.
+            await launched.terminate()
+            throw CancellationError()
         }
-        let launched = try await acpLauncher(command, vault.rootURL)
         let excluded = effective.excludedFolders
         let proposals = ProposalStore(vault: vault, excludedFolders: excluded)
         let runID = UUID()
@@ -198,6 +234,7 @@ extension AgentPanelModel {
         var configuration = ACPClientConfiguration()
         let allowsWrites = effective.permission.allowsProposals
         configuration.allowsWrites = allowsWrites
+        configuration.isRemote = launched.isRemote
         let client = ACPClient(
             transport: launched.transport, access: AgentNoteAccess(vault: vault, excludedFolders: excluded),
             proposals: proposals, permissionHandler: bridge, configuration: configuration)
@@ -231,7 +268,9 @@ extension AgentPanelModel {
                 adoptSealingByAnotherWindow(endingTurn: false)
             }
             guard turn == generation, !isShutDown else { throw CancellationError() }
-            guard excluded == effective.excludedFolders, allowsWrites == effective.permission.allowsProposals else {
+            guard excluded == effective.excludedFolders, allowsWrites == effective.permission.allowsProposals,
+                !(launched.isRemote && remoteTargetDiffers), !(launched.isRemote && remoteCopyOutdated && attempt < 2)
+            else {
                 // The excluded folders or the permission changed while the agent was starting. `applySettings()` cannot see a run that
                 // is not published yet, so this one (with the old restrictions) is dropped and started again.
                 restart = true
@@ -254,13 +293,40 @@ extension AgentPanelModel {
                 }
             }
             acp.run = run
+            if case .acp(let agent) = backend {
+                // Stop does not wait for the agent to answer the remembered choices: the run is dropped.
+                let options = await valueUnlessCancelled {
+                    await self.prepareACPOptions(
+                        client: client, session: session, agent: agent, isRestored: isRestored)
+                }
+                await acp.optionsGate?()
+                try announce(options ?? [], of: run, turn: turn)
+            }
             return run
         } catch {
             await client.shutdown()
             await launched.terminate()
-            if restart, turn == generation, !isShutDown { return try await ensureACPRun(turn: turn) }
+            if restart, turn == generation, !isShutDown {
+                return try await ensureACPRun(turn: turn, context: context, attempt: attempt + 1)
+            }
             throw error
         }
+    }
+
+    /// Announces the options prepared for a run, unless the run is no longer the one of the panel.
+    ///
+    /// Setting the remembered choices can take a while: the conversation may have been reset or another agent chosen
+    /// meanwhile. The options of this session are then nobody's, and announcing them would also save them as the
+    /// offer of the agent that is selected now.
+    private func announce(_ options: [ACPConfigOption], of run: ACPRun, turn: Int) throws {
+        guard turn == generation, !isShutDown, !Task.isCancelled, acp.run === run else {
+            if acp.run === run {
+                acp.run = nil
+                run.eventTask?.cancel()
+            }
+            throw CancellationError()
+        }
+        announceACPOptions(options)
     }
 
     private func newACPSession(client: ACPClient, capabilities: ACPAgentCapabilities) async throws -> ACPSessionID {
@@ -274,11 +340,14 @@ extension AgentPanelModel {
 
     /// Ends the agent of the conversation: the process is stopped, what waits for the user is answered as cancelled.
     func endACPConversation() {
+        endRemoteConversation()
         for wait in acp.permissionWaits.values { wait.resume(returning: .cancelled) }
         acp.permissionWaits = [:]
         acp.earlyCancelled = []
         acp.agentWrites = []
         acp.lastProposals = nil
+        resetACPOptions()
+        acp.configTask = nil
         guard let run = acp.run else { return }
         acp.run = nil
         run.eventTask?.cancel()
@@ -292,6 +361,10 @@ extension AgentPanelModel {
 
     private func failACP(_ error: any Error, run: ACPRun?) {
         if error is CancellationError { return }
+        if let issue = remoteIssue(of: error, run: run) {
+            append(.failure(.remoteLink(issue)))
+            return
+        }
         if case .launchFailed = error as? ACPError, isSandboxed {
             append(.failure(.acpSandboxed))
             return
@@ -316,6 +389,10 @@ extension AgentPanelModel {
 
     /// The agent exited or the connection broke: shown once, with the end of its error output.
     private func reportDisconnect(run: ACPRun?, reason: String) {
+        if let run, run.launched.isRemote {
+            remoteConnectionLost(run: run)
+            return
+        }
         if let run {
             guard !run.failureShown else { return }
             run.failureShown = true
@@ -345,15 +422,18 @@ extension AgentPanelModel {
             noteExternalChange(change)
         case .turnEnded:
             run.endedTurns += 1
+            if run.launched.isRemote { endRemoteTurn() }
         case .diagnostic:
             break
         case .disconnected(let error):
             acp.run = nil
+            resetACPOptions()
             acp.lastProposals = run.proposals
             Task { await run.launched.terminate() }
             let reason = (error as ACPError).description
             // A running turn reports it itself (its call to the agent fails); without one, it is shown here.
-            if !isRunning { reportDisconnect(run: run, reason: reason) }
+            // A remote one also when the prompt was answered already and the turn is being finished: nothing throws then.
+            if !isRunning || run.launched.isRemote { reportDisconnect(run: run, reason: reason) }
             Task { await syncProposals() }
         }
     }
@@ -364,10 +444,12 @@ extension AgentPanelModel {
             if case .text(let text) = content { enqueueText(text) }
         case .toolCall(let call), .toolCallUpdate(let call):
             flushText()
-            upsertToolCard(call)
+            upsertToolCard(mappedToolCall(call))
         case .plan(let entries):
             flushText()
             setPlan(entries)
+        case .configOptions(let options):
+            announceACPOptions(options)
         case .usage(let update):
             recordQuota(update)
         case .userMessageChunk, .agentThoughtChunk, .other:
@@ -411,6 +493,7 @@ extension AgentPanelModel {
         recordEvidence(touched.named)
         if card.rawUnsafe || step.isProtected { card.rawInput = nil }
         card.input = step.showsInput ? Self.inputDetail(of: card, root: vault.rootURL) : nil
+        Self.recordOutcome(of: call, on: &card, step: step)
         if !step.showsOutput {
             card.detail = nil
         } else if let content = call.content, let detail = Self.detail(of: content, root: vault.rootURL) {
@@ -481,73 +564,6 @@ extension AgentPanelModel {
             entries[existing].kind = .externalChanges(paths: merged, rescan: rescan || change.needsRescan)
         } else {
             append(.externalChanges(paths: paths, rescan: change.needsRescan))
-        }
-    }
-
-    // MARK: Permission cards
-
-    fileprivate func cardIndex(_ id: UUID) -> Int? {
-        entries.firstIndex { if case .permission(let card) = $0.kind { card.id == id } else { false } }
-    }
-
-    func registerPermission(
-        id: UUID, request: ACPPermissionRequest, runID: UUID,
-        continuation: CheckedContinuation<ACPPermissionDecision, Never>
-    ) {
-        guard acp.run?.id == runID, !isShutDown, acp.earlyCancelled.remove(id) == nil else {
-            continuation.resume(returning: .cancelled)
-            return
-        }
-        flushText()
-        let call = request.toolCall
-        let options = request.options.map { option -> AgentPermissionCard.Option in
-            let allows = option.kind == .allowOnce || option.kind == .allowAlways
-            return AgentPermissionCard.Option(id: option.id, name: option.name, allows: allows)
-        }
-        acp.permissionWaits[id] = continuation
-        append(
-            .permission(
-                AgentPermissionCard(
-                    id: id, title: call.title ?? call.name ?? "", kind: AgentToolCard.Kind(call.kind), options: options,
-                    state: .pending)))
-    }
-
-    /// The user chose one of the options the agent offered.
-    public func answerPermission(_ card: UUID, option: String) {
-        guard let index = cardIndex(card), case .permission(var value) = entries[index].kind,
-            value.options.contains(where: { $0.id == option })
-        else { return }
-        guard let continuation = acp.permissionWaits.removeValue(forKey: card) else { return }
-        value.state = .chosen(optionID: option)
-        entries[index].kind = .permission(value)
-        continuation.resume(returning: .selected(optionID: option))
-    }
-
-    /// The question was cancelled (the turn was cancelled, the agent went away): the card shows it.
-    func resolvePermission(id: UUID, with decision: ACPPermissionDecision) {
-        guard let continuation = acp.permissionWaits.removeValue(forKey: id) else {
-            // The cancel came before the card was registered.
-            if cardIndex(id) == nil { acp.earlyCancelled.insert(id) }
-            return
-        }
-        if let index = cardIndex(id), case .permission(var card) = entries[index].kind {
-            card.state = .cancelled
-            entries[index].kind = .permission(card)
-        }
-        continuation.resume(returning: decision)
-    }
-
-    // MARK: Proposals
-
-    /// Shows what became of proposals the agent's client resolved itself (a cancelled turn, an agent that is gone).
-    func syncProposals() async {
-        guard let store = activeProposals else { return }
-        for entry in entries {
-            guard case .proposal(let proposal, let problem, let busy) = entry.kind, proposal.status == .pending,
-                let fresh = await store.proposal(id: proposal.id), fresh.status != .pending,
-                let index = proposalIndex(proposal.id)
-            else { continue }
-            entries[index].kind = .proposal(fresh, problem: problem, isBusy: busy)
         }
     }
 }

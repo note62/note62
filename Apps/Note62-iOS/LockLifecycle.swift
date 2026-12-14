@@ -26,11 +26,7 @@ struct LockLifecycle: ViewModifier {
                 }
             }
             .onChange(of: scenePhase) {
-                switch scenePhase {
-                case .background: session.lockNotes()
-                case .active: session.locks.tick()
-                default: break
-                }
+                session.scenePhaseDidChange(to: scenePhase)
             }
             .onReceive(
                 NotificationCenter.default.publisher(for: UIApplication.protectedDataWillBecomeUnavailableNotification)

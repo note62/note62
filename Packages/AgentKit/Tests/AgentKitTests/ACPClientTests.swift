@@ -434,10 +434,13 @@ struct ACPFailureTests {
         #expect(errors[3] == (.int(7), ACPErrorCode.invalidRequest))
         #expect(errors[4] == (.int(8), ACPErrorCode.invalidRequest))
         #expect(errors[5].1 == ACPErrorCode.invalidRequest)
+        // Well-formed requests are answered concurrently, so their answers come in any order.
+        let answered = Dictionary(errors[6...].map { ($0.0, $0.1) }, uniquingKeysWith: { first, _ in first })
+        #expect(answered.count == 3)
         // The client has not advertised terminals.
-        #expect(errors[6] == (.int(9), ACPErrorCode.methodNotFound))
-        #expect(errors[7] == (.int(10), ACPErrorCode.invalidParams))
-        #expect(errors[8] == (.int(11), ACPErrorCode.invalidParams))
+        #expect(answered[.int(9)] == ACPErrorCode.methodNotFound)
+        #expect(answered[.int(10)] == ACPErrorCode.invalidParams)
+        #expect(answered[.int(11)] == ACPErrorCode.invalidParams)
 
         await eventually("diagnostics") { await rig.log.diagnostics().count >= 3 }
         // Still working.

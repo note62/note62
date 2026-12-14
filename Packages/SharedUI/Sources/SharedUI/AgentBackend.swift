@@ -9,6 +9,8 @@ public enum AgentBackend: Equatable, Hashable, Sendable {
     case onDevice
     /// An ACP agent of the settings, by its ID.
     case acp(String)
+    /// A remote ACP agent of the settings (it runs on a server over a copy of the vault), by its ID.
+    case remote(String)
 
     /// What a new window starts with: the default agent of the settings, or the provider of the settings (the API, or the device model) when it is gone.
     static func initial(_ settings: AgentSettings) -> AgentBackend {
@@ -57,6 +59,13 @@ public struct AgentToolCard: Equatable, Sendable, Identifiable {
     public var step: AgentStep?
     /// The command or the arguments for the detail of the line (`nil` for a step the agent may not see).
     public var input: String?
+    /// Why the call failed, when the protocol or the app says (only the category, never the text of the error).
+    public var failure: AgentStepFailure?
+    /// The category of the last error the agent described, kept while the call is not failed yet (the update that
+    /// ends the call may carry nothing).
+    var reportedFailure: AgentStepFailure?
+    /// The exit code of a shell call, when the agent reported it.
+    public var exitCode: Int?
     /// The call may have read notes it does not name (a search, a command): a note protected later may be in the
     /// conversation (docs/16).
     var evidenceUnknown = false

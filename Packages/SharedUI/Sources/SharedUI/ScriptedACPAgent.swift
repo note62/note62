@@ -29,11 +29,49 @@ public final class ScriptedACPAgent: @unchecked Sendable {
         }
     }
 
+    /// A `select` option the agent announces (`session/new`) and lets the client change.
+    public struct ConfigOption: Sendable {
+        public let id: String
+        public let name: String
+        public let category: String?
+        public let values: [(value: String, name: String)]
+        public var current: String
+        public init(_ id: String, _ name: String, category: String?, values: [(String, String)], current: String) {
+            self.id = id
+            self.name = name
+            self.category = category
+            self.values = values.map { (value: $0.0, name: $0.1) }
+            self.current = current
+        }
+
+        var json: JSONValue {
+            var object: [String: JSONValue] = [
+                "id": .string(id), "name": .string(name), "type": "select", "currentValue": .string(current),
+                "options": .array(values.map { ["value": .string($0.value), "name": .string($0.name)] }),
+            ]
+            if let category { object["category"] = .string(category) }
+            return .object(object)
+        }
+    }
+
+    /// The older announcement of the models: `models` in the response to `session/new`, set with `session/set_model`
+    /// (`knowsSetModel: false`: the agent answers "method not found").
+    public struct LegacyModels: Sendable {
+        public let models: [(id: String, name: String)]
+        public var current: String
+        public let knowsSetModel: Bool
+        public init(_ models: [(String, String)], current: String, knowsSetModel: Bool = true) {
+            self.models = models.map { (id: $0.0, name: $0.1) }
+            self.current = current
+            self.knowsSetModel = knowsSetModel
+        }
+    }
+
     public enum Step: Sendable {
         case text(String)
         case plan([PlanEntry])
         case toolCall(id: String, title: String, kind: String, status: String, rawInput: JSONValue? = nil)
-        case toolUpdate(id: String, status: String, text: String?)
+        case toolUpdate(id: String, status: String, text: String?, rawOutput: JSONValue? = nil)
         /// Any `session/update` as the agent would send it (a `usage_update`, one with a `_meta`).
         case update(JSONValue)
         /// `session/request_permission`; the choice is recorded as `permission:<option id>` (or `permission:cancelled`).
@@ -68,6 +106,8 @@ public final class ScriptedACPAgent: @unchecked Sendable {
     private let loadableSessions: Set<String>?
     private let replay: [String]
     private let loadDelay: Duration
+    private var configOptions: [ConfigOption]
+    private var legacyModels: LegacyModels?
     private var readTask: Task<Void, Never>?
 
     /// - Parameters:
@@ -76,9 +116,14 @@ public final class ScriptedACPAgent: @unchecked Sendable {
     ///     load sessions.
     ///   - replay: what the agent replays as answer text before it answers `session/load` (the client drops it).
     ///   - loadDelay: how long `session/load` takes before it answers.
+    ///   - configOptions: the options of the session (the model, the effort); empty: the agent announces none and does
+    ///     not know `session/set_config_option`.
     public init(
-        _ prompts: [[Step]], loadableSessions: Set<String>? = nil, replay: [String] = [], loadDelay: Duration = .zero
+        _ prompts: [[Step]], loadableSessions: Set<String>? = nil, replay: [String] = [], loadDelay: Duration = .zero,
+        configOptions: [ConfigOption] = [], legacyModels: LegacyModels? = nil
     ) {
+        self.configOptions = configOptions
+        self.legacyModels = legacyModels
         self.loadDelay = loadDelay
         self.prompts = prompts
         self.loadableSessions = loadableSessions
@@ -106,6 +151,13 @@ public final class ScriptedACPAgent: @unchecked Sendable {
                 terminate: { [agentSide] in await agentSide.close() })
         }
     }
+
+    /// While `true` the agent receives `session/set_config_option` and never answers it (an agent that hangs).
+    public var stallsConfigChanges: Bool {
+        get { lock.withLock { stalled } }
+        set { lock.withLock { stalled = newValue } }
+    }
+    private var stalled = false
 
     /// What the client asked the agent and what the user decided (see `Step`).
     public var outcomes: [String] { lock.withLock { recorded } }
@@ -153,7 +205,7 @@ public final class ScriptedACPAgent: @unchecked Sendable {
                 directory = params["cwd"]?.stringValue ?? ""
                 servers = params["mcpServers"]?.arrayValue ?? []
             }
-            Task { await reply(id, ["sessionId": "scripted-1"]) }
+            Task { await replyNewSession(id) }
         case "session/load":
             let known = loadableSessions?.contains(params["sessionId"]?.stringValue ?? "") ?? false
             lock.withLock { recorded.append("load:" + (params["sessionId"]?.stringValue ?? "")) }
@@ -178,6 +230,15 @@ public final class ScriptedACPAgent: @unchecked Sendable {
                 if loadDelay > .zero { try? await Task.sleep(for: loadDelay) }
                 await reply(id, .null)
             }
+        case "session/set_config_option" where !lock.withLock({ configOptions.isEmpty }):
+            Task { await replySetConfig(id, params) }
+        case "session/set_model" where lock.withLock({ legacyModels?.knowsSetModel == true }):
+            let model = params["modelId"]?.stringValue ?? ""
+            lock.withLock {
+                legacyModels?.current = model
+                recorded.append("model:\(model)")
+            }
+            Task { await reply(id, [:]) }
         case "session/prompt":
             let steps: [Step] = lock.withLock {
                 cancelled = false
@@ -189,6 +250,37 @@ public final class ScriptedACPAgent: @unchecked Sendable {
         default:
             Task { await replyError(id, code: -32601, "Method not found: \(method)") }
         }
+    }
+
+    private func replyNewSession(_ id: JSONValue?) async {
+        let options = lock.withLock { configOptions }
+        var result: [String: JSONValue] = ["sessionId": "scripted-1"]
+        if !options.isEmpty { result["configOptions"] = .array(options.map(\.json)) }
+        if let legacy = lock.withLock({ legacyModels }) {
+            result["models"] = [
+                "currentModelId": .string(legacy.current),
+                "availableModels": .array(legacy.models.map { ["modelId": .string($0.id), "name": .string($0.name)] }),
+            ]
+        }
+        await reply(id, .object(result))
+    }
+
+    /// `session/set_config_option`: takes the value and answers with the whole list.
+    private func replySetConfig(_ id: JSONValue?, _ params: JSONValue) async {
+        if lock.withLock({ stalled }) {
+            record("config-stalled")
+            return
+        }
+        let target = params["configId"]?.stringValue
+        let value = params["value"]?.stringValue ?? ""
+        let list: [ConfigOption] = lock.withLock {
+            if let index = configOptions.firstIndex(where: { $0.id == target }) {
+                configOptions[index].current = value
+                recorded.append("config:\(configOptions[index].id)=\(value)")
+            }
+            return configOptions
+        }
+        await reply(id, ["configOptions": .array(list.map(\.json))])
     }
 
     private func send(_ value: JSONValue) async {
@@ -257,13 +349,14 @@ public final class ScriptedACPAgent: @unchecked Sendable {
                 ]
                 if let rawInput { fields["rawInput"] = rawInput }
                 await update(.object(fields))
-            case .toolUpdate(let toolID, let status, let text):
+            case .toolUpdate(let toolID, let status, let text, let rawOutput):
                 var update: [String: JSONValue] = [
                     "sessionUpdate": "tool_call_update", "toolCallId": .string(toolID), "status": .string(status),
                 ]
                 if let text {
                     update["content"] = [["type": "content", "content": ["type": "text", "text": .string(text)]]]
                 }
+                if let rawOutput { update["rawOutput"] = rawOutput }
                 await self.update(.object(update))
             case .update(let value):
                 await update(value)

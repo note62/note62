@@ -4,13 +4,15 @@ import SharedUI
 import SwiftUI
 import VaultKit
 
-/// What a click on an attachment does: images and PDFs are shown in the window, everything else is opened by
-/// the system (docs/05).
+/// What a click on an attachment does: images and PDFs are shown in the window, a diagram source is opened in the
+/// editor, everything else is opened by the system (docs/05).
 @MainActor
 enum AttachmentOpener {
     static func open(_ path: String, in session: VaultSession) {
         guard let item = session.root.item(at: path), item.isAttachment else { return }
         session.select(path)
+        // A diagram source opens in the editor like a note.
+        if item.isDiagram { return }
         if !item.attachmentKind.hasPreview { openInSystem(path, in: session) }
     }
 

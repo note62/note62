@@ -93,7 +93,8 @@ extension AgentStepDescriber {
     }
 
     static func hasPattern(_ word: String) -> Bool {
-        word.contains { "*?[]{}$".contains($0) }
+        // `~user` is expanded by the shell; `~/…` is the home folder.
+        word.contains { "*?[]{}$".contains($0) } || (word.hasPrefix("~") && !word.hasPrefix("~/"))
     }
 
     /// The options a program is allowed to have in a command that counts as a read: single letters (`-ns`), the ones

@@ -13,6 +13,8 @@
 "task.done" = "Completed task";
 "task.cancelled" = "Cancelled task";
 "diagram.error" = "Diagram error";
+"diagram.zoom" = "Show diagram at full size";
+"diagram.zoom.close" = "Close";
 "diagram.markmapEmpty" = "Empty mind map: write headings or a list";
 "frontmatter.properties" = "Properties";
 "transclusion.limit" = "Embedded note not rendered (cycle or too deep)";
@@ -52,3 +54,13 @@
 "menu.copyImage" = "Copy Image";
 "menu.copy" = "Copy";
 "menu.editNote" = "Edit Note";
+"include.remote" = "Remote !include is not supported: %@. C4-PlantUML is bundled (!include <C4/C4_Container>); nothing is downloaded.";
+"include.library" = "This part of the standard library is not bundled: %@. Only C4-PlantUML is.";
+"include.notFound" = "The included file was not found in the vault: %@";
+"include.outside" = "The included file must be inside the vault: %@";
+"include.cycle" = "The included files include each other: %@";
+"include.depth" = "The includes are nested deeper than %@ levels.";
+"include.tooLarge" = "The included file is too large: %@";
+"include.locked" = "The included file is in a locked folder. Unlock the notes to draw the diagram: %@";
+"include.unreadable" = "The included file cannot be read: %@";
+"include.unsupported" = "This form of !include is not supported: %@";

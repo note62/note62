@@ -190,7 +190,7 @@ import Testing
         await mac.local.remove("old.md")
         await mac.edit("Folder/new.md", (String(bytes: data, encoding: .utf8) ?? ""))
         let report = try await mac.sync()
-        #expect(report.moved == [.init(from: "old.md", to: "Folder/new.md")])
+        #expect(report.moved == [.init(from: "old.md", to: "Folder/new.md", wasUploaded: true)])
         #expect(report.uploaded.isEmpty)
         #expect(await server.paths() == ["Folder/new.md"])
         #expect(await server.version("Folder/new.md") == version)  // the content was not uploaded again

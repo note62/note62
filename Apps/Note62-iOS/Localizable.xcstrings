@@ -8178,13 +8178,13 @@
         "cs": {
           "stringUnit": {
             "state": "translated",
-            "value": "# Vítej v Note62\n\nPoznámky jsou obyčejné soubory Markdown v této složce. Otevře je i jakákoli jiná aplikace.\n\n## Co je dobré vědět\n\n- Vyber poznámku v levém panelu a její text se zobrazí uprostřed.\n- Soubory přidané nebo přesunuté ve Finderu se v levém panelu objeví hned.\n- Poznámky propojíš zápisem `[[Název poznámky]]`.\n- Úkoly jsou položky seznamu: `- [ ] Co udělat`.\n\nTato poznámka je jen ukázka. Kdykoli ji smaž.\n"
+            "value": "# Vítej v Note62\n\nPoznámky jsou obyčejné soubory Markdown v této složce. Otevře je i jakákoli jiná aplikace.\n\n## Úkoly\n\n- [ ] Napsat první vlastní poznámku\n- [x] Založit vault\n\nÚkol je položka seznamu: `- [ ] Co udělat`. Úkoly ze všech poznámek najdeš pohromadě ve výpisech úkolů.\n\n## Odkazy a tagy\n\nPoznámky propojíš zápisem `[[Název poznámky]]`. Tag napíšeš s mřížkou, třeba #ukázka.\n\n## Tabulka\n\n| Zápis | Výsledek |\n| --- | --- |\n| `**tučně**` | **tučně** |\n| `*kurzíva*` | *kurzíva* |\n| `~~přeškrtnuté~~` | ~~přeškrtnuté~~ |\n\n## Diagram\n\n```mermaid\ngraph LR\n  A[Nápad] --> B[Poznámka] --> C[Úkol]\n```\n\n## Kód\n\n```swift\nlet greeting = \"Ahoj, Note62\"\nprint(greeting)\n```\n\n> Tato poznámka je jen ukázka. Kdykoli ji smaž.\n"
           }
         },
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "# Welcome to Note62\n\nYour notes are ordinary Markdown files in this folder. Any other app can open them too.\n\n## Things to know\n\n- Pick a note in the sidebar and its text appears in the middle.\n- Add or move files in Finder and the sidebar follows at once.\n- Link notes with `[[Note name]]`.\n- Tasks are list items: `- [ ] Something to do`.\n\nThis note is just a sample. Delete it whenever you like.\n"
+            "value": "# Welcome to Note62\n\nYour notes are ordinary Markdown files in this folder. Any other app can open them too.\n\n## Tasks\n\n- [ ] Write my first note\n- [x] Create the vault\n\nA task is a list item: `- [ ] Something to do`. The task views gather the tasks of all notes in one place.\n\n## Links and tags\n\nLink notes with `[[Note name]]`. A tag starts with a hash, like #sample.\n\n## Table\n\n| You type | You get |\n| --- | --- |\n| `**bold**` | **bold** |\n| `*italic*` | *italic* |\n| `~~struck~~` | ~~struck~~ |\n\n## Diagram\n\n```mermaid\ngraph LR\n  A[Idea] --> B[Note] --> C[Task]\n```\n\n## Code\n\n```swift\nlet greeting = \"Hello, Note62\"\nprint(greeting)\n```\n\n> This note is just a sample. Delete it whenever you like.\n"
           }
         }
       }

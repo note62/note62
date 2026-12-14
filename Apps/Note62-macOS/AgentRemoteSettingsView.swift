@@ -33,7 +33,7 @@ struct RemoteAgentsSection: View {
                     .id("\(settings.remoteScope(for: vaultID))-\(agent.id)")
             }
             LabeledContent("Address") {
-                TextField("Address", text: $address, prompt: Text(verbatim: "wss://agents.example.com/…"))
+                TextField("Address", text: $address, prompt: Text(verbatim: ""))
                     .labelsHidden()
                     .multilineTextAlignment(.trailing)
                     .autocorrectionDisabled()
@@ -122,12 +122,23 @@ private struct RemoteAgentEditor: View {
 
     @ViewBuilder private func fields(_ agent: RemoteACPAgentSetting) -> some View {
         field("Name", text: $name, prompt: Text("Name"), focus: .name)
-        field("Address", text: $address, prompt: Text(verbatim: "wss://agents.example.com/…"), focus: .address)
+        field("Address", text: $address, prompt: Text(verbatim: ""), focus: .address)
         if let problem {
             Text(RemoteAgentText.address(problem)).chromeFont(11.5).foregroundStyle(chrome.danger)
         }
         field("Agent on the server", text: $serverAgent, prompt: Text("Default"), focus: .serverAgent)
         tokenRow(agent)
+        LabeledContent("Show \(agent.name) in the panel") {
+            Toggle(
+                "Show \(agent.name) in the panel",
+                isOn: Binding(
+                    get: { settings.settings(for: vaultID).isAgentEnabled(AgentChoiceKey.remote(agent.id)) },
+                    set: { settings.setAgent(AgentChoiceKey.remote(agent.id), enabled: $0, for: vaultID) })
+            )
+            .labelsHidden()
+            .toggleStyle(.switch)
+            .controlSize(.mini)
+        }
         HStack {
             Button("Test Connection") {
                 Task {

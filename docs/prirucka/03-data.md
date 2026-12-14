@@ -234,9 +234,9 @@ Pravidla: okamžik vyhození = max(`moved` nejbližšího předka nebo sebe, `se
 
 **Umístění.** `Application Support/Note62/<vaultID>/index/index.sqlite` (+ `-wal`, `-shm`) – `VaultIndex.defaultDirectory(for:)` (`Packages/IndexKit/Sources/IndexKit/VaultIndex.swift`). Přestavění maže jen tyto tři soubory. `note62d` a `note62-mcp` mohou adresář změnit (`index_dir`, `--index-dir`).
 
-**Otevření.** WAL přes `DatabasePool`, čekání na zámek 10 s, na zapisovacích spojeních `PRAGMA synchronous = NORMAL` a `PRAGMA secure_delete = ON`. Sonda ověří FTS5 s `unicode61 remove_diacritics 2` (jinak `missingCapability`). Kontrola: `PRAGMA quick_check(1)`, migrace, tabulka `meta` musí mít `format = "note62-index"`, `contentVersion = "9"` a `vaultID`. Jakákoli neshoda nebo poškození databázi smaže a vytvoří znovu; v režimu jen pro čtení se nepřestavuje (`unavailable`).
+**Otevření.** WAL přes `DatabasePool`, čekání na zámek 10 s, na zapisovacích spojeních `PRAGMA synchronous = NORMAL` a `PRAGMA secure_delete = ON`. Sonda ověří FTS5 s `unicode61 remove_diacritics 2` (jinak `missingCapability`). Kontrola: `PRAGMA quick_check(1)`, migrace, tabulka `meta` musí mít `format = "note62-index"`, `contentVersion = "10"` a `vaultID`. Jakákoli neshoda nebo poškození databázi smaže a vytvoří znovu; v režimu jen pro čtení se nepřestavuje (`unavailable`).
 
-**Migrace** (`Packages/IndexKit/Sources/IndexKit/Schema.swift`): `v1` (základ) a `v2` (sémantické hledání a text příloh). `Schema.contentVersion = 9` se zvyšuje, když se mění, co se z poznámek vytahuje.
+**Migrace** (`Packages/IndexKit/Sources/IndexKit/Schema.swift`): `v1` (základ) a `v2` (sémantické hledání a text příloh). `Schema.contentVersion = 10` se zvyšuje, když se mění, co se z poznámek vytahuje.
 
 ### Tabulky
 

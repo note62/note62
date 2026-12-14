@@ -33,6 +33,22 @@
         }
       }
     },
+    "A file with this name already exists in this location.": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Soubor s tímto názvem už v tomto umístění existuje."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "A file with this name already exists in this location."
+          }
+        }
+      }
+    },
     "A diamond among note-taking apps": {
       "localizations": {
         "cs": {
@@ -273,6 +289,70 @@
         }
       }
     },
+    "Choose a location": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Zvolte umístění"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Choose a location"
+          }
+        }
+      }
+    },
+    "Choose Another Name": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Zvolit jiný název"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Choose Another Name"
+          }
+        }
+      }
+    },
+    "Choose where to create the vault": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Vyberte, kde se má vault vytvořit"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Choose where to create the vault"
+          }
+        }
+      }
+    },
+    "Choose…": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Vybrat…"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Choose…"
+          }
+        }
+      }
+    },
     "Choose an agent or add an API key in the settings. They are kept for each vault separately.": {
       "localizations": {
         "cs": {
@@ -301,6 +381,38 @@
           "stringUnit": {
             "state": "translated",
             "value": "Columns"
+          }
+        }
+      }
+    },
+    "%@ – declined by the app": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ – odmítnuto aplikací"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ – declined by the app"
+          }
+        }
+      }
+    },
+    "Create the daily note": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Vytvořit denní poznámku"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Create the daily note"
           }
         }
       }
@@ -465,6 +577,54 @@
         }
       }
     },
+    "%@ – error of the agent's tool": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ – chyba nástroje agenta"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ – error of the agent's tool"
+          }
+        }
+      }
+    },
+    "Exit code %lld": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Návratový kód %lld"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Exit code %lld"
+          }
+        }
+      }
+    },
+    "Enter a name for the vault.": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Zadejte název vaultu."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Enter a name for the vault."
+          }
+        }
+      }
+    },
     "Files on the server that do not open": {
       "localizations": {
         "cs": {
@@ -525,6 +685,22 @@
           "stringUnit": {
             "state": "translated",
             "value": "Last Used"
+          }
+        }
+      }
+    },
+    "Location": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Umístění"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Location"
           }
         }
       }
@@ -593,6 +769,38 @@
         }
       }
     },
+    "New Task": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Nový úkol"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "New Task"
+          }
+        }
+      }
+    },
+    "New Vault": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Nový vault"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "New Vault"
+          }
+        }
+      }
+    },
     "Names in another Unicode form on the server": {
       "localizations": {
         "cs": {
@@ -657,6 +865,22 @@
         }
       }
     },
+    "%@ – not found": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ – nenalezeno"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ – not found"
+          }
+        }
+      }
+    },
     "No Repeat": {
       "localizations": {
         "cs": {
@@ -685,6 +909,22 @@
           "stringUnit": {
             "state": "translated",
             "value": "Note Actions"
+          }
+        }
+      }
+    },
+    "Open as Vault": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Otevřít jako vault"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Open as Vault"
           }
         }
       }
@@ -849,6 +1089,102 @@
         }
       }
     },
+    "Searched for “%@” outside the vault": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Hledal „%@“ mimo vault"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Searched for “%@” outside the vault"
+          }
+        }
+      }
+    },
+    "Searched outside the vault": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Hledal mimo vault"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Searched outside the vault"
+          }
+        }
+      }
+    },
+    "Searching for “%@” outside the vault": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Hledám „%@“ mimo vault"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Searching for “%@” outside the vault"
+          }
+        }
+      }
+    },
+    "Searching outside the vault": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Hledám mimo vault"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Searching outside the vault"
+          }
+        }
+      }
+    },
+    "Return adds the task to today's note.": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Return přidá úkol do dnešní poznámky."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Return adds the task to today's note."
+          }
+        }
+      }
+    },
+    "Show what was moved to the trash": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Zobrazit, co bylo přesunuto do koše"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Show what was moved to the trash"
+          }
+        }
+      }
+    },
     "Save the Conversation as a Note": {
       "localizations": {
         "cs": {
@@ -925,6 +1261,22 @@
           "stringUnit": {
             "state": "translated",
             "value": "The change could not be made"
+          }
+        }
+      }
+    },
+    "The Folder Already Exists": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Složka už existuje"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The Folder Already Exists"
           }
         }
       }
@@ -1073,6 +1425,54 @@
         }
       }
     },
+    "The name cannot contain “/” or “:”.": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Název nesmí obsahovat „/“ ani „:“."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The name cannot contain “/” or “:”."
+          }
+        }
+      }
+    },
+    "The name cannot start with a dot.": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Název nesmí začínat tečkou."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The name cannot start with a dot."
+          }
+        }
+      }
+    },
+    "The name is too long.": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Název je příliš dlouhý."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The name is too long."
+          }
+        }
+      }
+    },
     "The note could not be saved, so it was not moved to the trash.": {
       "localizations": {
         "cs": {
@@ -1101,6 +1501,38 @@
           "stringUnit": {
             "state": "translated",
             "value": "The note is being protected with a password. Try again in a moment."
+          }
+        }
+      }
+    },
+    "The note is protected, so nothing is written to it from here.": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Poznámka je chráněná, proto se do ní odsud nic nezapisuje."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The note is protected, so nothing is written to it from here."
+          }
+        }
+      }
+    },
+    "The task could not be written to the vault.": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Úkol se nepodařilo zapsat do vaultu."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The task could not be written to the vault."
           }
         }
       }
@@ -1165,6 +1597,22 @@
           "stringUnit": {
             "state": "translated",
             "value": "The trash is empty"
+          }
+        }
+      }
+    },
+    "There is already a folder named “%@” in this location. You can open it as a vault (nothing in it changes) or choose another name.": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "V tomto umístění už je složka „%@“. Můžete ji otevřít jako vault (nic se v ní nezmění), nebo zvolit jiný název."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "There is already a folder named “%@” in this location. You can open it as a vault (nothing in it changes) or choose another name."
           }
         }
       }
@@ -4677,22 +5125,6 @@
         }
       }
     },
-    "Choose or create a folder for the new vault": {
-      "localizations": {
-        "cs": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Vyberte nebo vytvořte složku pro nový vault"
-          }
-        },
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Choose or create a folder for the new vault"
-          }
-        }
-      }
-    },
     "Choose the version to keep. The version you do not keep stays in the history.": {
       "localizations": {
         "cs": {
@@ -5313,22 +5745,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "Create Recovery Key…"
-          }
-        }
-      }
-    },
-    "Create Vault": {
-      "localizations": {
-        "cs": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Vytvořit vault"
-          }
-        },
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Create Vault"
           }
         }
       }
@@ -6885,6 +7301,22 @@
         }
       }
     },
+    "How a view is written": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Jak se pohled zapisuje"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "How a view is written"
+          }
+        }
+      }
+    },
     "I Have Saved It": {
       "localizations": {
         "cs": {
@@ -7265,6 +7697,22 @@
           "stringUnit": {
             "state": "translated",
             "value": "Key in the Keychain"
+          }
+        }
+      }
+    },
+    "Keys for this type of view: %@": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Klíče pro tento typ pohledu: %@"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Keys for this type of view: %@"
           }
         }
       }
@@ -8513,6 +8961,86 @@
           "stringUnit": {
             "state": "translated",
             "value": "New Note from Template"
+          }
+        }
+      }
+    },
+    "New Diagram": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Nový diagram"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "New Diagram"
+          }
+        }
+      }
+    },
+    "Mermaid Diagram": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Diagram Mermaid"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Mermaid Diagram"
+          }
+        }
+      }
+    },
+    "PlantUML Diagram": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Diagram PlantUML"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "PlantUML Diagram"
+          }
+        }
+      }
+    },
+    "New Mermaid Diagram": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Nový diagram Mermaid"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "New Mermaid Diagram"
+          }
+        }
+      }
+    },
+    "New PlantUML Diagram": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Nový diagram PlantUML"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "New PlantUML Diagram"
           }
         }
       }
@@ -10453,22 +10981,6 @@
         }
       }
     },
-    "Personal": {
-      "localizations": {
-        "cs": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Osobní"
-          }
-        },
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Personal"
-          }
-        }
-      }
-    },
     "Pick a note in the sidebar or press ⌘N to create a new one.": {
       "localizations": {
         "cs": {
@@ -10721,22 +11233,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "Projects"
-          }
-        }
-      }
-    },
-    "Projects, Archive/2024": {
-      "localizations": {
-        "cs": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Projekty, Archiv/2024"
-          }
-        },
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Projects, Archive/2024"
           }
         }
       }
@@ -17845,6 +18341,22 @@
         }
       }
     },
+    "Vault Name": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Název vaultu"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Vault Name"
+          }
+        }
+      }
+    },
     "Vault root": {
       "localizations": {
         "cs": {
@@ -18394,13 +18906,13 @@
         "cs": {
           "stringUnit": {
             "state": "translated",
-            "value": "# Vítej v Note62\n\nPoznámky jsou obyčejné soubory Markdown v této složce. Otevře je i jakákoli jiná aplikace.\n\n## Co je dobré vědět\n\n- Vyber poznámku v levém panelu a její text se zobrazí uprostřed.\n- Soubory přidané nebo přesunuté ve Finderu se v levém panelu objeví hned.\n- Poznámky propojíš zápisem `[[Název poznámky]]`.\n- Úkoly jsou položky seznamu: `- [ ] Co udělat`.\n\nTato poznámka je jen ukázka. Kdykoli ji smaž.\n"
+            "value": "# Vítej v Note62\n\nPoznámky jsou obyčejné soubory Markdown v této složce. Otevře je i jakákoli jiná aplikace.\n\n## Úkoly\n\n- [ ] Napsat první vlastní poznámku\n- [x] Založit vault\n\nÚkol je položka seznamu: `- [ ] Co udělat`. Úkoly ze všech poznámek najdeš pohromadě ve výpisech úkolů.\n\n## Odkazy a tagy\n\nPoznámky propojíš zápisem `[[Název poznámky]]`. Tag napíšeš s mřížkou, třeba #ukázka.\n\n## Tabulka\n\n| Zápis | Výsledek |\n| --- | --- |\n| `**tučně**` | **tučně** |\n| `*kurzíva*` | *kurzíva* |\n| `~~přeškrtnuté~~` | ~~přeškrtnuté~~ |\n\n## Diagram\n\n```mermaid\ngraph LR\n  A[Nápad] --> B[Poznámka] --> C[Úkol]\n```\n\n## Kód\n\n```swift\nlet greeting = \"Ahoj, Note62\"\nprint(greeting)\n```\n\n> Tato poznámka je jen ukázka. Kdykoli ji smaž.\n"
           }
         },
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "# Welcome to Note62\n\nYour notes are ordinary Markdown files in this folder. Any other app can open them too.\n\n## Things to know\n\n- Pick a note in the sidebar and its text appears in the middle.\n- Add or move files in Finder and the sidebar follows at once.\n- Link notes with `[[Note name]]`.\n- Tasks are list items: `- [ ] Something to do`.\n\nThis note is just a sample. Delete it whenever you like.\n"
+            "value": "# Welcome to Note62\n\nYour notes are ordinary Markdown files in this folder. Any other app can open them too.\n\n## Tasks\n\n- [ ] Write my first note\n- [x] Create the vault\n\nA task is a list item: `- [ ] Something to do`. The task views gather the tasks of all notes in one place.\n\n## Links and tags\n\nLink notes with `[[Note name]]`. A tag starts with a hash, like #sample.\n\n## Table\n\n| You type | You get |\n| --- | --- |\n| `**bold**` | **bold** |\n| `*italic*` | *italic* |\n| `~~struck~~` | ~~struck~~ |\n\n## Diagram\n\n```mermaid\ngraph LR\n  A[Idea] --> B[Note] --> C[Task]\n```\n\n## Code\n\n```swift\nlet greeting = \"Hello, Note62\"\nprint(greeting)\n```\n\n> This note is just a sample. Delete it whenever you like.\n"
           }
         }
       }
@@ -19469,18 +19981,18 @@
         }
       }
     },
-    "This card describes a note. A view, a list of tasks or an attachment has none.": {
+    "This card describes a note. A view, a list of tasks, an attachment or a diagram file has none.": {
       "localizations": {
         "cs": {
           "stringUnit": {
             "state": "translated",
-            "value": "Tato karta popisuje poznámku. Pohled, seznam úkolů ani příloha žádnou nemá."
+            "value": "Tato karta popisuje poznámku. Pohled, seznam úkolů, příloha ani soubor diagramu žádnou nemá."
           }
         },
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "This card describes a note. A view, a list of tasks or an attachment has none."
+            "value": "This card describes a note. A view, a list of tasks, an attachment or a diagram file has none."
           }
         }
       }
@@ -21969,6 +22481,134 @@
           "stringUnit": {
             "state": "translated",
             "value": "The text of the view is written differently from how the editor writes it. Use Advanced."
+          }
+        }
+      }
+    },
+    "The server does not offer an agent at this address. Check the address, and that the server has an agent set up.": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Server na této adrese žádného agenta nenabízí. Zkontrolujte adresu a že má server agenta nastaveného."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The server does not offer an agent at this address. Check the address, and that the server has an agent set up."
+          }
+        }
+      }
+    },
+    "The agent on the server is not isolated, so the server cannot enforce the permission level and the excluded folders. Note62 does not use it. Ask whoever runs the server.": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Agent na serveru není izolovaný, takže server nemůže vynutit úroveň oprávnění a vyloučené složky. Note62 ho nepoužije. Obraťte se na toho, kdo server provozuje."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The agent on the server is not isolated, so the server cannot enforce the permission level and the excluded folders. Note62 does not use it. Ask whoever runs the server."
+          }
+        }
+      }
+    },
+    "The server could not start the agent.": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Server nemohl agenta spustit."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The server could not start the agent."
+          }
+        }
+      }
+    },
+    "The connection to the agent was lost. Send a message to connect again: the conversation goes on, and the agent gets it as context if it cannot take up the old session.": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Spojení s agentem se přerušilo. Pošlete zprávu a spojí se znovu: konverzace pokračuje a agent ji dostane jako kontext, pokud nemůže navázat na původní relaci."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The connection to the agent was lost. Send a message to connect again: the conversation goes on, and the agent gets it as context if it cannot take up the old session."
+          }
+        }
+      }
+    },
+    "%@ Send a message to connect again.": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ Pošlete zprávu a spojí se znovu."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ Send a message to connect again."
+          }
+        }
+      }
+    },
+    "%@ · ACP · remote": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ · ACP · vzdáleně"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ · ACP · remote"
+          }
+        }
+      }
+    },
+    "The address or the agent of the server changed. Send a message to connect to the new one: the conversation goes on, and the agent gets it as context.": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Adresa nebo agent serveru se změnily. Pošlete zprávu a připojí se k novému: konverzace pokračuje a agent ji dostane jako kontext."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The address or the agent of the server changed. Send a message to connect to the new one: the conversation goes on, and the agent gets it as context."
+          }
+        }
+      }
+    },
+    "Your latest changes could not be synchronized, so the agent on the server would work with an older copy of the notes. Check the synchronization and send the message again.": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Vaše poslední změny se nepodařilo synchronizovat, agent na serveru by tedy pracoval se starší kopií poznámek. Zkontrolujte synchronizaci a pošlete zprávu znovu."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Your latest changes could not be synchronized, so the agent on the server would work with an older copy of the notes. Check the synchronization and send the message again."
           }
         }
       }

@@ -85,7 +85,8 @@ struct TaskViewPanel: View {
         if !model.isLoaded {
             ProgressView().frame(maxWidth: .infinity, maxHeight: .infinity)
         } else if model.sections.isEmpty {
-            empty
+            // Without the frame the empty state hugs its text and the header slides to the middle.
+            empty.frame(maxWidth: .infinity, maxHeight: .infinity)
         } else {
             ScrollView {
                 LazyVStack(alignment: .leading, spacing: 0) {

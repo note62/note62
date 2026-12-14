@@ -219,6 +219,8 @@ public struct ACPToolCall: Sendable, Equatable {
     public var locations: [ACPToolLocation]?
     /// The arguments the agent called the tool with (`rawInput`); not part of every message.
     public var rawInput: JSONValue?
+    /// What the tool returned (`rawOutput`), as the agent sent it; not part of every message.
+    public var rawOutput: JSONValue?
 
     init?(_ value: JSONValue?) {
         guard let id = value?["toolCallId"]?.stringValue else { return nil }
@@ -233,6 +235,7 @@ public struct ACPToolCall: Sendable, Equatable {
             return ACPToolLocation(path: path, line: $0["line"]?.intValue)
         }
         rawInput = value?["rawInput"]
+        rawOutput = value?["rawOutput"]
     }
 }
 
@@ -250,10 +253,12 @@ public enum ACPSessionUpdate: Sendable, Equatable {
     case toolCall(ACPToolCall)
     case toolCallUpdate(ACPToolCall)
     case plan([ACPPlanEntry])
+    /// `config_option_update`: the whole list of the session options with their current values.
+    case configOptions([ACPConfigOption])
     /// `usage_update`: the fill of the context window, the cost, and the window of a subscription when the agent
     /// sends it in `_meta`.
     case usage(AgentQuotaUpdate)
-    /// Slash commands, modes, config options and other updates the client does not use yet.
+    /// Slash commands, modes and other updates the client does not use yet.
     case other(kind: String)
 
     init(_ value: JSONValue?) {
@@ -273,6 +278,8 @@ public enum ACPSessionUpdate: Sendable, Equatable {
                     status: $0["status"]?.stringValue ?? "pending")
             }
             self = .plan(entries)
+        case "config_option_update":
+            self = .configOptions(ACPConfigOption.list(value?["configOptions"]))
         case "usage_update": self = .usage(AgentQuotaUpdate(usageUpdate: value))
         default: self = .other(kind: kind)
         }

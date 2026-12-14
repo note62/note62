@@ -50,6 +50,7 @@ aliases: [Note 62]
 | --- | --- |
 | `![[obrázek.png]]`, `![[obrázek.png\|300]]` | obrázek, volitelně šířka v px |
 | `![[dokument.pdf]]`, `![[dokument.pdf#page=3]]` | PDF stránka / prohlížeč |
+| `![[tok.puml]]`, `![[tok.mermaid]]` | diagram ze souboru (`.mermaid`, `.mmd`, `.puml`, `.plantuml`, [05](05-prilohy.md)); přípona se píše vždy, název bez přípony je poznámka |
 | `![[Poznámka]]`, `![[Poznámka#Nadpis]]` | vložený obsah jiné poznámky (transkluze), max. hloubka 3, cykly se zastaví |
 | `![alt](cesta.png)` | běžný Markdown obrázek |
 
@@ -89,7 +90,7 @@ MultiMarkdown rozšíření nad GFM tabulkou:
 | Prvek | Zápis |
 | --- | --- |
 | Obsah | `${toc}` na samostatném řádku |
-| Diagramy | bloky ` ```mermaid `, ` ```plantuml `, ` ```dot ` (nebo ` ```graphviz `, Graphviz) a ` ```markmap ` (osnova z nadpisů a odrážek se vykreslí jako myšlenková mapa) |
+| Diagramy | bloky ` ```mermaid `, ` ```plantuml `, ` ```dot ` (nebo ` ```graphviz `, Graphviz) a ` ```markmap ` (osnova z nadpisů a odrážek se vykreslí jako myšlenková mapa); v PlantUML funguje `!include` souboru z vaultu a přibalené knihovny C4 (`!include <C4/C4_Container>`), viz [04](04-nahled.md) |
 | Matematika | `$x^2$` inline, `$$ … $$` blok (KaTeX) |
 | Poznámky pod čarou | `text[^1]` + `[^1]: poznámka` |
 | Zvýraznění | `==text==` |

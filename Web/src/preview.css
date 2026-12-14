@@ -193,7 +193,7 @@ details.callout[open] > summary::before { transform: rotate(90deg); }
 .diagram-error pre { background: none; padding: 0; margin: 0.3em 0 0; white-space: pre-wrap; font-size: 0.8em; }
 .diagram svg { max-width: 100%; height: auto; }
 /* Markmap: static SVG, text colour and code background follow the theme */
-.diagram svg.markmap { --markmap-text-color: var(--n62-text); --markmap-code-bg: var(--n62-code-bg); --markmap-code-color: var(--n62-text); --markmap-a-color: var(--n62-accent); --markmap-a-hover-color: var(--n62-accent); --markmap-highlight-bg: var(--n62-highlight-bg); }
+.diagram svg.markmap, .diagram-zoom svg.markmap { --markmap-text-color: var(--n62-text); --markmap-code-bg: var(--n62-code-bg); --markmap-code-color: var(--n62-text); --markmap-a-color: var(--n62-accent); --markmap-a-hover-color: var(--n62-accent); --markmap-highlight-bg: var(--n62-highlight-bg); }
 .katex-error { color: var(--n62-danger); }
 .katex-block { overflow-x: auto; }
 
@@ -201,3 +201,13 @@ details.callout[open] > summary::before { transform: rotate(90deg); }
   body { padding: 0; }
   .task-circle { --marker: #555; }
 }
+
+/* a diagram shown smaller than its natural size opens at 100% on click (diagram-zoom.js) */
+.diagram.zoomable { cursor: zoom-in; border-radius: 6px; }
+.diagram.zoomable:focus-visible { outline: 2px solid var(--n62-accent); outline-offset: 2px; }
+.diagram-zoom { position: fixed; inset: 0; z-index: 1000; display: flex; align-items: center; justify-content: center; padding: 24px; background: rgb(0 0 0 / 0.45); }
+.diagram-zoom-panel { max-width: 100%; max-height: 100%; overflow: auto; box-sizing: border-box; padding: 16px; background: var(--n62-background); color: var(--n62-text); border: 1px solid var(--n62-border); border-radius: 10px; cursor: auto; overscroll-behavior: contain; }
+.diagram-zoom-panel:focus-visible { outline: 2px solid var(--n62-accent); outline-offset: -2px; }
+.diagram-zoom-panel svg { display: block; margin: 0 auto; flex: none; }
+.diagram-zoom-close { position: absolute; top: 12px; right: 16px; width: 32px; height: 32px; padding: 0; font: 22px/1 var(--n62-font-preview); color: var(--n62-text); background: var(--n62-chrome); border: 1px solid var(--n62-border); border-radius: 16px; cursor: pointer; }
+.diagram-zoom-close:focus-visible { outline: 2px solid var(--n62-accent); outline-offset: 2px; }

@@ -22,7 +22,7 @@ extension EditorController {
 
     private func refreshCompletion() {
         let selection = textView.selectedRange()
-        guard selection.length == 0, textView.isEditable, !textView.hasMarkedText(),
+        guard selection.length == 0, textView.isEditable, !textView.hasMarkedText(), !isPlainText,
             core.highlight.lineKind(at: selection.location) == .plain
         else {
             hideCompletion()
@@ -123,7 +123,7 @@ extension EditorController {
 
     /// A click left the caret at `index`: in a badge the list of colors opens (and the badge can be removed).
     func showBadgeMenu(forClickAt index: Int) {
-        guard !textView.hasMarkedText(), core.highlight.lineKind(at: index) == .plain,
+        guard !textView.hasMarkedText(), !isPlainText, core.highlight.lineKind(at: index) == .plain,
             core.session.badgeSpan(at: index) != nil
         else { return }
         showBadgeMenu(at: index)
@@ -183,7 +183,7 @@ extension EditorController {
 
     /// Draws the state of the links again soon (typing is not slowed down by it).
     func scheduleLinkDecoration() {
-        guard core.session.linkStateProvider != nil else { return }
+        guard core.session.linkStateProvider != nil, !isPlainText else { return }
         decorationTask?.cancel()
         decorationTask = Task { @MainActor [weak self] in
             try? await Task.sleep(for: .milliseconds(200))
