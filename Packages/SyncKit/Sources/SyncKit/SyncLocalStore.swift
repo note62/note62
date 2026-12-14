@@ -73,11 +73,24 @@ enum ErasedCopyNames {
             parts.minute ?? 0, parts.second ?? 0)
     }
 
+    /// The longest file name (in UTF-8 bytes) the file systems of the apps take.
+    static let maxNameBytes = 255
+
     /// `<time>-<name>.n62lock` where `name` is the last path component (a protected note or attachment keeps its
-    /// own `.n62lock` suffix only once).
+    /// own `.n62lock` suffix only once). A long `name` is cut at a whole character so that the backup name, with the
+    /// time, the counter and the suffix, stays within ``maxNameBytes``.
     static func fileName(for path: String, at date: Date, counter: Int = 0) -> String {
         let suffix = counter == 0 ? "" : "-\(counter)"
-        return "\(stamp(date))-\(VaultPath.name(of: path))\(suffix).n62lock"
+        let prefix = "\(stamp(date))-"
+        let budget = maxNameBytes - prefix.utf8.count - suffix.utf8.count - ".n62lock".utf8.count
+        var name = ""
+        var bytes = 0
+        for character in VaultPath.name(of: path) {
+            bytes += character.utf8.count
+            guard bytes <= budget else { break }
+            name.append(character)
+        }
+        return "\(prefix)\(name)\(suffix).n62lock"
     }
 
     /// The time in a file name, `nil` for a name that is not a backup of this kind.
