@@ -89,6 +89,13 @@ public enum SpotlightPlanner {
     /// How many characters of the text go to the index.
     public static let excerptLimit = 500
 
+    /// How long an entry stays in the system index (its expiration date; without one the system drops it by itself
+    /// after a month).
+    public static let itemLifetime: TimeInterval = 90 * 24 * 3600
+    /// After this time since the last build from scratch the vault is built again, well before the oldest entry
+    /// that no change touched would expire.
+    public static let itemRenewal: TimeInterval = itemLifetime / 2
+
     /// Whether a note may be in the system index: not locked (itself or through its folder), not in an excluded folder,
     /// not internal (`.note62`, hidden folders).
     public static func isIndexable(path: String, lockedFolders: Set<String>, settings: SpotlightSettings) -> Bool {

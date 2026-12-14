@@ -25,10 +25,11 @@
 | Přetažení souboru | kopie souboru, originál zůstane |
 | iOS fotoaparát / Fotky | `PHPickerViewController`, JPEG, volitelně zmenšení na max. 2560 px |
 | Skenování dokumentu (iOS) | `VNDocumentCameraViewController` → PDF |
-| Hlasová poznámka | `.m4a` + přepis, viz [17](17-hledani-a-ai.md) |
+| Hlasová poznámka (iOS) | `.m4a` (AAC, mono) jako příloha nové poznámky v Inboxu, pod odkazem přepis z `SFSpeechRecognizer` jen v zařízení; bez přepisu jen nahrávka, viz [09](09-gui.md) a [17](17-hledani-a-ai.md) |
 | Kresba | `.sketch.png`, viz Kresby níže |
 | Share extension | viz [10](10-integrace.md) |
 
+- Otevření přílohy z odkazu v poznámce: na Macu obrázek a PDF v okně, ostatní v systému; na iOS systémový Quick Look (`.quickLookPreview`), tedy i přehrání `.m4a`. Co se otevře, rozhoduje `VaultSession.attachmentOpening(for:)` ve `SharedUI`: chybějící soubor a cesta, která není příloha, hlásí „příloha už ve vaultu není“, zamčený soubor (`.md.n62lock`) se systému nepředává a aplikace to řekne.
 - Volba „Odstranit EXIF polohu“ ve výchozím stavu zapnutá (fotky ve vaultu se synchronizují a sdílí).
 
 ## Kresby (Apple Pencil)
