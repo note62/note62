@@ -68,7 +68,8 @@ struct NoteDetailView: View {
                     accent: theme.accent, horizontalMargin: TextSize.horizontalMargin(for: fontSize),
                     verticalMargin: ContentMetrics.topInset, lineHeight: TextSize.lineHeight(for: fontSize),
                     contextMenu: note.diagram == nil ? contextMenu : nil, showsLineNumbers: lineNumbers,
-                    isPlainText: note.diagram != nil)
+                    isPlainText: note.diagram != nil,
+                    diagramLanguage: note.diagram.flatMap { DiagramLanguage(info: $0.fenceLanguage) })
             }
             .id(note.path)
             .focusedSceneValue(
@@ -76,12 +77,9 @@ struct NoteDetailView: View {
         } else {
             switch session.note {
             case .none, .loaded:
-                ContentUnavailableView(
-                    "No note selected",
-                    systemImage: "doc.text",
-                    description: Text("Pick a note in the sidebar or press ⌘N to create a new one.")
-                )
-                .frame(maxWidth: .infinity, maxHeight: .infinity)
+                // A window without a tab opens a note (``VaultSession/openEmptyWindowTarget()``), so there is no
+                // empty state to show: only the surface while it is opened.
+                Color.clear.frame(maxWidth: .infinity, maxHeight: .infinity)
             case .loading:
                 ProgressView().frame(maxWidth: .infinity, maxHeight: .infinity)
             case .locked(let path):

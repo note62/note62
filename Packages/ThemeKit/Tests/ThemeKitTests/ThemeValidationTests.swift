@@ -286,19 +286,41 @@ private func has(_ found: [ThemeIssue], path: String, containing text: String = 
 }
 
 @Test func storedOptionValuesOverrideDefaultsAndBadOnesAreIgnored() throws {
-    let theme = Theme.note62
+    let theme = try Theme(
+        json: themeJSON(
+            extra: """
+                "options": [
+                  {"id": "tintedChrome", "label": "T", "type": "toggle", "default": false},
+                  {"id": "chromeAmount", "label": "C", "type": "slider", "min": 0, "max": 0.3, "default": 0.1},
+                  {"id": "headingRule", "label": "H", "type": "toggle", "default": true},
+                  {"id": "other", "label": "O", "type": "folders", "default": []}
+                ]
+                """))
     let stored: [String: OptionValue] = [
-        "tintedChrome": .bool(false), "chromeAmount": .number(9), "boldFolders": .string("yes"),
-        "dimFolders": .strings(["A", "A", "", "B"]), "removedOption": .bool(true), "headingRule": .number(1),
+        "tintedChrome": .bool(false), "chromeAmount": .number(9), "other": .strings(["A", "A", "", "B"]),
+        "removedOption": .bool(true), "headingRule": .number(1),
     ]
     let values = theme.effectiveOptions(stored: stored)
     #expect(values["tintedChrome"] == .bool(false))
     #expect(values["chromeAmount"] == .number(0.3))  // clamped to the range
-    #expect(values["boldFolders"] == .bool(false))  // wrong type: default
-    #expect(values["dimFolders"] == .strings(["A", "B"]))
-    #expect(values["headingRule"] == .bool(true))
+    #expect(values["other"] == .strings(["A", "B"]))
+    #expect(values["headingRule"] == .bool(true))  // wrong type: default
     #expect(values["removedOption"] == nil)
     #expect(Set(values.keys) == Set(theme.options.map(\.id)))
+}
+
+@Test func boldAndDimmedFoldersAreNoOptionsOfATheme() throws {
+    let theme = try Theme(
+        json: themeJSON(
+            extra: """
+                "options": [
+                  {"id": "boldFolders", "label": "B", "type": "toggle", "default": true},
+                  {"id": "keep", "label": "K", "type": "toggle", "default": true},
+                  {"id": "dimFolders", "label": "D", "type": "folders", "default": ["A"]}
+                ]
+                """))
+    #expect(theme.options.map(\.id) == ["keep"])
+    #expect(theme.effectiveOptions(stored: ["boldFolders": .bool(false)]).keys.sorted() == ["keep"])
 }
 
 @Test func optionValuesAreCodable() throws {

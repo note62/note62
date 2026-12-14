@@ -1,6 +1,7 @@
 import LockKit
 import SharedUI
 import SwiftUI
+import TasksKit
 import VaultKit
 
 /// Backlinks of the open note (docs/09): the notes that link to it with the lines, and the notes that only
@@ -18,7 +19,7 @@ struct BacklinksPanel: View {
         VStack(spacing: 0) {
             PanelHeader(title: "Backlinks") {
                 if !result.linked.isEmpty {
-                    Text(verbatim: String(result.linked.count)).chromeFont(11).foregroundStyle(chrome.muted)
+                    Text(verbatim: CountText.number(result.linked.count)).chromeFont(11).foregroundStyle(chrome.muted)
                 }
             }
             Group {
@@ -65,11 +66,9 @@ struct BacklinksPanel: View {
     private var list: some View {
         ScrollView {
             LazyVStack(alignment: .leading, spacing: 0) {
-                PanelSectionTitle(title: "Linked Mentions", count: result.linked.count)
-                if result.linked.isEmpty {
-                    Text("No note links here yet.").chromeFont(12).foregroundStyle(chrome.muted)
-                        .padding(.horizontal, 14).padding(.vertical, 4)
-                }
+                PanelSectionTitle(
+                    title: "Links to this note", count: result.linked.count,
+                    help: "Notes that link to this note with [[…]] or embed it.")
                 ForEach(result.linked) { group in
                     // Only the name of the note: the raw Markdown of the line with the link said little (docs/09).
                     VStack(alignment: .leading, spacing: 0) {
@@ -90,11 +89,9 @@ struct BacklinksPanel: View {
                     .padding(.bottom, 4)
                     .accessibilityElement(children: .contain)
                 }
-                PanelSectionTitle(title: "Unlinked Mentions", count: result.unlinked.count)
-                if result.unlinked.isEmpty {
-                    Text("No other note mentions the name.").chromeFont(12).foregroundStyle(chrome.muted)
-                        .padding(.horizontal, 14).padding(.vertical, 4)
-                }
+                PanelSectionTitle(
+                    title: "Mention the name", count: result.unlinked.count,
+                    help: "Notes that have the name or an alias of this note as plain text, without a link.")
                 ForEach(result.unlinked) { mention in
                     VStack(alignment: .leading, spacing: 1) {
                         HStack(spacing: 6) {
@@ -110,9 +107,10 @@ struct BacklinksPanel: View {
                             }
                             .buttonStyle(.plain)
                             Spacer(minLength: 0)
-                            Button("Link") { link(mention) }
+                            Button("Add link") { link(mention) }
                                 .controlSize(.small)
-                                .accessibilityLabel(Text("Link the mention in \(mention.title)"))
+                                .help("Turns the first mention in this note into a link [[Name]]")
+                                .accessibilityLabel(Text("Add link to the mention in \(mention.title)"))
                         }
                     }
                     .padding(.horizontal, 14)

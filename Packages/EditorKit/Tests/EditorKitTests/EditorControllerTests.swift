@@ -66,6 +66,62 @@ private func makeController(
         #expect(gutterLines("") == [0])
     }
 
+    /// The baselines of the numbers of `text` after the caret visited each of `carets` (in that order).
+    private func gutterBaselines(_ text: String, lineHeight: CGFloat, carets: [Int]) -> [[CGFloat]] {
+        var configuration = EditorConfiguration()
+        configuration.showsLineNumbers = true
+        configuration.lineHeight = lineHeight
+        let (controller, _, _, _) = makeController(text, configuration: configuration)
+        controller.scrollView.frame = NSRect(x: 0, y: 0, width: 240, height: 600)
+        let window = NSWindow(
+            contentRect: NSRect(x: 0, y: 0, width: 400, height: 600), styleMask: [.titled], backing: .buffered,
+            defer: false)
+        window.contentView = controller.scrollView
+        window.makeFirstResponder(controller.textView)
+        controller.scrollView.layoutSubtreeIfNeeded()
+        guard let ruler = controller.scrollView.verticalRulerView as? LineNumberRulerView else { return [] }
+        return carets.map { caret in
+            controller.textView.setSelectedRange(NSRange(location: caret, length: 0))
+            return ruler.visibleNumbers().map(\.baseline)
+        }
+    }
+
+    @Test func theNumberOfTheLastEmptyLineStaysPutWhenTheCaretMoves() {
+        for lineHeight: CGFloat in [24, 30] {
+            for text in ["a\nb\n", "a\nb\n\n\n", "a\nb\n\n\n\n\n"] {
+                let end = (text as NSString).length
+                // From the last line up and down again, onto every line.
+                let carets = [end] + Array(stride(from: end - 1, through: 0, by: -1)) + [end]
+                let all = gutterBaselines(text, lineHeight: lineHeight, carets: carets)
+                let first = all[0]
+                #expect(first.count == text.filter { $0 == "\n" }.count + 1)
+                let step = first[1] - first[0]
+                for baselines in all {
+                    #expect(baselines == first, "caret moved the numbers of \(text.debugDescription)")
+                    // Equal spacing: the numbers never overlap.
+                    #expect(zip(baselines, baselines.dropFirst()).allSatisfy { $1 - $0 == step })
+                }
+            }
+        }
+    }
+
+    @Test func theNumbersOfTheLastLinesFollowTypingOnTheLastLine() {
+        var configuration = EditorConfiguration()
+        configuration.showsLineNumbers = true
+        configuration.lineHeight = 24
+        let (controller, _, _, _) = makeController("a\n\n\n", configuration: configuration)
+        controller.scrollView.frame = NSRect(x: 0, y: 0, width: 240, height: 600)
+        controller.scrollView.layoutSubtreeIfNeeded()
+        guard let ruler = controller.scrollView.verticalRulerView as? LineNumberRulerView else { return }
+        let textView = controller.textView
+        textView.insertText("b", replacementRange: textView.selectedRange())
+        textView.setSelectedRange(NSRange(location: 2, length: 0))
+        textView.setSelectedRange(NSRange(location: (textView.string as NSString).length, length: 0))
+        let numbers = ruler.visibleNumbers()
+        #expect(numbers.map(\.line) == [0, 1, 2, 3])
+        #expect(zip(numbers, numbers.dropFirst()).allSatisfy { $1.baseline - $0.baseline == 24 })
+    }
+
     @Test func enterContinuesAList() {
         let (controller, session, _, _) = makeController("- a")
         let handled = controller.textView(controller.textView, doCommandBy: #selector(NSResponder.insertNewline(_:)))

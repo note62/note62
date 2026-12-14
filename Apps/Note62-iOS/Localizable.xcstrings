@@ -17,6 +17,22 @@
         }
       }
     },
+    "%@ Send a message to connect again.": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ Pošlete zprávu a spojí se znovu."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ Send a message to connect again."
+          }
+        }
+      }
+    },
     "%lld conflicts": {
       "localizations": {
         "cs": {
@@ -265,6 +281,422 @@
           "stringUnit": {
             "state": "translated",
             "value": "The attachments of the notes changed. Check the choice and protect again."
+          }
+        }
+      }
+    },
+    "A remote agent runs on your own server over the copy of the vault there. Note62 connects over an encrypted WebSocket (wss://) with a token that stays in the Keychain of this device. The permission level and the folders excluded from agents are passed to the server, which has to enforce them; a server that cannot is not used.": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Vzdálený agent běží na vašem serveru nad tamní kopií vaultu. Note62 se připojuje šifrovaným WebSocketem (wss://) s tokenem, který zůstává v Klíčence tohoto zařízení. Úroveň oprávnění a složky vyloučené z agentů se předají serveru, který je musí vynutit; server, který to neumí, se nepoužije."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "A remote agent runs on your own server over the copy of the vault there. Note62 connects over an encrypted WebSocket (wss://) with a token that stays in the Keychain of this device. The permission level and the folders excluded from agents are passed to the server, which has to enforce them; a server that cannot is not used."
+          }
+        }
+      }
+    },
+    "Add": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Přidat"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Add"
+          }
+        }
+      }
+    },
+    "Agent on the server": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Agent na serveru"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Agent on the server"
+          }
+        }
+      }
+    },
+    "Default": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Výchozí"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Default"
+          }
+        }
+      }
+    },
+    "Not answered": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Bez odpovědi"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Not answered"
+          }
+        }
+      }
+    },
+    "Remote Agents": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Vzdálení agenti"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Remote Agents"
+          }
+        }
+      }
+    },
+    "Remove Agent": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Odebrat agenta"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Remove Agent"
+          }
+        }
+      }
+    },
+    "Remove Token": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Odebrat token"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Remove Token"
+          }
+        }
+      }
+    },
+    "Show in the agent menu": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Zobrazit v nabídce agentů"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Show in the agent menu"
+          }
+        }
+      }
+    },
+    "Testing…": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Zkouším…"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Testing…"
+          }
+        }
+      }
+    },
+    "The address or the agent of the server changed. Send a message to connect to the new one: the conversation goes on, and the agent gets it as context.": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Adresa nebo agent serveru se změnily. Pošlete zprávu a připojí se k novému: konverzace pokračuje a agent ji dostane jako kontext."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The address or the agent of the server changed. Send a message to connect to the new one: the conversation goes on, and the agent gets it as context."
+          }
+        }
+      }
+    },
+    "The agent asks for permission": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Agent žádá o povolení"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The agent asks for permission"
+          }
+        }
+      }
+    },
+    "The agent on the server is not isolated, so the server cannot enforce the permission level and the excluded folders. Note62 does not use it. Ask whoever runs the server.": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Agent na serveru není izolovaný, takže server nemůže vynutit úroveň oprávnění a vyloučené složky. Note62 ho nepoužije. Obraťte se na toho, kdo server provozuje."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The agent on the server is not isolated, so the server cannot enforce the permission level and the excluded folders. Note62 does not use it. Ask whoever runs the server."
+          }
+        }
+      }
+    },
+    "The agent talks to a provider through its API or to a remote agent on your server. Add an API key or a remote agent in the settings; keys and tokens are kept in the Keychain of this device.": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Agent komunikuje s poskytovatelem přes jeho API nebo se vzdáleným agentem na vašem serveru. Přidejte v nastavení klíč API nebo vzdáleného agenta; klíče a tokeny se uloží do Klíčenky tohoto zařízení."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The agent talks to a provider through its API or to a remote agent on your server. Add an API key or a remote agent in the settings; keys and tokens are kept in the Keychain of this device."
+          }
+        }
+      }
+    },
+    "The connection to a remote agent is protected by TLS only. The encryption of the vault and the encrypted transport of the synchronization do not apply to it: whoever ends TLS on the way (a reverse proxy, the inspection of a network) can read the notes the agent works with.": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Spojení se vzdáleným agentem chrání jen TLS. Šifrování vaultu ani šifrovaný přenos synchronizace se na něj nevztahují: kdo cestou TLS ukončuje (reverzní proxy, inspekce sítě), může číst poznámky, se kterými agent pracuje."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The connection to a remote agent is protected by TLS only. The encryption of the vault and the encrypted transport of the synchronization do not apply to it: whoever ends TLS on the way (a reverse proxy, the inspection of a network) can read the notes the agent works with."
+          }
+        }
+      }
+    },
+    "The connection to the agent was lost. Send a message to connect again: the conversation goes on, and the agent gets it as context if it cannot take up the old session.": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Spojení s agentem se přerušilo. Pošlete zprávu a spojí se znovu: konverzace pokračuje a agent ji dostane jako kontext, pokud nemůže navázat na původní relaci."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The connection to the agent was lost. Send a message to connect again: the conversation goes on, and the agent gets it as context if it cannot take up the old session."
+          }
+        }
+      }
+    },
+    "The server could not start the agent.": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Server nemohl agenta spustit."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The server could not start the agent."
+          }
+        }
+      }
+    },
+    "The server does not offer an agent at this address. Check the address, and that the server has an agent set up.": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Server na této adrese žádného agenta nenabízí. Zkontrolujte adresu a že má server agenta nastaveného."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The server does not offer an agent at this address. Check the address, and that the server has an agent set up."
+          }
+        }
+      }
+    },
+    "The synchronization with this server is encrypted, but this connection is not: the agent receives and sends the notes readable, protected by TLS only.": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Synchronizace s tímto serverem je šifrovaná, toto spojení ale ne: agent přijímá a posílá poznámky čitelné, chráněné jen TLS."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The synchronization with this server is encrypted, but this connection is not: the agent receives and sends the notes readable, protected by TLS only."
+          }
+        }
+      }
+    },
+    "The token contains characters that cannot be sent.": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Token obsahuje znaky, které nejdou odeslat."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The token contains characters that cannot be sent."
+          }
+        }
+      }
+    },
+    "The token could not be changed in the Keychain.": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Token se v Klíčence nepodařilo změnit."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The token could not be changed in the Keychain."
+          }
+        }
+      }
+    },
+    "A message is longer than %@.": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Zpráva je delší než %@."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "A message is longer than %@."
+          }
+        }
+      }
+    },
+    "The file is larger than %@.": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Soubor je větší než %@."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The file is larger than %@."
+          }
+        }
+      }
+    },
+    "This conversation was saved with other excluded folders, so it is shown for reading only.": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Konverzace byla uložena s jinými vyloučenými složkami, proto je jen ke čtení."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "This conversation was saved with other excluded folders, so it is shown for reading only."
+          }
+        }
+      }
+    },
+    "The agent gets nothing from this conversation: it starts with a new context, because the earlier messages may quote a note that is protected now.": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Agent z této konverzace nic nedostane: začíná s novým kontextem, protože dřívější zprávy mohou citovat poznámku, která je teď chráněná."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The agent gets nothing from this conversation: it starts with a new context, because the earlier messages may quote a note that is protected now."
+          }
+        }
+      }
+    },
+    "The note keeps the vault's version.": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Poznámka zůstala ve verzi z vaultu."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The note keeps the vault's version."
           }
         }
       }
@@ -653,6 +1085,22 @@
         }
       }
     },
+    "Agent's version, saved when the session ends: %@": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Verze agenta, uloží se při ukončení relace: %@"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Agent's version, saved when the session ends: %@"
+          }
+        }
+      }
+    },
     "Alias: %@": {
       "localizations": {
         "cs": {
@@ -752,15 +1200,51 @@
     "and %lld more": {
       "localizations": {
         "cs": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "a dalších %lld"
+          "variations": {
+            "plural": {
+              "one": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "a další %lld"
+                }
+              },
+              "few": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "a další %lld"
+                }
+              },
+              "many": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "a dalšího %lld"
+                }
+              },
+              "other": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "a dalších %lld"
+                }
+              }
+            }
           }
         },
         "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "and %lld more"
+          "variations": {
+            "plural": {
+              "one": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "and %lld more"
+                }
+              },
+              "other": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "and %lld more"
+                }
+              }
+            }
           }
         }
       }
@@ -2544,15 +3028,51 @@
     "Items stay here for %lld days, then they are deleted for good.": {
       "localizations": {
         "cs": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Položky zůstanou v koši %lld dní, pak se smažou natrvalo."
+          "variations": {
+            "plural": {
+              "one": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "Položky zůstanou v koši %lld den, pak se smažou natrvalo."
+                }
+              },
+              "few": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "Položky zůstanou v koši %lld dny, pak se smažou natrvalo."
+                }
+              },
+              "many": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "Položky zůstanou v koši %lld dne, pak se smažou natrvalo."
+                }
+              },
+              "other": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "Položky zůstanou v koši %lld dní, pak se smažou natrvalo."
+                }
+              }
+            }
           }
         },
         "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Items stay here for %lld days, then they are deleted for good."
+          "variations": {
+            "plural": {
+              "one": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "Items stay here for %lld day, then they are deleted for good."
+                }
+              },
+              "other": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "Items stay here for %lld days, then they are deleted for good."
+                }
+              }
+            }
           }
         }
       }
@@ -3673,6 +4193,22 @@
           "stringUnit": {
             "state": "translated",
             "value": "Not a text file. The versions cannot be compared; choose the one to keep."
+          }
+        }
+      }
+    },
+    "Not applied: the note changed meanwhile": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Nepoužito: poznámka se mezitím změnila"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Not applied: the note changed meanwhile"
           }
         }
       }
@@ -5965,6 +6501,22 @@
         }
       }
     },
+    "Task postponed": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Úkol odložený"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Task postponed"
+          }
+        }
+      }
+    },
     "Tasks": {
       "localizations": {
         "cs": {
@@ -6073,6 +6625,38 @@
           "stringUnit": {
             "state": "translated",
             "value": "The address or the bucket is not valid."
+          }
+        }
+      }
+    },
+    "The agent wanted to delete this note. It was not deleted.": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Agent chtěl tuto poznámku smazat. Nesmazala se."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The agent wanted to delete this note. It was not deleted."
+          }
+        }
+      }
+    },
+    "The agent's change was not written because the note in the vault changed in the meantime. Nothing was overwritten.": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Změna agenta se nezapsala, protože se poznámka ve vaultu mezitím změnila. Nic se nepřepsalo."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The agent's change was not written because the note in the vault changed in the meantime. Nothing was overwritten."
           }
         }
       }
@@ -7885,6 +8469,22 @@
         }
       }
     },
+    "This conversation was held with %@, which is no longer in the settings. It is shown for reading. Choose an agent to continue: only then does it get the earlier messages.": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Tato konverzace byla vedena s agentem %@, který už není v nastavení. Zobrazuje se jen ke čtení. Pro pokračování vyberte agenta: teprve ten dostane dřívější zprávy."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "This conversation was held with %@, which is no longer in the settings. It is shown for reading. Choose an agent to continue: only then does it get the earlier messages."
+          }
+        }
+      }
+    },
     "This file is protected and cannot be opened here.": {
       "localizations": {
         "cs": {
@@ -8169,6 +8769,22 @@
           "stringUnit": {
             "state": "translated",
             "value": "Today"
+          }
+        }
+      }
+    },
+    "Token": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Token"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Token"
           }
         }
       }
@@ -8809,6 +9425,38 @@
           "stringUnit": {
             "state": "translated",
             "value": "Write these 24 words down in this order and keep them safe. They are not shown again."
+          }
+        }
+      }
+    },
+    "Your answer: %@": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Vaše odpověď: %@"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Your answer: %@"
+          }
+        }
+      }
+    },
+    "Your latest changes could not be synchronized, so the agent on the server would work with an older copy of the notes. Check the synchronization and send the message again.": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Vaše poslední změny se nepodařilo synchronizovat, agent na serveru by tedy pracoval se starší kopií poznámek. Zkontrolujte synchronizaci a pošlete zprávu znovu."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Your latest changes could not be synchronized, so the agent on the server would work with an older copy of the notes. Check the synchronization and send the message again."
           }
         }
       }
@@ -9760,15 +10408,51 @@
     "Selection · %lld characters": {
       "localizations": {
         "cs": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Výběr · %lld znaků"
+          "variations": {
+            "plural": {
+              "one": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "Výběr · %lld znak"
+                }
+              },
+              "few": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "Výběr · %lld znaky"
+                }
+              },
+              "many": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "Výběr · %lld znaku"
+                }
+              },
+              "other": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "Výběr · %lld znaků"
+                }
+              }
+            }
           }
         },
         "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Selection · %lld characters"
+          "variations": {
+            "plural": {
+              "one": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "Selection · %lld character"
+                }
+              },
+              "other": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "Selection · %lld characters"
+                }
+              }
+            }
           }
         }
       }
@@ -9856,15 +10540,51 @@
     "%lld tokens in this conversation": {
       "localizations": {
         "cs": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Tokenů v této konverzaci: %lld"
+          "variations": {
+            "plural": {
+              "one": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld token v této konverzaci"
+                }
+              },
+              "few": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld tokeny v této konverzaci"
+                }
+              },
+              "many": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld tokenu v této konverzaci"
+                }
+              },
+              "other": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld tokenů v této konverzaci"
+                }
+              }
+            }
           }
         },
         "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "%lld tokens in this conversation"
+          "variations": {
+            "plural": {
+              "one": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld token in this conversation"
+                }
+              },
+              "other": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld tokens in this conversation"
+                }
+              }
+            }
           }
         }
       }
@@ -9922,13 +10642,69 @@
         "cs": {
           "stringUnit": {
             "state": "translated",
-            "value": "Kontext: %@, výběr o %lld znacích"
+            "value": "Kontext: %@, výběr o %#@count@"
+          },
+          "substitutions": {
+            "count": {
+              "argNum": 2,
+              "formatSpecifier": "lld",
+              "variations": {
+                "plural": {
+                  "one": {
+                    "stringUnit": {
+                      "state": "translated",
+                      "value": "%lld znaku"
+                    }
+                  },
+                  "few": {
+                    "stringUnit": {
+                      "state": "translated",
+                      "value": "%lld znacích"
+                    }
+                  },
+                  "many": {
+                    "stringUnit": {
+                      "state": "translated",
+                      "value": "%lld znaku"
+                    }
+                  },
+                  "other": {
+                    "stringUnit": {
+                      "state": "translated",
+                      "value": "%lld znacích"
+                    }
+                  }
+                }
+              }
+            }
           }
         },
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Context: %@, selection of %lld characters"
+            "value": "Context: %@, selection of %#@count@"
+          },
+          "substitutions": {
+            "count": {
+              "argNum": 2,
+              "formatSpecifier": "lld",
+              "variations": {
+                "plural": {
+                  "one": {
+                    "stringUnit": {
+                      "state": "translated",
+                      "value": "%lld character"
+                    }
+                  },
+                  "other": {
+                    "stringUnit": {
+                      "state": "translated",
+                      "value": "%lld characters"
+                    }
+                  }
+                }
+              }
+            }
           }
         }
       }
@@ -11301,6 +12077,22 @@
         }
       }
     },
+    "Postponed": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Odložené"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Postponed"
+          }
+        }
+      }
+    },
     "Prepared %@": {
       "localizations": {
         "cs": {
@@ -11841,22 +12633,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "Set up an agent"
-          }
-        }
-      }
-    },
-    "The agent talks to a provider through its API. Add an API key in the settings; it is kept in the Keychain of this device.": {
-      "localizations": {
-        "cs": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Agent komunikuje s poskytovatelem přes jeho API. Přidejte v nastavení klíč API; uloží se do Klíčenky tohoto zařízení."
-          }
-        },
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "The agent talks to a provider through its API. Add an API key in the settings; it is kept in the Keychain of this device."
           }
         }
       }
@@ -12689,6 +13465,234 @@
           "stringUnit": {
             "state": "translated",
             "value": "You saved this note from the editor during the turn as well, so the agent’s part cannot be told apart. Check the note yourself: nothing can be undone here."
+          }
+        }
+      }
+    },
+    "Conversation History": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Historie konverzací"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Conversation History"
+          }
+        }
+      }
+    },
+    "Delete All": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Smazat vše"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Delete All"
+          }
+        }
+      }
+    },
+    "Delete Conversation": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Smazat konverzaci"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Delete Conversation"
+          }
+        }
+      }
+    },
+    "No saved conversations.": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Žádné uložené konverzace."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "No saved conversations."
+          }
+        }
+      }
+    },
+    "Locked Conversation": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Zamčená konverzace"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Locked Conversation"
+          }
+        }
+      }
+    },
+    "Unlock the notes to open this conversation.": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Pro otevření této konverzace odemkni poznámky."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Unlock the notes to open this conversation."
+          }
+        }
+      }
+    },
+    "This conversation can no longer be opened.": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Tuto konverzaci už nelze otevřít."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "This conversation can no longer be opened."
+          }
+        }
+      }
+    },
+    "Delete all saved conversations?": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Smazat všechny uložené konverzace?"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Delete all saved conversations?"
+          }
+        }
+      }
+    },
+    "They cannot be restored.": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Nelze je obnovit."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "They cannot be restored."
+          }
+        }
+      }
+    },
+    "%lld saved conversations held a note that is protected now and could not be encrypted, so they were removed.": {
+      "localizations": {
+        "cs": {
+          "variations": {
+            "plural": {
+              "one": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld uložená konverzace obsahovala nově chráněnou poznámku a nešla zašifrovat, proto byla odstraněna."
+                }
+              },
+              "few": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld uložené konverzace obsahovaly nově chráněnou poznámku a nešly zašifrovat, proto byly odstraněny."
+                }
+              },
+              "many": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld uložené konverzace obsahovaly nově chráněnou poznámku a nešly zašifrovat, proto byly odstraněny."
+                }
+              },
+              "other": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld uložených konverzací obsahovalo nově chráněnou poznámku a nešly zašifrovat, proto bylo odstraněno."
+                }
+              }
+            }
+          }
+        },
+        "en": {
+          "variations": {
+            "plural": {
+              "one": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld saved conversation held a note that is protected now and could not be encrypted, so it was removed."
+                }
+              },
+              "other": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld saved conversations held a note that is protected now and could not be encrypted, so they were removed."
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "Delete the conversation “%@”": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Smazat konverzaci „%@“"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Delete the conversation “%@”"
+          }
+        }
+      }
+    },
+    "Continue the Last Conversation": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Pokračovat v poslední konverzaci"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Continue the Last Conversation"
           }
         }
       }

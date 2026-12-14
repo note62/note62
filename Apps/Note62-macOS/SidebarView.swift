@@ -32,6 +32,7 @@ struct SidebarView: View {
                 switch section {
                 case .files:
                     FilesSidebar(session: session, lockFlow: $lockFlow, refactor: $refactor, takesFocus: takesFocus)
+                case .favorites: FavoritesSection(session: session)
                 case .tasks: TaskViewsSection(session: session)
                 case .views: SavedViewsSection(session: session)
                 // Another session is another view, so that it counts as a panel that appeared.
@@ -74,7 +75,10 @@ private struct SidebarHeader: View {
     let pin: (() -> Void)?
     let unpin: (() -> Void)?
     @Environment(\.chrome) private var chrome
+    @Environment(\.newItemBinding) private var newItem
     @AppStorage("sidebarSort") private var sortRaw = TreeSortOrder.nameAscending.rawValue
+    @AppStorage("tagsSort") private var tagSortRaw = TagSortOrder.frequency.rawValue
+    @AppStorage("favoritesSort") private var favoritesSortRaw = FavoriteOrder.custom.rawValue
 
     private var sort: TreeSortOrder { TreeSortOrder(rawValue: sortRaw) ?? .nameAscending }
 
@@ -87,7 +91,7 @@ private struct SidebarHeader: View {
             if section == .files {
                 Spacer(minLength: 0)
                 HeaderIconButton(symbol: "square.and.pencil", label: "New Note", help: "New Note (⌘N)") {
-                    Task { await session.createNote(named: String(localized: "Untitled"), in: session.newNoteFolder) }
+                    newItem?.wrappedValue = session.newItemModel(.note)
                 }
                 HeaderIconButton(symbol: "folder.badge.plus", label: "New Folder") {
                     let name = String(localized: "New Folder")
@@ -105,6 +109,8 @@ private struct SidebarHeader: View {
                 Spacer(minLength: 0)
                 if section == .views { NewViewMenu(session: session) }
                 if section == .tasks { NewTaskButton(session: session) }
+                if section == .tags { tagSortMenu }
+                if section == .favorites { favoritesSortMenu }
             }
         }
         .padding(.horizontal, 8)
@@ -123,6 +129,47 @@ private struct SidebarHeader: View {
                 symbol: "pin.slash", label: "Unpin Sidebar",
                 help: "Hide the sidebar; the ribbon opens it over the note (⌃⌘S)", action: unpin)
         }
+    }
+
+    /// The order of the list of tags, kept apart from the order of the files.
+    private var tagSortMenu: some View {
+        Menu {
+            Picker("Sort", selection: $tagSortRaw) {
+                Text("Name (A to Z)").tag(TagSortOrder.name.rawValue)
+                Text("Frequency (most notes first)").tag(TagSortOrder.frequency.rawValue)
+            }
+            .pickerStyle(.inline)
+            .labelsHidden()
+        } label: {
+            HeaderIcon(symbol: "arrow.up.arrow.down")
+        }
+        .menuStyle(.button)
+        .menuIndicator(.hidden)
+        .buttonStyle(.plain)
+        .fixedSize()
+        .help("Sort")
+        .accessibilityLabel(Text("Sort"))
+    }
+
+    /// The order of the favorites: the user's own (dragging), by name, by the last change.
+    private var favoritesSortMenu: some View {
+        Menu {
+            Picker("Sort", selection: $favoritesSortRaw) {
+                Text("Custom order").tag(FavoriteOrder.custom.rawValue)
+                Text("Name (A to Z)").tag(FavoriteOrder.name.rawValue)
+                Text("Last modified (newest first)").tag(FavoriteOrder.modified.rawValue)
+            }
+            .pickerStyle(.inline)
+            .labelsHidden()
+        } label: {
+            HeaderIcon(symbol: "arrow.up.arrow.down")
+        }
+        .menuStyle(.button)
+        .menuIndicator(.hidden)
+        .buttonStyle(.plain)
+        .fixedSize()
+        .help("Sort")
+        .accessibilityLabel(Text("Sort"))
     }
 
     private var sortMenu: some View {
@@ -154,10 +201,9 @@ private struct FilesSidebar: View {
     @Binding var refactor: RefactorModel?
     var takesFocus = false
     @Environment(AppearanceModel.self) private var appearance
-    @Environment(\.colorScheme) private var colorScheme
-    @Environment(\.colorSchemeContrast) private var contrast
     @Environment(\.chrome) private var chrome
     @Environment(\.itemActions) private var itemActions
+    @Environment(\.newItemBinding) private var newItem
     @FocusState private var focused: Bool
 
     /// The actions on the selected item, for the File menu while the tree has the focus (⌘⌫ moves it to the trash).
@@ -169,10 +215,9 @@ private struct FilesSidebar: View {
     }
 
     var body: some View {
-        // The options of the theme that style the tree (docs/14): bold and dimmed folders.
-        let options = appearance.active(colorScheme, contrast).options
-        let boldFolders = options["boldFolders"]?.boolValue ?? false
-        let dimmed = Set(options["dimFolders"]?.foldersValue ?? [])
+        // The settings that style the tree (docs/14): bold and dimmed folders, the same for every theme.
+        let boldFolders = appearance.settings.boldFolders
+        let dimmed = Set(appearance.settings.dimFolders)
         VStack(spacing: 0) {
             ScrollViewReader { proxy in
                 ScrollView {
@@ -282,7 +327,7 @@ private struct FilesSidebar: View {
             Button("Show in Finder") { AttachmentOpener.showInFinder(row.id, in: session) }
             Divider()
         case .folder:
-            Menu("New Diagram") { NewDiagramButtons(session: session) { row.id } }
+            Menu("New Diagram") { NewDiagramButtons(session: session, newItem: newItem) { row.id } }
             Divider()
         }
         let list = NoteActionList(session: session, items: itemActions, lockFlow: $lockFlow)
@@ -346,7 +391,7 @@ private struct FilesSidebar: View {
 }
 
 /// One row of the tree, 24 pt: the chevron of a folder, the icon of the kind and the name.
-private struct SidebarRow: View {
+struct SidebarRow: View {
     let row: TreeRow
     let isSelected: Bool
     var boldFolder = false

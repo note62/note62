@@ -12,6 +12,7 @@
 "task.progress" = "Task in progress";
 "task.done" = "Completed task";
 "task.cancelled" = "Cancelled task";
+"task.postponed" = "Postponed task";
 "diagram.error" = "Diagram error";
 "diagram.zoom" = "Show diagram at full size";
 "diagram.zoom.close" = "Close";
@@ -25,7 +26,10 @@
 "view.empty" = "No notes match";
 "view.error" = "Error in the view block";
 "view.open" = "Open as a view";
-"view.more" = "%d more not shown";
+"view.more.one" = "%d more not shown";
+"view.more.few" = "%d more not shown";
+"view.more.many" = "%d more not shown";
+"view.more.other" = "%d more not shown";
 "view.undated" = "Undated";
 "due.today" = "Today";
 "due.tomorrow" = "Tomorrow";
@@ -33,6 +37,7 @@
 "menu.task.progress" = "In Progress";
 "menu.task.done" = "Done";
 "menu.task.cancelled" = "Cancelled";
+"menu.task.postponed" = "Postponed";
 "menu.task.priority" = "Priority";
 "menu.task.priority.none" = "None";
 "menu.task.priority.low" = "Low (!)";

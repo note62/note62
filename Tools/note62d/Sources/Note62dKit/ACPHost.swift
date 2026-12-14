@@ -129,10 +129,18 @@ struct ACPConfigure: Equatable {
 
     var level: Level
     var excludedFolders: [String]
+    /// The events the client asked the server to send (`events` of `configure`); a client that does not know an event
+    /// never gets it.
+    var events: Set<String> = []
+
+    /// The event that tells the client a write of the agent ended in a conflict (docs/13).
+    static let conflictEvent = "conflict"
+    var wantsConflictEvents: Bool { events.contains(Self.conflictEvent) }
 
     /// The most folders a client may exclude, and the longest path of one.
     static let maxFolders = 1000
     static let maxPathBytes = 1024
+    static let maxEvents = 32
 
     /// Nil when the message is not a well-formed `configure`.
     init?(_ text: String) {
@@ -151,5 +159,10 @@ struct ACPConfigure: Equatable {
         }
         self.level = level
         excludedFolders = folders
+        // Unknown names are ignored (a newer client); the list is bounded like the other lists.
+        if let value = message["events"] {
+            guard let items = value.arrayValue, items.count <= Self.maxEvents else { return nil }
+            events = Set(items.compactMap(\.stringValue))
+        }
     }
 }

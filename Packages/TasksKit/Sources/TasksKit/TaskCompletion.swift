@@ -30,7 +30,7 @@ extension TaskItem {
     ///   character of the note is unchanged.
     ///
     /// Returns nil, and changes nothing, when `line` is out of range, the line is not a task (including a task
-    /// in a code block, a comment or a quote that is code), the task is not open or in progress, it has no
+    /// in a code block, a comment or a quote that is code), the task is not open, in progress or postponed, it has no
     /// recurrence, the next date would be outside the years 1...9999, or no copy of the line can be inserted without
     /// changing which lines of the note are tasks, comments or code, or without losing its due date or recurrence
     /// (checked by parsing the result; as a last resort the copy loses its one unmatched `%%`).
@@ -38,7 +38,7 @@ extension TaskItem {
         guard line >= 0 else { return nil }
         let lines = splitLines(text)
         guard line < lines.count, let task = parseAll(in: text).first(where: { $0.lineNumber == line }),
-            let recurrence = task.recurrence, task.state == .open || task.state == .inProgress,
+            let recurrence = task.recurrence, [.open, .inProgress, .postponed].contains(task.state),
             let next = recurrence.nextOccurrence(after: task.due?.date ?? today, notBefore: today)
         else { return nil }
         let nextDue = TaskDue(date: next, time: task.due?.time)

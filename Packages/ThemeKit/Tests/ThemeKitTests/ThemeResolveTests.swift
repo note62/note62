@@ -122,3 +122,34 @@ private func hex(_ theme: Theme, _ token: ColorToken, accent: RGBA? = nil) -> St
         #expect(error.issues.count == ThemeValidationError.maxIssues)
     }
 }
+
+@Test(arguments: Theme.builtIn.map(\.id), Appearance.allCases)
+func everyBuiltInThemeColorsTheSyntaxOfDiagrams(id: String, appearance: Appearance) throws {
+    let theme = try #require(Theme.builtIn.first { $0.id == id })
+    let tokens = try #require(theme.resolved(appearance))
+    let colors = [ColorToken.syntaxKeyword, .syntaxOperator, .syntaxString, .syntaxNumber].map { tokens[$0] }
+    // Four different colors, none of them the plain text.
+    #expect(Set(colors.map(\.hex)).count == 4)
+    #expect(!colors.contains(tokens[.text]))
+}
+
+@Test func aThemeWithoutTheDiagramTokensTakesTheDefaultOnes() throws {
+    let result = try theme(light: ##""text": "#010203""##)
+    for token in [ColorToken.syntaxKeyword, .syntaxOperator, .syntaxString, .syntaxNumber] {
+        #expect(hex(result, token) == hex(Theme.note62, token), "\(token)")
+    }
+}
+
+@Test func aThemeCanSetTheDiagramTokens() throws {
+    let result = try theme(
+        light: ##""accent": "#112233", "syntax": {"keyword": "accent", "operator": "#445566", "number": "#778899"}"##)
+    #expect(hex(result, .syntaxKeyword) == "#112233")
+    #expect(hex(result, .syntaxOperator) == "#445566")
+    #expect(hex(result, .syntaxNumber) == "#778899")
+    #expect(hex(result, .syntaxString) == hex(Theme.note62, .syntaxString))
+}
+
+@Test func theDiagramTokensHaveCSSNames() {
+    #expect(ColorToken.syntaxKeyword.cssName == "--n62-syntax-keyword")
+    #expect(ColorToken.syntaxOperator.cssName == "--n62-syntax-operator")
+}

@@ -279,7 +279,7 @@ private func listTasksTool(_ config: VaultToolsConfiguration) -> AgentTool {
         spec: ToolSpec(
             name: "list_tasks",
             description:
-                "Tasks of the vault by view: today, overdue, upcoming, in-progress, no-date, tag, done. "
+                "Tasks of the vault by view: today, overdue, upcoming, in-progress, postponed, no-date, tag, done. "
                 + "Tasks of locked notes are not included. Lines are 1-based.",
             inputSchema: schema([
                 "view": ["type": "string", "enum": .array(views), "description": "The view (default 'today')."],
@@ -333,6 +333,7 @@ private func taskJSON(_ indexed: IndexedTask, group: TaskGroupKind) -> JSONValue
     case .inProgress: state = "in-progress"
     case .done: state = "done"
     case .cancelled: state = "cancelled"
+    case .postponed: state = "postponed"
     }
     let label: String
     switch group {

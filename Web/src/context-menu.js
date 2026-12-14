@@ -2,7 +2,7 @@
 // describes the spot; the host builds the native menu from it. Nothing is trusted from the DOM that a note's raw
 // HTML could forge: the task of a ```tasks block is looked up in what Swift supplied (as for a click on its circle).
 
-const TASK_STATES = new Set(["open", "progress", "done", "cancelled"]);
+const TASK_STATES = new Set(["open", "progress", "done", "cancelled", "postponed"]);
 
 /** data-line is user-controllable through raw HTML: only a non-negative integer is a source line. */
 export function sourceLine(el) {

@@ -7,7 +7,6 @@
 "date.noTime" = "No time";
 "date.cancel" = "Cancel";
 "date.time" = "Time";
-"date.timePlaceholder" = "HH:MM";
 "date.repeat" = "Repeat";
 "date.repeat.none" = "None";
 "date.repeat.day" = "Every day";
@@ -76,6 +75,7 @@
 "shortcut.toggleTask" = "Toggle Task Done";
 "shortcut.taskInProgress" = "Task In Progress";
 "shortcut.taskCancelled" = "Task Cancelled";
+"shortcut.taskPostponed" = "Task Postponed";
 "shortcut.bold" = "Bold";
 "shortcut.italic" = "Italic";
 "shortcut.strikethrough" = "Strikethrough";
@@ -102,7 +102,7 @@
 "find.toggleReplace" = "Replace";
 "find.replace" = "Replace";
 "find.replaceAll" = "Replace All";
-"find.position" = "%1$d of %2$d";
-"find.total" = "Results: %d";
+"find.position" = "%1$@ of %2$@";
+"find.total" = "Results: %@";
 "find.none" = "No results";
 "find.invalid" = "Invalid regular expression";

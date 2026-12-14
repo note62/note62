@@ -205,6 +205,11 @@ public final class VaultSession {
     @ObservationIgnored let savedViewsWatch = SavedViewsWatch()
     @ObservationIgnored let folderRolesWatch = SavedViewsWatch()
     @ObservationIgnored var noteTask: Task<Void, Never>?
+    /// Opens what the window shows when its last tab was closed (``VaultSession/openEmptyWindowTarget()``).
+    @ObservationIgnored var emptyWindowTask: Task<Void, Never>?
+    /// Whether a window without a tab opens ``VaultSession/emptyWindowTarget()``: the window of the Mac does; the
+    /// phone follows a deleted note with its own navigation and must not get a note it did not ask for.
+    @ObservationIgnored var fillsEmptyWindow = VaultSession.platformFillsEmptyWindow
     @ObservationIgnored private var started = false
     /// ``stop()`` ran; a ``start()`` still scanning must not arm anything.
     @ObservationIgnored private var stopped = false
@@ -250,6 +255,8 @@ public final class VaultSession {
     }
     /// Pinned notes, the last note put into the trash and the last paths that changed (``VaultSession/pinnedNotes``).
     let items = ItemTracking()
+    /// The favorite notes (docs/09, ``VaultSession/favoritePaths``).
+    @ObservationIgnored lazy var favorites = FavoritesHub.shared(for: vault)
     /// A line to show once the note at `path` is in the editor.
     @ObservationIgnored var pendingReveal: (path: String, line: Int)?
     /// The views that were opened from a definition and are not saved yet, by the id of their tab entry.
@@ -319,6 +326,8 @@ public final class VaultSession {
         startIndexing()
         startTrashSweep()
         startSavedViewsWatch()
+        await refreshFavorites()
+        guard !stopped else { return }
         startFolderRolesWatch()
         syncAttached = sync != nil
         sync?.attach()
@@ -337,6 +346,7 @@ public final class VaultSession {
     public func stop() {
         stopped = true
         isStopped = true
+        emptyWindowTask?.cancel()
         recordCaret()
         persistWorkspace()
         openNote?.close(finally: true)

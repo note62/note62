@@ -119,7 +119,7 @@ public enum ICalExport {
             let task = item.entry.task
             guard task.due != nil else { return false }
             switch task.state {
-            case .open, .inProgress: break
+            case .open, .inProgress, .postponed: break
             case .done:
                 guard let doneStart, let completed = task.completedOn, completed >= doneStart else { return false }
             case .cancelled: return false
@@ -185,16 +185,22 @@ private struct ItemContext {
             // RFC 5545: 1 is the highest, 9 the lowest, 5 the middle.
             writer.add("PRIORITY", priority == .high ? "1" : priority == .medium ? "5" : "9")
         }
-        if !isEvent { writeTodoStatus(task, to: &writer) }
+        if !isEvent {
+            writeTodoStatus(task, to: &writer)
+        } else if task.state == .postponed {
+            // An event has no "needs action"; a postponed one is the closest to "not firm now".
+            writer.add("STATUS", "TENTATIVE")
+        }
         if !task.tags.isEmpty {
             writer.add("CATEGORIES", task.tags.map { ICalWriter.escapeText($0) }.joined(separator: ","))
         }
         let link =
-            "note62://open?vault=\(ICalWriter.percentEncode(configuration.vaultName))"
+            "note62://open?vault=\(ICalWriter.percentEncode(configuration.vaultName, keepingSlash: false))"
             + "&path=\(ICalWriter.percentEncode(item.entry.notePath))"
         writer.add("DESCRIPTION", ICalWriter.escapeText(item.entry.notePath + "\n" + link))
         writer.add("URL", link)
-        if due.time != nil, let minutes = configuration.alarmMinutesBefore {
+        // A postponed task is exported without an alarm: nobody is working on it now.
+        if due.time != nil, task.state != .postponed, let minutes = configuration.alarmMinutesBefore {
             writeAlarm(minutes, summary: summary, isEvent: isEvent, to: &writer)
         }
         writer.end(component)
@@ -235,7 +241,7 @@ private struct ItemContext {
 
     private func writeTodoStatus(_ task: TaskItem, to writer: inout ICalWriter) {
         switch task.state {
-        case .open: writer.add("STATUS", "NEEDS-ACTION")
+        case .open, .postponed: writer.add("STATUS", "NEEDS-ACTION")
         case .inProgress: writer.add("STATUS", "IN-PROCESS")
         case .done, .cancelled:
             writer.add("STATUS", task.state == .done ? "COMPLETED" : "CANCELLED")

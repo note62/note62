@@ -10,7 +10,8 @@ struct TaskRowView: View {
     @Environment(\.themePalette) private var palette
 
     private var task: TaskItem { row.task }
-    private var isClosed: Bool { task.state == .done || task.state == .cancelled }
+    private var isClosed: Bool { task.state == .done || task.state == .cancelled || task.state == .postponed }
+    private var isStruck: Bool { task.state == .done || task.state == .cancelled }
 
     var body: some View {
         HStack(alignment: .top, spacing: 0) {
@@ -20,7 +21,7 @@ struct TaskRowView: View {
             } label: {
                 VStack(alignment: .leading, spacing: 4) {
                     Text(verbatim: task.text)
-                        .strikethrough(isClosed)
+                        .strikethrough(isStruck)
                         .foregroundStyle(isClosed ? palette.muted : palette.text)
                         .frame(maxWidth: .infinity, alignment: .leading)
                     details
@@ -78,7 +79,7 @@ struct TaskRowView: View {
                 Text(verbatim: "#\(tag)").font(.footnote).foregroundStyle(palette.tag)
             }
             if row.subtaskCount > 0 {
-                Text(verbatim: "\(row.completedSubtaskCount)/\(row.subtaskCount)")
+                Text(verbatim: CountText.ratio(row.completedSubtaskCount, of: row.subtaskCount))
                     .font(.footnote)
                     .foregroundStyle(palette.muted)
                     .monospacedDigit()
@@ -141,6 +142,9 @@ struct TaskMarker: View {
                 case .cancelled:
                     square.strokeBorder(palette.faint, lineWidth: 1.5)
                     Rectangle().fill(palette.faint).frame(width: side / 2, height: 1.5)
+                case .postponed:
+                    square.strokeBorder(palette.faint, lineWidth: 1.5)
+                    Text(verbatim: "~").font(.footnote.weight(.bold)).foregroundStyle(palette.faint)
                 }
             }
             .frame(width: side, height: side)
@@ -152,7 +156,7 @@ struct TaskMarker: View {
         .accessibilityValue(Text(stateLabel))
     }
 
-    private var isClosed: Bool { state == .done || state == .cancelled }
+    private var isClosed: Bool { state == .done || state == .cancelled || state == .postponed }
 
     private var stateLabel: LocalizedStringKey {
         switch state {
@@ -160,6 +164,7 @@ struct TaskMarker: View {
         case .inProgress: "Task in progress"
         case .done: "Task done"
         case .cancelled: "Task cancelled"
+        case .postponed: "Task postponed"
         }
     }
 }

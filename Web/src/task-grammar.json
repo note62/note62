@@ -1,9 +1,9 @@
 {
   "_comment": "Single definition of the task token grammar (docs/07). Read by the JS renderer (Web/src/plugins) and by Swift (TaskEditing); both run the same `cases` in their tests, so the two sides cannot drift apart. Patterns are valid JS and ICU regular expressions.",
-  "states": " @xX-",
+  "states": " @xX-~",
   "tokens": {
     "taskState": {
-      "pattern": "\\[([ @xX-])\\](?= |$)",
+      "pattern": "\\[([ @xX~-])\\](?= |$)",
       "flags": ""
     },
     "date": {
@@ -254,6 +254,13 @@
       "[x]",
       [
         "[x]"
+      ]
+    ],
+    [
+      "taskState",
+      "[~] a",
+      [
+        "[~]"
       ]
     ],
     [

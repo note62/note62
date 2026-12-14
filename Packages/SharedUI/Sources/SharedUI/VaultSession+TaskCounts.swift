@@ -2,31 +2,36 @@ import Foundation
 import IndexKit
 import TasksKit
 
-/// The numbers next to the task views in the sidebar (docs/09, docs/07): due today, overdue, in progress and
+/// The numbers next to the task views in the sidebar (docs/09, docs/07): due today, overdue, in progress, postponed and
 /// due in the next days, without a date, done in the last days, and all open tasks (the view by area). Each is the
 /// number of tasks the view shows when opened (the view by priority: the open ones that have a priority).
+/// ``highPriority`` is the open ones with `!!!`, a number of the status bar (docs/09), not of a view.
 public struct TaskViewCounts: Sendable, Equatable {
     public var today = 0
     public var overdue = 0
     public var inProgress = 0
+    public var postponed = 0
     public var upcoming = 0
     public var noDate = 0
     public var done = 0
     public var byArea = 0
     public var byPriority = 0
+    public var highPriority = 0
 
     public init(
         today: Int = 0, overdue: Int = 0, inProgress: Int = 0, upcoming: Int = 0, noDate: Int = 0, done: Int = 0,
-        byArea: Int = 0, byPriority: Int = 0
+        byArea: Int = 0, byPriority: Int = 0, highPriority: Int = 0, postponed: Int = 0
     ) {
         self.today = today
         self.overdue = overdue
         self.inProgress = inProgress
+        self.postponed = postponed
         self.upcoming = upcoming
         self.noDate = noDate
         self.done = done
         self.byArea = byArea
         self.byPriority = byPriority
+        self.highPriority = highPriority
     }
 }
 
@@ -49,7 +54,8 @@ extension VaultSession {
             let counts = TaskViewCounts(
                 today: found.today, overdue: found.overdue, inProgress: found.inProgress, upcoming: found.upcoming,
                 noDate: found.noDate, done: found.done, byArea: found.byArea,
-                byPriority: found.byPriority)
+                byPriority: found.byPriority, highPriority: found.highPriority,
+                postponed: found.postponed)
             guard let self, generation > enrichmentJob.taskCountsApplied else { return }
             enrichmentJob.taskCountsApplied = generation
             scheduleOverdueBoundary(context: context, now: now, dueTimes: found.dueTimesToday)

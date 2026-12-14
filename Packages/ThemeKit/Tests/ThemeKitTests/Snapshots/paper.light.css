@@ -37,10 +37,13 @@
   --n62-syntax-frontmatter-key: #5B4A8A;
   --n62-syntax-priority: #A04000;
   --n62-syntax-block-id: #6B5F4E;
+  --n62-syntax-keyword: #8A2E6B;
+  --n62-syntax-operator: #8A4B00;
+  --n62-syntax-string: #2E6B1F;
+  --n62-syntax-number: #1F5F7A;
   --n62-highlight-weight: 700;
   --n62-font-ui: system-ui, -apple-system, sans-serif;
   --n62-font-editor: ui-serif, "New York", Georgia, serif;
   --n62-font-preview: ui-serif, "New York", Georgia, serif;
-  --n62-opt-bold-folders: 0;
   --n62-opt-heading-rule: 0;
 }

@@ -12,6 +12,7 @@
 "task.progress" = "Rozpracovaný úkol";
 "task.done" = "Hotový úkol";
 "task.cancelled" = "Zrušený úkol";
+"task.postponed" = "Odložený úkol";
 "diagram.error" = "Chyba v diagramu";
 "diagram.zoom" = "Zobrazit diagram v plné velikosti";
 "diagram.zoom.close" = "Zavřít";
@@ -25,7 +26,10 @@
 "view.empty" = "Žádné poznámky nevyhovují";
 "view.error" = "Chyba v bloku view";
 "view.open" = "Otevřít jako pohled";
-"view.more" = "%d dalších se nezobrazuje";
+"view.more.one" = "%d další se nezobrazuje";
+"view.more.few" = "%d další se nezobrazují";
+"view.more.many" = "%d dalšího se nezobrazuje";
+"view.more.other" = "%d dalších se nezobrazuje";
 "view.undated" = "Bez termínu";
 "due.today" = "Dnes";
 "due.tomorrow" = "Zítra";
@@ -33,6 +37,7 @@
 "menu.task.progress" = "Rozpracovaný";
 "menu.task.done" = "Hotový";
 "menu.task.cancelled" = "Zrušený";
+"menu.task.postponed" = "Odložený";
 "menu.task.priority" = "Priorita";
 "menu.task.priority.none" = "Žádná";
 "menu.task.priority.low" = "Nízká (!)";

@@ -37,9 +37,12 @@
   --n62-syntax-frontmatter-key: #B8DAFF;
   --n62-syntax-priority: #FFC27A;
   --n62-syntax-block-id: #D0D0D0;
+  --n62-syntax-keyword: #FFA0E8;
+  --n62-syntax-operator: #FFC27A;
+  --n62-syntax-string: #8CF0A0;
+  --n62-syntax-number: #9AD7FF;
   --n62-highlight-weight: 700;
   --n62-font-ui: system-ui, -apple-system, sans-serif;
   --n62-font-editor: ui-monospace, SFMono-Regular, Menlo, monospace;
   --n62-font-preview: system-ui, -apple-system, sans-serif;
-  --n62-opt-bold-folders: 1;
 }

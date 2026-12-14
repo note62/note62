@@ -186,6 +186,8 @@ struct TaskCountsTests {
             - [x] hotový před týdnem done:2026-12-03
             - [x] hotový bez data
             - [-] zrušený @2026-12-10 !!
+            - [~] odložený @2026-12-09 !!!
+            - [~] odložený bez data
             - [ ] za 14 dní @2026-12-24 !
             - [ ] za 15 dní @2026-12-25
             - [ ] opakovaný @2026-12-11 every day
@@ -200,16 +202,20 @@ struct TaskCountsTests {
         #expect(counts.inProgress == 2)
         #expect(counts.upcoming == 2)
         #expect(counts.noDate == 1)
+        // Postponed tasks are in no other number, whatever their date or priority.
+        #expect(counts.postponed == 2)
         #expect(counts.done == 2)
         #expect(counts.byArea == 9)
         // Open and in-progress tasks with a priority only: not the done and cancelled ones, not the ones without.
         #expect(counts.byPriority == 3)
+        // Only the open `!!!` one: the done `!!!` task and the lower priorities are not counted.
+        #expect(counts.highPriority == 1)
         let lateTime = try #require(TaskTime(hour: 23, minute: 59))
         #expect(counts.dueTimesToday == [lateTime])
         for (view, number) in [
             (TaskView.today, counts.today + counts.overdue), (.overdue, counts.overdue),
             (.inProgress, counts.inProgress), (.upcoming, counts.upcoming), (.noDate, counts.noDate),
-            (.done, counts.done),
+            (.done, counts.done), (.postponed, counts.postponed),
         ] {
             let tasks = try await index.tasks(TaskQuery(view: view), context: context).flatMap(\.tasks)
             #expect(tasks.count == number, "\(view)")

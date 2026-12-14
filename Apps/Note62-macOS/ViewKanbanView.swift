@@ -49,7 +49,7 @@ private struct LaneView: View {
                     .tracking(0.66)
                     .foregroundStyle(chrome.muted)
                     .lineLimit(1)
-                Text(lane.limit.map { "\(lane.cards.count) / \($0)" } ?? "\(lane.cards.count)")
+                Text(verbatim: CountText.limited(lane.cards.count, limit: lane.limit))
                     .chromeFont(11, .medium)
                     .foregroundStyle(lane.isOverLimit ? chrome.danger : .secondary)
                     .help(lane.isOverLimit ? Text("More cards than the limit of the lane.") : Text(""))
@@ -121,7 +121,7 @@ private struct CardView: View {
 
     /// A task that is open and past its date (a time that has come counts today), like the list of tasks.
     private static func isOverdue(_ due: ViewDate, _ card: KanbanCard, now: Date = Date()) -> Bool {
-        guard card.line != nil, card.taskState != .done, card.taskState != .cancelled,
+        guard card.line != nil, card.taskState != .done, card.taskState != .cancelled, card.taskState != .postponed,
             let today = TaskDates.day(now)
         else { return false }
         if due.day < today { return true }

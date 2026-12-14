@@ -164,6 +164,23 @@ import Testing
         #expect(cancelled.lanes.map(\.id) == ["cancelled"] && titles(cancelled.lanes[0]) == ["Zrušený úkol"])
     }
 
+    @Test func postponedLaneShowsOnlyWhenAskedFor() async throws {
+        let env = try TestVault()
+        try env.write("Tasks/Later.md", "- [~] Odložený úkol @2026-12-20\n")
+        let defaults = try await board("type: kanban\nitems: tasks\nsource: folder:Tasks", env)
+        #expect(defaults.lanes.map(\.id) == ["open", "in-progress", "done"])
+        #expect(!defaults.lanes.flatMap(titles).contains("Odložený úkol"))
+        let asked = try await board(
+            "type: kanban\nitems: tasks\nsource: folder:Tasks\nlanes: [postponed]", env)
+        #expect(asked.lanes.map(\.id) == ["postponed"] && titles(asked.lanes[0]) == ["Odložený úkol"])
+        #expect(asked.lanes[0].cards.first?.taskState == .postponed)
+        // the filter knows the state too
+        let filtered = try await board(
+            "type: kanban\nitems: tasks\nsource: folder:Tasks\nlanes: [open, postponed]\n"
+                + "filter: state = postponed", env)
+        #expect(filtered.lanes.map { titles($0) } == [[], ["Odložený úkol"]])
+    }
+
     @Test func lanesOfTasksByTag() async throws {
         let board = try await board(
             "type: kanban\nitems: tasks\nby: tag\nlanes: [k-udělání, čeká, hotovo]\nsource: folder:Tasks", TestVault())

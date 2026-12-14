@@ -34,6 +34,7 @@ public enum ThemeCSS {
             guard let value = values[option.id], let css = optionCSS(value, option: option) else { continue }
             lines.append("  --n62-opt-\(ColorToken.kebab(option.id)): \(css);")
         }
+        for variable in theme.fixedVariables { lines.append("  \(variable)") }
         lines.append("}")
         return lines.joined(separator: "\n") + "\n"
     }

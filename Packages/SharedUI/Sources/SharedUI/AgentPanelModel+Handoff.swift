@@ -25,6 +25,8 @@ extension AgentPanelModel {
     /// Switches to another agent: what runs ends and the sessions are dropped, but the conversation stays on screen
     /// with a divider, and the new agent gets it as context with its first message.
     func handOver() {
+        // The person chose who the conversation goes on with: from here its text may be handed over.
+        recipientGone = false
         // A conversation that is only shown (the excluded folders changed since it was saved) is not handed on.
         if viewingOnly {
             resetConversation(notice: nil)
@@ -215,13 +217,14 @@ extension AgentPanelModel {
 
     /// The name of the agent the header shows.
     public var currentAgentName: String {
+        if recipientGone, let gone = goneRecipient { return gone.name }
         switch backend {
         case .api:
-            provider == .anthropic
+            return provider == .anthropic
                 ? AgentSettingsModel.displayName(ofModel: effective.model) : provider.displayName
-        case .onDevice: QuickActionText.onDeviceName
-        case .acp(let id): acpAgent(id)?.name ?? id
-        case .remote(let id): remoteAgent(id)?.name ?? id
+        case .onDevice: return QuickActionText.onDeviceName
+        case .acp(let id): return acpAgent(id)?.name ?? id
+        case .remote(let id): return remoteAgent(id)?.name ?? id
         }
     }
 }

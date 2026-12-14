@@ -325,6 +325,58 @@ struct AgentExternalChangesCard: View {
     private func isNote(_ path: String) -> Bool { path.lowercased().hasSuffix(".md") }
 }
 
+// MARK: - Writes of a remote agent that the vault did not take
+
+/// The server told the panel that a write of the remote agent did not go into the vault, because the vault changed
+/// meanwhile (docs/08, "Vzdálený agent v panelu"). Nothing was overwritten.
+struct AgentRemoteConflictsCard: View {
+    let conflicts: [AgentRemoteConflict]
+    let session: VaultSession
+    @Environment(\.chrome) private var chrome
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 8) {
+            Label("Not applied: the note changed meanwhile", systemImage: "exclamationmark.triangle.fill")
+                .chromeFont(11.5, .semibold).foregroundStyle(chrome.dangerText)
+            Text(
+                """
+                The agent's change was not written because the note in the vault changed in the meantime. \
+                Nothing was overwritten.
+                """
+            )
+            .chromeFont(11).foregroundStyle(chrome.muted).fixedSize(horizontal: false, vertical: true)
+            ForEach(conflicts, id: \.path) { conflict in
+                VStack(alignment: .leading, spacing: 2) {
+                    HStack(spacing: 8) {
+                        Image(systemName: "doc.text").font(.system(size: 11))
+                            .foregroundStyle(chrome.muted).accessibilityHidden(true)
+                        Text(conflict.path).chromeFont(11).foregroundStyle(chrome.text).lineLimit(2)
+                            .truncationMode(.middle).frame(maxWidth: .infinity, alignment: .leading)
+                        Button("Open") { session.open(conflict.path) }.controlSize(.small)
+                    }
+                    if let copy = conflict.copy {
+                        Text("Agent's version, saved when the session ends: \(copy)")
+                            .chromeFont(11).foregroundStyle(chrome.muted).lineLimit(3).truncationMode(.middle)
+                    } else if conflict.deleted {
+                        Text("The agent wanted to delete this note. It was not deleted.")
+                            .chromeFont(11).foregroundStyle(chrome.muted)
+                    } else {
+                        Text("The note keeps the vault's version.")
+                            .chromeFont(11).foregroundStyle(chrome.muted)
+                    }
+                }
+            }
+        }
+        .padding(.horizontal, 12)
+        .padding(.vertical, 10)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .background(chrome.removedBackground.opacity(0.5))
+        .clipShape(RoundedRectangle(cornerRadius: 12))
+        .overlay(RoundedRectangle(cornerRadius: 12).strokeBorder(chrome.border))
+        .accessibilityElement(children: .contain)
+    }
+}
+
 // MARK: - Notes changed by the agent's own tools
 
 /// A note the agent changed with its own tools: the diff against the text before the turn, and the way back.
@@ -487,7 +539,8 @@ enum AgentSafetyNoticeText {
                     "\(name) could not be put into a mode that does not write. Its own tools may change notes: Note62 shows such changes, and you can undo them."
             )
         case .cancelled, .outputLimit, .refusal, .foldersChanged, .notesProtected, .permissionChanged, .switchedTo,
-            .noteNotSaved, .turnLimit, .onDeviceFallback, .readOnlyHistory, .freshAgentContext, .conversationDeleted:
+            .noteNotSaved, .turnLimit, .onDeviceFallback, .readOnlyHistory, .freshAgentContext, .conversationDeleted,
+            .recipientGone:
             ""
         }
     }

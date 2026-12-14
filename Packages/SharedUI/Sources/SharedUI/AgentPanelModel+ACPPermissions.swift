@@ -58,6 +58,18 @@ extension AgentPanelModel {
         continuation.resume(returning: decision)
     }
 
+    /// The conversation ends: what still waits for an answer is answered as cancelled. The card must not stay
+    /// "pending" in a conversation that nobody can answer any more.
+    func cancelOpenPermissions() {
+        for (id, wait) in acp.permissionWaits {
+            if let index = cardIndex(id), case .permission(var card) = entries[index].kind {
+                card.state = .cancelled
+                entries[index].kind = .permission(card)
+            }
+            wait.resume(returning: .cancelled)
+        }
+    }
+
     // MARK: Proposals
 
     /// Shows what became of proposals the agent's client resolved itself (a cancelled turn, an agent that is gone).

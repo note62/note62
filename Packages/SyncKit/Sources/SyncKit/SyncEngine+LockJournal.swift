@@ -130,6 +130,9 @@ extension SyncEngine {
                 // alone proves nothing.
                 let unlock = unlocks[VaultPath.normalized(item.to)]
                 if isSuperseded(item, by: unlock, after: record) { continue }
+                // An unlock of this device that finished here: its readable file is the note now and goes to the
+                // server by the ordinary comparison (with the removal of the encrypted one); nothing is held for it.
+                if isFinishedHere(item, by: unlock, after: record, device: support.deviceID) { continue }
                 // An unlock that is under way: the readable file on the server is its replacement, not a late upload
                 // of the lock. It is neither downloaded, nor kept as a conflict, nor deleted from the server.
                 if isUnlockUnderWay(item, by: unlock, after: record) {
@@ -145,6 +148,8 @@ extension SyncEngine {
     struct UnlockMark {
         var time: Date
         var id: String
+        /// The device that wrote the unlock record.
+        var device: String
         /// Seconds since 1970 at which this device first had the record file (or now).
         var seen: Double
         /// A lock of the note that is newer than this unlock and not withdrawn: the unlock is history, it is not
@@ -162,7 +167,8 @@ extension SyncEngine {
                 guard !cancelled.contains(cancelKey(record.id, item.from)) else { continue }
                 let key = VaultPath.normalized(item.from)
                 if let known = result[key], (known.time, known.id) >= (record.time, record.id) { continue }
-                result[key] = UnlockMark(time: record.time, id: record.id, seen: seenAt[record.id] ?? now)
+                result[key] = UnlockMark(
+                    time: record.time, id: record.id, device: record.device, seen: seenAt[record.id] ?? now)
             }
         }
         for record in records where record.kind == .transition && record.direction == .lock {
@@ -187,6 +193,15 @@ extension SyncEngine {
             return false
         }
         return true
+    }
+
+    /// A newer unlock that this device wrote and finished: the readable file is here and the encrypted one is not.
+    private func isFinishedHere(
+        _ item: LockJournalRecord.Item, by unlock: UnlockMark?, after record: LockJournalRecord, device: String
+    ) -> Bool {
+        guard let unlock, unlock.device == device, !unlock.relocked, (unlock.time, unlock.id) > (record.time, record.id)
+        else { return false }
+        return localInfos[VaultPath.normalized(item.from)] != nil && localInfos[VaultPath.normalized(item.to)] == nil
     }
 
     /// A newer unlock of the note that has not finished (the readable file is not alone on the server, or the encrypted

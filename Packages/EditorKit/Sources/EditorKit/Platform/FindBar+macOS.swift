@@ -1,5 +1,6 @@
 #if canImport(AppKit)
 import SwiftUI
+import TasksKit
 import ThemeKit
 
 /// The bar of the search in a note (⌘F), above the text: the query with its options and the count, the arrows,
@@ -139,9 +140,12 @@ public struct FindBar: View {
         if find.query.isEmpty { return "" }
         if find.matches.isEmpty { return String(localized: "find.none", bundle: .module) }
         if let current = find.current {
-            return String(format: String(localized: "find.position", bundle: .module), current + 1, find.matches.count)
+            return String(
+                format: String(localized: "find.position", bundle: .module),
+                CountText.number(current + 1), CountText.number(find.matches.count))
         }
-        return String(format: String(localized: "find.total", bundle: .module), find.matches.count)
+        return String(
+            format: String(localized: "find.total", bundle: .module), CountText.number(find.matches.count))
     }
 }
 #endif

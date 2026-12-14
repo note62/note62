@@ -7,7 +7,6 @@
 "date.noTime" = "Bez času";
 "date.cancel" = "Zrušit";
 "date.time" = "Čas";
-"date.timePlaceholder" = "HH:MM";
 "date.repeat" = "Opakování";
 "date.repeat.none" = "Žádné";
 "date.repeat.day" = "Každý den";
@@ -76,6 +75,7 @@
 "shortcut.toggleTask" = "Přepnout úkol na hotový";
 "shortcut.taskInProgress" = "Úkol rozpracovaný";
 "shortcut.taskCancelled" = "Úkol zrušený";
+"shortcut.taskPostponed" = "Úkol odložený";
 "shortcut.bold" = "Tučně";
 "shortcut.italic" = "Kurzíva";
 "shortcut.strikethrough" = "Přeškrtnutí";
@@ -102,7 +102,7 @@
 "find.toggleReplace" = "Nahrazování";
 "find.replace" = "Nahradit";
 "find.replaceAll" = "Nahradit vše";
-"find.position" = "%1$d z %2$d";
-"find.total" = "Výsledků: %d";
+"find.position" = "%1$@ z %2$@";
+"find.total" = "Výsledků: %@";
 "find.none" = "Nic nenalezeno";
 "find.invalid" = "Neplatný regulární výraz";
