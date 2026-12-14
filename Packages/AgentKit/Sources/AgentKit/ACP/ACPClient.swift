@@ -83,6 +83,8 @@ public actor ACPClient {
     var afterCaptureHook: (@Sendable () async -> Void)?
     /// Notes the snapshot treats as unopenable besides those that really are (set by tests only).
     var unreadableNotes: Set<String> = []
+    /// Notes the final comparison treats as unopenable besides those that really are (set by tests only).
+    var unreadableNotesAtEnd: Set<String> = []
     /// Folders the comparison counts as unreadable besides those the scan reports (set by tests only).
     var unreadableFolders: [String] = []
     /// The notes before the running turn, and what the last turn changed outside ACP (`ACPChangeTracker.swift`).

@@ -415,6 +415,54 @@ struct ACPSettlementSafetyTests {
         await rig.client.shutdown()
     }
 
+    @Test func aNoteThatBecomesUnreadableDuringTheTurnIsReportedAsUnknown() async throws {
+        let rig = try await ACPHarness.make(files: ["Plan.md": "one\n", "Other.md": "same\n"], excluded: [])
+        let session = try await rig.openSession()
+        // The comparison cannot open Plan.md (injected: a permission does not hide it from every user).
+        await rig.client.setUnreadableNotesAtEnd(["Plan.md", "Fresh.md"])
+        try await turn(rig, session) {
+            try rig.env.write("Plan.md", "agent\n")
+            try rig.env.write("Fresh.md", "new\n")
+        }
+        let changes = await rig.log.settledChanges().flatMap { $0 }
+        for path in ["Plan.md", "Fresh.md"] {
+            let change = changes.first { $0.path == path }
+            #expect(change?.reason == .incompleteSnapshot, Comment(rawValue: path))
+            #expect(change?.isRevertible == false, Comment(rawValue: path))
+        }
+        #expect(!changes.contains { $0.path == "Other.md" })
+        await rig.client.shutdown()
+    }
+
+    @Test func aNoteReplacedByAFolderOrALinkIsNeverPassedOverInSilence() async throws {
+        let rig = try await ACPHarness.make(
+            files: ["Dir.md": "one\n", "Link.md": "two\n", "Target.md": "target\n"], excluded: [])
+        let session = try await rig.openSession()
+        try await turn(rig, session) {
+            let fm = FileManager.default
+            try fm.removeItem(at: rig.env.root.appendingPathComponent("Dir.md"))
+            try fm.createDirectory(
+                at: rig.env.root.appendingPathComponent("Dir.md"), withIntermediateDirectories: false)
+            try fm.removeItem(at: rig.env.root.appendingPathComponent("Link.md"))
+            try fm.createSymbolicLink(
+                at: rig.env.root.appendingPathComponent("Link.md"),
+                withDestinationURL: rig.env.root.appendingPathComponent("Target.md"))
+        }
+        let changes = await rig.log.settledChanges().flatMap { $0 }
+        for path in ["Dir.md", "Link.md"] {
+            #expect(changes.contains { $0.path == path }, Comment(rawValue: path))
+        }
+        // The way back never writes through the link or into the folder.
+        for path in ["Dir.md", "Link.md"] where changes.first(where: { $0.path == path })?.isRevertible == true {
+            var refused = false
+            do { try await rig.client.revert(path: path) } catch { refused = true }
+            #expect(refused, Comment(rawValue: path))
+        }
+        let target = try rig.env.read("Target.md")
+        #expect(target == "target\n")
+        await rig.client.shutdown()
+    }
+
     @Test func aTurnCancelledWhileTheNotesAreReadSendsNoPrompt() async throws {
         let rig = try await ACPHarness.make(files: ["Plan.md": "one\n"], excluded: [])
         let session = try await rig.openSession()

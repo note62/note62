@@ -192,7 +192,7 @@ struct ACPBaseline: Sendable {
     /// note that is locked now, was locked or was unlocked meanwhile.
     func changes(
         access: AgentNoteAccess, limits: ACPChangeLimits, userEdited: Set<String>, unreadable extra: [String] = [],
-        isOwn: (String, String) -> Bool
+        unreadableNotes: Set<String> = [], isOwn: (String, String) -> Bool
     ) -> [ACPFileChange]? {
         guard let tree = try? access.vault.scan() else { return nil }
         var result: [ACPFileChange] = []
@@ -200,13 +200,20 @@ struct ACPBaseline: Sendable {
         var kept = 0
         for node in tree.notes where access.canUse(node.path) {
             seen.insert(node.path)
+            // A note that is there but cannot be opened is not a locked one: what it says now is not known, so the
+            // comparison is incomplete for it (the person is told, nothing is offered for undo).
+            if unreadableNotes.contains(node.path) || access.isUnreadable(node.path) {
+                result.append(ACPFileChange(path: node.path, kind: .changed, reason: .incompleteSnapshot))
+                continue
+            }
             // A note that is locked now (in place or as a twin) is not told about, whatever it was before.
             guard access.isPlainNote(node.path) else { continue }
             let known = entries[node.path]
             // Unlocked meanwhile: not created.
             if known == nil, lockedBefore.contains(node.path) { continue }
             guard let current = Self.entry(of: node, access: access, limits: limits, kept: &kept) else {
-                if known != nil { result.append(ACPFileChange(path: node.path, kind: .changed, reason: .notText)) }
+                // Read failed half way (or the file went away): the text now is not known, new note or old.
+                result.append(ACPFileChange(path: node.path, kind: .changed, reason: .incompleteSnapshot))
                 continue
             }
             if let change = compare(node.path, known: known, current: current, isOwn: isOwn) {
@@ -287,11 +294,12 @@ extension ACPClient {
         let applied = appliedTexts
         let edited = userEdited
         let unreadable = unreadableFolders
+        let unreadableNow = unreadableNotesAtEnd
         let task = Task {
             let changes = await Task.detached {
                 baseline.changes(
                     access: access, limits: limits, userEdited: edited, unreadable: unreadable,
-                    isOwn: { applied[$0] == $1 })
+                    unreadableNotes: unreadableNow, isOwn: { applied[$0] == $1 })
             }.value
             self.announce(changes)
         }
@@ -403,6 +411,9 @@ extension ACPClient {
 
     /// Test hook: notes the next snapshot cannot open.
     func setUnreadableNotes(_ paths: Set<String>) { unreadableNotes = paths }
+
+    /// Test hook: notes the next comparison cannot open (a permission cannot be relied on in a test).
+    func setUnreadableNotesAtEnd(_ paths: Set<String>) { unreadableNotesAtEnd = paths }
 
     /// Test hook: what runs after the snapshot of the next turn.
     func setAfterCaptureHook(_ hook: (@Sendable () async -> Void)?) { afterCaptureHook = hook }
