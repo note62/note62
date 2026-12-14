@@ -401,6 +401,38 @@
         }
       }
     },
+    "Protected attachments that no protected note links to: %lld. Remove their protection too?": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Chráněné přílohy, na které žádná chráněná poznámka neodkazuje: %lld. Zrušit ochranu i jim?"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Protected attachments that no protected note links to: %lld. Remove their protection too?"
+          }
+        }
+      }
+    },
+    "Remove Attachment Protection": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Zrušit ochranu příloh"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Remove Attachment Protection"
+          }
+        }
+      }
+    },
     "The attachments of the notes changed. Check the choice and protect again.": {
       "localizations": {
         "cs": {

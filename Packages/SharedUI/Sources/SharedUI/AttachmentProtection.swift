@@ -307,6 +307,24 @@ enum AttachmentProtection {
         return ReleasePlan(release: candidates.sorted(), issues: issues, owners: owners)
     }
 
+    /// The protected attachments that no protected note links to: what is left encrypted after a batch with a note
+    /// that could not be read (docs/16). Every protected note is read; when one cannot be read nothing is offered, as
+    /// it may link to any of them.
+    static func planOrphans(vault: Vault, tree: TreeItem, session: LockSession) -> ReleasePlan {
+        var candidates = Set(tree.protectedAttachmentPaths)
+        guard !candidates.isEmpty else { return ReleasePlan(release: [], issues: [], owners: [:]) }
+        let index = NoteLinkIndex(root: tree)
+        let used = UsageContext(index: index, tree: tree, vault: vault, session: session)
+        for note in Self.notes(in: tree, where: { $0.isLocked }) {
+            guard let text = lockedText(vault, note.id, session: session) else {
+                return ReleasePlan(
+                    release: [], issues: [AttachmentIssue(path: note.id, reason: .noteUnreadable)], owners: [:])
+            }
+            candidates.subtract(filesUsed(by: text, of: note.id, in: used))
+        }
+        return ReleasePlan(release: candidates.sorted(), issues: [], owners: [:])
+    }
+
     /// The attachments of `paths` that a readable note outside `locking` links to now: what the plan took for used
     /// only by the notes being protected may have got another user since. A note that cannot be read may link to
     /// anything, so then all of them count as shared (the attachment stays readable, never the other way round).
@@ -556,5 +574,15 @@ enum AttachmentProtection {
         }
         parts[parts.count - 1] = percentEncoded ? AttachmentLink.encodedSegment(name) : name
         return parts.joined(separator: "/") + fragment
+    }
+}
+
+extension TreeItem {
+    /// The paths of the protected attachments (`….n62lock` files that are not notes) in the tree.
+    fileprivate var protectedAttachmentPaths: [String] {
+        children.flatMap { child -> [String] in
+            if child.isFolder { return child.protectedAttachmentPaths }
+            return child.isProtectedAttachment ? [child.id] : []
+        }
     }
 }

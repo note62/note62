@@ -55,6 +55,10 @@ public final class LockFlowModel {
     public internal(set) var historyLoss: Int?
     @ObservationIgnored var historyLossAnswer: CheckedContinuation<HistoryLossChoice, Never>?
 
+    /// The protected attachments no protected note links to, found after notes were unprotected (docs/16): the
+    /// dialog offers to unprotect them as well (`releaseOrphans`). Empty when nothing is offered.
+    public private(set) var orphans: [String] = []
+
     @ObservationIgnored let session: VaultSession
     private var locks: VaultLockModel { session.locks }
 
@@ -100,7 +104,17 @@ public final class LockFlowModel {
     }
 
     /// The dialog is over (the action ran, or it only tells what happened): the button says Done.
-    public var isDone: Bool { summary != nil || finished }
+    public var isDone: Bool { summary != nil || finished || !orphans.isEmpty }
+
+    /// The sentence that offers to unprotect `orphans`, `nil` when nothing is offered.
+    public var orphanNotice: String? {
+        orphans.isEmpty
+            ? nil
+            : String(
+                localized:
+                    "Protected attachments that no protected note links to: \(orphans.count). Remove their protection too?"
+            )
+    }
 
     public var canPerform: Bool {
         !busy && !isPlanning && !(needsSetUp && (password.isEmpty || password != repeated))
@@ -175,7 +189,9 @@ public final class LockFlowModel {
                     result.attachments = try await session.unlockNotePermanently(path)
                 }
                 summary = Self.summary(result)
-                return summary == nil
+                // An attachment that stayed encrypted because a note of the batch could not be read.
+                orphans = await session.orphanedProtectedAttachments()
+                return summary == nil && orphans.isEmpty
             case .recoveryKey:
                 recovery = try locks.addRecoveryKey()
                 return false
@@ -188,6 +204,22 @@ public final class LockFlowModel {
         } catch {
             self.error = LockText.message(error)
             return false
+        }
+    }
+
+    /// Unprotects the attachments of `orphans`. Links are read again first: what a protected note links to now stays
+    /// encrypted.
+    public func releaseOrphans() async {
+        busy = true
+        defer { busy = false }
+        error = nil
+        do {
+            var result = FolderLockResult()
+            result.attachments = try await session.releaseOrphanedAttachments()
+            orphans = []
+            summary = Self.summary(result)
+        } catch {
+            self.error = LockText.message(error)
         }
     }
 
