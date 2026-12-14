@@ -53,4 +53,20 @@ import Testing
         let offered = settings.excludableFolders(among: ["", "Archive", "Work", "Work/Old", "Workshop"])
         #expect(offered == ["Archive", "Workshop"])
     }
+
+    @Test func aChangeIsAppliedToWhatIsStoredNowNotToAStaleCopy() {
+        let (defaults, name) = defaults()
+        defer { defaults.removePersistentDomain(forName: name) }
+        // Two windows load the same settings; each then changes a different thing.
+        let windowA = SpotlightSettingsStore.load(defaults)
+        let windowB = SpotlightSettingsStore.load(defaults)
+        #expect(windowA == windowB)
+        SpotlightSettingsStore.update({ $0.isEnabled = false }, in: defaults)
+        let result = SpotlightSettingsStore.update({ $0.exclude(folder: "Archive") }, in: defaults)
+        #expect(result == SpotlightSettings(isEnabled: false, excludedFolders: ["Archive"]))
+        SpotlightSettingsStore.update({ $0.exclude(folder: "Work") }, in: defaults)
+        SpotlightSettingsStore.update({ $0.include(folder: "Archive") }, in: defaults)
+        #expect(
+            SpotlightSettingsStore.load(defaults) == SpotlightSettings(isEnabled: false, excludedFolders: ["Work"]))
+    }
 }

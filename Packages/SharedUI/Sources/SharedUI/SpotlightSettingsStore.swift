@@ -22,6 +22,20 @@ public enum SpotlightSettingsStore {
     }
 }
 
+extension SpotlightSettingsStore {
+    /// Applies a change to what is stored right now (not to a copy a screen has held for a while), so two screens
+    /// (windows of an iPad) never overwrite each other's changes. Returns the settings after the change.
+    @discardableResult
+    public static func update(
+        _ change: (inout SpotlightSettings) -> Void, in defaults: UserDefaults = .standard
+    ) -> SpotlightSettings {
+        var settings = load(defaults)
+        change(&settings)
+        save(settings, to: defaults)
+        return settings
+    }
+}
+
 extension SpotlightSettings {
     /// Adds a folder to the excluded ones. A folder inside an excluded one is already covered and is not added; the
     /// excluded folders inside the new one are dropped, because it covers them. Returns whether anything changed.
