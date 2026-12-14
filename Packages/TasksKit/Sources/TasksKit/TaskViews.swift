@@ -73,6 +73,8 @@ public enum TaskView: String, Sendable, Hashable, CaseIterable {
     case noDate = "no-date"
     /// Open and in-progress tasks with the tag of `TaskQuery.tag`.
     case tag
+    /// State `[~]`: not done, not cancelled, just not worked on now (docs/07).
+    case postponed
     /// Done within the last `TaskQuery.doneDays` days according to `done:`.
     case done
 
@@ -81,6 +83,7 @@ public enum TaskView: String, Sendable, Hashable, CaseIterable {
         case .today, .overdue, .upcoming, .tag: [.open, .inProgress]
         case .inProgress: [.inProgress]
         case .noDate: [.open]
+        case .postponed: [.postponed]
         case .done: [.done]
         }
     }
@@ -176,7 +179,7 @@ public struct TaskQuery: Sendable, Hashable {
         case .upcoming: task.due.map { $0.date > today && $0.date <= upcomingEnd } ?? false
         case .noDate: task.due == nil
         case .done: task.completedOn.map { $0 >= doneStart } ?? false
-        case .inProgress, .tag: true
+        case .inProgress, .postponed, .tag: true
         }
     }
 

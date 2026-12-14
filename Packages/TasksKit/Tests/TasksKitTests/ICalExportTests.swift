@@ -498,3 +498,19 @@ private func uids(_ root: ICalNode) -> [String] {
     let autumn = try #require(zone.children.first { $0.value("DTSTART") == "20261025T030000" })
     #expect(autumn.value("TZOFFSETFROM") == "+0200" && autumn.value("TZOFFSETTO") == "+0100")
 }
+
+@Test func postponedTaskIsExportedAsNotActiveAndWithoutAlarm() {
+    let postponed = task("- [~] Odložený @2026-12-20 09:00 #kolo", id: "p1")
+    let events = export([postponed], configuration(alarm: 10))
+    let event = events.nodes(named: "VEVENT").first
+    #expect(event?.value("STATUS") == "TENTATIVE")
+    #expect(event?.nodes(named: "VALARM").isEmpty == true)
+    let todos = export([postponed], configuration(variant: .todo, alarm: 10))
+    let todo = todos.nodes(named: "VTODO").first
+    #expect(todo?.value("STATUS") == "NEEDS-ACTION")
+    #expect(todo?.value("DUE") != nil)
+    #expect(todo?.nodes(named: "VALARM").isEmpty == true)
+    // the open task of the same time keeps its alarm
+    let open = export([task("- [ ] Otevřený @2026-12-20 09:00", id: "o1")], configuration(alarm: 10))
+    #expect(open.nodes(named: "VEVENT").first?.nodes(named: "VALARM").count == 1)
+}
