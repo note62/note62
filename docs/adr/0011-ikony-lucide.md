@@ -9,9 +9,9 @@ Aplikace dnes kreslí ikony SF Symbols (`Image(systemName:)`, `Label(…, system
 
 ## Rozhodnutí
 
-1. **Všechny ikony v aplikaci jsou z [Lucide](https://lucide.dev).** Jiné sady ikon (SF Symbols, Material, Font Awesome, ručně kreslené ikony…) se v aplikaci nepoužívají, ani pro jedno místo. Kde Lucide přesnou ikonu nemá, vybere se nejbližší ikona z Lucide; vlastní ikona se nekreslí.
+1. **Všechny ikony v aplikaci jsou z [Lucide](https://lucide.dev).** Jiné sady ikon (SF Symbols, Material, Font Awesome, ručně kreslené ikony…) se v aplikaci nepoužívají, ani pro jedno místo. Kde Lucide přesnou ikonu nemá, vybere se nejbližší ikona z Lucide; vlastní ikona se nekreslí. Jediná povolená úprava je vyplněná varianta ikony Lucide (stejné tvary s výplní), protože Lucide výplně nemá.
 2. **Výjimky** jsou jen věci, které kreslí systém a aplikace je neovlivní (systémové menu a dialogy, ikony souborů z Finderu), a značka Note62 (logo a ikona aplikace v [`Brand/`](../../Brand/)).
-3. **Jedno místo:** ikony se berou jen přes výčet ikon v `SharedUI` (`AppIcon`). Pohled nikdy nepíše název souboru ikony ani název SF Symbolu. Test hlídá, že v `Apps/` a `Packages/` žádné `systemName:` ani `systemImage:` mimo výčet není.
+3. **Jedno místo:** ikony se berou jen přes výčet `AppIcon` v balíčku `IconKit` (re-exportuje ho `SharedUI`). Pohled nikdy nepíše název souboru ikony ani název SF Symbolu. Test hlídá, že v `Apps/` a `Packages/` žádné `systemName:` ani `systemImage:` mimo výčet není.
 4. **Přibalení:** použité SVG z jedné pevné verze Lucide jsou vektorové assety v repu. Verze a zdroj jsou zapsané u nich. Za běhu ani při buildu se nic nestahuje.
 5. **Licence:** Lucide je pod ISC, část ikon pochází z Feather (MIT). Obě dovolují komerční použití a vyžadují přibalit copyright a text licence. Texty jsou v souboru licencí třetích stran v repu a aplikace je zobrazuje (Mac v okně O aplikaci, iOS v Nastavení).
 6. **Konkrétní volby vlastníka:** úkoly `list-todo`, agent `bot`, přidání `square-plus` (místo `plus`, bez dalšího rámečku).
