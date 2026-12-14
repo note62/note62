@@ -415,11 +415,13 @@ extension AgentPanelModel {
         case .noteRead(_, let path):
             recordEvidence([path])
         case .turnEnded:
+            flushText()
             run.endedTurns += 1
             if run.launched.isRemote { endRemoteTurn() }
         case .diagnostic:
             break
         case .disconnected(let error):
+            flushText()
             acp.run = nil
             resetACPOptions()
             Task { await run.launched.terminate() }
@@ -434,13 +436,11 @@ extension AgentPanelModel {
     private func handleUpdate(_ update: ACPSessionUpdate) {
         switch update {
         case .agentMessageChunk(let content):
-            if case .text(let text) = content { enqueueText(text) }
+            if case .text(let text) = content { enqueue(.text(text)) }
         case .toolCall(let call), .toolCallUpdate(let call):
-            flushText()
-            upsertToolCard(mappedToolCall(call))
+            enqueue(.tool(call))
         case .plan(let entries):
-            flushText()
-            setPlan(entries)
+            enqueue(.plan(entries))
         case .configOptions(let options):
             announceACPOptions(options)
         case .usage(let update):
@@ -450,7 +450,7 @@ extension AgentPanelModel {
         }
     }
 
-    private func upsertToolCard(_ call: ACPToolCall) {
+    func upsertToolCard(_ call: ACPToolCall) {
         // Only the cards of this agent: another one (before the divider of a switch) may use the same IDs.
         let start = max(currentAgentStart, cardScopeStart)
         let existing = entries.indices.last { index in
@@ -520,7 +520,7 @@ extension AgentPanelModel {
         return parts.dropFirst(base.count).joined(separator: "/")
     }
 
-    private func setPlan(_ plan: [ACPPlanEntry]) {
+    func setPlan(_ plan: [ACPPlanEntry]) {
         let items = plan.map { entry in
             AgentPlanItem(
                 content: entry.content,
@@ -560,4 +560,11 @@ extension AgentPanelModel {
             append(.externalChanges(paths: paths, rescan: needsRescan))
         }
     }
+}
+
+/// An update of an ACP agent that waits to be written to the transcript (see `AgentPanelModel.enqueue`).
+enum PendingACPUpdate {
+    case text(String)
+    case tool(ACPToolCall)
+    case plan([ACPPlanEntry])
 }

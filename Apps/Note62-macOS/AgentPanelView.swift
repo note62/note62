@@ -161,36 +161,45 @@ private struct AgentEmptyState: View {
 
 // MARK: - Transcript
 
-/// A user message, or the run of entries the agent produced in answer to it (one avatar for the whole run).
-private enum Block: Identifiable {
+/// One row of the transcript: a message of the user, or one line of what the agent did in answer to it. The rows are
+/// the unit of the lazy list, so a long turn (thousands of steps) draws only the rows that are on the screen.
+private enum Row: Identifiable {
     case user(AgentChatEntry)
-    case agent(id: Int, [AgentChatEntry])
+    case agent(AgentStepLine, showsAvatar: Bool)
 
     var id: Int {
         switch self {
         case .user(let entry): entry.id
-        case .agent(let id, _): id
+        case .agent(let line, _): line.id
         }
     }
 
-    static func blocks(_ entries: [AgentChatEntry]) -> [Block] {
-        var blocks: [Block] = []
+    @MainActor static func rows(_ entries: [AgentChatEntry], model: AgentPanelModel) -> [Row] {
+        var rows: [Row] = []
         var run: [AgentChatEntry] = []
         func flush() {
-            if let first = run.first { blocks.append(.agent(id: first.id, run)) }
+            for (index, line) in model.stepLines(run).enumerated() {
+                rows.append(.agent(line, showsAvatar: index == 0))
+            }
             run = []
         }
         for entry in entries {
             if case .user = entry.kind {
                 flush()
-                blocks.append(.user(entry))
+                rows.append(.user(entry))
             } else {
                 run.append(entry)
             }
         }
         flush()
-        return blocks
+        return rows
     }
+}
+
+/// How far the view is from the end of the transcript, and how tall the transcript is.
+private struct ScrollMetrics: Equatable {
+    var gapToEnd: CGFloat
+    var contentHeight: CGFloat
 }
 
 private struct AgentTranscript: View {
@@ -198,17 +207,21 @@ private struct AgentTranscript: View {
     let session: VaultSession
     let openSettings: () -> Void
     @Environment(\.chrome) private var chrome
+    /// The view follows the end of the answer only while the person is at the end (scrolling up stops it).
+    @State private var followsEnd = true
 
     var body: some View {
         ScrollViewReader { proxy in
             ScrollView {
-                LazyVStack(alignment: .leading, spacing: 14) {
-                    ForEach(Block.blocks(model.entries)) { block in
-                        switch block {
+                LazyVStack(alignment: .leading, spacing: 10) {
+                    ForEach(Row.rows(model.entries, model: model)) { row in
+                        switch row {
                         case .user(let entry):
-                            UserMessage(entry: entry)
-                        case .agent(_, let entries):
-                            AgentRun(entries: entries, model: model, session: session, openSettings: openSettings)
+                            UserMessage(entry: entry).padding(.top, 4)
+                        case .agent(let line, let showsAvatar):
+                            AgentLine(
+                                line: line, showsAvatar: showsAvatar, model: model, session: session,
+                                openSettings: openSettings)
                         }
                     }
                     if model.isRunning {
@@ -224,8 +237,21 @@ private struct AgentTranscript: View {
                 .padding(.horizontal, 16)
                 .padding(.vertical, 18)
             }
-            .onChange(of: model.entries) { proxy.scrollTo("bottom") }
-            .onChange(of: model.isRunning) { proxy.scrollTo("bottom") }
+            .onScrollGeometryChange(for: ScrollMetrics.self) { geometry in
+                ScrollMetrics(
+                    gapToEnd: geometry.contentSize.height - geometry.contentOffset.y - geometry.containerSize.height,
+                    contentHeight: geometry.contentSize.height)
+            } action: { old, new in
+                // A change of the height is the transcript growing (it is followed below), not the person scrolling.
+                if old.contentHeight == new.contentHeight { followsEnd = new.gapToEnd < 40 }
+            }
+            // Only the count and the last entry are compared, not the whole transcript (thousands of entries).
+            .onChange(of: model.entries.count) { if followsEnd { proxy.scrollTo("bottom") } }
+            .onChange(of: model.entries.last) { if followsEnd { proxy.scrollTo("bottom") } }
+            .onChange(of: model.isRunning) {
+                followsEnd = true
+                proxy.scrollTo("bottom")
+            }
             .defaultScrollAnchor(.bottom)
         }
     }
@@ -267,8 +293,9 @@ private struct UserMessage: View {
     }
 }
 
-private struct AgentRun: View {
-    let entries: [AgentChatEntry]
+private struct AgentLine: View {
+    let line: AgentStepLine
+    let showsAvatar: Bool
     let model: AgentPanelModel
     let session: VaultSession
     let openSettings: () -> Void
@@ -279,14 +306,13 @@ private struct AgentRun: View {
             Circle().fill(chrome.accentSoft).frame(width: 24, height: 24)
                 .overlay(Circle().fill(chrome.accent).frame(width: 10, height: 10))
                 .accessibilityHidden(true)
-            VStack(alignment: .leading, spacing: 10) {
-                ForEach(model.stepLines(entries)) { item in
-                    switch item {
-                    case .steps(let row):
-                        AgentStepRowView(row: row)
-                    case .entry(let entry):
-                        EntryView(entry: entry, model: model, session: session, openSettings: openSettings)
-                    }
+                .opacity(showsAvatar ? 1 : 0)
+            Group {
+                switch line {
+                case .steps(let row):
+                    AgentStepRowView(row: row)
+                case .entry(let entry):
+                    EntryView(entry: entry, model: model, session: session, openSettings: openSettings)
                 }
             }
             .frame(maxWidth: .infinity, alignment: .leading)
