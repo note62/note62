@@ -21,13 +21,14 @@ public struct ACPAgentCommand: Sendable, Equatable, Hashable, Codable, Identifia
         self.environment = environment
     }
 
-    /// The presets of docs/08. The commands are **not verified** against the current releases of the agents (the
-    /// packages and flags change fast), so the user can edit them and the application must not rely on them.
+    /// The presets of docs/08, named the way people know the agents (Claude, not Claude Code). The commands are
+    /// **not verified** against the current releases of the agents (the packages and flags change fast), so the user
+    /// can edit them and the application must not rely on them.
     public static let presets: [ACPAgentCommand] = [
-        ACPAgentCommand(id: "claude-code", name: "Claude Code", executable: "claude-agent-acp"),
-        ACPAgentCommand(id: "codex", name: "Codex", executable: "codex-acp"),
-        ACPAgentCommand(id: "antigravity", name: "Antigravity", executable: "agy", arguments: ["acp"]),
-        ACPAgentCommand(id: "copilot", name: "GitHub Copilot CLI", executable: "copilot", arguments: ["--acp"]),
+        ACPAgentCommand(id: "claude-code", name: "Claude", executable: "claude-agent-acp"),
+        ACPAgentCommand(id: "codex", name: "ChatGPT", executable: "codex-acp"),
+        ACPAgentCommand(id: "antigravity", name: "Gemini", executable: "agy", arguments: ["acp"]),
+        ACPAgentCommand(id: "copilot", name: "Copilot", executable: "copilot", arguments: ["--acp"]),
     ]
 }
 

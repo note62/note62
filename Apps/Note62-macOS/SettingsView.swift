@@ -136,6 +136,13 @@ struct AppearanceSettingsView: View {
                         options: AppearanceMode.allCases.map { ($0, Text($0.title)) },
                         selection: Binding(get: { model.settings.mode }, set: { model.setMode($0) }))
                 }
+                LabeledContent("Note Surface") {
+                    AppSegmentedControl(
+                        options: NoteSurface.allCases.map { ($0, Text($0.title)) },
+                        selection: Binding(get: { model.settings.noteSurface }, set: { model.setNoteSurface($0) }))
+                }
+                Text("The editor and the preview can be light in a dark app and the other way round.")
+                    .font(.caption).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
                 themePicker("Light Theme", for: .light)
                 themePicker("Dark Theme", for: .dark)
                 Toggle(
@@ -344,13 +351,17 @@ private struct FoldersField: View {
                 .labelsHidden()
                 .textFieldStyle(.roundedBorder)
         }
-        .onAppear {
-            text = (appearance.options(of: theme)[option.id]?.foldersValue ?? []).joined(separator: ", ")
-        }
-        .onChange(of: text) {
-            let folders = text.split(separator: ",").map { $0.trimmingCharacters(in: CharacterSet(charactersIn: " /")) }
-            appearance.setOption(option.id, to: .strings(folders.filter { !$0.isEmpty }), theme: theme)
-        }
+        .onAppear { text = stored.joined(separator: ", ") }
+        // The list can change under the field (another theme, Reset Appearance); the text then shows the new one.
+        .onChange(of: stored) { if stored != typed { text = stored.joined(separator: ", ") } }
+        .onChange(of: text) { appearance.setOption(option.id, to: .strings(typed), theme: theme) }
+    }
+
+    private var stored: [String] { appearance.options(of: theme)[option.id]?.foldersValue ?? [] }
+
+    private var typed: [String] {
+        text.split(separator: ",").map { $0.trimmingCharacters(in: CharacterSet(charactersIn: " /")) }
+            .filter { !$0.isEmpty }
     }
 }
 

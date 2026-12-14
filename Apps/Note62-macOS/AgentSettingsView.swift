@@ -15,8 +15,6 @@ struct AgentSettingsView: View {
     /// task on a row of the form would wait until the row is scrolled to.
     @State private var searchPath: String?
     @State private var detecting = true
-    /// The state of the model of the system, read when the pane opens (the download may finish meanwhile).
-    @State private var onDeviceAvailability: OnDeviceAvailability = .available
 
     /// The vault whose settings the pane edits: the one of the window the user was in last (the Settings window is a scene of its own, `ActiveVaultPolicy`).
     private var vault: Vault? { activeSync.service?.vault }
@@ -26,8 +24,7 @@ struct AgentSettingsView: View {
 
     var body: some View {
         Form {
-            if let vault {
-                scopeSection(vault)
+            if vault != nil {
                 AgentListSection(vaultID: vaultID, searchPath: searchPath, detecting: detecting)
                 RemoteAgentsSection(vaultID: vaultID)
                 InstructionsSection(vaultID: vaultID)
@@ -45,7 +42,6 @@ struct AgentSettingsView: View {
         .padding(.vertical, 4)
         .frame(maxHeight: .infinity)
         .task { await settings.refreshAllKeys() }
-        .task { onDeviceAvailability = SystemOnDeviceModel.make().availability }
         .task {
             if !BuildFlavor.isSandboxed { searchPath = await LoginShellPath.read() }
             detecting = false
@@ -54,19 +50,6 @@ struct AgentSettingsView: View {
             // A vault that has no settings of its own yet gets them (a copy of the earlier shared ones, or an empty start).
             if let vaultID { settings.ensureOwnSettings(for: vaultID) }
             await settings.refreshACPSecrets(for: vaultID)
-        }
-    }
-
-    // MARK: Scope
-
-    /// The settings are the vault's own (docs/09): a note says whose they are and where they live.
-    private func scopeSection(_ vault: Vault) -> some View {
-        Section {
-            LabeledContent("Vault") { Text(verbatim: vault.name) }
-        } header: {
-            Text("Settings for This Vault")
-        } footer: {
-            Text("These settings apply to this vault only. They are kept on this Mac and are not synchronized.")
         }
     }
 }
@@ -84,6 +67,8 @@ private struct AgentListSection: View {
     @Environment(AgentSettingsModel.self) private var settings
     @Environment(\.chrome) private var chrome
     @State private var customCommand = ""
+    /// The state of the model of the system, read when the pane opens (the download may finish meanwhile).
+    @State private var onDeviceAvailability: OnDeviceAvailability = .available
 
     private var current: AgentSettings { settings.settings(for: vaultID) }
     /// Changes with the vault, so the editors below start over with the settings of the new vault.
@@ -111,6 +96,7 @@ private struct AgentListSection: View {
         } footer: {
             Text(footer)
         }
+        .task { onDeviceAvailability = SystemOnDeviceModel.make().availability }
         Section {
             ForEach(ProviderChoice.allCases, id: \.self) { choice in apiRow(choice) }
         } header: {

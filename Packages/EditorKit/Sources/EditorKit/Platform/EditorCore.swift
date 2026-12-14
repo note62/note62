@@ -60,14 +60,18 @@ public struct EditorConfiguration {
     /// Shows the text as it is: no Markdown highlighting, no commands, suggestions, chips or checkboxes, the keys
     /// only type. For the files that are not Markdown (a diagram source, docs/03).
     public var isPlainText: Bool
+    /// The appearance of the text surface when it differs from the one of the window (docs/09, "Plocha poznámky");
+    /// `nil` follows the window.
+    public var appearance: Appearance?
 
     public init(
         theme: Theme = .note62, fontSize: CGFloat? = nil, lineWidth: Int? = 72, accent: RGBA? = nil,
         isEditable: Bool = true, taskToggle: (@MainActor (NSString, Int) -> TextEdit?)? = nil,
         horizontalMargin: CGFloat? = nil, verticalMargin: CGFloat? = nil, lineHeight: CGFloat? = nil,
         contextMenu: (@MainActor () -> EditorContextMenu?)? = nil, showsLineNumbers: Bool = false,
-        isPlainText: Bool = false
+        isPlainText: Bool = false, appearance: Appearance? = nil
     ) {
+        self.appearance = appearance
         self.contextMenu = contextMenu
         self.theme = theme
         self.fontSize = fontSize

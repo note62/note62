@@ -17,7 +17,7 @@ struct AgentModelButton: View {
         .buttonStyle(.plain)
         .help("Choose the model and the effort")
         .accessibilityLabel(Text("Model and effort \(title)"))
-        .popover(isPresented: $open, arrowEdge: .top) {
+        .popover(isPresented: $open, arrowEdge: .bottom) {
             AgentModelPopover(model: model).solidPopover()
         }
     }

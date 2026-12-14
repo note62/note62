@@ -6,9 +6,9 @@ import ThemeKit
 import UniformTypeIdentifiers
 import VaultKit
 
-/// The themes of the windows: what the window shows (export) and what goes on paper (print, always light).
+/// The themes of the note: what the surface of the note shows (export) and what goes on paper (print, always light).
 struct NoteThemes: Sendable {
-    var window: ActiveTheme
+    var surface: ActiveTheme
     var printing: ActiveTheme
 }
 
@@ -51,8 +51,8 @@ enum NoteExport {
         guard let open = session.openNote, open.diagram == nil, !LockedNoteName.isLocked(VaultPath.name(of: open.path))
         else { return nil }
         return NoteActions(
-            exportHTML: { Task { await export(.html, session: session, host: host, theme: themes.window) } },
-            exportPDF: { Task { await export(.pdf, session: session, host: host, theme: themes.window) } },
+            exportHTML: { Task { await export(.html, session: session, host: host, theme: themes.surface) } },
+            exportPDF: { Task { await export(.pdf, session: session, host: host, theme: themes.surface) } },
             printNote: { Task { await printNote(session: session, host: host, theme: themes.printing) } })
     }
 
