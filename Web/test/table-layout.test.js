@@ -32,3 +32,13 @@ describe("tables in the preview", () => {
     expect(table["overflow-x"]).toBe("auto");
   });
 });
+
+describe("tables on paper (export, printing)", () => {
+  const css = fs.readFileSync("src/preview.css", "utf8").replace(/\/\*[\s\S]*?\*\//g, "");
+
+  it("a table neither scrolls nor clips its columns when printed", () => {
+    const print = css.split("@media print").slice(1).join("\n");
+    expect(print).toMatch(/table\s*\{[^}]*display:\s*table[^}]*overflow-x:\s*visible/);
+    expect(print).toMatch(/th,\s*td\s*\{[^}]*overflow-wrap:\s*anywhere/);
+  });
+});

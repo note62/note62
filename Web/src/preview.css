@@ -203,6 +203,9 @@ details.callout[open] > summary::before { transform: rotate(90deg); }
 @media print {
   body { padding: 0; }
   .task-circle { --marker: #555; }
+  /* Paper does not scroll: the whole table fits the page, a word breaks only where the page cannot hold it. */
+  table { display: table; width: auto; overflow-x: visible; }
+  th, td { overflow-wrap: anywhere; }
 }
 
 /* a diagram shown smaller than its natural size opens at 100% on click (diagram-zoom.js) */
