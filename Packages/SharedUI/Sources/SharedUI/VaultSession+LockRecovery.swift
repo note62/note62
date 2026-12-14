@@ -158,6 +158,15 @@ extension VaultSession {
             // An attachment is released only once the notes of its operation are plain: a note that stayed
             // protected needs it encrypted, so it is left as it is.
             if !locking, item.isAttachment, VaultSession.hasProtectedNote(operation, vault: vault) { return }
+            // Notes of the operation that are plain already were decrypted by the interrupted run: its attachments wait
+            // for the key and keep the marks, or a later unlock would leave them encrypted for good.
+            let waitsForKey =
+                !locking && item.isAttachment && session == nil && exists(item.from)
+                && VaultSession.hasDecryptedNote(operation, vault: vault)
+            if waitsForKey {
+                unresolved = true
+                return
+            }
             // A note is not locked while an attachment it links to still waits to be encrypted: that would leave
             // the note locked with a readable attachment and no word about it.
             if locking, !item.isAttachment, linksToWaiting(item.from, mark: mark, operation: operation) {
@@ -310,6 +319,16 @@ extension VaultSession {
     nonisolated static func hasProtectedNote(_ operation: [LockPendingMark], vault: Vault) -> Bool {
         operation.contains { mark in
             mark.record.items.contains { !$0.isAttachment && AttachmentProtection.regularFile(vault, $0.from) != nil }
+        }
+    }
+
+    /// Whether a note of the operation is plain now: its encrypted source is gone and its plain file is there.
+    nonisolated static func hasDecryptedNote(_ operation: [LockPendingMark], vault: Vault) -> Bool {
+        operation.contains { mark in
+            mark.record.items.contains {
+                !$0.isAttachment && AttachmentProtection.regularFile(vault, $0.from) == nil
+                    && AttachmentProtection.regularFile(vault, $0.to) != nil
+            }
         }
     }
 }

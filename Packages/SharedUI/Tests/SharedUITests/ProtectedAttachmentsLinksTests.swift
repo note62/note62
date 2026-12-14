@@ -162,6 +162,40 @@ extension ProtectedAttachmentsTests {
             try String(contentsOf: folder.url.appendingPathComponent("Secret.md"), encoding: .utf8) == "newer text\n")
     }
 
+    /// The app ended after the note was decrypted, before its attachments were: without the key the marks stay, and
+    /// the unlock of the session finishes the attachments.
+    @Test func anUnlockInterruptedBetweenTheNoteAndItsAttachmentsIsFinishedWithTheKey() async throws {
+        let folder = try folder()
+        let first = try await start(folder)
+        try await first.lockNote("Secret.md")
+        try await first.locks.unlock(password: "pw")
+        // The note is plain again, its attachments are still encrypted.
+        let note = "# Secret\n\n\(secret)\n\n![[pic.png]]\n"
+        try folder.write("Secret.md", note)
+        try FileManager.default.removeItem(at: folder.url.appendingPathComponent("Secret.md.n62lock"))
+        let journal = LockJournalStorage(vaultRoot: folder.url)
+        let record = try LockJournalRecord.transition(
+            .unlock,
+            items: [
+                .init(from: "Secret.md.n62lock", to: "Secret.md"),
+                .init(from: "attachments/pic.png.n62lock", to: "attachments/pic.png", isAttachment: true),
+            ], device: "mac-test")
+        try journal.beginPending(record)
+        first.stop()
+
+        // The next start has no key.
+        let session = try await makeLockSession(folder, services: lockServices())
+        defer { session.stop() }
+        #expect(folder.exists("attachments/pic.png.n62lock") && !folder.exists("attachments/pic.png"))
+        #expect(journal.pending().count == 1, "the marks stay while the attachment waits for the key")
+
+        try await session.locks.unlock(password: "pw")
+        await session.recoverLockTransitions()
+        #expect(try fileBytes(folder, "attachments/pic.png") == Data(imageBytes("a")))
+        #expect(!folder.exists("attachments/pic.png.n62lock"))
+        #expect(journal.pending().isEmpty)
+    }
+
     @Test func nothingIsReleasedWhenANoteOfTheBatchCannotBeRead() async throws {
         let folder = try TempFolder()
         try folder.write("Private/One.md", "# One\n\n![[pic.png]]\n")
