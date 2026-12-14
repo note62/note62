@@ -79,8 +79,8 @@ struct MainWindowView: View {
                 }
                 NoteDetailView(
                     session: session, mode: $viewMode, sidebarVisible: sidebarVisible,
-                    agentPanelVisible: $agentPanelVisible, isFullScreen: isFullScreen, host: host,
-                    contextMenu: { editorContextMenu() }
+                    agentPanelVisible: $agentPanelVisible, overlay: $overlay, isFullScreen: isFullScreen,
+                    host: host, contextMenu: { editorContextMenu() }
                 )
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
                 .overlay(alignment: .topLeading) { sidebarLayer }

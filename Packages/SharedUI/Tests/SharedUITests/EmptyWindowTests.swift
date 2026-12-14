@@ -31,44 +31,27 @@ private func notesByAge() throws -> TempFolder {
     return folder
 }
 
-/// A window never shows a tab without content, nor an empty state: what takes the place of the last tab is
-/// decided in one place (`VaultSession.emptyWindowTarget()`, docs/09).
+/// A window without a tab is empty: the app never makes a note nor opens another one by itself (docs/09).
 @MainActor
 @Suite struct EmptyWindowTests {
-    @Test func theTargetIsTheNoteChangedLast() async throws {
-        let folder = try notesByAge()
-        let session = try await windowSession(folder)
-        defer { session.stop() }
-        #expect(await session.emptyWindowTarget() == .note("Sub/B.md"))
+    private func noteCount(_ folder: TempFolder) -> Int {
+        // Without the trash (a hidden folder of the vault).
+        let names = (try? FileManager.default.subpathsOfDirectory(atPath: folder.url.path)) ?? []
+        return names.filter { $0.hasSuffix(".md") && !$0.hasPrefix(".") }.count
     }
 
-    @Test func aLockedNoteIsNotTheTarget() async throws {
-        let folder = try notesByAge()
-        try folder.write("Newest.md.n62lock", "locked")
-        let session = try await windowSession(folder)
-        defer { session.stop() }
-        #expect(await session.emptyWindowTarget() == .note("Sub/B.md"))
-    }
-
-    @Test func anEmptyVaultGetsANewNote() async throws {
-        let folder = try TempFolder()
-        let session = try await windowSession(folder)
-        defer { session.stop() }
-        #expect(await session.emptyWindowTarget() == .newNote)
-    }
-
-    @Test func closingTheLastTabOpensTheNoteChangedLast() async throws {
+    @Test func closingTheLastTabLeavesNoTab() async throws {
         let folder = try notesByAge()
         let session = try await windowSession(folder)
         defer { session.stop() }
         session.open("A.md")
         #expect(await eventually { session.openNote?.path == "A.md" })
         session.closeActiveTab()
+        try await Task.sleep(for: .milliseconds(300))
         #expect(session.tabs.isEmpty)
-        await session.emptyWindowTask?.value
-        #expect(session.tabs.map(\.path) == ["Sub/B.md"])
-        #expect(session.activeTab?.path == "Sub/B.md")
-        #expect(await eventually { session.openNote?.path == "Sub/B.md" })
+        #expect(session.activeTabID == nil)
+        #expect(session.openNote == nil)
+        #expect(noteCount(folder) == 3)
     }
 
     @Test func closingAnotherTabOpensNothingNew() async throws {
@@ -78,22 +61,48 @@ private func notesByAge() throws -> TempFolder {
         session.open("A.md")
         session.open("C.md", inNewTab: true)
         session.closeTab(session.tabs[0].id)
-        #expect(session.emptyWindowTask == nil)
         #expect(session.tabs.map(\.path) == ["C.md"])
     }
 
-    @Test func deletingTheNoteOfTheLastTabOpensTheNoteChangedLast() async throws {
+    @Test func deletingTheOpenNoteFromOutsideClosesItsTab() async throws {
+        let folder = try notesByAge()
+        let session = try await windowSession(folder)
+        defer { session.stop() }
+        session.open("A.md")
+        #expect(await eventually { session.openNote?.path == "A.md" })
+        try FileManager.default.removeItem(at: folder.url.appendingPathComponent("A.md"))
+        #expect(await eventually { session.tabs.isEmpty })
+        try await Task.sleep(for: .milliseconds(300))
+        #expect(session.tabs.isEmpty)
+        #expect(session.openNote == nil)
+        #expect(noteCount(folder) == 2)
+    }
+
+    @Test func deletingTheOpenNoteFromOutsideKeepsTheOtherTabs() async throws {
+        let folder = try notesByAge()
+        let session = try await windowSession(folder)
+        defer { session.stop() }
+        session.open("A.md")
+        session.open("C.md", inNewTab: true)
+        #expect(await eventually { session.openNote?.path == "C.md" })
+        try FileManager.default.removeItem(at: folder.url.appendingPathComponent("C.md"))
+        #expect(await eventually { session.tabs.map(\.path) == ["A.md"] })
+        #expect(await eventually { session.openNote?.path == "A.md" })
+    }
+
+    @Test func deletingTheNoteOfTheLastTabInTheAppLeavesNoTab() async throws {
         let folder = try notesByAge()
         let session = try await windowSession(folder)
         defer { session.stop() }
         session.open("A.md")
         #expect(await eventually { session.openNote?.path == "A.md" })
         _ = try await session.moveToTrash("A.md")
-        await session.emptyWindowTask?.value
-        #expect(session.tabs.map(\.path) == ["Sub/B.md"])
+        try await Task.sleep(for: .milliseconds(300))
+        #expect(session.tabs.isEmpty)
+        #expect(noteCount(folder) == 2)
     }
 
-    @Test func closingTheLastTabOfAnEmptyVaultCreatesANewNote() async throws {
+    @Test func deletingTheOnlyNoteOfTheVaultCreatesNoNote() async throws {
         let folder = try TempFolder()
         try folder.write("Only.md", "# Only\n")
         let session = try await windowSession(folder)
@@ -101,10 +110,19 @@ private func notesByAge() throws -> TempFolder {
         session.open("Only.md")
         #expect(await eventually { session.openNote?.path == "Only.md" })
         _ = try await session.moveToTrash("Only.md")
-        await session.emptyWindowTask?.value
-        #expect(session.tabs.count == 1)
-        #expect(session.tabs.first?.path != nil)
-        #expect(session.tabs.first?.path != "Only.md")
+        try await Task.sleep(for: .milliseconds(300))
+        #expect(session.tabs.isEmpty)
+        #expect(noteCount(folder) == 0)
+        #expect(session.root.children.filter { $0.kind == .note }.isEmpty)
+    }
+
+    @Test func anEmptyVaultOpensWithoutTabAndNote() async throws {
+        let folder = try TempFolder()
+        let session = try await windowSession(folder)
+        defer { session.stop() }
+        try await Task.sleep(for: .milliseconds(300))
+        #expect(session.tabs.isEmpty)
+        #expect(noteCount(folder) == 0)
     }
 
     @Test func aTabWithoutContentIsNotRestored() async throws {
@@ -120,15 +138,16 @@ private func notesByAge() throws -> TempFolder {
         #expect(session.tabs.map(\.path) == ["C.md"])
     }
 
-    @Test func aWorkspaceOfOnlyEmptyTabsOpensTheFallback() async throws {
+    @Test func aWorkspaceOfOnlyEmptyTabsOpensNothing() async throws {
         let folder = try notesByAge()
         let store = MemoryWorkspaceStore()
         let vault = try Vault.open(at: folder.url)
         store.save(SavedWorkspace(tabs: [NoteTab()], activeTab: nil, expanded: []), vault: vault.id)
         let session = try await windowSession(folder, store: store)
         defer { session.stop() }
-        await session.emptyWindowTask?.value
-        #expect(session.tabs.map(\.path) == ["Sub/B.md"])
+        try await Task.sleep(for: .milliseconds(300))
+        #expect(session.tabs.isEmpty)
+        #expect(noteCount(folder) == 3)
     }
 
     @Test func thePhoneOpensNothingWhenTheOpenNoteIsDeleted() async throws {
@@ -136,11 +155,10 @@ private func notesByAge() throws -> TempFolder {
         try folder.write("Only.md", "# Only\n")
         let session = try await windowSession(folder)
         defer { session.stop() }
-        session.fillsEmptyWindow = false
+        session.managesTabs = false
         session.open("Only.md")
         #expect(await eventually { session.openNote?.path == "Only.md" })
         _ = try await session.moveToTrash("Only.md")
-        #expect(session.emptyWindowTask == nil)
         #expect(session.tabs.isEmpty)
         #expect(session.root.children.filter { $0.kind == .note }.isEmpty)
     }

@@ -9,6 +9,7 @@ struct NoteDetailView: View {
     @Binding var mode: ViewMode
     let sidebarVisible: Bool
     @Binding var agentPanelVisible: Bool
+    @Binding var overlay: WindowOverlay?
     let isFullScreen: Bool
     let host: PreviewHost
     @AppStorage(EditorSetting.lineNumbersKey) private var lineNumbers = true
@@ -22,7 +23,7 @@ struct NoteDetailView: View {
                 session: session, sidebarVisible: sidebarVisible, agentPanelVisible: $agentPanelVisible,
                 isFullScreen: isFullScreen)
             // The tasks and the views have neither a path nor modes: no empty bar above them.
-            if session.taskView == nil && session.openView == nil { NoteBarView(session: session, mode: $mode) }
+            if showsNoteBar { NoteBarView(session: session, mode: $mode) }
             content
         }
         // The preview keeps the text of the last note: it must not outlive the editor of a locked note (⌘L, a
@@ -31,6 +32,10 @@ struct NoteDetailView: View {
         .onChange(of: fontSize, initial: true) { host.textSize = TextSize.previewPixels(for: fontSize) }
         // The column fills the space under the top bar and the tabs start at its top edge, whatever the content is.
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
+    }
+
+    private var showsNoteBar: Bool {
+        session.taskView == nil && session.openView == nil && !session.tabs.isEmpty
     }
 
     private var previewIsHidden: Bool {
@@ -77,9 +82,12 @@ struct NoteDetailView: View {
         } else {
             switch session.note {
             case .none, .loaded:
-                // A window without a tab opens a note (``VaultSession/openEmptyWindowTarget()``), so there is no
-                // empty state to show: only the surface while it is opened.
-                Color.clear.frame(maxWidth: .infinity, maxHeight: .infinity)
+                // No tab is left: the window is empty (docs/09), with a hint in the color of the frame.
+                if session.tabs.isEmpty {
+                    EmptyWindowView(session: session, overlay: $overlay)
+                } else {
+                    Color.clear.frame(maxWidth: .infinity, maxHeight: .infinity)
+                }
             case .loading:
                 ProgressView().frame(maxWidth: .infinity, maxHeight: .infinity)
             case .locked(let path):
