@@ -220,6 +220,7 @@ private struct TaskChange {
                     + " occurrence gets its date from the series. Nothing was changed. Complete it first, then update"
                     + " the next occurrence.")
         }
+        if let reopened = try reopen(item, in: current, target: target) { return reopened }
         let recurring = completes ? TaskItem.completeRecurring(in: current, line: target.line, today: today) : nil
         if let completion = recurring {
             text = completion.text
@@ -247,6 +248,21 @@ private struct TaskChange {
             if priority != nil { parts.append("priority changed") }
         }
         return NoteChange(text: text, summary: "task: " + parts.joined(separator: ", "), extra: extra)
+    }
+
+    /// Reopening a done repeating task takes back its completion: the next occurrence it inserted goes away.
+    private func reopen(_ item: TaskItem, in current: String, target: TaskTarget) throws -> NoteChange? {
+        guard let state, state == .open || state == .inProgress, item.state == .done, item.recurrence != nil,
+            let text = TaskItem.reopenRecurring(in: current, line: target.line, to: state, today: today)
+        else { return nil }
+        if due != nil || priority != nil {
+            // The reopened task would no longer match its completed line, so it would lose its identity.
+            throw ToolError(
+                "A completed repeating task cannot be reopened and given a new 'due' or 'priority' in one call."
+                    + " Nothing was changed. Reopen it first, then update it.")
+        }
+        let parts = ["state done -> \(Self.name(state)), the next occurrence was removed"]
+        return NoteChange(text: text, summary: "task: " + parts.joined(separator: ", "), extra: [:])
     }
 
     static func name(_ state: TaskState) -> String {

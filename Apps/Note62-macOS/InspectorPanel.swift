@@ -6,7 +6,6 @@ enum InspectorTab: String, CaseIterable, Identifiable {
     case agent
     case backlinks
     case outline
-    case tags
     case properties
     case info
 
@@ -17,7 +16,6 @@ enum InspectorTab: String, CaseIterable, Identifiable {
         case .agent: "Agent"
         case .backlinks: "Backlinks"
         case .outline: "Outline"
-        case .tags: "Tags"
         case .properties: "Properties"
         case .info: "Info"
         }
@@ -28,7 +26,6 @@ enum InspectorTab: String, CaseIterable, Identifiable {
         case .agent: "sparkles"
         case .backlinks: "link"
         case .outline: "list.bullet.indent"
-        case .tags: "tag"
         case .properties: "list.bullet.rectangle"
         case .info: "info.circle"
         }
@@ -59,8 +56,6 @@ struct InspectorPanel: View {
     @Binding var tab: InspectorTab
     let mode: ViewMode
     let host: PreviewHost
-    /// Shows the notes with a tag (a search of the vault).
-    let openTag: (String) -> Void
     let hide: () -> Void
     @Environment(\.chrome) private var chrome
 
@@ -103,8 +98,6 @@ struct InspectorPanel: View {
             BacklinksPanel(session: session)
         case .outline:
             OutlinePanel(session: session, mode: mode, host: host)
-        case .tags:
-            TagsPanel(session: session, openTag: openTag)
         case .properties:
             PropertiesPanel(session: session)
         case .info:

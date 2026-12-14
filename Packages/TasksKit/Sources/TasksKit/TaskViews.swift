@@ -105,7 +105,7 @@ public struct TaskQuery: Sendable, Hashable {
     public var view: TaskView
     /// Only notes in this folder (vault-relative path, also subfolders). Compared case-sensitively and in NFC.
     public var folder: String?
-    /// Only tasks with this tag (without `#`). Required by `TaskView.tag`. Compared exactly, in NFC.
+    /// Only tasks with this tag (without `#`). Required by `TaskView.tag`. Compared by ``TagKey`` (in NFC, without regard to case).
     public var tag: String?
     /// Only tasks with exactly this priority.
     public var priority: TaskPriority?
@@ -141,7 +141,7 @@ public struct TaskQuery: Sendable, Hashable {
         let today = context.today
         let states = view.baseStates.union(include.intersection([.done, .cancelled]))
         let folderPrefix = normalizedFolder.map { $0 + "/" }
-        let wantedTag = tag.flatMap { normalizedTag($0) }
+        let wantedTag = tag.flatMap { normalizedTag($0) }.map(TagKey.of)
         if view == .tag, wantedTag == nil { return [] }
         if view == .upcoming, upcomingDays < 1 { return [] }
         if view == .done, doneDays < 1 { return [] }
@@ -155,7 +155,7 @@ public struct TaskQuery: Sendable, Hashable {
             if let folderPrefix, !entry.notePath.precomposedStringWithCanonicalMapping.hasPrefix(folderPrefix) {
                 return false
             }
-            if let wantedTag, !task.tags.contains(wantedTag) { return false }
+            if let wantedTag, !task.tags.contains(where: { TagKey.of($0) == wantedTag }) { return false }
             if let priority, task.priority != priority { return false }
             return matchesDates(task, context: context, upcomingEnd: upcomingEnd, doneStart: doneStart)
         }

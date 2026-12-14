@@ -40,14 +40,38 @@ Z libovolné aplikace přes Sdílet → Note62.
 | Najít poznámky | dotaz → seznam poznámek (pro další kroky ve Zkratkách) |
 | Úkoly na dnes | → seznam úkolů jako text |
 
-- `AppEntity` pro poznámky a úkoly, takže je Zkratky a Siri znají jménem.
+- `AppEntity` pro poznámky a úkoly, takže je Zkratky a Siri znají jménem (zatím ne: „Otevřít poznámku“ bere název jako text).
 - App Shortcuts s frázemi („Přidej úkol do Note62“) – Siri v češtině je omezená, fráze tedy anglicky i česky podle dostupnosti (neověřeno).
 - Akční tlačítko na iPhonu a ovládací prvky v Control Center: Rychlé zachycení.
+
+### Stav na iOS
+
+- Hotové záměry: Nová poznámka, Přidat do Inboxu, Přidat úkol (text, volitelný termín), Otevřít dnešní poznámku, Otevřít poznámku (název, alias nebo jedinečná část názvu). `AppShortcutsProvider` je v `Apps/Note62-iOS/Intents/`, fráze jsou v `AppShortcuts.xcstrings` (cs, en).
+- Záměry běží v aplikaci (`openAppWhenRun`), zapisují přes `VaultSession` otevřeného vaultu, žádná druhá cesta zápisu. Nová poznámka a Inbox míří do složky s rolí Inbox (jinak `Inbox/`), úkol na konec `Tasks.md` v ní (jako agentní nástroj `add_task`).
+- Do zamčené složky ani zamčené poznámky záměr nikdy nezapíše prostý text. Název poznámky, který odpovídá víc poznámkám, skončí chybou se seznamem prvních několika.
+- Pravidla (titulek z textu, řádek úkolu, hledání poznámky podle názvu) jsou v `NoteIntentPlanner`, provedení ve `VaultSession+Intents.swift`; obojí má testy bez systémových služeb.
 
 ## Spotlight
 
 - Poznámky se indexují do Core Spotlight (`CSSearchableIndex`): název, prvních 500 znaků, tagy. Klik ve Spotlightu otevře poznámku.
 - Vyloučené složky (nastavení) se neindexují. Celé indexování jde vypnout.
+- Zamčené poznámky (soubor `.n62lock`, poznámky v zamčené složce) se neindexují a po zamčení se z indexu odeberou. Skryté a interní cesty (`.note62`) také ne.
+
+### Stav na iOS
+
+- Rozhodování je čistá logika `SpotlightPlanner` (co se indexuje, co se má přidat a odebrat), čtení a volání systému dělá `SpotlightSynchronizer` přes protokol `SpotlightIndexing`; Core Spotlight je jen v tenkém obalu `CoreSpotlightIndexer` v aplikaci.
+- Synchronizace běží po každé změně indexu vaultu. Systém si index pamatuje, aplikace ne: první běh pro vault po spuštění proto položky vaultu smaže a založí znovu, další běhy posílají jen rozdíl (podle hashe textu, názvu a tagů).
+- Všechny operace nad indexem jednoho vaultu (synchronizace, úklid po změně nastavení, odebrání vaultu) jdou jednou frontou, takže se nepřekrývají a otisky v paměti odpovídají tomu, co v indexu je.
+- Ochrana má přednost před rychlostí: úryvek se čte před voláním systému, takže po každém běhu (i když se okno mezitím zavřelo nebo přepnul vault) se publikované položky porovnají s diskem. Poznámka, která je mezitím zamčená (`.n62lock`), v zamčené nebo vyloučené složce, smazaná nebo přejmenovaná, se z indexu odebere. Když to nejde (systém odebrání odmítne, nebo selže zápis a nezná se jeho účinek), smažou se všechny položky vaultu a další běh je založí znovu.
+- Když vault ztratí poslední okno (zavření, přepnutí vaultu), projdou se všechny jeho položky v indexu, ne jen ty z posledního běhu, a odeberou se ty, jejichž poznámka je mezitím zamčená, v zamčené nebo vyloučené složce, smazaná nebo přejmenovaná. Kontrola běží mimo hlavní vlákno; vault, jehož složku nelze porovnat s diskem, se smaže celý. Dokud je okno otevřené, stačí kontrola právě zveřejněných položek a změny indexu.
+- Ukončení aplikace uprostřed zápisu do systému nejde zachytit: položka může zůstat do prvního běhu vaultu po dalším spuštění, ten nejdřív smaže všechny položky vaultu. Evidence vaultů (`spotlight.vaults`) připravuje půdu pro úklid i bez otevření vaultu (#368).
+- Kdy se položky vaultu uklidí (vždy přes tutéž frontu vaultu):
+  - „Odebrat ze seznamu“ (`AppModel.forget`) a otevření vaultu, jehož složka už neexistuje nebo k níž aplikace ztratila přístup (záložka se nedá rozluštit): hned. Takový vault zůstává v seznamu, takže se při dalším otevření zaindexuje znovu.
+  - Vypnutí Spotlightu nebo vyloučení složky v nastavení: hned, i pro zavřené vaulty (podle evidence `spotlight.vaults`).
+  - Smazání nebo přesunutí složky vaultu mimo aplikaci: při prvním pokusu o otevření (viz výše), jinak nejpozději při dalším startu, kdy se smažou položky vaultů, které už nejsou v seznamu (`reconcile`).
+  - Vault, který se při startu nenajde v evidenci ani v seznamu (smazané předvolby aplikace), nejde vyjmenovat, protože Core Spotlight neumí vypsat domény; jeho položky odstraní až systém při odinstalaci aplikace. Odhlášení ani reset aplikace zatím neexistují.
+- Identifikátor položky je `<id vaultu>:<cesta>`, doména `com.note62.vault.<id vaultu>`. Klepnutí otevře poznámku stejnou cestou jako obnova okna (přepne vault, když je jiný).
+- Nastavení (`SpotlightSettings`: zapnuto, vyloučené složky) se čte z `UserDefaults` (klíč `spotlight.settings`); obrazovka pro jeho úpravu zatím není.
 
 ## URL schéma a Handoff
 

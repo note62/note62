@@ -77,6 +77,20 @@ import VaultKit
         #expect(setup.provider.requests.map(\.messages.count) == [1, 1])
     }
 
+    @Test func aNewConversationEndsTheOfferToTryAgain() async throws {
+        let setup = try await apiSetup([[.text("Half"), overloaded], [.text("Done.")]])
+        defer { finish(setup.panel, setup.session, setup.folder) }
+        #expect(await ask(setup.panel, "Water the plants"))
+        let failed = try #require(failureID(setup.panel))
+        #expect(setup.panel.canRetry(failure: failed))
+        setup.panel.startConversation(with: .provider(setup.panel.provider))
+        #expect(!setup.panel.canRetry(failure: failed))
+        #expect(setup.panel.entries.isEmpty)
+        setup.panel.retryLastMessage()
+        #expect(setup.panel.entries.isEmpty)
+        #expect(setup.provider.requests.count == 1)
+    }
+
     @Test func retryIsNotOfferedWhileATurnRunsOrAfterANewMessage() async throws {
         let setup = try await apiSetup([[overloaded], [.text("Second.")], [.text("Third.")]])
         defer { finish(setup.panel, setup.session, setup.folder) }

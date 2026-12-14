@@ -1,0 +1,118 @@
+import Foundation
+
+// Choosing the agent happens only when a conversation starts (docs/08, docs/09): the header has no picker, its "+"
+// starts a new conversation with the agent the person picks. This file holds that rule, and the export of the
+// conversation into a note.
+
+/// An agent a new conversation can start with: a provider of the direct API (the model of the device is one) or an
+/// ACP agent of the settings, or a remote agent (it needs the network, not a program on this device).
+public enum AgentStartChoice: Hashable, Sendable {
+    case provider(ProviderChoice)
+    case acp(String)
+    case remote(String)
+}
+
+/// What the "+" of the header does, by how many agents are offered.
+public enum NewConversationPlan: Equatable, Sendable {
+    /// No agent is set up: the panel points to the settings.
+    case needsSetup
+    /// One agent: the new conversation starts with it at once.
+    case startWith(AgentStartChoice)
+    /// More agents: the person chooses from a menu.
+    case choose([AgentStartChoice])
+
+    public init(choices: [AgentStartChoice]) {
+        switch choices.count {
+        case 0: self = .needsSetup
+        case 1: self = .startWith(choices[0])
+        default: self = .choose(choices)
+        }
+    }
+}
+
+extension AgentPanelModel {
+    /// The agents a new conversation can start with: the providers that are on and set up, and the ACP agents that
+    /// are on and that `isFound` says the Mac has (the view knows the search path of programs), and the remote agents
+    /// that are on.
+    public func startChoices(isFound: (String) -> Bool) -> [AgentStartChoice] {
+        let providers = providerChoices.map(AgentStartChoice.provider)
+        let agents = acpChoices.compactMap { choice -> AgentStartChoice? in
+            guard case .acp(let id) = choice, isFound(id) else { return nil }
+            return .acp(id)
+        }
+        let remote = remoteChoices.compactMap { choice -> AgentStartChoice? in
+            if case .remote(let id) = choice { .remote(id) } else { nil }
+        }
+        return providers + agents + remote
+    }
+
+    /// Ends the conversation and starts a new one with `choice`. A conversation never goes on with another agent or
+    /// provider: the one that was open stays in the history, and the new one starts empty.
+    public func startConversation(with choice: AgentStartChoice) {
+        resetConversation(notice: nil)
+        switch choice {
+        case .provider(let provider): selectProvider(provider)
+        case .acp(let id): selectBackend(.acp(id))
+        case .remote(let id): selectBackend(.remote(id))
+        }
+    }
+
+    /// Whether the conversation runs with this agent (a new conversation with it would change nothing).
+    public func isCurrent(_ choice: AgentStartChoice) -> Bool {
+        switch choice {
+        case .provider(let provider): isSelected(provider)
+        case .acp(let id): backend == .acp(id)
+        case .remote(let id): backend == .remote(id)
+        }
+    }
+
+    /// Whether the conversation has a message to save as a note.
+    public var canSaveConversation: Bool {
+        entries.contains {
+            switch $0.kind {
+            case .user, .assistant: true
+            default: false
+            }
+        }
+    }
+
+    /// The conversation as a note for the Inbox: the file name (without `.md`) and the text. `nil` without messages.
+    /// Only what the conversation shows goes in: the messages, and the name and target of each step.
+    public func conversationExport(at date: Date, timeZone: TimeZone = .current) -> (name: String, text: String)? {
+        guard canSaveConversation else { return nil }
+        var parts: [AgentExportPart] = []
+        for line in stepLines(entries) {
+            switch line {
+            case .steps(let row):
+                parts += row.items.map { .step(AgentConversationExport.stepText($0)) }
+            case .entry(let entry):
+                switch entry.kind {
+                case .user(let text, _, _): parts.append(.user(text))
+                case .assistant(let text) where !text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty:
+                    parts.append(.agent(text))
+                default: break
+                }
+            }
+        }
+        let agent = currentAgentName
+        let labels = AgentExportLabels(
+            title: String(localized: "Conversation with \(agent)"), agentName: agent,
+            agentCaption: String(localized: "Agent"), dateCaption: String(localized: "Date"),
+            userHeading: String(localized: "You"), agentHeading: agent)
+        return (
+            AgentConversationExport.noteName(agent: agent, date: date, timeZone: timeZone),
+            AgentConversationExport.markdown(parts: parts, labels: labels, date: date, timeZone: timeZone)
+        )
+    }
+
+    /// Whether the conversation of the panel is in the history (and so can be deleted from the "…" menu).
+    public var canDeleteCurrentConversation: Bool {
+        historyStore != nil && (conversation != nil || viewed != nil)
+    }
+
+    /// Deletes the conversation that is open or shown; the panel starts a new one.
+    public func deleteCurrentConversation() {
+        guard let id = conversation?.id ?? viewed?.id else { return }
+        deleteConversation(id)
+    }
+}
