@@ -215,6 +215,13 @@
     "url" : "note62://vault/attachments/a&b.png"
   },
   {
+    "copy" : "attachments/copyright©-2.png",
+    "markdown" : "<img src=\"note62://vault/attachments/copyright&copy.png\">",
+    "rewritten" : "<img src=\"note62://vault/attachments/copyright%C2%A9-2.png\">",
+    "served" : "attachments/copyright©.png",
+    "url" : "note62://vault/attachments/copyright©.png"
+  },
+  {
     "copy" : "attachments/a&ampb-2.png",
     "markdown" : "<img src=\"note62://vault/attachments/a&ampb.png\">",
     "rewritten" : "<img src=\"note62://vault/attachments/a%26ampb-2.png\">",

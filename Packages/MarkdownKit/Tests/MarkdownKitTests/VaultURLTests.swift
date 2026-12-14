@@ -70,6 +70,15 @@ import Testing
 }
 
 @Suite struct HTMLReferenceTests {
+    /// Every legacy name of HTML is read without the `;`, the longest one, but not before a letter, a digit or `=`.
+    @Test func aLegacyNamedReferenceIsReadWithoutTheSemicolon() {
+        #expect(VaultURL.decodingHTMLReferences("copyright&copy.png") == "copyright\u{A9}.png")
+        #expect(VaultURL.decodingHTMLReferences("&eacute &AElig&frac34/&yuml") == "\u{E9} \u{C6}\u{BE}/\u{FF}")
+        #expect(VaultURL.decodingHTMLReferences("a&copyb&reg=c&nbsp1") == "a&copyb&reg=c&nbsp1")
+        #expect(VaultURL.decodingHTMLReferences("&notin.png&sup1.png") == "&notin.png\u{B9}.png")
+        #expect(VaultURL.decodingHTMLReferences("&not.png&notit") == "\u{AC}.png&notit")
+    }
+
     /// HTML reads a C1 control as the character of Windows-1252, and every digit of a reference.
     @Test func aNumericReferenceIsReadAsTheHTMLParserReadsIt() {
         #expect(VaultURL.decodingHTMLReferences("price&#128;.png") == "price\u{20AC}.png")
