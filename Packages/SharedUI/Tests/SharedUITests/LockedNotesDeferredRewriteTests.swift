@@ -156,6 +156,17 @@ import VaultKit
         #expect(rewriteRecords(session).isEmpty)
     }
 
+    @Test func aVaultWithKeysWritesARecordEvenWhenNoLockedNoteIsShown() async throws {
+        // A locked note in a folder that cannot be listed is not in the tree; the record must still be kept.
+        let folder = try vaultFolder()
+        let session = try await makeLockSession(folder, services: lockServices(), indexed: true)
+        defer { session.stop() }
+        _ = try await session.locks.setUp(password: "pw", withRecovery: false)
+        #expect(session.lockedNoteCount == 0)
+        try await rename(session, "Garden.md", to: "Orchard")
+        #expect(rewriteRecords(session).first?.rewrites == [.init(from: "Garden.md", to: "Orchard.md")])
+    }
+
     @Test func aFolderMoveIsKeptAsOneMove() async throws {
         let folder = try vaultFolder()
         try folder.write("Docs/Page.md", "# Page\n")

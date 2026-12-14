@@ -82,9 +82,12 @@ extension VaultSession {
     // MARK: - Writing the record
 
     /// Keeps the moves of a rename or a move for the locked notes that link to them. Written whenever the vault has
-    /// locked notes (or folders): which of them link to the moved items is not known without decrypting them.
+    /// lock keys (or locked notes or folders in the tree): which locked notes link to the moved items is not known
+    /// without decrypting them, and the shown tree is no proof that there are none (an unreadable folder is left out).
     func recordDeferredRewrites(_ moves: [(from: String, to: String)]) {
-        guard !moves.isEmpty, lockedNoteCount > 0 || !markedFolders.isEmpty else { return }
+        guard !moves.isEmpty, locks.state != .notConfigured || lockedNoteCount > 0 || !markedFolders.isEmpty else {
+            return
+        }
         let rewrites = moves.map { LockJournalRecord.Rewrite(from: $0.from, to: $0.to) }
         let journal = lockJournal
         let time = journal.causalTime()
