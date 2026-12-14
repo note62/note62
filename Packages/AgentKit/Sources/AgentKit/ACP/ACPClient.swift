@@ -61,6 +61,9 @@ public actor ACPClient {
 
     struct SessionState {
         var promptActive = false
+        /// `session/prompt` is on its way and not answered: the turn of the protocol, narrower than `promptActive`
+        /// (which also covers the baseline before it and the settling after it).
+        var inTurn = false
         /// The `messageId` of the last message chunk of the running turn (a new one starts another message).
         var lastMessageID: String?
         /// When the agent asked for permission lately (within `permissionRequestWindow`).
@@ -262,10 +265,12 @@ public actor ACPClient {
 
         let connection = connection
         let params: JSONValue = ["sessionId": .string(sessionID), "prompt": .array(blocks.map(\.json))]
+        sessions[sessionID]?.inTurn = true
         let request = Task { try await connection.request("session/prompt", params) }
         sessions[sessionID]?.promptRequest = request
         let result: JSONValue
         do {
+            defer { sessions[sessionID]?.inTurn = false }
             result = try await withTaskCancellationHandler {
                 try await request.value
             } onCancel: {

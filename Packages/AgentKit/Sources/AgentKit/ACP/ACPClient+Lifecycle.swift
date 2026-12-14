@@ -31,7 +31,7 @@ extension ACPClient {
         _ parsed: ACPSessionUpdate, update: JSONValue, sessionID: ACPSessionID
     ) -> ACPSessionUpdate {
         guard case .agentMessageChunk(let content) = parsed else { return parsed }
-        guard sessions[sessionID]?.promptActive == true else { return .agentNote(content) }
+        guard sessions[sessionID]?.inTurn == true else { return .agentNote(content) }
         if let id = update["messageId"]?.stringValue {
             let previous = sessions[sessionID]?.lastMessageID
             sessions[sessionID]?.lastMessageID = id
