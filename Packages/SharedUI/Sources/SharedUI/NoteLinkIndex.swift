@@ -158,16 +158,16 @@ public struct NoteLinkIndex: Sendable {
     ) -> NoteLinkTarget? {
         let written = keepingSpaces ? target : target.trimmingCharacters(in: .whitespaces)
         guard !written.isEmpty else { return nil }
-        if written.contains("/") {
-            let candidates = [
-                VaultSession.relativePath(written, from: note), VaultSession.relativePath("/" + written, from: note),
-            ]
-            for candidate in candidates.compactMap({ $0 }) {
-                // A case-sensitive vault can hold `A.png` and `a.png`: the exact path wins, as the preview serves it.
-                let bucket = attachmentsByPath[Self.fold(candidate)] ?? []
-                if let found = bucket.first(where: { Self.shownPath($0) == candidate }) ?? bucket.first {
-                    return NoteLinkTarget(path: found.path)
-                }
+        // A bare name is a path beside the note first (the renderer asks for exactly that file), then a name.
+        let candidates =
+            written.contains("/")
+            ? [VaultSession.relativePath(written, from: note), VaultSession.relativePath("/" + written, from: note)]
+            : [VaultSession.relativePath(written, from: note)]
+        for candidate in candidates.compactMap({ $0 }) {
+            // A case-sensitive vault can hold `A.png` and `a.png`: the exact path wins, as the preview serves it.
+            let bucket = attachmentsByPath[Self.fold(candidate)] ?? []
+            if let found = bucket.first(where: { Self.shownPath($0) == candidate }) ?? bucket.first {
+                return NoteLinkTarget(path: found.path)
             }
         }
         return resolveAttachment(written, from: note, keepingSpaces: keepingSpaces)

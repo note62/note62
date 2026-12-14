@@ -396,4 +396,28 @@ extension ProtectedAttachmentsTests {
         #expect(folder.exists("Private/drop-2.png.n62lock") && !folder.exists("Private/drop.png.n62lock"))
         #expect(try fileBytes(folder, "Private/drop.png") == Data(imageBytes("other")))
     }
+
+    /// A case-sensitive vault can hold `A.png` and `a.png`: the exact path wins in either order, as the preview
+    /// serves that file; protecting the note must not encrypt the other one.
+    @Test func anAttachmentPathWithTheExactCaseWins() {
+        for order in [["A.png", "a.png.n62lock"], ["a.png.n62lock", "A.png"]] {
+            let tree = TreeItem(
+                id: "", name: "v", kind: .folder,
+                children: [
+                    TreeItem(
+                        id: "attachments", name: "attachments", kind: .folder,
+                        children: order.map { TreeItem(id: "attachments/\($0)", name: $0, kind: .attachment) }),
+                    TreeItem(id: "N.md", name: "N.md", kind: .note),
+                ])
+            let index = NoteLinkIndex(root: tree)
+            let lower = "attachments/a.png.n62lock"
+            #expect(index.resolveAttachment(linkTarget: "attachments/a.png", from: "N.md")?.path == lower)
+            #expect(index.resolveAttachment(linkTarget: "attachments/A.png", from: "N.md")?.path == "attachments/A.png")
+            #expect(index.resolveAttachment("attachments/a.png", from: "N.md")?.path == lower)
+            #expect(index.resolveAttachment("attachments/A.png", from: "N.md")?.path == "attachments/A.png")
+            // A bare name beside the note is that path too, before a name lookup.
+            #expect(index.resolveAttachment(linkTarget: "a.png", from: "attachments/N.md")?.path == lower)
+            #expect(index.resolveAttachment(linkTarget: "A.png", from: "attachments/N.md")?.path == "attachments/A.png")
+        }
+    }
 }
