@@ -89,7 +89,7 @@ extension VaultSession {
             guard
                 let cancel = try? LockJournalRecord.cancel(
                     items, of: record.id, device: device, time: journal.causalTime()),
-                (try? journal.append(cancel)) != nil
+                RecoveryIO.append(journal, cancel)
             else {
                 written = false
                 continue

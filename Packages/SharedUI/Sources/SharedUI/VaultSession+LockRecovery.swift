@@ -5,6 +5,15 @@ import VaultKit
 // The recovery of the transitions an earlier run did not end (docs/16): one pass over the pending marks.
 
 extension VaultSession {
+    /// The reads and writes of the recovery that a test replaces to make them fail (it must not depend on file
+    /// permissions, which differ for the user that runs the tests).
+    enum RecoveryIO {
+        @TaskLocal static var read: @Sendable (URL) -> Data? = { try? Data(contentsOf: $0) }
+        @TaskLocal static var append: @Sendable (LockJournalStorage, LockJournalRecord) -> Bool = {
+            (try? $0.append($1)) != nil
+        }
+    }
+
     struct RecoveryResult: Sendable {
         var changed = false
         /// Files the interrupted transition did not create and that stand in its way: they are kept.

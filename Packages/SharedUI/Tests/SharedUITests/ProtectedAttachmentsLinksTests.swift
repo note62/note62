@@ -107,9 +107,9 @@ extension ProtectedAttachmentsTests {
         #expect(try fileBytes(folder, "attachments/chart.png") == Data(imageBytes("b")), "the original stays")
         #expect(folder.exists("Secret.md.n62lock") && !folder.exists("Secret.md"))
         try await session.locks.unlock(password: "pw")
-        session.open("Secret.md.n62lock")
-        #expect(await eventually { session.openNote != nil })
-        let text = try #require(session.openNote).text
+        // Read from the file: opening the note waits for the tree and the watcher, which is not what is tested here.
+        let unlocked = try #require(session.locks.currentSession)
+        let text = try #require(NoteText.decode(try unlocked.decrypt(fileBytes(folder, "Secret.md.n62lock"))))
         #expect(text.contains("![](attachments/chart-2.png)") && !text.contains("chart.png)"))
     }
 
@@ -134,9 +134,9 @@ extension ProtectedAttachmentsTests {
         #expect(folder.exists("attachments/chart-2.png.n62lock") && folder.exists("attachments/pic.png.n62lock"))
         #expect(folder.exists("Secret.md.n62lock") && !folder.exists("Secret.md"))
         try await session.locks.unlock(password: "pw")
-        session.open("Secret.md.n62lock")
-        #expect(await eventually { session.openNote != nil })
-        let text = try #require(session.openNote).text
+        // Read from the file: opening the note waits for the tree and the watcher, which is not what is tested here.
+        let unlocked = try #require(session.locks.currentSession)
+        let text = try #require(NoteText.decode(try unlocked.decrypt(fileBytes(folder, "Secret.md.n62lock"))))
         #expect(text.contains("![](attachments/chart-2.png)") && !text.contains("chart.png)"))
     }
 

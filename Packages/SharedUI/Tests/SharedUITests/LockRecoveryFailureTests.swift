@@ -32,11 +32,21 @@ import VaultKit
         return record
     }
 
-    private func recover(_ session: VaultSession, sizeLimit: Int? = nil) throws -> VaultSession.RecoveryResult {
+    private func recover(
+        _ session: VaultSession, sizeLimit: Int? = nil, read: (@Sendable (URL) -> Data?)? = nil,
+        append: (@Sendable (LockJournalStorage, LockJournalRecord) -> Bool)? = nil
+    ) throws -> VaultSession.RecoveryResult {
         let key = try session.locks.publicKey()
         let unlocked = session.locks.currentSession
+        let reading = read ?? VaultSession.RecoveryIO.read
+        let appending = append ?? VaultSession.RecoveryIO.append
         return AttachmentProtection.$sizeLimit.withValue(sizeLimit ?? LockedAttachment.maximumPlainSize) {
-            VaultSession.recoverPending(vault: session.vault, journal: session.lockJournal, key: key, session: unlocked)
+            VaultSession.RecoveryIO.$read.withValue(reading) {
+                VaultSession.RecoveryIO.$append.withValue(appending) {
+                    VaultSession.recoverPending(
+                        vault: session.vault, journal: session.lockJournal, key: key, session: unlocked)
+                }
+            }
         }
     }
 
@@ -106,16 +116,13 @@ import VaultKit
         try folder.write("Other.md", "# Other\n")
         // An encrypted file of ours that cannot be read now: nothing is known about it, the decision waits.
         try folder.writeBytes(pic + ".n62lock", Array("N62LOCK 1\npartial".utf8))
-        let file = folder.url.appendingPathComponent(pic + ".n62lock")
-        try FileManager.default.setAttributes([.posixPermissions: 0], ofItemAtPath: file.path)
-        defer { try? FileManager.default.setAttributes([.posixPermissions: 0o644], ofItemAtPath: file.path) }
         _ = try begin(
             session,
             items: [
                 .init(from: pic, to: pic + ".n62lock", isAttachment: true),
                 .init(from: secretNote, to: secretNote + ".n62lock"),
             ])
-        _ = try recover(session)
+        _ = try recover(session, read: { $0.lastPathComponent.hasSuffix(".n62lock") ? nil : try? Data(contentsOf: $0) })
         #expect(folder.exists(pic) && folder.exists(pic + ".n62lock"), "nothing is removed on a guess")
         #expect(!folder.exists(secretNote + ".n62lock"), "the note waits for its attachment")
         #expect(!session.lockJournal.pending().isEmpty)
@@ -125,10 +132,10 @@ import VaultKit
         let (folder, session) = try await vault()
         defer { session.stop() }
         _ = try begin(session, items: sharedLock)
+        // A file where the journal directory should be: no record can be written there.
         let directory = folder.url.appendingPathComponent(".note62/lock-journal")
-        try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
-        try FileManager.default.setAttributes([.posixPermissions: 0o555], ofItemAtPath: directory.path)
-        defer { try? FileManager.default.setAttributes([.posixPermissions: 0o755], ofItemAtPath: directory.path) }
+        try? FileManager.default.removeItem(at: directory)
+        try Data("not a directory".utf8).write(to: directory)
         _ = try recover(session)
         #expect(!folder.exists(secretNote + ".n62lock") && !folder.exists(copy))
         #expect(!session.lockJournal.pending().isEmpty)
@@ -143,10 +150,8 @@ import VaultKit
         // The note got a link the plan did not cover: it is refused and the lock is withdrawn.
         try folder.write(secretNote, "# Secret\n\n\(secret)\n\n![[pic.png]]\n\n![[new.png]]\n")
         try folder.writeBytes("attachments/new.png", imageBytes("b"))
-        let directory = folder.url.appendingPathComponent(".note62/lock-journal")
-        try FileManager.default.setAttributes([.posixPermissions: 0o555], ofItemAtPath: directory.path)
-        defer { try? FileManager.default.setAttributes([.posixPermissions: 0o755], ofItemAtPath: directory.path) }
-        _ = try recover(session)
+        // Writing the withdrawal fails (the record itself is there already).
+        _ = try recover(session, append: { _, _ in false })
         #expect(folder.exists(secretNote) && !folder.exists(secretNote + ".n62lock"))
         #expect(!session.lockJournal.pending().isEmpty, "the withdrawal is written again later")
     }

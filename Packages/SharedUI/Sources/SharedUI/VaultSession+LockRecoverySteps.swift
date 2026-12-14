@@ -39,7 +39,7 @@ extension VaultSession {
             // is not removed on a guess.
             // A half-written container (it does not even parse) holds no data of anyone and is dropped as well.
             // A file that cannot be read says nothing about itself: the decision waits, it is not dropped.
-            guard let bytes = try? Data(contentsOf: to) else { return .unresolved }
+            guard let bytes = RecoveryIO.read(to) else { return .unresolved }
             let truncated = (try? LockedFile.keyID(of: bytes)) == nil
             guard standing.unchanged || truncated else { return key == nil ? .unresolved : .kept(item.to) }
             guard key != nil, removeFile(to) else { return .unresolved }
