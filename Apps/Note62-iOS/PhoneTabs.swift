@@ -32,6 +32,7 @@ struct PhoneTabs: View {
     @Binding var column: NavigationSplitViewColumn
     @Binding var visibility: NavigationSplitViewVisibility
     @Binding var tab: PhoneTab
+    @Binding var handoff: String?
     @State private var memory = NoteTabMemory<PhoneTab>()
     @Environment(\.themePalette) private var palette
 
@@ -69,6 +70,9 @@ struct PhoneTabs: View {
         // Every tab gets its own note back (nothing typed is lost: the open one is written first).
         .onChange(of: tab) { _, new in
             session.openNote?.saveNow()
+            // A note opened from outside while another tab was shown belongs to the Notes tab now.
+            if new == .notes, let path = handoff { memory.park(path, line: nil, for: .notes) }
+            handoff = nil
             restoreNote(for: new)
             // A note made in the Notes tab while another one was on screen is waiting in its stack.
             if new == .notes, memory.path(for: .notes) != nil { column = .detail }
