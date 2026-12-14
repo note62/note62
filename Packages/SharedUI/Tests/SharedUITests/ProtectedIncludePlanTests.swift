@@ -1,4 +1,5 @@
 import Foundation
+import LockKit
 import Testing
 import VaultKit
 
@@ -126,5 +127,31 @@ import VaultKit
             "docs/Secret.md",
             "# Secret\n\n[c](../shared/common.puml)\n\n```plantuml\n!include shared/common.puml\n```\n")
         #expect(!AttachmentProtection.note("docs/Secret.md", isCoveredBy: plan, vault: vault, tree: session.root))
+    }
+
+    /// A lock interrupted after the journal was written is carried out by the recovery: the shared include the plan
+    /// knew stays covered, a file included after the plan does not.
+    @Test func theRecoveryKnowsWhichFilesThePlanIncluded() async throws {
+        let folder = try folder(other: "# Other\n\n```plantuml\n!include shared/common.puml\nX -> Y\n```\n")
+        let session = try await start(folder)
+        defer { session.stop() }
+        let plan = await session.attachmentPlan(forLocking: ["docs/Secret.md"])
+        #expect(plan.included == ["docs/parts/head.puml", "shared/common.puml"])
+        let note = LockJournalRecord.Item(from: "docs/Secret.md", to: "docs/Secret.md.n62lock")
+        let head = LockJournalRecord.Item(
+            from: "docs/parts/head.puml", to: "docs/parts/head.puml.n62lock", isAttachment: true)
+        let records = try VaultSession.beginTransitions(
+            session.lockJournal, .lock, [note, head], vault: session.vault, device: "mac-test",
+            covered: plan.links, included: plan.included)
+        let marks = session.lockJournal.pending()
+        let mark = try #require(marks.first { $0.record.id == records.first?.id })
+        let coverage = { VaultSession.lockCoverage(of: note, mark: mark, operation: marks, vault: session.vault) }
+        #expect(coverage() == .covered)
+        try folder.write("shared/extra.puml", "E -> F\n")
+        try folder.write(
+            "docs/Secret.md",
+            "# Secret\n\n```plantuml\n!include parts/head.puml\n!include shared/extra.puml\n```\n")
+        await session.reload()
+        #expect(coverage() == .uncovered)
     }
 }

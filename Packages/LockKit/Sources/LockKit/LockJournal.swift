@@ -217,10 +217,13 @@ public struct LockPendingMark: Codable, Sendable, Equatable {
     /// The readable attachments each note of the transition linked to when it was planned, by note path (paths only,
     /// no content). A recovery encrypts a note only if it links to nothing else that is readable.
     public var covered: [String: [String]]?
+    /// Which of the `covered` files the notes read through `!include` when it was planned (paths only). `nil` in a
+    /// mark written before this was kept: the recovery then takes any covered file as included.
+    public var included: [String]?
 
     public init(
         record: LockJournalRecord, existingTargets: [String], operation: String? = nil, part: Int? = nil,
-        published: [String: LockFileStamp]? = nil, covered: [String: [String]]? = nil
+        published: [String: LockFileStamp]? = nil, covered: [String: [String]]? = nil, included: [String]? = nil
     ) {
         self.record = record
         self.existingTargets = existingTargets
@@ -228,6 +231,7 @@ public struct LockPendingMark: Codable, Sendable, Equatable {
         self.part = part
         self.published = published
         self.covered = covered
+        self.included = included
     }
 }
 
@@ -414,12 +418,12 @@ public struct LockJournalStorage: Sendable {
     /// a crash recovery never removes those, because this transition did not create them.
     public func beginPending(
         _ record: LockJournalRecord, existingTargets: Set<String> = [], operation: String? = nil, part: Int = 0,
-        covered: [String: [String]]? = nil
+        covered: [String: [String]]? = nil, included: [String]? = nil
     ) throws {
         let url = pendingDirectory.appendingPathComponent("\(record.id).json")
         let mark = LockPendingMark(
             record: record, existingTargets: existingTargets.sorted(), operation: operation, part: part,
-            covered: covered)
+            covered: covered, included: included)
         try LockAtomicFile.write(try LockKeyStorage.encode(mark), to: url)
     }
 
