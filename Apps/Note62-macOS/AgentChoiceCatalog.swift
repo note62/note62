@@ -1,9 +1,11 @@
+import AgentKit
 import SharedUI
 import SwiftUI
 import ThemeKit
 
 /// The agents a conversation can be given to, as the panel offers them: the choices, their titles and whether the
 /// program of an ACP agent is on this Mac. Shared by the "+" of the header and the continue bar of the composer.
+@MainActor
 struct AgentChoiceCatalog {
     let model: AgentPanelModel
     /// The PATH of the login shell once it is read, `nil` before that.
