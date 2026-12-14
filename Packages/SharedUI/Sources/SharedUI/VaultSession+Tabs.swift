@@ -210,8 +210,8 @@ extension VaultSession {
         return tabs.count != before
     }
 
-    /// Adds an empty tab after the active one and makes it active. The shown note stays until the tab opens
-    /// another one.
+    /// Adds a tab after the active one and makes it active. The caller fills it at once (a tab never stays empty):
+    /// the shown note stays until the tab opens another one.
     func insertTab() {
         recordCaret()
         let tab = NoteTab()
@@ -222,12 +222,6 @@ extension VaultSession {
         }
         activeTabID = tab.id
         persistWorkspace()
-    }
-
-    /// ⌘T: a new empty tab.
-    public func newTab() {
-        insertTab()
-        showEmpty()
     }
 
     /// Makes a tab the active one and shows its note.
@@ -267,6 +261,7 @@ extension VaultSession {
             if tabs.isEmpty {
                 activeTabID = nil
                 showEmpty()
+                openEmptyWindowTargetSoon()
             } else {
                 let next = tabs[min(index, tabs.count - 1)]
                 activeTabID = next.id
@@ -277,7 +272,7 @@ extension VaultSession {
     }
 
     /// Closes the tabs `ids` at once (their note went to the trash). When the active tab is among them, the tab that
-    /// took its place is shown, or the empty window when no tab is left.
+    /// took its place is shown, or the target of the empty window (``emptyWindowTarget()``) when no tab is left.
     func closeTabs(_ ids: Set<UUID>) {
         guard !ids.isEmpty else { return }
         let activeIsClosed = activeTabID.map(ids.contains) ?? false
@@ -288,6 +283,7 @@ extension VaultSession {
             if tabs.isEmpty {
                 activeTabID = nil
                 showEmpty()
+                openEmptyWindowTargetSoon()
             } else {
                 let next = tabs[min(position, tabs.count - 1)]
                 activeTabID = next.id
@@ -360,11 +356,14 @@ extension VaultSession {
         rebuildRows()
         var restored: [NoteTab] = []
         for var tab in saved.tabs {
-            let wasEmpty = tab.history.entries.isEmpty
             tab.history.prune(exists: exists)
-            if wasEmpty || !tab.history.entries.isEmpty { restored.append(tab) }
+            // A tab without content (saved by an older version) is not restored.
+            if !tab.history.entries.isEmpty { restored.append(tab) }
         }
-        guard !restored.isEmpty else { return }
+        guard !restored.isEmpty else {
+            if !saved.tabs.isEmpty { openEmptyWindowTargetSoon() }
+            return
+        }
         tabs = restored
         let active = restored.first { $0.id == saved.activeTab } ?? restored[0]
         activeTabID = active.id

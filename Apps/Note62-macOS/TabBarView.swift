@@ -4,7 +4,7 @@ import SwiftUI
 /// The top bar of the middle column (docs/09), at the very top of the window: the tabs in the
 /// style of Obsidian (fixed width, the active one is the surface of the note with round top corners, thin lines
 /// between the others, × shows on the active tab and on hover) and, on the right, the
-/// button for a new tab, the list of all tabs and the button of the right panel. Empty space of the bar drags the window.
+/// list of all tabs and the button of the right panel. Empty space of the bar drags the window.
 struct TabBarView: View {
     let session: VaultSession
     /// The sidebar is docked: the traffic lights hang over it, not over the tabs.
@@ -63,14 +63,13 @@ struct TabBarView: View {
                 }
             }
             HStack(spacing: 0) {
-                HeaderIconButton(symbol: .add, label: "New Tab", help: "New tab (⌘T)") { session.newTab() }
                 tabList
             }
             .frame(height: WindowChrome.barHeight - 1)
             // While the right panel is open, its own bar has the button that hides it.
             if !agentPanelVisible {
                 HeaderIconButton(
-                    symbol: .rightPanel, label: "Show Right Panel", help: "Show or hide the right panel (⇧⌘A)"
+                    symbol: "sidebar.right", label: "Show Right Panel", help: "Show or hide the right panel (⇧⌘A)"
                 ) {
                     agentPanelVisible = true
                 }
@@ -96,14 +95,14 @@ struct TabBarView: View {
                     session.activateTab(tab.id)
                 } label: {
                     if tab.id == session.activeTabID {
-                        Label(TabItemView.title(of: tab, session: session, limit: 40), icon: .check)
+                        Label(TabItemView.title(of: tab, session: session, limit: 40), systemImage: "checkmark")
                     } else {
                         Text(TabItemView.title(of: tab, session: session, limit: 40))
                     }
                 }
             }
         } label: {
-            HeaderIcon(symbol: .chevronDown)
+            HeaderIcon(symbol: "chevron.down")
         }
         .menuStyle(.button)
         .menuIndicator(.hidden)
@@ -130,11 +129,11 @@ private struct TabItemView: View {
     @State private var hovering = false
 
     /// The title and the icon of a tab that shows a view: a view of tasks has its localized name, a saved view its own.
-    private var viewSymbol: AppIcon? {
+    private var viewSymbol: String? {
         switch tab.view {
         case .tasks(let kind): TaskViewTitle.symbol(kind)
-        case .saved: .table
-        case .draft(let id)?: session.draftModel(id).map { ViewText.symbol(of: $0.definition.layout) } ?? .table
+        case .saved: "tablecells"
+        case .draft(let id)?: session.draftModel(id).map { ViewText.symbol(of: $0.definition.layout) } ?? "tablecells"
         case nil: nil
         }
     }
@@ -147,7 +146,7 @@ private struct TabItemView: View {
             return shortened(session.draftTitle(id), limit: limit)
         case nil: break
         }
-        guard let path = tab.path else { return String(localized: "New Tab") }
+        guard let path = tab.path else { return "" }
         return shortened(LockedNoteName.stem(URL(fileURLWithPath: path).lastPathComponent), limit: limit)
     }
 
@@ -165,14 +164,15 @@ private struct TabItemView: View {
     var body: some View {
         HStack(spacing: 6) {
             if let viewSymbol {
-                AppIconView(viewSymbol, size: 12).accessibilityHidden(true)
+                Image(systemName: viewSymbol).font(.system(size: 11, weight: .regular)).accessibilityHidden(true)
             }
             Text(Self.title(of: tab, session: session, limit: 200))
                 .lineLimit(1)
                 .truncationMode(.tail)
                 .frame(maxWidth: .infinity, alignment: .leading)
             Button(action: close) {
-                AppIconView(.close, size: 10)
+                Image(systemName: "xmark")
+                    .font(.system(size: 9, weight: .semibold))
                     .frame(width: 16, height: 16)
                     .background(Circle().fill(hovering ? chrome.hover : .clear))
                     .contentShape(Rectangle())
