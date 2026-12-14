@@ -145,10 +145,13 @@ public struct MarkdownTokenizer: Sendable {
     public func codeBlockExtent(containingLineAt offset: Int) -> CodeBlockExtent? {
         guard !lines.isEmpty, offset >= 0, offset <= units.count else { return nil }
         var first = lineIndex(at: min(offset, max(units.count - 1, 0)))
-        guard lines[first].startState.fence != nil || lines[first].endState.fence != nil else { return nil }
-        while first > 0, lines[first].startState.fence != nil { first -= 1 }
+        guard lines[first].insideFence || lines[first].endState.fence != nil else { return nil }
+        // `insideFence` is set on the lines a fence opened earlier owns, so a new fence that follows a block cut off
+        // by the end of its quote is a block of its own.
+        while first > 0, lines[first].insideFence { first -= 1 }
+        guard !lines[first].insideFence, lines[first].endState.fence != nil else { return nil }
         var last = first
-        while last + 1 < lines.count, lines[last].endState.fence != nil { last += 1 }
+        while last + 1 < lines.count, lines[last + 1].insideFence { last += 1 }
         let language = lines[first].tokens.first { $0.kind == .codeLanguage }
         let base = starts[first]
         return CodeBlockExtent(

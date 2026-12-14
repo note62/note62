@@ -50,4 +50,15 @@ import Testing
         #expect(extent.language.map { substring(tokenizer.text, $0) } == "plantuml")
         #expect(MarkdownTokenizer("").codeBlockExtent(containingLineAt: 0) == nil)
     }
+
+    @Test func aFenceCutOffByItsQuoteDoesNotSwallowTheNextOne() throws {
+        let text = "> ```mermaid\n> graph TD\n```dot\ndigraph G { a -> b }\n```\n"
+        let tokenizer = MarkdownTokenizer(text)
+        let quoted = try #require(tokenizer.codeBlockExtent(containingLineAt: 15))
+        #expect(substring(text, quoted.lines) == "> ```mermaid\n> graph TD\n")
+        #expect(quoted.language.map { substring(text, $0) } == "mermaid")
+        let plain = try #require(tokenizer.codeBlockExtent(containingLineAt: 35))
+        #expect(substring(text, plain.lines) == "```dot\ndigraph G { a -> b }\n```\n")
+        #expect(plain.language.map { substring(text, $0) } == "dot")
+    }
 }
