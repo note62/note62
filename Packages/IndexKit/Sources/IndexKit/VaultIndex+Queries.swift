@@ -256,6 +256,13 @@ extension VaultIndex {
         }
     }
 
+    /// The number of notes that have at least one tag, in SQL.
+    public func taggedNoteCount() async throws -> Int {
+        try await read { db in
+            try Int.fetchOne(db, sql: "SELECT count(DISTINCT note_id) FROM tags") ?? 0
+        }
+    }
+
     /// Every tag with the note that has it (one row for a note and a tag, whatever the number of uses), in one query,
     /// so the caller can leave out the notes it must not see and count the rest itself.
     public func tagUses() async throws -> [TagUse] {
