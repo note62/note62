@@ -177,6 +177,38 @@
         }
       }
     },
+    "Hide the sidebar; the ribbon opens it over the note (⌃⌘S)": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Schovat postranní panel; ikony v ribbonu ho vysunou přes poznámku (⌃⌘S)"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Hide the sidebar; the ribbon opens it over the note (⌃⌘S)"
+          }
+        }
+      }
+    },
+    "Unpin Sidebar": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Odepnout postranní panel"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Unpin Sidebar"
+          }
+        }
+      }
+    },
     "Always Dark": {
       "localizations": {
         "cs": {
@@ -285,6 +317,22 @@
           "stringUnit": {
             "state": "translated",
             "value": "Build %@"
+          }
+        }
+      }
+    },
+    "Cannot open the link": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Odkaz nejde otevřít"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Cannot open the link"
           }
         }
       }
@@ -785,6 +833,22 @@
         }
       }
     },
+    "More vaults are called “%@”, so the link does not say which one it means.": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Víc vaultů se jmenuje „%@“, odkaz proto neurčuje, který z nich myslí."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "More vaults are called “%@”, so the link does not say which one it means."
+          }
+        }
+      }
+    },
     "Low Priority": {
       "localizations": {
         "cs": {
@@ -1005,6 +1069,22 @@
           "stringUnit": {
             "state": "translated",
             "value": "Note Actions"
+          }
+        }
+      }
+    },
+    "Note62 does not know a vault called “%@”. Open it once with Open Vault and try the link again.": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Note62 nezná vault „%@“. Otevři ho jednou přes Otevřít vault a zkus odkaz znovu."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Note62 does not know a vault called “%@”. Open it once with Open Vault and try the link again."
           }
         }
       }
@@ -1789,6 +1869,22 @@
           "stringUnit": {
             "state": "translated",
             "value": "There is no folder for the archive"
+          }
+        }
+      }
+    },
+    "There is no note “%@” in the vault “%@”.": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "V vaultu „%2$@“ není poznámka „%1$@“."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "There is no note “%@” in the vault “%@”."
           }
         }
       }
@@ -17473,6 +17569,22 @@
           "stringUnit": {
             "state": "translated",
             "value": "This is not a value of the type of the column."
+          }
+        }
+      }
+    },
+    "This link to a note is not valid.": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Tento odkaz na poznámku není platný."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "This link to a note is not valid."
           }
         }
       }

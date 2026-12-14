@@ -1,0 +1,19 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<!-- Merged into the generated Info.plist of Note62-macOS (GENERATE_INFOPLIST_FILE). The scheme note62:// opens
+     notes from outside (docs/10); Note62-macOS-Direct has the same entry in its own Info.plist. -->
+<plist version="1.0">
+<dict>
+	<key>CFBundleURLTypes</key>
+	<array>
+		<dict>
+			<key>CFBundleURLName</key>
+			<string>com.note62.note-link</string>
+			<key>CFBundleURLSchemes</key>
+			<array>
+				<string>note62</string>
+			</array>
+		</dict>
+	</array>
+</dict>
+</plist>

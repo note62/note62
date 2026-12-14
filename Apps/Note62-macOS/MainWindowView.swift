@@ -69,7 +69,8 @@ struct MainWindowView: View {
                 if sidebarVisible {
                     SidebarView(
                         session: session, model: model, section: sidebarSection, width: clampedSidebarWidth,
-                        lockFlow: $lockFlow, refactor: $refactor, openTag: showTag)
+                        lockFlow: $lockFlow, refactor: $refactor, unpin: { changeSidebar { $0.unpin() } },
+                        openTag: showTag)
                     PanelDivider(
                         width: $sidebarWidth, side: .leading, range: PanelWidth.sidebarRange,
                         defaultWidth: PanelWidth.sidebarDefault, label: "Resize Sidebar")

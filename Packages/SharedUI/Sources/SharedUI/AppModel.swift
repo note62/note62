@@ -17,6 +17,8 @@ public final class AppModel {
     public private(set) var recents: [RecentVault]
     /// The last failure to open a vault; the view shows it and clears it.
     public var failure: OpenFailure?
+    /// The last link `note62://open?…` that opened nothing; the view shows it and clears it.
+    public var linkFailure: NoteLinkFailure?
     /// The window shows the "New Vault" dialog.
     public var isCreatingVault = false
 
