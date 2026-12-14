@@ -69,13 +69,14 @@ struct TaskRowView: View {
                 .padding(.vertical, 2)
                 .background(RoundedRectangle(cornerRadius: 5).strokeBorder(chrome.accent, lineWidth: 1.5))
         } else {
-            Text(verbatim: task.text)
+            Text(linkedText)
+                .environment(\.openURL, OpenURLAction(handler: openTextLink))
                 .chromeFont(13)
                 .strikethrough(isClosed)
                 .foregroundStyle(isMuted ? chrome.muted : chrome.text)
                 .lineLimit(1)
                 .truncationMode(.tail)
-                .help(Text(verbatim: task.text))
+                .help(Text(linkedText))
                 .contentShape(Rectangle())
                 .onTapGesture(count: 2, perform: beginEditing)
         }
@@ -198,6 +199,32 @@ struct TaskRowView: View {
         draft = task.text
         editing = true
         fieldFocused = true
+    }
+
+    /// The text with its links shown by their labels; a link that points somewhere is coloured and clickable.
+    private var linkedText: AttributedString {
+        var result = AttributedString()
+        for (index, part) in model.textParts(of: row).enumerated() {
+            var piece = AttributedString(part.text)
+            if part.isLink, let url = part.url ?? URL(string: "\(Self.linkScheme):\(index)") {
+                piece.link = url
+                piece.foregroundColor = chrome.accentText
+            }
+            result += piece
+        }
+        return result
+    }
+
+    private static let linkScheme = "note62-task-link"
+
+    private func openTextLink(_ url: URL) -> OpenURLAction.Result {
+        guard url.scheme == Self.linkScheme else { return .systemAction }
+        let parts = model.textParts(of: row)
+        guard let index = Int(url.absoluteString.dropFirst(Self.linkScheme.count + 1)), parts.indices.contains(index),
+            let link = parts[index].link
+        else { return .discarded }
+        model.openLink(link, of: row)
+        return .handled
     }
 
     private func commitText() {
