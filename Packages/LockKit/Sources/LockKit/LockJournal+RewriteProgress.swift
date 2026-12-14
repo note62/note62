@@ -7,10 +7,14 @@ import Foundation
 public struct LockRewriteStamp: Sendable, Equatable {
     public var before: String
     public var after: String
+    /// Older files of the note that have the record as well: the file the note had before a later write that kept
+    /// the record in its text (`carriedRewriteProgress`), so a stop between the stamp and the write leaves it known.
+    public var alsoAfter: [String]
 
-    public init(before: String, after: String) {
+    public init(before: String, after: String, alsoAfter: [String] = []) {
         self.before = before
         self.after = after
+        self.alsoAfter = alsoAfter
     }
 
     /// The hash of the bytes of an encrypted note, shortened (it is compared, not trusted).
@@ -18,12 +22,15 @@ public struct LockRewriteStamp: Sendable, Equatable {
         SHA256.hash(data: data).prefix(12).map { String(format: "%02x", $0) }.joined()
     }
 
-    var encoded: String { "\(before):\(after)" }
+    var encoded: String {
+        alsoAfter.isEmpty ? "\(before):\(after)" : "\(before):\(after):\(alsoAfter.joined(separator: ","))"
+    }
 
     init?(encoded: String) {
         let parts = encoded.split(separator: ":", omittingEmptySubsequences: false)
-        guard parts.count == 2, !parts[0].isEmpty, !parts[1].isEmpty else { return nil }
-        self.init(before: String(parts[0]), after: String(parts[1]))
+        guard (2...3).contains(parts.count), !parts[0].isEmpty, !parts[1].isEmpty else { return nil }
+        let also = parts.count == 3 ? parts[2].split(separator: ",").map(String.init) : []
+        self.init(before: String(parts[0]), after: String(parts[1]), alsoAfter: also)
     }
 
     /// Whether the record that this stamp was written for is in the note whose encrypted file hashes to `current`:
@@ -32,7 +39,13 @@ public struct LockRewriteStamp: Sendable, Equatable {
     /// saved its own version) is not known to have the record: it is replayed, which is harmless for a text that has
     /// it already, and never skipped.
     public func isApplied(toNoteWithHash current: String) -> Bool {
-        before == after || current == after
+        before == after || current == after || alsoAfter.contains(current)
+    }
+
+    /// Whether the stamp of a note that was changed says the encrypted file with the hash `current` has the record
+    /// (not a note that was only looked at: that stamp holds for every file).
+    func vouches(forFileWithHash current: String) -> Bool {
+        before != after && (current == after || alsoAfter.contains(current))
     }
 }
 
@@ -61,6 +74,28 @@ extension LockJournalStorage {
             rewriteProgress: merged.isEmpty ? nil : merged)
         try LockAtomicFile.write(
             try LockKeyStorage.encode(ack), to: acksDirectory.appendingPathComponent("\(device).json"))
+    }
+
+    /// The stamps that a write of a locked note has to carry over: the note had the file with the hash `old` and gets
+    /// the file with the hash `new` from text that has the same records applied (a later rewrite, a save of the note
+    /// in the editor). Every record that the file `old` had (by a stamp of any device) gets a stamp of this device for
+    /// the new file, so it is not applied a second time on top of the later changes (docs/16).
+    public func carriedRewriteProgress(from old: String, to new: String) -> [String: [String: LockRewriteStamp]] {
+        var carried: [String: [String: LockRewriteStamp]] = [:]
+        for (record, notes) in rewriteProgress() {
+            for (path, stamps) in notes {
+                guard let stamp = stamps.first(where: { $0.vouches(forFileWithHash: old) }) else { continue }
+                carried[record, default: [:]][path] = LockRewriteStamp(
+                    before: stamp.before, after: new, alsoAfter: [old])
+            }
+        }
+        return carried
+    }
+
+    /// Writes `carriedRewriteProgress`. Called before the new file replaces the old one.
+    public func carryRewriteProgress(from old: String, to new: String, device: String) throws {
+        let carried = carriedRewriteProgress(from: old, to: new)
+        if !carried.isEmpty { try recordRewriteProgress(carried, device: device) }
     }
 
     /// What every known device recorded (this one and the others, as the synchronization delivered it), by record id

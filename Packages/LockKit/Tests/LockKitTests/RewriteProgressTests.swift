@@ -72,4 +72,47 @@ import Testing
         #expect(storage.rewriteProgress()[records[0].id]?["Secret.md.n62lock"] == [stamp])
         #expect(storage.acknowledged(by: "mac-1") == [records[0].id])
     }
+
+    @Test func carriedProgressVouchesForTheNewFileAndStillForTheOldOne() throws {
+        let fixture = try storage(with: 2)
+        let (storage, records, root) = (fixture.storage, fixture.records, fixture.root)
+        defer { try? FileManager.default.removeItem(at: root) }
+        let path = "Secret.md.n62lock"
+        // The first record was applied by this device, the second by another one (the note went `aa` -> `bb`).
+        try storage.recordRewriteProgress([records[0].id: [path: .init(before: "aa", after: "bb")]], device: "mac-1")
+        try storage.recordRewriteProgress([records[1].id: [path: .init(before: "aa", after: "bb")]], device: "mac-2")
+
+        try storage.carryRewriteProgress(from: "bb", to: "cc", device: "mac-1")
+        for record in records {
+            let stamps = try #require(storage.rewriteProgress()[record.id]?[path])
+            #expect(stamps.contains { $0.isApplied(toNoteWithHash: "cc") }, "the note keeps the record in its new file")
+            #expect(stamps.contains { $0.isApplied(toNoteWithHash: "bb") }, "a stop before the write is told")
+        }
+        // And once more, to the next file: still the two last ones only.
+        try storage.carryRewriteProgress(from: "cc", to: "dd", device: "mac-1")
+        let stamps = try #require(storage.rewriteProgress()[records[0].id]?[path])
+        #expect(stamps.contains { $0.isApplied(toNoteWithHash: "dd") })
+        #expect(!stamps.contains { $0.isApplied(toNoteWithHash: "bb") })
+    }
+
+    @Test func carryingLeavesAlonePendingAndUnchangedStamps() throws {
+        let fixture = try storage(with: 2)
+        let (storage, records, root) = (fixture.storage, fixture.records, fixture.root)
+        defer { try? FileManager.default.removeItem(at: root) }
+        let path = "Secret.md.n62lock"
+        try storage.recordRewriteProgress([records[0].id: [path: .init(before: "bb", after: "zz")]], device: "mac-1")
+        try storage.recordRewriteProgress([records[1].id: [path: .init(before: "bb", after: "bb")]], device: "mac-1")
+        #expect(storage.carriedRewriteProgress(from: "bb", to: "cc").isEmpty, "bb is only the file before a write")
+        try storage.carryRewriteProgress(from: "bb", to: "cc", device: "mac-1")
+        #expect(storage.rewriteProgress()[records[0].id]?[path] == [.init(before: "bb", after: "zz")])
+    }
+
+    @Test func aStampWithOlderFilesIsStoredAndRead() throws {
+        let fixture = try storage()
+        let (storage, records, root) = (fixture.storage, fixture.records, fixture.root)
+        defer { try? FileManager.default.removeItem(at: root) }
+        let stamp = LockRewriteStamp(before: "aa", after: "cc", alsoAfter: ["bb"])
+        try storage.recordRewriteProgress([records[0].id: ["Secret.md.n62lock": stamp]], device: "mac-1")
+        #expect(storage.rewriteProgress()[records[0].id]?["Secret.md.n62lock"] == [stamp])
+    }
 }

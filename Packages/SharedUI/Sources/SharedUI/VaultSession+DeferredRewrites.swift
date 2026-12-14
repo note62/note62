@@ -278,7 +278,8 @@ extension VaultSession {
     }
 
     /// Encrypts the new text and replaces the note, but only if it is still the one that was read. The stamp is
-    /// written first: a stop between the two steps leaves a file that still has the hash `before`. True when the note
+    /// written first: a stop between the two steps leaves a file that still has the hash `before`, and the stamps of the
+    /// records applied earlier (carried over to the new file) still vouch for it. True when the note
     /// was written, false when it was not and must be tried again.
     private nonisolated static func replaceNote(
         _ note: NoteWrite, with plain: Data, job: DeferredRewriteJob,
@@ -287,7 +288,12 @@ extension VaultSession {
         do {
             let encrypted = try LockedFile.encrypt(plain, to: job.key)
             guard let again = try? Data(contentsOf: note.url), again == note.data else { return false }
-            let stamp = LockRewriteStamp(before: note.hash, after: LockRewriteStamp.hash(of: encrypted))
+            let newHash = LockRewriteStamp.hash(of: encrypted)
+            // The records that the note has already stay in it (their stamps would point at the file that is replaced).
+            for (id, notes) in job.journal.carriedRewriteProgress(from: note.hash, to: newHash) {
+                for (path, stamp) in notes { visited[id, default: [:]][path] = stamp }
+            }
+            let stamp = LockRewriteStamp(before: note.hash, after: newHash)
             for id in note.pending { visited[id, default: [:]][note.path] = stamp }
             guard flushProgress(&visited, job: job) else { return false }
             try encrypted.write(to: note.url, options: .atomic)

@@ -1,4 +1,3 @@
-import CryptoKit
 import EditorKit
 import Foundation
 import LockKit
@@ -77,6 +76,7 @@ extension VaultSession {
         let vault = vault
         let key = unlocked.encryptionKey
         let sessions = locks.sessionHolder
+        let carry = rewriteProgressCarrier()
         noteTask = Task { [weak self] in
             // When the read began: a read that began before an own write finished can show the older file.
             let started = Date()
@@ -87,7 +87,7 @@ extension VaultSession {
                     guard let text = NoteText.decode(plain) else { return .failure(.notUTF8) }
                     let access = Self.lockedAccess(
                         vault: vault, path: path, key: key, sessions: sessions,
-                        state: LockedFileState(data, plain: plain))
+                        state: LockedFileState(data, plain: plain), carryProgress: carry)
                     return .success((text, access))
                 } catch let error as LockError {
                     return .failure(.other(String(describing: error)))
@@ -113,14 +113,18 @@ extension VaultSession {
     /// before the atomic replacement; unlike a plain note there is no exchange, so the window between the two is the
     /// time of one write (docs/16).
     nonisolated static func lockedAccess(
-        vault: Vault, path: String, key: LockPublicKey, sessions: LockSessionHolder, state: LockedFileState
+        vault: Vault, path: String, key: LockPublicKey, sessions: LockSessionHolder, state: LockedFileState,
+        carryProgress: (@Sendable (_ old: Data, _ new: Data) -> Void)? = nil
     ) -> OpenNote.Access {
         let writer: OpenNote.GuardedWriter = { text, _ in
             let url = try vault.url(for: path)
+            var previous: Data?
             switch Self.kind(of: url) {
             case .file:
                 // An error of the read is an error of the write, not a note that is gone.
-                if !state.matches(try Data(contentsOf: url)) { throw VaultError.conflict(path) }
+                let current = try Data(contentsOf: url)
+                if !state.matches(current) { throw VaultError.conflict(path) }
+                previous = current
             case .missing:
                 // A note that is gone is written again, as a plain note is, unless an ordinary note took its place.
                 let isLockedName = !OpenNote.lockedSuffix(of: path).isEmpty
@@ -135,6 +139,7 @@ extension VaultSession {
             // The note keeps the BOM and line endings of the plain text that was read or written last (issue 252).
             let plain = NoteText.stored(text, like: state.plain)
             let encrypted = try LockedFile.encrypt(plain, to: key)
+            if let previous { carryProgress?(previous, encrypted) }  // the records the note has stay applied (docs/16)
             try encrypted.write(to: url, options: .atomic)
             state.set(encrypted, plain: plain)
             return normalized
@@ -553,48 +558,5 @@ extension VaultSession {
         }
         persistWorkspace()
         return result
-    }
-}
-
-/// The bytes of a locked note that were read or written last, as a hash.
-final class LockedFileState: @unchecked Sendable {
-    private let lock = NSLock()
-    private var hash: SHA256.Digest
-    private var storedPlain: Data?
-
-    init(_ data: Data, plain: Data?) {
-        hash = SHA256.hash(data: data)
-        storedPlain = Self.worthKeeping(plain)
-    }
-
-    /// Only a note that has something to keep (a BOM, a CR, no final line ending) needs its bytes remembered.
-    private static func worthKeeping(_ plain: Data?) -> Data? {
-        guard let plain, plain.starts(with: [0xEF, 0xBB, 0xBF]) || plain.contains(0x0D) || plain.last != 0x0A
-        else { return nil }
-        return plain
-    }
-
-    /// The decrypted bytes of the version that was read or written last: what a save takes the BOM and line endings
-    /// of the note from (the writer has no key to read the file).
-    var plain: Data? {
-        lock.lock()
-        defer { lock.unlock() }
-        return storedPlain
-    }
-
-    func set(_ data: Data, plain: Data?) {
-        let value = SHA256.hash(data: data)
-        let kept = Self.worthKeeping(plain)
-        lock.lock()
-        hash = value
-        storedPlain = kept
-        lock.unlock()
-    }
-
-    func matches(_ data: Data) -> Bool {
-        let value = SHA256.hash(data: data)
-        lock.lock()
-        defer { lock.unlock() }
-        return hash == value
     }
 }

@@ -40,6 +40,18 @@ extension DeferredRewriteJob {
 }
 
 extension VaultSession {
+    /// What a save of a locked note in the editor calls before it replaces the file: the records that the old file
+    /// had stay applied in the new one (the text only changed where the user edited it). Without it the stamps would
+    /// point at the replaced file and the next pass would replay the records on the edited text. A failure leaves the
+    /// stamps as they are: the records are replayed then, which is harmless for a text that has them.
+    func rewriteProgressCarrier() -> @Sendable (Data, Data) -> Void {
+        let (journal, device) = (lockJournal, lockDeviceID)
+        return { old, new in
+            try? journal.carryRewriteProgress(
+                from: LockRewriteStamp.hash(of: old), to: LockRewriteStamp.hash(of: new), device: device)
+        }
+    }
+
     /// A note that was plain until now already has the text that every existing record produces (the links of plain
     /// notes are rewritten at once): it is stamped as looked at, so the pass does not replay the older records on it.
     func markRewritesIncluded(inNotesLockedAt paths: [String]) {

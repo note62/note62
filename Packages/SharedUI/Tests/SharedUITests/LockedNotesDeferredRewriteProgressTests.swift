@@ -165,4 +165,55 @@ import VaultKit
         #expect(try plainText(session, folder, "Secret.md.n62lock") == "See [[B]] again.\n")
         #expect(session.lockJournal.acknowledged(by: session.lockDeviceID).count == 1)
     }
+
+    @Test func aLaterRewriteDoesNotMakeAnEarlierAppliedRecordUnapplied() async throws {
+        let folder = try TempFolder()
+        let session = try await lockedVault(
+            folder, notes: ["Secret.md": "See [[A]] [[X]].\n", "Bad.md": "Nothing.\n"], plain: ["X.md": "# X\n"])
+        defer { session.stop() }
+        try await renameAToB(session)
+        let badBytes = try fileBytes(folder, "Bad.md.n62lock")
+        let badURL = folder.url.appendingPathComponent("Bad.md.n62lock")
+        try Data("not a locked note".utf8).write(to: badURL)  // keeps the pass incomplete
+        try await session.locks.unlock(password: "pw")
+        #expect(await !session.applyDeferredRewrites())
+        #expect(try plainText(session, folder, "Secret.md.n62lock") == "See [[B]] [[X]].\n")
+
+        let preview = try await session.planRefactor(.rename(path: "X.md", name: "Y"))
+        try await session.applyRefactor(preview)
+        #expect(await !session.applyDeferredRewrites())
+        #expect(try plainText(session, folder, "Secret.md.n62lock") == "See [[B]] [[Y]].\n")
+
+        try badBytes.write(to: badURL)
+        #expect(await session.applyDeferredRewrites())
+        #expect(try plainText(session, folder, "Secret.md.n62lock") == "See [[B]] [[Y]].\n", "not [[folder/B]]")
+        #expect(session.lockJournal.acknowledged(by: session.lockDeviceID).count == 2)
+    }
+
+    @Test func savingAnUnlockedNoteKeepsTheRecordsItHasApplied() async throws {
+        let folder = try TempFolder()
+        let session = try await lockedVault(
+            folder, notes: ["Secret.md": "See [[A]].\n", "Bad.md": "Nothing.\n"])
+        defer { session.stop() }
+        try await renameAToB(session)
+        let badBytes = try fileBytes(folder, "Bad.md.n62lock")
+        let badURL = folder.url.appendingPathComponent("Bad.md.n62lock")
+        try Data("not a locked note".utf8).write(to: badURL)
+        try await session.locks.unlock(password: "pw")
+        #expect(await !session.applyDeferredRewrites())
+
+        // The user edits the note in the editor: its file is replaced by the save.
+        let url = folder.url.appendingPathComponent("Secret.md.n62lock")
+        let data = try Data(contentsOf: url)
+        let access = VaultSession.lockedAccess(
+            vault: session.vault, path: "Secret.md.n62lock", key: try session.locks.publicKey(),
+            sessions: session.locks.sessionHolder, state: LockedFileState(data, plain: nil),
+            carryProgress: session.rewriteProgressCarrier())
+        _ = try access.writer("See [[B]] and more.\n", "")
+        #expect(try Data(contentsOf: url) != data)
+
+        try badBytes.write(to: badURL)
+        #expect(await session.applyDeferredRewrites())
+        #expect(try plainText(session, folder, "Secret.md.n62lock") == "See [[B]] and more.\n")
+    }
 }
