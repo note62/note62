@@ -252,7 +252,10 @@ extension SyncEngine {
         report.lockJournalFailures.append(.init(path: path, message: message))
         // An update of a file that is already here (`locked.json`, a key, a folder marker) is queued as well: the cursor
         // moves on, and the unchanged remote update would not be named again, so the local lock state would stay old.
-        guard remoteView.entries[path] != nil else { return }
+        // A deletion that could not be applied (the metadata directory is not writable) is queued as well: the remote
+        // deletion is not named again either, and the stale base entry would keep the old lock state for good.
+        guard remoteView.entries[path] != nil || (remoteView.deleted.contains(path) && state.entries[path] != nil)
+        else { return }
         unfetchedLockFiles.insert(path)
         if !state.lockRetry.contains(path) { state.lockRetry.append(path) }
     }
@@ -266,12 +269,26 @@ extension SyncEngine {
         guard lock != nil else { return }
         for path in state.lockRetry where remoteView.entries[path] == nil {
             let gone = remoteView.deleted.contains(path) || remoteView.isComplete
-            guard inScope(path), !skippedPaths.contains(path), !gone else {
+            guard inScope(path), !skippedPaths.contains(path) else {
                 state.lockRetry.removeAll { $0 == path }
                 continue
             }
+            // A deletion that is still to be applied here (the base entry is there) is decided again by this run;
+            // it stays queued until that succeeds (a failure queues it anew).
+            if gone {
+                if state.entries[path] == nil { state.lockRetry.removeAll { $0 == path } }
+                continue
+            }
             do {
-                guard let info = try await adapter.stat(path), info.size <= options.maximumFileSize else {
+                guard let info = try await adapter.stat(path) else {
+                    if state.entries[path] != nil {
+                        remoteView.deleted.insert(path)  // the server no longer has it: the deletion is applied now
+                    } else {
+                        state.lockRetry.removeAll { $0 == path }
+                    }
+                    continue
+                }
+                guard info.size <= options.maximumFileSize else {
                     state.lockRetry.removeAll { $0 == path }
                     continue
                 }

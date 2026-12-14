@@ -175,8 +175,14 @@ public actor InMemoryLocalStore: SyncLocalStore {
 
     public func releaseWriters(_ path: String) async { heldWriters.remove(path) }
 
+    /// While `true`, ``erase(_:)`` fails (an unwritable metadata directory).
+    public var refusesErase = false
+
+    public func setRefusesErase(_ value: Bool) { refusesErase = value }
+
     public func erase(_ path: String) async throws {
         await beforeOperation?(self, "erase")
+        if refusesErase { throw InMemoryStoreError.refused(path) }
         guard files[path] != nil else { throw InMemoryStoreError.notFound(path) }
         files[path] = nil
         erased.append(path)
@@ -201,6 +207,7 @@ public actor InMemoryLocalStore: SyncLocalStore {
 public enum InMemoryStoreError: Error, Equatable, Sendable {
     case notFound(String)
     case alreadyExists(String)
+    case refused(String)
 }
 
 /// ``VersionHistoryStorage`` in memory, for tests.
