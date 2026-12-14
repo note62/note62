@@ -72,6 +72,8 @@ enum ACPRemoteDialer {
         JSONValue.object([
             "event": "configure", "permission": .string(policy.permission.rawValue),
             "excludedFolders": .array(policy.excludedFolders.map { .string($0) }),
+            // The events this client understands; a server sends no other.
+            "events": .array([.string(ACPRemoteConflict.eventName)]),
         ]).text
     }
 
