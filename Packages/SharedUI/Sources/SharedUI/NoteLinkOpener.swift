@@ -75,6 +75,9 @@ public final class NoteLinkOpener {
         drain()
     }
 
+    /// The models of the windows that are open now.
+    public var openModels: [AppModel] { windows.compactMap(\.model) }
+
     public func unregister(_ model: AppModel) {
         windows.removeAll { $0.model === model || $0.model == nil }
         if lastActive === model { lastActive = nil }

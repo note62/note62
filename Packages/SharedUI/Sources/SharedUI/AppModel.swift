@@ -232,6 +232,11 @@ public final class AppModel {
         session?.stop()
     }
 
+    /// Names of the notes of the open vault whose typed text quitting would lose (nowhere to keep a copy of it).
+    public func notesAtRiskOnQuit() -> [String] {
+        session?.notesAtRiskOnQuit() ?? []
+    }
+
     /// Invalidates an open that is still waiting for the vault: its continuation sees an outdated request and
     /// creates no session.
     private func cancelPendingOpen() {

@@ -449,6 +449,20 @@ public final class OpenNote {
         return false
     }
 
+    /// Writes the unsaved changes; `true` when text is left that `close(finally:)` could not keep (a plain note locked
+    /// elsewhere in a vault without a key may get no readable copy). The app asks before it quits then.
+    public func textWouldBeLostOnQuit() -> Bool {
+        guard !closed else { return false }
+        flushNow()
+        guard editor.isDirty else { return false }
+        return !canKeepLocalCopy
+    }
+
+    private var canKeepLocalCopy: Bool {
+        if Self.lockedSuffix(of: path).isEmpty, hasLockedTwin { return lockedCopy?() != nil }
+        return copyWriter != nil
+    }
+
     /// The note is closed: unsaved changes are written (with an unsettled conflict they go to a local copy), the
     /// session lets go of the callbacks. Returns `false` when the write failed (the disk is full, the file is not
     /// writable): nothing is closed then, the text is

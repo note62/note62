@@ -10,6 +10,25 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         NoteLinkOpener.shared.didHandle = { NSApp.activate(ignoringOtherApps: true) }
     }
 
+    /// Typed text that could not be kept anywhere (a note locked on another device while the vault has no key: no
+    /// readable file may be written) is lost when the app quits: the user is asked first (docs/16).
+    func applicationShouldTerminate(_ sender: NSApplication) -> NSApplication.TerminateReply {
+        let names = NoteLinkOpener.shared.openModels.flatMap { $0.notesAtRiskOnQuit() }
+        guard !names.isEmpty else { return .terminateNow }
+        let alert = NSAlert()
+        alert.alertStyle = .warning
+        alert.messageText = String(localized: "Unsaved text would be lost")
+        let list = ListFormatter.localizedString(byJoining: names)
+        alert.informativeText = String(
+            localized: """
+                These notes were locked on another device and cannot be saved without the key of the vault: \(list). \
+                Keep Note62 open, copy the text or unlock the vault first.
+                """)
+        alert.addButton(withTitle: String(localized: "Don't Quit"))
+        alert.addButton(withTitle: String(localized: "Quit and Discard"))
+        return alert.runModal() == .alertFirstButtonReturn ? .terminateCancel : .terminateNow
+    }
+
     func application(_ application: NSApplication, open urls: [URL]) {
         NoteLinkOpener.shared.handle(urls)
     }
