@@ -42,6 +42,7 @@ struct AgentSheet: View {
                 } else {
                     AgentTranscriptView(model: model)
                 }
+                AgentRemoteStatusStrip(model: model) { showsSettings = true }
                 AgentComposerView(model: model)
             }
             .navigationTitle("Agent")
@@ -94,27 +95,43 @@ struct AgentSheet: View {
         }
     }
 
-    /// The agent of the conversation; the settings are always in the menu, so keys can be replaced or removed.
+    /// The agent of the conversation: the providers of the API and the remote agents; the settings are always in the
+    /// menu, so keys can be replaced or removed and remote agents added.
     private var providerMenu: some View {
         Menu {
             let providers = model.providerMenuChoices(.iOS)
-            if !providers.isEmpty {
-                ForEach(providers, id: \.self) { choice in
+            let remote = model.offeredRemoteAgents(.iOS)
+            ForEach(providers, id: \.self) { choice in
+                Button {
+                    model.selectProvider(choice)
+                } label: {
+                    if model.isSelected(choice) {
+                        Label(choice.displayName, systemImage: "checkmark")
+                    } else {
+                        Text(choice.displayName)
+                    }
+                }
+            }
+            if !providers.isEmpty && !remote.isEmpty { Divider() }
+            ForEach(remote, id: \.self) { choice in
+                if case .remote(let id) = choice {
                     Button {
-                        model.selectProvider(choice)
+                        model.selectBackend(choice)
                     } label: {
-                        if model.isSelected(choice) {
-                            Label(choice.displayName, systemImage: "checkmark")
+                        if model.backend == choice {
+                            Label(model.remoteAgentTitle(id), systemImage: "checkmark")
                         } else {
-                            Text(choice.displayName)
+                            Text(model.remoteAgentTitle(id))
                         }
                     }
                 }
-                Divider()
             }
+            if !providers.isEmpty || !remote.isEmpty { Divider() }
             Button("Settings", systemImage: "gearshape") { showsSettings = true }
         } label: {
-            if !model.providerMenuChoices(.iOS).isEmpty {
+            if let name = model.remoteAgentName {
+                Text(name)
+            } else if !model.providerMenuChoices(.iOS).isEmpty || !model.offeredRemoteAgents(.iOS).isEmpty {
                 Text(model.provider.displayName)
             } else {
                 Image(systemName: "gearshape")
@@ -144,8 +161,8 @@ private struct AgentEmptyView: View {
                     Text("Set up an agent").font(.headline)
                     Text(
                         """
-                        The agent talks to a provider through its API. Add an API key in the settings; it is kept in \
-                        the Keychain of this device.
+                        The agent talks to a provider through its API or to a remote agent on your server. Add an API \
+                        key or a remote agent in the settings; keys and tokens are kept in the Keychain of this device.
                         """
                     )
                     .font(.subheadline).foregroundStyle(.secondary).multilineTextAlignment(.center)
