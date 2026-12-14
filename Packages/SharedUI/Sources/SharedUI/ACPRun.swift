@@ -68,6 +68,8 @@ final class ACPState {
     var changeClient: ACPClient?
     /// The undos that wait for the client, by card: a second click on the same card does nothing.
     var undoing: Set<UndoKey> = []
+    /// What the panel keeps about a remote agent (see `AgentPanelModel+Remote`).
+    var remote = RemotePanelState()
 }
 
 /// Hands the permission requests of the client to the panel: a card with the agent's choices, answered by the user.

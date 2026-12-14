@@ -430,7 +430,7 @@ import Testing
         await mac.local.remove("pic.bin")
         await mac.edit("Files/pic.bin", content)
         let moved = try await mac.sync()
-        #expect(moved.moved == [.init(from: "pic.bin", to: "Files/pic.bin")])
+        #expect(moved.moved == [.init(from: "pic.bin", to: "Files/pic.bin", wasUploaded: true)])
         try await phone.sync()
         #expect(await phone.local.text("Files/pic.bin") == "binary")
         #expect(fake.keys() == ["vault/Files/pic.bin", "vault/Notes/a.md"])

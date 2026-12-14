@@ -2,7 +2,7 @@ import AgentKit
 import Foundation
 import VaultKit
 
-// The permission cards and the proposals of the ACP agent in the panel.
+// The permission cards of an ACP agent and the proposals its client resolved itself (docs/08, "ACP klient").
 
 extension AgentPanelModel {
     // MARK: Permission cards

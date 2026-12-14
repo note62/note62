@@ -50,6 +50,7 @@ aliases: [Note 62]
 | --- | --- |
 | `![[obrázek.png]]`, `![[obrázek.png\|300]]` | obrázek, volitelně šířka v px |
 | `![[dokument.pdf]]`, `![[dokument.pdf#page=3]]` | PDF stránka / prohlížeč |
+| `![[tok.puml]]`, `![[tok.mermaid]]` | diagram ze souboru (`.mermaid`, `.mmd`, `.puml`, `.plantuml`, [05](05-prilohy.md)); přípona se píše vždy, název bez přípony je poznámka |
 | `![[Poznámka]]`, `![[Poznámka#Nadpis]]` | vložený obsah jiné poznámky (transkluze), max. hloubka 3, cykly se zastaví |
 | `![alt](cesta.png)` | běžný Markdown obrázek |
 

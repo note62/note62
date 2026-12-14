@@ -128,6 +128,17 @@ private struct RemoteAgentEditor: View {
         }
         field("Agent on the server", text: $serverAgent, prompt: Text("Default"), focus: .serverAgent)
         tokenRow(agent)
+        LabeledContent("Show \(agent.name) in the panel") {
+            Toggle(
+                "Show \(agent.name) in the panel",
+                isOn: Binding(
+                    get: { settings.settings(for: vaultID).isAgentEnabled(AgentChoiceKey.remote(agent.id)) },
+                    set: { settings.setAgent(AgentChoiceKey.remote(agent.id), enabled: $0, for: vaultID) })
+            )
+            .labelsHidden()
+            .toggleStyle(.switch)
+            .controlSize(.mini)
+        }
         HStack {
             Button("Test Connection") {
                 Task {

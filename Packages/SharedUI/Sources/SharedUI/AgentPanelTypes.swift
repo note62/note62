@@ -19,6 +19,8 @@ public enum AgentFailure: Equatable, Sendable {
     case acpLaunch(String)
     /// The agent exited or the connection broke; the text is the end of its error output when it had one.
     case acpDisconnected(String)
+    /// A remote agent cannot be reached or used, or its connection broke (docs/08, "Vzdálení agenti").
+    case remoteLink(RemoteAgentIssue)
     /// A quick action could not make a proposal (nothing selected in the note, no change, text too long).
     case quickAction(QuickActionError)
     /// The model of the device failed or cannot be used.
@@ -32,6 +34,7 @@ public enum AgentFailure: Equatable, Sendable {
     var allowsRetry: Bool {
         switch self {
         case .missingAPIKey, .network, .api, .acpLaunch, .acpDisconnected, .onDevice, .other: true
+        case .remoteLink(let issue): issue.allowsRetry
         case .contextTooLarge, .toolRoundLimit, .acpSandboxed, .acpAgentMissing, .quickAction, .noteNotAvailable:
             false
         }

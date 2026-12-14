@@ -568,4 +568,15 @@ struct ACPSettlementSafetyTests {
         _ = try await running.value
         await rig.client.shutdown()
     }
+
+    @Test func aRemoteAgentsTurnIsNotComparedWithTheLocalTree() async throws {
+        // A remote agent writes on its server; what this device sees changing is the synchronization's (it is
+        // followed by the panel's own window), so no snapshot is taken and no card with an undo is made.
+        let rig = try await ACPHarness.make(files: ["Plan.md": "one\n"], excluded: [], isRemote: true)
+        let session = try await rig.openSession()
+        try await turn(rig, session) { try rig.env.write("Plan.md", "pulled from the server\n") }
+        #expect(await rig.log.settledChanges().isEmpty)
+        #expect(await rig.client.settledChanges.isEmpty)
+        await rig.client.shutdown()
+    }
 }

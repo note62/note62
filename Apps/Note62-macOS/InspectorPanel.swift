@@ -207,9 +207,9 @@ extension View {
 }
 
 extension VaultSession {
-    /// A view, a list of tasks or an attachment is shown, not a note. The editor of the last note can still be
-    /// alive under a list of tasks, but the cards that describe a note have nothing to say then.
-    var showsNonNote: Bool { openAttachmentPath != nil || taskView != nil || openView != nil }
+    /// A view, a list of tasks, an attachment or a diagram source is shown, not a note. The editor of the last note
+    /// can still be alive under a list of tasks, but the cards that describe a note have nothing to say then.
+    var showsNonNote: Bool { openAttachmentPath != nil || taskView != nil || openView != nil || openDiagram != nil }
 }
 
 /// What a card of a note says when it has no note: "Only for notes" while something else than a note is shown,
@@ -221,7 +221,8 @@ struct PanelNoNote: View {
         if session.showsNonNote {
             PanelEmpty(
                 symbol: "doc.text", title: "Only for notes",
-                text: "This card describes a note. A view, a list of tasks or an attachment has none.")
+                text: "This card describes a note. A view, a list of tasks, an attachment or a diagram file has none."
+            )
         } else {
             PanelEmpty(symbol: "doc.text", title: "No note selected", text: "Pick a note in the sidebar.")
         }

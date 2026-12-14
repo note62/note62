@@ -101,6 +101,9 @@ public final class VaultSession {
     /// Counts the reads of `.note62/views` that finished; it grows also when a view changed without changing the
     /// list (the blocks of the preview that refer to it are evaluated again).
     public internal(set) var savedViewsRevision = 0
+    /// Counts the batches of changes of the vault that touched a diagram file (or may have): a note that embeds one
+    /// reads it again.
+    public internal(set) var diagramRevision = 0
     /// Why an attachment could not be stored (the app shows it once and clears it).
     public var attachmentFailure: AttachmentFailure?
     /// How links to new attachments are written (a setting of the vault).
@@ -442,6 +445,7 @@ public final class VaultSession {
         guard let path, let item = root.item(at: path) else { return }
         switch item.kind {
         case .note: navigate(to: path)
+        case .attachment where item.opensInEditor: navigate(to: path)
         case .attachment:
             if item.attachmentKind.hasPreview {
                 openView = nil
@@ -476,6 +480,9 @@ public final class VaultSession {
 
     /// Vault-relative path of the open note.
     public var openNotePath: String? { note.path }
+
+    /// The language of the file in the editor when it is a diagram source and not a note (docs/03).
+    public var openDiagram: DiagramFile? { openNote.flatMap { DiagramFile(fileName: $0.path) } }
 
     /// Folders above the open note and the note itself, for the breadcrumb: `(name, path)` pairs.
     public var breadcrumb: [(name: String, path: String)] {
@@ -525,9 +532,18 @@ public final class VaultSession {
 
     // MARK: - Watcher events
 
+    /// A change of a diagram file, of a folder (it may hold one) or lost events.
+    nonisolated static func mayTouchDiagram(_ change: VaultChange) -> Bool {
+        switch change {
+        case .changed(let path): DiagramFile.isDiagram(path)
+        case .subtreeChanged, .rescan: true
+        }
+    }
+
     func handle(_ batch: [VaultChange]) async {
         indexEvents?.yield(batch)
         broadcast(batch)
+        if batch.contains(where: Self.mayTouchDiagram) { diagramRevision += 1 }
         sync?.vaultDidChange(batch)
         let vault = vault
         let current = root

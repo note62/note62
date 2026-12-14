@@ -19,7 +19,7 @@ extension AgentPanelModel {
             result.append(.api)
         }
         if enabled.isAgentEnabled(AgentChoiceKey.device) { result.append(.onDevice) }
-        return result + acpChoices
+        return result + acpChoices + remoteChoices
     }
 
     /// The providers of the direct API the header offers: the ones that are on in the settings and set up.
@@ -33,7 +33,7 @@ extension AgentPanelModel {
 
     /// Whether the conversation talks to this provider (not to an ACP agent).
     public func isSelected(_ choice: ProviderChoice) -> Bool {
-        if case .acp = backend { return false }
+        if backend.usesACP { return false }
         return provider == choice
     }
 
@@ -65,7 +65,7 @@ extension AgentPanelModel {
     /// new one with the chosen agent.
     public func selectBackend(_ new: AgentBackend) {
         guard new != backend else { return }
-        if case .acp(let id) = new, acpAgent(id) == nil { return }
+        if isMissingAgent(new) { return }
         backend = new
         // The provider of the panel follows the backend: the device model is its own backend.
         if new == .onDevice {
@@ -103,20 +103,14 @@ extension AgentPanelModel {
         var sentHandoff: [HandoffTurn] = []
         var turnsBeforePrompt: Int?
         do {
-            let run = try await ensureACPRun(turn: turn)
+            let run = try await ensureACPRun(turn: turn, context: context)
             started = run
             // A change of the model or the effort the user just made is applied before the question is sent.
             // (Stop does not wait for the agent to answer it.)
             if let change = acp.configTask { _ = await valueUnlessCancelled { await change.value } }
             guard turn == generation else { return }
             if Task.isCancelled {
-                // Stopped while the agent was starting: nothing was sent.
-                append(.notice(.cancelled))
-                await syncProposals()
-                interruptUnfinishedSteps()
-                isRunning = false
-                runTask = nil
-                saveConversation()
+                await endTurnCancelledBeforePrompt()
                 return
             }
             var prompt = run.client.promptBlocks(text: text, context: context)
@@ -131,23 +125,14 @@ extension AgentPanelModel {
             let before = run.endedTurns
             expireChangeCards()
             turnsBeforePrompt = before
+            beginRemoteTurn()
             let reason = try await run.client.prompt(session: run.sessionID, prompt.blocks)
             await waitForTurnEnd(run, after: before, generation: turn)
             guard turn == generation else { return }
             flushText()
             noteStop(reason)
         } catch {
-            guard turn == generation else { return }
-            if handoff.isEmpty { handoff = sentHandoff }  // the prompt failed: a retry sends the earlier talk again
-            // The updates the agent sent before the error may still be on their way: they belong above the failure, so
-            // the failure waits for the end of the turn that the client puts after them.
-            if let started, let before = turnsBeforePrompt {
-                await waitForTurnEnd(started, after: before, generation: turn)
-            }
-            guard turn == generation else { return }
-            flushText()
-            failACP(error, run: started)
-            noteTurnFailure()
+            await failTurn(error, started: started, sentHandoff: sentHandoff, before: turnsBeforePrompt, turn: turn)
         }
         guard turn == generation else { return }
         await syncProposals()
@@ -157,6 +142,38 @@ extension AgentPanelModel {
             runTask = nil
             saveConversation()
         }
+    }
+
+    /// Stopped while the agent was starting: nothing was sent.
+    private func endTurnCancelledBeforePrompt() async {
+        acp.remote.tracker.reset()
+        append(.notice(.cancelled))
+        await syncProposals()
+        interruptUnfinishedSteps()
+        isRunning = false
+        runTask = nil
+        saveConversation()
+    }
+
+    /// The turn ended with an error: before the prompt went out (`started` is `nil` when not even the agent started) or
+    /// while it was answered.
+    private func failTurn(
+        _ error: any Error, started: ACPRun?, sentHandoff: [HandoffTurn], before: Int?, turn: Int
+    ) async {
+        guard turn == generation else { return }
+        if started == nil { acp.remote.tracker.reset() }  // no prompt went out: nothing to track
+        if handoff.isEmpty { handoff = sentHandoff }  // the prompt failed: a retry sends the earlier talk again
+        // The updates the agent sent before the error may still be on their way: they belong above the failure, so
+        // the failure waits for the end of the turn that the client puts after them.
+        if let started, let before {
+            await waitForTurnEnd(started, after: before, generation: turn)
+        }
+        guard turn == generation else { return }
+        flushText()
+        // The prompt ended without `turnEnded`: the changes the server made before it failed still come (settling).
+        if let started, started.launched.isRemote { endRemoteTurn() }
+        failACP(error, run: started)
+        noteTurnFailure()
     }
 
     /// `prompt` returns when the agent answered, and the updates of the turn may still be on their way through the
@@ -184,17 +201,33 @@ extension AgentPanelModel {
 
     // MARK: Starting and ending the agent
 
+    /// The run that takes the next message, `nil` when a new one has to be started (a remote run whose settings changed
+    /// is ended, and so is one whose copy of the vault on the server is out of date).
+    private func reusableACPRun(turn: Int, context: AgentContext) async throws -> ACPRun? {
+        guard let run = acp.run else { return nil }
+        if !(run.launched.isRemote && remoteEndpointDiffers) {
+            try await refreshRemoteSnapshot(run, context: context, turn: turn)
+            if acp.run === run { return run }
+            guard turn == generation, !isShutDown else { throw CancellationError() }
+            return nil
+        }
+        // Never talk to the server of the old settings (`applySettings` ends such a run first; this is the net below
+        // it): the run is replaced by one made to the current ones.
+        conversation?.acpResume = nil
+        endACPConversation()
+        return nil
+    }
+
     /// The running agent of the conversation, started on the first message: the process, `initialize` and
     /// `session/new` with the working directory of the vault and the MCP server of Note62.
-    private func ensureACPRun(turn: Int) async throws -> ACPRun {
-        if let run = acp.run { return run }
-        guard !isSandboxed else { throw ACPError.launchFailed("sandboxed") }
-        guard case .acp(let agentID) = backend,
-            let command = await settings.launchCommand(for: agentID, vault: vault.id)
-        else {
-            throw ACPPanelError.agentMissing
+    private func ensureACPRun(turn: Int, context: AgentContext, attempt: Int = 0) async throws -> ACPRun {
+        if let run = try await reusableACPRun(turn: turn, context: context) { return run }
+        let launched = try await launchACPAgent(context: context, turn: turn)
+        guard turn == generation, !isShutDown else {
+            // The conversation was reset (or the window closed) while the agent was starting: nothing uses it.
+            await launched.terminate()
+            throw CancellationError()
         }
-        let launched = try await acpLauncher(command, vault.rootURL)
         let excluded = effective.excludedFolders
         let proposals = ProposalStore(vault: vault, excludedFolders: excluded)
         let runID = UUID()
@@ -203,6 +236,7 @@ extension AgentPanelModel {
         var configuration = ACPClientConfiguration()
         let allowsWrites = level.allowsProposals
         configuration.allowsWrites = allowsWrites
+        configuration.isRemote = launched.isRemote
         let client = ACPClient(
             transport: launched.transport, access: AgentNoteAccess(vault: vault, excludedFolders: excluded),
             proposals: proposals, permissionHandler: bridge, configuration: configuration)
@@ -238,7 +272,9 @@ extension AgentPanelModel {
             }
             restriction = await client.restrictMode(session: session, intent: level.modeIntent)
             guard turn == generation, !isShutDown else { throw CancellationError() }
-            guard excluded == effective.excludedFolders, level == effective.permission else {
+            guard excluded == effective.excludedFolders, level == effective.permission,
+                !(launched.isRemote && remoteTargetDiffers), !(launched.isRemote && remoteCopyOutdated && attempt < 2)
+            else {
                 // The excluded folders or the permission changed while the agent was starting. `applySettings()` cannot see a run that
                 // is not published yet, so this one (with the old restrictions) is dropped and started again.
                 restart = true
@@ -270,7 +306,9 @@ extension AgentPanelModel {
         } catch {
             await client.shutdown()
             await launched.terminate()
-            if restart, turn == generation, !isShutDown { return try await ensureACPRun(turn: turn) }
+            if restart, turn == generation, !isShutDown {
+                return try await ensureACPRun(turn: turn, context: context, attempt: attempt + 1)
+            }
             throw error
         }
     }
@@ -317,6 +355,7 @@ extension AgentPanelModel {
 
     /// Ends the agent of the conversation: the process is stopped, what waits for the user is answered as cancelled.
     func endACPConversation() {
+        endRemoteConversation()
         for wait in acp.permissionWaits.values { wait.resume(returning: .cancelled) }
         acp.permissionWaits = [:]
         acp.earlyCancelled = []
@@ -339,6 +378,10 @@ extension AgentPanelModel {
 
     private func failACP(_ error: any Error, run: ACPRun?) {
         if error is CancellationError { return }
+        if let issue = remoteIssue(of: error, run: run) {
+            append(.failure(.remoteLink(issue)))
+            return
+        }
         if case .launchFailed = error as? ACPError, isSandboxed {
             append(.failure(.acpSandboxed))
             return
@@ -363,6 +406,10 @@ extension AgentPanelModel {
 
     /// The agent exited or the connection broke: shown once, with the end of its error output.
     private func reportDisconnect(run: ACPRun?, reason: String) {
+        if let run, run.launched.isRemote {
+            remoteConnectionLost(run: run)
+            return
+        }
         if let run {
             guard !run.failureShown else { return }
             run.failureShown = true
@@ -401,6 +448,7 @@ extension AgentPanelModel {
             append(.notice(.agentModeLoop))
         case .turnEnded:
             run.endedTurns += 1
+            if run.launched.isRemote { endRemoteTurn() }
         case .diagnostic:
             break
         case .disconnected(let error):
@@ -410,7 +458,8 @@ extension AgentPanelModel {
             Task { await run.launched.terminate() }
             let reason = (error as ACPError).description
             // A running turn reports it itself (its call to the agent fails); without one, it is shown here.
-            if !isRunning { reportDisconnect(run: run, reason: reason) }
+            // A remote one also when the prompt was answered already and the turn is being finished: nothing throws then.
+            if !isRunning || run.launched.isRemote { reportDisconnect(run: run, reason: reason) }
             Task { await syncProposals() }
         }
     }
@@ -421,7 +470,7 @@ extension AgentPanelModel {
             if case .text(let text) = content { enqueueText(text) }
         case .toolCall(let call), .toolCallUpdate(let call):
             flushText()
-            upsertToolCard(call)
+            upsertToolCard(mappedToolCall(call))
         case .plan(let entries):
             flushText()
             setPlan(entries)
@@ -542,5 +591,4 @@ extension AgentPanelModel {
             append(.externalChanges(paths: paths, rescan: needsRescan))
         }
     }
-
 }

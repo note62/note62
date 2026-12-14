@@ -705,6 +705,22 @@
         }
       }
     },
+    "New Task": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Nový úkol"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "New Task"
+          }
+        }
+      }
+    },
     "New Vault": {
       "localizations": {
         "cs": {
@@ -989,6 +1005,22 @@
           "stringUnit": {
             "state": "translated",
             "value": "Restore “%@”"
+          }
+        }
+      }
+    },
+    "Return adds the task to today's note.": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Return přidá úkol do dnešní poznámky."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Return adds the task to today's note."
           }
         }
       }
@@ -1325,6 +1357,38 @@
           "stringUnit": {
             "state": "translated",
             "value": "The note is being protected with a password. Try again in a moment."
+          }
+        }
+      }
+    },
+    "The note is protected, so nothing is written to it from here.": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Poznámka je chráněná, proto se do ní odsud nic nezapisuje."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The note is protected, so nothing is written to it from here."
+          }
+        }
+      }
+    },
+    "The task could not be written to the vault.": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Úkol se nepodařilo zapsat do vaultu."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The task could not be written to the vault."
           }
         }
       }
@@ -8753,6 +8817,86 @@
           "stringUnit": {
             "state": "translated",
             "value": "New Note from Template"
+          }
+        }
+      }
+    },
+    "New Diagram": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Nový diagram"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "New Diagram"
+          }
+        }
+      }
+    },
+    "Mermaid Diagram": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Diagram Mermaid"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Mermaid Diagram"
+          }
+        }
+      }
+    },
+    "PlantUML Diagram": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Diagram PlantUML"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "PlantUML Diagram"
+          }
+        }
+      }
+    },
+    "New Mermaid Diagram": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Nový diagram Mermaid"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "New Mermaid Diagram"
+          }
+        }
+      }
+    },
+    "New PlantUML Diagram": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Nový diagram PlantUML"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "New PlantUML Diagram"
           }
         }
       }
@@ -19645,18 +19789,18 @@
         }
       }
     },
-    "This card describes a note. A view, a list of tasks or an attachment has none.": {
+    "This card describes a note. A view, a list of tasks, an attachment or a diagram file has none.": {
       "localizations": {
         "cs": {
           "stringUnit": {
             "state": "translated",
-            "value": "Tato karta popisuje poznámku. Pohled, seznam úkolů ani příloha žádnou nemá."
+            "value": "Tato karta popisuje poznámku. Pohled, seznam úkolů, příloha ani soubor diagramu žádnou nemá."
           }
         },
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "This card describes a note. A view, a list of tasks or an attachment has none."
+            "value": "This card describes a note. A view, a list of tasks, an attachment or a diagram file has none."
           }
         }
       }
@@ -22577,6 +22721,134 @@
           "stringUnit": {
             "state": "translated",
             "value": "The text of the view is written differently from how the editor writes it. Use Advanced."
+          }
+        }
+      }
+    },
+    "The server does not offer an agent at this address. Check the address, and that the server has an agent set up.": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Server na této adrese žádného agenta nenabízí. Zkontrolujte adresu a že má server agenta nastaveného."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The server does not offer an agent at this address. Check the address, and that the server has an agent set up."
+          }
+        }
+      }
+    },
+    "The agent on the server is not isolated, so the server cannot enforce the permission level and the excluded folders. Note62 does not use it. Ask whoever runs the server.": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Agent na serveru není izolovaný, takže server nemůže vynutit úroveň oprávnění a vyloučené složky. Note62 ho nepoužije. Obraťte se na toho, kdo server provozuje."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The agent on the server is not isolated, so the server cannot enforce the permission level and the excluded folders. Note62 does not use it. Ask whoever runs the server."
+          }
+        }
+      }
+    },
+    "The server could not start the agent.": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Server nemohl agenta spustit."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The server could not start the agent."
+          }
+        }
+      }
+    },
+    "The connection to the agent was lost. Send a message to connect again: the conversation goes on, and the agent gets it as context if it cannot take up the old session.": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Spojení s agentem se přerušilo. Pošlete zprávu a spojí se znovu: konverzace pokračuje a agent ji dostane jako kontext, pokud nemůže navázat na původní relaci."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The connection to the agent was lost. Send a message to connect again: the conversation goes on, and the agent gets it as context if it cannot take up the old session."
+          }
+        }
+      }
+    },
+    "%@ Send a message to connect again.": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ Pošlete zprávu a spojí se znovu."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ Send a message to connect again."
+          }
+        }
+      }
+    },
+    "%@ · ACP · remote": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ · ACP · vzdáleně"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ · ACP · remote"
+          }
+        }
+      }
+    },
+    "The address or the agent of the server changed. Send a message to connect to the new one: the conversation goes on, and the agent gets it as context.": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Adresa nebo agent serveru se změnily. Pošlete zprávu a připojí se k novému: konverzace pokračuje a agent ji dostane jako kontext."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The address or the agent of the server changed. Send a message to connect to the new one: the conversation goes on, and the agent gets it as context."
+          }
+        }
+      }
+    },
+    "Your latest changes could not be synchronized, so the agent on the server would work with an older copy of the notes. Check the synchronization and send the message again.": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Vaše poslední změny se nepodařilo synchronizovat, agent na serveru by tedy pracoval se starší kopií poznámek. Zkontrolujte synchronizaci a pošlete zprávu znovu."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Your latest changes could not be synchronized, so the agent on the server would work with an older copy of the notes. Check the synchronization and send the message again."
           }
         }
       }

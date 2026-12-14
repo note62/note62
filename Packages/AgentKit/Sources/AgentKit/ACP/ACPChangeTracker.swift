@@ -269,8 +269,15 @@ extension ACPClient {
         settled = [:]
         userEdited = []
         editorTexts = [:]
-        capturing = true
         for id in sessions.keys { sessions[id]?.modeRestores = 0 }
+        // A remote agent writes into the copy of the vault on its server: what this device has is only what the
+        // synchronization brings, which the panel follows with its own window (`RemoteChangeTracker`). Comparing the
+        // local tree would take the pulls of others for the agent's work, and offer to undo them.
+        guard !configuration.isRemote else {
+            baseline = nil
+            return
+        }
+        capturing = true
         let unreadable = unreadableNotes
         let captured = await Task.detached {
             ACPBaseline.capture(access: access, limits: limits, unreadable: unreadable)

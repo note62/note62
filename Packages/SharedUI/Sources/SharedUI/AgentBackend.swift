@@ -9,6 +9,8 @@ public enum AgentBackend: Equatable, Hashable, Sendable {
     case onDevice
     /// An ACP agent of the settings, by its ID.
     case acp(String)
+    /// A remote ACP agent of the settings (it runs on a server over a copy of the vault), by its ID.
+    case remote(String)
 
     /// What a new window starts with: the default agent of the settings, or the provider of the settings (the API, or the device model) when it is gone.
     static func initial(_ settings: AgentSettings) -> AgentBackend {

@@ -262,7 +262,7 @@ struct ACPHarness {
         permissions: RecordingPermissions = RecordingPermissions { _ in .cancelled },
         cancelGrace: Duration = .seconds(5), mcpHTTP: Bool = true, loadSession: Bool = false,
         maxReadBytes: Int? = nil, allowsWrites: Bool = true, modes: JSONValue? = nil,
-        sessionExtra: [String: JSONValue] = [:],
+        sessionExtra: [String: JSONValue] = [:], isRemote: Bool = false,
         other: @escaping FakeAgent.Handler = { _, _, _, _ in }
     ) async throws -> ACPHarness {
         let env = try await Env(files: files, excluded: excluded)
@@ -276,6 +276,7 @@ struct ACPHarness {
         configuration.cancelGrace = cancelGrace
         if let maxReadBytes { configuration.maxReadBytes = maxReadBytes }
         configuration.allowsWrites = allowsWrites
+        configuration.isRemote = isRemote
         let client = ACPClient(
             transport: clientTransport, access: env.configuration.access, proposals: env.proposals,
             permissionHandler: permissions, configuration: configuration)
