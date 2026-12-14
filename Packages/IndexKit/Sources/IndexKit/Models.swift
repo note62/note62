@@ -169,8 +169,35 @@ public struct IndexReport: Sendable, Hashable {
     public var attachmentTextRemoved = 0
     public var duration: TimeInterval = 0
 
+    public init() {}
+
     public var changedAnything: Bool {
         added + updated + moved + removed + problems + attachmentsChanged + attachmentTextRemoved > 0
+    }
+}
+
+/// How far a run of the indexer is. Reported while the run goes on, so an app can show it.
+public struct IndexProgress: Sendable, Hashable {
+    public enum Phase: Sendable, Hashable {
+        /// Listing the files and comparing them with the index.
+        case scanning
+        /// Reading, parsing and writing the changed notes (`processed` of `total`).
+        case writing
+    }
+
+    public var phase: Phase
+    /// Files done in this run.
+    public var processed: Int
+    /// Files this run has to do (known after the scan).
+    public var total: Int
+    /// Files of this run that could not be indexed so far.
+    public var problems: Int
+
+    public init(phase: Phase, processed: Int = 0, total: Int = 0, problems: Int = 0) {
+        self.phase = phase
+        self.processed = processed
+        self.total = total
+        self.problems = problems
     }
 }
 
@@ -183,4 +210,23 @@ public enum IndexError: Error, Equatable, Sendable {
     /// SQLite lacks FTS5 or the `unicode61 remove_diacritics 2` tokenizer.
     case missingCapability(String)
     case database(String)
+}
+
+extension IndexError: LocalizedError {
+    /// A readable message; the detail of the database stays in ``failureReason``.
+    public var errorDescription: String? {
+        switch self {
+        case .unavailable: String(localized: "The search index is not available.")
+        case .corrupted: String(localized: "The search index is damaged and has to be rebuilt.")
+        case .missingCapability: String(localized: "This system lacks a feature the search index needs.")
+        case .database: String(localized: "The search index could not be read or written.")
+        }
+    }
+
+    public var failureReason: String? {
+        switch self {
+        case .unavailable(let detail), .corrupted(let detail), .missingCapability(let detail), .database(let detail):
+            detail
+        }
+    }
 }

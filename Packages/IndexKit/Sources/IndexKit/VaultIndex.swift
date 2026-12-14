@@ -260,10 +260,25 @@ public final class VaultIndex: Sendable {
     // MARK: Database access
 
     func read<T: Sendable>(_ body: @Sendable @escaping (Database) throws -> T) async throws -> T {
-        do {
-            return try await pool.read(body)
-        } catch {
-            throw Self.map(error)
+        // A read that meets a busy or locked database (a checkpoint, another process, a long write) after the busy
+        // timeout is tried again a few times: the work of the indexer must not make a search fail.
+        var attempt = 0
+        while true {
+            do {
+                return try await pool.read(body)
+            } catch let error as DatabaseError where Self.isBusy(error) && attempt < 3 {
+                attempt += 1
+                try await Task.sleep(for: .milliseconds(200 * attempt))
+            } catch {
+                throw Self.map(error)
+            }
+        }
+    }
+
+    static func isBusy(_ error: DatabaseError) -> Bool {
+        switch error.resultCode.primaryResultCode {
+        case .SQLITE_BUSY, .SQLITE_LOCKED: true
+        default: false
         }
     }
 

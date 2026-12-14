@@ -237,6 +237,35 @@ extension VaultIndex {
         }
     }
 
+    /// How much the background work still has to do: chunks without a vector and images and PDFs, used by a note,
+    /// whose text was not read yet.
+    public struct EnrichmentBacklog: Sendable, Hashable {
+        public var chunks: Int
+        public var attachments: Int
+        public var isEmpty: Bool { chunks + attachments == 0 }
+    }
+
+    public func enrichmentBacklog() async throws -> EnrichmentBacklog {
+        try await read { db in
+            let chunks =
+                try Int.fetchOne(
+                    db,
+                    sql: """
+                        SELECT count(*) FROM chunks c
+                        WHERE NOT EXISTS (SELECT 1 FROM chunk_vectors v WHERE v.chunk_id = c.id)
+                        """) ?? 0
+            let attachments =
+                try Int.fetchOne(
+                    db,
+                    sql: """
+                        SELECT count(*) FROM attachments a LEFT JOIN attachment_text t ON t.path_key = a.path_key
+                        WHERE a.kind IN ('image', 'pdf') AND (t.id IS NULL OR t.mtime != a.mtime OR t.size != a.size)
+                          AND EXISTS (SELECT 1 FROM links l WHERE l.target_attachment = a.path)
+                        """) ?? 0
+            return EnrichmentBacklog(chunks: chunks, attachments: attachments)
+        }
+    }
+
     // MARK: Hybrid
 
     /// One list of notes for what a user typed: the full text, the meaning (when there is an `embedder` and
