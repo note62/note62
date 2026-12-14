@@ -406,4 +406,14 @@ import Testing
         #expect(!matches(.withinLastDays(Int.max), "2026-12-11"))  // not in the future
         #expect(matches(.withinLastDays(1_000_000), "2026-01-01") && !matches(.withinLastDays(2), "2026-12-08"))
     }
+
+    // MARK: Views over tasks
+
+    @Test func onlyBoardsOfTasksAndCalendarsAreViewsOverTasks() throws {
+        #expect(try parseDefinition("type: kanban\nitems: tasks").isTaskView)
+        #expect(try parseDefinition("type: calendar").isTaskView)
+        #expect(try !parseDefinition("type: kanban\nitems: notes\nby: status").isTaskView)
+        #expect(try !parseDefinition("type: table\ncolumns: [title, status]").isTaskView)
+        #expect(try !parseDefinition("type: table\nsource: tag:úkoly").isTaskView)
+    }
 }
