@@ -34,10 +34,10 @@ import VaultKit
 
     private func recover(
         _ session: VaultSession, sizeLimit: Int? = nil, read: (@Sendable (URL) -> Data?)? = nil,
-        append: (@Sendable (LockJournalStorage, LockJournalRecord) -> Bool)? = nil
+        append: (@Sendable (LockJournalStorage, LockJournalRecord) -> Bool)? = nil, locked: Bool = false
     ) throws -> VaultSession.RecoveryResult {
         let key = try session.locks.publicKey()
-        let unlocked = session.locks.currentSession
+        let unlocked = locked ? nil : session.locks.currentSession
         let reading = read ?? VaultSession.RecoveryIO.read
         let appending = append ?? VaultSession.RecoveryIO.append
         return AttachmentProtection.$sizeLimit.withValue(sizeLimit ?? LockedAttachment.maximumPlainSize) {
@@ -131,6 +131,20 @@ import VaultKit
         #expect(
             try session.locks.currentSession?.decrypt(bytes) == fileBytesOrEmpty(folder, pic),
             "the copy holds the image")
+    }
+
+    /// After a restart the notes are locked: a copy of the right key that the journal did not see written may have
+    /// been replaced meanwhile, so nothing is redirected to it until its content can be compared.
+    @Test func anUnwitnessedCopyWaitsUntilTheNotesAreUnlocked() async throws {
+        let (folder, session) = try await vault()
+        defer { session.stop() }
+        let other = try LockedFile.encrypt(Data(imageBytes("b")), to: session.locks.publicKey())
+        try folder.writeBytes(copy, Array(other))  // a container of the same key, not of this image
+        let record = try begin(session, items: sharedLock)
+        _ = try recover(session, locked: true)
+        #expect(session.lockJournal.pending().map(\.record.id) == [record.id], "the mark waits")
+        #expect(folder.exists(secretNote) && !folder.exists(secretNote + ".n62lock"), "the note is not locked")
+        #expect(try folder.readText(secretNote).contains("![[pic.png]]"), "no link points to the copy")
     }
 
     @Test func anAttachmentThatCannotBeEncryptedNowStaysReadableAndIsReported() async throws {

@@ -235,8 +235,11 @@ extension VaultSession {
                     let plainCopy = LockedAttachment.plainPath(of: item.to)
                 else { continue }
                 let copyName = VaultPath.name(of: plainCopy)
-                guard makeCopy(item, copyName: copyName, vault: vault, keys: (key, session), into: &outcome)
-                else { continue }
+                // Whether the copy on disk is the one the interrupted run wrote and checked (the journal remembers how
+                // it looked).
+                let witnessed = mark.published?[item.to].map { $0 == stampOf(item.to, vault: vault) } ?? false
+                let proof = CopyProof(key: key, session: session, witnessed: witnessed)
+                guard makeCopy(item, copyName: copyName, vault: vault, proof: proof, into: &outcome) else { continue }
                 for note in notes where AttachmentProtection.regularFile(vault, note) != nil {
                     // A note that cannot be redirected keeps pointing to the readable original: reported.
                     let renames = [item.from: copyName]
@@ -251,14 +254,23 @@ extension VaultSession {
         return outcome
     }
 
+    /// What a copy left by the interrupted run is checked with: the key, the unlocked notes (to compare the content),
+    /// and whether the journal saw it written.
+    struct CopyProof {
+        let key: LockPublicKey
+        let session: LockSession?
+        let witnessed: Bool
+    }
+
     /// The encrypted copy of `item.from` is there and proven (made now, or left by the interrupted run). `false` when
-    /// it cannot be had: the original is then reported as readable and no link is redirected to it.
+    /// it cannot be had: the original is then reported as readable and no link is redirected to it. A copy left by
+    /// the interrupted run is proven by its content when the notes are unlocked, otherwise only by the witness of the
+    /// journal (`proof.witnessed`); without either the operation waits until they are unlocked.
     private nonisolated static func makeCopy(
         _ item: LockJournalRecord.Item, copyName: String, vault: Vault,
-        keys: (key: LockPublicKey, session: LockSession?),
-        into outcome: inout CopyOutcome
+        proof: CopyProof, into outcome: inout CopyOutcome
     ) -> Bool {
-        let (key, session) = keys
+        let (key, session, witnessed) = (proof.key, proof.session, proof.witnessed)
         if let existing = AttachmentProtection.regularFile(vault, item.to) {
             // Written by the interrupted run (it was not there before): a link may point to it only when it is whole.
             guard let bytes = try? Data(contentsOf: existing) else {
@@ -267,7 +279,11 @@ extension VaultSession {
             }
             if let kid = try? LockedFile.keyID(of: bytes) {
                 let original = AttachmentProtection.regularFile(vault, item.from).flatMap { try? Data(contentsOf: $0) }
-                let proven = session.map { (try? $0.decrypt(bytes)) == original && original != nil } ?? true
+                if kid == key.kid, session == nil, !witnessed {
+                    outcome.deferred = true
+                    return false
+                }
+                let proven = session.map { (try? $0.decrypt(bytes)) == original && original != nil } ?? witnessed
                 if kid == key.kid, proven { return true }
                 outcome.readable.insert(item.from)
                 return false
