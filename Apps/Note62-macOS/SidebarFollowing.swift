@@ -37,26 +37,41 @@ extension SidebarFollow {
 /// column means that the user works with the content. The events are only observed and go on.
 @MainActor
 final class PanelActivityMonitor {
+    /// The panel is nil while it is hidden and its layer closed; the content column is always there.
     fileprivate weak var panel: NSView?
     fileprivate weak var content: NSView?
+    fileprivate weak var tabBar: NSView?
     private var token: Any?
 
-    func start(panelUsed: @escaping @MainActor () -> Void, contentClicked: @escaping @MainActor () -> Void) {
+    /// `overlayActive` tells that the search or the palette covers the window: its clicks are not content clicks.
+    func start(
+        overlayActive: @escaping @MainActor () -> Bool, panelUsed: @escaping @MainActor () -> Void,
+        contentClicked: @escaping @MainActor () -> Void
+    ) {
         stop()
         let events: NSEvent.EventTypeMask = [.leftMouseDown, .rightMouseDown, .keyDown]
         token = NSEvent.addLocalMonitorForEvents(matching: events) { [weak self] event in
             MainActor.assumeIsolated {
-                guard let self, let panel = self.panel, let window = panel.window, event.window === window else {
+                guard let self, let content = self.content, let window = content.window, event.window === window else {
                     return
                 }
+                let panelFrame = self.panel.map(Self.frame(of:))
                 if event.type == .keyDown {
-                    if let responder = window.firstResponder as? NSView, responder.isDescendant(of: panel) {
+                    // The anchor is a background of the panel, not its container: the focused control is in the
+                    // panel when it lies within the frame of the anchor.
+                    let responder = window.firstResponder as? NSView
+                    if let panelFrame, let responder, panelFrame.contains(Self.frame(of: responder)) {
                         panelUsed()
                     }
-                } else if Self.frame(of: panel).contains(event.locationInWindow) {
-                    panelUsed()
-                } else if let content = self.content, Self.frame(of: content).contains(event.locationInWindow) {
-                    contentClicked()
+                    return
+                }
+                let hit = PanelHit.classify(
+                    event.locationInWindow, panel: panelFrame, content: Self.frame(of: content),
+                    excluded: self.tabBar.map { [Self.frame(of: $0)] } ?? [], overlayActive: overlayActive())
+                switch hit {
+                case .panel: panelUsed()
+                case .content: contentClicked()
+                case .other: break
                 }
             }
             return event
@@ -73,7 +88,7 @@ final class PanelActivityMonitor {
 
 /// A view without picture that tells the monitor where the panel or the content is.
 private struct ActivityAnchor: NSViewRepresentable {
-    enum Role { case panel, content }
+    enum Role { case panel, content, tabBar }
 
     let monitor: PanelActivityMonitor
     let role: Role
@@ -90,6 +105,7 @@ private struct ActivityAnchor: NSViewRepresentable {
         switch role {
         case .panel: monitor.panel = view
         case .content: monitor.content = view
+        case .tabBar: monitor.tabBar = view
         }
     }
 }
@@ -103,5 +119,12 @@ extension View {
     /// Marks the view as the content column for `PanelActivityMonitor`.
     func marksContent(for monitor: PanelActivityMonitor) -> some View {
         background { ActivityAnchor(monitor: monitor, role: .content) }
+    }
+}
+
+extension View {
+    /// Marks the bar of the tabs: a click there activates a tab, and the content is followed after that.
+    func marksTabBar(for monitor: PanelActivityMonitor) -> some View {
+        background { ActivityAnchor(monitor: monitor, role: .tabBar) }
     }
 }

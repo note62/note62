@@ -11,6 +11,8 @@ struct NoteDetailView: View {
     @Binding var agentPanelVisible: Bool
     let isFullScreen: Bool
     let host: PreviewHost
+    /// Tells the left panel where the tabs are (a click on a tab is followed after the tab is activated).
+    var activity: PanelActivityMonitor?
     @AppStorage(EditorSetting.lineNumbersKey) private var lineNumbers = true
     @AppStorage(EditorSetting.fontSizeKey) private var fontSize = TextSize.default
     /// The AI quick actions in the context menu of the editor.
@@ -20,7 +22,9 @@ struct NoteDetailView: View {
         VStack(spacing: 0) {
             TabBarView(
                 session: session, sidebarVisible: sidebarVisible, agentPanelVisible: $agentPanelVisible,
-                isFullScreen: isFullScreen)
+                isFullScreen: isFullScreen
+            )
+            .background { if let activity { Color.clear.marksTabBar(for: activity) } }
             // The tasks and the views have neither a path nor modes: no empty bar above them.
             if session.taskView == nil && session.openView == nil { NoteBarView(session: session, mode: $mode) }
             content

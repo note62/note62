@@ -82,7 +82,7 @@ struct MainWindowView: View {
                 }
                 NoteDetailView(
                     session: session, mode: $viewMode, sidebarVisible: sidebarVisible,
-                    agentPanelVisible: $agentPanelVisible, isFullScreen: isFullScreen, host: host,
+                    agentPanelVisible: $agentPanelVisible, isFullScreen: isFullScreen, host: host, activity: activity,
                     contextMenu: { editorContextMenu() }
                 )
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
@@ -117,6 +117,7 @@ struct MainWindowView: View {
             host.showEditor = { viewMode = .editor }
             connectLinks()
             activity.start(
+                overlayActive: { overlay != nil },
                 panelUsed: { follow.panelUsed(at: Date()) }, contentClicked: { followContent(afterClick: true) })
         }
         .onDisappear { activity.stop() }

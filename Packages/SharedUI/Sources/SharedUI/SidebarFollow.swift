@@ -69,3 +69,24 @@ public struct SidebarFollow: Equatable, Sendable {
         content.area(current: current)
     }
 }
+
+/// What a click or a key of the main window belongs to, for `SidebarFollow` (#488).
+public enum PanelHit: Equatable, Sendable {
+    /// The click or the key is in the left panel: what opens next comes from it.
+    case panel
+    /// The click is into the content of the middle column: the user works with the content.
+    case content
+    /// Anything else (the tab bar, an open overlay, the ribbon): no reason to follow the content now.
+    case other
+
+    /// Classifies a point of the window. The panel is `nil` while it is hidden and its layer is closed; the
+    /// tab bar belongs to the content column but activates the tab itself, so the content is followed after
+    /// that; an active overlay (the search, the palette) covers the content, so its clicks are not content clicks.
+    public static func classify(
+        _ point: CGPoint, panel: CGRect?, content: CGRect?, excluded: [CGRect], overlayActive: Bool
+    ) -> PanelHit {
+        if let panel, panel.contains(point) { return .panel }
+        guard !overlayActive, let content, content.contains(point) else { return .other }
+        return excluded.contains { $0.contains(point) } ? .other : .content
+    }
+}

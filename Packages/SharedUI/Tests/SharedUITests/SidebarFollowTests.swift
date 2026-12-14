@@ -83,4 +83,36 @@ import Testing
         #expect(session.expanded.contains("A/B"))
         #expect(session.tabs.count == tabs)
     }
+
+    // MARK: Classifying the hits
+
+    private let panelRect = CGRect(x: 0, y: 0, width: 100, height: 400)
+    private let contentRect = CGRect(x: 100, y: 0, width: 400, height: 400)
+    private let tabBar = CGRect(x: 100, y: 360, width: 400, height: 40)
+
+    @Test func aHitIsPanelOrContent() {
+        let hit = { (x: Double, y: Double) in
+            PanelHit.classify(
+                CGPoint(x: x, y: y), panel: panelRect, content: contentRect, excluded: [tabBar], overlayActive: false)
+        }
+        #expect(hit(50, 50) == .panel)
+        #expect(hit(300, 50) == .content)
+        #expect(hit(600, 50) == .other)
+    }
+
+    @Test func aHiddenPanelStillSeesTheContentClicks() {
+        let hit = PanelHit.classify(
+            CGPoint(x: 300, y: 50), panel: nil, content: contentRect, excluded: [tabBar], overlayActive: false)
+        #expect(hit == .content)
+    }
+
+    @Test func theTabBarAndAnOverlayAreNoContentClicks() {
+        let onTab = PanelHit.classify(
+            CGPoint(x: 300, y: 380), panel: panelRect, content: contentRect, excluded: [tabBar],
+            overlayActive: false)
+        #expect(onTab == .other)
+        let underOverlay = PanelHit.classify(
+            CGPoint(x: 300, y: 50), panel: panelRect, content: contentRect, excluded: [tabBar], overlayActive: true)
+        #expect(underOverlay == .other)
+    }
 }
