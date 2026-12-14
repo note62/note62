@@ -183,8 +183,8 @@ struct HTMLVaultURLs {
 
     // MARK: style
 
-    /// Every `note62://` of a style value: in quotes up to the same quote, otherwise (`url(…)`) up to a quote, a
-    /// parenthesis, `;`, a comma or white space.
+    /// Every `note62://` of a style value: in quotes up to the same quote, otherwise (`url(…)`) up to a quote, the
+    /// closing parenthesis or white space. Commas and semicolons are part of an unquoted CSS URL, not its end.
     private func collectStyle(_ value: Value, into urls: inout [Found]) {
         let u = value.units
         var p = 0
@@ -203,7 +203,7 @@ struct HTMLVaultURLs {
 
     private func endsStyleURL(_ unit: UInt16, quote: UInt16?) -> Bool {
         if let quote { return unit == quote }
-        return isSpace(unit) || [0x22, 0x27, 0x29, 0x3B, 0x2C].contains(unit)
+        return isSpace(unit) || [0x22, 0x27, 0x29].contains(unit)
     }
 
     // MARK: Helpers

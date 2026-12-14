@@ -1,0 +1,28 @@
+import Foundation
+import Testing
+
+@testable import SharedUI
+
+/// The `url(…)` of a style without quotes ends at its closing parenthesis: a comma or a semicolon in it is part of
+/// the file name (CSS does not end an unquoted URL there), so protection must find the whole file.
+@Suite struct VaultURLStyleTests {
+    @Test(arguments: ["attachments/a,b.png", "attachments/a;b.png"])
+    func anUnquotedStyleURLKeepsCommasAndSemicolons(_ path: String) {
+        let markdown = "<div style=\"background-image:url(note62://vault/\(path))\">photo</div>\n"
+        let tree = AttachmentLinkDestinationTests().tree(with: [path])
+        let found = AttachmentProtection.attachments(
+            in: markdown, of: "Note.md", index: NoteLinkIndex(root: tree), tree: tree)
+        #expect(found == [path])
+    }
+
+    @Test func aStyleWithTwoURLsFindsBoth() {
+        let markdown =
+            "<div style=\"background:url(note62://vault/attachments/a.png),url(note62://vault/attachments/b.png)\">"
+            + "x</div>\n"
+        let paths = ["attachments/a.png", "attachments/b.png"]
+        let tree = AttachmentLinkDestinationTests().tree(with: paths)
+        let found = AttachmentProtection.attachments(
+            in: markdown, of: "Note.md", index: NoteLinkIndex(root: tree), tree: tree)
+        #expect(found.sorted() == paths)
+    }
+}
