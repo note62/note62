@@ -12,6 +12,13 @@ import VaultKit
 // idempotent (`DeferredLinkRewriter`), so a note that has a record applied already (by another device, an earlier
 // run that stopped before it acknowledged) is not changed a second time. The device acknowledges the records when
 // every note was handled; until then they stay and the next unlock tries again.
+//
+// What a link to another item with the same name means (`[[B]]` after `A` became `B` while `folder/B` exists) is not
+// told by the text, so the progress is kept per note: for each record and note, a stamp (hashes of the encrypted file
+// before and after the record was applied) in the acknowledgement file of the device, which is synchronized. A record
+// is applied once to the original text of a note, in order; the stamp is written before the note is replaced, so a
+// pass that stopped anywhere (and another device that got the note rewritten) tells applied from not applied by the
+// hash of the file. A link that would resolve elsewhere after a move is then written so that it keeps its target.
 
 /// A link in a locked note that could not be fixed after an item was renamed or moved.
 public struct DeferredRewriteIssue: Sendable, Equatable {
@@ -28,8 +35,24 @@ struct DeferredRewriteJob: Sendable {
     /// The aliases of the notes by their plain paths (the index knows them, the pass does not read plain notes).
     var aliases: [String: [String]]
     var steps: [[DeferredLinkRewriter.Move]]
+    /// The ids of the records of the steps.
+    var stepIDs: [String]
+    /// What the devices recorded about the records already applied to the notes.
+    var progress: [String: [String: [LockRewriteStamp]]]
+    var journal: LockJournalStorage
+    var device: String
     var session: LockSession
     var key: LockPublicKey
+}
+
+extension DeferredRewriteJob {
+    /// The steps whose records are in the locked note `path` already, by the hash of its encrypted file.
+    func appliedSteps(of path: String, hash: String) -> Set<Int> {
+        Set(
+            stepIDs.indices.filter { index in
+                progress[stepIDs[index]]?[path]?.contains { $0.isApplied(toNoteWithHash: hash) } == true
+            })
+    }
 }
 
 /// What one pass over the locked notes did.
@@ -140,6 +163,8 @@ extension VaultSession {
         let steps = records[first...].map { record in
             record.rewrites.map { DeferredLinkRewriter.Move(from: $0.from, to: $0.to) }
         }
+        let stepIDs = records[first...].map(\.id)
+        let progress = journal.rewriteProgress()
         let key = unlocked.encryptionKey
         guard key.suite.isSupportedHere else { return false }
         let aliases = Dictionary(
@@ -150,8 +175,8 @@ extension VaultSession {
             await OffMain.job {
                 Self.replayRewrites(
                     DeferredRewriteJob(
-                        vault: vault, aliases: aliases, steps: steps,
-                        session: unlocked, key: key))
+                        vault: vault, aliases: aliases, steps: steps, stepIDs: stepIDs, progress: progress,
+                        journal: journal, device: device, session: unlocked, key: key))
             }.value
         }
         deferredRewriteIssues = outcome.issues
@@ -201,6 +226,7 @@ extension VaultSession {
             return outcome
         }
         let snapshot = linkSnapshotForRewrites(tree, aliases: job.aliases)
+        var visited: [String: [String: LockRewriteStamp]] = [:]
         for path in snapshot.locked {
             guard let url = try? vault.url(for: path) else { continue }
             guard FileManager.default.fileExists(atPath: url.path) else { continue }  // gone since the tree was read
@@ -211,25 +237,73 @@ extension VaultSession {
                 continue
             }
             let plainPath = String(path.dropLast(Vault.lockedSuffix.count))
-            let result = snapshot.rewriter.rewrite(text, at: plainPath, steps: job.steps)
+            // The records that are in this note already (a pass that stopped, another device) are not replayed.
+            let hash = LockRewriteStamp.hash(of: data)
+            let applied = job.appliedSteps(of: path, hash: hash)
+            if applied.count == job.stepIDs.count { continue }
+            let pending = job.stepIDs.indices.filter { !applied.contains($0) }.map { job.stepIDs[$0] }
+            let result = snapshot.rewriter.rewrite(text, at: plainPath, steps: job.steps, appliedSteps: applied)
             if !result.isComplete { outcome.incomplete = true }
             for issue in result.issues {
                 outcome.issues.append(DeferredRewriteIssue(path: path, line: issue.line, message: issue.message))
             }
-            guard result.text != text else { continue }
-            do {
-                let encrypted = try LockedFile.encrypt(NoteText.stored(result.text, like: plain), to: key)
-                // The note is replaced only if it is still the one that was read.
-                guard let again = try? Data(contentsOf: url), again == data else {
-                    outcome.incomplete = true
-                    continue
-                }
-                try encrypted.write(to: url, options: .atomic)
+            guard result.isComplete else { continue }
+            let unchangedStamp = LockRewriteStamp(before: hash, after: hash)
+            guard result.text != text else {
+                // Looked at, nothing to change: kept, so a link written later is not mistaken for an original one.
+                for id in pending { visited[id, default: [:]][path] = unchangedStamp }
+                continue
+            }
+            let write = NoteWrite(url: url, data: data, hash: hash, pending: pending, path: path)
+            let newPlain = NoteText.stored(result.text, like: plain)
+            if replaceNote(write, with: newPlain, job: job, visited: &visited) {
                 outcome.changed.append(path)
-            } catch {
+            } else {
                 outcome.incomplete = true
             }
         }
+        if !flushProgress(&visited, job: job) { outcome.incomplete = true }
         return outcome
+    }
+
+    /// A locked note that is about to get new text.
+    private struct NoteWrite {
+        var url: URL
+        /// The encrypted file as it was read, and its hash.
+        var data: Data
+        var hash: String
+        /// The records the write applies, and the note.
+        var pending: [String]
+        var path: String
+    }
+
+    /// Writes the progress that is held (see `NoteWrite`) and forgets it.
+    private nonisolated static func flushProgress(
+        _ visited: inout [String: [String: LockRewriteStamp]], job: DeferredRewriteJob
+    ) -> Bool {
+        guard !visited.isEmpty else { return true }
+        guard (try? job.journal.recordRewriteProgress(visited, device: job.device)) != nil else { return false }
+        visited = [:]
+        return true
+    }
+
+    /// Encrypts the new text and replaces the note, but only if it is still the one that was read. The stamp is
+    /// written first: a stop between the two steps leaves a file that still has the hash `before`. True when the note
+    /// was written, false when it was not and must be tried again.
+    private nonisolated static func replaceNote(
+        _ note: NoteWrite, with plain: Data, job: DeferredRewriteJob,
+        visited: inout [String: [String: LockRewriteStamp]]
+    ) -> Bool {
+        do {
+            let encrypted = try LockedFile.encrypt(plain, to: job.key)
+            guard let again = try? Data(contentsOf: note.url), again == note.data else { return false }
+            let stamp = LockRewriteStamp(before: note.hash, after: LockRewriteStamp.hash(of: encrypted))
+            for id in note.pending { visited[id, default: [:]][note.path] = stamp }
+            guard flushProgress(&visited, job: job) else { return false }
+            try encrypted.write(to: note.url, options: .atomic)
+            return true
+        } catch {
+            return false
+        }
     }
 }

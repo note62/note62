@@ -224,8 +224,15 @@ public enum LockJournalAcks {
         if let existing, let ack = LockJournalStorage.decode(LockJournalAck.self, from: existing) {
             if ack.version == 1 && ack.device == device { processed = Set(ack.processed) }
         }
+        var progress: [String: [String: String]]?
+        if let existing, let ack = LockJournalStorage.decode(LockJournalAck.self, from: existing) {
+            if ack.version == 1 && ack.device == device {
+                progress = ack.rewriteProgress?.filter { records.contains($0.key) }
+            }
+        }
         let merged = processed.union(adding).intersection(records)
-        return try LockKeyStorage.encode(LockJournalAck(device: device, processed: merged.sorted()))
+        return try LockKeyStorage.encode(
+            LockJournalAck(device: device, processed: merged.sorted(), rewriteProgress: progress))
     }
 }
 
@@ -296,6 +303,9 @@ struct LockJournalAck: Codable, Equatable {
     var version = 1
     var device: String
     var processed: [String]
+    /// Which `rewrite` records were applied to which locked notes (record id, then note path, then a stamp of the
+    /// note before and after, see ``LockRewriteStamp``). Absent when the device kept none.
+    var rewriteProgress: [String: [String: String]]?
 }
 
 /// The journal of a vault on disk. Records are written exclusively (never over an existing file); an in-flight
@@ -386,7 +396,9 @@ public struct LockJournalStorage: Sendable {
         guard LockBytes.isValidKeyID(device) else { throw LockError.invalidKeyID }
         let existing = Set(records().map(\.id))
         let merged = acknowledged(by: device).union(ids).intersection(existing)
-        let ack = LockJournalAck(device: device, processed: merged.sorted())
+        let progress = rewriteProgress(by: device).filter { existing.contains($0.key) }
+        let ack = LockJournalAck(
+            device: device, processed: merged.sorted(), rewriteProgress: progress.isEmpty ? nil : progress)
         try LockAtomicFile.write(
             try LockKeyStorage.encode(ack), to: acksDirectory.appendingPathComponent("\(device).json"))
     }

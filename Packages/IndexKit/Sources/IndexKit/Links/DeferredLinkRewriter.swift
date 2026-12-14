@@ -6,11 +6,16 @@ import VaultKit
 /// docs/16): the moves are replayed on its text later, from the list of moves that was kept for it.
 ///
 /// The index does not know the links of such a note, so the rewrite works on the text alone. The vault as it was before
-/// each move is rebuilt from the vault as it is now (the moves are taken back one by one), and a link is rewritten
-/// only when it resolved to the moved item before the move. A link that was fixed already points to the new name,
-/// which did not exist before the move, so it is left alone: replaying a move on a text that has it already changes
-/// nothing, and the moves of a chain (`A` to `B`, then `B` to `C`) can be replayed on a text that has seen none, the
-/// first, or both of them.
+/// each move is rebuilt from the vault as it is now (the moves are taken back one by one). A link that was fixed
+/// already points to the new name, which did not exist before the move, so it is left alone: replaying a move on a
+/// text that has it already changes nothing, and the moves of a chain (`A` to `B`, then `B` to `C`) can be replayed on
+/// a text that has seen none, the first, or both of them.
+///
+/// The text alone cannot tell a link that was fixed already from an original link to another item that has the name
+/// the moved item got (`[[B]]` after `A` became `B` while `folder/B` exists). The caller therefore says which steps it
+/// knows to be applied to the note already (`appliedSteps`, from the per-note progress of the journal): those are not
+/// replayed. On a step that is not applied the text is the text before the step, so a link to an item that did not
+/// move but would resolve elsewhere after the step is written so that it keeps its target (`[[folder/B]]`).
 public struct DeferredLinkRewriter: Sendable {
     /// A note of the vault as it is now.
     public struct Note: Sendable, Equatable {
@@ -61,8 +66,11 @@ public struct DeferredLinkRewriter: Sendable {
     }
 
     /// The text of the note at `path` (where it is now) after the `steps` were replayed on it, oldest first; each
-    /// step is the set of moves of one operation.
-    public func rewrite(_ text: String, at path: String, steps: [[Move]]) -> Result {
+    /// step is the set of moves of one operation. `appliedSteps` are the indices of the steps that are known to be in
+    /// the text already; they are skipped.
+    public func rewrite(
+        _ text: String, at path: String, steps: [[Move]], appliedSteps: Set<Int> = []
+    ) -> Result {
         let maps = steps.map { step in PathMap(moves: step.map { PathMap.Move(from: $0.from, to: $0.to) }) }
         let reverses = steps.map { step in PathMap(moves: step.map { PathMap.Move(from: $0.to, to: $0.from) }) }
         // The vault and the note as they were after each step (the last one is now).
@@ -89,12 +97,11 @@ public struct DeferredLinkRewriter: Sendable {
                     message: "A name was used again after an item was moved, so the links cannot be fixed safely."))
             return result
         }
-        for step in steps.indices {
+        for step in steps.indices where !appliedSteps.contains(step) {
             let before = before[step]
             var warnings: [LinkWarning] = []
             let context = LinkRefactor.LinkEditContext(
-                path: paths[step], map: maps[step], before: before, after: after[step], keepBrokenPaths: false,
-                movedTargetsOnly: true)
+                path: paths[step], map: maps[step], before: before, after: after[step], keepBrokenPaths: false)
             do {
                 let edit = try LinkRefactor.editedText(result.text, in: context, warnings: &warnings)
                 if let edit {

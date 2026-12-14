@@ -361,16 +361,13 @@ public struct LinkRefactor: Sendable {
 
     /// What the links of a note are changed for: the note (at `path` before the move), the moves, and the vault
     /// before and after them. `keepBrokenPaths` also moves a broken link by a path along with its note; a rewrite that
-    /// is replayed on a text that may have it already must not. `movedTargetsOnly` changes only the links that pointed
-    /// to a moved item before the move: a link to another item that merely has to be spelled differently (its name is
-    /// not unique any more) may be one that was fixed already, which is not told from the text alone.
+    /// is replayed on a text that may have it already must not.
     struct LinkEditContext {
         var path: String
         var map: PathMap
         var before: LinkSnapshot
         var after: LinkSnapshot
         var keepBrokenPaths = true
-        var movedTargetsOnly = false
     }
 
     /// The links of the note `text` that must change so that they keep pointing where they pointed, and the text with
@@ -398,7 +395,6 @@ public struct LinkRefactor: Sendable {
             switch resolved {
             case .note, .file:
                 expected = resolved.mapped(map)
-                if context.movedTargetsOnly && expected == resolved { continue }
                 // Links match without regard to the letter case, but when only the case of a name changes the links
                 // to it are written in the new case too.
                 let spellingChanged = caseOnly && Keys.path(resolved.path ?? "") != Keys.path(expected.path ?? "")

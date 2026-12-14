@@ -32,15 +32,31 @@ struct DeferredLinkRewriterTests {
     }
 
     @Test func replayKeepsALinkThatWasFixedAlreadyWhenTheNamesCollide() {
-        // `A.md` became `B.md` while `folder/B.md` exists: `[[B]]` is the link that was fixed already. Read against the
-        // vault as it was before the move it points to `folder/B.md`, which must not be "disambiguated" into
-        // `[[folder/B]]`.
+        // `A.md` became `B.md` while `folder/B.md` exists: `[[B]]` is the link that was fixed already, which the
+        // progress of the note says. Read against the vault as it was before the move it points to `folder/B.md`,
+        // which must not be "disambiguated" into `[[folder/B]]`.
         let vault = rewriter(notes: ["Secret.md", "B.md", "folder/B.md"])
         let steps = [[Move(from: "A.md", to: "B.md")]]
-        let result = vault.rewrite("[[B]] and [x](B.md)\n", at: "Secret.md", steps: steps)
+        let result = vault.rewrite("[[B]] and [x](B.md)\n", at: "Secret.md", steps: steps, appliedSteps: [0])
         #expect(result.text == "[[B]] and [x](B.md)\n")
         #expect(!result.isChanged)
-        #expect(vault.rewrite(result.text, at: "Secret.md", steps: steps).text == result.text)
+    }
+
+    @Test func anOriginalLinkToAnotherNoteKeepsItsTargetWhenTheNewNameCollides() {
+        // The same text, `[[B]]`, in a note that the record was not applied to: it meant `folder/B.md`, and after the
+        // rename `[[B]]` would resolve to the root `B.md`.
+        let vault = rewriter(notes: ["Secret.md", "B.md", "folder/B.md"])
+        let steps = [[Move(from: "A.md", to: "B.md")]]
+        let result = vault.rewrite("[[B]] and [[A]]\n", at: "Secret.md", steps: steps)
+        #expect(result.text == "[[folder/B]] and [[B]]\n")
+        #expect(result.isComplete)
+        #expect(result.issues.isEmpty)
+    }
+
+    @Test func aStepThatIsAppliedAlreadyIsSkippedAndTheNextOneStillRuns() {
+        let vault = rewriter(notes: ["Secret.md", "Gamma.md"])
+        let steps = [[Move(from: "Alpha.md", to: "Beta.md")], [Move(from: "Beta.md", to: "Gamma.md")]]
+        #expect(vault.rewrite("[[Beta]]\n", at: "Secret.md", steps: steps, appliedSteps: [0]).text == "[[Gamma]]\n")
     }
 
     @Test func chainOfMovesGivesTheSameTextFromAnyStartingPoint() {

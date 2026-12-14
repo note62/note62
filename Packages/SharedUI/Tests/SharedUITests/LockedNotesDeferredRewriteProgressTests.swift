@@ -1,0 +1,112 @@
+import Foundation
+@_spi(Testing) import LockKit
+import Testing
+import VaultKit
+
+@testable import SharedUI
+
+/// The progress of the deferred rewrites is kept per locked note: a link `[[B]]` is either an original link to
+/// `folder/B.md` or one that was fixed already (`A` became `B`), and only the progress tells which (docs/16, issue 231).
+@MainActor
+@Suite struct LockedNotesDeferredRewriteProgressTests {
+    /// `A.md` and `folder/B.md` exist; the locked notes are given by name and text. The session is locked.
+    private func lockedVault(_ folder: TempFolder, notes: [String: String]) async throws -> VaultSession {
+        try folder.write("A.md", "# A\n")
+        try folder.write("folder/B.md", "# B\n")
+        for (name, text) in notes { try folder.write(name, text) }
+        let session = try await makeLockSession(folder, services: lockServices(), indexed: true)
+        _ = try await session.locks.setUp(password: "pw", withRecovery: false)
+        for name in notes.keys { try await session.lockNote(name) }
+        session.lockNotes()
+        return session
+    }
+
+    private func renameAToB(_ session: VaultSession) async throws {
+        let preview = try await session.planRefactor(.rename(path: "A.md", name: "B"))
+        try await session.applyRefactor(preview)
+    }
+
+    private func plainText(_ session: VaultSession, _ folder: TempFolder, _ path: String) throws -> String {
+        let unlocked = try #require(session.locks.currentSession)
+        let plain = try unlocked.decrypt(try fileBytes(folder, path))
+        return try #require(String(data: plain, encoding: .utf8))
+    }
+
+    /// The acknowledgement without the records it has processed (a crash before it was written), progress kept.
+    private func forgetAcknowledgement(_ session: VaultSession, _ folder: TempFolder) throws {
+        let url = folder.url.appendingPathComponent(".note62/lock-journal/acks/\(session.lockDeviceID).json")
+        var object = try #require(try JSONSerialization.jsonObject(with: Data(contentsOf: url)) as? [String: Any])
+        object["processed"] = [String]()
+        try JSONSerialization.data(withJSONObject: object).write(to: url)
+        #expect(session.lockJournal.acknowledged(by: session.lockDeviceID).isEmpty)
+    }
+
+    @Test func anUnchangedLinkToAnotherNoteKeepsItsTargetWhenTheNewNameCollides() async throws {
+        let folder = try TempFolder()
+        let session = try await lockedVault(folder, notes: ["Secret.md": "See [[B]] and [x](folder/B.md).\n"])
+        defer { session.stop() }
+        try await renameAToB(session)
+
+        try await session.locks.unlock(password: "pw")
+        #expect(await eventually { session.lockJournal.acknowledged(by: session.lockDeviceID).count == 1 })
+        #expect(try plainText(session, folder, "Secret.md.n62lock") == "See [[folder/B]] and [x](folder/B.md).\n")
+        #expect(session.deferredRewriteIssues.isEmpty)
+    }
+
+    @Test func aLinkThatWasFixedAlreadyIsNotChangedAgain() async throws {
+        let folder = try TempFolder()
+        let session = try await lockedVault(folder, notes: ["Secret.md": "See [[A]].\n"])
+        defer { session.stop() }
+        try await renameAToB(session)
+        try await session.locks.unlock(password: "pw")
+        #expect(await eventually { session.lockJournal.acknowledged(by: session.lockDeviceID).count == 1 })
+        #expect(try plainText(session, folder, "Secret.md.n62lock") == "See [[B]].\n")
+        let done = try fileBytes(folder, "Secret.md.n62lock")
+
+        try forgetAcknowledgement(session, folder)
+        #expect(await session.applyDeferredRewrites())
+        #expect(try fileBytes(folder, "Secret.md.n62lock") == done)
+        #expect(try plainText(session, folder, "Secret.md.n62lock") == "See [[B]].\n")
+    }
+
+    @Test func aPassThatStoppedAfterTheFirstNoteIsFinishedLater() async throws {
+        let folder = try TempFolder()
+        let session = try await lockedVault(
+            folder, notes: ["Fixed.md": "See [[A]].\n", "Original.md": "See [[B]].\n"])
+        defer { session.stop() }
+        try await renameAToB(session)
+        let originalBytes = try fileBytes(folder, "Original.md.n62lock")
+        let originalURL = folder.url.appendingPathComponent("Original.md.n62lock")
+        try Data("not a locked note".utf8).write(to: originalURL)  // the pass cannot read it
+        try await session.locks.unlock(password: "pw")
+
+        #expect(await !session.applyDeferredRewrites(), "the record stays while a note cannot be read")
+        #expect(session.lockJournal.acknowledged(by: session.lockDeviceID).isEmpty)
+        #expect(try plainText(session, folder, "Fixed.md.n62lock") == "See [[B]].\n")
+
+        try originalBytes.write(to: originalURL)
+        #expect(await session.applyDeferredRewrites())
+        // `Fixed.md` is not replayed a second time (its `[[B]]` is not mistaken for the link to `folder/B.md`).
+        #expect(try plainText(session, folder, "Fixed.md.n62lock") == "See [[B]].\n")
+        #expect(try plainText(session, folder, "Original.md.n62lock") == "See [[folder/B]].\n")
+        #expect(session.lockJournal.acknowledged(by: session.lockDeviceID).count == 1)
+    }
+
+    @Test func replayingAgainAfterAnInterruptedAcknowledgementChangesNothing() async throws {
+        let folder = try TempFolder()
+        let session = try await lockedVault(
+            folder, notes: ["Fixed.md": "See [[A]].\n", "Original.md": "See [[B]].\n"])
+        defer { session.stop() }
+        try await renameAToB(session)
+        try await session.locks.unlock(password: "pw")
+        #expect(await eventually { session.lockJournal.acknowledged(by: session.lockDeviceID).count == 1 })
+        let fixed = try fileBytes(folder, "Fixed.md.n62lock")
+        let original = try fileBytes(folder, "Original.md.n62lock")
+
+        try forgetAcknowledgement(session, folder)
+        #expect(await session.applyDeferredRewrites())
+        #expect(try fileBytes(folder, "Fixed.md.n62lock") == fixed)
+        #expect(try fileBytes(folder, "Original.md.n62lock") == original)
+        #expect(try plainText(session, folder, "Original.md.n62lock") == "See [[folder/B]].\n")
+    }
+}
