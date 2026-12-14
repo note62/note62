@@ -89,6 +89,7 @@ struct VaultView: View {
             // A link to an attachment in a note opens it with Quick Look (docs/05).
             session.attachmentOpener = { path in openAttachment(path) }
             session.taskTexts = .localized
+            agent.followHistoryProtection()
             if let path = session.openNotePath { folder = VaultPath.parent(of: path) }
             #if DEBUG
             // Screenshots: `-N62Column content|detail` starts on that column of the phone stack, `-N62Columns all`
