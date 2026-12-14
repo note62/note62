@@ -111,6 +111,13 @@ public actor ACPClient {
         afterProposalCreated = hook
     }
 
+    /// Test hook: runs when the end of the connection is handled, before the proposals are rejected.
+    var beforeConnectionEnded: (@Sendable () async -> Void)?
+
+    func setBeforeConnectionEnded(_ hook: (@Sendable () async -> Void)?) {
+        beforeConnectionEnded = hook
+    }
+
     /// - Parameters:
     ///   - transport: the channel to the agent.
     ///   - access: what the agent may see; its vault is the working directory of the sessions.
@@ -489,7 +496,7 @@ public actor ACPClient {
         if sessions[sessionID]?.cancelling == true { try? await proposals.reject(id: proposal.id) }
 
         let status = await proposals.waitForResolution(id: proposal.id)
-        sessions[sessionID]?.proposals.remove(proposal.id)
+        forgetIfResolved(proposal.id, status: status, in: sessionID)
         switch status {
         case .applied:
             if let written = access.writtenText(relative, maxBytes: configuration.maxReadBytes) {
@@ -505,6 +512,14 @@ public actor ACPClient {
             // Cancelled while waiting: the proposal stays for the user, the agent gets no success.
             throw ACPError.rpc(code: ACPErrorCode.requestCancelled, message: "Request cancelled")
         }
+    }
+
+    /// Only a resolved proposal leaves the session. One whose wait was cancelled stays: the connection cancels the
+    /// handlers before it handles its own end, and `connectionEnded` (which runs after that) must still find the
+    /// proposal to reject it.
+    private func forgetIfResolved(_ id: UUID, status: ProposalStatus?, in sessionID: ACPSessionID) {
+        guard let status, status != .pending else { return }
+        sessions[sessionID]?.proposals.remove(id)
     }
 
     /// The connection may have ended while a proposal was being made: `connectionEnded` did not know it, so it is

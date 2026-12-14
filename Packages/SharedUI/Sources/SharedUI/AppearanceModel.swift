@@ -20,10 +20,33 @@ public enum AppearanceMode: String, Sendable, Codable, CaseIterable, Identifiabl
     }
 }
 
+/// The appearance of the note surface (the editor and the preview) next to the one of the app (docs/09, "Plocha
+/// poznámky"). Every theme has a light and a dark palette, so the window can be dark with a light page and the
+/// other way round.
+public enum NoteSurface: String, Sendable, Codable, CaseIterable, Identifiable {
+    /// The surface looks like the rest of the app (the default).
+    case followApp
+    case light
+    case dark
+
+    public var id: String { rawValue }
+
+    /// The appearance of the surface when the app shows `app`.
+    public func appearance(app: Appearance) -> Appearance {
+        switch self {
+        case .followApp: app
+        case .light: .light
+        case .dark: .dark
+        }
+    }
+}
+
 /// What the user chose about the look of the app. Stored on the device (docs/14), apart from the themes, so a
 /// theme update never overwrites it.
 public struct AppearanceSettings: Sendable, Codable, Equatable {
     public var mode: AppearanceMode = .system
+    /// The appearance of the note surface; it does not depend on `mode`.
+    public var noteSurface: NoteSurface = .followApp
     /// The theme used in the light appearance and in the dark one (ids; unknown ids fall back to Note62).
     public var lightTheme = Theme.note62.id
     public var darkTheme = Theme.note62.id
@@ -40,6 +63,8 @@ public struct AppearanceSettings: Sendable, Codable, Equatable {
         let container = try decoder.container(keyedBy: CodingKeys.self)
         let defaults = AppearanceSettings()
         mode = (try? container.decodeIfPresent(AppearanceMode.self, forKey: .mode)) ?? defaults.mode
+        noteSurface =
+            (try? container.decodeIfPresent(NoteSurface.self, forKey: .noteSurface)) ?? defaults.noteSurface
         lightTheme = (try? container.decodeIfPresent(String.self, forKey: .lightTheme)) ?? defaults.lightTheme
         darkTheme = (try? container.decodeIfPresent(String.self, forKey: .darkTheme)) ?? defaults.darkTheme
         accent = try? container.decodeIfPresent(String.self, forKey: .accent)
@@ -202,6 +227,10 @@ public final class AppearanceModel {
         update { $0.mode = mode }
     }
 
+    public func setNoteSurface(_ surface: NoteSurface) {
+        update { $0.noteSurface = surface }
+    }
+
     /// Chooses the theme for one appearance. A theme that does not define it is refused.
     @discardableResult
     public func select(theme id: String, for appearance: Appearance) -> Bool {
@@ -272,6 +301,20 @@ public final class AppearanceModel {
         let theme =
             increaseContrast && settings.highContrastAutomatic ? Theme.highContrast : selectedTheme(for: appearance)
         return ActiveTheme(theme: theme, appearance: appearance, accent: accent, options: options(of: theme))
+    }
+
+    /// The appearance of the note surface while the app shows `app` (the appearance SwiftUI reports, which already
+    /// includes a forced mode).
+    public func surfaceAppearance(app: Appearance) -> Appearance { settings.noteSurface.appearance(app: app) }
+
+    /// The theme of the note surface (the editor, the preview, the export): the same theme as the window uses
+    /// (``active(system:increaseContrast:)``), in the palette of the appearance of the surface. A theme that does not
+    /// define that palette (a custom theme for one appearance) keeps its own, so the surface looks like the window.
+    public func surface(system: Appearance, increaseContrast: Bool = false) -> ActiveTheme {
+        var result = active(system: system, increaseContrast: increaseContrast)
+        let wanted = surfaceAppearance(app: result.appearance)
+        if result.theme.supports(wanted) { result.appearance = wanted }
+        return result
     }
 
     /// The theme for printing: the light appearance of the chosen light theme, whatever the window shows

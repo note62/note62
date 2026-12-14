@@ -22,12 +22,15 @@ enum AppearanceSetup {
     static func makeModel() -> AppearanceModel {
         #if DEBUG
         // A run on a copy of a vault (screenshots, automation) must not touch the settings of the user, so
-        // the choice lives in memory; `-N62Mode system|light|dark`, `-N62Theme <id>` and `-N62Accent <#hex>` set it.
+        // the choice lives in memory; `-N62Mode system|light|dark`, `-N62Surface followApp|light|dark`, `-N62Theme <id>` and `-N62Accent <#hex>` set it.
         let defaults = UserDefaults.standard
         if defaults.string(forKey: "N62OpenVault") != nil {
             let model = AppearanceModel(store: MemoryAppearanceStore())
             model.reloadUserThemes(applicationSupport: deviceThemesFolder, vault: nil)
             if let mode = defaults.string(forKey: "N62Mode").flatMap(AppearanceMode.init) { model.setMode(mode) }
+            if let surface = defaults.string(forKey: "N62Surface").flatMap(NoteSurface.init) {
+                model.setNoteSurface(surface)
+            }
             if let theme = defaults.string(forKey: "N62Theme") { model.selectEverywhere(theme: theme) }
             if let hex = defaults.string(forKey: "N62Accent") { model.setAccent(RGBA(hex: hex)) }
             // `-N62Option tintedChrome=1,chromeAmount=0.2,dimFolders=Areas|Daily` sets options of the shown theme.
@@ -63,6 +66,16 @@ extension AppearanceMode {
         case .system: "System"
         case .light: "Light"
         case .dark: "Dark"
+        }
+    }
+}
+
+extension NoteSurface {
+    var title: LocalizedStringKey {
+        switch self {
+        case .followApp: "Same as App"
+        case .light: "Always Light"
+        case .dark: "Always Dark"
         }
     }
 }

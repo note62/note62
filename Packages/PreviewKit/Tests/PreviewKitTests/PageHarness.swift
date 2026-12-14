@@ -126,6 +126,46 @@ final class PageHarness: PreviewControllerDelegate {
         )
     }
 
+    /// Waits until the page shows `svgs` drawn diagrams and `errors` messages in place of diagrams.
+    ///
+    /// Drawing a diagram takes the engine of the page a time that depends on the machine (a loaded CI runner needs
+    /// many times what a laptop does), so the state is waited for, not a fixed time. It stops at once when more
+    /// than expected is there (it can only get worse), and `timeout` only keeps a page that never draws from hanging
+    /// the run; it is well above what the slowest runner needed.
+    @discardableResult
+    func waitForDiagrams(
+        svgs: Int, errors: Int = 0, timeout: Double = 120, at location: SourceLocation = #_sourceLocation
+    ) async -> Bool {
+        let counts = """
+            return [document.querySelectorAll('.diagram svg').length,
+                    document.querySelectorAll('.diagram-error').length]
+            """
+        let deadline = Date().addingTimeInterval(timeout)
+        var seen: [Double] = []
+        while Date() < deadline {
+            seen = ((try? await controller.callJS(counts)) as? [NSNumber])?.map(\.doubleValue) ?? []
+            if seen.count == 2, seen[0] >= Double(svgs), seen[1] >= Double(errors) { return true }
+            await sleep(0.25)
+        }
+        Issue.record(
+            "expected \(svgs) diagrams and \(errors) messages within \(Int(timeout)) s, the page shows \(seen)",
+            sourceLocation: location)
+        return false
+    }
+
+    /// Runs `change`, which loads the page again, and returns once the new page is ready (an event, not a time).
+    func afterReload(
+        _ change: () -> Void, timeout: Double = 120, at location: SourceLocation = #_sourceLocation
+    ) async {
+        let before = controller.pageLoads
+        change()
+        let deadline = Date().addingTimeInterval(timeout)
+        while controller.pageLoads == before, Date() < deadline { await sleep(0.05) }
+        if controller.pageLoads == before {
+            Issue.record("the page was not loaded again within \(Int(timeout)) s", sourceLocation: location)
+        }
+    }
+
     /// Does the page show what a fresh render of the current text gives?
     func pageMatchesFreshRender(sourceLocation: SourceLocation = #_sourceLocation) async -> Bool {
         guard let result = await js("return window.note62.verify()", at: sourceLocation) as? [String: Any]

@@ -14,7 +14,9 @@
   --n62-font-preview: -apple-system, BlinkMacSystemFont, "Helvetica Neue", sans-serif;
   --n62-mono: ui-monospace, SFMono-Regular, Menlo, monospace;
 }
+:root[data-theme="light"] { color-scheme: light; }
 :root[data-theme="dark"] {
+  color-scheme: dark;
   --n62-background: #1c1c1e;
   --n62-text: #f2f2f7;
   --n62-text-muted: #98989f;
