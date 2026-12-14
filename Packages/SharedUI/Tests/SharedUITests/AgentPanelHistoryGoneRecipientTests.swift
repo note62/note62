@@ -157,4 +157,44 @@ extension AgentPanelHistoryTests {
         #expect(await ask(setup, "Next question"))
         #expect(earlierTextWentOut(setup))
     }
+
+    @Test func continuingWithAnAgentKeepsTheConversationAndHandsItOver() async throws {
+        let setup = try await setup([[.text("Fine.")]])
+        defer { finish(setup) }
+        let agent = StoredAgent(backend: "acp", provider: nil, acpID: "deleted-agent", name: "Deleted Agent")
+        try open(record(UUID(), agent: agent), in: setup)
+        #expect(setup.panel.awaitsRecipient)
+        let shown = setup.panel.entries.count
+
+        // Unlike a new conversation, the choice keeps the messages and the earlier text goes to the chosen agent.
+        setup.panel.continueConversation(with: .provider(.anthropic))
+        #expect(!setup.panel.awaitsRecipient)
+        #expect(setup.panel.entries.count >= shown)
+        #expect(setup.panel.entries.contains { if case .user = $0.kind { true } else { false } })
+        #expect(await ask(setup, "Next question"))
+        #expect(earlierTextWentOut(setup))
+    }
+
+    @Test func startingANewConversationDropsTheConversationWithoutARecipient() async throws {
+        let setup = try await setup([[.text("Fine.")]])
+        defer { finish(setup) }
+        let agent = StoredAgent(backend: "acp", provider: nil, acpID: "deleted-agent", name: "Deleted Agent")
+        try open(record(UUID(), agent: agent), in: setup)
+
+        setup.panel.startConversation(with: .provider(.anthropic))
+        #expect(setup.panel.entries.isEmpty)
+        #expect(setup.panel.handoff.isEmpty)
+        #expect(!setup.panel.awaitsRecipient)
+    }
+
+    @Test func continueWithoutAMissingRecipientStartsANewConversation() async throws {
+        let setup = try await setup([[.text("Fine.")]])
+        defer { finish(setup) }
+        let agent = StoredAgent(backend: "api", provider: "anthropic", acpID: nil, name: "Claude")
+        try open(record(UUID(), agent: agent), in: setup)
+        #expect(!setup.panel.awaitsRecipient)
+
+        setup.panel.continueConversation(with: .provider(.anthropic))
+        #expect(setup.panel.entries.isEmpty)
+    }
 }

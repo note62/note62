@@ -401,6 +401,22 @@
         }
       }
     },
+    "Continue with…": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Pokračovat s…"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Continue with…"
+          }
+        }
+      }
+    },
     "Create the daily note": {
       "localizations": {
         "cs": {
@@ -1245,6 +1261,22 @@
           "stringUnit": {
             "state": "translated",
             "value": "Start With an Empty Window"
+          }
+        }
+      }
+    },
+    "The agent of this conversation is gone.": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Agent této konverzace už není."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The agent of this conversation is gone."
           }
         }
       }

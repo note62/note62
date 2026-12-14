@@ -138,7 +138,8 @@ struct AgentNewConversationButton: View {
     @Environment(\.chrome) private var chrome
     @State private var searchPath: String?
 
-    private var plan: NewConversationPlan { NewConversationPlan(choices: model.startChoices(isFound: isFound)) }
+    private var catalog: AgentChoiceCatalog { AgentChoiceCatalog(model: model, searchPath: searchPath) }
+    private var plan: NewConversationPlan { NewConversationPlan(choices: catalog.choices) }
 
     var body: some View {
         Group {
@@ -157,7 +158,7 @@ struct AgentNewConversationButton: View {
             case .choose(let choices):
                 Menu {
                     ForEach(choices, id: \.self) { choice in
-                        Button(title(choice)) { model.startConversation(with: choice) }
+                        Button(catalog.title(choice)) { model.startConversation(with: choice) }
                     }
                 } label: {
                     AgentHeaderIcon(systemName: "plus")
@@ -172,24 +173,5 @@ struct AgentNewConversationButton: View {
         .help("New Conversation")
         .accessibilityLabel(Text("New Conversation"))
         .task { if !BuildFlavor.isSandboxed { searchPath = await LoginShellPath.read() } }
-    }
-
-    private func title(_ choice: AgentStartChoice) -> String {
-        switch choice {
-        case .provider(let provider): ProviderTitle.text(provider)
-        case .acp(let id): String(localized: "\(model.acpAgentTitle(id)) · ACP · local")
-        case .remote(let id): String(localized: "\(model.remoteAgentTitle(id)) · ACP · remote")
-        }
-    }
-
-    /// Whether the program of an ACP agent is on this Mac, by the policy of the launcher: the PATH of the login shell,
-    /// or the PATH of the app with the usual directories.
-    private func isFound(_ id: String) -> Bool {
-        guard let executable = model.acpExecutable(id) else { return false }
-        let path =
-            searchPath
-            ?? ([ProcessInfo.processInfo.environment["PATH"]].compactMap { $0 }
-            + LoginShellPath.fallbackDirectories).joined(separator: ":")
-        return LoginShellPath.resolve(executable, searchPath: path) != nil
     }
 }

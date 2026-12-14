@@ -21,6 +21,7 @@ struct AgentPanelView: View {
                 AgentTranscript(model: model, session: session) { openSettings() }
             }
             AgentRemoteStatusStrip(model: model) { openSettings() }
+            if model.awaitsRecipient { AgentContinueBar(model: model) }
             AgentComposer(model: model)
         }
         .task(id: ObjectIdentifier(model)) {
