@@ -97,6 +97,18 @@ describe("diagram text contrast", () => {
     expect(fills(fixSvgTextContrast(over, "light")).t).toBe("#000000");
   });
 
+  it("leaves text alone on a fill made translucent by fill-opacity, opacity (also on an ancestor) or inline style", () => {
+    const shape = (attrs, wrap = "") =>
+      `<svg><g${wrap}><rect x="0" y="0" width="80" height="30" fill="#000080"${attrs}/><text x="5" y="20" font-size="14" fill="#000000">t</text></g></svg>`;
+    // Graphviz: fillcolor="#00008080" is written as fill="#000080" fill-opacity="0.501961"
+    expect(fills(fixSvgTextContrast(shape(' fill-opacity="0.501961"'), "light")).t).toBe("#000000");
+    expect(fills(fixSvgTextContrast(shape(' opacity="0.5"'), "light")).t).toBe("#000000");
+    expect(fills(fixSvgTextContrast(shape(' style="fill-opacity: 50%"'), "light")).t).toBe("#000000");
+    expect(fills(fixSvgTextContrast(shape("", ' opacity="0.4"'), "light")).t).toBe("#000000");
+    // fully opaque values still fix the text
+    expect(fills(fixSvgTextContrast(shape(' fill-opacity="1" opacity="1"'), "light")).t).toBe("#FFFFFF");
+  });
+
   it("leaves a gradient fill alone and survives a svg without shapes", () => {
     const grad = `<svg><rect x="0" y="0" width="50" height="50" fill="url(#g)"/><text x="5" y="20" font-size="14" fill="#000000">t</text></svg>`;
     expect(fills(fixSvgTextContrast(grad, "light")).t).toBe("#000000");

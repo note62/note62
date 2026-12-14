@@ -173,6 +173,23 @@ function transformed(el, root) {
   return false;
 }
 
+/** The opacity (0..1) an SVG property gives an element, from its attribute or inline style; 1 when unset or unparsable. */
+function opacityOf(el, name) {
+  const inline = new RegExp(`(?:^|;)\\s*${name}\\s*:\\s*([^;]+)`).exec(el.getAttribute("style") || "");
+  const raw = (inline ? inline[1] : el.getAttribute(name) || "1").trim();
+  const v = raw.endsWith("%") ? parseFloat(raw) / 100 : parseFloat(raw);
+  return Number.isNaN(v) ? 1 : Math.min(1, Math.max(0, v));
+}
+
+/** The fill of a shape with its own alpha, `fill-opacity` and the `opacity` of the shape and its ancestors multiplied in. */
+function effectiveFill(el) {
+  const fill = parseColor(el.getAttribute("fill"));
+  if (!fill) return null;
+  let a = fill.a * opacityOf(el, "fill-opacity");
+  for (let n = el; n && n.nodeType === 1; n = n.parentElement) a *= opacityOf(n, "opacity");
+  return { ...fill, a };
+}
+
 /**
  * Fixes text colours in a PlantUML or Graphviz SVG element in place. `theme` is the app theme the diagram
  * was rendered for ("light" | "dark"), which decides the engine's default text colour (PlantUML); options:
@@ -184,7 +201,7 @@ export function fixTextContrast(svg, theme, { themeText: given, palette, root: r
   const root = (rootSelector && svg.querySelector(rootSelector)) || svg;
   const shapes = [];
   for (const el of svg.querySelectorAll(SHAPES)) {
-    const fill = parseColor(el.getAttribute("fill"));
+    const fill = effectiveFill(el);
     if (!fill || fill.a === 0 || transformed(el, root)) continue; // invisible, gradient or moved
     const box = boxOf(el);
     if (!box) continue;
