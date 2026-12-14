@@ -65,10 +65,12 @@ public struct ACPFileChange: Sendable, Equatable, Identifiable {
         self.after = after
         self.reason = reason
         self.original = original
+        // Worked out here, where the comparison runs (off the main actor): the panel only shows it.
+        diff = LineDiff.compute(old: before ?? "", new: after ?? "")
     }
 
     /// What the turn did, line by line.
-    public var diff: [DiffLine] { LineDiff.compute(old: before ?? "", new: after ?? "") }
+    public let diff: [DiffLine]
 
     /// Whether `ACPClient.revert(path:)` can put the note back.
     public var isRevertible: Bool { kind != .changed }
@@ -278,20 +280,27 @@ extension ACPClient {
             return
         }
         capturing = true
+        turnEpoch += 1
+        // A comparison of an earlier turn that outlived its wait is no longer this turn's: its result is dropped
+        // (`finishSettling`) and the new turn settles its own baseline instead of waiting for it.
+        settling = nil
         let unreadable = unreadableNotes
-        let captured = await Task.detached {
+        // The snapshot reads the whole vault and cannot be interrupted: a cancelled turn does not wait for it.
+        let captured = await valueUnlessCancelled {
             ACPBaseline.capture(access: access, limits: limits, unreadable: unreadable)
-        }.value
+        }
         capturing = false
         baseline = captured
     }
 
     /// Compares the vault with the baseline and tells what the agent changed with its own tools. A note the user
     /// approved as a proposal of this client, or saved from the editor, is not one of them.
-    func settleChanges() async {
+    /// - Parameter maxWait: the longest this waits for the comparison; a slower one goes on and announces its result
+    ///   by itself, unless a newer turn began meanwhile.
+    func settleChanges(maxWait: Duration? = nil) async {
         // A second caller (the end of the connection while the turn is settling) waits for the running comparison.
         if let running = settling {
-            await running.value
+            await Self.wait(for: running, upTo: maxWait)
             return
         }
         guard let baseline else { return }
@@ -302,17 +311,49 @@ extension ACPClient {
         let edited = userEdited
         let unreadable = unreadableFolders
         let unreadableNow = unreadableNotesAtEnd
+        let epoch = turnEpoch
         let task = Task {
             let changes = await Task.detached {
                 baseline.changes(
                     access: access, limits: limits, userEdited: edited, unreadable: unreadable,
                     unreadableNotes: unreadableNow, isOwn: { applied[$0] == $1 })
             }.value
-            self.announce(changes)
+            self.finishSettling(changes, epoch: epoch)
         }
         settling = task
-        await task.value
+        await Self.wait(for: task, upTo: maxWait)
+    }
+
+    /// Waits for the comparison that is running, however long it takes.
+    func waitForSettling() async {
+        await settling?.value
+    }
+
+    private func finishSettling(_ changes: [ACPFileChange]?, epoch: Int) {
+        // The comparison of an earlier turn that ended after a new one began: the new turn owns the list now.
+        guard epoch == turnEpoch else { return }
         settling = nil
+        announce(changes)
+    }
+
+    /// Waits for the task, or for `limit` to pass (the task is not cancelled).
+    private static func wait(for task: Task<Void, Never>, upTo limit: Duration?) async {
+        guard let limit else {
+            await task.value
+            return
+        }
+        let finished = OneShot<Void>()
+        let watcher = Task {
+            await task.value
+            finished.resolve(())
+        }
+        let timer = Task {
+            try? await Task.sleep(for: limit)
+            finished.resolve(())
+        }
+        await finished.wait()
+        watcher.cancel()
+        timer.cancel()
     }
 
     func announce(_ changes: [ACPFileChange]?) {
@@ -432,5 +473,17 @@ extension ACPClient {
     func setChangeLimits(maxNotes: Int? = nil, maxNoteBytes: Int? = nil) {
         if let maxNotes { changeLimits.maxNotes = maxNotes }
         if let maxNoteBytes { changeLimits.maxNoteBytes = maxNoteBytes }
+    }
+}
+
+/// The result of `work`, which runs off the calling task, or `nil` when the calling task is cancelled before it ends.
+/// The work is not interrupted; its result is dropped.
+func valueUnlessCancelled<T: Sendable>(_ work: @escaping @Sendable () -> T) async -> T? {
+    let gate = OneShot<T?>()
+    return await withTaskCancellationHandler {
+        Task.detached { gate.resolve(work()) }
+        return await gate.wait()
+    } onCancel: {
+        gate.resolve(nil)
     }
 }

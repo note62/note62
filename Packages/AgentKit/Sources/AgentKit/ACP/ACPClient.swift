@@ -14,6 +14,16 @@ public struct ACPClientConfiguration: Sendable {
     /// After the task of `prompt` is cancelled, the client waits this long for the agent to end the turn with
     /// `cancelled`; then `prompt` returns `.cancelled` on its own.
     public var cancelGrace: Duration = .seconds(5)
+    /// A local agent that has not ended the turn this long after `cancelGrace` expired is not answering: the
+    /// connection is closed (the application then ends the process). Remote agents are left alone.
+    public var endsUnresponsiveAgent = true
+    /// How long the end of a turn (and of the connection) waits for the comparison of the vault. A slower one goes on
+    /// in the background and announces its result when done; the turn does not wait for it.
+    public var settleTimeout: Duration = .seconds(5)
+    /// More permission requests than this in `permissionRequestWindow` are a flood (an agent that asks again right
+    /// after every answer): they are answered as cancelled and the turn is cancelled.
+    public var permissionRequestLimit = 50
+    public var permissionRequestWindow: Duration = .seconds(10)
     /// A selection sent with a prompt is cut to this many characters.
     public var maxSelectionCharacters = 40_000
     /// Whether `fs/write_text_file` makes proposals. Off, the client does not advertise the capability and refuses
@@ -50,6 +60,16 @@ public actor ACPClient {
 
     struct SessionState {
         var promptActive = false
+        /// When the agent asked for permission lately (within `permissionRequestWindow`).
+        var permissionRequests: [ContinuousClock.Instant] = []
+        /// The flood of permission requests of this turn was reported and the turn cancelled.
+        var throttled = false
+        /// The grace period after a cancel expired and the agent had not answered `session/prompt`.
+        var unresponsive = false
+        /// Which prompt of the session runs (a timer of an earlier one must not mark the later one).
+        var promptNumber = 0
+        /// The `session/prompt` request of the running turn: cancelling it ends the turn on the client.
+        var promptRequest: Task<JSONValue, any Error>?
         /// Set by `cancel` during a turn: writes asked for after it are refused.
         var cancelling = false
         var proposals: Set<UUID> = []
@@ -76,7 +96,7 @@ public actor ACPClient {
     private let permissionHandler: any ACPPermissionHandler
     let configuration: ACPClientConfiguration
     let rootPath: String
-    private let rootPaths: [[String]]
+    let rootPaths: [[String]]
     var initializeResult: ACPInitializeResult?
     private var initializing = false
     var sessions: [ACPSessionID: SessionState] = [:]
@@ -95,6 +115,8 @@ public actor ACPClient {
     var changeLimits = ACPChangeLimits()
     /// The comparison that is running; whoever needs the changes (the end of the turn, the end of the connection) waits for it.
     var settling: Task<Void, Never>?
+    /// Counts the baselines: a comparison that finishes late announces its result only when no newer turn began.
+    var turnEpoch = 0
     /// The baseline is being captured: edits of the person are noted already.
     var capturing = false
     var userEdited: Set<String> = []
@@ -228,14 +250,21 @@ public actor ACPClient {
         guard !sessions.values.contains(where: \.promptActive) else { throw ACPError.promptInProgress }
         sessions[sessionID]?.promptActive = true
         sessions[sessionID]?.cancelling = false
-        defer { sessions[sessionID]?.promptActive = false }
+        sessions[sessionID]?.throttled = false
+        sessions[sessionID]?.unresponsive = false
+        sessions[sessionID]?.promptNumber += 1
+        let number = sessions[sessionID]?.promptNumber ?? 0
+        defer {
+            sessions[sessionID]?.promptActive = false
+            sessions[sessionID]?.promptRequest = nil
+        }
         await reapplyModeRestriction(sessionID)
         // What the notes are before the agent starts: the changes it makes with its own tools are shown against it.
         await captureBaseline()
         await afterCaptureHook?()
         // Cancelled while the notes were read: the agent has not got the prompt, and it does not get it now.
         if sessions[sessionID]?.cancelling == true || Task.isCancelled {
-            await settleChanges()
+            await settleChanges(maxWait: configuration.settleTimeout)
             eventSink.yield(.turnEnded(sessionID: sessionID, .cancelled))
             return .cancelled
         }
@@ -243,37 +272,38 @@ public actor ACPClient {
         let connection = connection
         let params: JSONValue = ["sessionId": .string(sessionID), "prompt": .array(blocks.map(\.json))]
         let request = Task { try await connection.request("session/prompt", params) }
-        let grace = configuration.cancelGrace
+        sessions[sessionID]?.promptRequest = request
         let result: JSONValue
         do {
             result = try await withTaskCancellationHandler {
                 try await request.value
             } onCancel: {
-                Task {
-                    await self.cancel(session: sessionID)
-                    try? await Task.sleep(for: grace)
-                    request.cancel()
-                }
+                Task { await self.cancelWithGrace(sessionID, prompt: number) }
             }
         } catch is CancellationError {
-            await settleChanges()
+            await settleChanges(maxWait: configuration.settleTimeout)
             eventSink.yield(.turnEnded(sessionID: sessionID, .cancelled))
+            // An agent that ignored the cancel for the whole grace period is stuck: it is cut off (the application
+            // ends its process when it sees the end of the connection), so the next message starts a fresh one.
+            if sessions[sessionID]?.unresponsive == true, configuration.endsUnresponsiveAgent, !configuration.isRemote {
+                await shutdown(reason: "The agent did not stop when asked to and was ended.")
+            }
             return .cancelled
         } catch {
             // The agent crashed or the connection broke: what it changed before that is told all the same. A failed
             // prompt ends the turn too: this marks the end of its updates in the stream, so whoever reads `events`
             // knows it has them all before it reports the failure.
-            await settleChanges()
+            await settleChanges(maxWait: configuration.settleTimeout)
             eventSink.yield(.turnEnded(sessionID: sessionID, .other("error")))
             throw error
         }
         guard let reason = result["stopReason"]?.stringValue else {
-            await settleChanges()
+            await settleChanges(maxWait: configuration.settleTimeout)
             eventSink.yield(.turnEnded(sessionID: sessionID, .other("error")))
             throw ACPError.malformed("The response to session/prompt has no stop reason.")
         }
         let stop = ACPStopReason(wire: reason)
-        await settleChanges()
+        await settleChanges(maxWait: configuration.settleTimeout)
         // After the last update of the turn in the stream, so whoever reads `events` knows it has them all.
         eventSink.yield(.turnEnded(sessionID: sessionID, stop))
         return stop
@@ -298,8 +328,12 @@ public actor ACPClient {
 
     /// Ends the connection (the agent sees the end of its input) and rejects what waits for approval.
     public func shutdown() async {
+        await shutdown(reason: "The connection was closed.")
+    }
+
+    func shutdown(reason: String) async {
         await connection.close()
-        await connectionEnded(.disconnected("The connection was closed."))
+        await connectionEnded(.disconnected(reason))
     }
 
     /// The hook for changes the agent made with its own tools, outside ACP (docs/08, "Riziko"). The application
@@ -373,11 +407,11 @@ public actor ACPClient {
         }
     }
 
-    private func invalid(_ message: String) -> ACPError {
+    func invalid(_ message: String) -> ACPError {
         .rpc(code: ACPErrorCode.invalidParams, message: message)
     }
 
-    private func knownSession(_ params: JSONValue?) throws -> ACPSessionID {
+    func knownSession(_ params: JSONValue?) throws -> ACPSessionID {
         guard let id = params?["sessionId"]?.stringValue, sessions[id] != nil else {
             throw invalid("Unknown session.")
         }
@@ -386,6 +420,7 @@ public actor ACPClient {
 
     private func requestPermission(_ params: JSONValue?) async throws -> JSONValue {
         let sessionID = try knownSession(params)
+        if await isPermissionFlood(sessionID) { return ["outcome": ["outcome": "cancelled"]] }
         guard let toolCall = ACPToolCall(params?["toolCall"]) else { throw invalid("Missing toolCall.") }
         let options = (params?["options"]?.arrayValue ?? []).compactMap { option -> ACPPermissionOption? in
             guard let id = option["optionId"]?.stringValue, let name = option["name"]?.stringValue else { return nil }
@@ -413,40 +448,6 @@ public actor ACPClient {
             return ["outcome": ["outcome": "selected", "optionId": .string(optionID)]]
         }
         return ["outcome": ["outcome": "cancelled"]]
-    }
-
-    /// The vault-relative path of an absolute path of the agent. Fails closed: relative paths, `.` and `..`, and
-    /// everything outside the vault root are refused.
-    private func relativePath(_ path: String?) throws -> String {
-        guard let path, path.hasPrefix("/") else { throw invalid("The path must be absolute.") }
-        let parts = VaultPath.components(path)
-        if parts.contains(".") || parts.contains("..") { throw invalid("The path must not contain '.' or '..'.") }
-        for root in rootPaths where parts.count > root.count && Array(parts.prefix(root.count)) == root {
-            return parts.dropFirst(root.count).joined(separator: "/")
-        }
-        throw invalid("The path is outside the vault.")
-    }
-
-    private static let unavailable = "This path is not available to the agent."
-
-    private func readTextFile(_ params: JSONValue?) throws -> JSONValue {
-        let sessionID = try knownSession(params)
-        let relative = try relativePath(params?["path"]?.stringValue)
-        let startLine = params?["line"].flatMap { $0 == .null ? nil : $0.intValue }
-        let limit = params?["limit"].flatMap { $0 == .null ? nil : $0.intValue }
-        if let startLine, startLine < 1 { throw invalid("'line' starts at 1.") }
-        if let limit, limit < 0 { throw invalid("'limit' must not be negative.") }
-
-        let text: String
-        do {
-            text = try access.readText(relative, maxBytes: configuration.maxReadBytes)
-        } catch let error as ToolError {
-            throw ACPError.rpc(code: ACPErrorCode.resourceNotFound, message: error.message)
-        }
-        eventSink.yield(.noteRead(sessionID: sessionID, path: relative))
-        guard startLine != nil || limit != nil else { return ["content": .string(text)] }
-
-        return ["content": .string(ACPTextSlice.lines(of: text, from: startLine, limit: limit))]
     }
 
     private func requireWritesAllowed() throws {

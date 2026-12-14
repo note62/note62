@@ -62,6 +62,19 @@ final class EditorTextView: NSTextView {
         }
     }
 
+    // MARK: Cursor
+
+    override func resetCursorRects() {
+        super.resetCursorRects()
+        for case let panel as any EditorFloatingPanel in subviews where !panel.isHidden {
+            addCursorRect(panel.frame, cursor: .arrow)
+        }
+    }
+
+    override func cursorUpdate(with event: NSEvent) {
+        if !setPanelCursor(for: event) { super.cursorUpdate(with: event) }
+    }
+
     // MARK: Context menu
 
     override func menu(for event: NSEvent) -> NSMenu? {

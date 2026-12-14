@@ -138,7 +138,7 @@ enum BadgeChip {
 
 /// The list of suggestions, a subview of the text view that sits under the caret.
 @MainActor
-final class CompletionPopupView: NSView {
+final class CompletionPopupView: NSView, EditorFloatingPanel {
     let model = CompletionPopupModel()
     private let host: NSHostingView<CompletionList>
     static let rowHeight: CGFloat = 24
@@ -161,6 +161,10 @@ final class CompletionPopupView: NSView {
 
     @available(*, unavailable)
     required init?(coder: NSCoder) { fatalError("init(coder:) is not supported") }
+
+    override func resetCursorRects() {
+        addArrowCursorRect()
+    }
 
     var height: CGFloat {
         let rows = min(model.suggestions.count, Self.visibleRows)
