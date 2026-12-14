@@ -10,8 +10,11 @@ import VaultKit
 @MainActor
 @Suite struct LockedNotesDeferredRewriteProgressTests {
     /// `A.md` and `folder/B.md` exist; the locked notes are given by name and text. The session is locked.
-    private func lockedVault(_ folder: TempFolder, notes: [String: String]) async throws -> VaultSession {
+    private func lockedVault(
+        _ folder: TempFolder, notes: [String: String], plain: [String: String] = [:]
+    ) async throws -> VaultSession {
         try folder.write("A.md", "# A\n")
+        for (name, text) in plain { try folder.write(name, text) }
         try folder.write("folder/B.md", "# B\n")
         for (name, text) in notes { try folder.write(name, text) }
         let session = try await makeLockSession(folder, services: lockServices(), indexed: true)
@@ -108,5 +111,58 @@ import VaultKit
         #expect(try fileBytes(folder, "Fixed.md.n62lock") == fixed)
         #expect(try fileBytes(folder, "Original.md.n62lock") == original)
         #expect(try plainText(session, folder, "Original.md.n62lock") == "See [[folder/B]].\n")
+    }
+
+    @Test func aNoteLockedAfterTheRenameIsNotReplayed() async throws {
+        let folder = try TempFolder()
+        let session = try await lockedVault(
+            folder, notes: ["Secret.md": "Nothing.\n"], plain: ["Later.md": "See [[A]].\n"])
+        defer { session.stop() }
+        try await renameAToB(session)
+        let later = try String(contentsOf: folder.url.appendingPathComponent("Later.md"), encoding: .utf8)
+        #expect(later == "See [[B]].\n")
+
+        try await session.lockNote("Later.md")  // the notes stay locked: no pass has run yet
+        try await session.locks.unlock(password: "pw")
+        #expect(await eventually { session.lockJournal.acknowledged(by: session.lockDeviceID).count == 1 })
+        #expect(try plainText(session, folder, "Later.md.n62lock") == "See [[B]].\n")
+    }
+
+    @Test func theProgressOfANoteFollowsItsFolderBeingRenamed() async throws {
+        let folder = try TempFolder()
+        let session = try await lockedVault(
+            folder, notes: ["Old/Secret.md": "See [[A]].\n", "Bad.md": "Nothing.\n"])
+        defer { session.stop() }
+        try await renameAToB(session)
+        let badBytes = try fileBytes(folder, "Bad.md.n62lock")
+        let badURL = folder.url.appendingPathComponent("Bad.md.n62lock")
+        try Data("not a locked note".utf8).write(to: badURL)
+        try await session.locks.unlock(password: "pw")
+        #expect(await !session.applyDeferredRewrites(), "Bad.md cannot be read: the pass is incomplete")
+        #expect(try plainText(session, folder, "Old/Secret.md.n62lock") == "See [[B]].\n")
+
+        let preview = try await session.planRefactor(.rename(path: "Old", name: "New"))
+        try await session.applyRefactor(preview)
+        try badBytes.write(to: badURL)
+        #expect(await session.applyDeferredRewrites())
+        #expect(try plainText(session, folder, "New/Secret.md.n62lock") == "See [[B]].\n")
+    }
+
+    @Test func aFileThatIsNeitherTheOneReadNorTheOneWrittenGetsTheRecordReplayed() async throws {
+        let folder = try TempFolder()
+        let session = try await lockedVault(folder, notes: ["Secret.md": "See [[A]].\n"])
+        defer { session.stop() }
+        try await renameAToB(session)
+        try await session.locks.unlock(password: "pw")
+        #expect(await eventually { session.lockJournal.acknowledged(by: session.lockDeviceID).count == 1 })
+        try forgetAcknowledgement(session, folder)
+
+        // Another device saved its own version of the note, which does not have the link fixed.
+        let key = try #require(session.locks.currentSession).encryptionKey
+        try LockedFile.encrypt(Data("See [[A]] again.\n".utf8), to: key)
+            .write(to: folder.url.appendingPathComponent("Secret.md.n62lock"))
+        #expect(await session.applyDeferredRewrites())
+        #expect(try plainText(session, folder, "Secret.md.n62lock") == "See [[B]] again.\n")
+        #expect(session.lockJournal.acknowledged(by: session.lockDeviceID).count == 1)
     }
 }

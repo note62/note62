@@ -373,8 +373,7 @@ extension VaultSession {
             }
         }
         // First step, before any state changes (closing notes, marks, the observers of the protection): the keys are
-        // readable and their suite works on this device. A hybrid key on a system without X-Wing refuses here, so the
-        // agent history and the open note stay as they are.
+        // readable and their suite works here. A hybrid key without X-Wing refuses here, the history and note stay.
         let key = try requireUsableKey()
         await locks.recovery?.value  // the leftovers of an earlier run are settled before anything is planned
         // Before the open note is closed: a refusal must leave it open.
@@ -418,6 +417,7 @@ extension VaultSession {
         }
         pathsBeingLocked.subtract(locking)
         scrubWanted = true
+        markRewritesIncluded(inNotesLockedAt: paths)
         guard case .done(let outcomes, let attachments) = job else {
             if let reopened { startOpening(reopened) }  // nothing was changed
             if let attachmentEditor { startOpening(attachmentEditor) }

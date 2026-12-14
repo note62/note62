@@ -45,16 +45,6 @@ struct DeferredRewriteJob: Sendable {
     var key: LockPublicKey
 }
 
-extension DeferredRewriteJob {
-    /// The steps whose records are in the locked note `path` already, by the hash of its encrypted file.
-    func appliedSteps(of path: String, hash: String) -> Set<Int> {
-        Set(
-            stepIDs.indices.filter { index in
-                progress[stepIDs[index]]?[path]?.contains { $0.isApplied(toNoteWithHash: hash) } == true
-            })
-    }
-}
-
 /// What one pass over the locked notes did.
 struct DeferredRewriteOutcome: Sendable {
     var changed: [String] = []

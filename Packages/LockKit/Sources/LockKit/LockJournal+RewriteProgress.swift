@@ -28,10 +28,11 @@ public struct LockRewriteStamp: Sendable, Equatable {
 
     /// Whether the record that this stamp was written for is in the note whose encrypted file hashes to `current`:
     /// a stamp of a note the record did not change (`before == after`) says it was looked at, and for a note it
-    /// changed the file is no longer the one that was read (the write happened, or the note was edited afterwards,
-    /// which needs the record applied first).
+    /// changed the file has to be the one that was written. Any other file (the note was edited, or another device
+    /// saved its own version) is not known to have the record: it is replayed, which is harmless for a text that has
+    /// it already, and never skipped.
     public func isApplied(toNoteWithHash current: String) -> Bool {
-        before == after || current != before
+        before == after || current == after
     }
 }
 

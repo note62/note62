@@ -1,0 +1,57 @@
+import Foundation
+import LockKit
+import VaultKit
+
+// Which `rewrite` records a locked note has applied already (docs/16): the stamps are keyed by the path of the note at
+// the time they were written, so a move of the note or of its folder has to be followed, and a note that became
+// locked after a record was written has the record in its text already.
+
+extension DeferredRewriteJob {
+    /// The steps whose records are in the locked note `path` already, by the hash of its encrypted file. A stamp
+    /// counts only when the file is the one it describes (`LockRewriteStamp.isApplied`); a file that is neither the
+    /// one that was read nor the one that was written (another device edited it) is not known to have the record.
+    func appliedSteps(of path: String, hash: String) -> Set<Int> {
+        let plain = path.hasSuffix(Vault.lockedSuffix) ? String(path.dropLast(Vault.lockedSuffix.count)) : path
+        return Set(
+            stepIDs.indices.filter { index in
+                guard let byPath = progress[stepIDs[index]] else { return false }
+                return stampPaths(of: plain, forStep: index).contains { candidate in
+                    byPath[candidate + Vault.lockedSuffix]?.contains { $0.isApplied(toNoteWithHash: hash) } == true
+                }
+            })
+    }
+
+    /// The paths the note had when the record of `step` was applied: its path now and what the later moves (the
+    /// records after it) turn into it when followed backwards. The stamp may have been written at any point between.
+    func stampPaths(of plain: String, forStep step: Int) -> Set<String> {
+        var paths: Set<String> = [plain]
+        var index = steps.count - 1
+        while index > step {
+            for move in steps[index] {
+                for path in paths where VaultPath.isDescendant(path, of: move.to) {
+                    let rest = VaultPath.components(path).dropFirst(VaultPath.components(move.to).count)
+                    paths.insert(([move.from] + rest).joined(separator: "/"))
+                }
+            }
+            index -= 1
+        }
+        return paths
+    }
+}
+
+extension VaultSession {
+    /// A note that was plain until now already has the text that every existing record produces (the links of plain
+    /// notes are rewritten at once): it is stamped as looked at, so the pass does not replay the older records on it.
+    func markRewritesIncluded(inNotesLockedAt paths: [String]) {
+        let ids = lockJournal.records().filter { $0.kind == .rewrite }.map(\.id)
+        guard !ids.isEmpty else { return }
+        var entries: [String: [String: LockRewriteStamp]] = [:]
+        for path in paths {
+            let locked = path + Vault.lockedSuffix
+            guard let url = try? vault.url(for: locked), let data = try? Data(contentsOf: url) else { continue }
+            let hash = LockRewriteStamp.hash(of: data)
+            for id in ids { entries[id, default: [:]][locked] = LockRewriteStamp(before: hash, after: hash) }
+        }
+        if !entries.isEmpty { try? lockJournal.recordRewriteProgress(entries, device: lockDeviceID) }
+    }
+}

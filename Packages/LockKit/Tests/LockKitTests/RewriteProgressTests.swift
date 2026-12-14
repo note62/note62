@@ -29,7 +29,7 @@ import Testing
         let changed = LockRewriteStamp(before: "aa", after: "bb")
         #expect(!changed.isApplied(toNoteWithHash: "aa"), "the note is still the one that was read")
         #expect(changed.isApplied(toNoteWithHash: "bb"))
-        #expect(changed.isApplied(toNoteWithHash: "cc"), "edited afterwards")
+        #expect(!changed.isApplied(toNoteWithHash: "cc"), "neither the one that was read nor the one that was written")
         let unchanged = LockRewriteStamp(before: "aa", after: "aa")
         #expect(unchanged.isApplied(toNoteWithHash: "aa"))
     }
