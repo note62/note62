@@ -20,6 +20,8 @@ final class ACPRun {
     let level: AgentPermissionLevel
     /// The session was loaded again (`session/load`): the agent has the conversation, so it is not sent as text.
     let isRestored: Bool
+    /// The agent announced `promptCapabilities.image`: only then the images of a message go to it.
+    let acceptsImages: Bool
     var eventTask: Task<Void, Never>?
     /// The failure of this agent was shown (the turn and the event of the connection both report it).
     var failureShown = false
@@ -30,7 +32,8 @@ final class ACPRun {
 
     init(
         id: UUID, client: ACPClient, launched: ACPLaunchedAgent, sessionID: ACPSessionID, proposals: ProposalStore,
-        excludedFolders: [String], allowsWrites: Bool, level: AgentPermissionLevel, isRestored: Bool = false
+        excludedFolders: [String], allowsWrites: Bool, level: AgentPermissionLevel, isRestored: Bool = false,
+        acceptsImages: Bool = false
     ) {
         self.id = id
         self.client = client
@@ -41,6 +44,7 @@ final class ACPRun {
         self.allowsWrites = allowsWrites
         self.level = level
         self.isRestored = isRestored
+        self.acceptsImages = acceptsImages
     }
 }
 

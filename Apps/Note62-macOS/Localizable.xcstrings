@@ -81,6 +81,22 @@
         }
       }
     },
+    "A message can hold up to %lld images.": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Zpráva může obsahovat nejvýše %lld obrázků."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "A message can hold up to %lld images."
+          }
+        }
+      }
+    },
     "A message is longer than %@.": {
       "localizations": {
         "cs": {
@@ -93,6 +109,22 @@
           "stringUnit": {
             "state": "translated",
             "value": "A message is longer than %@."
+          }
+        }
+      }
+    },
+    "A protected or hidden file is never sent to the agent.": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Chráněný nebo skrytý soubor se agentovi nikdy neposílá."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "A protected or hidden file is never sent to the agent."
           }
         }
       }
@@ -497,6 +529,22 @@
         }
       }
     },
+    "Pasted image": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Vložený obrázek"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Pasted image"
+          }
+        }
+      }
+    },
     "Remove from Favorites": {
       "localizations": {
         "cs": {
@@ -509,6 +557,22 @@
           "stringUnit": {
             "state": "translated",
             "value": "Remove from Favorites"
+          }
+        }
+      }
+    },
+    "Remove the image": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Odebrat obrázek"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Remove the image"
           }
         }
       }
@@ -593,6 +657,38 @@
         }
       }
     },
+    "The image could not be read.": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Obrázek se nepodařilo přečíst."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The image could not be read."
+          }
+        }
+      }
+    },
+    "The image is too large, even after scaling it down. The limit is %@ per image.": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Obrázek je příliš velký, i po zmenšení. Limit je %@ na obrázek."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The image is too large, even after scaling it down. The limit is %@ per image."
+          }
+        }
+      }
+    },
     "The list of favorites of this vault is damaged or newer than this app. It was left as it is.": {
       "localizations": {
         "cs": {
@@ -605,6 +701,54 @@
           "stringUnit": {
             "state": "translated",
             "value": "The list of favorites of this vault is damaged or newer than this app. It was left as it is."
+          }
+        }
+      }
+    },
+    "This agent does not accept images. Choose an agent that does, or describe the image in words.": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Tento agent obrázky nepřijímá. Vyberte agenta, který je přijímá, nebo obrázek popište slovy."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "This agent does not accept images. Choose an agent that does, or describe the image in words."
+          }
+        }
+      }
+    },
+    "This agent does not accept images. Remove the image, choose an agent that does, or describe it in words.": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Tento agent obrázky nepřijímá. Obrázek odeberte, vyberte agenta, který je přijímá, nebo ho popište slovy."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "This agent does not accept images. Remove the image, choose an agent that does, or describe it in words."
+          }
+        }
+      }
+    },
+    "This is not an image the agent can receive.": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Tohle není obrázek, který by agent mohl přijmout."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "This is not an image the agent can receive."
           }
         }
       }
