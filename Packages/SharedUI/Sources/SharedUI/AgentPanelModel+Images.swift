@@ -13,16 +13,27 @@ public enum AgentImageSupport: Equatable, Sendable {
 }
 
 extension AgentPanelModel {
+    /// What the capability of the chosen agent was learned from: the command of a local agent, the address and the
+    /// agent of a remote one. A change of the settings makes the learned capability unknown again.
+    var imageEndpoint: String {
+        switch backend {
+        case .acp(let id): acpExecutable(id) ?? ""
+        case .remote:
+            currentRemoteTarget().map { "\($0.address)|\($0.agentID ?? "")" } ?? ""
+        case .api, .onDevice: ""
+        }
+    }
+
     /// What the chosen agent takes. Known once the agent was started; a pasted image is accepted before that and the
     /// message that carries it fails with a clear text when the agent turns out not to take images.
     public var imageSupport: AgentImageSupport {
         switch backend {
         case .api, .onDevice: .refused
         case .acp, .remote:
+            // What an agent announced holds for the program or the address it was learned from: another one is unknown.
             switch learnedImageSupport[backend] {
-            case true?: .accepted
-            case false?: .refused
-            case nil: .unknown
+            case let learned? where learned.endpoint == imageEndpoint: learned.supports ? .accepted : .refused
+            default: .unknown
             }
         }
     }
@@ -37,6 +48,8 @@ extension AgentPanelModel {
             return
         }
         let access = AgentNoteAccess(vault: vault, excludedFolders: effective.excludedFolders)
+        pendingImageIntake += 1
+        defer { pendingImageIntake -= 1 }
         for source in sources {
             guard imageAttachments.count < AgentImage.maxCount else {
                 imageNotice = AgentImageRejection.tooMany.message

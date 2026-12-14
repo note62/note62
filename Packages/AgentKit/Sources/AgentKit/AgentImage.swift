@@ -11,12 +11,16 @@ public struct AgentImage: Sendable, Equatable, Identifiable {
     public var name: String
     public var mimeType: String
     public var data: Data
+    /// The file the image was read from, when it was a file. It never leaves the device: the access rules are asked
+    /// again about it before every send (a folder excluded after the paste must stop the image).
+    public var source: URL?
 
-    public init(id: UUID = UUID(), name: String, mimeType: String, data: Data) {
+    public init(id: UUID = UUID(), name: String, mimeType: String, data: Data, source: URL? = nil) {
         self.id = id
         self.name = name
         self.mimeType = mimeType
         self.data = data
+        self.source = source
     }
 
     /// The most bytes of one image after conversion. Four of them in base64 stay far under the 16 MiB a message of

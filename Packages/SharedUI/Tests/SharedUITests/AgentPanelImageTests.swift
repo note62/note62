@@ -12,6 +12,7 @@ import VaultKit
     struct Setup {
         let folder: TempFolder
         let session: VaultSession
+        let settings: AgentSettingsModel
         let agent: ScriptedACPAgent
         let panel: AgentPanelModel
     }
@@ -31,7 +32,7 @@ import VaultKit
             acpLauncher: { command, directory in
                 try await agent.launcher(command, directory)
             }, mcpServers: { _ in [] })
-        return Setup(folder: folder, session: session, agent: agent, panel: panel)
+        return Setup(folder: folder, session: session, settings: settings, agent: agent, panel: panel)
     }
 
     private func finish(_ setup: Setup) {
@@ -186,5 +187,40 @@ import VaultKit
         setup.panel.retryLastMessage()
         #expect(await eventually { !setup.panel.isRunning })
         #expect(imageBlocks(setup.agent).count == 2)
+    }
+
+    @Test func aMessageWaitsForAnImageThatIsStillBeingMade() async throws {
+        let setup = try await setup(acceptsImages: true)
+        defer { finish(setup) }
+        setup.panel.draft = "Look"
+        #expect(setup.panel.canSend)
+        let big = makeTestImage(width: 1_600, height: 1_200, noise: true)
+        let intake = Task { await setup.panel.attachImages([.data(big, name: "Pasted image")]) }
+        await Task.yield()
+        #expect(setup.panel.pendingImageIntake == 1)
+        #expect(!setup.panel.canSend)
+        setup.panel.send()
+        #expect(setup.panel.entries.isEmpty)
+        await intake.value
+        #expect(setup.panel.canSend)
+        setup.panel.send()
+        #expect(await eventually { !setup.panel.isRunning })
+        #expect(imageBlocks(setup.agent).count == 1)
+    }
+
+    @Test func aFileFromTheVaultIsAskedAboutAgainWhenTheMessageGoes() async throws {
+        let setup = try await setup(acceptsImages: true, prompts: [[.text("one")], [.text("two")]])
+        defer { finish(setup) }
+        try setup.folder.writeBytes("Photos/cat.png", [UInt8](picture))
+        await setup.panel.attachImages([.file(setup.folder.url.appendingPathComponent("Photos/cat.png"))])
+        #expect(setup.panel.imageAttachments.first?.source != nil)
+        // The folder is excluded after the image was pasted.
+        setup.settings.updateSettings(for: setup.session.vault.id) { $0.excludedFolders.append("Photos") }
+        setup.panel.draft = "Look"
+        setup.panel.send()
+        #expect(await eventually { !setup.panel.isRunning })
+        #expect(imageBlocks(setup.agent).isEmpty)
+        let skipped = setup.panel.entries.contains { if case .skipped = $0.kind { true } else { false } }
+        #expect(skipped)
     }
 }

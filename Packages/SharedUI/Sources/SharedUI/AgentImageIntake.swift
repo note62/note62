@@ -70,7 +70,9 @@ public enum AgentImageIntake {
             guard let size else { throw AgentImageRejection.unreadable }
             guard size <= maxInputBytes else { throw AgentImageRejection.tooLarge }
             guard let data = try? Data(contentsOf: url) else { throw AgentImageRejection.unreadable }
-            return try image(data: data, name: url.lastPathComponent)
+            var picture = try image(data: data, name: url.lastPathComponent)
+            picture.source = url
+            return picture
         }
     }
 

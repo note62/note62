@@ -93,4 +93,19 @@ struct ACPImagePromptTests {
         #expect(!access.canSendImageFile(at: root.appendingPathComponent("Personal/Hidden.png")))
         #expect(access.canSendImageFile(at: URL(fileURLWithPath: "/tmp/elsewhere.png")))
     }
+
+    @Test func anImageFromAFileIsAskedAboutAgainWhenItGoes() async throws {
+        let rig = try await ACPHarness.make(files: vaultFiles, excluded: ["Personal"], promptImage: true)
+        let root = rig.env.vault.rootURL
+        let allowed = AgentImage(
+            name: "Open.png", mimeType: "image/png", data: png, source: root.appendingPathComponent("Photos/Open.png"))
+        let excluded = AgentImage(
+            name: "Hidden.png", mimeType: "image/png", data: png,
+            source: root.appendingPathComponent("Personal/Hidden.png"))
+        let (blocks, skipped) = rig.client.promptBlocks(
+            text: "x", context: AgentContext(images: [allowed, excluded]), acceptsImages: true)
+        #expect(blocks == [.text("x"), .image(data: png, mimeType: "image/png")])
+        #expect(skipped == ["Hidden.png"])
+        await rig.client.shutdown()
+    }
 }

@@ -107,7 +107,7 @@ extension AgentPanelModel {
             let run = try await ensureACPRun(turn: turn, context: context)
             started = run
             // The agent turned out not to take images (it was not known before it started): nothing is sent.
-            learnedImageSupport[backend] = run.acceptsImages
+            learnedImageSupport[backend] = (run.acceptsImages, imageEndpoint)
             if !context.images.isEmpty, !run.acceptsImages { throw ACPError.imagesNotSupported }
             // A change of the model or the effort the user just made is applied before the question is sent.
             // (Stop does not wait for the agent to answer it.)

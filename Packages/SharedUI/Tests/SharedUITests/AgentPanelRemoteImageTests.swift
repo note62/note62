@@ -44,4 +44,18 @@ import Testing
         #expect(setup.failures.count == 1)
         #expect(setup.panel.imageSupport == .refused)
     }
+
+    @Test func whatWasLearnedAboutOneServerDoesNotHoldForAnother() async throws {
+        let setup = try await RemoteSetup.make()
+        defer { setup.finish() }
+        setup.panel.selectBackend(.remote(setup.agentID))
+        setup.connector.serve(ScriptedACPAgent([[.text("Seen.")]], acceptsImages: false))
+        #expect(await setup.ask("Hello"))
+        #expect(setup.panel.imageSupport == .refused)
+        try await setup.settings.updateRemoteAgent(
+            setup.agentID, name: "Server Agent", address: "http://127.0.0.1:9/other", agentID: "claude")
+        #expect(setup.panel.imageSupport == .unknown)
+        await setup.panel.attachImages([.data(picture, name: "Pasted image")])
+        #expect(setup.panel.imageAttachments.count == 1)
+    }
 }

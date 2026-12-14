@@ -39,7 +39,9 @@ extension ACPClient {
                     : .resourceLink(uri: url.absoluteString, name: url.lastPathComponent, mimeType: "text/markdown"))
         }
         for image in context.images {
-            if acceptsImages, !image.isLocked, AgentImage.supportedMimeTypes.contains(image.mimeType) {
+            // The rules are asked again now: a folder excluded after the paste stops an image read from it.
+            let allowed = image.source.map { access.canSendImageFile(at: $0) } ?? true
+            if acceptsImages, !image.isLocked, allowed, AgentImage.supportedMimeTypes.contains(image.mimeType) {
                 blocks.append(.image(data: image.data, mimeType: image.mimeType))
             } else {
                 skipped.append(image.name)

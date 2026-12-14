@@ -24,10 +24,21 @@ import UniformTypeIdentifiers
         sources = [.data(pictureData, name: String(localized: "Pasted image"))]
     }
     guard !sources.isEmpty else {
-        if let text { model.draft += text }
+        insertAsText(text ?? urls.map(\.path).joined(separator: "\n"), into: model)
         return
     }
     Task { await model.attachImages(sources) }
+}
+
+/// Puts the text where the person pastes it: at the caret or over the selection of the field being edited (its field
+/// editor is the first responder). Without one the text goes to the end of the draft.
+@MainActor private func insertAsText(_ text: String, into model: AgentPanelModel) {
+    guard !text.isEmpty else { return }
+    if let editor = NSApp.keyWindow?.firstResponder as? NSTextView, editor.isEditable {
+        editor.insertText(text, replacementRange: NSRange(location: NSNotFound, length: 0))
+    } else {
+        model.draft += text
+    }
 }
 
 /// An attached image: its thumbnail with a button to take it off.
