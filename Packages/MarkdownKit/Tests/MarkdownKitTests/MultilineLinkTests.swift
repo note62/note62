@@ -42,6 +42,11 @@ import Testing
         #expect(found.map(\.target) == ["attachments/a b.png"])
     }
 
+    @Test func anImageIsToldFromALink() {
+        let text = "![a](\nx.png) and [b](\ny.png) ![c\nd](z.png)"
+        #expect(MarkdownDocument(text).inlineDestinations.map(\.isImage) == [true, false, true])
+    }
+
     @Test func aBlankLineEndsTheLink() {
         #expect(targets("![p](\n\nattachments/p.png)").isEmpty)
         #expect(targets("![p](attachments/p.png\n\n\"t\")").isEmpty)

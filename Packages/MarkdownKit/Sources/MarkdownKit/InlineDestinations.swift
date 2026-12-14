@@ -10,6 +10,8 @@ public struct InlineDestination: Sendable, Hashable {
     public var target: String
     /// UTF-16 range of the destination as written (with the fragment, without the `<` `>` around it).
     public var range: Range<Int>
+    /// The destination of an image (`![label](`): the first `[` since the last destination follows a `!`.
+    public var isImage = false
 }
 
 extension MarkdownDocument {
@@ -36,13 +38,21 @@ extension MarkdownDocument {
         var next = 0
         var labelOpen = false
         var lastOpen = 0
+        // The first `[` since the last destination or paragraph end, what tells an image (`![`) from a link.
+        var labelStart = -1
         for i in 0..<max(units.count - 1, 0) {
             if units[i] == 0x5B {
                 labelOpen = true
                 lastOpen = i
+                if labelStart < 0 { labelStart = i }
             }
-            if scan.endsParagraph(at: i) { labelOpen = false }
+            if scan.endsParagraph(at: i) {
+                labelOpen = false
+                labelStart = -1
+            }
             guard labelOpen, units[i] == 0x5D, units[i + 1] == 0x28 || units[i + 1] == 0x3A else { continue }
+            let isImage = units[i + 1] == 0x28 && labelStart > 0 && units[labelStart - 1] == 0x21
+            labelStart = -1
             while next < hidden.count, hidden[next].upperBound <= i { next += 1 }
             if next < hidden.count, hidden[next].lowerBound <= i { continue }
             let found: (target: String, range: Range<Int>)?
@@ -54,7 +64,9 @@ extension MarkdownDocument {
                     lastOpen + 1 < units.count && units[lastOpen + 1] == 0x5E
                     ? nil : scan.definitionDestination(openingAt: i + 2)
             }
-            if let found { result.append(InlineDestination(target: found.target, range: found.range)) }
+            if let found {
+                result.append(InlineDestination(target: found.target, range: found.range, isImage: isImage))
+            }
         }
         return result
     }

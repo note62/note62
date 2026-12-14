@@ -2,6 +2,17 @@ import Foundation
 import MarkdownKit
 
 extension AttachmentProtection {
+    /// The destinations of the links and images that span lines, those not at a range in `seen`.
+    static func multilineLinks(in document: MarkdownDocument, besides seen: Set<Range<Int>>) -> [FileLink] {
+        document.inlineDestinations.filter { !seen.contains($0.range) }.map {
+            var file =
+                link(target: $0.target, range: $0.range)
+                ?? FileLink(target: $0.target, targetRange: $0.range, percentEncoded: true)
+            file.isImage = $0.isImage
+            return file
+        }
+    }
+
     /// The renderer resolves the destination of an image as a whole path (`![](attachments/photo#1.png)` shows
     /// `attachments/photo#1.png`, see `resolveRelative` and `vaultURL` of the web preview), but the model reads a link
     /// target up to the `#`. For every destination with a `#` this adds the reading of the renderer; one that names no

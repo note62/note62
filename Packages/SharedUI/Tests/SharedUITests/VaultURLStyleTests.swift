@@ -104,6 +104,9 @@ import Testing
         let link = AttachmentProtection.redirectedText(
             "[x](attachments/photo.png#1.png)\n", of: "Note.md", tree: tree, renames: renames)
         #expect(link == .rewritten("[x](attachments/photo-2.png#1.png)\n"))
+        let multiline = AttachmentProtection.redirectedText(
+            "![x](\nattachments/photo.png#1.png)\n", of: "Note.md", tree: tree, renames: renames)
+        #expect(multiline == .rewritten("![x](\nattachments/whole-2.png)\n"))
     }
 
     /// Every parenthesis of a long URL of another scheme is a place a URL may start: each is rejected by its scheme,
