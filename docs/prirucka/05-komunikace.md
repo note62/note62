@@ -237,6 +237,8 @@ Pro zápis (`noteWriteTools`, jen `note62d`):
 | `add_task` | **`text`**, `path` (výchozí `Tasks.md` ve složce Inbox), `heading`, `due`, `priority`, `tags` | – |
 | `update_task` | `id` nebo `path` + `line` + `expected_text`; `state`, `due`, `priority` | dokončení opakovaného úkolu vytvoří další výskyt |
 | `move_note` | **`from`**, **`to`**, `update_links` (výchozí `true`) | přepíše odkazy, přesune přílohy používané jen touto poznámkou |
+| `delete_note` | **`path`** | do koše vaultu, ne natrvalo; odkazy nepřepisuje, výsledek říká, kolik jich zůstalo nefunkčních |
+| `delete_file` | **`path`** | příloha nebo jiný soubor, který není poznámka, do koše vaultu; ne složka, ne ve vaultu se zamčenými poznámkami |
 
 **Viditelnost** (`NoteAccess.swift`): skryté a nerozlišitelné od „neexistuje“ jsou ignorované cesty, `.note62/`, koš a složky vyloučené pro agenty; cesty jen relativní k vaultu; každý výsledek z indexu se znovu ověří na disku.
 

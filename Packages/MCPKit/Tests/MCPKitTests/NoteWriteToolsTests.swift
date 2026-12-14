@@ -15,7 +15,10 @@ struct NoteWriteToolsTests {
         let tools = noteWriteTools(configuration, actor: WriteActor(name: "t"))
         #expect(
             tools.map(\.name)
-                == ["create_note", "append_to_note", "edit_note", "add_task", "update_task", "move_note"])
+                == [
+                    "create_note", "append_to_note", "edit_note", "add_task", "update_task", "move_note",
+                    "delete_note", "delete_file",
+                ])
         #expect(tools.allSatisfy { !$0.readOnly })
         #expect(readOnlyNoteTools(env.env.configuration).allSatisfy { $0.readOnly })
     }

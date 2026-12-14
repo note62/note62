@@ -21,7 +21,7 @@ struct WriteDone {
     var summary: String
     var version: String?
     var proposal: String?
-    /// The new path of a proposed move, for the audit log only.
+    /// The new path of a proposed move, or the place in the trash of a deleted item; for the audit log only.
     var proposedDestination: String?
     var bytes: Int?
     var extra: [String: JSONValue] = [:]
