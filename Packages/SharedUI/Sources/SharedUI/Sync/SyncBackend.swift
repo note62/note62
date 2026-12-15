@@ -241,6 +241,12 @@ public struct LiveSyncBackend: SyncBackend {
             },
             hasKey: { kid in
                 (try? LockKeyStorage(vaultRoot: root).loadKeyFiles())?.contains { $0.kid == kid } == true
+            },
+            stampNewNote: { data, path, ids in
+                guard ids?.isEmpty != true else { return }
+                let journal = LockJournalStorage(vaultRoot: root)
+                try RewriteInclusion(journal: journal, device: VaultSession.persistentLockDeviceID(), ids: ids)
+                    .stamp(data, at: path)
             })
     }
 

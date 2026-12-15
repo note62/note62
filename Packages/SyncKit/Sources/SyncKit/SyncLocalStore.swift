@@ -352,8 +352,9 @@ public struct VaultLocalStore: SyncLocalStore {
     public func erase(_ path: String, ifContentHash hash: String) async throws -> Bool {
         guard !isJournal(path) else { throw VaultError.invalidPath(path) }
         let url = try vault.url(for: path)
+        // A name of its own that fits the limit of a name whatever the length of the original one.
         let aside = url.deletingLastPathComponent().appendingPathComponent(
-            ".\(url.lastPathComponent).\(UUID().uuidString.lowercased()).erasing")
+            ".\(UUID().uuidString.lowercased()).erasing")
         do {
             try FileManager.default.moveItem(at: url, to: aside)
         } catch {

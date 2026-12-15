@@ -14,14 +14,21 @@ public struct SyncLockSupport: Sendable {
     /// when its encrypted twin is one this device can open: the key files are not synchronized yet, so a device
     /// without them would lose the content for good.
     public var hasKey: @Sendable (_ kid: String) -> Bool
+    /// Stamps a new encrypted note (`data` at `path`, before it is written) as having the rewrite records `ids`
+    /// (docs/16): its text was written against the vault after them. `ids` is `nil` when the journal could not be
+    /// read whole. Throws when the stamps cannot be written; the note is not written then.
+    public var stampNewNote: @Sendable (_ data: Data, _ path: String, _ ids: [String]?) throws -> Void
 
     public init(
         deviceID: String, encrypt: @escaping @Sendable (Data) -> Data?,
-        hasKey: @escaping @Sendable (_ kid: String) -> Bool = { _ in false }
+        hasKey: @escaping @Sendable (_ kid: String) -> Bool = { _ in false },
+        stampNewNote: @escaping @Sendable (_ data: Data, _ path: String, _ ids: [String]?) throws -> Void = { _, _, _ in
+        }
     ) {
         self.deviceID = deviceID
         self.encrypt = encrypt
         self.hasKey = hasKey
+        self.stampNewNote = stampNewNote
     }
 }
 
@@ -32,6 +39,7 @@ extension SyncEngine {
     func processLockJournal() async throws {
         guard let lock else { return }
         let journal = order.filter { LockJournalPaths.isJournalFile($0) }
+        rewritesBeforeRun = await localRewriteRecords(in: journal)
         for path in journal { try await processJournalFile(path) }
         if journalFetchFailed { holdTransitionCandidates() }
         // The backups of files erased earlier are kept for a limited time only.
@@ -311,6 +319,20 @@ extension SyncEngine {
         return try await keepEditedCopy(of: from, locked: (to, encryptedFile), hash: hash, support: support)
     }
 
+    /// The rewrite records this device had before the run brought new ones (`nil` when one cannot be read): the
+    /// readable notes here have their rewrites, not those of the records that only arrive now.
+    private func localRewriteRecords(in journal: [String]) async -> [String]? {
+        var ids: [String] = []
+        for path in journal where !LockJournalPaths.isAck(path) {
+            guard (try? await local.stat(path)) != nil else { continue }
+            guard let data = try? await local.read(path), let record = LockJournalRecord.decode(data, at: path) else {
+                return nil
+            }
+            if record.kind == .rewrite { ids.append(record.id) }
+        }
+        return ids
+    }
+
     /// The readable file waits (while the record is young) and the record stays unacknowledged.
     private func wait(for path: String, _ recent: Bool) -> Bool {
         if recent { holdLocalFile(path) }
@@ -365,6 +387,13 @@ extension SyncEngine {
         for counter in 1...1000 {
             let copy = conflictCopyName(for: from, counter: counter) + "." + LockedFile.pathExtension
             guard remoteView.entries[copy] == nil, state.entries[copy] == nil else { continue }
+            // A new locked note: stamped before it is written with the rewrites its text has (docs/16).
+            do {
+                try support.stampNewNote(encrypted, copy, rewritesBeforeRun)
+            } catch {
+                holdLocalFile(from)
+                return false
+            }
             guard try await local.write(encrypted, to: copy, expectedHash: nil) else { continue }
             // The copy is written; only now does the readable file go (and only if it is still what was read).
             guard case .present(let current) = try await localState(from, fresh: true).state, current == hash else {

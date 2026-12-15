@@ -117,4 +117,18 @@ extension LockJournalSyncTests {
         let left = try FileManager.default.contentsOfDirectory(atPath: directory.path)
         #expect(left.filter { !$0.hasPrefix(".note62") }.isEmpty, "nothing is left aside")
     }
+
+    /// A name that fits the limit of a name (255 bytes) is erased however long it is: the name it is moved aside
+    /// under does not grow with it.
+    @Test func theVaultStoreErasesAFileWithALongName() async throws {
+        let directory = FileManager.default.temporaryDirectory.appendingPathComponent("erase-\(UUID().uuidString)")
+        try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: directory) }
+        let store = VaultLocalStore(vault: try Vault.open(at: directory), syncsLockJournal: true)
+        let name = String(repeating: "n", count: 217) + ".md"
+        #expect(try await store.write(Data("text\n".utf8), to: name, expectedHash: nil))
+
+        #expect(try await store.erase(name, ifContentHash: ContentHash.sha256Hex(Data("text\n".utf8))))
+        #expect(!FileManager.default.fileExists(atPath: directory.appendingPathComponent(name).path))
+    }
 }
