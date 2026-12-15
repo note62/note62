@@ -13,6 +13,7 @@ swift test --package-path Tools/n62
 | Příkaz | Co dělá |
 | --- | --- |
 | `n62 index <vault> [--deep] [--rebuild]` | postaví nebo aktualizuje index, vypíše statistiku a problémy (`--deep` čte a hashuje všechny poznámky, `--rebuild` začne od nuly) |
+| `n62 index <vault> --check` | index nemění (musí existovat): porovná jeho poznámky s čerstvým průchodem vaultem a vypíše rozdíl jen s cestami a důvodem; nejde s `--deep` a `--rebuild` |
 | `n62 search <vault> "dotaz" [--limit N] [--folder F] [--whole-words]` | fulltext v názvech a textech; na velikosti písmen a diakritice nezáleží, `"citát"` je fráze |
 | `n62 tasks <vault> <pohled> [volby]` | pohledy na úkoly (docs/07) |
 | `n62 links <vault> --broken` | nevyřešené a nejednoznačné odkazy |
@@ -76,6 +77,16 @@ Jeden dokument (JSON objekt) na řádek, klíče seřazené abecedně. Každý m
 ```
 
 `unresolvedLinks` počítá i nejednoznačné odkazy. `kind` problému: `symbolicLink`, `unreadable`, `notUTF8`, `duplicateDirectory`, `invalidFrontmatter`.
+
+`index --check` (výstup bez obsahu poznámek):
+
+```json
+{"schemaVersion":1,"command":"index","check":true,"vault":{"id":"<UUID>","name":"vault","path":"~/vault"},
+ "indexPath":"<soubor databáze>","indexNotes":42,"diskNotes":41,"indexNotesInHiddenFolders":3,"consistent":false,
+ "differences":[{"path":"Stara.md","side":"indexOnly","reason":"missing"}]}
+```
+
+`side` je `indexOnly` (řádek v indexu, který čerstvý průchod nenašel) nebo `diskOnly` (poznámka na disku, kterou index nemá). `reason`: `missing` (na cestě nic není), `otherSpelling` (stejné jméno jinak psané, druhá cesta je v `otherPath`), `ignored`, `symbolicLink`, `notRegularFile`, `notReached` (soubor je, ale průchod ho nedosáhl), `notIndexed` (index je pozadu), `problem:<druh>` (index soubor přeskočil, viz problémy).
 
 `search`:
 

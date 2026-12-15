@@ -448,3 +448,33 @@ final class CountingSerializer: WriteSerializer, @unchecked Sendable {
         return try await inner.exclusively(work)
     }
 }
+
+/// Docs/16: a write tool never writes to a note that is being locked (encrypted in place).
+@Suite struct NoteWriteLockingTests {
+    @Test func aNoteBeingLockedIsNotWritten() async throws {
+        let env = try await WriteEnv()
+        let before = try env.text("Uvod.md")
+        env.env.vault.lockGate.begin(["Uvod.md"])
+        let result = await env.call("append_to_note", ["path": "Uvod.md", "text": "- nová položka"])
+        #expect(result.isError)
+        #expect(try env.text("Uvod.md") == before)
+        env.env.vault.lockGate.end(["Uvod.md"])
+        let again = await env.call("append_to_note", ["path": "Uvod.md", "text": "- nová položka"])
+        #expect(!again.isError, "\(again.text)")
+    }
+
+    @Test func aLockingThatBeginsDuringTheWriteWinsAtTheWrite() async throws {
+        let env = try await WriteEnv()
+        let before = try env.text("Uvod.md")
+        let gate = env.env.vault.lockGate
+        // The check of the path is done and the old version is being saved when the locking begins.
+        env.history.onPreserve { _ in
+            gate.begin(["Uvod.md"])
+            env.history.onPreserve(nil)
+        }
+        let result = await env.call("append_to_note", ["path": "Uvod.md", "text": "- nová položka"])
+        #expect(result.isError)
+        #expect(try env.text("Uvod.md") == before)
+        gate.end(["Uvod.md"])
+    }
+}
