@@ -73,6 +73,13 @@ extension VaultSession {
         return ids.isEmpty ? nil : RewriteInclusion(journal: lockJournal, device: lockDeviceID, ids: ids)
     }
 
+    /// Whether the progress can be written now (the acknowledgement file is written again as it is). True when there
+    /// is no `rewrite` record, so nothing would have to be stamped.
+    func canRecordRewriteProgress() -> Bool {
+        guard lockJournal.records().contains(where: { $0.kind == .rewrite }) else { return true }
+        return (try? lockJournal.recordRewriteProgress([:], device: lockDeviceID)) != nil
+    }
+
     /// A note that was plain until now already has the text that every existing record produces (the links of plain
     /// notes are rewritten at once): it is stamped as looked at, so the pass does not replay the older records on it.
     func markRewritesIncluded(inLockedNotes lockedPaths: [String]) {

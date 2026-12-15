@@ -346,4 +346,20 @@ import VaultKit
         #expect(path == nil)
         #expect(!folder.exists("Locked/Later.md.n62lock") && !folder.exists("Locked/Later.md"))
     }
+
+    /// A plain note is not locked while its stamps cannot be written: its links would be taken for original ones.
+    @Test func aNoteIsNotLockedWithoutItsStamps() async throws {
+        let folder = try TempFolder()
+        try folder.write("Later.md", "See [[B]].\n")
+        let session = try await lockedVault(folder, notes: ["Secret.md": "See [[A]].\n"])
+        defer { session.stop() }
+        try await renameAToB(session)
+        let acks = folder.url.appendingPathComponent(".note62/lock-journal/acks")
+        try FileManager.default.createDirectory(at: acks, withIntermediateDirectories: true)
+        try FileManager.default.setAttributes([.posixPermissions: 0o500], ofItemAtPath: acks.path)
+        defer { try? FileManager.default.setAttributes([.posixPermissions: 0o700], ofItemAtPath: acks.path) }
+
+        await #expect(throws: Error.self) { try await session.lockNote("Later.md") }
+        #expect(folder.exists("Later.md") && !folder.exists("Later.md.n62lock"))
+    }
 }

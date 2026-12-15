@@ -423,6 +423,15 @@ extension VaultSession {
         // No pass of the deferred rewrites may see a newly encrypted note before it has its stamps (below): it would
         // take the links the note has already (`[[B]]` after `A` became `B`) for original ones.
         await refactorGate.acquire()
+        // The stamps are written after the notes are encrypted: the acknowledgement file must take them, or a note
+        // would be locked without them. Checked by writing it before anything is encrypted.
+        guard canRecordRewriteProgress() else {
+            refactorGate.release()
+            pathsBeingLocked.subtract(locking)
+            if let reopened { startOpening(reopened) }  // nothing was changed
+            if let attachmentEditor { startOpening(attachmentEditor) }
+            throw NoteLockFailure.failed("the progress of the link rewrites cannot be written")
+        }
         let job = await runningTransition {
             await OffMain.job {
                 Self.runLock(
