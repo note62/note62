@@ -163,7 +163,11 @@ extension VaultSession {
         let device = lockDeviceID
         let records = journal.records().filter { $0.kind == .rewrite }
         let processed = journal.acknowledged(by: device)
-        guard let first = records.firstIndex(where: { !processed.contains($0.id) }) else { return true }
+        guard !records.isEmpty else { return true }
+        // A locked note that arrived after this device acknowledged a record (from a device that was offline) has
+        // no stamp for it, so with every record acknowledged the pass still goes through all of them; a note that
+        // has them all is only hashed, not decrypted.
+        let first = records.firstIndex(where: { !processed.contains($0.id) }) ?? records.startIndex
         let pending = records[first...].filter { !processed.contains($0.id) }
         // Every record from the oldest pending one on: a note has to go through the moves in their order, those that
         // this device acknowledged before included (replaying them again changes nothing).
@@ -237,17 +241,19 @@ extension VaultSession {
         for path in snapshot.locked {
             guard let url = try? vault.url(for: path) else { continue }
             guard FileManager.default.fileExists(atPath: url.path) else { continue }  // gone since the tree was read
-            guard let data = try? Data(contentsOf: url), let plain = try? session.decrypt(data),
-                let text = NoteText.decode(plain)
-            else {
+            guard let data = try? Data(contentsOf: url) else {
                 outcome.incomplete = true
                 continue
             }
-            let plainPath = String(path.dropLast(Vault.lockedSuffix.count))
             // The records that are in this note already (a pass that stopped, another device) are not replayed.
             let hash = LockRewriteStamp.hash(of: data)
             let applied = job.appliedSteps(of: path, hash: hash)
             if applied.count == job.stepIDs.count { continue }
+            guard let plain = try? session.decrypt(data), let text = NoteText.decode(plain) else {
+                outcome.incomplete = true
+                continue
+            }
+            let plainPath = String(path.dropLast(Vault.lockedSuffix.count))
             let pending = job.stepIDs.indices.filter { !applied.contains($0) }.map { job.stepIDs[$0] }
             let result = snapshot.rewriter.rewrite(text, at: plainPath, steps: job.steps, appliedSteps: applied)
             if !result.isComplete { outcome.incomplete = true }

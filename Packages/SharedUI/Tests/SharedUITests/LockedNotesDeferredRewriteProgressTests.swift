@@ -291,4 +291,40 @@ import VaultKit
         #expect(try plainText(session, folder, "Locked/Later.md.n62lock") == "See [[B]].\n")
         #expect(try plainText(session, folder, "Secret.md.n62lock") == "See [[B]].\n")
     }
+
+    /// An encrypted note that this device gets only after it acknowledged the rename (a device that was offline
+    /// wrote it before the rename) has no stamp, so the rename is replayed on it.
+    @Test func aLockedNoteThatArrivesAfterTheAcknowledgementIsRewritten() async throws {
+        let folder = try TempFolder()
+        let session = try await lockedVault(folder, notes: ["Secret.md": "See [[A]].\n"])
+        defer { session.stop() }
+        try await renameAToB(session)
+        try await session.locks.unlock(password: "pw")
+        #expect(await eventually { session.lockJournal.acknowledged(by: session.lockDeviceID).count == 1 })
+
+        let arrived = try LockedFile.encrypt(Data("Also [[A]].\n".utf8), to: try session.locks.publicKey())
+        try arrived.write(to: folder.url.appendingPathComponent("Arrived.md.n62lock"))
+        #expect(await session.applyDeferredRewrites())
+        #expect(try plainText(session, folder, "Arrived.md.n62lock") == "Also [[B]].\n")
+        #expect(try plainText(session, folder, "Secret.md.n62lock") == "See [[B]].\n")
+    }
+
+    /// The stamp a new encrypted note gets before it is created holds only for its own file: when the creation fails
+    /// because another file took the path, that file still gets the records.
+    @Test func theStampOfANewNoteDoesNotHoldForAnotherFileAtItsPath() async throws {
+        let folder = try TempFolder()
+        let session = try await lockedVault(folder, notes: ["Secret.md": "See [[A]].\n"])
+        defer { session.stop() }
+        try await renameAToB(session)
+        let key = try session.locks.publicKey()
+        let ours = try LockedFile.encrypt(Data("See [[B]].\n".utf8), to: key)
+        try #require(session.rewriteInclusion()).stamp(ours, at: "Other.md.n62lock")
+        // An older note from another device takes the path first.
+        let theirs = try LockedFile.encrypt(Data("See [[A]].\n".utf8), to: key)
+        try theirs.write(to: folder.url.appendingPathComponent("Other.md.n62lock"))
+
+        try await session.locks.unlock(password: "pw")
+        #expect(await eventually { session.lockJournal.acknowledged(by: session.lockDeviceID).count == 1 })
+        #expect(try plainText(session, folder, "Other.md.n62lock") == "See [[B]].\n")
+    }
 }

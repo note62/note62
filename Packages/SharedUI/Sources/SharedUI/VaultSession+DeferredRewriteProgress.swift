@@ -95,11 +95,13 @@ struct RewriteInclusion: Sendable {
     let device: String
     let ids: [String]
 
-    /// Stamps the encrypted `data` at `path` as unchanged by every record. Called before the file is created.
+    /// Stamps the encrypted `data` at `path` as having every record. Called before the file is created. The stamp is
+    /// bound to this file (no "before", which is not a hash): an "unchanged" stamp (before == after) would hold for any
+    /// file, also another one that takes the path when the exclusive creation fails.
     func stamp(_ data: Data, at path: String) {
-        let hash = LockRewriteStamp.hash(of: data)
+        let stamp = LockRewriteStamp(before: "new", after: LockRewriteStamp.hash(of: data))
         var entries: [String: [String: LockRewriteStamp]] = [:]
-        for id in ids { entries[id] = [path: LockRewriteStamp(before: hash, after: hash)] }
+        for id in ids { entries[id] = [path: stamp] }
         try? journal.recordRewriteProgress(entries, device: device)
     }
 }
