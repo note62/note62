@@ -50,7 +50,7 @@ struct AttachmentView: View {
                 }
                 Text(LockedAttachment.plainName(of: VaultPath.name(of: path)) ?? VaultPath.name(of: path))
                     .fontWeight(.medium).lineLimit(1).truncationMode(.middle)
-                if isProtected { Image(systemName: "lock.fill").foregroundStyle(.secondary) }
+                if isProtected { AppIconView(.lock).foregroundStyle(.secondary) }
                 Spacer(minLength: 0)
                 if !isProtected {
                     Button {
@@ -128,14 +128,14 @@ private struct ProtectedAttachmentPreview: View {
                 } else {
                     ContentUnavailableView(
                         "This kind of protected file cannot be shown inside Note62. Remove the protection to open it in another app.",
-                        systemImage: "lock.doc")
+                        icon: .lock)
                 }
             case .locked?:
                 ContentUnavailableView(
-                    "Unlock the notes to see this attachment.", systemImage: "lock.fill")
+                    "Unlock the notes to see this attachment.", icon: .lock)
             case .failed?:
                 ContentUnavailableView(
-                    "The attachment cannot be read.", systemImage: "exclamationmark.triangle")
+                    "The attachment cannot be read.", icon: .alert)
             }
         }
         // Reloaded when the session locks or unlocks, when another attachment is selected (the view is reused) and when

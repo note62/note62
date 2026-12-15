@@ -120,6 +120,19 @@ extension VaultSession {
         return item.children.contains { holdsProtectedAttachment($0) }
     }
 
+    /// Whether the file or folder `path` holds a protected attachment now, by what is on the disk (not the tree).
+    func holdsProtectedAttachmentOnDisk(_ path: String) -> Bool {
+        guard let url = try? vault.url(for: path) else { return false }
+        var isFolder: ObjCBool = false
+        guard FileManager.default.fileExists(atPath: url.path, isDirectory: &isFolder) else { return false }
+        guard isFolder.boolValue else { return LockedAttachment.isProtected(url.lastPathComponent) }
+        let files = FileManager.default.enumerator(at: url, includingPropertiesForKeys: nil)
+        while let file = files?.nextObject() as? URL {
+            if LockedAttachment.isProtected(file.lastPathComponent) { return true }
+        }
+        return false
+    }
+
     /// A note must not take the name of a locked note (`B.md` beside `B.md.n62lock`): both would be the note `B`. An
     /// attachment must not take the plain name of a protected one (`pic.png` beside `pic.png.n62lock`): the preview
     /// serves the plain file before the protected twin, so the notes would show the wrong image.
@@ -194,6 +207,8 @@ extension VaultSession {
     @discardableResult
     public func applyRefactor(_ preview: RefactorPreview) async throws -> RefactorOutcome {
         try flushForRefactor()
+        // The preview may be old: a protected attachment that arrived since (synchronization) counts as well.
+        if holdsProtectedAttachmentOnDisk(preview.request.path) { throw RefactorError.protectedAttachment }
         let (refactor, indexer) = try await refactorTools()
         let plan = preview.plan
         try refuseWhileBusy(plan.moves.flatMap { [$0.from, $0.to] } + plan.edits.map(\.path))

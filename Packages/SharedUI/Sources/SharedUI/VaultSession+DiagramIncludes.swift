@@ -29,7 +29,10 @@ extension VaultSession {
             return .text(try vault.readNote(at: path, maxBytes: PlantUMLIncludeResolver.maxFileBytes))
         } catch VaultError.notFound {
             let protected = LockedAttachment.protectedName(for: path)
-            guard AttachmentProtection.regularFile(vault, protected) != nil else { return .notFound }
+            // Only a protected attachment: a locked note (`Note.md.n62lock`) is never included as text.
+            guard LockedAttachment.isProtected(VaultPath.name(of: protected)),
+                AttachmentProtection.regularFile(vault, protected) != nil
+            else { return .notFound }
             guard let session else { return .locked }
             let limit = PlantUMLIncludeResolver.maxFileBytes
             switch AttachmentProtection.lockedText(vault, protected, session: session, maxBytes: limit) {

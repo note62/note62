@@ -25,6 +25,18 @@ import VaultKit
         return session
     }
 
+    @Test func anOldPreviewCannotMoveAFolderThatGotAProtectedAttachmentMeanwhile() async throws {
+        let folder = try TempFolder()
+        try folder.write("Docs/Note.md", "# Note\n")
+        let session = try await makeIndexedSession(folder)
+        defer { session.stop() }
+        let preview = try await session.planRefactor(.rename(path: "Docs", name: "Papers"))
+        // Synchronization brings a protected attachment while the confirmation is open (the tree does not know yet).
+        try folder.writeBytes("Docs/pic.png.n62lock", [1, 2, 3])
+        await #expect(throws: RefactorError.protectedAttachment) { try await session.applyRefactor(preview) }
+        #expect(folder.exists("Docs/Note.md") && !folder.exists("Papers"))
+    }
+
     @Test func aNoteCannotTakeTheNameOfALockedNote() async throws {
         let folder = try vaultFolder()
         let session = try await session(folder)

@@ -137,6 +137,19 @@ import VaultKit
         }
     }
 
+    @Test func anIncludeNeverReadsALockedNoteThroughTheProtectedFallback() async throws {
+        let box = try await lockedDiagram("A -> B\n")
+        let (session, unlocked, folder) = (box.session, box.unlocked, box.folder)
+        defer { session.stop() }
+        let container = try LockedFile.encrypt(Data("# Secret text\n".utf8), to: try session.locks.publicKey())
+        try folder.writeBytes("Secret.md.n62lock", Array(container))
+        // The protected attachment is still found under its plain name.
+        let found = VaultSession.includedFile("Docs/big.puml", vault: session.vault, session: unlocked)
+        #expect(found == .text("A -> B\n"))
+        // A locked note is not an attachment: it is never decrypted and included as text.
+        #expect(VaultSession.includedFile("Secret.md", vault: session.vault, session: unlocked) == .notFound)
+    }
+
     @Test func aLockedEmbedIsLimitedByItsContentNotByItsContainer() async throws {
         let box = try await lockedDiagram("@startuml\n" + String(repeating: "a", count: 900_000))
         let (session, unlocked, folder) = (box.session, box.unlocked, box.folder)

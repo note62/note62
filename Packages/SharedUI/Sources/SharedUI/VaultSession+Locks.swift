@@ -360,8 +360,7 @@ extension VaultSession {
         }
     }
 
-    /// `lockSession`: the whole session locks afterwards (docs/16): the text of the note that was just locked must
-    /// not stay on the screen because the session happened to be unlocked.
+    /// `lockSession`: the whole session locks afterwards (docs/16), so the locked text does not stay on the screen.
     func lockNotes(
         at paths: [String], lockSession: Bool = true, shared: SharedAttachmentChoice = .copy
     ) async throws -> FolderLockResult {
@@ -383,15 +382,15 @@ extension VaultSession {
         // conversations that cannot be encrypted).
         try await protectHistory(of: paths, reopening: reopened)
         for observer in observers.protection.values { observer(paths) }
-        // Until the plain files are gone nothing may open or write them (a late autosave would bring one back).
-        // Held by this operation (another window may lock some of the same notes; each releases only its own hold).
+        // Until the plain files are gone nothing may open or write them (a late autosave would bring one back); each
+        // window releases only its own hold.
         let locking = Set(paths.map(VaultPath.normalized))
         let vault = vault
         vault.lockGate.begin(locking)
         let tree = root
         let device = lockDeviceID
         let unlocked = locks.currentSession
-        // The attachments are looked at on the saved notes (the open one was written above), off the main thread.
+        // The attachments are looked at on the saved notes, off the main thread.
         let plan = await OffMain.job {
             AttachmentProtection.planProtection(vault: vault, tree: tree, notes: paths)
         }.value
@@ -407,16 +406,17 @@ extension VaultSession {
             if let reopened { startOpening(reopened) }  // nothing was changed
             throw error
         }
+        let held = holdExclusiveAttachments(of: plan, besides: locking)
         let job = await runningTransition {
             await OffMain.job {
-                vault.lockGate.waitForWriters(of: locking)  // writes that began earlier finish first
+                vault.lockGate.waitForWriters(of: held)  // writes that began earlier finish first
                 return Self.runLock(
                     LockJobInput(
                         vault: vault, tree: tree, paths: paths, plan: plan, choice: shared, copyNames: names, key: key,
                         session: unlocked, device: device))
             }.value
         }
-        vault.lockGate.end(locking)
+        vault.lockGate.end(held)
         scrubWanted = true
         guard case .done(let outcomes, let attachments) = job else {
             if let reopened { startOpening(reopened) }  // nothing was changed
