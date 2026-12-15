@@ -33,6 +33,23 @@ struct DeferredLinkRewriterTests {
         #expect(again.text == result.text)
     }
 
+    @Test func aMovedFolderIsNotTakenForAMissingNote() {
+        // The folder `Old.md` became `New.md`; `[[Old]]` is a link to the real `elsewhere/Old.md`.
+        let vault = DeferredLinkRewriter(
+            notes: [.init(path: "Secret.md"), .init(path: "elsewhere/Old.md")], files: [], folders: ["New.md"])
+        let result = vault.rewrite("See [[Old]].\n", at: "Secret.md", steps: [[Move(from: "Old.md", to: "New.md")]])
+        #expect(result.text == "See [[Old]].\n")
+    }
+
+    @Test func aRecreatedNameOnlyBlocksTheStepsThatAreReplayed() {
+        // `A` became `B` (applied already), `A` was made again, then `X` became `Y`: the pending step is replayed.
+        let vault = rewriter(notes: ["Secret.md", "A.md", "B.md", "Y.md"])
+        let steps = [[Move(from: "A.md", to: "B.md")], [Move(from: "X.md", to: "Y.md")]]
+        let result = vault.rewrite("See [[B]] and [[X]].\n", at: "Secret.md", steps: steps, appliedSteps: [0])
+        #expect(result.isComplete)
+        #expect(result.text == "See [[B]] and [[Y]].\n")
+    }
+
     @Test func replayingTwiceChangesNothing() {
         let vault = rewriter(notes: ["Secret.md", "Beta.md"])
         let steps = [[Move(from: "Alpha.md", to: "Beta.md")]]

@@ -193,7 +193,9 @@ extension VaultSession {
         guard !isStopped else { return false }
         let journal = lockJournal
         let device = lockDeviceID
-        let records = journal.records().filter { $0.kind == .rewrite }
+        // A record that cannot be read is not a record that is not there: the pass is incomplete then.
+        guard let all = journal.recordsIfComplete() else { return false }
+        let records = all.filter { $0.kind == .rewrite }
         let processed = journal.acknowledged(by: device)
         guard !records.isEmpty else { return true }
         // Every record the journal keeps, acknowledged ones included, in their order: a locked note that arrived after
@@ -237,9 +239,11 @@ extension VaultSession {
         var notes: [DeferredLinkRewriter.Note] = []
         var files: [String] = []
         var locked: [String] = []
+        var folders: [String] = []
         func walk(_ item: TreeItem) {
             for child in item.children {
                 if child.isFolder {
+                    folders.append(child.id)
                     walk(child)
                 } else if child.kind == .note {
                     let plain = child.isLocked ? String(child.id.dropLast(Vault.lockedSuffix.count)) : child.id
@@ -251,7 +255,7 @@ extension VaultSession {
             }
         }
         walk(root)
-        return (DeferredLinkRewriter(notes: notes, files: files), locked)
+        return (DeferredLinkRewriter(notes: notes, files: files, folders: folders), locked)
     }
 
     /// Goes through the locked notes: decrypts, replays the moves, encrypts again what changed. A note that changed

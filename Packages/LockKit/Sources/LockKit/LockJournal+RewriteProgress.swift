@@ -136,3 +136,25 @@ extension LockJournalStorage {
         return result
     }
 }
+
+extension LockJournalStorage {
+    /// The records, or `nil` when some could not be read (the folder cannot be listed, a record file cannot be read or
+    /// decoded): a caller that must know every `rewrite` record does not take a partial list for the whole one.
+    public func recordsIfComplete() -> [LockJournalRecord]? {
+        let manager = FileManager.default
+        var isFolder: ObjCBool = false
+        guard manager.fileExists(atPath: directory.path, isDirectory: &isFolder) else { return [] }
+        guard isFolder.boolValue, let names = try? manager.contentsOfDirectory(atPath: directory.path) else {
+            return nil
+        }
+        var result: [LockJournalRecord] = []
+        for name in names.sorted() where name.hasSuffix(".json") && !name.hasPrefix(".") {
+            guard let data = try? Data(contentsOf: directory.appendingPathComponent(name)),
+                let record = Self.decode(LockJournalRecord.self, from: data)
+            else { return nil }
+            guard name == Self.fileName(for: record) else { continue }
+            result.append(record)
+        }
+        return result.sorted { ($0.time, $0.id) < ($1.time, $1.id) }
+    }
+}

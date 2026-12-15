@@ -225,6 +225,24 @@ import VaultKit
         #expect(path == "Vault/New.md.n62lock")
     }
 
+    /// A rewrite record that cannot be read is not taken for a journal without it: unlocking for good is refused.
+    @Test func unlockingForGoodIsRefusedWhileARecordCannotBeRead() async throws {
+        let folder = try vaultFolder()
+        let session = try await lockedVault(folder)
+        defer { session.stop() }
+        try await rename(session, "Garden.md", to: "Orchard")
+        let record = try #require(session.lockJournal.records().first { $0.kind == .rewrite })
+        let file = folder.url.appendingPathComponent(".note62/lock-journal/" + LockJournalStorage.fileName(for: record))
+        try FileManager.default.setAttributes([.posixPermissions: 0o000], ofItemAtPath: file.path)
+        defer { try? FileManager.default.setAttributes([.posixPermissions: 0o600], ofItemAtPath: file.path) }
+        try await session.locks.unlock(password: "pw")
+
+        await #expect(throws: NoteLockFailure.linksNotUpdated) {
+            try await session.unlockNotePermanently("Secret.md.n62lock")
+        }
+        #expect(folder.exists("Secret.md.n62lock") && !folder.exists("Secret.md"))
+    }
+
     @Test func unlockingForGoodIsRefusedWhileTheRewritesCannotBeApplied() async throws {
         let folder = try vaultFolder()
         try folder.write("Hidden/Other.md", "# Other\n")

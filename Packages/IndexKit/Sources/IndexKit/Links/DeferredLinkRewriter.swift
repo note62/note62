@@ -59,10 +59,13 @@ public struct DeferredLinkRewriter: Sendable {
     }
 
     private let current: LinkSnapshot
+    /// The folders of the vault now, by `Keys.path`: a move whose destination is one of them moved a folder.
+    private let folders: Set<String>
 
-    /// `notes` and `files` (attachments, by their readable names) as the vault is now.
-    public init(notes: [Note], files: [String]) {
+    /// `notes`, `files` (attachments, by their readable names) and `folders` as the vault is now.
+    public init(notes: [Note], files: [String], folders: [String] = []) {
         current = LinkSnapshot(notes: notes.map { LinkSnapshot.Note(path: $0.path, aliases: $0.aliases) }, files: files)
+        self.folders = Set(folders.map(Keys.path))
     }
 
     /// The text of the note at `path` (where it is now) after the `steps` were replayed on it, oldest first; each
@@ -74,7 +77,7 @@ public struct DeferredLinkRewriter: Sendable {
         let maps = steps.map { step in PathMap(moves: step.map { PathMap.Move(from: $0.from, to: $0.to) }) }
         let reverses = steps.map { step in PathMap(moves: step.map { PathMap.Move(from: $0.to, to: $0.from) }) }
         // The vault and the note as they were after each step (the last one is now).
-        let current = Self.withMovedItems(current, steps: steps, maps: maps)
+        let current = Self.withMovedItems(current, folders: folders, steps: steps, maps: maps)
         var after = [LinkSnapshot](repeating: current, count: steps.count)
         var paths = [String](repeating: path, count: steps.count + 1)
         if !steps.isEmpty {
@@ -90,7 +93,8 @@ public struct DeferredLinkRewriter: Sendable {
         // A path that was used again after a move (`A` renamed to `B`, then a new `A` made) gives two notes at one path
         // when the move is taken back: which of them a link meant cannot be told, so nothing is rewritten.
         let before = steps.indices.map { after[$0].applying(reverses[$0]) }
-        if before.contains(where: \.hasDuplicatePaths) {
+        // Only a step that is replayed needs its vault rebuilt; one the note has already is not looked at.
+        if steps.indices.contains(where: { !appliedSteps.contains($0) && before[$0].hasDuplicatePaths }) {
             result.isComplete = false
             result.issues.append(
                 Issue(
@@ -125,7 +129,9 @@ public struct DeferredLinkRewriter: Sendable {
     /// moved item, the links would be left as they are and the step stamped as applied, so restoring the item would
     /// not fix them. Plain notes got those links rewritten at the move. A folder that is gone cannot be put back (what
     /// was in it is not known).
-    private static func withMovedItems(_ current: LinkSnapshot, steps: [[Move]], maps: [PathMap]) -> LinkSnapshot {
+    private static func withMovedItems(
+        _ current: LinkSnapshot, folders: Set<String>, steps: [[Move]], maps: [PathMap]
+    ) -> LinkSnapshot {
         var notes = current.notes
         var files = current.files
         var added: Set<String> = []
@@ -133,7 +139,9 @@ public struct DeferredLinkRewriter: Sendable {
             for move in step {
                 let now = maps[(index + 1)...].reduce(move.to) { $1.apply($0) }
                 let key = Keys.path(now)
-                guard !added.contains(key), !current.containsNote(at: now), !current.containsFile(at: now) else {
+                guard !added.contains(key), !folders.contains(key), !current.containsNote(at: now),
+                    !current.containsFile(at: now)
+                else {
                     continue
                 }
                 let ext = (now as NSString).pathExtension.lowercased()
