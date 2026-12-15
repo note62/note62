@@ -49,7 +49,7 @@ struct SpotlightSettingsSheet: View {
             }
             ForEach(settings.excludedFolders, id: \.self) { folder in
                 HStack {
-                    Label(folder, systemImage: "folder")
+                    Label(folder, icon: .folder)
                     Spacer()
                     ActionButton(title: "Include Again") {
                         settings = SpotlightSettingsStore.update { $0.include(folder: folder) }
@@ -86,7 +86,7 @@ private struct ExcludableFolders: View {
                     exclude(folder)
                     dismiss()
                 } label: {
-                    Label(folder, systemImage: "folder")
+                    Label(folder, icon: .folder)
                 }
             }
         }

@@ -11,7 +11,7 @@ struct AgentExternalChangesView: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 6) {
-            Label("Changed without your approval", systemImage: "exclamationmark.triangle.fill")
+            Label("Changed without your approval", icon: .alert)
                 .font(.footnote.weight(.semibold)).foregroundStyle(.orange)
             Text("The agent changed these files with its own tools, not through Note62. Check them in the notes.")
                 .font(.footnote).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
@@ -37,7 +37,7 @@ struct AgentRemoteConflictsView: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 6) {
-            Label("Not applied: the note changed meanwhile", systemImage: "exclamationmark.triangle.fill")
+            Label("Not applied: the note changed meanwhile", icon: .alert)
                 .font(.footnote.weight(.semibold)).foregroundStyle(.orange)
             Text(
                 """

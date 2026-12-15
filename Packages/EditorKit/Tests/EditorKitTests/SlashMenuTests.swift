@@ -235,7 +235,7 @@ private func separators(_ query: String, lineStart: Bool = true, templates: [Sla
 
     @Test func aTemplateTextIsInsertedAsItIs() throws {
         let item = SlashItem(
-            id: "template:T.md", english: "T", czech: "T", keywords: [], isBlock: true, symbol: "doc", followUp: .none)
+            id: "template:T.md", english: "T", czech: "T", keywords: [], isBlock: true, symbol: .file, followUp: .none)
         let context = SlashContext(range: NSRange(location: 0, length: 3), query: "sch", isLineStart: true)
         let edit = SlashMenu.edit(accepting: item, in: context, templateText: "# A\n\nB")
         #expect(edit.replacement == "# A\n\nB")

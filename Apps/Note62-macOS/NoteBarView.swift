@@ -47,8 +47,7 @@ struct NoteBarView: View {
             Button {
                 session.toggleFavorite(path)
             } label: {
-                Image(systemName: isFavorite ? "star.fill" : "star")
-                    .font(.system(size: 13, weight: .regular))
+                AppIconView(isFavorite ? .favoriteFilled : .favorite, size: 14.5)
                     .foregroundStyle(isFavorite ? chrome.accent : chrome.muted)
                     .frame(width: 26, height: 26)
                     .contentShape(Rectangle())
@@ -70,8 +69,7 @@ struct NoteBarView: View {
             ).actions(for: path)
             let isProtected = LockedNoteName.isLocked(VaultPath.name(of: path))
             if isProtected {
-                Image(systemName: "lock.fill")
-                    .font(.system(size: 11))
+                AppIconView(.lock, size: 12)
                     .foregroundStyle(chrome.muted)
                     .help("Password protected note")
                     .accessibilityLabel(Text("Password protected note"))
@@ -79,7 +77,7 @@ struct NoteBarView: View {
             Menu {
                 NoteActionButtons(actions: actions, place: .noteMenu)
             } label: {
-                HeaderIcon(symbol: "ellipsis")
+                HeaderIcon(symbol: .more)
             }
             .menuStyle(.button)
             .menuIndicator(.hidden)
@@ -115,8 +113,7 @@ struct ViewModeSwitch: View {
                 Button {
                     mode = item
                 } label: {
-                    Image(systemName: item.symbol)
-                        .font(.system(size: 12, weight: .regular))
+                    AppIconView(item.symbol, size: 13)
                         .foregroundStyle(mode == item ? chrome.text : (hovered == item ? chrome.text : chrome.muted))
                         .frame(width: 30, height: 22)
                         .background {

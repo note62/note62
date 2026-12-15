@@ -16,7 +16,7 @@ struct SettingsView: View {
     private struct TabItem {
         let id: String
         let title: LocalizedStringKey
-        let symbol: String
+        let symbol: AppIcon
     }
 
     /// Wide enough for the row of tabs in every language of the app.
@@ -25,14 +25,14 @@ struct SettingsView: View {
     static let defaultHeight: CGFloat = 760
 
     private static let tabs = [
-        TabItem(id: SettingsTab.general, title: "General", symbol: "gearshape"),
-        TabItem(id: SettingsTab.appearance, title: "Appearance", symbol: "paintpalette"),
-        TabItem(id: SettingsTab.editor, title: "Editor", symbol: "text.alignleft"),
-        TabItem(id: SettingsTab.vault, title: "Vault", symbol: "folder"),
-        TabItem(id: SettingsTab.security, title: "Security", symbol: "lock"),
-        TabItem(id: SettingsTab.sync, title: "Synchronization", symbol: "arrow.triangle.2.circlepath"),
-        TabItem(id: SettingsTab.tasks, title: "Tasks", symbol: "checklist"),
-        TabItem(id: SettingsTab.agent, title: "Agent", symbol: "sparkles"),
+        TabItem(id: SettingsTab.general, title: "General", symbol: .settings),
+        TabItem(id: SettingsTab.appearance, title: "Appearance", symbol: .palette),
+        TabItem(id: SettingsTab.editor, title: "Editor", symbol: .alignLeft),
+        TabItem(id: SettingsTab.vault, title: "Vault", symbol: .folder),
+        TabItem(id: SettingsTab.security, title: "Security", symbol: .lock),
+        TabItem(id: SettingsTab.sync, title: "Synchronization", symbol: .sync),
+        TabItem(id: SettingsTab.tasks, title: "Tasks", symbol: .tasks),
+        TabItem(id: SettingsTab.agent, title: "Agent", symbol: .agent),
     ]
 
     /// The tabs are a row of the buttons of the app on a solid bar (no system toolbar, which is translucent).
@@ -44,7 +44,7 @@ struct SettingsView: View {
                         tab = item.id
                     } label: {
                         VStack(spacing: 3) {
-                            Image(systemName: item.symbol).font(.system(size: 16, weight: .regular)).frame(height: 20)
+                            AppIconView(item.symbol, size: 17.5).frame(height: 20)
                             Text(item.title).lineLimit(1).fixedSize()
                         }
                         // As wide as its title: equal widths cut the long ones (“Synchronization”).
@@ -89,7 +89,7 @@ struct SettingsView: View {
             Label {
                 Text("These settings apply to the vault “\(vault.name)”.")
             } icon: {
-                Image(systemName: "folder")
+                AppIconView(.folder)
             }
             .font(.callout)
             .foregroundStyle(chrome.muted)
@@ -274,7 +274,7 @@ struct ThemeProblemRow: View {
                         ? "The theme “\(problem.folder)” in the vault was not loaded."
                         : "The theme “\(problem.folder)” was not loaded.")
             } icon: {
-                Image(systemName: "exclamationmark.triangle.fill").foregroundStyle(.orange)
+                AppIconView(.alert).foregroundStyle(.orange)
             }
             .font(.callout.weight(.medium))
             ForEach(problem.issues, id: \.self) { issue in

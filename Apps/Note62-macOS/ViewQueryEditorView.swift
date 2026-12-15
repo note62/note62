@@ -30,7 +30,7 @@ struct ViewQueryEditor: View {
                 Label {
                     Text(message.text).lineLimit(2).fixedSize(horizontal: false, vertical: true)
                 } icon: {
-                    Image(systemName: message.symbol)
+                    AppIconView(message.symbol)
                 }
                 .foregroundStyle(message.isError ? chrome.dangerText : chrome.muted)
             }
@@ -51,13 +51,13 @@ struct ViewQueryEditor: View {
                     localized: """
                         The text is written differently from how the editor writes it. \
                         Convert it to use the controls of the bar; the meaning stays.
-                        """), symbol: "info.circle")
+                        """), symbol: .info)
         }
         let reasons = query.textOnlyReasons
         if !reasons.isEmpty {
             let text = reasons.map { ViewText.message($0) }.joined(separator: " ")
             return QueryStatusMessage(
-                text: String(localized: "This view can only be edited as text. \(text)"), symbol: "info.circle")
+                text: String(localized: "This view can only be edited as text. \(text)"), symbol: .info)
         }
         return nil
     }
@@ -99,7 +99,7 @@ struct ViewQueryEditor: View {
 /// A line that says why a change or the text was refused (the advanced text and the popovers of the bar show it).
 struct QueryStatusMessage {
     let text: String
-    let symbol: String
+    let symbol: AppIcon
     var isError = false
 }
 
@@ -112,18 +112,18 @@ extension ViewQueryEditorModel {
                     localized:
                         "Line \(error.line), column \(error.column): \(ViewBlockTexts.definitionErrorText(error.kind))"
                 ),
-                symbol: "exclamationmark.triangle.fill", isError: true)
+                symbol: .alert, isError: true)
         }
         if let rejection {
             return QueryStatusMessage(
                 text: String(
                     localized:
                         "This change cannot be applied: \(ViewBlockTexts.definitionErrorText(rejection.kind))"),
-                symbol: "exclamationmark.triangle.fill", isError: true)
+                symbol: .alert, isError: true)
         }
         if let notice {
             return QueryStatusMessage(
-                text: ViewText.message(notice), symbol: "exclamationmark.triangle.fill", isError: true)
+                text: ViewText.message(notice), symbol: .alert, isError: true)
         }
         return nil
     }
@@ -160,7 +160,7 @@ struct ViewQuerySection: View {
                 Label {
                     Text(refusal.text).fixedSize(horizontal: false, vertical: true)
                 } icon: {
-                    Image(systemName: refusal.symbol)
+                    AppIconView(refusal.symbol)
                 }
                 .foregroundStyle(chrome.dangerText)
                 .frame(maxWidth: 380, alignment: .leading)
@@ -210,7 +210,7 @@ struct ViewQuerySection: View {
                 Button {
                     edit { $0.source.includesSubfolders.toggle() }
                 } label: {
-                    Label("Subfolders", systemImage: definition.source.includesSubfolders ? "checkmark" : "xmark")
+                    Label("Subfolders", icon: definition.source.includesSubfolders ? .check : .close)
                 }
                 .buttonStyle(
                     AppButtonStyle(definition.source.includesSubfolders ? .selected : .secondary, palette: chrome)
@@ -246,7 +246,7 @@ struct ViewQuerySection: View {
             Button {
                 Task { await query.addFilter(ViewFilter(field: starterField, condition: .isNotEmpty)) }
             } label: {
-                Label("Add Filter", systemImage: "plus")
+                Label("Add Filter", icon: .add)
             }
             .buttonStyle(AppButtonStyle(.secondary, palette: chrome))
         }
@@ -261,7 +261,7 @@ struct ViewQuerySection: View {
                 Button {
                     Task { await query.addSort(ViewSort(column: starterField)) }
                 } label: {
-                    Label("Add Sort", systemImage: "plus")
+                    Label("Add Sort", icon: .add)
                 }
                 .buttonStyle(AppButtonStyle(.secondary, palette: chrome))
                 Text("Limit").foregroundStyle(chrome.muted)
@@ -310,7 +310,7 @@ private struct FilterRow: View {
                     }
                 }
             }
-            QueryIconButton(symbol: "xmark", label: "Remove Filter") {
+            QueryIconButton(symbol: .close, label: "Remove Filter") {
                 Task { await query.removeFilter(at: index) }
             }
         }
@@ -344,7 +344,7 @@ private struct SortRow: View {
                         }
                     })
             )
-            QueryIconButton(symbol: "xmark", label: "Remove Sort") {
+            QueryIconButton(symbol: .close, label: "Remove Sort") {
                 Task { await query.removeSort(at: index) }
             }
         }

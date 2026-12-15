@@ -1,4 +1,5 @@
 import Foundation
+import IconKit
 
 /// A button of the bar above the iOS keyboard (docs/09). Which text edit a button makes is `command`, the same
 /// `EditorCommand` as the shortcuts of the Mac, so there is one implementation of every edit.
@@ -59,20 +60,20 @@ public enum AccessoryAction: String, Sendable, CaseIterable {
         }
     }
 
-    /// The SF Symbol of the button when it has no text.
-    public var symbol: String? {
+    /// The icon of the button when it has no text.
+    public var symbol: AppIcon? {
         switch self {
-        case .task: "checklist"
-        case .codeBlock: "chevron.left.forwardslash.chevron.right"
-        case .indent: "increase.indent"
-        case .outdent: "decrease.indent"
-        case .undo: "arrow.uturn.backward"
-        case .redo: "arrow.uturn.forward"
-        case .bold: "bold"
-        case .italic: "italic"
-        case .link: "link"
-        case .image: "photo"
-        case .dismissKeyboard: "keyboard.chevron.compact.down"
+        case .task: .tasks
+        case .codeBlock: .codeBlock
+        case .indent: .indent
+        case .outdent: .outdent
+        case .undo: .undo
+        case .redo: .redo
+        case .bold: .bold
+        case .italic: .italic
+        case .link: .link
+        case .image: .photo
+        case .dismissKeyboard: .keyboardDismiss
         default: nil
         }
     }

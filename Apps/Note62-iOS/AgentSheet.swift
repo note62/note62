@@ -13,7 +13,7 @@ struct AgentToolbarButton: View {
             Button {
                 showsSheet = true
             } label: {
-                Image(systemName: "sparkles")
+                AppIconView(.agent)
             }
             .accessibilityLabel(Text("Agent"))
             .sheet(isPresented: $showsSheet) { AgentSheet(model: host.panel, settings: host.settings) }
@@ -54,14 +54,14 @@ struct AgentSheet: View {
                         Button {
                             showsHistory = true
                         } label: {
-                            Image(systemName: "clock.arrow.circlepath")
+                            AppIconView(.historyRestore)
                         }
                         .accessibilityLabel(Text("Conversation History"))
                     }
                     Button {
                         model.newConversation()
                     } label: {
-                        Image(systemName: "square.and.pencil")
+                        AppIconView(.newNote)
                     }
                     .disabled(model.entries.isEmpty && !model.isRunning)
                     .accessibilityLabel(Text("New Conversation"))
@@ -106,7 +106,7 @@ struct AgentSheet: View {
                     model.selectProvider(choice)
                 } label: {
                     if model.isSelected(choice) {
-                        Label(choice.displayName, systemImage: "checkmark")
+                        Label(choice.displayName, icon: .check)
                     } else {
                         Text(choice.displayName)
                     }
@@ -119,7 +119,7 @@ struct AgentSheet: View {
                         model.selectBackend(choice)
                     } label: {
                         if model.backend == choice {
-                            Label(model.remoteAgentTitle(id), systemImage: "checkmark")
+                            Label(model.remoteAgentTitle(id), icon: .check)
                         } else {
                             Text(model.remoteAgentTitle(id))
                         }
@@ -127,14 +127,14 @@ struct AgentSheet: View {
                 }
             }
             if !providers.isEmpty || !remote.isEmpty { Divider() }
-            Button("Settings", systemImage: "gearshape") { showsSettings = true }
+            Button("Settings", icon: .settings) { showsSettings = true }
         } label: {
             if let name = model.remoteAgentName {
                 Text(name)
             } else if !model.providerMenuChoices(.iOS).isEmpty || !model.offeredRemoteAgents(.iOS).isEmpty {
                 Text(model.provider.displayName)
             } else {
-                Image(systemName: "gearshape")
+                AppIconView(.settings)
             }
         }
         .accessibilityLabel(Text("Agent Settings"))
@@ -151,7 +151,7 @@ private struct AgentEmptyView: View {
     var body: some View {
         ScrollView {
             VStack(spacing: 10) {
-                Image(systemName: "sparkles").font(.largeTitle).foregroundStyle(.tint).accessibilityHidden(true)
+                AppIconView(.agent, size: 39.5).foregroundStyle(.tint).accessibilityHidden(true)
                 if case .onDeviceUnavailable(let reason) = model.availability {
                     Text("AI on this device is not available").font(.headline)
                     Text(AgentTexts.reason(reason))
@@ -269,8 +269,7 @@ private struct AgentComposerView: View {
                 Button {
                     if model.isRunning { model.cancel() } else { model.send() }
                 } label: {
-                    Image(systemName: model.isRunning ? "stop.circle.fill" : "arrow.up.circle.fill")
-                        .font(.system(size: 30))
+                    AppIconView(model.isRunning ? .stopCircle : .send, size: 33)
                 }
                 .disabled(!model.isRunning && !model.canSend)
                 .accessibilityLabel(model.isRunning ? Text("Stop") : Text("Send"))
@@ -294,7 +293,7 @@ private struct AgentChip: View {
     var body: some View {
         HStack(spacing: 6) {
             Text(title).font(.caption.weight(.semibold)).lineLimit(1)
-            Button(action: remove) { Image(systemName: "xmark").font(.caption2.weight(.bold)) }
+            Button(action: remove) { AppIconView(.close, size: 13) }
                 .buttonStyle(.plain)
                 .accessibilityLabel(Text(removeLabel))
         }

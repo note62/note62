@@ -93,7 +93,7 @@ struct TaskRowView: View {
                 Label {
                     Text(verbatim: repeatText)
                 } icon: {
-                    Image(systemName: "repeat")
+                    AppIconView(.recurrence)
                 }
                 .chromeFont(11.5)
                 .foregroundStyle(chrome.muted)
@@ -118,8 +118,7 @@ struct TaskRowView: View {
             if let due = task.due {
                 TaskDueChip(due: due, isOverdue: row.isOverdue)
             } else {
-                Image(systemName: "calendar")
-                    .chromeFont(12)
+                AppIconView(.calendar, size: 13)
                     .foregroundStyle(chrome.muted)
                     .opacity(hovering || datePopover ? 1 : 0)
                     .padding(.horizontal, 4)
@@ -150,8 +149,7 @@ struct TaskRowView: View {
             if let priority = task.priority {
                 Text(verbatim: priority.token).chromeFont(12.5, .semibold).foregroundStyle(chrome.priority)
             } else {
-                Image(systemName: "flag")
-                    .chromeFont(12)
+                AppIconView(.flag, size: 13)
                     .foregroundStyle(chrome.muted)
                     .opacity(hovering ? 1 : 0)
             }
@@ -300,7 +298,7 @@ struct TaskCircle: View {
                         .mask(alignment: .leading) { Rectangle().frame(width: 8) }
                 case .done:
                     square.fill(chrome.accent)
-                    Image(systemName: "checkmark").font(.system(size: 9, weight: .bold)).foregroundStyle(.white)
+                    AppIconView(.check, size: 10).foregroundStyle(.white)
                 case .cancelled:
                     square.strokeBorder(chrome.faint, lineWidth: 1.5)
                     Rectangle().fill(chrome.faint).frame(width: 8, height: 1.5)
@@ -329,7 +327,7 @@ private struct NoteLink: View {
     var body: some View {
         Button(action: action) {
             HStack(spacing: 0) {
-                Image(systemName: "doc.text").chromeFont(10.5).padding(.trailing, 4)
+                AppIconView(.note, size: 11.5).padding(.trailing, 4)
                 if let prefix = link.folderPrefix {
                     Text(verbatim: prefix).lineLimit(1).truncationMode(.head).layoutPriority(-1)
                 }

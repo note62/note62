@@ -24337,6 +24337,38 @@
         }
       }
     },
+    "Licenses": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Licence"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Licenses"
+          }
+        }
+      }
+    },
+    "The license texts are missing from this build.": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Texty licencí v tomto sestavení chybí."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The license texts are missing from this build."
+          }
+        }
+      }
+    },
     "Home Page": {
       "localizations": {
         "cs": {
