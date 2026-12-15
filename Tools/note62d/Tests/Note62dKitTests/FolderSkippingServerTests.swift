@@ -62,7 +62,7 @@ struct FolderSkippingServerTests {
         "One/Two/Three/d.md", "One/Two/c.md", "One/b.md", "Other/Sub/f.md", "Other/e.md", "Third/g.md",
     ]
     /// Every folder of the tree and the vault itself.
-    private static let allFolders = ["", "One", "One/Two", "One/Two/Three", "Other", "Other/Sub", "Third"]
+    private static let allFolders = ["", ".note62", "One", "One/Two", "One/Two/Three", "Other", "Other/Sub", "Third"]
 
     private struct Setup {
         var adapter: WebDAVAdapter

@@ -132,9 +132,10 @@ private struct FavoriteRow: View {
 
     var body: some View {
         HStack(spacing: 6) {
-            AppIconView(item.map(SidebarRow.symbol(for:)) ?? .note, size: 13)
+            // As tall as the two lines of text (name and folder), centered against them.
+            AppIconView(item.map(SidebarRow.symbol(for:)) ?? .note, size: 20)
                 .foregroundStyle(isSelected ? chrome.accentText : chrome.muted)
-                .frame(width: 15)
+                .frame(width: 22)
                 .accessibilityHidden(true)
             VStack(alignment: .leading, spacing: 0) {
                 Text(item?.displayName ?? VaultPath.name(of: path))
@@ -154,7 +155,8 @@ private struct FavoriteRow: View {
         }
         .padding(.horizontal, 8)
         .padding(.vertical, 3)
-        .frame(maxWidth: .infinity, minHeight: 24, alignment: .leading)
+        // The same height with and without the folder line, so that the list keeps one rhythm.
+        .frame(maxWidth: .infinity, minHeight: 36, alignment: .leading)
         .background(
             RoundedRectangle(cornerRadius: 6).fill(isSelected ? chrome.accentSoft : (hovering ? chrome.hover : .clear))
         )

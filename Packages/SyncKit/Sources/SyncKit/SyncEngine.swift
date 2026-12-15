@@ -39,9 +39,10 @@ public actor SyncEngine {
     /// an incremental listing would never report that change a second time. The filter and the size limit are not
     /// in this: the token is bound to them (``SyncState/remoteTokenScope``) and dropped when they change.
     var remoteScopeNarrowed = false
-    /// A journal record that was listed could not be downloaded: the change token stays where it is, so the next
-    /// incremental listing names the record again.
-    var journalFetchFailed = false
+    /// Lock state and journal files that were listed and could not be downloaded in this run (they are in
+    /// ``SyncState/lockRetry``). A journal record among them leaves the transitions it describes unknown, so the
+    /// readable files that could be their sources wait.
+    var unfetchedLockFiles: Set<String> = []
     var localHashes: [String: String] = [:]
     var remoteView = RemoteView()
     var order: [String] = []
@@ -139,7 +140,7 @@ public actor SyncEngine {
         localNames = [:]
         skippedPaths = []
         remoteScopeNarrowed = false
-        journalFetchFailed = false
+        unfetchedLockFiles = []
         localHashes = [:]
         handled = []
         remoteRacy = [:]
@@ -151,6 +152,7 @@ public actor SyncEngine {
         try await resolveCaseGroups()
         try guardAgainstBrokenListing()
         try guardAgainstEmptyLocalScan()
+        try await addQueuedLockFiles()
         order = collectPaths()
         try await processLockJournal()
         try await detectLocalMoves()
@@ -165,9 +167,10 @@ public actor SyncEngine {
         }
 
         // A completed remote lock that is deferred (no key yet, no encrypted backup) keeps the token: an incremental
-        // listing would not name the removed readable file again, and the transition would never finish.
+        // listing would not name the removed readable file again, and the transition would never finish. A lock
+        // file that cannot be downloaded does not: it waits in `state.lockRetry` and is fetched again by its path.
         let finished = report.failed.isEmpty && report.deferred.isEmpty && report.lockDeferred.isEmpty
-        if finished && !remoteScopeNarrowed && !journalFetchFailed {
+        if finished && !remoteScopeNarrowed {
             state.remoteToken = listing.token
             state.remoteTokenScope = listing.token == nil ? nil : tokenScope
         }
@@ -291,7 +294,7 @@ public actor SyncEngine {
         // Only what this run synchronizes: not the files the filter now excludes, not the oversized ones.
         // The journal records are metadata that are pruned in bulk: they are not what the safeguard protects.
         let tracked = state.entries.keys.filter {
-            inScope($0) && !skippedPaths.contains($0) && !LockJournalPaths.isJournalFile($0)
+            inScope($0) && !skippedPaths.contains($0) && !LockStatePaths.isSynced($0)
         }
         let known = tracked.count
         // An incremental listing says what is deleted; for a complete one everything it does not show is missing.
@@ -335,13 +338,13 @@ public actor SyncEngine {
     private func guardAgainstEmptyLocalScan() throws {
         guard !options.allowMassLocalDeletion else { return }
         let tracked = state.entries.keys.filter {
-            inScope($0) && !skippedPaths.contains($0) && !LockJournalPaths.isJournalFile($0)
+            inScope($0) && !skippedPaths.contains($0) && !LockStatePaths.isSynced($0)
         }
         let gone = tracked.filter { path in
             guard localInfos[path] == nil, case .present = initialRemote(path) else { return false }
             return true
         }.count
-        let created = localInfos.keys.filter { state.entries[$0] == nil && !LockJournalPaths.isJournalFile($0) }.count
+        let created = localInfos.keys.filter { state.entries[$0] == nil && !LockStatePaths.isSynced($0) }.count
         let missing = max(0, gone - created)
         if missing >= 10 && missing * 2 >= tracked.count {
             throw SyncError.suspiciousLocalDeletion(missing: missing, known: tracked.count)
@@ -394,7 +397,7 @@ public actor SyncEngine {
 
     /// What this run synchronizes: not what the filter excludes, and the lock journal only with its support on.
     func inScope(_ path: String) -> Bool {
-        options.filter.isSyncable(path) && (lock != nil || !LockJournalPaths.isJournalFile(path))
+        options.filter.isSyncable(path) && (lock != nil || !LockStatePaths.isSynced(path))
     }
 
     /// `sorted` with every path that is a file on the server and has paths below it (it was a folder here) moved

@@ -39,7 +39,7 @@ public enum TaskViewTitle {
     /// The small icon of the tab of a view.
     public static func symbol(_ kind: TaskViewKind) -> AppIcon {
         switch kind {
-        case .today: .favorite
+        case .today: .sunrise
         case .overdue: .errorCircle
         case .upcoming: .calendarClock
         case .inProgress: .inProgress
