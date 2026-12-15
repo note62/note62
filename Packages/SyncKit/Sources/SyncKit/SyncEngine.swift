@@ -354,7 +354,35 @@ public actor SyncEngine {
         paths.formUnion(remoteView.entries.keys)
         paths.formUnion(remoteView.deleted)
         let sorted = paths.filter { inScope($0) && !skippedPaths.contains($0) }.sorted()
-        return Self.placingFilesAfterTheirContents(sorted) { remoteView.entries[$0] != nil }
+        let ordered = Self.placingFilesAfterTheirContents(sorted) { remoteView.entries[$0] != nil }
+        return Self.placingReleasedFilesAfterTheirTwins(ordered) { remoteView.entries[$0] == nil }
+    }
+
+    /// `ordered` with the readable file of every encrypted twin that is gone from the server (an unlock or a release
+    /// finished on another device) moved right behind that twin. The twin is removed here first, so the readable
+    /// file it was replaced with can come in the same run: the store refuses a readable file beside its twin
+    /// (`VaultLocalStore.write`), and that still holds for a twin the server keeps.
+    static func placingReleasedFilesAfterTheirTwins(
+        _ ordered: [String], isGoneFromServer: (String) -> Bool
+    ) -> [String] {
+        let suffix = "." + LockedFile.pathExtension
+        let present = Set(ordered)
+        var deferred = Set<String>()
+        for path in ordered where path.hasSuffix(suffix) && isGoneFromServer(path) {
+            let readable = String(path.dropLast(suffix.count))
+            if present.contains(readable) { deferred.insert(readable) }
+        }
+        guard !deferred.isEmpty else { return ordered }
+        var result: [String] = []
+        result.reserveCapacity(ordered.count)
+        for path in ordered where !deferred.contains(path) {
+            result.append(path)
+            if path.hasSuffix(suffix) {
+                let readable = String(path.dropLast(suffix.count))
+                if deferred.contains(readable) { result.append(readable) }
+            }
+        }
+        return result
     }
 
     /// A path the filter allows but this run leaves out (a lock journal file without lock support): a later run with

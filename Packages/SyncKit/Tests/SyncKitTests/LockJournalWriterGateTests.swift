@@ -103,4 +103,29 @@ extension LockJournalSyncTests {
         // A file without an encrypted twin is written as before.
         #expect(try await store.write(Data("other".utf8), to: "other.png", expectedHash: nil))
     }
+
+    @Test func anUnlockFinishedOnAnotherDeviceBringsTheReadableFileInTheSameRun() async throws {
+        let root = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        defer { try? FileManager.default.removeItem(at: root) }
+        try FileManager.default.createDirectory(
+            at: root.appendingPathComponent(".note62"), withIntermediateDirectories: true)
+        let vault = try Vault.open(at: root)
+        try vault.createFile(cipher, at: "Secret.md.n62lock")
+        let mac = SyncEngine(
+            local: VaultLocalStore(vault: vault), adapter: InMemorySyncAdapter(server: server),
+            storage: InMemoryStateStorage(), options: SyncOptions(deviceName: "Mac"), clock: { [clock] in clock.now })
+        try await mac.sync()
+        let phone = device("Phone", journal: false)
+        try await phone.sync()
+        // The phone unlocks the note for good: the twin goes, the readable note takes its place.
+        await phone.local.remove("Secret.md.n62lock")
+        await phone.local.put("Secret.md", "readable again\n")
+        clock.advance(by: 10)
+        try await phone.sync()
+
+        try await mac.sync()
+        let secret = root.appendingPathComponent("Secret.md")
+        #expect(try String(contentsOf: secret, encoding: .utf8) == "readable again\n")
+        #expect(!FileManager.default.fileExists(atPath: root.appendingPathComponent("Secret.md.n62lock").path))
+    }
 }
