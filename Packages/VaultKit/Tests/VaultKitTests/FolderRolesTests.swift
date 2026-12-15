@@ -238,7 +238,7 @@ import Testing
             try folder.mkdir("Areas")
             let other = try Vault.open(at: folder.url)
             try other.setFolderRole(.areas, to: "Areas")
-            #expect(vault.folderRoles.isEmpty)  // this value has not seen it
+            #expect(vault.folderRoles[.areas] == "Areas")  // the openers of one folder share the roles
             try vault.move(from: "Areas", to: "Oblasti")
             #expect(try Vault.open(at: folder.url).folderRoles[.areas] == "Oblasti")
             #expect(vault.folderRoles[.areas] == "Oblasti")

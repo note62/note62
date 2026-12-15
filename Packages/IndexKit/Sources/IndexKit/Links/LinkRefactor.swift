@@ -524,7 +524,7 @@ extension VaultIndex {
     }
 
     /// Paths of the notes whose links resolve to the attachment.
-    func notesLinking(toAttachment path: String) async throws -> [String] {
+    public func notesLinking(toAttachment path: String) async throws -> [String] {
         try await read { db in
             try String.fetchAll(
                 db,

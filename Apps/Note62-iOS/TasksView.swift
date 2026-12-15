@@ -68,7 +68,7 @@ private struct TasksContent: View {
     }
 
     private var rolesKey: String {
-        session.vault.folderRoles.assigned.map { "\($0.role.rawValue)=\($0.path)" }.joined(separator: ";")
+        session.vault.folderRoles.fingerprint
     }
 
     private func title(_ kind: TaskViewKind) -> Text {
@@ -138,10 +138,10 @@ private struct TasksContent: View {
     @ViewBuilder private var empty: some View {
         if model.kind == .today {
             ContentUnavailableView(
-                "Nothing is burning today", systemImage: "checkmark.circle",
+                "Nothing is burning today", icon: .tasks,
                 description: Text("A task with a date looks like `- [ ] Call the plumber @2026-12-24`."))
         } else {
-            ContentUnavailableView("No tasks here", systemImage: "checkmark.circle")
+            ContentUnavailableView("No tasks here", icon: .tasks)
         }
     }
 }
@@ -154,11 +154,11 @@ private struct FailureBar: View {
 
     var body: some View {
         HStack(spacing: 8) {
-            Image(systemName: "exclamationmark.triangle").foregroundStyle(palette.dangerText)
+            AppIconView(.alert).foregroundStyle(palette.dangerText)
             Text(verbatim: TaskEditFailureText.message(failure)).font(.footnote)
             Spacer(minLength: 0)
             Button(action: dismiss) {
-                Image(systemName: "xmark").frame(width: 44, height: 44)
+                AppIconView(.close).frame(width: 44, height: 44)
             }
             .buttonStyle(.plain)
             .accessibilityLabel(Text("Dismiss"))

@@ -27,7 +27,7 @@ struct AgentEditor: View {
                 fields(agent)
             } label: {
                 HStack {
-                    Label(agent.name, systemImage: "terminal")
+                    Label(agent.name, icon: .terminal)
                     Spacer()
                     if current.defaultAgentID == agent.id {
                         Text("Default").foregroundStyle(.secondary).font(.caption)
@@ -86,7 +86,7 @@ struct AgentEditor: View {
                     Text(variable).font(.system(.body, design: .monospaced))
                     Spacer()
                     if settings.hasACPSecret(agent: agent.id, variable: variable) {
-                        Label("Stored in the Keychain", systemImage: "checkmark.circle.fill")
+                        Label("Stored in the Keychain", icon: .checkCircle)
                             .foregroundStyle(.green).font(.caption)
                     } else {
                         Text("No value").foregroundStyle(.secondary).font(.caption)
@@ -94,7 +94,7 @@ struct AgentEditor: View {
                     Button {
                         Task { await settings.removeACPSecret(agent: agent.id, variable: variable, for: vaultID) }
                     } label: {
-                        Image(systemName: "minus.circle")
+                        AppIconView(.minusCircle)
                     }
                     .buttonStyle(.plain)
                     .foregroundStyle(chrome.faint)

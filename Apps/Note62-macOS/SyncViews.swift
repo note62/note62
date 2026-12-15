@@ -29,6 +29,7 @@ enum SettingsTab {
     static let editor = "editor"
     static let vault = "vault"
     static let security = "security"
+    static let diagnostics = "diagnostics"
 }
 
 // MARK: - Sync status
@@ -56,7 +57,7 @@ struct SyncPill: View {
                     if indicator == .syncing {
                         ProgressView().controlSize(.mini).scaleEffect(0.7)
                     } else {
-                        Image(systemName: symbol).font(.system(size: 12, weight: .regular))
+                        AppIconView(symbol, size: 13)
                     }
                 }
                 .foregroundStyle(style.dot)
@@ -101,12 +102,12 @@ struct SyncPill: View {
         }
     }
 
-    private var symbol: String {
+    private var symbol: AppIcon {
         switch indicator {
-        case .off: "icloud.slash"
-        case .synced: "checkmark.icloud"
-        case .syncing: "arrow.triangle.2.circlepath.icloud"
-        case .error, .conflicts, .incomplete: "exclamationmark.icloud"
+        case .off: .cloudOff
+        case .synced: .cloudCheck
+        case .syncing: .cloudSync
+        case .error, .conflicts, .incomplete: .cloudAlert
         }
     }
 
@@ -273,7 +274,7 @@ private struct CollisionRows: View {
         VStack(alignment: .leading, spacing: 6) {
             Label(
                 "\(groups.reduce(0) { $0 + $1.count }) notes have names that differ only in letter case",
-                systemImage: "exclamationmark.triangle"
+                icon: .alert
             )
             .fontWeight(.medium)
             .foregroundStyle(.orange)
@@ -296,8 +297,13 @@ private struct CollisionRows: View {
 private struct ReportRows: View {
     let report: SyncReport
 
+    private var isIdle: Bool {
+        let lockIssues = report.lockDeferred.count + report.lockJournalFailures.count
+        return report.madeNoChanges && report.failed.isEmpty && report.skipped.isEmpty && lockIssues == 0
+    }
+
     var body: some View {
-        if report.madeNoChanges && report.failed.isEmpty && report.skipped.isEmpty {
+        if isIdle {
             Text("Nothing to synchronize.").foregroundStyle(.secondary)
         }
         count("Uploaded", report.uploaded.count)
@@ -305,8 +311,10 @@ private struct ReportRows: View {
         count("Deleted", report.deletedLocal.count + report.deletedRemote.count)
         count("Merged", report.merged.count)
         count("Skipped, too large", report.skipped.count)
+        count("Kept readable, waiting for the lock", report.lockDeferred.count)
+        count("Lock records not synchronized", report.lockJournalFailures.count)
         if !report.failed.isEmpty {
-            Label("\(report.failed.count) files could not be synchronized.", systemImage: "exclamationmark.triangle")
+            Label("\(report.failed.count) files could not be synchronized.", icon: .alert)
                 .foregroundStyle(.orange)
         }
     }
@@ -331,7 +339,7 @@ struct SyncFailureText: View {
             Label {
                 Text(message)
             } icon: {
-                Image(systemName: "exclamationmark.triangle.fill").foregroundStyle(.orange)
+                AppIconView(.alert).foregroundStyle(.orange)
             }
             .fontWeight(.medium)
             if !failure.detail.isEmpty, failure.kind != .suspiciousDeletion {
@@ -470,7 +478,7 @@ private struct SyncSettingsForm: View {
             ProgressView().controlSize(.small)
         case .passed(let protection):
             VStack(alignment: .leading, spacing: 2) {
-                Label("The connection works.", systemImage: "checkmark.circle.fill")
+                Label("The connection works.", icon: .checkCircle)
                     .foregroundStyle(.green)
                 Text(protectionText(protection)).font(.caption).foregroundStyle(.secondary)
             }
@@ -506,7 +514,7 @@ struct SetupErrorText: View {
                 }
             }
         } icon: {
-            Image(systemName: "exclamationmark.triangle.fill").foregroundStyle(.orange)
+            AppIconView(.alert).foregroundStyle(.orange)
         }
     }
 }

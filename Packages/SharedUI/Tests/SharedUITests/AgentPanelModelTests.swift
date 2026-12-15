@@ -69,6 +69,22 @@ import VaultKit
         return nil
     }
 
+    /// A change that waits for approval, as the quick actions of the panel make it (the agent writes at once).
+    private func pendingProposal(
+        _ setup: Setup, path: String = "Garden.md", panel: AgentPanelModel? = nil
+    ) async throws -> EditProposal {
+        let panel = panel ?? setup.panel
+        let store = ProposalStore(vault: setup.session.vault, excludedFolders: panel.effective.excludedFolders)
+        let base = try await store.currentText(of: path)
+        let proposal = try await store.propose(
+            path: path, summary: "Adds a due date.", base: base,
+            proposed: base.replacingOccurrences(of: "- [ ] Buy seeds", with: "- [ ] Buy seeds @2026-12-14"))
+        panel.quickProposals = store
+        panel.quickExcludedFolders = panel.effective.excludedFolders
+        panel.append(.proposal(proposal, problem: nil, isBusy: false))
+        return proposal
+    }
+
     private func editCall(path: String = "Garden.md") -> ScriptedAgentProvider.Step {
         .tool(
             name: "propose_edit",
@@ -185,9 +201,9 @@ import VaultKit
     }
 
     @Test func aNewConversationForgetsTheOldOneAndRejectsPendingProposals() async throws {
-        let setup = try await setup([[editCall()], [.text("Suggested.")], [.text("Fresh.")]])
+        let setup = try await setup([[.text("Fresh.")]])
         defer { finish(setup) }
-        #expect(await ask(setup, "Add a date"))
+        let pending = try await pendingProposal(setup)
         #expect(proposal(in: setup.panel)?.0.status == .pending)
 
         setup.panel.newConversation()
@@ -201,6 +217,7 @@ import VaultKit
         #expect(
             try String(contentsOf: setup.folder.url.appendingPathComponent("Garden.md"), encoding: .utf8).contains(
                 "Buy seeds\n"))
+        _ = pending
     }
 
     @Test func aNewConversationDuringATurnCancelsItAndIgnoresLateEvents() async throws {
@@ -246,11 +263,23 @@ import VaultKit
 
     // MARK: Proposals
 
-    @Test func approvingAProposalWritesTheNote() async throws {
-        let setup = try await setup([[editCall()], [.text("I suggest a date.")]])
+    @Test func theAgentWritesAtOnceAndTheConversationShowsTheAppliedChange() async throws {
+        let setup = try await setup([[editCall()], [.text("I added a date.")]])
         defer { finish(setup) }
         #expect(await ask(setup, "Add a date"))
-        let (pending, _) = try #require(proposal(in: setup.panel))
+        let (applied, problem) = try #require(proposal(in: setup.panel))
+        #expect(applied.status == .applied)
+        #expect(problem == nil)
+        #expect(applied.path == "Garden.md")
+        #expect(applied.diff.contains { $0.kind == .added && $0.text.contains("@2026-12-14") })
+        #expect(try setup.folder.text("Garden.md").contains("- [ ] Buy seeds @2026-12-14"))
+        #expect(setup.panel.activity != .waitingForApproval)
+    }
+
+    @Test func approvingAProposalWritesTheNote() async throws {
+        let setup = try await setup([])
+        defer { finish(setup) }
+        let pending = try await pendingProposal(setup)
         #expect(pending.status == .pending)
         #expect(pending.path == "Garden.md")
         #expect(pending.summary == "Adds a due date.")
@@ -266,10 +295,9 @@ import VaultKit
     }
 
     @Test func rejectingAProposalLeavesTheNoteAlone() async throws {
-        let setup = try await setup([[editCall()], [.text("Suggested.")]])
+        let setup = try await setup([])
         defer { finish(setup) }
-        #expect(await ask(setup, "Add a date"))
-        let (pending, _) = try #require(proposal(in: setup.panel))
+        let pending = try await pendingProposal(setup)
         let before = try setup.folder.text("Garden.md")
 
         await setup.panel.reject(pending.id)
@@ -283,10 +311,9 @@ import VaultKit
     }
 
     @Test func aNoteThatChangedMeanwhileIsAConflict() async throws {
-        let setup = try await setup([[editCall()], [.text("Suggested.")]])
+        let setup = try await setup([])
         defer { finish(setup) }
-        #expect(await ask(setup, "Add a date"))
-        let (pending, _) = try #require(proposal(in: setup.panel))
+        let pending = try await pendingProposal(setup)
         try setup.folder.write("Garden.md", "# Garden\n\n- [ ] Buy seeds and soil\n")
 
         await setup.panel.approve(pending.id)
@@ -295,7 +322,7 @@ import VaultKit
         #expect(try setup.folder.text("Garden.md") == "# Garden\n\n- [ ] Buy seeds and soil\n")
     }
 
-    @Test func aNewNoteIsCreatedOnApproval() async throws {
+    @Test func aNewNoteIsCreatedAtOnce() async throws {
         let create = ScriptedAgentProvider.Step.tool(
             name: "create_note",
             input: .object([
@@ -305,20 +332,16 @@ import VaultKit
         let setup = try await setup([[create], [.text("Here.")]])
         defer { finish(setup) }
         #expect(await ask(setup, "Make a note"))
-        let (pending, _) = try #require(proposal(in: setup.panel))
-        #expect(pending.kind == .create)
-        await setup.panel.approve(pending.id)
-        #expect(proposal(in: setup.panel)?.0.status == .applied)
+        let (created, _) = try #require(proposal(in: setup.panel))
+        #expect(created.kind == .create)
+        #expect(created.status == .applied)
         #expect(try setup.folder.text("Plans/Spring.md") == "# Spring\n")
     }
 
     @Test func aProposalIsNotWrittenIntoAFolderExcludedMeanwhile() async throws {
-        let setup = try await setup(
-            [[editCall(path: "Personal/Garden.md")], [.text("Done.")]],
-            files: ["Personal/Garden.md": "# Garden\n\n- [ ] Buy seeds\n"])
+        let setup = try await setup([], files: ["Personal/Garden.md": "# Garden\n\n- [ ] Buy seeds\n"])
         defer { finish(setup) }
-        #expect(await ask(setup, "Add a date"))
-        let (pending, _) = try #require(proposal(in: setup.panel))
+        let pending = try await pendingProposal(setup, path: "Personal/Garden.md")
         // The settings change while nothing calls `applySettings()` (the panel is not on screen).
         setup.settings.addExcludedFolder("Personal")
         await setup.panel.approve(pending.id)
@@ -502,10 +525,9 @@ extension AgentPanelModelTests {
     }
 
     @Test func aProposalIsCheckedAgainstWhatWasTypedInTheNote() async throws {
-        let setup = try await setup([[editCall()], [.text("Suggested.")]])
+        let setup = try await setup([])
         defer { finish(setup) }
-        #expect(await ask(setup, "Add a date"))
-        let (pending, _) = try #require(proposal(in: setup.panel))
+        let pending = try await pendingProposal(setup)
         // The user types into the note and approves before the autosave wrote it.
         setup.session.open("Garden.md")
         #expect(await eventually { setup.session.openNote != nil })
@@ -523,17 +545,14 @@ extension AgentPanelModelTests {
     }
 
     @Test func aProposalIsNotApprovedWhileTheNoteCannotBeWritten() async throws {
-        let setup = try await setup([[editCall()], [.text("Suggested.")]])
+        let setup = try await setup([])
         defer { finish(setup) }
         let before = try setup.folder.text("Garden.md")
-        // The message goes out, but the note of the proposal cannot be written.
+        // The note of the proposal cannot be written (the editor holds changes that were not saved).
         let panel = AgentPanelModel(
             vault: setup.session.vault, settings: setup.settings, indexProvider: { setup.session.index },
             willSend: { $0 == nil }, providerFactory: { _, _ in setup.provider })
-        panel.draft = "Add a date"
-        panel.send()
-        #expect(await eventually { !panel.isRunning })
-        let (pending, _) = try #require(proposal(in: panel))
+        let pending = try await pendingProposal(setup, panel: panel)
 
         await panel.approve(pending.id)
         #expect(proposal(in: panel)?.1 == .noteNotSaved)

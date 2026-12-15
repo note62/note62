@@ -223,7 +223,7 @@ struct RoleFolderPopup: View {
             Divider()
             Picker("", selection: $selection) {
                 ForEach(folders, id: \.self) { name in
-                    Label(name, systemImage: "folder").tag(RoleChoice.folder(name))
+                    Label(name, icon: .folder).tag(RoleChoice.folder(name))
                 }
             }
             .pickerStyle(.inline)
@@ -231,7 +231,7 @@ struct RoleFolderPopup: View {
         } label: {
             HStack(spacing: 6) {
                 current.lineLimit(1)
-                Image(systemName: "chevron.up.chevron.down").font(.system(size: 8, weight: .semibold))
+                AppIconView(.chevronsUpDown, size: 9)
             }
         }
         .menuStyle(.button)
@@ -244,7 +244,7 @@ struct RoleFolderPopup: View {
         switch selection {
         case .notAssigned: Text("Not assigned").italic().foregroundStyle(chrome.muted)
         case .dontUse: Text("Don’t use").italic().foregroundStyle(chrome.muted)
-        case .folder(let name): Label(name, systemImage: "folder")
+        case .folder(let name): Label(name, icon: .folder)
         }
     }
 }

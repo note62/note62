@@ -8,7 +8,7 @@ import VaultKit
 struct ProposalWaitingTests {
     private func makeProposal(_ env: Env, old: String = "two", new: String = "2") async throws -> EditProposal {
         try #require(
-            await env.call(
+            await env.pendingProposal(
                 "propose_edit", ["path": "Plan.md", "old_text": .string(old), "new_text": .string(new), "summary": "s"]
             )
             .proposal)

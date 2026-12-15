@@ -21,7 +21,7 @@ struct WriteDone {
     var summary: String
     var version: String?
     var proposal: String?
-    /// The new path of a proposed move, for the audit log only.
+    /// The new path of a proposed move, or the place in the trash of a deleted item; for the audit log only.
     var proposedDestination: String?
     var bytes: Int?
     var extra: [String: JSONValue] = [:]
@@ -430,6 +430,7 @@ struct NoteWriter: Sendable {
         case .conflict: ToolError("The note was changed by someone else. Nothing was overwritten.")
         case .fileTooLarge: ToolError("The note is too large.")
         case .notUTF8: ToolError("The note is not valid UTF-8 text.")
+        case .noteBeingLocked: ToolError("The note is being locked right now. Nothing was changed.")
         default: ToolError("The vault could not be written.")
         }
     }

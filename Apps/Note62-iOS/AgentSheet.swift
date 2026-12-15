@@ -13,7 +13,7 @@ struct AgentToolbarButton: View {
             Button {
                 showsSheet = true
             } label: {
-                Image(systemName: "sparkles")
+                AppIconView(.agent)
             }
             .accessibilityLabel(Text("Agent"))
             .sheet(isPresented: $showsSheet) { AgentSheet(model: host.panel, settings: host.settings) }
@@ -54,14 +54,14 @@ struct AgentSheet: View {
                         Button {
                             showsHistory = true
                         } label: {
-                            Image(systemName: "clock.arrow.circlepath")
+                            AppIconView(.historyRestore)
                         }
                         .accessibilityLabel(Text("Conversation History"))
                     }
                     Button {
                         model.newConversation()
                     } label: {
-                        Image(systemName: "square.and.pencil")
+                        AppIconView(.newNote)
                     }
                     .disabled(model.entries.isEmpty && !model.isRunning)
                     .accessibilityLabel(Text("New Conversation"))
@@ -106,7 +106,7 @@ struct AgentSheet: View {
                     model.selectProvider(choice)
                 } label: {
                     if model.isSelected(choice) {
-                        Label(choice.displayName, systemImage: "checkmark")
+                        Label(choice.displayName, icon: .check)
                     } else {
                         Text(choice.displayName)
                     }
@@ -119,7 +119,7 @@ struct AgentSheet: View {
                         model.selectBackend(choice)
                     } label: {
                         if model.backend == choice {
-                            Label(model.remoteAgentTitle(id), systemImage: "checkmark")
+                            Label(model.remoteAgentTitle(id), icon: .check)
                         } else {
                             Text(model.remoteAgentTitle(id))
                         }
@@ -127,14 +127,14 @@ struct AgentSheet: View {
                 }
             }
             if !providers.isEmpty || !remote.isEmpty { Divider() }
-            Button("Settings", systemImage: "gearshape") { showsSettings = true }
+            Button("Settings", icon: .settings) { showsSettings = true }
         } label: {
             if let name = model.remoteAgentName {
                 Text(name)
             } else if !model.providerMenuChoices(.iOS).isEmpty || !model.offeredRemoteAgents(.iOS).isEmpty {
                 Text(model.provider.displayName)
             } else {
-                Image(systemName: "gearshape")
+                AppIconView(.settings)
             }
         }
         .accessibilityLabel(Text("Agent Settings"))
@@ -151,7 +151,7 @@ private struct AgentEmptyView: View {
     var body: some View {
         ScrollView {
             VStack(spacing: 10) {
-                Image(systemName: "sparkles").font(.largeTitle).foregroundStyle(.tint).accessibilityHidden(true)
+                AppIconView(.agent, size: 39.5).foregroundStyle(.tint).accessibilityHidden(true)
                 if case .onDeviceUnavailable(let reason) = model.availability {
                     Text("AI on this device is not available").font(.headline)
                     Text(AgentTexts.reason(reason))
@@ -207,31 +207,22 @@ private struct AgentEmptyView: View {
     private var intro: String {
         switch model.emptyIntro {
         case .askSearchDraft: String(localized: "Ask about your notes, search them, or have the agent draft a change.")
-        case .askSearch: String(localized: "Ask about your notes or search them.")
         case .askOpenNote: String(localized: "Ask about the open note or the text you selected.")
         }
     }
 
     private var note: String {
         switch model.emptyNote {
-        case .approval:
+        case .writesDirectly:
             String(
                 localized:
-                    "The agent never changes a note on its own: you approve each change, as the permission level in Settings says."
+                    "The agent changes your notes by itself, without asking. You see each change in the conversation."
             )
-        case .readOnly: String(localized: "The agent reads and searches your notes and changes nothing.")
         case .answersOnly: String(localized: "This model only answers: it does not change your notes.")
         case .ownTools:
             String(
                 localized:
-                    // swiftlint:disable:next line_length
-                    "This agent may write with its own tools if you allow it. Note62 shows every such change with a diff, and you can undo it."
-            )
-        case .ownToolsRefused:
-            String(
-                localized:
-                    // swiftlint:disable:next line_length
-                    "Note62 refuses this agent’s own requests to write, so it has to propose changes. An agent that writes without asking cannot be stopped: Note62 then shows the change with a diff, and you can undo it."
+                    "This agent works with full rights: it reads and changes the files of your vault by itself, without asking."
             )
         }
     }
@@ -278,8 +269,7 @@ private struct AgentComposerView: View {
                 Button {
                     if model.isRunning { model.cancel() } else { model.send() }
                 } label: {
-                    Image(systemName: model.isRunning ? "stop.circle.fill" : "arrow.up.circle.fill")
-                        .font(.system(size: 30))
+                    AppIconView(model.isRunning ? .stopCircle : .send, size: 33)
                 }
                 .disabled(!model.isRunning && !model.canSend)
                 .accessibilityLabel(model.isRunning ? Text("Stop") : Text("Send"))
@@ -303,7 +293,7 @@ private struct AgentChip: View {
     var body: some View {
         HStack(spacing: 6) {
             Text(title).font(.caption.weight(.semibold)).lineLimit(1)
-            Button(action: remove) { Image(systemName: "xmark").font(.caption2.weight(.bold)) }
+            Button(action: remove) { AppIconView(.close, size: 13) }
                 .buttonStyle(.plain)
                 .accessibilityLabel(Text(removeLabel))
         }

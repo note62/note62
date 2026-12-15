@@ -30,6 +30,7 @@ extension VaultSession {
                 self.note = .failed(path: path, failure)
                 self.pendingReveal = nil
                 self.noteBecameUnreadable(path)
+                if failure == .notFound { self.closeTabsOfVanishedNote(path) }
             }
         }
     }

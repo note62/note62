@@ -16,23 +16,24 @@ struct SettingsView: View {
     private struct TabItem {
         let id: String
         let title: LocalizedStringKey
-        let symbol: String
+        let symbol: AppIcon
     }
 
     /// Wide enough for the row of tabs in every language of the app.
-    static let width: CGFloat = 740
+    static let width: CGFloat = 830
     static let minHeight: CGFloat = 420
     static let defaultHeight: CGFloat = 760
 
     private static let tabs = [
-        TabItem(id: SettingsTab.general, title: "General", symbol: "gearshape"),
-        TabItem(id: SettingsTab.appearance, title: "Appearance", symbol: "paintpalette"),
-        TabItem(id: SettingsTab.editor, title: "Editor", symbol: "text.alignleft"),
-        TabItem(id: SettingsTab.vault, title: "Vault", symbol: "folder"),
-        TabItem(id: SettingsTab.security, title: "Security", symbol: "lock"),
-        TabItem(id: SettingsTab.sync, title: "Synchronization", symbol: "arrow.triangle.2.circlepath"),
-        TabItem(id: SettingsTab.tasks, title: "Tasks", symbol: "checklist"),
-        TabItem(id: SettingsTab.agent, title: "Agent", symbol: "sparkles"),
+        TabItem(id: SettingsTab.general, title: "General", symbol: .settings),
+        TabItem(id: SettingsTab.appearance, title: "Appearance", symbol: .palette),
+        TabItem(id: SettingsTab.editor, title: "Editor", symbol: .alignLeft),
+        TabItem(id: SettingsTab.vault, title: "Vault", symbol: .folder),
+        TabItem(id: SettingsTab.security, title: "Security", symbol: .lock),
+        TabItem(id: SettingsTab.sync, title: "Synchronization", symbol: .sync),
+        TabItem(id: SettingsTab.tasks, title: "Tasks", symbol: .tasks),
+        TabItem(id: SettingsTab.agent, title: "Agent", symbol: .agent),
+        TabItem(id: SettingsTab.diagnostics, title: "Diagnostics", symbol: .tools),
     ]
 
     /// The tabs are a row of the buttons of the app on a solid bar (no system toolbar, which is translucent).
@@ -44,7 +45,7 @@ struct SettingsView: View {
                         tab = item.id
                     } label: {
                         VStack(spacing: 3) {
-                            Image(systemName: item.symbol).font(.system(size: 16, weight: .regular)).frame(height: 20)
+                            AppIconView(item.symbol, size: 17.5).frame(height: 20)
                             Text(item.title).lineLimit(1).fixedSize()
                         }
                         // As wide as its title: equal widths cut the long ones (“Synchronization”).
@@ -89,7 +90,7 @@ struct SettingsView: View {
             Label {
                 Text("These settings apply to the vault “\(vault.name)”.")
             } icon: {
-                Image(systemName: "folder")
+                AppIconView(.folder)
             }
             .font(.callout)
             .foregroundStyle(chrome.muted)
@@ -102,7 +103,7 @@ struct SettingsView: View {
     }
 
     private static let vaultTabs: Set<String> = [
-        SettingsTab.vault, SettingsTab.security, SettingsTab.sync, SettingsTab.agent,
+        SettingsTab.vault, SettingsTab.security, SettingsTab.sync, SettingsTab.agent, SettingsTab.diagnostics,
     ]
 
     @ViewBuilder private var pane: some View {
@@ -114,6 +115,7 @@ struct SettingsView: View {
         case SettingsTab.sync: SyncSettingsView()
         case SettingsTab.tasks: TaskSettingsView()
         case SettingsTab.agent: AgentSettingsView()
+        case SettingsTab.diagnostics: DiagnosticsSettingsView()
         default: GeneralSettingsView()
         }
     }
@@ -274,7 +276,7 @@ struct ThemeProblemRow: View {
                         ? "The theme “\(problem.folder)” in the vault was not loaded."
                         : "The theme “\(problem.folder)” was not loaded.")
             } icon: {
-                Image(systemName: "exclamationmark.triangle.fill").foregroundStyle(.orange)
+                AppIconView(.alert).foregroundStyle(.orange)
             }
             .font(.callout.weight(.medium))
             ForEach(problem.issues, id: \.self) { issue in
@@ -391,6 +393,7 @@ struct EditorSettingsView: View {
     @Environment(\.chrome) private var chrome
     @AppStorage(EditorSetting.lineNumbersKey) private var lineNumbers = true
     @AppStorage(EditorSetting.fontSizeKey) private var fontSize = TextSize.default
+    @AppStorage(EditorSetting.strictLineBreaksKey) private var strictLineBreaks = false
 
     var body: some View {
         Form {
@@ -416,6 +419,11 @@ struct EditorSettingsView: View {
             } footer: {
                 Text("Line numbers hint")
             }
+            Section {
+                Toggle("Strict Line Breaks", isOn: $strictLineBreaks)
+            } footer: {
+                Text("Strict line breaks hint")
+            }
         }
         .formStyle(.grouped)
         .padding(.vertical, 4)
@@ -428,6 +436,8 @@ enum EditorSetting {
     static let lineNumbersKey = "editorLineNumbers"
     /// The size of the text of the editor in points (`TextSize`); the preview follows it. Stored once changed.
     static let fontSizeKey = "editorFontSize"
+    /// Off by default: the preview and the exports draw a single line break as `<br>` (docs/02). Stored once changed.
+    static let strictLineBreaksKey = "editorStrictLineBreaks"
 }
 
 /// A tab of the Settings window: the icon over the name, the selected one tinted like a selected button of the app

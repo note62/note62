@@ -31,6 +31,9 @@ public enum NoteLockFailure: Error, Equatable, Sendable {
     /// The person chose not to protect the notes when asked what to do with the conversations that cannot be encrypted
     /// (`VaultSession.confirmHistoryLoss`). Nothing was changed.
     case cancelled
+    /// Part of the vault cannot be read, so it is not certain which notes use the attachments of these notes. Nothing
+    /// was changed: the notes stay as they are until the whole vault can be read.
+    case vaultNotFullyRead
     case failed(String)
 }
 
@@ -47,6 +50,8 @@ public struct FolderLockResult: Equatable, Sendable {
     /// The new paths of the notes that were processed.
     public var succeeded: [String] = []
     public var failures: [Failure] = []
+    /// What happened to the attachments of the notes (docs/16).
+    public var attachments = AttachmentProtectionReport()
 
     public init(succeeded: [String] = [], failures: [Failure] = []) {
         self.succeeded = succeeded
@@ -201,6 +206,8 @@ extension VaultSession {
 
     func notesDidUnlock() {
         if case .locked(let path) = note { loadNote(path) }
+        // A transition that could not be finished without the key (docs/16, journal).
+        if !lockJournal.pending().isEmpty { Task { await recoverLockTransitions() } }
     }
 
     /// ⌘L: locks all locked notes of the vault (the key leaves the memory). `false` when the open note could not
@@ -287,18 +294,28 @@ extension VaultSession {
 
     /// Encrypts a note: `Note.md` becomes `Note.md.n62lock`. Needs no password (the public key is enough), but the
     /// vault must have keys (``VaultLockModel/setUp(password:withRecovery:)``).
-    public func lockNote(_ path: String) async throws {
-        let result = try await lockNotes(at: [path])
+    ///
+    /// The attachments the note links to are encrypted too (docs/16). `shared` says what happens to the ones that
+    /// other notes link to as well; ask with ``attachmentPlan(forLocking:)`` first. The report tells which
+    /// attachments could not be protected.
+    @discardableResult
+    public func lockNote(
+        _ path: String, sharedAttachments shared: SharedAttachmentChoice = .copy
+    ) async throws -> AttachmentProtectionReport {
+        let result = try await lockNotes(at: [path], shared: shared)
         if let failure = result.failures.first { throw failure.reason }
+        return result.attachments
     }
 
     /// Locks every note in a folder (and its subfolders). Notes that fail are reported, the others are locked.
-    public func lockFolder(_ path: String) async throws -> FolderLockResult {
+    public func lockFolder(
+        _ path: String, sharedAttachments shared: SharedAttachmentChoice = .copy
+    ) async throws -> FolderLockResult {
         guard let folder = root.item(at: path), folder.isFolder else { throw NoteLockFailure.notAvailable(path) }
         let notes = Self.plainNotePaths(in: folder)
         // Before anything changes: the keys must be readable and their suite usable on this device.
         _ = try requireUsableKey()
-        return try await markAndLock(folder: path, notes: notes)
+        return try await markAndLock(folder: path, notes: notes, shared: shared)
     }
 
     private static func plainNotePaths(in item: TreeItem) -> [String] {
@@ -343,9 +360,10 @@ extension VaultSession {
         }
     }
 
-    /// `lockSession`: the whole session locks afterwards (docs/16): the text of the note that was just locked must
-    /// not stay on the screen because the session happened to be unlocked.
-    func lockNotes(at paths: [String], lockSession: Bool = true) async throws -> FolderLockResult {
+    /// `lockSession`: the whole session locks afterwards (docs/16), so the locked text does not stay on the screen.
+    func lockNotes(
+        at paths: [String], lockSession: Bool = true, shared: SharedAttachmentChoice = .copy
+    ) async throws -> FolderLockResult {
         for path in paths {
             guard let item = root.item(at: path), item.kind == .note, !item.isLocked else {
                 throw NoteLockFailure.notAvailable(path)
@@ -355,6 +373,7 @@ extension VaultSession {
         // readable and their suite works on this device. A hybrid key on a system without X-Wing refuses here, so the
         // agent history and the open note stay as they are.
         let key = try requireUsableKey()
+        await locks.recovery?.value  // the leftovers of an earlier run are settled before anything is planned
         // Before the open note is closed: a refusal must leave it open.
         try settleClosedNotes(in: paths)
         let reopened = try closeOpenNote(in: paths)
@@ -363,22 +382,58 @@ extension VaultSession {
         // conversations that cannot be encrypted).
         try await protectHistory(of: paths, reopening: reopened)
         for observer in observers.protection.values { observer(paths) }
-        // Until the plain files are gone nothing may open or write them (a late autosave would bring one back).
+        // Until the plain files are gone nothing may open or write them (a late autosave would bring one back); each
+        // window releases only its own hold.
         let locking = Set(paths.map(VaultPath.normalized))
-        pathsBeingLocked.formUnion(locking)
         let vault = vault
-        let outcomes = await OffMain.job {
-            paths.map { path in (path, Self.encryptInPlace(vault: vault, path: path, key: key)) }
+        vault.lockGate.begin(locking)
+        let tree = root
+        let device = lockDeviceID
+        let unlocked = locks.currentSession
+        // The attachments are looked at on the saved notes, off the main thread.
+        let plan = await OffMain.job {
+            AttachmentProtection.planProtection(vault: vault, tree: tree, notes: paths)
         }.value
-        pathsBeingLocked.subtract(locking)
+        let names = shared == .copy ? copyNames(for: plan.shared) : [:]
+        // An attachment that only these notes use is encrypted and removed: its editor (a diagram file) is settled
+        // first, as the editor of a note is, so that its text is not written as a readable copy afterwards.
+        let attachmentEditor: String?
+        do {
+            try settleClosedNotes(in: plan.exclusive)
+            attachmentEditor = try closeOpenNote(in: plan.exclusive)
+        } catch {
+            vault.lockGate.end(locking)
+            if let reopened { startOpening(reopened) }  // nothing was changed
+            throw error
+        }
+        let held = holdExclusiveAttachments(of: plan, besides: locking)
+        let job = await runningTransition {
+            await OffMain.job {
+                vault.lockGate.waitForWriters(of: held)  // writes that began earlier finish first
+                return Self.runLock(
+                    LockJobInput(
+                        vault: vault, tree: tree, paths: paths, plan: plan, choice: shared, copyNames: names, key: key,
+                        session: unlocked, device: device))
+            }.value
+        }
+        vault.lockGate.end(held)
         scrubWanted = true
-        return await finish(outcomes, reopen: reopened, lockSession: lockSession)
+        guard case .done(let outcomes, let attachments) = job else {
+            if let reopened { startOpening(reopened) }  // nothing was changed
+            if let attachmentEditor { startOpening(attachmentEditor) }
+            throw NoteLockFailure.failed("the transition journal cannot be written")
+        }
+        return await finish(
+            outcomes, attachments: attachments, reopen: reopened ?? attachmentEditor, lockSession: lockSession)
     }
 
     /// Makes a locked note a plain note again: `Note.md.n62lock` becomes `Note.md`. Needs the unlocked key.
-    public func unlockNotePermanently(_ path: String) async throws {
+    /// The attachments only this note uses are decrypted again; the report tells which could not be.
+    @discardableResult
+    public func unlockNotePermanently(_ path: String) async throws -> AttachmentProtectionReport {
         let result = try await unlockNotes(at: [path])
         if let failure = result.failures.first { throw failure.reason }
+        return result.attachments
     }
 
     /// Unlocks every locked note in a folder for good.
@@ -404,12 +459,28 @@ extension VaultSession {
             throw locks.state == .notConfigured ? NoteLockFailure.notConfigured : NoteLockFailure.notUnlocked
         }
         try requireSupportedSuites(of: paths)
+        await locks.recovery?.value
         let reopened = try closeOpenNote(in: paths)
         let vault = vault
-        let outcomes = await OffMain.job {
-            paths.map { path in (path, Self.decryptInPlace(vault: vault, path: path, session: unlocked)) }
+        let tree = root
+        let device = lockDeviceID
+        // Which attachments only these notes use is read while the notes are still encrypted.
+        let release = await OffMain.job {
+            AttachmentProtection.planRelease(vault: vault, tree: tree, notes: paths, session: unlocked)
         }.value
-        return await finish(outcomes, reopen: reopened)
+        let job = await runningTransition {
+            await OffMain.job {
+                Self.runUnlock(
+                    UnlockJobInput(
+                        vault: vault, paths: paths, release: release.release, owners: release.owners,
+                        issues: release.issues, session: unlocked, device: device))
+            }.value
+        }
+        guard case .done(let outcomes, let attachments) = job else {
+            if let reopened { startOpening(reopened) }  // nothing was changed
+            throw NoteLockFailure.failed("the transition journal cannot be written")
+        }
+        return await finish(outcomes, attachments: attachments, reopen: reopened)
     }
 
     /// Closes the open note when it is one of `paths` (its unsaved changes are written first). Returns it, to be
@@ -444,10 +515,12 @@ extension VaultSession {
         unsavedClosedNotes.removeAll { !$0.isDirty }
     }
 
-    private func finish(
-        _ outcomes: [(String, NoteLockOutcome)], reopen: String?, lockSession: Bool = false
+    func finish(
+        _ outcomes: [(String, NoteLockOutcome)], attachments: AttachmentProtectionReport, reopen: String?,
+        lockSession: Bool = false
     ) async -> FolderLockResult {
         var result = FolderLockResult()
+        result.attachments = attachments
         var renamed: [String: String] = [:]
         for (path, outcome) in outcomes {
             switch outcome {
@@ -469,82 +542,17 @@ extension VaultSession {
         // Also when nothing needed converting (the folder held only locked notes, one of them open).
         if lockSession { locks.lock() }
         if let reopen {
-            // The note that was open: its new file (or the old one when it failed) is shown again.
-            startOpening(renamed[VaultPath.normalized(reopen)] ?? reopen, continuing: true)
+            // The note that was open: its new file (or the old one when it failed) is shown again. An attachment
+            // that was encrypted is shown as the protected file it is now.
+            let protected = reopen + Vault.lockedSuffix
+            if attachments.protected.contains(protected) {
+                select(protected)
+            } else {
+                startOpening(renamed[VaultPath.normalized(reopen)] ?? reopen, continuing: true)
+            }
         }
         persistWorkspace()
         return result
-    }
-
-    // MARK: - Disk work (off the main thread)
-
-    /// Writes `Note.md.n62lock` (never over an existing file), checks it, and only then removes `Note.md`. The
-    /// plain file is not moved to the Trash (that would keep the text) and not overwritten (docs/16: copies in the
-    /// history, synchronization and backups stay).
-    nonisolated static func encryptInPlace(vault: Vault, path: String, key: LockPublicKey) -> NoteLockOutcome {
-        Result { try encryptThrowing(vault: vault, path: path, key: key) }
-            .mapError { ($0 as? NoteLockFailure) ?? .failed("unexpected error") }
-    }
-
-    private nonisolated static func encryptThrowing(vault: Vault, path: String, key: LockPublicKey) throws -> String {
-        let source = try sourceURL(vault, path)
-        let plain: Data
-        do { plain = try Data(contentsOf: source) } catch { throw NoteLockFailure.unreadable(path) }
-        let lockedPath = path + "." + LockedFile.pathExtension
-        let encrypted: Data
-        do { encrypted = try LockedFile.encrypt(plain, to: key) } catch {
-            if error as? LockError == .hybridUnsupported { throw NoteLockFailure.hybridUnsupported }
-            throw NoteLockFailure.failed("encryption failed")
-        }
-        try publish(encrypted, vault: vault, at: lockedPath)
-        guard (try? Data(contentsOf: source)) == plain else { throw NoteLockFailure.sourceChanged(lockedPath) }
-        do { try FileManager.default.removeItem(at: source) } catch {
-            throw NoteLockFailure.failed("the plain file could not be removed")
-        }
-        return lockedPath
-    }
-
-    /// Decrypts `Note.md.n62lock` into `Note.md` (never over an existing file) and removes the locked file.
-    nonisolated static func decryptInPlace(vault: Vault, path: String, session: LockSession) -> NoteLockOutcome {
-        Result { try decryptThrowing(vault: vault, path: path, session: session) }
-            .mapError { ($0 as? NoteLockFailure) ?? .failed("unexpected error") }
-    }
-
-    private nonisolated static func decryptThrowing(vault: Vault, path: String, session: LockSession) throws -> String {
-        let source = try sourceURL(vault, path)
-        let locked: Data
-        do { locked = try Data(contentsOf: source) } catch { throw NoteLockFailure.unreadable(path) }
-        let plain: Data
-        do { plain = try session.decrypt(locked) } catch {
-            if error as? LockError == .hybridUnsupported { throw NoteLockFailure.hybridUnsupported }
-            throw NoteLockFailure.failed("the note cannot be decrypted")
-        }
-        let plainPath = String(path.dropLast(LockedFile.pathExtension.count + 1))
-        try publish(plain, vault: vault, at: plainPath)
-        guard (try? Data(contentsOf: source)) == locked else { throw NoteLockFailure.sourceChanged(plainPath) }
-        do { try FileManager.default.removeItem(at: source) } catch {
-            throw NoteLockFailure.failed("the locked file could not be removed")
-        }
-        return plainPath
-    }
-
-    /// A regular file inside the vault (not a link, not a folder).
-    private nonisolated static func sourceURL(_ vault: Vault, _ path: String) throws -> URL {
-        let url: URL
-        do { url = try vault.url(for: path) } catch { throw NoteLockFailure.notAvailable(path) }
-        let type = (try? FileManager.default.attributesOfItem(atPath: url.path))?[.type] as? FileAttributeType
-        guard type == .typeRegular else { throw NoteLockFailure.notAvailable(path) }
-        return url
-    }
-
-    /// Creates `path` without replacing anything and checks what was written.
-    private nonisolated static func publish(_ data: Data, vault: Vault, at path: String) throws {
-        do { try vault.createFile(data, at: path) } catch VaultError.alreadyExists {
-            throw NoteLockFailure.destinationExists(path)
-        } catch { throw NoteLockFailure.failed("the file cannot be written") }
-        guard let url = try? vault.url(for: path), (try? Data(contentsOf: url)) == data else {
-            throw NoteLockFailure.failed("the written file could not be verified")
-        }
     }
 }
 
