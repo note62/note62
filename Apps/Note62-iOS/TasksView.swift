@@ -68,7 +68,7 @@ private struct TasksContent: View {
     }
 
     private var rolesKey: String {
-        session.vault.folderRoles.assigned.map { "\($0.role.rawValue)=\($0.path)" }.joined(separator: ";")
+        session.vault.folderRoles.fingerprint
     }
 
     private func title(_ kind: TaskViewKind) -> Text {

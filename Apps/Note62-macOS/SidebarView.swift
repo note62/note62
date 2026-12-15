@@ -293,7 +293,8 @@ private struct FilesSidebar: View {
     private func treeRow(_ row: TreeRow, boldFolders: Bool, dimmed: Set<String>) -> some View {
         SidebarRow(
             row: row, isSelected: session.selection == row.id, boldFolder: boldFolders && row.item.isFolder,
-            dimmed: Self.isDimmed(row.id, in: dimmed), isLockedFolder: session.isInLockedFolder(row.id)
+            dimmed: Self.isDimmed(row.id, in: dimmed), isLockedFolder: session.isInLockedFolder(row.id),
+            hasLocalTasks: row.item.isFolder && session.hasLocalTasks(row.id)
         ) {
             choose(row.id)
             if row.item.isFolder, row.isExpandable, !NSEvent.modifierFlags.contains(.command) {
@@ -398,6 +399,8 @@ struct SidebarRow: View {
     var dimmed = false
     /// A folder whose new notes are locked (docs/16).
     var isLockedFolder = false
+    /// A folder with the role "Tasks only in notes" (docs/07).
+    var hasLocalTasks = false
     let choose: () -> Void
     let toggle: () -> Void
     @Environment(\.chrome) private var chrome
@@ -443,6 +446,11 @@ struct SidebarRow: View {
                 AppIconView(.lock, size: 10)
                     .foregroundStyle(chrome.faint)
                     .accessibilityLabel(Text("Locked folder"))
+            }
+            if row.item.isFolder && hasLocalTasks {
+                AppIconView(.tasksOff, size: 10)
+                    .foregroundStyle(chrome.faint)
+                    .accessibilityLabel(Text("Tasks only in notes"))
             }
         }
         .chromeFont(12.5, isSelected || boldFolder ? .semibold : .regular)

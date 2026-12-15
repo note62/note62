@@ -557,6 +557,8 @@ final class EnrichmentJob {
     @ObservationIgnored var taskCountsGeneration = 0
     /// The folder of the role Archive that the task overviews were last read with (docs/07, "Archiv a koš").
     @ObservationIgnored var archiveFolder: String?
+    /// The folders of the role "Tasks only in notes" (docs/07); observed, because the tree marks them.
+    var localTaskFolders: [String] = []
     @ObservationIgnored var taskCountsApplied = 0
     /// How many panels with the tags of tasks are on screen (`VaultSession.taskTagsDidAppear()`); the tags are read
     /// while there is at least one. The generations are for the reads, like the ones of the counts.

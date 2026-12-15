@@ -95,6 +95,7 @@ public enum AppIcon: String, CaseIterable, Sendable {
 
     // Sections and tools
     case tasks = "list-todo"
+    case tasksOff = "list-x"
     case agent = "bot"
     case views = "layers"
     case kanban = "columns-3"

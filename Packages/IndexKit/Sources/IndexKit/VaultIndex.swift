@@ -42,12 +42,16 @@ public final class VaultIndex: Sendable {
     /// The folder with the role Archive, read whenever a task overview is built, so that a change of the role shows
     /// at once (docs/07, "Archiv a koš"). `nil` when the vault has none.
     let archiveFolder: @Sendable () -> String?
+    /// The folders with the role "Tasks only in notes", read the same way (docs/07, "Lokální úkoly").
+    let localTaskFolders: @Sendable () -> [String]
 
     init(
         pool: DatabasePool, vaultID: UUID, databaseURL: URL, rebuildReason: String?,
-        archiveFolder: @escaping @Sendable () -> String? = { nil }
+        archiveFolder: @escaping @Sendable () -> String? = { nil },
+        localTaskFolders: @escaping @Sendable () -> [String] = { [] }
     ) {
         self.archiveFolder = archiveFolder
+        self.localTaskFolders = localTaskFolders
         self.pool = pool
         self.vaultID = vaultID
         self.databaseURL = databaseURL
@@ -78,6 +82,7 @@ public final class VaultIndex: Sendable {
     public static func open(vault: Vault, directory: URL? = nil, mode: OpenMode = .readWrite) throws -> VaultIndex {
         try checkCapabilities()
         let archive: @Sendable () -> String? = { vault.folderRoles[.archive] }
+        let local: @Sendable () -> [String] = { vault.folderRoles.localTaskFolders }
         let folder = try directory ?? defaultDirectory(for: vault.id)
         let file = folder.appendingPathComponent(databaseFileName)
         if mode == .readOnly {
@@ -87,7 +92,8 @@ public final class VaultIndex: Sendable {
             do {
                 let pool = try attempt(file: file, vaultID: vault.id, mode: .readOnly)
                 return VaultIndex(
-                    pool: pool, vaultID: vault.id, databaseURL: file, rebuildReason: nil, archiveFolder: archive)
+                    pool: pool, vaultID: vault.id, databaseURL: file, rebuildReason: nil, archiveFolder: archive,
+                    localTaskFolders: local)
             } catch let error as IndexError {
                 throw error
             } catch {
@@ -102,7 +108,8 @@ public final class VaultIndex: Sendable {
         do {
             let pool = try attempt(file: file, vaultID: vault.id, mode: .readWrite)
             return VaultIndex(
-                pool: pool, vaultID: vault.id, databaseURL: file, rebuildReason: nil, archiveFolder: archive)
+                pool: pool, vaultID: vault.id, databaseURL: file, rebuildReason: nil, archiveFolder: archive,
+                localTaskFolders: local)
         } catch {
             guard isDamage(error) else { throw map(error) }
             let reason = "\(error)"
@@ -110,7 +117,8 @@ public final class VaultIndex: Sendable {
             do {
                 let pool = try attempt(file: file, vaultID: vault.id, mode: .readWrite)
                 return VaultIndex(
-                    pool: pool, vaultID: vault.id, databaseURL: file, rebuildReason: reason, archiveFolder: archive)
+                    pool: pool, vaultID: vault.id, databaseURL: file, rebuildReason: reason, archiveFolder: archive,
+                    localTaskFolders: local)
             } catch {
                 throw map(error)
             }

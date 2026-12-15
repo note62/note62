@@ -593,6 +593,22 @@
         }
       }
     },
+    "Show Tasks in Overviews": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Zobrazit úkoly v přehledech"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Show Tasks in Overviews"
+          }
+        }
+      }
+    },
     "Sidebar Folders": {
       "localizations": {
         "cs": {
@@ -605,6 +621,38 @@
           "stringUnit": {
             "state": "translated",
             "value": "Sidebar Folders"
+          }
+        }
+      }
+    },
+    "Tasks Only in Notes": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Úkoly jen v poznámkách"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Tasks Only in Notes"
+          }
+        }
+      }
+    },
+    "Tasks only in notes": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Úkoly jen v poznámkách"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Tasks only in notes"
           }
         }
       }

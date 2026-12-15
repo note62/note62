@@ -102,6 +102,14 @@ struct NoteActionList {
                     ) { lockFlow?.wrappedValue = .lock(path: path, isFolder: false) })
             }
         case .folder:
+            if session.canChangeLocalTasks(path) {
+                let marked = session.hasLocalTasks(path)
+                list.append(
+                    NoteAction(
+                        id: "localTasks", group: .manage,
+                        title: marked ? "Show Tasks in Overviews" : "Tasks Only in Notes", places: [.contextMenu]
+                    ) { try? session.setLocalTasks(path, enabled: !marked) })
+            }
             list.append(
                 NoteAction(
                     id: "protect", group: .protection, title: "Protect Folder with Password…",
