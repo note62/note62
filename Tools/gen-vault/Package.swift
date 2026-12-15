@@ -3,7 +3,7 @@ import PackageDescription
 
 let package = Package(
     name: "gen-vault",
-    platforms: [.macOS(.v15)],
+    platforms: [.macOS("26.0")],
     products: [
         .executable(name: "gen-vault", targets: ["gen-vault"]),
         .library(name: "GenVaultCore", targets: ["GenVaultCore"]),

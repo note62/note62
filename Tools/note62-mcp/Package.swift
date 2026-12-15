@@ -3,7 +3,7 @@ import PackageDescription
 
 let package = Package(
     name: "note62-mcp",
-    platforms: [.macOS(.v15)],
+    platforms: [.macOS("26.0")],
     products: [
         .executable(name: "note62-mcp", targets: ["note62-mcp"])
     ],

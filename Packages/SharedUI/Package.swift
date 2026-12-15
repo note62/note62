@@ -4,7 +4,7 @@ import PackageDescription
 
 let package = Package(
     name: "SharedUI",
-    platforms: [.macOS(.v15), .iOS(.v18)],
+    platforms: [.macOS("26.0"), .iOS(.v18)],
     products: [
         .library(name: "SharedUI", targets: ["SharedUI"]),
         .executable(name: "shared-ui-bench", targets: ["SharedUIBench"]),

@@ -3,7 +3,7 @@ import PackageDescription
 
 let package = Package(
     name: "n62",
-    platforms: [.macOS(.v15)],
+    platforms: [.macOS("26.0")],
     products: [
         .executable(name: "n62", targets: ["n62"]),
         .library(name: "N62CLI", targets: ["N62CLI"]),

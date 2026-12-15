@@ -75,20 +75,20 @@ flowchart BT
 
 | Balíček | Lokální závislosti cíle | Externí | Platformy | Linux v CI |
 | --- | --- | --- | --- | --- |
-| `VaultKit` | – | – | macOS 15, iOS 18 | ano |
-| `TasksKit` | – | – | macOS 15, iOS 18 | ano |
-| `MarkdownKit` | – | Yams `from: 6.0.0` | macOS 15, iOS 18 | ano |
-| `LockKit` | – | swift-crypto `3.10.0..<4.0.0` (`Crypto`, `_CryptoExtras`) | macOS 15, iOS 18 | ano |
-| `ThemeKit` | – | ZIPFoundation `upToNextMinor(0.9.21)` | macOS 15, iOS 18 | ne (`// ci: apple-only`) |
-| `PreviewKit` | – | – (JS bundle z `Web/`) | macOS 15, iOS 18 | ne (`apple-only`) |
-| `IndexKit` | VaultKit, MarkdownKit, TasksKit | GRDB `7.0.0..<8.0.0`, swift-crypto | macOS 15, iOS 18 | ano |
-| `SyncKit` | VaultKit, LockKit | swift-crypto (`Crypto`, `_CryptoExtras`) | macOS 15, iOS 18 | ano |
-| `EditorKit` | MarkdownKit, TasksKit, ThemeKit (jen na macOS/iOS) | – | macOS 15, iOS 18 | ano (jen logika) |
-| `ViewsKit` | VaultKit, MarkdownKit, IndexKit, TasksKit | – | macOS 15, iOS 18 | ano |
-| `MCPKit` | VaultKit, IndexKit, TasksKit | – | macOS 15, iOS 18 | ano |
-| `AgentKit` | VaultKit, IndexKit, TasksKit | – | macOS 15, iOS 18 | ano |
-| `IntelligenceKit` | AgentKit, MarkdownKit, TasksKit | – | macOS 15, iOS 18 | ano |
-| `SharedUI` | všech 13 ostatních | – | macOS 15, iOS 18 | ne (`apple-only`) |
+| `VaultKit` | – | – | macOS 26, iOS 18 | ano |
+| `TasksKit` | – | – | macOS 26, iOS 18 | ano |
+| `MarkdownKit` | – | Yams `from: 6.0.0` | macOS 26, iOS 18 | ano |
+| `LockKit` | – | swift-crypto `3.10.0..<4.0.0` (`Crypto`, `_CryptoExtras`) | macOS 26, iOS 18 | ano |
+| `ThemeKit` | – | ZIPFoundation `upToNextMinor(0.9.21)` | macOS 26, iOS 18 | ne (`// ci: apple-only`) |
+| `PreviewKit` | – | – (JS bundle z `Web/`) | macOS 26, iOS 18 | ne (`apple-only`) |
+| `IndexKit` | VaultKit, MarkdownKit, TasksKit | GRDB `7.0.0..<8.0.0`, swift-crypto | macOS 26, iOS 18 | ano |
+| `SyncKit` | VaultKit, LockKit | swift-crypto (`Crypto`, `_CryptoExtras`) | macOS 26, iOS 18 | ano |
+| `EditorKit` | MarkdownKit, TasksKit, ThemeKit (jen na macOS/iOS) | – | macOS 26, iOS 18 | ano (jen logika) |
+| `ViewsKit` | VaultKit, MarkdownKit, IndexKit, TasksKit | – | macOS 26, iOS 18 | ano |
+| `MCPKit` | VaultKit, IndexKit, TasksKit | – | macOS 26, iOS 18 | ano |
+| `AgentKit` | VaultKit, IndexKit, TasksKit | – | macOS 26, iOS 18 | ano |
+| `IntelligenceKit` | AgentKit, MarkdownKit, TasksKit | – | macOS 26, iOS 18 | ano |
+| `SharedUI` | všech 13 ostatních | – | macOS 26, iOS 18 | ne (`apple-only`) |
 
 Sloupec „Linux v CI“ je výstup `python3 scripts/packages.py list --platform linux`: na Linuxu se sestavují a testují všechny balíčky bez značky `// ci: apple-only` v `Package.swift` a všechny nástroje.
 
@@ -104,8 +104,8 @@ Projekt Xcode se generuje XcodeGenem z `project.yml` (`make generate`) a do repa
 
 | Cíl | Platforma | Bundle ID | Balíčky | Zvláštnosti |
 | --- | --- | --- | --- | --- |
-| `Note62-macOS` | macOS 15.0 | `com.note62.app` | všech 14 | App Sandbox (`Apps/Note62-macOS/Note62.entitlements`): soubory vybrané uživatelem, záložky v rozsahu aplikace, síť klient i server. Lokální ACP agenty spustit nejde (viz [05](05-komunikace.md#acp-agenti)). |
-| `Note62-macOS-Direct` | macOS 15.0 | `com.note62.app.direct` | všech 14 + Sparkle `exactVersion: 2.10.1` | `ENABLE_APP_SANDBOX: NO`, příznak kompilace `NOTE62_DIRECT`, prázdné entitlements (`Apps/Note62-macOS-Direct/Note62-Direct.entitlements`), aktualizace přes Sparkle (`Apps/Note62-macOS-Direct/Info.plist`, `Apps/Note62-macOS/AppUpdater.swift`). Zdrojáky sdílí s `Note62-macOS`. |
+| `Note62-macOS` | macOS 26.0 | `com.note62.app` | všech 14 | App Sandbox (`Apps/Note62-macOS/Note62.entitlements`): soubory vybrané uživatelem, záložky v rozsahu aplikace, síť klient i server. Lokální ACP agenty spustit nejde (viz [05](05-komunikace.md#acp-agenti)). |
+| `Note62-macOS-Direct` | macOS 26.0 | `com.note62.app.direct` | všech 14 + Sparkle `exactVersion: 2.10.1` | `ENABLE_APP_SANDBOX: NO`, příznak kompilace `NOTE62_DIRECT`, prázdné entitlements (`Apps/Note62-macOS-Direct/Note62-Direct.entitlements`), aktualizace přes Sparkle (`Apps/Note62-macOS-Direct/Info.plist`, `Apps/Note62-macOS/AppUpdater.swift`). Zdrojáky sdílí s `Note62-macOS`. |
 | `Note62-iOS` | iOS 18.0, iPhone a iPad (`TARGETED_DEVICE_FAMILY: "1,2"`) | `com.note62.app` | všechny kromě `MCPKit` | **Rozpracováno**: bez synchronizace, agenta a MCP; zamčené poznámky neotevře. Viz [07 – Stav](07-stav.md). |
 
 Rozšíření aplikací (sdílení, widgety, Zkratky) zatím neexistují: `Apps/` obsahuje jen tři uvedené složky a `project.yml` jiné cíle nemá.
