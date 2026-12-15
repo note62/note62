@@ -24948,6 +24948,470 @@
           }
         }
       }
+    },
+    "Diagnostics": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Diagnostika"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Diagnostics"
+          }
+        }
+      }
+    },
+    "Check Index Against Disk": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Zkontrolovat index proti disku"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Check Index Against Disk"
+          }
+        }
+      }
+    },
+    "Comparing the index with the disk…": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Porovnávám index s diskem…"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Comparing the index with the disk…"
+          }
+        }
+      }
+    },
+    "Index and Disk": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Index a disk"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Index and Disk"
+          }
+        }
+      }
+    },
+    "Open a vault to check its index.": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Otevřete vault, abyste mohli zkontrolovat jeho index."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Open a vault to check its index."
+          }
+        }
+      }
+    },
+    "Compares the notes in the search index with the notes found on the disk. Nothing is changed.": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Porovná poznámky ve vyhledávacím indexu s poznámkami nalezenými na disku. Nic se nemění."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Compares the notes in the search index with the notes found on the disk. Nothing is changed."
+          }
+        }
+      }
+    },
+    "The check failed": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Kontrola selhala"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The check failed"
+          }
+        }
+      }
+    },
+    "Only in the index (%@)": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Jen v indexu (%@)"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Only in the index (%@)"
+          }
+        }
+      }
+    },
+    "Only on the disk (%@)": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Jen na disku (%@)"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Only on the disk (%@)"
+          }
+        }
+      }
+    },
+    "Showing the first %lld differences of each kind.": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Zobrazuje se prvních %lld rozdílů od každého druhu."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Showing the first %lld differences of each kind."
+          }
+        }
+      }
+    },
+    "Result": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Výsledek"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Result"
+          }
+        }
+      }
+    },
+    "Notes in the index": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Poznámek v indexu"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Notes in the index"
+          }
+        }
+      }
+    },
+    "Notes on the disk": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Poznámek na disku"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Notes on the disk"
+          }
+        }
+      }
+    },
+    "Notes in the index in hidden folders": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Poznámek v indexu ve skrytých složkách"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Notes in the index in hidden folders"
+          }
+        }
+      }
+    },
+    "The index and the disk have the same notes.": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Index a disk mají stejné poznámky."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The index and the disk have the same notes."
+          }
+        }
+      }
+    },
+    "The index is still being updated, so some differences may disappear on their own.": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Index se ještě aktualizuje, takže některé rozdíly samy zmizí."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The index is still being updated, so some differences may disappear on their own."
+          }
+        }
+      }
+    },
+    "The index is not open yet. Try again when the vault has been indexed.": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Index ještě není otevřený. Zkuste to znovu, až se vault zaindexuje."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The index is not open yet. Try again when the vault has been indexed."
+          }
+        }
+      }
+    },
+    "Nothing is at this path any more.": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Na této cestě už nic není."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Nothing is at this path any more."
+          }
+        }
+      }
+    },
+    "The other side has the same name spelled differently: %@": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Druhá strana má stejné jméno napsané jinak: %@"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The other side has the same name spelled differently: %@"
+          }
+        }
+      }
+    },
+    "The path is in an ignored folder or matches an ignore pattern.": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Cesta je v ignorované složce nebo odpovídá vzoru pro ignorování."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The path is in an ignored folder or matches an ignore pattern."
+          }
+        }
+      }
+    },
+    "The file or one of its folders is a symbolic link, which is never followed.": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Soubor nebo některá z jeho složek je symbolický odkaz, který se nikdy nenásleduje."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The file or one of its folders is a symbolic link, which is never followed."
+          }
+        }
+      }
+    },
+    "The path is a folder or a special file.": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Cesta je složka nebo speciální soubor."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The path is a folder or a special file."
+          }
+        }
+      }
+    },
+    "The file is there, but the scan did not reach it (an unreadable folder or a folder seen twice).": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Soubor tam je, ale průchod vaultem se k němu nedostal (nečitelná složka nebo složka viděná dvakrát)."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The file is there, but the scan did not reach it (an unreadable folder or a folder seen twice)."
+          }
+        }
+      }
+    },
+    "Not indexed yet; the index is behind.": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Zatím není v indexu; index je pozadu."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Not indexed yet; the index is behind."
+          }
+        }
+      }
+    },
+    "Skipped by the index: a symbolic link.": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Index ho přeskočil: symbolický odkaz."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Skipped by the index: a symbolic link."
+          }
+        }
+      }
+    },
+    "Skipped by the index: the file cannot be read.": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Index ho přeskočil: soubor nejde přečíst."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Skipped by the index: the file cannot be read."
+          }
+        }
+      }
+    },
+    "Skipped by the index: the file is not valid UTF-8 text.": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Index ho přeskočil: soubor není platný text UTF-8."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Skipped by the index: the file is not valid UTF-8 text."
+          }
+        }
+      }
+    },
+    "Skipped by the index: the folder was reached under another path.": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Index ho přeskočil: ke složce se došlo jinou cestou."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Skipped by the index: the folder was reached under another path."
+          }
+        }
+      }
+    },
+    "The note has invalid frontmatter.": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Poznámka má neplatný frontmatter."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The note has invalid frontmatter."
+          }
+        }
+      }
     }
   },
   "version": "1.0"

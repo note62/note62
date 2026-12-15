@@ -20,7 +20,7 @@ struct SettingsView: View {
     }
 
     /// Wide enough for the row of tabs in every language of the app.
-    static let width: CGFloat = 740
+    static let width: CGFloat = 830
     static let minHeight: CGFloat = 420
     static let defaultHeight: CGFloat = 760
 
@@ -33,6 +33,7 @@ struct SettingsView: View {
         TabItem(id: SettingsTab.sync, title: "Synchronization", symbol: .sync),
         TabItem(id: SettingsTab.tasks, title: "Tasks", symbol: .tasks),
         TabItem(id: SettingsTab.agent, title: "Agent", symbol: .agent),
+        TabItem(id: SettingsTab.diagnostics, title: "Diagnostics", symbol: .tools),
     ]
 
     /// The tabs are a row of the buttons of the app on a solid bar (no system toolbar, which is translucent).
@@ -102,7 +103,7 @@ struct SettingsView: View {
     }
 
     private static let vaultTabs: Set<String> = [
-        SettingsTab.vault, SettingsTab.security, SettingsTab.sync, SettingsTab.agent,
+        SettingsTab.vault, SettingsTab.security, SettingsTab.sync, SettingsTab.agent, SettingsTab.diagnostics,
     ]
 
     @ViewBuilder private var pane: some View {
@@ -114,6 +115,7 @@ struct SettingsView: View {
         case SettingsTab.sync: SyncSettingsView()
         case SettingsTab.tasks: TaskSettingsView()
         case SettingsTab.agent: AgentSettingsView()
+        case SettingsTab.diagnostics: DiagnosticsSettingsView()
         default: GeneralSettingsView()
         }
     }
