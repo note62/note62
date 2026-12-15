@@ -391,6 +391,7 @@ struct EditorSettingsView: View {
     @Environment(\.chrome) private var chrome
     @AppStorage(EditorSetting.lineNumbersKey) private var lineNumbers = true
     @AppStorage(EditorSetting.fontSizeKey) private var fontSize = TextSize.default
+    @AppStorage(EditorSetting.strictLineBreaksKey) private var strictLineBreaks = false
 
     var body: some View {
         Form {
@@ -416,6 +417,11 @@ struct EditorSettingsView: View {
             } footer: {
                 Text("Line numbers hint")
             }
+            Section {
+                Toggle("Strict Line Breaks", isOn: $strictLineBreaks)
+            } footer: {
+                Text("Strict line breaks hint")
+            }
         }
         .formStyle(.grouped)
         .padding(.vertical, 4)
@@ -428,6 +434,8 @@ enum EditorSetting {
     static let lineNumbersKey = "editorLineNumbers"
     /// The size of the text of the editor in points (`TextSize`); the preview follows it. Stored once changed.
     static let fontSizeKey = "editorFontSize"
+    /// Off by default: the preview and the exports draw a single line break as `<br>` (docs/02). Stored once changed.
+    static let strictLineBreaksKey = "editorStrictLineBreaks"
 }
 
 /// A tab of the Settings window: the icon over the name, the selected one tinted like a selected button of the app

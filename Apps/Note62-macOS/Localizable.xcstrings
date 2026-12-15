@@ -15021,6 +15021,38 @@
         }
       }
     },
+    "Strict Line Breaks": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Striktní zalomení řádků"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Strict Line Breaks"
+          }
+        }
+      }
+    },
+    "Strict line breaks hint": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Vypnuto: jednoduchý konec řádku se v náhledu a exportu zobrazí jako zalomení, stejně jako v Obsidianu. Zapnuto: řídí se CommonMarkem a spojí řádky odstavce do jednoho. Soubor se nemění."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Off: a single line break shows as a line break in the preview and exports, like Obsidian. On: follows CommonMark and joins the lines of a paragraph into one. The file is not changed."
+          }
+        }
+      }
+    },
     "Subtasks done": {
       "localizations": {
         "cs": {

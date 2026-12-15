@@ -45,6 +45,10 @@ function create({ nested }) {
   const md = new MarkdownIt({ html: true, linkify: true, typographer: false, breaks: false });
   configureLinkify(md.linkify);
 
+  // A single line break is a <br> unless the host asks for strict CommonMark (`env.strictLineBreaks`, docs/02).
+  // Decided per render from `env`, so one instance serves both modes and nested (embedded) notes inherit it.
+  md.renderer.rules.softbreak = (tokens, idx, options, env) => (env && env.strictLineBreaks ? "\n" : "<br>\n");
+
   const renderNested = (text, env) => nestedMd().render(prepare(text).body, env);
   let nestedInstance = null;
   const nestedMd = () => (nestedInstance ||= create({ nested: true }));
