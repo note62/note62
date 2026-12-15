@@ -57,6 +57,35 @@ struct ReplacedDatabaseTests {
         #expect(try await shared.taskCounts(context: context).today == 2)
     }
 
+    /// The CLI keeps only the index: the vault it was opened with is gone before the first query, and the archive
+    /// is still left out.
+    @Test func anIndexThatOutlivesItsVaultStillLeavesTheArchiveOut() async throws {
+        let base = URL(fileURLWithPath: NSTemporaryDirectory()).resolvingSymlinksInPath()
+            .appendingPathComponent("indexkit-\(UUID().uuidString)", isDirectory: true)
+        defer { try? FileManager.default.removeItem(at: base) }
+        let root = base.appendingPathComponent("vault", isDirectory: true)
+        for (path, text) in [
+            ("Archive/old.md", "- [ ] Archivní úkol @2026-12-11\n"), ("Notes/live.md", "- [ ] Živý úkol @2026-12-11\n"),
+        ] {
+            let url = root.appendingPathComponent(path)
+            try FileManager.default.createDirectory(
+                at: url.deletingLastPathComponent(), withIntermediateDirectories: true)
+            try Data(text.utf8).write(to: url)
+        }
+        let index = try await Self.indexWithoutKeepingTheVault(
+            root: root, directory: base.appendingPathComponent("index"))
+        let context = TaskViewContext(today: try #require(TaskDate("2026-12-11")))
+        #expect(try await index.taskCounts(context: context).today == 1)
+    }
+
+    private static func indexWithoutKeepingTheVault(root: URL, directory: URL) async throws -> VaultIndex {
+        let vault = try Vault.open(at: root)
+        try vault.setFolderRole(.archive, to: "Archive")
+        let index = try VaultIndex.open(vault: vault, directory: directory)
+        try await VaultIndexer(vault: vault, index: index).sync()
+        return index
+    }
+
     /// The open index of one vault is never handed to another vault that names the same directory.
     @Test func theOpenIndexOfAnotherVaultIsNotShared() async throws {
         let env = try TestVault()

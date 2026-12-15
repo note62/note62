@@ -10,12 +10,21 @@ final class ArchiveRoleSource: @unchecked Sendable {
     private var handle: FolderRolesHandle?
     private var lastKnown: String?
 
-    init(_ vault: Vault? = nil) { handle = vault?.folderRolesHandle }
+    /// The folder is known from the start, so an index that outlives the vault it was opened with (the CLI keeps
+    /// only the index) still leaves the archive out.
+    init(_ vault: Vault? = nil) {
+        handle = vault?.folderRolesHandle
+        lastKnown = vault?.folderRoles[.archive]
+    }
 
     /// Reads the roles of `vault` from now on (the store of the latest opener; it is the same store while any window
     /// of the vault is open).
     func adopt(_ vault: Vault) {
-        lock.withLock { handle = vault.folderRolesHandle }
+        let archive = vault.folderRoles[.archive]
+        lock.withLock {
+            handle = vault.folderRolesHandle
+            lastKnown = archive
+        }
     }
 
     /// The folder with the role Archive, or `nil` when there is none.
