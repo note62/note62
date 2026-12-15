@@ -115,6 +115,30 @@ import VaultKit
         #expect(try plainText(session, folder, "Later (copy).md.n62lock") == "See [[B]].\n", "not [[folder/B]]")
     }
 
+    /// The editor was opened before the rename; the pass stamps its unchanged version afterwards. The record is
+    /// added to what the editor remembers, so its save and then its conflict copy keep a link written after the rename.
+    @Test func aRecordStampedAfterTheEditorOpenedIsKeptInItsCopy() async throws {
+        let folder = try TempFolder()
+        let session = try await lockedVault(folder, notes: ["Secret.md": "Nothing.\n"])
+        defer { session.stop() }
+        try await session.locks.unlock(password: "pw")
+        let data = try Data(contentsOf: folder.url.appendingPathComponent("Secret.md.n62lock"))
+        let access = VaultSession.lockedAccess(
+            vault: session.vault, path: "Secret.md.n62lock", key: try session.locks.publicKey(),
+            sessions: session.locks.sessionHolder, state: LockedFileState(data, plain: nil),
+            carryProgress: session.rewriteProgressCarrier(), markCopy: session.rewriteProgressCopier(),
+            appliedRecords: session.rewritesAppliedLookup())
+        try await renameAToB(session)
+        #expect(await session.applyDeferredRewrites())
+        #expect(await eventually { session.lockJournal.acknowledged(by: session.lockDeviceID).count == 1 })
+
+        _ = try access.writer("See [[B]].\n", "")
+        let writeCopy = try #require(access.copy)
+        try writeCopy("See [[B]] here.\n", "Secret (copy).md.n62lock")
+        #expect(await session.applyDeferredRewrites())
+        #expect(try plainText(session, folder, "Secret (copy).md.n62lock") == "See [[B]] here.\n", "not [[folder/B]]")
+    }
+
     /// One window saved the note twice and the file was deleted; the other window's save writes it again with the
     /// records its version had, though the journal no longer names that version.
     @Test func aNoteWrittenAgainFromAnOlderWindowKeepsItsRecords() async throws {

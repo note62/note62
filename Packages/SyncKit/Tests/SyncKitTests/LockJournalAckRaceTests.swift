@@ -42,6 +42,27 @@ extension LockJournalSyncTests {
     }
 }
 
+// Lock journal: a record file that cannot be read does not lose its entries in the acknowledgement.
+extension LockJournalSyncTests {
+    @Test func theAcknowledgementKeepsTheProgressOfARecordThatCannotBeRead() async throws {
+        let mac = device("Mac")
+        await mac.local.put("a.md", "one\n")
+        try await mac.sync()
+        let ack = LockJournalAcks.path(device: "mac")
+        let id = UUID().uuidString.lowercased()
+        let progress = """
+            {"version":1,"device":"mac","processed":[],"rewriteProgress":{"\(id)":{"n.md.n62lock":"stamp"}}}
+            """
+        // The record is there, but its file cannot be read right now (it is being written, a damaged copy).
+        await mac.local.put(".note62/lock-journal/20270115T080000Z-mac-\(id).json", Data("{\"version\":1,".utf8))
+        await mac.local.put(ack, Data(progress.utf8))
+        try await mac.sync()
+
+        let data = try #require(await mac.local.files[ack]?.data)
+        #expect(LockJournalAcks.mentioned(in: data, device: "mac").contains(id))
+    }
+}
+
 /// Fires once, at the first operation after a scan.
 private final class Injected: @unchecked Sendable {
     private let lock = NSLock()

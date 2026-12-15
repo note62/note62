@@ -39,8 +39,10 @@ extension SyncEngine {
 
         var records: [LockJournalRecord] = []
         var seenAt: [String: Double] = [:]  // when this device first had the record file
+        var complete = true  // every record file that is here could be read
         for path in journal where !LockJournalPaths.isAck(path) {
             guard let data = try? await local.read(path), let record = LockJournalRecord.decode(data, at: path) else {
+                if (try? await local.stat(path)) != nil { complete = false }
                 continue
             }
             seenAt[record.id] = (try? await local.stat(path))?.modified
@@ -77,7 +79,7 @@ extension SyncEngine {
             // An unlock needs nothing here: the encrypted file that goes away holds no readable content.
             if complete { processed.insert(record.id) }
         }
-        try await acknowledge(processed, known: known, support: lock)
+        try await acknowledge(processed, known: complete ? known : nil, support: lock)
     }
 
     /// The items of a lock of another device, applied here. `false` when one has to wait (the record stays
@@ -452,7 +454,8 @@ extension SyncEngine {
 
     /// Records that this device processed `ids` (its own file in `acks/`, so it never conflicts with another
     /// device); the journal is pruned by it.
-    private func acknowledge(_ ids: Set<String>, known: Set<String>, support: SyncLockSupport) async throws {
+    /// `known` is `nil` when some record file could not be read: nothing the file names is dropped then.
+    private func acknowledge(_ ids: Set<String>, known: Set<String>?, support: SyncLockSupport) async throws {
         // Also with nothing processed: the first acknowledgement registers the device, so the journal is not pruned
         // before it has seen the records.
         let path = LockJournalAcks.path(device: support.deviceID)
@@ -461,8 +464,14 @@ extension SyncEngine {
         // `known` are the records of the scan at the start of the run: a record written since (a rename meanwhile),
         // whose progress the file may already hold, is looked up again before its entries would be dropped. The file
         // was read before the lookup, so every record it names already exists; a later change fails the write below.
-        let dropped = LockJournalAcks.mentioned(in: existing, device: support.deviceID).subtracting(known)
-        let records = dropped.isEmpty ? known : known.union(await presentRecords(among: dropped))
+        let mentioned = LockJournalAcks.mentioned(in: existing, device: support.deviceID)
+        let records: Set<String>
+        if let known {
+            let dropped = mentioned.subtracting(known)
+            records = dropped.isEmpty ? known : known.union(await presentRecords(among: dropped))
+        } else {
+            records = mentioned.union(ids)
+        }
         guard
             let updated = try? LockJournalAcks.updated(
                 existing, device: support.deviceID, adding: ids, records: records),
@@ -480,17 +489,17 @@ extension SyncEngine {
         try await processJournalFile(path)
     }
 
-    /// The ids among `ids` whose record files are in the local journal now (all of them when it cannot be listed:
-    /// an entry is then kept rather than dropped).
+    /// The ids among `ids` whose record files are in the local journal now (all of them when it cannot be listed or a
+    /// record file cannot be read: an entry is then kept rather than dropped).
     private func presentRecords(among ids: Set<String>) async -> Set<String> {
         guard let files = try? await local.scan() else { return ids }
         var present = Set<String>()
         for info in files
         where LockJournalPaths.isJournalFile(info.path) && !LockJournalPaths.isAck(info.path) {
             guard let data = try? await local.read(info.path),
-                let record = LockJournalRecord.decode(data, at: info.path), ids.contains(record.id)
-            else { continue }
-            present.insert(record.id)
+                let record = LockJournalRecord.decode(data, at: info.path)
+            else { return ids }
+            if ids.contains(record.id) { present.insert(record.id) }
         }
         return present
     }

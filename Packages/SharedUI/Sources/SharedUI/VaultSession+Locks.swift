@@ -152,7 +152,7 @@ extension VaultSession {
                 // The records the note has stay applied (docs/16); without their stamps the note is not saved. They
                 // come from the version the editor read or wrote last, which is also what a note that is gone had.
                 try carryProgress?(state.stampHash, encrypted)
-                let applied = state.appliedRecords
+                let applied = Self.appliedRecords(of: state, lookup: appliedRecords)
                 if kind == .missing, let applied {
                     // The stamps of the version the editor had may be gone (another window saved it twice since):
                     // the records it remembers are stamped on the file that is written again.
@@ -183,11 +183,22 @@ extension VaultSession {
         let copy: OpenNote.CopyWriter = { text, copyPath in
             let encrypted = try LockedFile.encrypt(Data(text.utf8), to: key)
             // The copy has the rewrites that the editor's version had: they are not replayed on it again (docs/16).
-            let applied = state.appliedRecords ?? appliedRecords?(state.stampHash) ?? []
+            let applied = Self.appliedRecords(of: state, lookup: appliedRecords) ?? []
             try markCopy?(applied, encrypted, copyPath)
             try vault.createFile(encrypted, at: copyPath)
         }
         return OpenNote.Access(writer: writer, reader: reader, copy: copy)
+    }
+
+    /// The records the editor's version has applied: those it remembers (their stamps may be gone from the journal)
+    /// and those the journal names for it now (a pass stamped the version after the editor read it).
+    private nonisolated static func appliedRecords(
+        of state: LockedFileState, lookup: (@Sendable (_ hash: String) -> [String])?
+    ) -> [String]? {
+        let found = lookup?(state.stampHash)
+        guard let remembered = state.appliedRecords else { return found }
+        guard let found else { return remembered }
+        return remembered + found.filter { !remembered.contains($0) }
     }
 
     private enum FileState { case missing, file, other }
