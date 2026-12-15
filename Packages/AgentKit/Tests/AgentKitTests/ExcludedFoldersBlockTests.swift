@@ -121,4 +121,13 @@ struct ExcludedFoldersBlockTests {
         #expect(throws: (any Error).self) { try ExcludedFoldersBlock.sync(vault: locked.vault, folders: ["A"]) }
         #expect(!locked.exists("AGENTS.md"))
     }
+
+    @Test func syncLeavesALockedPayloadUnderThePlainNameAlone() async throws {
+        let locked = "N62LOCK 1\n{}\nAAAA\n"
+        for text in [locked, "\u{FEFF}" + locked] {
+            let env = try await Env(files: ["AGENTS.md": text])
+            try ExcludedFoldersBlock.sync(vault: env.vault, folders: ["A"])
+            #expect(try Data(contentsOf: env.root.appendingPathComponent("AGENTS.md")) == Data(text.utf8))
+        }
+    }
 }

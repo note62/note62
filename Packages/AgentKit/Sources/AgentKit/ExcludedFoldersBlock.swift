@@ -96,6 +96,8 @@ public enum ExcludedFoldersBlock {
         } catch VaultError.notFound {
             existing = nil
         }
+        // A locked payload under the plain name is not text: a block added to it would break its decryption.
+        if let existing, existing.drop(while: { $0 == "\u{FEFF}" }).hasPrefix("N62LOCK ") { return }
         guard let updated = updated(existing ?? "", folders: folders) else { return }
         try vault.writeNote(updated, to: fileName, ifUnchangedFrom: existing ?? "")
     }

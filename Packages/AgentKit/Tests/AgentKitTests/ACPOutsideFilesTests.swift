@@ -83,6 +83,9 @@ struct ACPOutsideFilesTests {
             #expect(await writeRequest(rig, path, "overwritten\n")["error"] != nil, "\(name)")
             #expect(try String(contentsOfFile: path, encoding: .utf8).hasSuffix(locked), "\(name)")
         }
+        // A plain copy beside a locked twin is not read either (it may be stale plain text of the locked note).
+        let twin = await read(rig, folder.appendingPathComponent("Twin.md").path)
+        #expect(twin["error"] != nil && !twin.text.contains("plain"))
         // A note with a locked twin is not written as a plain file, and a new locked file is not created.
         #expect(await writeRequest(rig, folder.appendingPathComponent("Twin.md").path, "x\n")["error"] != nil)
         #expect(await writeRequest(rig, folder.appendingPathComponent("New.md.n62lock").path, "x")["error"] != nil)
@@ -141,6 +144,28 @@ struct ACPOutsideFilesTests {
             #expect(await writeRequest(rig, rig.path(path), "x")["error"] != nil, "\(path)")
         }
         #expect(try rig.env.read("Personal/Diary.md") == "private\n")
+        await rig.client.shutdown()
+    }
+
+    @Test func anEmptyFileOutsideTheVaultIsReadAsEmptyText() async throws {
+        let rig = try await harness()
+        let target = try outsideFolder(of: rig).appendingPathComponent("Empty.md").path
+        #expect(await writeRequest(rig, target, "")["error"] == nil)
+        #expect(await read(rig, target)["result"]?["content"]?.stringValue == "")
+        await rig.client.shutdown()
+    }
+
+    @Test func aReplacedFileKeepsItsPermissions() async throws {
+        let rig = try await harness()
+        let folder = try outsideFolder(of: rig)
+        for mode in [0o600, 0o751] {
+            let path = folder.appendingPathComponent("file-\(mode)").path
+            try Data("old\n".utf8).write(to: URL(fileURLWithPath: path))
+            try FileManager.default.setAttributes([.posixPermissions: mode], ofItemAtPath: path)
+            #expect(await writeRequest(rig, path, "new\n")["error"] == nil)
+            let kept = try FileManager.default.attributesOfItem(atPath: path)[.posixPermissions] as? Int
+            #expect(kept == mode)
+        }
         await rig.client.shutdown()
     }
 }
