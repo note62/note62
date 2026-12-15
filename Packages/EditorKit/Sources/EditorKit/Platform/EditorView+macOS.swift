@@ -75,6 +75,23 @@ final class EditorTextView: NSTextView {
         if !setPanelCursor(for: event) { super.cursorUpdate(with: event) }
     }
 
+    // MARK: Caret
+
+    override func drawInsertionPoint(in rect: NSRect, color: NSColor, turnedOn flag: Bool) {
+        // Inside AppKit's own rectangle, which it invalidates to erase the old caret.
+        super.drawInsertionPoint(in: clipped(caretRect(in: rect), to: rect), color: color, turnedOn: flag)
+    }
+
+    override func updateInsertionPointStateAndRestartTimer(_ restartFlag: Bool) {
+        super.updateInsertionPointStateAndRestartTimer(restartFlag)
+        adjustInsertionIndicator()
+    }
+
+    override func didAddSubview(_ subview: NSView) {
+        super.didAddSubview(subview)
+        watchInsertionIndicator(subview)
+    }
+
     // MARK: Context menu
 
     override func menu(for event: NSEvent) -> NSMenu? {
@@ -148,24 +165,6 @@ final class EditorTextView: NSTextView {
         if let inset = horizontalInsetProvider?(newSize.width), textContainerInset.width != inset {
             textContainerInset = NSSize(width: inset, height: textContainerInset.height)
         }
-    }
-}
-
-/// A menu item that runs a closure.
-@MainActor
-private final class ClosureMenuItem: NSMenuItem {
-    private let handler: @MainActor () -> Void
-
-    init(title: String, handler: @escaping @MainActor () -> Void) {
-        self.handler = handler
-        super.init(title: title, action: #selector(fire), keyEquivalent: "")
-        target = self
-    }
-
-    required init(coder: NSCoder) { fatalError("init(coder:) is not used") }
-
-    @objc private func fire() {
-        handler()
     }
 }
 
