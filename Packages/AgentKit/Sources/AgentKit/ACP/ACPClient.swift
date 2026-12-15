@@ -179,6 +179,11 @@ public actor ACPClient {
         return id
     }
 
+    /// The response to prompt `number` arrived: what the agent sends from now on is outside the turn.
+    private func endTurn(_ sessionID: ACPSessionID, prompt number: Int) {
+        if sessions[sessionID]?.promptNumber == number { sessions[sessionID]?.inTurn = false }
+    }
+
     /// `session/prompt`: sends the message and waits for the end of the turn. The updates arrive in `events` meanwhile.
     ///
     /// Cancelling the calling task cancels the turn (`cancel(session:)`) and the call returns `.cancelled` when the
@@ -207,7 +212,12 @@ public actor ACPClient {
         let connection = connection
         let params: JSONValue = ["sessionId": .string(sessionID), "prompt": .array(blocks.map(\.json))]
         sessions[sessionID]?.inTurn = true
-        let request = Task { try await connection.request("session/prompt", params) }
+        // The turn ends where the response is in the inbound order, so a message sent right after it is a note.
+        let request = Task {
+            try await connection.request("session/prompt", params) { [weak self] in
+                await self?.endTurn(sessionID, prompt: number)
+            }
+        }
         sessions[sessionID]?.promptRequest = request
         let result: JSONValue
         do {

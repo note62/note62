@@ -33,6 +33,8 @@ public actor ACPConnection {
     private var onClose: (@Sendable (ACPError) -> Void)?
     private var nextID = 1
     private var pending: [Int: CheckedContinuation<JSONValue, any Error>] = [:]
+    /// Run when the response to a request is taken from the inbound queue, before the next message is.
+    private var responseHooks: [Int: @Sendable () async -> Void] = [:]
     private var outbox: AsyncStream<Data>.Continuation?
     private var inbox: AsyncStream<Inbound>.Continuation?
     private var readTask: Task<Void, Never>?
@@ -105,7 +107,11 @@ public actor ACPConnection {
 
     /// Sends a request and waits for its response. Throws `ACPError.rpc` when the peer answers with an error,
     /// `ACPError.disconnected` when the connection ends, and `CancellationError` when the waiting task is cancelled.
-    public func request(_ method: String, _ params: JSONValue? = nil) async throws -> JSONValue {
+    /// `onResponse` runs in the order of the inbound messages: when the response arrives, before any message the peer
+    /// sent after it is handled (the caller itself resumes later).
+    public func request(
+        _ method: String, _ params: JSONValue? = nil, onResponse: (@Sendable () async -> Void)? = nil
+    ) async throws -> JSONValue {
         if let closedReason { throw closedReason }
         let id = nextID
         nextID += 1
@@ -120,6 +126,7 @@ public actor ACPConnection {
                     continuation.resume(throwing: CancellationError())
                 } else {
                     pending[id] = continuation
+                    responseHooks[id] = onResponse
                     outbox?.yield(data)
                 }
             }
@@ -221,6 +228,7 @@ public actor ACPConnection {
                 diagnostic?("Received a response to an unknown or abandoned request.")
                 return
             }
+            if let hook = responseHooks.removeValue(forKey: id) { await hook() }
             continuation.resume(with: outcome.mapError { $0 as any Error })
         case .notification(let method, let params):
             await handler?.handleNotification(method: method, params: params)
@@ -273,6 +281,7 @@ public actor ACPConnection {
     // MARK: - Ending
 
     private func abandon(_ id: Int) {
+        responseHooks[id] = nil
         pending.removeValue(forKey: id)?.resume(throwing: CancellationError())
     }
 
@@ -281,6 +290,7 @@ public actor ACPConnection {
         closedReason = reason
         let waiting = pending
         pending = [:]
+        responseHooks = [:]
         for continuation in waiting.values { continuation.resume(throwing: reason) }
         for task in running.values { task.cancel() }
         running = [:]

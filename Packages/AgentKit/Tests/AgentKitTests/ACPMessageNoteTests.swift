@@ -49,4 +49,20 @@ struct ACPMessageNoteTests {
         ]
         #expect(await rig.log.updates() == expected)
     }
+
+    @Test func aChunkRightAfterTheResponseIsANote() async throws {
+        let rig = try await ACPHarness.make { agent, method, id, params in
+            guard method == "session/prompt" else { return }
+            await agent.reply(id, ["stopReason": "end_turn"])
+            await agent.update(params["sessionId"]?.stringValue ?? "", ACPMessageNoteTests.chunk("After"))
+        }
+        let session = try await rig.openSession()
+        let turns = 40
+        for turn in 1...turns {
+            _ = try await rig.client.prompt(session: session, [.text("Hi")])
+            // The next prompt starts a turn of its own: the note of this one is in before it is sent.
+            await eventually("the note") { await rig.log.updates().count == turn }
+        }
+        #expect(await rig.log.updates() == Array(repeating: .agentNote(.text("After")), count: turns))
+    }
 }
