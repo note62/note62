@@ -37,8 +37,8 @@ public struct Vault: Sendable {
 
     public let rootURL: URL
     public let manifest: VaultManifest
-    /// The folder roles, shared by all copies of this value and kept current by ``setFolderRole(_:to:)`` and by
-    /// moves, see ``folderRoles``. (`manifest` stays as it was read when the vault was opened.)
+    /// The folder roles, shared by all copies of this value and by every other ``Vault`` opened on the same folder
+    /// in this process, and kept current by ``setFolderRole(_:to:)`` and by moves, see ``folderRoles``. (`manifest` stays as it was read when the vault was opened.)
     let folderRoleStore: FolderRoleStore
     public let ignoreRules: IgnoreRules
     /// Open descriptor of the root folder, shared by all copies of this value, see ``verifyRoot()``.
@@ -57,7 +57,9 @@ public struct Vault: Sendable {
         self.rootURL = rootURL
         self.manifest = manifest
         lockGate = NoteLockGate.shared(forRoot: rootURL)
-        folderRoleStore = FolderRoleStore(FolderRoles(stored: manifest.folderRoles, unused: manifest.unusedRoles))
+        // One store per vault folder in the process: a role changed in one window is the role of every window.
+        folderRoleStore = FolderRoleStore.shared(
+            forRoot: rootURL.path, roles: FolderRoles(stored: manifest.folderRoles, unused: manifest.unusedRoles))
         self.ignoreRules = ignoreRules
     }
 

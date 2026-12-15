@@ -30,13 +30,13 @@ extension VaultSession {
 extension TaskViewModel {
     /// The open and in-progress tasks of any date: the union of the views that hold them, in the order of the views
     /// (due date, priority, note, line).
-    static func openTasks(_ index: VaultIndex, context: TaskViewContext) async -> [IndexedTask]? {
+    static func openTasks(_ index: VaultIndex, context: TaskViewContext) async throws -> [IndexedTask] {
         var later = TaskQuery(view: .upcoming)
         later.upcomingDays = 4_000_000  // up to the last day of the calendar
         var seen: Set<String> = []
         var tasks: [IndexedTask] = []
         for query in [TaskQuery(view: .today), later, TaskQuery(view: .noDate), TaskQuery(view: .inProgress)] {
-            guard let groups = try? await index.tasks(query, context: context) else { return nil }
+            let groups = try await index.tasks(query, context: context)
             for task in groups.flatMap(\.tasks) where seen.insert(task.id).inserted { tasks.append(task) }
         }
         tasks.sort(by: orderedBefore)

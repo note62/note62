@@ -373,7 +373,7 @@ Konfigurační soubor: `--config`, jinak `$NOTE62D_CONFIG`, jinak `./note62d.tom
 
 | Příkaz | Co dělá |
 | --- | --- |
-| `n62 index <vault> [--deep] [--rebuild]` | aktualizuje nebo přestaví index |
+| `n62 index <vault> [--deep] [--rebuild] [--check]` | aktualizuje nebo přestaví index; `--check` index nemění a vypíše rozdíl oproti čerstvému průchodu vaultem |
 | `n62 search <vault> <dotaz> [--limit] [--folder] [--whole-words]` | fulltext |
 | `n62 tasks <vault> <today\|overdue\|upcoming\|in-progress\|no-date\|tag\|done> [...]` | pohledy úkolů |
 | `n62 links <vault> --broken` | rozbité odkazy |

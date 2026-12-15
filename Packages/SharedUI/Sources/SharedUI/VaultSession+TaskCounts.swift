@@ -39,6 +39,8 @@ extension VaultSession {
     /// Reads the counts again from the index (after every change of the index, and when the day, the time zone or
     /// the clock changes or the app comes back: the views are relative to today). `now` is for tests.
     public func refreshTaskCounts(now: Date = Date()) {
+        // An index whose file was replaced on disk is opened again; its change brings us back here.
+        if recoverIndexIfReplaced() { return }
         guard let index, let context = TaskViewContext(now: now, timeZone: .current) else { return }
         if enrichmentJob.taskTagsShown { refreshTaskTags() }
         // Reads that overlap may end in any order: an answer is dropped only when a newer question was answered
@@ -49,7 +51,16 @@ extension VaultSession {
         Task { [weak self] in
             // One query counts all the numbers in SQL; no task is read or parsed. The done view counts the look back
             // that the view shows (``taskDoneDays``).
-            guard let found = try? await index.taskCounts(context: context, doneDays: doneDays) else { return }
+            let found: IndexedTaskCounts
+            do {
+                found = try await index.taskCounts(context: context, doneDays: doneDays)
+            } catch {
+                guard let self, generation > enrichmentJob.taskCountsApplied else { return }
+                if recoverIndexIfReplaced() { return }
+                enrichmentJob.taskCountsApplied = generation
+                taskCountsFailure = (error as NSError).localizedDescription
+                return
+            }
             // `today` counts the tasks due today only; the overdue ones have their own number.
             let counts = TaskViewCounts(
                 today: found.today, overdue: found.overdue, inProgress: found.inProgress, upcoming: found.upcoming,
@@ -58,6 +69,7 @@ extension VaultSession {
                 postponed: found.postponed)
             guard let self, generation > enrichmentJob.taskCountsApplied else { return }
             enrichmentJob.taskCountsApplied = generation
+            taskCountsFailure = nil
             scheduleOverdueBoundary(context: context, now: now, dueTimes: found.dueTimesToday)
             guard counts != taskCounts else { return }
             taskCounts = counts

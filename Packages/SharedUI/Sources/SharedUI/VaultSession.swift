@@ -150,6 +150,8 @@ public final class VaultSession {
     /// Notes that were closed in the editor while their last write failed: they keep trying to save (the text is
     /// not lost) until it is written; quitting and `saveOpenNote()` write them too.
     @ObservationIgnored var unsavedClosedNotes: [OpenNote] = []
+    /// Old paths of an in-app rename or move in progress: their notes vanish from the disk but their tabs follow them.
+    @ObservationIgnored var pathsInRefactor: [String] = []
     /// A note was locked by the app: the next removal from the index has to be scrubbed (docs/16).
     @ObservationIgnored var scrubWanted = false
     @ObservationIgnored var scrubRunning = false
@@ -166,11 +168,11 @@ public final class VaultSession {
     public internal(set) var index: VaultIndex?
     public internal(set) var indexState: IndexState = .disabled
     /// Grows whenever the index changed (a note was indexed or removed), so views can search again.
-    public internal(set) var indexRevision = 0 {
-        didSet { indexDidChange() }
-    }
+    public internal(set) var indexRevision = 0 { didSet { indexDidChange() } }
     /// How many tasks the fixed views of the sidebar hold (zero until the index is ready).
     public internal(set) var taskCounts = TaskViewCounts()
+    /// Why the task counts could not be read from the index (nil while they can); the counts keep their last value.
+    public internal(set) var taskCountsFailure: String?
     /// The look back of the done view that the "Done" number counts (what the view shows, 7 or 30 days).
     public internal(set) var taskDoneDays = TaskViewModel.defaultDoneDays
     public internal(set) var taskTags: [TaskTagCount] = []
@@ -199,13 +201,11 @@ public final class VaultSession {
     @ObservationIgnored let savedViewsWatch = SavedViewsWatch()
     @ObservationIgnored let folderRolesWatch = SavedViewsWatch()
     @ObservationIgnored var noteTask: Task<Void, Never>?
-    /// Opens what the window shows when its last tab was closed (``VaultSession/openEmptyWindowTarget()``).
-    @ObservationIgnored var emptyWindowTask: Task<Void, Never>?
     /// Opens the home page when the vault was opened (``VaultSession/openHomePageOnStart()``).
     @ObservationIgnored var homeStartTask: Task<Void, Never>?
-    /// Whether a window without a tab opens ``VaultSession/emptyWindowTarget()``: the window of the Mac does; the
-    /// phone follows a deleted note with its own navigation and must not get a note it did not ask for.
-    @ObservationIgnored var fillsEmptyWindow = VaultSession.platformFillsEmptyWindow
+    /// Whether the window opens the home page when the vault is opened and closes the tab of a note that vanished
+    /// from the disk: the window of the Mac does; the phone follows a deleted note with its own navigation.
+    @ObservationIgnored var managesTabs = VaultSession.platformManagesTabs
     @ObservationIgnored private var started = false
     /// ``stop()`` ran; a ``start()`` still scanning must not arm anything.
     @ObservationIgnored private var stopped = false
@@ -350,7 +350,6 @@ public final class VaultSession {
     public func stop() {
         stopped = true
         isStopped = true
-        emptyWindowTask?.cancel()
         homeStartTask?.cancel()
         recordCaret()
         persistWorkspace()
@@ -582,6 +581,7 @@ public final class VaultSession {
                 noteTask?.cancel()
                 note = .failed(path: open, .notFound)
                 noteBecameUnreadable(open)
+                closeTabsOfVanishedNote(open)
             } else if outcome.affects(open) {
                 loadNote(open)
             }
