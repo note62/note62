@@ -49,6 +49,25 @@ import Testing
         #expect(storage.acknowledged(by: "mac-1") == [records[0].id], "the acknowledgement is not lost")
     }
 
+    /// An acknowledgement and stamps written at the same time (a pass acknowledges while an editor save carries stamps
+    /// over) both stay: the file is read, merged and written by one of them at a time.
+    @Test func anAcknowledgementAndStampsWrittenAtTheSameTimeBothStay() throws {
+        let fixture = try storage(with: 40)
+        let (storage, records, root) = (fixture.storage, fixture.records, fixture.root)
+        defer { try? FileManager.default.removeItem(at: root) }
+        let stamp = LockRewriteStamp(before: "aa", after: "bb")
+        DispatchQueue.concurrentPerform(iterations: records.count * 2) { index in
+            let record = records[index / 2]
+            if index.isMultiple(of: 2) {
+                try? storage.acknowledge([record.id], device: "mac-1")
+            } else {
+                try? storage.recordRewriteProgress([record.id: ["Secret.md.n62lock": stamp]], device: "mac-1")
+            }
+        }
+        #expect(storage.acknowledged(by: "mac-1") == Set(records.map(\.id)))
+        #expect(storage.rewriteProgress().keys.sorted() == records.map(\.id).sorted())
+    }
+
     @Test func progressOfARecordThatIsGoneIsDropped() throws {
         let fixture = try storage()
         let (storage, records, root) = (fixture.storage, fixture.records, fixture.root)

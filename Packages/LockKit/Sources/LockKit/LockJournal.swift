@@ -394,6 +394,10 @@ public struct LockJournalStorage: Sendable {
     /// that no longer exist are dropped, so the file stays small).
     public func acknowledge(_ ids: Set<String>, device: String) throws {
         guard LockBytes.isValidKeyID(device) else { throw LockError.invalidKeyID }
+        try Self.acknowledgementWrites.withLock { try writeAcknowledgement(ids, device: device) }
+    }
+
+    private func writeAcknowledgement(_ ids: Set<String>, device: String) throws {
         let existing = Set(records().map(\.id))
         let merged = acknowledged(by: device).union(ids).intersection(existing)
         let progress = rewriteProgress(by: device).filter { existing.contains($0.key) }

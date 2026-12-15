@@ -50,6 +50,11 @@ public struct LockRewriteStamp: Sendable, Equatable {
 }
 
 extension LockJournalStorage {
+    /// The acknowledgement file is read, merged and written again by the acknowledgement and by the progress of the
+    /// rewrites (an editor save carries stamps over while a pass acknowledges): one at a time, so neither writes over
+    /// what the other has just written. One lock for the process: every vault and window goes through it.
+    static let acknowledgementWrites = NSLock()
+
     /// What this device recorded about the `rewrite` records it applied: record id, then note path.
     func rewriteProgress(by device: String) -> [String: [String: String]] {
         guard LockBytes.isValidKeyID(device),
@@ -64,6 +69,10 @@ extension LockJournalStorage {
     /// of the file. Entries of records that no longer exist are dropped.
     public func recordRewriteProgress(_ entries: [String: [String: LockRewriteStamp]], device: String) throws {
         guard LockBytes.isValidKeyID(device) else { throw LockError.invalidKeyID }
+        try Self.acknowledgementWrites.withLock { try writeRewriteProgress(entries, device: device) }
+    }
+
+    private func writeRewriteProgress(_ entries: [String: [String: LockRewriteStamp]], device: String) throws {
         let existing = Set(records().map(\.id))
         var merged = rewriteProgress(by: device).filter { existing.contains($0.key) }
         for (record, notes) in entries where existing.contains(record) {
