@@ -88,6 +88,7 @@ extension VaultIndex {
     public func clearEnrichment() async throws {
         try await write { db in
             try db.run("DELETE FROM chunk_vectors")
+            try db.run("DELETE FROM chunk_failures")
             try db.run("DELETE FROM meta WHERE key = ?", [Self.embeddingModelKey])
             try db.run("DELETE FROM attachment_fts")
             try db.run("DELETE FROM attachment_text")
@@ -237,33 +238,43 @@ extension VaultIndex {
         }
     }
 
-    /// How much the background work still has to do: chunks without a vector and images and PDFs, used by a note,
-    /// whose text was not read yet.
+    /// How much the background work still has to do: chunks without a vector (and not refused by the embedder) and
+    /// images and PDFs, used by a note, whose text was not read yet.
     public struct EnrichmentBacklog: Sendable, Hashable {
         public var chunks: Int
         public var attachments: Int
         public var isEmpty: Bool { chunks + attachments == 0 }
     }
 
-    public func enrichmentBacklog() async throws -> EnrichmentBacklog {
+    /// - Parameters:
+    ///   - chunks: count the chunks (false when the device has no embedding model, so nothing will ever embed them).
+    ///   - attachments: count the attachments (false when the device cannot read images and PDFs).
+    public func enrichmentBacklog(
+        chunks wantChunks: Bool = true, attachments wantAttachments: Bool = true
+    ) async throws -> EnrichmentBacklog {
         try await read { db in
-            let chunks =
-                try Int.fetchOne(
-                    db,
-                    sql: """
-                        SELECT count(*) FROM chunks c
-                        WHERE NOT EXISTS (SELECT 1 FROM chunk_vectors v WHERE v.chunk_id = c.id)
-                        """) ?? 0
-            let attachments =
-                try Int.fetchOne(
-                    db,
-                    sql: """
-                        SELECT count(*) FROM attachments a LEFT JOIN attachment_text t ON t.path_key = a.path_key
-                        WHERE a.kind IN ('image', 'pdf') AND (t.id IS NULL OR t.mtime != a.mtime OR t.size != a.size)
-                          AND EXISTS (SELECT 1 FROM links l WHERE l.target_attachment = a.path)
-                        """) ?? 0
-            return EnrichmentBacklog(chunks: chunks, attachments: attachments)
+            EnrichmentBacklog(
+                chunks: wantChunks ? try Self.chunkBacklog(db) : 0,
+                attachments: wantAttachments ? try Self.attachmentBacklog(db) : 0)
         }
+    }
+
+    private static func chunkBacklog(_ db: Database) throws -> Int {
+        let sql = """
+            SELECT count(*) FROM chunks c
+            WHERE NOT EXISTS (SELECT 1 FROM chunk_vectors v WHERE v.chunk_id = c.id)
+              AND NOT EXISTS (SELECT 1 FROM chunk_failures f WHERE f.chunk_id = c.id)
+            """
+        return try Int.fetchOne(db, sql: sql) ?? 0
+    }
+
+    private static func attachmentBacklog(_ db: Database) throws -> Int {
+        let sql = """
+            SELECT count(*) FROM attachments a LEFT JOIN attachment_text t ON t.path_key = a.path_key
+            WHERE a.kind IN ('image', 'pdf') AND (t.id IS NULL OR t.mtime != a.mtime OR t.size != a.size)
+              AND EXISTS (SELECT 1 FROM links l WHERE l.target_attachment = a.path)
+            """
+        return try Int.fetchOne(db, sql: sql) ?? 0
     }
 
     // MARK: Hybrid
