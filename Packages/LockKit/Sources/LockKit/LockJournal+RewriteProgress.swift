@@ -177,3 +177,14 @@ extension LockJournalStorage {
         return result.sorted { ($0.time, $0.id) < ($1.time, $1.id) }
     }
 }
+
+extension LockJournalAcks {
+    /// Every record id the acknowledgement file of `device` names: processed records and records with rewrite progress
+    /// (none when it is not valid).
+    public static func mentioned(in data: Data?, device: String) -> Set<String> {
+        guard let data, let ack = LockJournalStorage.decode(LockJournalAck.self, from: data), ack.version == 1,
+            ack.device == device
+        else { return [] }
+        return Set(ack.processed).union(ack.rewriteProgress.map { Array($0.keys) } ?? [])
+    }
+}

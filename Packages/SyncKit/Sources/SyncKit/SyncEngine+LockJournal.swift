@@ -449,8 +449,14 @@ extension SyncEngine {
         let path = LockJournalAcks.path(device: support.deviceID)
         let current = try? await local.stat(path)
         let existing = current == nil ? nil : try? await local.read(path)
+        // `known` are the records of the scan at the start of the run: a record written since (a rename meanwhile),
+        // whose progress the file may already hold, is looked up again before its entries would be dropped. The file
+        // was read before the lookup, so every record it names already exists; a later change fails the write below.
+        let dropped = LockJournalAcks.mentioned(in: existing, device: support.deviceID).subtracting(known)
+        let records = dropped.isEmpty ? known : known.union(await presentRecords(among: dropped))
         guard
-            let updated = try? LockJournalAcks.updated(existing, device: support.deviceID, adding: ids, records: known),
+            let updated = try? LockJournalAcks.updated(
+                existing, device: support.deviceID, adding: ids, records: records),
             updated != existing
         else { return }
         let expected = existing.map { ContentHash.sha256Hex($0) }
@@ -463,5 +469,20 @@ extension SyncEngine {
         localInfos[path] = try await local.stat(path)
         localHashes[path] = nil
         try await processJournalFile(path)
+    }
+
+    /// The ids among `ids` whose record files are in the local journal now (all of them when it cannot be listed:
+    /// an entry is then kept rather than dropped).
+    private func presentRecords(among ids: Set<String>) async -> Set<String> {
+        guard let files = try? await local.scan() else { return ids }
+        var present = Set<String>()
+        for info in files
+        where LockJournalPaths.isJournalFile(info.path) && !LockJournalPaths.isAck(info.path) {
+            guard let data = try? await local.read(info.path),
+                let record = LockJournalRecord.decode(data, at: info.path), ids.contains(record.id)
+            else { continue }
+            present.insert(record.id)
+        }
+        return present
     }
 }
