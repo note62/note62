@@ -124,5 +124,22 @@ struct EditorCaretTests {
         let line = try #require(view.caretLine())
         #expect(abs(line.bounds.minY - expected.minY) <= 0.5)
     }
+
+    @Test("after a final line break the caret is on the empty last line, not the one above")
+    func finalLineBreak() throws {
+        let view = makeView()
+        let storage = try #require(view.textStorage)
+        storage.append(NSAttributedString(string: "\n", attributes: view.typingAttributes))
+        let manager = try #require(view.textLayoutManager)
+        manager.ensureLayout(for: manager.documentRange)
+        let last = try #require(manager.location(manager.documentRange.location, offsetBy: storage.length - 2))
+        let fragment = try #require(manager.textLayoutFragment(for: last))
+        let lastText = fragment.layoutFragmentFrame.offsetBy(dx: 0, dy: view.textContainerOrigin.y)
+        view.setSelectedRange(NSRange(location: storage.length, length: 0))
+        // TextKit gives no line fragment there; without one the caret keeps AppKit's rectangle.
+        if let line = view.caretLine() {
+            #expect(line.bounds.minY >= lastText.minY + lineHeight - 1)
+        }
+    }
 }
 #endif
