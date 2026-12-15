@@ -38,11 +38,15 @@ KNOWN_PREFIXES = ("Packages/", "Tools/", "Apps/", "Web/", "Brand/", "Config/")
 # On main (`--all-unless-light`) a push of nothing but these runs nothing: the logo, images and texts. They passed as a
 # pull request, and the next push of code runs everything anyway.
 LIGHT_PREFIXES = IGNORED_PREFIXES + ("Brand/",)
+# Markdown here is test input (sample vault, golden notes, bundled texts), not documentation.
+MARKDOWN_DATA = ("Fixtures/", "Web/", "/Tests/", "/Resources/")
 
 
 def light(path):
     """A file whose change needs no build: documentation, brand images, the image assets of the apps."""
-    return path.startswith(LIGHT_PREFIXES) or path.endswith(".md") or ".xcassets/" in path
+    if path.startswith(LIGHT_PREFIXES) or ".xcassets/" in path:
+        return True
+    return path.endswith(".md") and not any(part in "/" + path for part in MARKDOWN_DATA)
 
 
 def roots():

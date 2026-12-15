@@ -69,6 +69,13 @@ class LightTests(unittest.TestCase):
         self.assertEqual(result["build_macos"], "true")
         self.assertNotEqual(result["linux_packages"], "")
 
+    def test_markdown_test_data_runs_everything(self):
+        for path in ["Fixtures/SampleVault/format/Tagy.md", "Packages/MarkdownKit/Tests/MarkdownKitTests/a.md"]:
+            self.assertEqual(self.plan(["docs/README.md", path])["run_macos"], "true", path)
+
+    def test_a_readme_is_light(self):
+        self.assertEqual(self.plan(["README.md", "Packages/VaultKit/README.md"])["run_macos"], "false")
+
     def test_no_files_run_everything(self):
         self.assertEqual(self.plan([])["build_macos"], "true")
 
