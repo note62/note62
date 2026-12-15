@@ -47,6 +47,20 @@ public struct LockRewriteStamp: Sendable, Equatable {
         names(fileWithHash: current)
     }
 
+    /// The stamp of a new file (`before` is `new`, written before the file) keeps the files `previous` names: when the
+    /// new file is not published after all (its path is taken, a stop), the file that stays there keeps its record.
+    /// Any other stamp replaces the previous one (a carry names the file before itself).
+    func keepingFiles(of previous: LockRewriteStamp?) -> LockRewriteStamp {
+        guard before == Self.newFile, let previous else { return self }
+        let kept = ([previous.after] + previous.alsoAfter).filter { $0 != after && $0 != Self.newFile }
+        var seen = Set<String>()
+        let also = (alsoAfter + kept).filter { seen.insert($0).inserted }.prefix(4)
+        return LockRewriteStamp(before: before, after: after, alsoAfter: Array(also))
+    }
+
+    /// `before` of the stamp of a file that was created with the record in its text.
+    public static let newFile = "new"
+
     /// Whether the stamp names the encrypted file with the hash `current` (the file it wrote or kept, also an unchanged
     /// one, or the one before the last carry).
     func names(fileWithHash current: String) -> Bool {
@@ -105,7 +119,10 @@ extension LockJournalStorage {
         let current = try existingAcknowledgement(by: device)  // an unreadable one is not replaced by a partial one
         var merged = (current?.rewriteProgress ?? [:]).filter { existing?.contains($0.key) ?? true }
         for (record, notes) in entries where existing?.contains(record) ?? true {
-            for (path, stamp) in notes { merged[record, default: [:]][path] = stamp.encoded }
+            for (path, stamp) in notes {
+                let previous = merged[record]?[path].flatMap(LockRewriteStamp.init(encoded:))
+                merged[record, default: [:]][path] = stamp.keepingFiles(of: previous).encoded
+            }
         }
         let ack = LockJournalAck(
             device: device, processed: (current?.processed ?? []).sorted(),

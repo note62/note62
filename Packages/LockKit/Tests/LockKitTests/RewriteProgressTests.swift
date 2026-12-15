@@ -189,6 +189,25 @@ import Testing
         #expect(throws: Error.self) { try storage.carriedRewriteProgress(from: "bb", to: "cc") }
     }
 
+    /// The stamp of a new file is written before the file: when the file is then not published (its path is taken
+    /// by an encrypted note already), the note that stays keeps its record.
+    @Test func theStampOfANewFileKeepsTheFileThatWasThere() throws {
+        let fixture = try storage()
+        let (storage, records, root) = (fixture.storage, fixture.records, fixture.root)
+        defer { try? FileManager.default.removeItem(at: root) }
+        let path = "Secret.md.n62lock"
+        try storage.recordRewriteProgress([records[0].id: [path: .init(before: "aa", after: "bb")]], device: "mac-1")
+        try storage.recordRewriteProgress(
+            [records[0].id: [path: .init(before: LockRewriteStamp.newFile, after: "cc")]], device: "mac-1")
+
+        let stamps = try #require(storage.rewriteProgress()[records[0].id]?[path])
+        #expect(stamps.contains { $0.isApplied(toNoteWithHash: "bb") }, "the file that stayed")
+        #expect(stamps.contains { $0.isApplied(toNoteWithHash: "cc") }, "the new file")
+        // A rewrite of the note names its own files only.
+        try storage.recordRewriteProgress([records[0].id: [path: .init(before: "cc", after: "dd")]], device: "mac-1")
+        #expect(storage.rewriteProgress()[records[0].id]?[path] == [.init(before: "cc", after: "dd")])
+    }
+
     @Test func aStampWithOlderFilesIsStoredAndRead() throws {
         let fixture = try storage()
         let (storage, records, root) = (fixture.storage, fixture.records, fixture.root)

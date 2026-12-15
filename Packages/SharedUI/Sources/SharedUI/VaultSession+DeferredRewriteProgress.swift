@@ -80,7 +80,7 @@ extension VaultSession {
             let hash = LockRewriteStamp.hash(of: copy)
             var entries: [String: [String: LockRewriteStamp]] = [:]
             for record in applied {
-                entries[record] = [copyPath: LockRewriteStamp(before: "new", after: hash)]
+                entries[record] = [copyPath: LockRewriteStamp(before: LockRewriteStamp.newFile, after: hash)]
             }
             if !entries.isEmpty { try journal.recordRewriteProgress(entries, device: device) }
         }
@@ -127,7 +127,7 @@ struct RewriteInclusion: Sendable {
     /// original ones and rewritten by the older records).
     func stamp(_ data: Data, at path: String) throws {
         guard let ids else { throw LockError.io("the lock journal cannot be read") }
-        let stamp = LockRewriteStamp(before: "new", after: LockRewriteStamp.hash(of: data))
+        let stamp = LockRewriteStamp(before: LockRewriteStamp.newFile, after: LockRewriteStamp.hash(of: data))
         var entries: [String: [String: LockRewriteStamp]] = [:]
         for id in ids { entries[id] = [path: stamp] }
         try journal.recordRewriteProgress(entries, device: device)
