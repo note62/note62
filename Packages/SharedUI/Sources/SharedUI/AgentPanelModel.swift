@@ -150,15 +150,17 @@ public final class AgentPanelModel {
     /// Text that arrived and is not in `entries` yet: the answer is shown at most every `flushInterval`, not for
     /// every piece the stream delivers (each change redraws the transcript).
     @ObservationIgnored var pendingText = ""
+    /// The agent started another message: the next text is an entry of its own, not a continuation of the last one.
+    @ObservationIgnored var startsNewMessage = false
     @ObservationIgnored var flushTask: Task<Void, Never>?
     /// How many times streamed text was written to `entries` (tests check that the pieces are batched).
-    @ObservationIgnored private(set) var textUpdates = 0
+    @ObservationIgnored var textUpdates = 0
     /// What an ACP agent sent (text, tool calls, plans) and is not in `entries` yet, in the order it arrived. A long turn
     /// sends thousands of updates; they are applied together every `flushInterval`, so the transcript is drawn a few
     /// times a second instead of once per update.
     @ObservationIgnored var pendingUpdates: [PendingACPUpdate] = []
     /// How many batches of ACP updates were applied (tests check that thousands of updates make a few batches).
-    @ObservationIgnored private(set) var updateBatches = 0
+    @ObservationIgnored var updateBatches = 0
     /// Test hook: awaited before each event of an ACP agent is handled (lets a test hold the stream back).
     @ObservationIgnored var acpEventGate: (@MainActor (ACPEvent) async -> Void)?
     static let flushInterval: Duration = .milliseconds(60)
@@ -475,63 +477,6 @@ public final class AgentPanelModel {
         case .maxTokens: append(.notice(.outputLimit))
         case .refusal: append(.notice(.refusal))
         default: break
-        }
-    }
-
-    /// Streamed text waits a moment and is written to `entries` in batches.
-    func enqueueText(_ delta: String) {
-        pendingText += delta
-        armFlush()
-    }
-
-    /// An update of an ACP agent waits a moment too; text that follows text is joined.
-    func enqueue(_ update: PendingACPUpdate) {
-        if case .text(let delta) = update, case .text(let before)? = pendingUpdates.last {
-            pendingUpdates[pendingUpdates.count - 1] = .text(before + delta)
-        } else {
-            pendingUpdates.append(update)
-        }
-        armFlush()
-    }
-
-    private func armFlush() {
-        guard flushTask == nil else { return }
-        flushTask = Task { [weak self] in
-            try? await Task.sleep(for: Self.flushInterval)
-            guard !Task.isCancelled else { return }
-            self?.flushText()
-        }
-    }
-
-    /// Writes what waits (text of the direct API, updates of an ACP agent) to `entries`, in the order it came.
-    func flushText() {
-        flushTask?.cancel()
-        flushTask = nil
-        if !pendingText.isEmpty {
-            let delta = pendingText
-            pendingText = ""
-            appendAssistantText(delta)
-        }
-        guard !pendingUpdates.isEmpty else { return }
-        let updates = pendingUpdates
-        pendingUpdates = []
-        updateBatches += 1
-        for update in updates {
-            switch update {
-            case .text(let delta): appendAssistantText(delta)
-            case .tool(let call): upsertToolCard(mappedToolCall(call))
-            case .plan(let plan): setPlan(plan)
-            }
-        }
-    }
-
-    private func appendAssistantText(_ delta: String) {
-        textUpdates += 1
-        scheduleHistorySave()
-        if let last = entries.indices.last, case .assistant(let text) = entries[last].kind {
-            entries[last].kind = .assistant(text: text + delta)
-        } else {
-            append(.assistant(text: delta))
         }
     }
 

@@ -42,6 +42,11 @@ public struct ACPClientConfiguration: Sendable {
 public actor ACPClient {
     struct SessionState {
         var promptActive = false
+        /// `session/prompt` is on its way and not answered: the turn of the protocol, narrower than `promptActive`
+        /// (which also covers the baseline before it and the settling after it).
+        var inTurn = false
+        /// The `messageId` of the last message chunk of the running turn (a new one starts another message).
+        var lastMessageID: String?
         /// The grace period after a cancel expired and the agent had not answered `session/prompt`.
         var unresponsive = false
         /// Which prompt of the session runs (a timer of an earlier one must not mark the later one).
@@ -174,6 +179,11 @@ public actor ACPClient {
         return id
     }
 
+    /// The response to prompt `number` arrived: what the agent sends from now on is outside the turn.
+    private func endTurn(_ sessionID: ACPSessionID, prompt number: Int) {
+        if sessions[sessionID]?.promptNumber == number { sessions[sessionID]?.inTurn = false }
+    }
+
     /// `session/prompt`: sends the message and waits for the end of the turn. The updates arrive in `events` meanwhile.
     ///
     /// Cancelling the calling task cancels the turn (`cancel(session:)`) and the call returns `.cancelled` when the
@@ -184,6 +194,7 @@ public actor ACPClient {
         // One turn at a time on the client.
         guard !sessions.values.contains(where: \.promptActive) else { throw ACPError.promptInProgress }
         sessions[sessionID]?.promptActive = true
+        sessions[sessionID]?.lastMessageID = nil
         sessions[sessionID]?.cancelling = false
         sessions[sessionID]?.unresponsive = false
         sessions[sessionID]?.promptNumber += 1
@@ -200,10 +211,17 @@ public actor ACPClient {
 
         let connection = connection
         let params: JSONValue = ["sessionId": .string(sessionID), "prompt": .array(blocks.map(\.json))]
-        let request = Task { try await connection.request("session/prompt", params) }
+        sessions[sessionID]?.inTurn = true
+        // The turn ends where the response is in the inbound order, so a message sent right after it is a note.
+        let request = Task {
+            try await connection.request("session/prompt", params) { [weak self] in
+                await self?.endTurn(sessionID, prompt: number)
+            }
+        }
         sessions[sessionID]?.promptRequest = request
         let result: JSONValue
         do {
+            defer { sessions[sessionID]?.inTurn = false }
             result = try await withTaskCancellationHandler {
                 try await request.value
             } onCancel: {

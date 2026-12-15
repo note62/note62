@@ -437,6 +437,10 @@ extension AgentPanelModel {
         switch update {
         case .agentMessageChunk(let content):
             if case .text(let text) = content { enqueue(.text(text)) }
+        case .agentMessageBreak:
+            enqueue(.messageBreak)
+        case .agentNote(let content):
+            if case .text(let text) = content { appendAgentNote(text) }
         case .toolCall(let call), .toolCallUpdate(let call):
             enqueue(.tool(call))
         case .plan(let entries):
@@ -567,4 +571,6 @@ enum PendingACPUpdate {
     case text(String)
     case tool(ACPToolCall)
     case plan([ACPPlanEntry])
+    /// The agent started another message: the next text is an entry of its own.
+    case messageBreak
 }
