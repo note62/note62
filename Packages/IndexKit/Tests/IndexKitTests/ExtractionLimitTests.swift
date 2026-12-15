@@ -21,6 +21,22 @@ import VaultKit
         try await withCheckedThrowingContinuation { continuation in outcome.begin(continuation) }
     }
 
+    @Test(.timeLimit(.minutes(1)))
+    func theTextOfAFileIsNotKeptOnceItWasDelivered() async throws {
+        let outcome = ExtractionOutcome()
+        async let delivered = Self.register(on: outcome)
+        while !outcome.isWaiting { await Task.yield() }
+        outcome.finish(returning: ExtractedText(source: "ocr", text: "long text of a PDF"))
+        #expect(try await delivered?.text == "long text of a PDF")
+        #expect(!outcome.holdsAnswer)
+        // An answer that comes before the waiting is kept until it is delivered, and not longer.
+        let early = ExtractionOutcome()
+        early.finish(returning: ExtractedText(source: "ocr", text: "early"))
+        #expect(early.holdsAnswer)
+        #expect(try await Self.register(on: early)?.text == "early")
+        #expect(!early.holdsAnswer)
+    }
+
     @Test(.timeLimit(.minutes(2)))
     func manyHungExtractorsDoNotKeepTheNextFileFromStartingOrMakeItFail() async throws {
         let env = try TestVault()

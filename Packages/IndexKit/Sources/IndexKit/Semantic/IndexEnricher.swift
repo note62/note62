@@ -365,8 +365,9 @@ public actor IndexEnricher {
                 let thread = Thread {
                     let control = ExtractionControl(timeout: timeout)
                     guard outcome.start(control) else { return }  // cancelled before it started
-                    DispatchQueue.global(qos: .utility).asyncAfter(deadline: .now() + hardLimit) {
-                        outcome.giveUp()
+                    // Weak: a watchdog of a file that was read long ago must not keep its outcome for the whole limit.
+                    DispatchQueue.global(qos: .utility).asyncAfter(deadline: .now() + hardLimit) { [weak outcome] in
+                        outcome?.giveUp()
                     }
                     do {
                         outcome.finish(returning: try extractor.extractText(from: url, kind: kind, control: control))
@@ -405,17 +406,29 @@ public actor IndexEnricher {
 final class ExtractionOutcome: @unchecked Sendable {
     private let lock = NSLock()
     private var continuation: CheckedContinuation<ExtractedText?, Error>?
+    /// The answer that is waiting for a continuation; gone once it is delivered (the text of a file is not kept).
     private var answer: Result<ExtractedText?, Error>?
+    private var done = false
     private var control: ExtractionControl?
     private var gaveUp = false
 
     /// True when the file could not be read (the extractor threw, or did not come back in time).
     var failed: Bool { lock.withLock { gaveUp } }
 
+    /// Whether an answer (the text of a file) is still kept; false once it was delivered.
+    var holdsAnswer: Bool { lock.withLock { answer != nil } }
+
+    /// Whether a continuation waits for the answer.
+    var isWaiting: Bool { lock.withLock { continuation != nil } }
+
     func begin(_ continuation: CheckedContinuation<ExtractedText?, Error>) {
         let ready = lock.withLock { () -> Result<ExtractedText?, Error>? in
-            if answer == nil { self.continuation = continuation }
-            return answer
+            guard let ready = answer else {
+                self.continuation = continuation
+                return nil
+            }
+            answer = nil
+            return ready
         }
         if let ready { continuation.resume(with: ready) }
     }
@@ -424,7 +437,7 @@ final class ExtractionOutcome: @unchecked Sendable {
     /// cancelled before the thread ran): the extractor is not called then.
     func start(_ control: ExtractionControl) -> Bool {
         lock.withLock {
-            guard answer == nil else { return false }
+            guard !done else { return false }
             self.control = control
             return true
         }
@@ -453,11 +466,15 @@ final class ExtractionOutcome: @unchecked Sendable {
 
     private func settle(_ new: Result<ExtractedText?, Error>, failed: Bool) {
         let waiting = lock.withLock { () -> CheckedContinuation<ExtractedText?, Error>? in
-            guard answer == nil else { return nil }
-            answer = new
+            guard !done else { return nil }
+            done = true
             gaveUp = failed
-            defer { continuation = nil }
-            return continuation
+            guard let waiting = continuation else {
+                answer = new  // delivered by `begin`
+                return nil
+            }
+            continuation = nil
+            return waiting
         }
         waiting?.resume(with: new)
     }
