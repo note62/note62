@@ -81,7 +81,8 @@ private func openView(_ session: VaultSession, _ text: String) async throws -> V
 
     /// The session tells the views of its tab which notes are being locked.
     @Test func aViewOfTheSessionKnowsWhichNotesAreBeingLocked() async throws {
-        let (session, _) = try await viewsSession()
+        let (session, folder) = try await viewsSession()
+        defer { withExtendedLifetime(folder) {} }  // the folder is removed when it is released
         #expect(session.openNewView(definition: "type: table\nsource: folder:P\ncolumns: [title, status]") == nil)
         let model = try #require(session.openView)
         #expect(!model.isBeingLocked("P/Zahrada.md"))
@@ -90,7 +91,8 @@ private func openView(_ session: VaultSession, _ text: String) async throws -> V
     }
 
     @Test func aCellThatIsNotOfTheColumnTypeIsNotAccepted() async throws {
-        let (session, _) = try await viewsSession()
+        let (session, folder) = try await viewsSession()
+        defer { withExtendedLifetime(folder) {} }  // the folder is removed when it is released
         let model = try await openView(session, "type: table\nsource: folder:P\ncolumns: [title, price:number]")
         #expect(model.accepts("12", inColumn: "price"))
         #expect(!model.accepts("abc", inColumn: "price"))
@@ -165,7 +167,8 @@ private func openView(_ session: VaultSession, _ text: String) async throws -> V
     }
 
     @Test func theCalendarShowsWholeWeeksAroundTheMonth() async throws {
-        let (session, _) = try await viewsSession()
+        let (session, folder) = try await viewsSession()
+        defer { withExtendedLifetime(folder) {} }  // the folder is removed when it is released
         let model = try await openView(session, "type: calendar")
         // December 2026 starts on Tuesday and ends on Thursday: Monday 2026-11-30 to Sunday 2027-01-03.
         guard case .calendar(let calendar)? = model.result else { Issue.record("no calendar"); return }
@@ -185,7 +188,7 @@ private func openView(_ session: VaultSession, _ text: String) async throws -> V
         try session.saveOpenView(as: "Projekty")
         #expect(model.name == "Projekty")
         #expect(!model.hasUnsavedChanges)
-        #expect(await eventually { session.savedViews == [SavedViewItem(name: "Projekty", isReadable: true)] })
+        #expect(await eventually { session.savedViews.map(\.name) == ["Projekty"] })
         #expect(
             FileManager.default.fileExists(
                 atPath: folder.url.appendingPathComponent(".note62/views/Projekty.json").path))
@@ -196,6 +199,40 @@ private func openView(_ session: VaultSession, _ text: String) async throws -> V
 
         try session.deleteSavedView("Projekty")
         #expect(await eventually { session.savedViews.isEmpty })
+    }
+
+    @Test func savedTaskViewsFollowAddingRenamingAndDeleting() async throws {
+        let (session, folder) = try await viewsSession()
+        defer { withExtendedLifetime(folder) {} }  // the folder is removed when it is released
+        let store = SavedViewStore(vault: session.vault)
+        func save(_ name: String, _ text: String) throws {
+            try store.save(SavedView(name: name, definitionText: text))
+        }
+        try save("Tabulka", "type: table")
+        try save("Poznamky", "type: kanban\nitems: notes\nby: status")
+        try save("Rozhrani", "type: kanban\nitems: tasks")
+        try save("Kalendar", "type: calendar")
+        try save("Novy", "type: hologram")
+        session.refreshSavedViews()
+        #expect(await eventually { session.savedViews.count == 5 })
+        #expect(session.savedTaskViews.map(\.name).sorted() == ["Kalendar", "Rozhrani"])
+        #expect(session.savedTaskViews.map(\.isReadable) == [true, true])
+
+        // Saving a new board of tasks, renaming one and deleting one show in the list.
+        session.openNewView(.taskBoard)
+        try session.saveOpenView(as: "Sprint")
+        #expect(await eventually { session.savedTaskViews.map(\.name).contains("Sprint") })
+        try session.renameSavedView("Rozhrani", to: "Hotovo")
+        #expect(
+            await eventually {
+                let names = session.savedTaskViews.map(\.name)
+                return names.contains("Hotovo") && !names.contains("Rozhrani")
+            })
+        try session.deleteSavedView("Kalendar")
+        #expect(await eventually { !session.savedTaskViews.map(\.name).contains("Kalendar") })
+        #expect(session.savedTaskViews.map(\.name).sorted() == ["Hotovo", "Sprint"])
+        // The list of the views keeps all of them.
+        #expect(session.savedViews.count == 5)
     }
 
     @Test func aViewSavedByAnotherWindowAppearsInTheList() async throws {
@@ -303,7 +340,8 @@ private func openView(_ session: VaultSession, _ text: String) async throws -> V
     }
 
     @Test func anOpenViewFollowsTheDay() async throws {
-        let (session, _) = try await viewsSession()
+        let (session, folder) = try await viewsSession()
+        defer { withExtendedLifetime(folder) {} }  // the folder is removed when it is released
         defer { session.stop() }
         let clock = DayClock(Date(timeIntervalSince1970: 1_796_904_000))
         session.now = { clock.date }
@@ -321,7 +359,8 @@ private func openView(_ session: VaultSession, _ text: String) async throws -> V
     }
 
     @Test func aCellEditIsCheckedAgainstTheValueWhereItStarted() async throws {
-        let (session, _) = try await viewsSession()
+        let (session, folder) = try await viewsSession()
+        defer { withExtendedLifetime(folder) {} }  // the folder is removed when it is released
         let model = try await openView(session, "type: table\nsource: folder:P\ncolumns: [title, status]")
         guard case .table(let table)? = model.result, var old = table.rows.first else {
             Issue.record("no table")
@@ -398,7 +437,8 @@ private func openView(_ session: VaultSession, _ text: String) async throws -> V
     }
 
     @Test func manyIndexChangesEvaluateTheViewOnlyOnce() async throws {
-        let (session, _) = try await viewsSession()
+        let (session, folder) = try await viewsSession()
+        defer { withExtendedLifetime(folder) {} }  // the folder is removed when it is released
         session.openNewView(.table)
         let model = try #require(session.openView)
         #expect(await eventually { model.result != nil })
@@ -410,7 +450,8 @@ private func openView(_ session: VaultSession, _ text: String) async throws -> V
     }
 
     @Test func aDefinitionWithAnErrorIsNotApplied() async throws {
-        let (session, _) = try await viewsSession()
+        let (session, folder) = try await viewsSession()
+        defer { withExtendedLifetime(folder) {} }  // the folder is removed when it is released
         let model = try await openView(session, "type: table")
         let before = model.definition
         let error = await model.setDefinition(text: "type: table\ncolumns: [title]\nbogus: 1")
@@ -420,7 +461,8 @@ private func openView(_ session: VaultSession, _ text: String) async throws -> V
     }
 
     @Test func openingANoteClosesTheView() async throws {
-        let (session, _) = try await viewsSession()
+        let (session, folder) = try await viewsSession()
+        defer { withExtendedLifetime(folder) {} }  // the folder is removed when it is released
         session.openNewView(.calendar)
         #expect(session.openView != nil)
         session.open("P/Kolo.md")

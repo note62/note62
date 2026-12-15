@@ -2,6 +2,7 @@ import AppKit
 import SharedUI
 import SwiftUI
 import TasksKit
+import ViewsKit
 
 /// The views of tasks with the number of tasks, from the index of the vault (docs/07): Today, By Area, By Priority,
 /// Overdue, In Progress, Upcoming, No Date, Postponed and Done, and under them the board and the calendar of tasks. A click
@@ -9,6 +10,7 @@ import TasksKit
 struct TaskViewsSection: View {
     let session: VaultSession
     @Environment(\.chrome) private var chrome
+    @State private var renaming: String?
 
     private var counts: TaskViewCounts { session.taskCounts }
     private var shown: TaskViewKind? { session.taskView?.kind }
@@ -28,10 +30,21 @@ struct TaskViewsSection: View {
                 chrome.hairline.frame(height: 1).padding(.horizontal, 8).padding(.vertical, 6)
                 fixedRow("Kanban", .taskBoard, symbol: .kanban)
                 fixedRow("Calendar", .calendar, symbol: .calendar)
+                // The saved views over tasks (docs/09); the Views section lists all of them.
+                let saved = session.savedTaskViews.filter(\.isReadable)
+                if !saved.isEmpty {
+                    chrome.hairline.frame(height: 1).padding(.horizontal, 8).padding(.vertical, 6)
+                    ForEach(saved) { item in
+                        SavedViewRow(
+                            session: session, item: item, symbol: item.layout.map(ViewText.symbol(of:)) ?? .views,
+                            renaming: $renaming)
+                    }
+                }
             }
             .padding(.horizontal, 6)
             .padding(.vertical, 8)
         }
+        .renameViewSheet(session: session, renaming: $renaming)
     }
 
     private func row(
