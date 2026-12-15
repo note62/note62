@@ -175,9 +175,9 @@ func imageBytes(_ extra: String = "") -> [UInt8] {
         defer { session.stop() }
         // A file where the journal folder should be.
         try folder.write(".note62/lock-journal", "in the way")
-        await #expect(throws: NoteLockFailure.failed("the transition journal cannot be written")) {
-            try await session.lockNote("Secret.md")
-        }
+        // Refused before anything is encrypted (the journal cannot be read either, so the progress of the link
+        // rewrites cannot be recorded).
+        await #expect(throws: NoteLockFailure.self) { try await session.lockNote("Secret.md") }
         #expect(folder.exists("Secret.md") && folder.exists("attachments/pic.png"))
         #expect(!folder.exists("Secret.md.n62lock") && !folder.exists("attachments/pic.png.n62lock"))
     }

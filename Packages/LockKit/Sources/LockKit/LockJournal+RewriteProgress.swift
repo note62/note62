@@ -1,5 +1,10 @@
-import CryptoKit
 import Foundation
+
+#if canImport(CryptoKit)
+import CryptoKit
+#else
+import Crypto
+#endif
 
 /// What a locked note looked like (its encrypted file) right before and right after a `rewrite` record was applied to
 /// it. Only hashes of the encrypted bytes, never any text. The stamp is what tells, on any device, whether the record
