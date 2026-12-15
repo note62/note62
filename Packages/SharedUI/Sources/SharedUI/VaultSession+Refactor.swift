@@ -269,6 +269,8 @@ extension VaultSession {
     ) async throws -> LinkChangeReceipt {
         await refactorGate.acquire()
         defer { refactorGate.release() }
+        LocalMoves.begin()
+        defer { LocalMoves.end() }
         if let plannedAt, plannedAt != refactorGate.unprotections { throw RefactorError.planOutdated }
         let receipt: LinkChangeReceipt
         do {

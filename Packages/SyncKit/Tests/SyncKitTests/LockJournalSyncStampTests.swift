@@ -10,6 +10,9 @@ private struct StampCall {
     let data: Data
     let path: String
     let ids: [String]?
+    let token: Int?
+    /// The newest token handed out when the stamps were asked for.
+    let latest: Int
 }
 
 /// What the stamps of the encrypted copy of an edit are asked for.
@@ -18,14 +21,22 @@ private final class StampLog: @unchecked Sendable {
     private var calls: [StampCall] = []
     var refuses = false
 
-    func add(_ data: Data, _ path: String, _ ids: [String]?) throws {
+    func add(_ data: Data, _ path: String, _ ids: [String]?, _ token: Int?) throws {
         try lock.withLock {
             if refuses { throw VaultError.io(path: path, message: "the stamps cannot be written") }
-            calls.append(StampCall(data: data, path: path, ids: ids))
+            calls.append(StampCall(data: data, path: path, ids: ids, token: token, latest: tokens))
         }
     }
 
     var all: [StampCall] { lock.withLock { calls } }
+
+    private var tokens = 0
+    /// A new token at each request: the one the stamps get tells when it was taken.
+    func nextToken() -> Int {
+        lock.withLock {
+            tokens += 1; return tokens
+        }
+    }
 }
 
 extension LockJournalSyncTests {
@@ -33,7 +44,7 @@ extension LockJournalSyncTests {
         let kid = throwAway.kid
         let support = SyncLockSupport(
             deviceID: "mac", encrypt: { Data("ENC:".utf8) + Data($0.reversed()) }, hasKey: { $0 == kid },
-            stampNewNote: { try log.add($0, $1, $2) })
+            stampNewNote: { try log.add($0, $1, $2, $3) }, rewriteToken: { log.nextToken() })
         return TestDevice("Mac", server: server, clock: clock, lock: support)
     }
 
@@ -65,6 +76,7 @@ extension LockJournalSyncTests {
         #expect(stamps.count == 1)
         #expect(stamps.first?.path == copy)
         #expect(stamps.first?.ids == [known.id])
+        #expect(stamps.first.map { $0.token == $0.latest } == true, "the token of this run")
         #expect(stamps.first?.data == (await mac.local.data(copy)))
     }
 

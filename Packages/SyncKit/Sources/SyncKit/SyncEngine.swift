@@ -42,8 +42,9 @@ public actor SyncEngine {
     /// A journal record that was listed could not be downloaded: the change token stays where it is, so the next
     /// incremental listing names the record again.
     var journalFetchFailed = false
-    /// The rewrite records here before this run's journal files arrived (`nil`: one could not be read).
-    var rewritesBeforeRun: [String]? = []
+    /// The rewrite records here before this run's journal files arrived (`nil`: one could not be read), with the
+    /// token of ``SyncLockSupport/rewriteToken`` taken before them.
+    var rewritesBeforeRun: (ids: [String]?, token: Int?) = ([], nil)
     var localHashes: [String: String] = [:]
     var remoteView = RemoteView()
     var order: [String] = []

@@ -380,6 +380,18 @@ extension ProtectedAttachmentsTests {
                 == "scan)-2.png")
     }
 
+    /// A wikilink decodes no character reference: `&num;` in it is part of the name, not a fragment.
+    @Test func aRedirectedWikilinkKeepsAReferenceInItsName() {
+        let tree = AttachmentLinkDestinationTests().tree(with: "a&num;b.png")
+        let result = AttachmentProtection.redirectedText(
+            "![[a&num;b.png]]\n", of: "Note.md", tree: tree, renames: ["a&num;b.png": "a&num;b-2.png"])
+        guard case .rewritten(let text) = result else {
+            Issue.record("the link is redirected")
+            return
+        }
+        #expect(text == "![[a&num;b-2.png]]\n")
+    }
+
     /// A `#` written as a character reference starts the fragment as the model reads it: the page is kept.
     @Test func aRedirectedLinkKeepsAFragmentWrittenAsACharacterReference() {
         for separator in ["&#35;", "&num;", "&#x23;"] {

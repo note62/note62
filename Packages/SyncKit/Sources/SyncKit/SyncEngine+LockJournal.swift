@@ -16,19 +16,26 @@ public struct SyncLockSupport: Sendable {
     public var hasKey: @Sendable (_ kid: String) -> Bool
     /// Stamps a new encrypted note (`data` at `path`, before it is written) as having the rewrite records `ids`
     /// (docs/16): its text was written against the vault after them. `ids` is `nil` when the journal could not be
-    /// read whole. Throws when the stamps cannot be written; the note is not written then.
-    public var stampNewNote: @Sendable (_ data: Data, _ path: String, _ ids: [String]?) throws -> Void
+    /// read whole. Throws when the stamps cannot be written, or when a local move ran since `token` was taken (its
+    /// record may be missing from `ids` while the text has it); the note is not written then.
+    public var stampNewNote: StampNewNote
+    /// Taken before the rewrite records are read and handed to ``stampNewNote`` (`nil`: a move is running).
+    public var rewriteToken: @Sendable () -> Int?
+
+    public typealias StampNewNote =
+        @Sendable (_ data: Data, _ path: String, _ ids: [String]?, _ token: Int?) throws
+        -> Void
 
     public init(
         deviceID: String, encrypt: @escaping @Sendable (Data) -> Data?,
         hasKey: @escaping @Sendable (_ kid: String) -> Bool = { _ in false },
-        stampNewNote: @escaping @Sendable (_ data: Data, _ path: String, _ ids: [String]?) throws -> Void = { _, _, _ in
-        }
+        stampNewNote: @escaping StampNewNote = { _, _, _, _ in }, rewriteToken: @escaping @Sendable () -> Int? = { 0 }
     ) {
         self.deviceID = deviceID
         self.encrypt = encrypt
         self.hasKey = hasKey
         self.stampNewNote = stampNewNote
+        self.rewriteToken = rewriteToken
     }
 }
 
@@ -39,7 +46,8 @@ extension SyncEngine {
     func processLockJournal() async throws {
         guard let lock else { return }
         let journal = order.filter { LockJournalPaths.isJournalFile($0) }
-        rewritesBeforeRun = await localRewriteRecords(in: journal)
+        let token = lock.rewriteToken()  // before the records are read: a move after it is noticed when stamping
+        rewritesBeforeRun = (await localRewriteRecords(in: journal), token)
         for path in journal { try await processJournalFile(path) }
         if journalFetchFailed { holdTransitionCandidates() }
         // The backups of files erased earlier are kept for a limited time only.
@@ -389,7 +397,7 @@ extension SyncEngine {
             guard remoteView.entries[copy] == nil, state.entries[copy] == nil else { continue }
             // A new locked note: stamped before it is written with the rewrites its text has (docs/16).
             do {
-                try support.stampNewNote(encrypted, copy, rewritesBeforeRun)
+                try support.stampNewNote(encrypted, copy, rewritesBeforeRun.ids, rewritesBeforeRun.token)
             } catch {
                 holdLocalFile(from)
                 return false

@@ -512,7 +512,8 @@ enum AttachmentProtection {
                 continue
             }
             edits[range] = replacingFileName(
-                in: written, with: newName, percentEncoded: link.percentEncoded, decoded: link.target)
+                in: written, with: newName, percentEncoded: link.percentEncoded, decoded: link.target,
+                references: !link.isWikilink)
         }
         guard !edits.isEmpty else { return .unchanged }
         let result = NSMutableString(string: text)
@@ -524,7 +525,9 @@ enum AttachmentProtection {
 
     /// Where the fragment of a written destination starts: a `#` that does not open a numeric character reference
     /// (`&#38;`), or a reference to `#` itself (`&#35;`, `&num;`), which the model reads as the separator too.
-    static func fragmentStart(in written: String) -> String.Index {
+    /// Without `references` (a wikilink, which decodes none) only the first `#` is.
+    static func fragmentStart(in written: String, references: Bool = true) -> String.Index {
+        guard references else { return written.firstIndex(of: "#") ?? written.endIndex }
         var index = written.startIndex
         while index < written.endIndex {
             if written[index] == "#", index == written.startIndex || written[written.index(before: index)] != "&" {
@@ -544,9 +547,9 @@ enum AttachmentProtection {
     /// destination is built from the decoded segments and written out again, so that the model and the renderer
     /// read the folder of the file back.
     static func replacingFileName(
-        in written: String, with name: String, percentEncoded: Bool, decoded: String? = nil
+        in written: String, with name: String, percentEncoded: Bool, decoded: String? = nil, references: Bool = true
     ) -> String {
-        let fragmentStart = fragmentStart(in: written)
+        let fragmentStart = fragmentStart(in: written, references: references)
         let path = written[..<fragmentStart]
         let fragment = written[fragmentStart...]
         var parts = path.split(separator: "/", omittingEmptySubsequences: false).map(String.init)

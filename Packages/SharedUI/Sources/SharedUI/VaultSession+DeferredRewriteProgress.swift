@@ -2,6 +2,7 @@ import Foundation
 import IndexKit
 import LockKit
 import VaultKit
+import os
 
 // Which `rewrite` records a locked note has applied already (docs/16): the stamps are keyed by the path of the note at
 // the time they were written, so a move of the note or of its folder has to be followed, and a note that became
@@ -119,5 +120,24 @@ struct RewriteInclusion: Sendable {
         var entries: [String: [String: LockRewriteStamp]] = [:]
         for id in ids { entries[id] = [path: stamp] }
         try journal.recordRewriteProgress(entries, device: device)
+    }
+}
+
+/// The moves of this process that are running or ran (rename, move and their undo): synchronization stamps the
+/// encrypted copy of an edit with the rewrite records it read before, and a move in between may have rewritten the
+/// text before its record was written (docs/16). The copy then waits for the next run.
+enum LocalMoves {
+    private static let state = OSAllocatedUnfairLock(initialState: (running: 0, generation: 0))
+
+    static func begin() { state.withLock { $0 = ($0.running + 1, $0.generation + 1) } }
+    static func end() { state.withLock { $0 = ($0.running - 1, $0.generation + 1) } }
+
+    /// `nil` while a move runs.
+    static func token() -> Int? { state.withLock { $0.running == 0 ? $0.generation : nil } }
+
+    /// Whether no move ran or runs since `token` was taken.
+    static func isUnchanged(since token: Int?) -> Bool {
+        guard let token else { return false }
+        return state.withLock { $0.running == 0 && $0.generation == token }
     }
 }

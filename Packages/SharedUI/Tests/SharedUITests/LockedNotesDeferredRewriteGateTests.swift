@@ -308,3 +308,18 @@ extension LockedNotesDeferredRewriteGateTests {
         #expect(String(data: plain, encoding: .utf8) == "See [[B]].\n", "not [[folder/B]]")
     }
 }
+
+/// The encrypted copy of an edit that synchronization writes is not stamped across a local move: the move may have
+/// rewritten the text before its record was written, so the stamps read before would miss it.
+@Suite struct SyncCopyStampTests {
+    @Test func aCopyIsNotStampedWhenAMoveRanSinceTheRecordsWereRead() throws {
+        let folder = try TempFolder()
+        let support = LiveSyncBackend.lockSupport(for: try Vault.open(at: folder.url))
+        let token = support.rewriteToken()
+        LocalMoves.begin()
+        #expect(support.rewriteToken() == nil, "a move is running")
+        LocalMoves.end()
+        #expect(throws: (any Error).self) { try support.stampNewNote(Data("x".utf8), "Copy.md.n62lock", [], token) }
+        #expect(throws: (any Error).self) { try support.stampNewNote(Data("x".utf8), "Copy.md.n62lock", [], nil) }
+    }
+}
