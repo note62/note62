@@ -208,7 +208,8 @@ extension VaultSession {
             record.rewrites.map { DeferredLinkRewriter.Move(from: $0.from, to: $0.to) }
         }
         let stepIDs = records.map(\.id)
-        let progress = journal.rewriteProgress()
+        // An acknowledgement that cannot be read hides stamps: the pass waits instead of taking them for missing.
+        guard let progress = journal.rewriteProgressIfComplete() else { return false }
         let key = unlocked.encryptionKey
         guard key.suite.isSupportedHere else { return false }
         let aliases = Dictionary(
@@ -284,12 +285,9 @@ extension VaultSession {
             }
             // The records that are in this note already (a pass that stopped, another device) are not replayed.
             let hash = LockRewriteStamp.hash(of: data)
-            var applied = job.appliedSteps(of: path, hash: hash)
-            if applied.count < job.stepIDs.count {
-                // A note created or saved after the progress was read (another window) writes its stamps before the
-                // file, so they are on disk now: read again before its links are taken for original ones.
-                job.progress = job.journal.rewriteProgress()
-                applied = job.appliedSteps(of: path, hash: hash)
+            guard let applied = job.currentlyAppliedSteps(of: path, hash: hash) else {
+                outcome.incomplete = true
+                continue
             }
             if applied.count == job.stepIDs.count { continue }
             guard let plain = try? session.decrypt(data), let text = NoteText.decode(plain) else {
@@ -372,7 +370,7 @@ extension VaultSession {
                 guard let again = try? Data(contentsOf: note.url), again == note.data else { return false }
                 let newHash = LockRewriteStamp.hash(of: encrypted)
                 // The records that the note has already stay in it (their stamps would point at the replaced file).
-                for (id, notes) in job.journal.carriedRewriteProgress(from: note.hash, to: newHash) {
+                for (id, notes) in try job.journal.carriedRewriteProgress(from: note.hash, to: newHash) {
                     for (path, stamp) in notes { visited[id, default: [:]][path] = stamp }
                 }
                 let stamp = LockRewriteStamp(before: note.hash, after: newHash)

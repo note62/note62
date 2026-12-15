@@ -78,12 +78,15 @@ extension LockJournalStorage {
         return ack
     }
 
-    /// What this device recorded about the `rewrite` records it applied: record id, then note path.
-    func rewriteProgress(by device: String) -> [String: [String: String]] {
-        guard LockBytes.isValidKeyID(device),
-            let data = try? Data(contentsOf: acksDirectory.appendingPathComponent("\(device).json")),
-            let ack = Self.decode(LockJournalAck.self, from: data), ack.version == 1, ack.device == device
-        else { return [:] }
+    /// What `device` recorded about the `rewrite` records it applied: record id, then note path. Empty without an
+    /// acknowledgement file; an error when the file is there but cannot be read or decoded.
+    func rewriteProgress(by device: String) throws -> [String: [String: String]] {
+        guard LockBytes.isValidKeyID(device) else { return [:] }
+        let url = acksDirectory.appendingPathComponent("\(device).json")
+        guard FileManager.default.fileExists(atPath: url.path) else { return [:] }
+        guard let data = try? Data(contentsOf: url), let ack = Self.decode(LockJournalAck.self, from: data),
+            ack.version == 1, ack.device == device
+        else { throw LockError.io("the acknowledgement of \(device) cannot be read") }
         return ack.rewriteProgress ?? [:]
     }
 
@@ -115,9 +118,11 @@ extension LockJournalStorage {
     /// the file with the hash `new` from text that has the same records applied (a later rewrite, a save of the note
     /// in the editor). Every record that the file `old` had (by a stamp of any device) gets a stamp of this device for
     /// the new file, so it is not applied a second time on top of the later changes (docs/16).
-    public func carriedRewriteProgress(from old: String, to new: String) -> [String: [String: LockRewriteStamp]] {
-        var carried: [String: [String: LockRewriteStamp]] = [:]
-        for (record, notes) in rewriteProgress() {
+    /// Throws when an acknowledgement cannot be read: the stamps it holds would not be carried.
+    public func carriedRewriteProgress(from old: String, to new: String) throws -> [String: [String: Stamp]] {
+        var carried: [String: [String: Stamp]] = [:]
+        guard let progress = rewriteProgressIfComplete() else { throw LockError.io("an acknowledgement is unreadable") }
+        for (record, notes) in progress {
             for (path, stamps) in notes {
                 guard let stamp = stamps.first(where: { $0.names(fileWithHash: old) }) else { continue }
                 carried[record, default: [:]][path] = LockRewriteStamp(
@@ -138,16 +143,33 @@ extension LockJournalStorage {
 
     /// Writes `carriedRewriteProgress`. Called before the new file replaces the old one.
     public func carryRewriteProgress(from old: String, to new: String, device: String) throws {
-        let carried = carriedRewriteProgress(from: old, to: new)
+        let carried = try carriedRewriteProgress(from: old, to: new)
         if !carried.isEmpty { try recordRewriteProgress(carried, device: device) }
     }
 
     /// What every known device recorded (this one and the others, as the synchronization delivered it), by record id
-    /// and note path.
+    /// and note path. An acknowledgement that cannot be read is left out: see ``rewriteProgressIfComplete()``.
     public func rewriteProgress() -> [String: [String: [LockRewriteStamp]]] {
+        rewriteProgress(complete: false) ?? [:]
+    }
+
+    /// ``rewriteProgress()``, or `nil` when an acknowledgement file is there but cannot be read: its stamps would be
+    /// taken for missing ones, and a record a note already has would be replayed on it.
+    public func rewriteProgressIfComplete() -> [String: [String: [LockRewriteStamp]]]? {
+        rewriteProgress(complete: true)
+    }
+
+    private func rewriteProgress(complete: Bool) -> [String: [String: [LockRewriteStamp]]]? {
         var result: [String: [String: [LockRewriteStamp]]] = [:]
         for device in knownDevices() {
-            for (record, notes) in rewriteProgress(by: device) {
+            let notesByRecord: [String: [String: String]]
+            do {
+                notesByRecord = try rewriteProgress(by: device)
+            } catch {
+                if complete { return nil }
+                continue
+            }
+            for (record, notes) in notesByRecord {
                 for (path, encoded) in notes {
                     guard let stamp = LockRewriteStamp(encoded: encoded) else { continue }
                     result[record, default: [:]][path, default: []].append(stamp)
@@ -159,6 +181,8 @@ extension LockJournalStorage {
 }
 
 extension LockJournalStorage {
+    public typealias Stamp = LockRewriteStamp
+
     /// The records, or `nil` when some could not be read (the folder cannot be listed, a record file cannot be read or
     /// decoded): a caller that must know every `rewrite` record does not take a partial list for the whole one.
     public func recordsIfComplete() -> [LockJournalRecord]? {

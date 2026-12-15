@@ -309,6 +309,35 @@ extension LockedNotesDeferredRewriteGateTests {
     }
 }
 
+extension LockedNotesDeferredRewriteGateTests {
+    /// The acknowledgement of another device that cannot be read (damaged, half synchronized) may hold the stamps of
+    /// a note: the pass does not take them for missing and does not replay the records on the note again.
+    @Test func aPassDoesNotReplayWhatAnUnreadableAcknowledgementHolds() async throws {
+        let folder = try TempFolder()
+        let session = try await lockedVault(folder)
+        defer { session.stop() }
+        try await renameAToB(session)
+        try folder.write("folder/B.md", "# Other B\n")
+        try await session.locks.unlock(password: "pw")
+        #expect(await session.applyDeferredRewrites())
+        let unlocked = try #require(session.locks.currentSession)
+        #expect(
+            String(data: try unlocked.decrypt(try fileBytes(folder, "Secret.md.n62lock")), encoding: .utf8)
+                == "See [[B]].\n")
+        // The stamps are only in the acknowledgement of another device now, and it cannot be read.
+        let own = folder.url.appendingPathComponent(LockJournalAcks.path(device: session.lockDeviceID))
+        var ack = try #require(try JSONSerialization.jsonObject(with: Data(contentsOf: own)) as? [String: Any])
+        ack["rewriteProgress"] = nil
+        try JSONSerialization.data(withJSONObject: ack).write(to: own)
+        try folder.write(LockJournalAcks.path(device: "phone"), "{\"version\":1,")
+        await session.reload()
+
+        #expect(await session.applyDeferredRewrites() == false)
+        let plain = try unlocked.decrypt(try fileBytes(folder, "Secret.md.n62lock"))
+        #expect(String(data: plain, encoding: .utf8) == "See [[B]].\n", "not [[folder/B]]")
+    }
+}
+
 /// The encrypted copy of an edit that synchronization writes is not stamped across a local move: the move may have
 /// rewritten the text before its record was written, so the stamps read before would miss it.
 @Suite struct SyncCopyStampTests {

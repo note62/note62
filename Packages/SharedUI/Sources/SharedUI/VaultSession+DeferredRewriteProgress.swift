@@ -12,6 +12,17 @@ extension DeferredRewriteJob {
     /// The steps whose records are in the locked note `path` already, by the hash of its encrypted file. A stamp
     /// counts only when the file is the one it describes (`LockRewriteStamp.isApplied`); a file that is neither the
     /// one that was read nor the one that was written (another device edited it) is not known to have the record.
+    /// ``appliedSteps(of:hash:)``, with the progress read again when some are missing: a note created or saved after
+    /// it was read (another window) writes its stamps before the file, so they are on disk now. `nil` when an
+    /// acknowledgement cannot be read (its stamps are not taken for missing ones).
+    mutating func currentlyAppliedSteps(of path: String, hash: String) -> Set<Int>? {
+        let applied = appliedSteps(of: path, hash: hash)
+        guard applied.count < stepIDs.count else { return applied }
+        guard let fresh = journal.rewriteProgressIfComplete() else { return nil }
+        progress = fresh
+        return appliedSteps(of: path, hash: hash)
+    }
+
     func appliedSteps(of path: String, hash: String) -> Set<Int> {
         let plain = path.hasSuffix(Vault.lockedSuffix) ? String(path.dropLast(Vault.lockedSuffix.count)) : path
         return Set(

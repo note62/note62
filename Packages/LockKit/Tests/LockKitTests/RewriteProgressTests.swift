@@ -145,7 +145,7 @@ import Testing
         let path = "Secret.md.n62lock"
         try storage.recordRewriteProgress([records[0].id: [path: .init(before: "bb", after: "zz")]], device: "mac-1")
         try storage.recordRewriteProgress([records[1].id: [path: .init(before: "bb", after: "bb")]], device: "mac-2")
-        let carried = storage.carriedRewriteProgress(from: "bb", to: "cc")
+        let carried = try storage.carriedRewriteProgress(from: "bb", to: "cc")
         #expect(carried[records[0].id] == nil, "bb is only the file before a write of the first record")
         #expect(carried[records[1].id] == [path: .init(before: "bb", after: "cc", alsoAfter: ["bb"])])
         try storage.carryRewriteProgress(from: "bb", to: "cc", device: "mac-1")
@@ -170,6 +170,23 @@ import Testing
         #expect(throws: Error.self) { try storage.recordRewriteProgress([:], device: "mac-1") }
         #expect(throws: Error.self) { try storage.acknowledge([records[0].id], device: "mac-1") }
         #expect(try Data(contentsOf: url) == damaged, "what it holds is not replaced by a partial file")
+    }
+
+    /// The stamps of another device whose acknowledgement cannot be read are not taken for missing ones: the
+    /// complete read and the carrying refuse, so a record that a note has is not replayed on it.
+    @Test func theProgressOfAnAcknowledgementThatCannotBeReadIsNotTakenForNone() throws {
+        let fixture = try storage()
+        let (storage, records, root) = (fixture.storage, fixture.records, fixture.root)
+        defer { try? FileManager.default.removeItem(at: root) }
+        try storage.recordRewriteProgress(
+            [records[0].id: ["Secret.md.n62lock": .init(before: "aa", after: "bb")]], device: "mac-1")
+        #expect(storage.rewriteProgressIfComplete()?[records[0].id] != nil)
+        let url = root.appendingPathComponent(LockJournalAcks.path(device: "phone"))
+        try Data("{\"version\":1,".utf8).write(to: url)
+
+        #expect(storage.rewriteProgressIfComplete() == nil)
+        #expect(storage.rewriteProgress()[records[0].id] != nil, "the lenient read keeps what it can read")
+        #expect(throws: Error.self) { try storage.carriedRewriteProgress(from: "bb", to: "cc") }
     }
 
     @Test func aStampWithOlderFilesIsStoredAndRead() throws {
