@@ -27,6 +27,7 @@ public enum AppIcon: String, CaseIterable, Sendable {
     case edit = "pencil"
     case editLine = "pencil-line"
     case trash = "trash-2"
+    case vault = "vault"
     case archive = "archive"
     case sync = "refresh-cw"
     case syncProblem = "refresh-cw-off"

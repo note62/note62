@@ -236,6 +236,7 @@ struct VaultPicker: View {
     let session: VaultSession
     let model: AppModel
     @Environment(\.chrome) private var chrome
+    @State private var hovering = false
 
     var body: some View {
         Menu {
@@ -259,29 +260,50 @@ struct VaultPicker: View {
                 isOn: Binding(get: { session.showsAttachmentFolders }, set: { session.showsAttachmentFolders = $0 }))
             Button("Close Vault") { model.closeVault() }
         } label: {
-            HStack(spacing: 5) {
-                Text(String(session.vault.name.prefix(1)).uppercased())
-                    .chromeFont(9, .semibold)
-                    .foregroundStyle(chrome.background)
-                    .frame(width: 15, height: 15)
-                    .background(RoundedRectangle(cornerRadius: 4).fill(chrome.text))
-                Text(session.vault.name)
-                    .chromeFont(11.5, .medium)
-                    .foregroundStyle(chrome.text)
+            SidebarFooterRow(icon: .vault, hovering: hovering) {
+                Text(verbatim: session.vault.name)
+                    .chromeFont(12.5, .medium)
                     .lineLimit(1)
                     .truncationMode(.tail)
-                AppIconView(.chevronsUpDown, size: 7.5)
+            } trailing: {
+                AppIconView(.chevronsUpDown, size: 10)
                     .foregroundStyle(chrome.faint)
             }
-            .padding(.horizontal, 4)
-            .frame(height: 20)
-            .contentShape(Rectangle())
         }
         .menuStyle(.button)
         .menuIndicator(.hidden)
         .buttonStyle(.plain)
-        // Only the height is fixed: a long name is cut off to the width of the sidebar.
+        // Only the height is fixed: the row fills the width of the sidebar and a long name is cut off, the arrows
+        // stay at the right end.
         .fixedSize(horizontal: false, vertical: true)
+        .onHover { hovering = $0 }
         .accessibilityLabel(Text("Vaults"))
+    }
+}
+
+/// A row of the footer of the sidebar (the trash and the vault switcher): the icon in a column of its own, the title
+/// and, at the right end, an optional mark. Both rows share it, so that the icons stand one above the other and the
+/// highlight under the pointer is the same.
+struct SidebarFooterRow<Title: View, Trailing: View>: View {
+    let icon: AppIcon
+    let hovering: Bool
+    @ViewBuilder let title: Title
+    @ViewBuilder let trailing: Trailing
+    @Environment(\.chrome) private var chrome
+
+    var body: some View {
+        HStack(spacing: 6) {
+            AppIconView(icon, size: 13)
+                .foregroundStyle(chrome.muted)
+                .frame(width: 16)
+                .accessibilityHidden(true)
+            title.foregroundStyle(chrome.text)
+            Spacer(minLength: 0)
+            trailing
+        }
+        .padding(.horizontal, 8)
+        .frame(maxWidth: .infinity, minHeight: 28, maxHeight: 28, alignment: .leading)
+        .background(RoundedRectangle(cornerRadius: 6).fill(hovering ? chrome.hover : .clear))
+        .contentShape(Rectangle())
     }
 }
