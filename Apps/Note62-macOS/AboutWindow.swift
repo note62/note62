@@ -21,7 +21,7 @@ struct AboutWindowView: View {
             Image("Logo")
                 .resizable()
                 .scaledToFit()
-                .frame(height: 84)
+                .frame(height: 48)
                 .accessibilityHidden(true)
             VStack(spacing: 4) {
                 Text(verbatim: "Note62").font(chrome.font(22, .semibold)).foregroundStyle(chrome.text)

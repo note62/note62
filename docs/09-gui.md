@@ -6,7 +6,7 @@ Návrh hlavního okna pro Mac: [Note62 – macOS GUI (canvas)](https://claude.ai
 
 ### Logo a ikona
 
-Oficiální vektorové logo a ikona jsou v [`Brand/`](../Brand/): `note62-logo.svg` (světlé), `note62-logo-dark.svg` (tmavé), `note62-logo-mono.svg` (jednobarevné) a `note62-icon.svg` (ikona aplikace: bílý zaoblený čtverec s modrým kruhem). Překrývání písmen a puntíku je záměr a přesná podoba je dána křivkami, takže se logo nikdy nesází písmem. V aplikaci pro Mac je logo vektorový asset `Logo` (Preserve Vector Data, varianta pro tmavý režim) v `Apps/Note62-macOS/Assets.xcassets`, ikony `AppIcon` jsou vyrenderované z `note62-icon.svg` (Mac v mřížce 824 pt, iOS plný opaque čtverec 1024) pomocí `rsvg-convert`.
+Oficiální vektorové logo a ikona jsou v [`Brand/`](../Brand/): `note62-logo.svg` (světlé), `note62-logo-dark.svg` (tmavé), `note62-logo-mono.svg` (jednobarevné) a `note62-icon.svg` (ikona aplikace: bílý zaoblený čtverec s modrým kruhem). Logo je slovní značka „Note62“ s modrým puntíkem (na webu i v aplikaci stejná). Přesná podoba je dána křivkami, takže se logo nikdy nesází písmem. Světlá varianta má písmena `#111111`, tmavá bílá, jednobarevná černá, puntík je v barevných variantách `#1F6FEB`. V aplikaci pro Mac je logo vektorový asset `Logo` (Preserve Vector Data, varianta pro tmavý režim) v `Apps/Note62-macOS/Assets.xcassets`, ikony `AppIcon` jsou vyrenderované z `note62-icon.svg` (Mac v mřížce 824 pt, iOS plný opaque čtverec 1024) pomocí `rsvg-convert`.
 
 ### Ikony
 
