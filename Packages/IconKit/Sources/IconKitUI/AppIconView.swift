@@ -138,6 +138,16 @@ extension AppIcon {
     var svgURL: URL? {
         Bundle.module.url(forResource: assetName, withExtension: "svg", subdirectory: "Icons")
     }
+
+    /// The SVG of the icon as a standalone image of `side` points drawn in `color` (a CSS color), for a place that
+    /// shows a picture and has no view (the placeholder of an attachment in the preview). `nil` when it is missing.
+    public func svgData(side: Int, color: String) -> Data? {
+        guard let url = svgURL, var text = try? String(contentsOf: url, encoding: .utf8) else { return nil }
+        text = text.replacingOccurrences(of: "stroke=\"#000000\"", with: "stroke=\"\(color)\"")
+        text = text.replacingOccurrences(of: "width=\"24\"", with: "width=\"\(side)\"")
+        text = text.replacingOccurrences(of: "height=\"24\"", with: "height=\"\(side)\"")
+        return Data(text.utf8)
+    }
 }
 
 #if canImport(AppKit)

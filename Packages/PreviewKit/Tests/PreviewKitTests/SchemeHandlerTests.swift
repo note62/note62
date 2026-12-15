@@ -253,6 +253,8 @@ private final class RecordingTask: NSObject, WKURLSchemeTask, @unchecked Sendabl
         #expect(task.response?.statusCode == 200)
         #expect(task.response?.value(forHTTPHeaderField: "Content-Type") == "image/svg+xml")
         #expect(task.body == PreviewSchemeHandler.lockedPlaceholder)
+        let svg = String(bytes: PreviewSchemeHandler.lockedPlaceholder, encoding: .utf8) ?? ""
+        #expect(svg.contains("M7 11V7a5 5 0 0 1 10 0v4"), "the Lucide lock of AppIcon, not a drawing of our own")
         #expect(String(bytes: task.body, encoding: .utf8)?.contains("cipher") != true)
     }
 

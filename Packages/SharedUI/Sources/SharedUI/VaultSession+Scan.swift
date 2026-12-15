@@ -38,11 +38,14 @@ extension VaultSession {
         var changedPaths: [String] = []
         /// Folders that were rescanned (`""` for the whole vault).
         var rescanned: [String] = []
+        /// Folders an event named as changed as a whole (moved, replaced): everything below may be another file.
+        var subtrees: [String] = []
 
         /// The file at `path` itself may have changed: an event named it, or the whole vault was read again (events
         /// were lost). A rescan of its folder alone (a sibling came or went) does not say that.
         func changes(file path: String) -> Bool {
             changedPaths.contains { VaultPath.normalized($0) == VaultPath.normalized(path) } || rescanned.contains("")
+                || subtrees.contains { VaultPath.isDescendant(path, of: $0) }
         }
 
         func affects(_ path: String) -> Bool {
@@ -108,6 +111,7 @@ extension VaultSession {
         var full = false
         var folders = Set<String>()
         var changed: [String] = []
+        var subtrees: [String] = []
         var known: Set<String>?  // every file of the tree
         for change in batch {
             switch change {
@@ -115,6 +119,7 @@ extension VaultSession {
                 full = true
             case .subtreeChanged(let path):
                 folders.insert(path)
+                subtrees.append(path)
             case .changed(let path):
                 changed.append(path)
                 let files = known ?? root.filePaths
@@ -125,18 +130,18 @@ extension VaultSession {
             }
         }
         if full || folders.contains("") {
-            return Refresh(result: scanAll(vault), changedPaths: changed, rescanned: [""])
+            return Refresh(result: scanAll(vault), changedPaths: changed, rescanned: [""], subtrees: subtrees)
         }
         var tree = root
         var done: [String] = []
         for path in minimal(folders) {
             guard let updated = rescan(vault: vault, tree: tree, path: path) else {
-                return Refresh(result: scanAll(vault), changedPaths: changed, rescanned: [""])
+                return Refresh(result: scanAll(vault), changedPaths: changed, rescanned: [""], subtrees: subtrees)
             }
             tree = updated
             done.append(path)
         }
-        return Refresh(result: .success(tree), changedPaths: changed, rescanned: done)
+        return Refresh(result: .success(tree), changedPaths: changed, rescanned: done, subtrees: subtrees)
     }
 
     /// Drops paths that lie below another path of the set.

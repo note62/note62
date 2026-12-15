@@ -316,7 +316,15 @@ public struct VaultLocalStore: SyncLocalStore {
             }
         }
         do {
-            try data.write(to: url, options: .atomic)
+            // A file that is being protected (or locked) is not replaced by a download meanwhile: the write is
+            // refused and the synchronization tries again later.
+            if isJournal(path) {
+                try data.write(to: url, options: .atomic)
+            } else {
+                try vault.lockGate.write(to: path) { try data.write(to: url, options: .atomic) }
+            }
+        } catch let error as VaultError {
+            throw error
         } catch {
             throw VaultError.io(path: path, message: error.localizedDescription)
         }

@@ -67,4 +67,22 @@ extension LockJournalSyncTests {
         _ = try vault.writeNote("three\n", to: "Note.md")
         #expect(try vault.readNote(at: "Note.md") == "three\n")
     }
+
+    @Test func aDownloadDoesNotReplaceAnAttachmentThatIsBeingProtected() async throws {
+        let root = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        defer { try? FileManager.default.removeItem(at: root) }
+        try FileManager.default.createDirectory(
+            at: root.appendingPathComponent(".note62"), withIntermediateDirectories: true)
+        let vault = try Vault.open(at: root)
+        let store = VaultLocalStore(vault: vault)
+        #expect(try await store.write(Data("one".utf8), to: "pic.png", expectedHash: nil))
+
+        vault.lockGate.begin(["pic.png"])
+        await #expect(throws: VaultError.noteBeingLocked("pic.png")) {
+            _ = try await store.write(
+                Data("two".utf8), to: "pic.png", expectedHash: ContentHash.sha256Hex(Data("one".utf8)))
+        }
+        vault.lockGate.end(["pic.png"])
+        #expect(try Data(contentsOf: root.appendingPathComponent("pic.png")) == Data("one".utf8))
+    }
 }

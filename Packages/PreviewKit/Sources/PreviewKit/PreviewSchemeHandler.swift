@@ -1,4 +1,6 @@
 import Foundation
+import IconKit
+import IconKitUI
 import UniformTypeIdentifiers
 import WebKit
 
@@ -138,15 +140,9 @@ final class PreviewSchemeHandler: NSObject, WKURLSchemeHandler {
         return .protected(String(resolved.dropFirst(rootPath.count + 1)))
     }
 
-    /// A lock, drawn without text (nothing to translate), for an attachment that cannot be shown while the session is
-    /// locked.
-    nonisolated static let lockedPlaceholder = Data(
-        """
-        <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 120 120" width="120" height="120">\
-        <rect width="120" height="120" rx="12" fill="#8883" /><rect x="34" y="54" width="52" height="40" rx="6" \
-        fill="#888" /><path d="M44 54V42a16 16 0 0 1 32 0v12" fill="none" stroke="#888" stroke-width="8" />\
-        </svg>
-        """.utf8)
+    /// The lock icon of the app (Lucide, `AppIcon.lock`), without text (nothing to translate), for an attachment that
+    /// cannot be shown while the session is locked.
+    nonisolated static let lockedPlaceholder = AppIcon.lock.svgData(side: 120, color: "#888888") ?? Data()
 
     nonisolated static func mimeType(for url: URL) -> String {
         switch url.pathExtension.lowercased() {
