@@ -344,13 +344,6 @@ public actor IndexEnricher {
         }.value
     }
 
-    /// Where extraction runs: not on the shared pool, which Vision and PDFKit would block for seconds.
-    /// Concurrent, so that a file that hangs does not keep the next ones waiting (the run reads one at a time).
-    private static let extractionQueue = DispatchQueue(
-        label: "note62.index.extraction", qos: .utility, attributes: .concurrent)
-    /// The hard limit of an extraction is watched on a queue of its own, not on the one a hung extractor sits on.
-    private static let watchdogQueue = DispatchQueue(label: "note62.index.extraction.watchdog", qos: .utility)
-
     /// The text of one file; a file that cannot be read, that makes the extractor throw or that it does not come
     /// back from in time (the timeout and the grace after it) is recorded as having no text (`error` for the last
     /// two), so that it is not tried again until it changes.
@@ -359,14 +352,22 @@ public actor IndexEnricher {
     ) async throws -> ExtractedText {
         let none = ExtractedText(source: "none", text: "")
         guard item.size <= configuration.maxAttachmentBytes, let url = readableURL(item.path) else { return none }
-        let control = ExtractionControl(timeout: configuration.attachmentTimeout)
         let kind = item.kind
-        let hardLimit = configuration.attachmentTimeout + configuration.attachmentGrace
+        let timeout = configuration.attachmentTimeout
+        let hardLimit = timeout + configuration.attachmentGrace
         let outcome = ExtractionOutcome()
         let result: ExtractedText? = try await withTaskCancellationHandler {
             try await withCheckedThrowingContinuation { continuation in
                 outcome.begin(continuation)
-                Self.extractionQueue.async {
+                // A thread of its own for each file: an extractor that hangs keeps its thread (nothing can stop
+                // it) and must not keep the next files, or the files of other vaults, waiting. The limits run from
+                // the moment the extraction starts, not from the moment it was asked for.
+                let thread = Thread {
+                    let control = ExtractionControl(timeout: timeout)
+                    guard outcome.start(control) else { return }  // cancelled before it started
+                    DispatchQueue.global(qos: .utility).asyncAfter(deadline: .now() + hardLimit) {
+                        outcome.giveUp()
+                    }
                     do {
                         outcome.finish(returning: try extractor.extractText(from: url, kind: kind, control: control))
                     } catch is CancellationError {
@@ -375,15 +376,12 @@ public actor IndexEnricher {
                         outcome.finish(returning: nil, failed: true)
                     }
                 }
-                // An extractor that ignores its control keeps its thread, but the run goes on without it.
-                Self.watchdogQueue.asyncAfter(deadline: .now() + hardLimit) {
-                    control.cancel()
-                    outcome.finish(returning: nil, failed: true)
-                }
+                thread.name = "note62.index.extraction"
+                thread.qualityOfService = .utility
+                thread.start()
             }
         } onCancel: {
-            control.cancel()
-            outcome.finish(throwing: CancellationError())
+            outcome.cancel()
         }
         if outcome.failed { return ExtractedText(source: "error", text: "") }
         return result ?? none
@@ -403,35 +401,64 @@ public actor IndexEnricher {
 }
 
 /// The answer of one extraction, given once by whoever comes first: the extractor, the hard limit or a cancellation.
-private final class ExtractionOutcome: @unchecked Sendable {
+/// The answer is kept until the continuation is registered, so one that comes before it is not lost.
+final class ExtractionOutcome: @unchecked Sendable {
     private let lock = NSLock()
     private var continuation: CheckedContinuation<ExtractedText?, Error>?
-    private var done = false
+    private var answer: Result<ExtractedText?, Error>?
+    private var control: ExtractionControl?
     private var gaveUp = false
 
     /// True when the file could not be read (the extractor threw, or did not come back in time).
     var failed: Bool { lock.withLock { gaveUp } }
 
     func begin(_ continuation: CheckedContinuation<ExtractedText?, Error>) {
-        lock.withLock { self.continuation = continuation }
+        let ready = lock.withLock { () -> Result<ExtractedText?, Error>? in
+            if answer == nil { self.continuation = continuation }
+            return answer
+        }
+        if let ready { continuation.resume(with: ready) }
+    }
+
+    /// Called by the thread of the extraction when it starts. False when the answer is already given (the job was
+    /// cancelled before the thread ran): the extractor is not called then.
+    func start(_ control: ExtractionControl) -> Bool {
+        lock.withLock {
+            guard answer == nil else { return false }
+            self.control = control
+            return true
+        }
     }
 
     func finish(returning value: ExtractedText?, failed: Bool = false) {
-        guard let continuation = claim(failed: failed) else { return }
-        continuation.resume(returning: value)
+        settle(.success(value), failed: failed)
     }
 
     func finish(throwing error: Error) {
-        guard let continuation = claim(failed: false) else { return }
-        continuation.resume(throwing: error)
+        settle(.failure(error), failed: false)
     }
 
-    private func claim(failed: Bool) -> CheckedContinuation<ExtractedText?, Error>? {
-        lock.withLock {
-            guard !done, let continuation else { return nil }
-            done = true
+    /// The job was cancelled: the answer is given first and only then is the extractor told to stop, so what it
+    /// does on being told (it throws `CancellationError`) cannot change the answer.
+    func cancel() {
+        finish(throwing: CancellationError())
+        lock.withLock { control }?.cancel()
+    }
+
+    /// The hard limit passed: the answer is "failed" first, then the extractor is told to stop (see ``cancel()``).
+    func giveUp() {
+        finish(returning: nil, failed: true)
+        lock.withLock { control }?.cancel()
+    }
+
+    private func settle(_ new: Result<ExtractedText?, Error>, failed: Bool) {
+        let waiting = lock.withLock { () -> CheckedContinuation<ExtractedText?, Error>? in
+            guard answer == nil else { return nil }
+            answer = new
             gaveUp = failed
+            defer { continuation = nil }
             return continuation
         }
+        waiting?.resume(with: new)
     }
 }

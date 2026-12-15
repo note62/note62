@@ -100,6 +100,7 @@ import VaultKit
 /// An extractor that does not come back for one file (as Vision or PDFKit sometimes do) and throws for another.
 final class HangingExtractor: AttachmentTextExtractor, @unchecked Sendable {
     private let hanging: String
+    private let hangingPrefix: String?
     private let failing: String
     private let lock = NSLock()
     private let gate = DispatchSemaphore(value: 0)
@@ -107,6 +108,14 @@ final class HangingExtractor: AttachmentTextExtractor, @unchecked Sendable {
 
     init(hanging: String, failing: String) {
         self.hanging = hanging
+        hangingPrefix = nil
+        self.failing = failing
+    }
+
+    /// Hangs on every file whose name starts with `hangingPrefix`.
+    init(hangingPrefix: String, failing: String) {
+        hanging = ""
+        self.hangingPrefix = hangingPrefix
         self.failing = failing
     }
 
@@ -115,8 +124,9 @@ final class HangingExtractor: AttachmentTextExtractor, @unchecked Sendable {
 
     func extractText(from url: URL, kind: String, control: ExtractionControl) throws -> ExtractedText? {
         lock.withLock { count += 1 }
-        if url.lastPathComponent == hanging { gate.wait() }  // ignores `control`
-        if url.lastPathComponent == failing { throw EmbeddingError("cannot read") }
+        let name = url.lastPathComponent
+        if name == hanging || hangingPrefix.map(name.hasPrefix) == true { gate.wait() }  // ignores `control`
+        if name == failing { throw EmbeddingError("cannot read") }
         return ExtractedText(source: "ocr", text: "text")
     }
 }

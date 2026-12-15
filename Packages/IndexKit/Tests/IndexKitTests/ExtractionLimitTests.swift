@@ -1,0 +1,78 @@
+import Foundation
+import GRDB
+import Testing
+import VaultKit
+
+@testable import IndexKit
+
+/// The hard limit of one extraction (#566): it starts with the extraction, a hung extractor does not hold up the
+/// next files, and a cancellation or a timeout is not turned into the other.
+@Suite struct ExtractionLimitTests {
+    @Test(.timeLimit(.minutes(1)))
+    func aCancellationBeforeTheContinuationIsRegisteredIsNotLost() async throws {
+        let outcome = ExtractionOutcome()
+        outcome.finish(throwing: CancellationError())
+        await #expect(throws: CancellationError.self) {
+            _ = try await Self.register(on: outcome)
+        }
+    }
+
+    private static func register(on outcome: ExtractionOutcome) async throws -> ExtractedText? {
+        try await withCheckedThrowingContinuation { continuation in outcome.begin(continuation) }
+    }
+
+    @Test(.timeLimit(.minutes(2)))
+    func manyHungExtractorsDoNotKeepTheNextFileFromStartingOrMakeItFail() async throws {
+        let env = try TestVault()
+        let hung = 80
+        var note = "# Prilohy\n\n"
+        for number in 0..<hung {
+            let name = String(format: "a%03d.png", number)
+            note += "![[\(name)]]\n"
+            try env.writeData("attachments/\(name)", Data([UInt8(number), 1]))
+        }
+        note += "![[zz.png]]\n"
+        try env.writeData("attachments/zz.png", Data([9, 9]))
+        try env.write("Prilohy.md", note)
+        let index = try env.openIndex()
+        try await VaultIndexer(vault: env.vault, index: index).sync()
+        let extractor = HangingExtractor(hangingPrefix: "a", failing: "")
+        defer { for _ in 0..<hung { extractor.release() } }
+        var configuration = IndexEnricher.Configuration()
+        configuration.attachmentTimeout = 0.05
+        configuration.attachmentGrace = 0.05
+        try await IndexEnricher(
+            vault: env.vault, index: index, embedder: nil, extractor: extractor, configuration: configuration
+        ).run()
+        // The file after the hung ones was started at once and read, not given up as if it had hung too.
+        let text = try await index.scalar(
+            "SELECT count(*) FROM attachment_text WHERE path_key LIKE '%zz.png' AND text = 'text'")
+        #expect(text == 1)
+    }
+
+    @Test(.timeLimit(.minutes(1)))
+    func anExtractorThatThrowsOnBeingToldToStopDoesNotCancelTheRun() async throws {
+        let env = try TestVault()
+        try env.write("N.md", "# N\n\n![[a.png]]\n")
+        try env.writeData("attachments/a.png", Data([1, 2]))
+        let index = try env.openIndex()
+        try await VaultIndexer(vault: env.vault, index: index).sync()
+        var configuration = IndexEnricher.Configuration()
+        configuration.attachmentTimeout = 0.05
+        configuration.attachmentGrace = 0.05
+        // The run goes on (it is not cancelled by the timeout) and the file is recorded as an error.
+        let report = try await IndexEnricher(
+            vault: env.vault, index: index, embedder: nil, extractor: SpinningExtractor(), configuration: configuration
+        ).run()
+        #expect(report.attachmentsRead == 1)
+        #expect(try await index.scalar("SELECT count(*) FROM attachment_text WHERE source = 'error'") == 1)
+    }
+}
+
+/// Spins until it is told to stop and then throws `CancellationError`, as an extractor that looks at its control does.
+struct SpinningExtractor: AttachmentTextExtractor {
+    func extractText(from url: URL, kind: String, control: ExtractionControl) throws -> ExtractedText? {
+        while !control.isCancelled {}
+        throw CancellationError()
+    }
+}
