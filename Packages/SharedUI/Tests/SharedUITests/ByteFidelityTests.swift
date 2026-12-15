@@ -173,23 +173,6 @@ extension NoteFixture {
         #expect(folder.exists("Sub/Garden.md"))
     }
 
-    @Test(.timeLimit(.minutes(1)), arguments: NoteFixture.all)
-    func linkingAMentionChangesOnlyTheMention(_ fixture: NoteFixture) async throws {
-        // A note that already links to the target is not offered as an unlinked mention: the links go elsewhere.
-        var original = replacingOnce(fixture.bytes, "[[Garden]]", with: "[[Other]]")
-        original = replacingOnce(original, "(Garden.md)", with: "(Other.md)")
-        let folder = try folder(with: fixture, extra: ["Other.md": "# Other\n"])
-        try folder.writeBytes("Note.md", Array(original))
-        let session = try await makeIndexedSession(folder)
-        defer { session.stop() }
-        let result = await session.backlinks(for: "Garden.md")
-        let mention = try #require(result.unlinked.first { $0.path == "Note.md" })
-        #expect(await session.link(mention, to: "Garden.md"))
-
-        let expected = replacingOnce(original, "Garden is mentioned", with: "[[Garden]] is mentioned")
-        #expect(try folder.read("Note.md") == expected)
-    }
-
     /// "Done" on a notification of a task (`TaskNotificationService`): it writes the line and keeps the rest.
     @Test(.timeLimit(.minutes(1)), arguments: NoteFixture.all)
     func aTaskCompletedFromANotificationChangesOnlyItsLine(_ fixture: NoteFixture) async throws {

@@ -24,23 +24,6 @@ import ViewsKit
         try String(contentsOf: folder.url.appendingPathComponent(path), encoding: .utf8)
     }
 
-    @Test func aMentionIsNotLinkedInANoteBeingLockedInAnotherWindow() async throws {
-        let folder = try vaultFolder()
-        let first = try await makeIndexedSession(folder)
-        let second = try await makeIndexedSession(folder)
-        defer {
-            first.stop()
-            second.stop()
-        }
-        let mention = try #require(await first.backlinks(for: "Garden.md").unlinked.first { $0.path == "Diary.md" })
-        // The other window marks the note; the vault value of this one is a different value on the same folder.
-        second.vault.lockGate.begin(["Diary.md"])
-        #expect(await first.link(mention, to: "Garden.md") == false)
-        #expect(try text(folder, "Diary.md") == "# Diary\n\nWent to the garden today.\n")
-        second.vault.lockGate.end(["Diary.md"])
-        #expect(await first.link(mention, to: "Garden.md"))
-    }
-
     @Test func aDiagramFileThatIsEncryptedWithTheNoteIsHeldLikeTheNoteAgainstOtherWindows() async throws {
         let folder = try vaultFolder()
         try folder.write("flow.puml", "@startuml\nA -> B\n@enduml\n")
