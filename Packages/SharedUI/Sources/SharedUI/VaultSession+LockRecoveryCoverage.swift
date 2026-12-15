@@ -44,6 +44,8 @@ extension VaultSession {
         }
         var plan = AttachmentProtectionPlan()
         plan.links[item.from] = mark.covered?[item.from] ?? items.filter(\.isAttachment).map(\.from)
+        // The files the plan knew as included (a mark without them, written before they were kept: any covered one).
+        plan.included = Set(mark.included ?? plan.links[item.from] ?? [])
         return AttachmentProtection.note(item.from, isCoveredBy: plan, vault: vault, tree: tree)
             ? .covered : .uncovered
     }
