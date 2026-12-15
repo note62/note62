@@ -257,7 +257,7 @@ import VaultKit
         #expect(session.lockJournal.acknowledged(by: session.lockDeviceID).isEmpty, "the pass waits")
         #expect(try plainText(session, folder, "Secret.md.n62lock").contains("[[Garden]]"))
 
-        session.recordDeferredRewrites([(from: "Orchard.md", to: "Grove.md")])
+        _ = session.recordDeferredRewrites([(from: "Orchard.md", to: "Grove.md")])
         session.refactorGate.release()
         #expect(await eventually { session.lockJournal.acknowledged(by: session.lockDeviceID).count == 2 })
         #expect(try plainText(session, folder, "Secret.md.n62lock").contains("[[Grove]]"))

@@ -102,26 +102,28 @@ extension VaultSession {
     /// Keeps the moves of a rename or a move for the locked notes that link to them. Written whenever the vault has
     /// lock keys (or locked notes or folders in the tree): which locked notes link to the moved items is not known
     /// without decrypting them, and the shown tree is no proof that there are none (an unreadable folder is left out).
-    func recordDeferredRewrites(_ moves: [(from: String, to: String)]) {
+    /// False when a record could not be written: the records written for the same moves are removed again, and the
+    /// caller turns the moves back (a move without its record would leave the links of the locked notes stale).
+    func recordDeferredRewrites(_ moves: [(from: String, to: String)]) -> Bool {
         guard !moves.isEmpty, locks.state != .notConfigured || lockedNoteCount > 0 || !markedFolders.isEmpty else {
-            return
+            return true
         }
         let rewrites = moves.map { LockJournalRecord.Rewrite(from: $0.from, to: $0.to) }
         let journal = lockJournal
         let time = journal.causalTime()
         let size = LockJournalRecord.maximumItems
+        var written: [LockJournalRecord] = []
         for start in stride(from: 0, to: rewrites.count, by: size) {
             let chunk = Array(rewrites[start..<min(start + size, rewrites.count)])
             guard let record = try? LockJournalRecord.rewrite(chunk, device: lockDeviceID, time: time),
                 (try? journal.append(record)) != nil
             else {
-                deferredRewriteIssues.append(
-                    DeferredRewriteIssue(
-                        path: chunk[0].from, line: 0, message: "The links in locked notes could not be kept for later.")
-                )
-                continue
+                for record in written { journal.discard(record) }
+                return false
             }
+            written.append(record)
         }
+        return true
     }
 
     // MARK: - Applying the records

@@ -43,6 +43,8 @@ public enum RefactorError: Error, Equatable, Sendable {
     case beingTrashed
     /// A locked note became a plain note while the plan waited: the plan does not have its links. Plan again.
     case planOutdated
+    /// The moves could not be kept for the locked notes (the lock journal cannot be written): nothing was changed.
+    case journalUnavailable
     /// What `LinkRefactor` said.
     case refactor(LinkRefactorError)
     case other(String)
@@ -78,6 +80,8 @@ public struct RefactorOutcome: Sendable, Equatable {
     public let rewrittenLinkCount: Int
     /// The new path of the item.
     public let destination: String
+    /// How many permanent unlockings the vault had when the operation was planned: the undo is refused after one.
+    var unprotections = 0
 }
 
 extension VaultSession {
@@ -207,13 +211,18 @@ extension VaultSession {
         let plan = preview.plan
         try refuseWhileBusy(plan.moves.flatMap { [$0.from, $0.to] } + plan.edits.map(\.path))
         let shown = (selection: selection, attachment: openAttachmentPath)
-        let receipt = try await changing(plannedAt: preview.unprotections) { try refactor.apply(plan) }
+        let receipt = try await changing(plannedAt: preview.unprotections) {
+            try refactor.apply(plan)
+        } rollback: {
+            try refactor.undo($0)
+        }
         let autoLocked = await didChangeFiles(
             moves: receipt.moves.map { ($0.from, $0.to) }, edited: receipt.editedPaths, indexer: indexer,
             rewrites: receipt, shown: shown)
-        let outcome = RefactorOutcome(
+        var outcome = RefactorOutcome(
             request: preview.request, receipt: receipt, changedNoteCount: preview.changedNoteCount,
             rewrittenLinkCount: preview.rewrittenLinkCount, destination: preview.destination)
+        outcome.unprotections = preview.unprotections
         // A note that was locked on arrival is no longer the file the receipt describes: no undo is offered.
         lastRefactor = autoLocked > 0 ? nil : outcome
         return outcome
@@ -233,7 +242,12 @@ extension VaultSession {
         let receipt = outcome.receipt
         try refuseWhileBusy(receipt.moves.flatMap { [$0.from, $0.to] } + receipt.editedPaths)
         let shown = (selection: selection, attachment: openAttachmentPath)
-        let undone = try await changing { try refactor.undo(receipt) }
+        // A note made plain since was not in the operation (it was encrypted): the undo would leave its links.
+        let undone = try await changing(plannedAt: outcome.unprotections) {
+            try refactor.undo(receipt)
+        } rollback: {
+            try refactor.undo($0)
+        }
         // The undo is an operation of its own: its receipt tells the index what moved back and which notes got
         // their old text (the tasks of those notes keep their ids, docs/01).
         await didChangeFiles(
@@ -247,8 +261,11 @@ extension VaultSession {
     /// whose record is not written yet.
     /// A plan made before a permanent unlocking (`plannedAt`) is refused: the note that became plain was encrypted
     /// then, so the plan does not rewrite its links, and no deferred rewrite reaches a plain note.
+    /// When the moves cannot be recorded, `rollback` turns the change back and the operation fails: without the
+    /// record the links in the locked notes would never be fixed.
     private func changing(
-        plannedAt: Int? = nil, _ run: @escaping @Sendable () throws -> LinkChangeReceipt
+        plannedAt: Int?, _ run: @escaping @Sendable () throws -> LinkChangeReceipt,
+        rollback: @escaping @Sendable (LinkChangeReceipt) throws -> Void
     ) async throws -> LinkChangeReceipt {
         await refactorGate.acquire()
         defer { refactorGate.release() }
@@ -262,7 +279,10 @@ extension VaultSession {
             throw RefactorError.other((error as NSError).localizedDescription)
         }
         // The locked notes could not be rewritten: the moves are kept for them.
-        recordDeferredRewrites(receipt.moves.map { ($0.from, $0.to) })
+        guard recordDeferredRewrites(receipt.moves.map { ($0.from, $0.to) }) else {
+            try? await OffMain.job { try rollback(receipt) }.value
+            throw RefactorError.journalUnavailable
+        }
         return receipt
     }
 

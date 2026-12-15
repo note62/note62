@@ -100,4 +100,35 @@ import VaultKit
         _ = try await locking.value
         #expect(folder.exists("Plain.md.n62lock"))
     }
+
+    /// The undo of a rename leaves out a note that was encrypted then and is plain now: it is refused.
+    @Test func theUndoIsRefusedAfterAPermanentUnlocking() async throws {
+        let folder = try TempFolder()
+        let session = try await lockedVault(folder)
+        defer { session.stop() }
+        try await session.locks.unlock(password: "pw")
+        try await renameAToB(session)
+        #expect(await session.applyDeferredRewrites())
+        _ = try await session.unlockNotePermanently("Secret.md.n62lock")
+        #expect(session.lastRefactor != nil)
+
+        await #expect(throws: RefactorError.planOutdated) { try await session.undoLastRefactor() }
+        #expect(folder.exists("B.md") && !folder.exists("A.md"))
+        let secret = try String(contentsOf: folder.url.appendingPathComponent("Secret.md"), encoding: .utf8)
+        #expect(secret == "See [[B]].\n")
+    }
+
+    /// A rename whose moves cannot be recorded for the locked notes is turned back: nothing changes.
+    @Test func aRenameThatCannotBeRecordedIsTurnedBack() async throws {
+        let folder = try TempFolder()
+        let session = try await lockedVault(folder)
+        defer { session.stop() }
+        let journal = folder.url.appendingPathComponent(".note62/lock-journal")
+        try FileManager.default.setAttributes([.posixPermissions: 0o500], ofItemAtPath: journal.path)
+        defer { try? FileManager.default.setAttributes([.posixPermissions: 0o700], ofItemAtPath: journal.path) }
+
+        await #expect(throws: RefactorError.journalUnavailable) { try await self.renameAToB(session) }
+        #expect(folder.exists("A.md") && !folder.exists("B.md"))
+        #expect(!session.lockJournal.records().contains { $0.kind == .rewrite })
+    }
 }

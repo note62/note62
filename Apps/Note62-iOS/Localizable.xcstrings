@@ -621,6 +621,22 @@
         }
       }
     },
+    "The links in locked notes could not be kept for later, so nothing was changed.": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Odkazy v zamčených poznámkách nešlo uložit na později, nic se nezměnilo."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The links in locked notes could not be kept for later, so nothing was changed."
+          }
+        }
+      }
+    },
     "The server could not start the agent.": {
       "localizations": {
         "cs": {
