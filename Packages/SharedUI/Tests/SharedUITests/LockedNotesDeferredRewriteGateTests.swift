@@ -283,4 +283,28 @@ extension LockedNotesDeferredRewriteGateTests {
         let plain = try unlocked.decrypt(try fileBytes(folder, "Plain.md.n62lock"))
         #expect(String(data: plain, encoding: .utf8) == "See [[B]].\n", "not [[folder/B]]")
     }
+
+    /// A Markdown file pasted into the editor of a protected note after a rename is encrypted with the stamps of a
+    /// new note, as an imported one: its correct `[[B]]` is not moved again by the older record.
+    @Test func aNotePastedIntoAProtectedNoteAfterTheRenameKeepsItsLinks() async throws {
+        let folder = try TempFolder()
+        try folder.write("folder/B.md", "# Other B\n")
+        let outside = try TempFolder()
+        try outside.write("Pasted.md", "See [[B]].\n")
+        let session = try await lockedVault(folder)
+        defer { session.stop() }
+        try await renameAToB(session)
+
+        let stored = session.storeAttachments(
+            [.file(outside.url.appendingPathComponent("Pasted.md"))], forNote: "Secret.md.n62lock")
+        let path = try #require(stored.first) + "." + LockedFile.pathExtension
+        #expect(folder.exists(path))
+
+        try await session.locks.unlock(password: "pw")
+        await session.reload()
+        #expect(await session.applyDeferredRewrites())
+        let unlocked = try #require(session.locks.currentSession)
+        let plain = try unlocked.decrypt(try fileBytes(folder, path))
+        #expect(String(data: plain, encoding: .utf8) == "See [[B]].\n", "not [[folder/B]]")
+    }
 }

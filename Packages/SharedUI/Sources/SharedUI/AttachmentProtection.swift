@@ -522,6 +522,22 @@ enum AttachmentProtection {
         return .rewritten(result as String)
     }
 
+    /// Where the fragment of a written destination starts: a `#` that does not open a numeric character reference
+    /// (`&#38;`), or a reference to `#` itself (`&#35;`, `&num;`), which the model reads as the separator too.
+    static func fragmentStart(in written: String) -> String.Index {
+        var index = written.startIndex
+        while index < written.endIndex {
+            if written[index] == "#", index == written.startIndex || written[written.index(before: index)] != "&" {
+                return index
+            }
+            if written[index] == "&", written[index...].prefixMatch(of: /&(?:#0*35|#[xX]0*23|num);/) != nil {
+                return index
+            }
+            index = written.index(after: index)
+        }
+        return written.endIndex
+    }
+
     /// `attachments/photo.jpg#page=2` with `photo-2.jpg` gives `attachments/photo-2.jpg#page=2`.
     /// `decoded` is the destination as the model reads it (backslashes, character references and percent encoding
     /// resolved). When the written text does not split into the same segments (`attachments%2Fpic.png`), the new
@@ -530,16 +546,7 @@ enum AttachmentProtection {
     static func replacingFileName(
         in written: String, with name: String, percentEncoded: Bool, decoded: String? = nil
     ) -> String {
-        // The `#` of a numeric character reference (`&#38;`) is not the start of the fragment.
-        var fragmentStart = written.endIndex
-        var previous: Character?
-        for index in written.indices {
-            if written[index] == "#", previous != "&" {
-                fragmentStart = index
-                break
-            }
-            previous = written[index]
-        }
+        let fragmentStart = fragmentStart(in: written)
         let path = written[..<fragmentStart]
         let fragment = written[fragmentStart...]
         var parts = path.split(separator: "/", omittingEmptySubsequences: false).map(String.init)

@@ -380,6 +380,19 @@ extension ProtectedAttachmentsTests {
                 == "scan)-2.png")
     }
 
+    /// A `#` written as a character reference starts the fragment as the model reads it: the page is kept.
+    @Test func aRedirectedLinkKeepsAFragmentWrittenAsACharacterReference() {
+        for separator in ["&#35;", "&num;", "&#x23;"] {
+            #expect(
+                AttachmentProtection.replacingFileName(
+                    in: "attachments/scan.pdf\(separator)page=2", with: "scan-2.pdf", percentEncoded: true,
+                    decoded: "attachments/scan.pdf") == "attachments/scan-2.pdf\(separator)page=2")
+        }
+        #expect(
+            AttachmentProtection.replacingFileName(in: "a&#38;b.pdf", with: "c.pdf", percentEncoded: true)
+                == "c.pdf")
+    }
+
     /// A readable file that appeared on disk after the tree was read (synchronization, another app) takes its name:
     /// the preview would show it instead of the encrypted twin, so the new protected attachment gets the next name.
     @Test func aProtectedAttachmentSkipsAReadableNameTakenOnDiskMeanwhile() async throws {

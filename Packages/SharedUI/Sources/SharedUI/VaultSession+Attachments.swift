@@ -61,7 +61,11 @@ extension VaultSession {
                 fileExtension = AttachmentNaming.cleanExtension(imageExtension)
             }
             let date = now()
-            let path = create(data, inFolder: folder, failureName: base, taken: &taken, encryptWith: key) { isTaken in
+            // An encrypted Markdown attachment is a locked note: stamped like an imported one (docs/16).
+            let inclusion = key != nil && fileExtension.lowercased() == "md" ? rewriteInclusion() : nil
+            let path = create(
+                data, inFolder: folder, failureName: base, taken: &taken, encryptWith: key, stampWith: inclusion
+            ) { isTaken in
                 AttachmentNaming.uniqueName(base: base, fileExtension: fileExtension, date: date, isTaken: isTaken)
             }
             if let path { stored.append(path.plain) }
