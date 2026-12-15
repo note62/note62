@@ -106,6 +106,62 @@ import PDFKit
         #expect(!html.contains("@font-face"))
     }
 
+    @Test func htmlHasAProtectedImageOnlyWhileTheHostDecryptsIt() async throws {
+        let vault = FileManager.default.temporaryDirectory.appendingPathComponent("note62-export-\(UUID().uuidString)")
+        defer { try? FileManager.default.removeItem(at: vault) }
+        try FileManager.default.createDirectory(
+            at: vault.appendingPathComponent("attachments"), withIntermediateDirectories: true)
+        try Data("ciphertext".utf8).write(to: vault.appendingPathComponent("attachments/pic.png.n62lock"))
+        let text = "![](attachments/pic.png)\n"
+        let png = PageHarness.png
+        let encoded = png.base64EncodedString()
+
+        let unlocked = exporter(vault: vault)
+        unlocked.controller.protectedResourceLoader = { _ in .data(png) }
+        try await unlocked.load(text: text, notePath: "N.md")
+        let shown = try await unlocked.html(title: "t")
+        #expect(shown.contains("data:image/png;base64," + encoded))
+
+        // A locked session gives no content: nothing is inlined.
+        let locked = exporter(vault: vault)
+        locked.controller.protectedResourceLoader = { _ in .locked }
+        try await locked.load(text: text, notePath: "N.md")
+        let hidden = try await locked.html(title: "t")
+        #expect(!hidden.contains(encoded))
+        #expect(!hidden.contains("data:image/png"))
+    }
+
+    @Test func theCollectionOfProtectedImagesStaysWithinTheBudgetOfTheExport() async throws {
+        let vault = FileManager.default.temporaryDirectory.appendingPathComponent("note62-export-\(UUID().uuidString)")
+        defer { try? FileManager.default.removeItem(at: vault) }
+        try FileManager.default.createDirectory(
+            at: vault.appendingPathComponent("attachments"), withIntermediateDirectories: true)
+        for name in ["a.png", "b.png", "scan"] {
+            try Data("cipher".utf8).write(to: vault.appendingPathComponent("attachments/\(name).n62lock"))
+        }
+        let png = PageHarness.png
+        let budget = png.count + png.count / 2  // room for one image only
+        let exporter = exporter(vault: vault)
+        exporter.imageBudget = budget
+        exporter.controller.protectedResourceLoader = { _ in .data(png) }
+        try await exporter.load(text: "![](attachments/a.png)\n\n![](attachments/b.png)\n", notePath: "N.md")
+        let html = try await exporter.html(title: "t")
+        let inlined = html.components(separatedBy: "data:image/png;base64,").count - 1
+        #expect(inlined == 1)
+        // What is collected stays within the budget (nothing is held that cannot be exported).
+        let page = "<img src=\"note62://vault/attachments/a.png\"><img src=\"note62://vault/attachments/b.png\">"
+        let collected = await exporter.protectedImages(in: page, budget: budget)
+        #expect(collected.count == 1)
+        #expect(collected.values.reduce(0) { $0 + $1.bytes.count } <= budget)
+
+        // An attachment without an extension is found and exported as well.
+        let plain = self.exporter(vault: vault)
+        plain.controller.protectedResourceLoader = { _ in .data(png) }
+        try await plain.load(text: "![](attachments/scan)\n", notePath: "N.md")
+        let shown = try await plain.html(title: "t")
+        #expect(shown.contains("data:image/png;base64,"))
+    }
+
     @Test func exportDrawsASingleLineBreakUnlessStrict() async throws {
         let theme = PreviewTheme(css: ":root { color-scheme: light; }")
         for strict in [false, true] {

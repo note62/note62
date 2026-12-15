@@ -53,4 +53,21 @@ extension PreviewController {
         log.error("loading the preview again (\(self.loadRetries)): \(reason, privacy: .public)")
         load()
     }
+
+    /// Drops what the page has rendered and shows the document again: protected attachments that were shown while
+    /// the vault was unlocked (decrypted images and PDFs) must not stay on the screen after it was locked.
+    /// The page is hidden first, synchronously: reloading waits for an answer of the page (the line at the top), and
+    /// a page that is busy or does not answer must not keep showing the decrypted content meanwhile.
+    public func discardRenderedResources() {
+        // Renders that are on their way began before the lock: they must not show the page again.
+        discardGeneration += 1
+        hide()
+        reloadPage()
+    }
+
+    /// Decrypts protected attachments (`photo.jpg.n62lock`) for the page; set by the host.
+    public var protectedResourceLoader: ProtectedResourceLoader? {
+        get { schemeHandler.protectedResourceLoader }
+        set { schemeHandler.protectedResourceLoader = newValue }
+    }
 }

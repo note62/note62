@@ -43,6 +43,8 @@ public enum ConflictError: Error, Equatable, Sendable {
     case changedMeanwhile(String)
     /// The content of a version is no longer stored.
     case contentMissing(String)
+    /// A conflict of a locked note cannot be resolved with a text the window made (it would be readable).
+    case notForLockedNote(String)
     /// A synchronization or another conflict action is running.
     case busy
     /// A resolution failed in the middle and taking it back failed as well (not because of a change by somebody
@@ -70,8 +72,9 @@ extension SyncEngine {
                 base: try await storage.baseContent(hash: conflict.baseHash ?? ""),
                 local: try await content(conflict.localHash),
                 remote: try await content(conflict.remoteHash),
-                currentLocal: try await current(conflict.path),
-                currentCopy: try await current(conflict.copyPath))
+                // The sides keep their origin: in a lock this device started, "mine" is the locked note at `copyPath`.
+                currentLocal: try await current(conflict.editIsRemote == true ? conflict.copyPath : conflict.path),
+                currentCopy: try await current(conflict.editIsRemote == true ? conflict.path : conflict.copyPath))
         }
     }
 
@@ -103,27 +106,10 @@ extension SyncEngine {
             let snapshot = state
             var progress = ResolutionProgress()
             do {
-                let kind: ConflictResolutionKind
-                var result = try await current(conflict.path).map(ContentHash.sha256Hex)
-                switch resolution {
-                case .keepBoth:
-                    kind = .keepBoth
-                case .keepMine:
-                    kind = .keepMine
-                    try await trashCopy(conflict, progress: &progress)
-                case .keepRemote:
-                    kind = .keepRemote
-                    let data = try await content(conflict.remoteHash)
-                    try await replace(conflict.path, with: data, progress: &progress)
-                    try await trashCopy(conflict, progress: &progress)
-                    result = conflict.remoteHash
-                case .custom(let data):
-                    kind = .custom
-                    result = ContentHash.sha256Hex(data)
-                    try await storage.saveBaseContent(data, hash: result ?? "")
-                    try await replace(conflict.path, with: data, progress: &progress)
-                    try await trashCopy(conflict, progress: &progress)
-                }
+                let (kind, result) =
+                    conflict.isLockConflict == true
+                    ? try await resolveLockConflict(conflict, with: resolution, progress: &progress)
+                    : try await resolveOrdinary(conflict, with: resolution, progress: &progress)
                 update(id) {
                     $0.resolution = kind
                     $0.resolvedAt = clock()
@@ -145,6 +131,21 @@ extension SyncEngine {
         try await withConflictState {
             let conflict = try conflict(id)
             guard let kind = conflict.resolution else { throw ConflictError.notResolved(id) }
+            if conflict.isLockConflict == true {
+                // Only the encrypted copy of the edit may have gone to the trash: it comes back, the locked note was
+                // never touched.
+                if try await current(conflict.path) == nil {
+                    _ = try await local.write(
+                        try await content(conflict.editIsRemote == true ? conflict.remoteHash : conflict.localHash),
+                        to: conflict.path, expectedHash: nil)
+                }
+                update(id) {
+                    $0.resolution = nil
+                    $0.resolvedAt = nil
+                    $0.resultHash = nil
+                }
+                return
+            }
             if kind != .keepBoth {
                 let now = try await current(conflict.path)
                 guard now.map(ContentHash.sha256Hex) == conflict.resultHash else {
@@ -164,6 +165,69 @@ extension SyncEngine {
                 $0.resultHash = nil
             }
         }
+    }
+
+    /// The resolution of an ordinary conflict: what the state is to say about it.
+    private func resolveOrdinary(
+        _ conflict: SyncConflict, with resolution: ConflictResolution, progress: inout ResolutionProgress
+    ) async throws -> (ConflictResolutionKind, String?) {
+        let kind: ConflictResolutionKind
+        var result = try await current(conflict.path).map(ContentHash.sha256Hex)
+        switch resolution {
+        case .keepBoth:
+            kind = .keepBoth
+        case .keepMine:
+            kind = .keepMine
+            try await trashCopy(conflict, progress: &progress)
+        case .keepRemote:
+            kind = .keepRemote
+            let data = try await content(conflict.remoteHash)
+            try await replace(conflict.path, with: data, progress: &progress)
+            try await trashCopy(conflict, progress: &progress)
+            result = conflict.remoteHash
+        case .custom(let data):
+            kind = .custom
+            result = ContentHash.sha256Hex(data)
+            try await storage.saveBaseContent(data, hash: result ?? "")
+            try await replace(conflict.path, with: data, progress: &progress)
+            try await trashCopy(conflict, progress: &progress)
+        }
+        return (kind, result)
+    }
+
+    /// The resolutions of a conflict of a locked note never touch the locked note of the other device and never
+    /// write a readable file: "keep mine" and "keep both" leave the encrypted copy of the edit as a note of its own,
+    /// "keep remote" moves that copy to the trash (and the history, encrypted), so the locked note is what remains.
+    /// What went to the trash is remembered in `progress`, so that a failure later in the step brings it back.
+    private func resolveLockConflict(
+        _ conflict: SyncConflict, with resolution: ConflictResolution, progress: inout ResolutionProgress
+    ) async throws -> (ConflictResolutionKind, String?) {
+        let kind: ConflictResolutionKind
+        switch resolution {
+        case .keepBoth:
+            kind = .keepBoth
+        case .keepMine:
+            kind = .keepMine
+            // The lock was made here: the copy holds the other device's version, which "mine" does not keep.
+            if conflict.editIsRemote == true { try await trashEdit(of: conflict, progress: &progress) }
+        case .keepRemote:
+            kind = .keepRemote
+            if conflict.editIsRemote != true { try await trashEdit(of: conflict, progress: &progress) }
+        case .custom:
+            throw ConflictError.notForLockedNote(conflict.path)
+        }
+        return (kind, try await current(conflict.path).map(ContentHash.sha256Hex))
+    }
+
+    /// The encrypted copy at `conflict.path` goes to the history (encrypted) and the trash; the locked note stays.
+    private func trashEdit(of conflict: SyncConflict, progress: inout ResolutionProgress) async throws {
+        guard let copy = try await current(conflict.path) else { return }
+        try await history.preserve(path: conflict.path, data: copy, reason: .beforeConflictResolution)
+        guard try await current(conflict.path).map(ContentHash.sha256Hex) == ContentHash.sha256Hex(copy) else {
+            throw ConflictError.changedMeanwhile(conflict.path)
+        }
+        try await local.trash(conflict.path)
+        progress.trashedEdit = copy
     }
 
     // MARK: Internals
@@ -207,6 +271,8 @@ extension SyncEngine {
         var replaced: (before: Data?, wroteHash: String)?
         /// The copy that went to the trash.
         var trashedCopy: Data?
+        /// A conflict of a locked note: the encrypted edit (at `conflict.path`) that went to the trash.
+        var trashedEdit: Data?
     }
 
     /// The file's content, `nil` only when it does not exist (an unreadable file is an error, not a missing one).
@@ -258,6 +324,15 @@ extension SyncEngine {
                 }
             } catch {
                 problem = .rollbackFailed(conflict.copyPath)
+            }
+        }
+        if let edit = done.trashedEdit {
+            do {
+                if try await local.write(edit, to: conflict.path, expectedHash: nil) == false {
+                    problem = problem ?? .changedMeanwhile(conflict.path)
+                }
+            } catch {
+                problem = problem ?? .rollbackFailed(conflict.path)
             }
         }
         if let replaced = done.replaced {

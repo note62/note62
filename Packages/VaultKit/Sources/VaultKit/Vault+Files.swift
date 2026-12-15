@@ -514,6 +514,13 @@ extension Vault {
         try lockGate.write(to: path) { try replaceNoteUngated(text, at: path, ifUnchangedFrom: expected) }
     }
 
+    /// ``replaceNote(_:at:ifUnchangedFrom:)`` for the operation that is locking the note itself: the gate refuses
+    /// every other writer of a note being locked, but the locking rewrites the links in the note (an attachment that
+    /// became an encrypted copy) before it encrypts it. Only the operation that holds `path` in ``lockGate`` calls it.
+    public func replaceNoteWhileLocking(_ text: String, at path: String, ifUnchangedFrom expected: String) throws {
+        try replaceNoteUngated(text, at: path, ifUnchangedFrom: expected)
+    }
+
     private func replaceNoteUngated(_ text: String, at path: String, ifUnchangedFrom expected: String) throws {
         let url = try url(for: path)
         let parts = try VaultPath.validatedComponents(path)

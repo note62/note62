@@ -35,6 +35,15 @@ import Testing
         #expect(folderC > fileInC)
     }
 
+    @Test func aReadableFileComesAfterItsTwinOnlyWhenTheTwinIsGoneFromTheServer() {
+        let paths = ["Kept.md", "Kept.md.n62lock", "Secret.md", "Secret.md.n62lock", "pic.png", "pic.png.n62lock"]
+        let gone: Set<String> = ["Secret.md.n62lock", "pic.png.n62lock", "Kept.md"]
+        let actual = SyncEngine.placingReleasedFilesAfterTheirTwins(paths) { gone.contains($0) }
+        #expect(
+            actual == ["Kept.md", "Kept.md.n62lock", "Secret.md.n62lock", "Secret.md", "pic.png.n62lock", "pic.png"])
+        #expect(SyncEngine.placingReleasedFilesAfterTheirTwins(paths) { _ in false } == paths)
+    }
+
     @Test func manyPathsWithoutSwapsAreOrderedInLinearTime() {
         let paths = (0..<20_000).map { "folder\($0 % 200)/sub\($0 % 37)/note\($0).md" }.sorted()
         let start = Date()

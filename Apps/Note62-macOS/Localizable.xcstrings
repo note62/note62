@@ -433,6 +433,54 @@
         }
       }
     },
+    "Protected attachments that no protected note links to: %lld. Remove their protection too?": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Chráněné přílohy, na které žádná chráněná poznámka neodkazuje: %lld. Zrušit ochranu i jim?"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Protected attachments that no protected note links to: %lld. Remove their protection too?"
+          }
+        }
+      }
+    },
+    "Remove Attachment Protection": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Zrušit ochranu příloh"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Remove Attachment Protection"
+          }
+        }
+      }
+    },
+    "The attachments of the notes changed. Check the choice and protect again.": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Přílohy poznámek se změnily. Zkontrolujte volbu a ochraňte znovu."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The attachments of the notes changed. Check the choice and protect again."
+          }
+        }
+      }
+    },
     "Last modified (newest first)": {
       "localizations": {
         "cs": {
@@ -8793,6 +8841,22 @@
         }
       }
     },
+    "Kept readable, waiting for the lock": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ponecháno čitelné, čeká se na zámek"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Kept readable, waiting for the lock"
+          }
+        }
+      }
+    },
     "Kept remote": {
       "localizations": {
         "cs": {
@@ -9305,6 +9369,22 @@
         }
       }
     },
+    "Lock records not synchronized": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Záznamy o zámcích se nesynchronizovaly"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Lock records not synchronized"
+          }
+        }
+      }
+    },
     "Locked": {
       "localizations": {
         "cs": {
@@ -9365,6 +9445,22 @@
           "stringUnit": {
             "state": "translated",
             "value": "Locked notes cannot be renamed or moved."
+          }
+        }
+      }
+    },
+    "Protected attachments, and folders that hold them, cannot be renamed or moved yet: the links to them would break.": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Chráněné přílohy a složky, které je obsahují, zatím nejde přejmenovat ani přesunout: odkazy na ně by se rozbily."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Protected attachments, and folders that hold them, cannot be renamed or moved yet: the links to them would break."
           }
         }
       }
@@ -12469,6 +12565,22 @@
           "stringUnit": {
             "state": "translated",
             "value": "Protection against concurrent writes: yes"
+          }
+        }
+      }
+    },
+    "Part of the vault cannot be read, so it is not certain which notes use the attachments. Nothing was changed. Make the folders readable and try again.": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Část vaultu nejde přečíst, takže není jisté, které poznámky přílohy používají. Nic se nezměnilo. Zpřístupněte složky a zkuste to znovu."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Part of the vault cannot be read, so it is not certain which notes use the attachments. Nothing was changed. Make the folders readable and try again."
           }
         }
       }

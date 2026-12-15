@@ -29,6 +29,20 @@ import Testing
         }
     }
 
+    @Test func theLockingItselfRewritesTheNoteItHoldsButOnlyWhenTheNoteIsUnchanged() throws {
+        try withVault { vault, folder in
+            try folder.write("a.md", "one\n")
+            vault.lockGate.begin(["a.md"])
+            try vault.replaceNoteWhileLocking("two\n", at: "a.md", ifUnchangedFrom: "one\n")
+            #expect(try text(folder, "a.md") == "two\n")
+            #expect(throws: VaultError.conflict("a.md")) {
+                try vault.replaceNoteWhileLocking("three\n", at: "a.md", ifUnchangedFrom: "one\n")
+            }
+            #expect(throws: VaultError.noteBeingLocked("a.md")) { try vault.replaceNote("x\n", at: "a.md") }
+            vault.lockGate.end(["a.md"])
+        }
+    }
+
     @Test func twoLockingsOfTheSameNoteEachReleaseOnlyTheirOwnHold() throws {
         try withVault { first, folder in
             try folder.write("a.md", "one\n")

@@ -41,6 +41,28 @@ import ViewsKit
         #expect(await first.link(mention, to: "Garden.md"))
     }
 
+    @Test func aDiagramFileThatIsEncryptedWithTheNoteIsHeldLikeTheNoteAgainstOtherWindows() async throws {
+        let folder = try vaultFolder()
+        try folder.write("flow.puml", "@startuml\nA -> B\n@enduml\n")
+        let first = try await makeIndexedSession(folder)
+        let second = try await makeIndexedSession(folder)
+        defer {
+            first.stop()
+            second.stop()
+        }
+        var plan = AttachmentProtectionPlan()
+        plan.exclusive = ["flow.puml"]
+        let held = first.holdExclusiveAttachments(of: plan, besides: ["Diary.md"])
+        #expect(held == ["Diary.md", "flow.puml"])
+        // The save of another window of the diagram file is refused, not lost between the check and the removal.
+        #expect(throws: VaultError.noteBeingLocked("flow.puml")) {
+            try second.vault.writeNote("changed\n", to: "flow.puml")
+        }
+        first.vault.lockGate.end(["flow.puml"])
+        #expect(!second.vault.lockGate.isLocking("flow.puml"))
+        try second.vault.writeNote("changed\n", to: "flow.puml")
+    }
+
     @Test func aViewDoesNotWriteANoteBeingLockedEvenIfItDoesNotKnow() async throws {
         let folder = try vaultFolder()
         let session = try await makeIndexedSession(folder)

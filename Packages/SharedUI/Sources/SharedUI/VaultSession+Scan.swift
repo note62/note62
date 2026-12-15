@@ -1,9 +1,32 @@
 import Foundation
+import LockKit
 import VaultKit
+import os
 
 // Scanning the vault off the main thread and applying watcher batches to the tree of a `VaultSession`.
 
 extension VaultSession {
+    /// A change of a diagram file, of a folder (it may hold one) or lost events.
+    nonisolated static func mayTouchDiagram(_ change: VaultChange) -> Bool {
+        switch change {
+        case .changed(let path):
+            // A protected diagram (`flow.puml.n62lock`) is the diagram under its plain name.
+            DiagramFile.isDiagram(LockedAttachment.plainName(of: path) ?? path)
+        case .subtreeChanged, .rescan: true
+        }
+    }
+
+    /// The shown attachment is closed when it is gone from the tree; one that changed (a synchronization or another app
+    /// replaced it) moves `attachmentGeneration`, so that a view with its content (decrypted in memory) loads it again.
+    func refreshOpenAttachment(after outcome: Refresh) {
+        guard let shown = openAttachmentPath else { return }
+        if root.item(at: shown) == nil {
+            openAttachmentPath = nil
+        } else if outcome.changes(file: shown) {
+            attachmentGeneration &+= 1
+        }
+    }
+
     enum ScanResult: Sendable {
         case success(TreeItem)
         case failure(String)
@@ -15,6 +38,15 @@ extension VaultSession {
         var changedPaths: [String] = []
         /// Folders that were rescanned (`""` for the whole vault).
         var rescanned: [String] = []
+        /// Folders an event named as changed as a whole (moved, replaced): everything below may be another file.
+        var subtrees: [String] = []
+
+        /// The file at `path` itself may have changed: an event named it, or the whole vault was read again (events
+        /// were lost). A rescan of its folder alone (a sibling came or went) does not say that.
+        func changes(file path: String) -> Bool {
+            changedPaths.contains { VaultPath.normalized($0) == VaultPath.normalized(path) } || rescanned.contains("")
+                || subtrees.contains { VaultPath.isDescendant(path, of: $0) }
+        }
 
         func affects(_ path: String) -> Bool {
             if changedPaths.contains(where: { VaultPath.normalized($0) == VaultPath.normalized(path) }) { return true }
@@ -22,13 +54,52 @@ extension VaultSession {
         }
     }
 
+    /// A seam for tests: the folders registered for a vault are scanned as if they could not be listed (left out of
+    /// the tree and reported as unreadable), without touching the permissions of real files. Keyed by the vault, so
+    /// that tests that run side by side do not see each other's folders (the scans run on a dispatch queue, where
+    /// task-local values do not arrive).
+    enum ScanIO {
+        private static let state = OSAllocatedUnfairLock(initialState: [String: Set<String>]())
+
+        static func unreadable(in vault: Vault) -> Set<String> {
+            state.withLock { $0[vault.rootURL.path] ?? [] }
+        }
+
+        static func setUnreadable(_ folders: Set<String>, in vault: Vault) {
+            state.withLock { $0[vault.rootURL.path] = folders.isEmpty ? nil : folders }
+        }
+    }
+
+    private nonisolated static func pruned(_ item: TreeItem, hiding folders: Set<String>) -> TreeItem {
+        TreeItem(
+            id: item.id, name: item.name, kind: item.kind,
+            children: item.children.filter { !folders.contains($0.id) }.map { pruned($0, hiding: folders) })
+    }
+
+    /// Scans the vault for the tree that is shown: a folder that cannot be listed is left out and the rest is shown.
+    /// Whoever decides what may become readable uses ``scanInventory(_:)`` instead.
     nonisolated static func scanAll(_ vault: Vault) -> ScanResult {
+        scanTree(vault, requireComplete: false)
+    }
+
+    /// The whole inventory of the vault, or a failure: a folder or file that could not be read leaves notes unseen,
+    /// and what they link to cannot be called unused. Decisions that release or cover attachments need this.
+    nonisolated static func scanInventory(_ vault: Vault) -> ScanResult {
+        scanTree(vault, requireComplete: true)
+    }
+
+    private nonisolated static func scanTree(_ vault: Vault, requireComplete: Bool) -> ScanResult {
         do {
             let tree = try vault.scan()
             guard let node = tree.root else {
                 return .failure("The vault could not be scanned.")
             }
-            return .success(TreeItem(node: node))
+            let hidden = ScanIO.unreadable(in: vault)
+            if requireComplete, !hidden.isEmpty || tree.issues.contains(where: { $0.kind == .unreadable }) {
+                return .failure("Part of the vault could not be read.")
+            }
+            let item = TreeItem(node: node)
+            return .success(hidden.isEmpty ? item : pruned(item, hiding: hidden))
         } catch {
             return .failure((error as NSError).localizedDescription)
         }
@@ -40,6 +111,7 @@ extension VaultSession {
         var full = false
         var folders = Set<String>()
         var changed: [String] = []
+        var subtrees: [String] = []
         var known: Set<String>?  // every file of the tree
         for change in batch {
             switch change {
@@ -47,6 +119,7 @@ extension VaultSession {
                 full = true
             case .subtreeChanged(let path):
                 folders.insert(path)
+                subtrees.append(path)
             case .changed(let path):
                 changed.append(path)
                 let files = known ?? root.filePaths
@@ -57,18 +130,18 @@ extension VaultSession {
             }
         }
         if full || folders.contains("") {
-            return Refresh(result: scanAll(vault), changedPaths: changed, rescanned: [""])
+            return Refresh(result: scanAll(vault), changedPaths: changed, rescanned: [""], subtrees: subtrees)
         }
         var tree = root
         var done: [String] = []
         for path in minimal(folders) {
             guard let updated = rescan(vault: vault, tree: tree, path: path) else {
-                return Refresh(result: scanAll(vault), changedPaths: changed, rescanned: [""])
+                return Refresh(result: scanAll(vault), changedPaths: changed, rescanned: [""], subtrees: subtrees)
             }
             tree = updated
             done.append(path)
         }
-        return Refresh(result: .success(tree), changedPaths: changed, rescanned: done)
+        return Refresh(result: .success(tree), changedPaths: changed, rescanned: done, subtrees: subtrees)
     }
 
     /// Drops paths that lie below another path of the set.

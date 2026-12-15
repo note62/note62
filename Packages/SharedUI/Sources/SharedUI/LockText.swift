@@ -59,6 +59,12 @@ public enum LockText {
         case .unreadable(let path): String(localized: "“\(path)” cannot be read.")
         case .hybridUnsupported: LockText.hybridUnsupported
         case .cancelled: String(localized: "Protection was cancelled. Nothing was changed.")
+        case .vaultNotFullyRead:
+            String(
+                localized: """
+                    Part of the vault cannot be read, so it is not certain which notes use the attachments. Nothing was \
+                    changed. Make the folders readable and try again.
+                    """)
         case .failed: String(localized: "The note could not be processed.")
         }
     }

@@ -73,8 +73,9 @@ public final class NoteLockGate: @unchecked Sendable {
         condition.unlock()
     }
 
-    /// Runs a write to the note at `path`, unless the note is being locked.
-    func write<T>(to path: String, _ body: () throws -> T) throws -> T {
+    /// Runs a write to the file at `path`, unless it is being locked (``VaultError/noteBeingLocked(_:)``): for every
+    /// writer that does not go through the note API of ``Vault`` (the synchronization writes files by itself).
+    public func write<T>(to path: String, _ body: () throws -> T) throws -> T {
         let key = VaultPath.normalized(path)
         condition.lock()
         if locking[key] != nil {

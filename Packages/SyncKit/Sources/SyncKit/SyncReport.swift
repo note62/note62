@@ -39,6 +39,14 @@ public struct SyncReport: Sendable, Equatable {
     public var failed: [Failure] = []
     /// Paths still changing on the remote side while the run tried to write them; the next run decides again.
     public var deferred: [String] = []
+    /// Readable files whose encrypted twin arrived (a note or attachment locked on another device), erased without
+    /// the trash and the history.
+    public var lockErased: [String] = []
+    /// Files of the lock transition that could not be finished yet (the keys are missing); they are neither
+    /// uploaded nor deleted until a later run.
+    public var lockDeferred: [String] = []
+    /// Lock journal files that could not be transferred. They never fail the run: notes sync without them.
+    public var lockJournalFailures: [Failure] = []
     /// What the remote listings left out, as the state knows it after this run (see ``ListingIssue``): a complete
     /// listing replaces it, an incremental one only adds to it.
     public var listingIssues: [ListingIssue] = []
@@ -52,6 +60,6 @@ public struct SyncReport: Sendable, Equatable {
     /// True when nothing was transferred, moved, merged or resolved.
     public var madeNoChanges: Bool {
         uploaded.isEmpty && downloaded.isEmpty && deletedRemote.isEmpty && deletedLocal.isEmpty && moved.isEmpty
-            && merged.isEmpty && conflicts.isEmpty
+            && merged.isEmpty && conflicts.isEmpty && lockErased.isEmpty
     }
 }

@@ -1,4 +1,5 @@
 import Foundation
+import LockKit
 import VaultKit
 
 /// The synchronization engine (`docs/06-sync.md`): one run compares the local files, the remote files and the
@@ -20,6 +21,7 @@ public actor SyncEngine {
     let storage: any SyncStateStorage
     let history: any SyncHistory
     let options: SyncOptions
+    let lock: SyncLockSupport?
     let clock: @Sendable () -> Double
 
     // Run state (valid while `isRunning`).
@@ -37,6 +39,9 @@ public actor SyncEngine {
     /// an incremental listing would never report that change a second time. The filter and the size limit are not
     /// in this: the token is bound to them (``SyncState/remoteTokenScope``) and dropped when they change.
     var remoteScopeNarrowed = false
+    /// A journal record that was listed could not be downloaded: the change token stays where it is, so the next
+    /// incremental listing names the record again.
+    var journalFetchFailed = false
     var localHashes: [String: String] = [:]
     var remoteView = RemoteView()
     var order: [String] = []
@@ -44,6 +49,9 @@ public actor SyncEngine {
     /// `isRacy` of the remote files seen in this run (listing, `stat`, `read`), by path.
     var remoteRacy: [String: Bool] = [:]
     var isRunning = false
+    /// A readable file whose version can collide with another write (`isRacy`) that a lock started here has to delete:
+    /// the content hash and when it was first seen. It is deleted only once the same content stayed for the racy window.
+    var racyLockSeen: [String: (hash: String, at: Double)] = [:]
     /// The state of this run was recorded for the same store before it was wrapped in the encryption layer (see
     /// ``carriesOver(from:to:)``) and has not been checked against the remote listing yet.
     var stateCarriedOver = false
@@ -57,9 +65,10 @@ public actor SyncEngine {
 
     public init(
         local: any SyncLocalStore, adapter: any SyncAdapter, storage: any SyncStateStorage,
-        history: any SyncHistory = NoSyncHistory(), options: SyncOptions,
+        history: any SyncHistory = NoSyncHistory(), options: SyncOptions, lock: SyncLockSupport? = nil,
         clock: @escaping @Sendable () -> Double = { Date().timeIntervalSince1970 }
     ) {
+        self.lock = lock
         self.local = local
         self.adapter = adapter
         self.storage = storage
@@ -130,6 +139,7 @@ public actor SyncEngine {
         localNames = [:]
         skippedPaths = []
         remoteScopeNarrowed = false
+        journalFetchFailed = false
         localHashes = [:]
         handled = []
         remoteRacy = [:]
@@ -142,6 +152,7 @@ public actor SyncEngine {
         try guardAgainstBrokenListing()
         try guardAgainstEmptyLocalScan()
         order = collectPaths()
+        try await processLockJournal()
         try await detectLocalMoves()
         try await detectRemoteMoves()
 
@@ -153,7 +164,10 @@ public actor SyncEngine {
             try await processGuarded(path)
         }
 
-        if report.failed.isEmpty && report.deferred.isEmpty && !remoteScopeNarrowed {
+        // A completed remote lock that is deferred (no key yet, no encrypted backup) keeps the token: an incremental
+        // listing would not name the removed readable file again, and the transition would never finish.
+        let finished = report.failed.isEmpty && report.deferred.isEmpty && report.lockDeferred.isEmpty
+        if finished && !remoteScopeNarrowed && !journalFetchFailed {
             state.remoteToken = listing.token
             state.remoteTokenScope = listing.token == nil ? nil : tokenScope
         }
@@ -171,7 +185,7 @@ public actor SyncEngine {
     private func scanLocal() async throws {
         for info in try await local.scan() {
             let path = VaultPath.normalized(info.path)
-            guard options.filter.isSyncable(path) else { continue }
+            guard inScope(path) else { continue }
             if info.size > options.maximumFileSize {
                 report.skipped.append(path)
                 skippedPaths.insert(path)
@@ -227,7 +241,10 @@ public actor SyncEngine {
         view.isComplete = listing.isComplete
         for entry in listing.entries {
             let path = VaultPath.normalized(entry.path)
-            guard options.filter.isSyncable(path) else { continue }
+            guard inScope(path) else {
+                if narrowsScope(path) { remoteScopeNarrowed = true }
+                continue
+            }
             if entry.size > options.maximumFileSize {
                 report.skipped.append(path)
                 skippedPaths.insert(path)
@@ -240,6 +257,7 @@ public actor SyncEngine {
         }
         for path in listing.deleted {
             let normalized = VaultPath.normalized(path)
+            if narrowsScope(normalized) { remoteScopeNarrowed = true }
             view.deleted.insert(normalized)
         }
         if !listing.isComplete { expandDeletions(in: &view, completeFolders: listing.completeFolders) }
@@ -271,15 +289,33 @@ public actor SyncEngine {
     private func guardAgainstBrokenListing() throws {
         guard !options.allowMassRemoteDeletion else { return }
         // Only what this run synchronizes: not the files the filter now excludes, not the oversized ones.
-        let tracked = state.entries.keys.filter { options.filter.isSyncable($0) && !skippedPaths.contains($0) }
+        // The journal records are metadata that are pruned in bulk: they are not what the safeguard protects.
+        let tracked = state.entries.keys.filter {
+            inScope($0) && !skippedPaths.contains($0) && !LockJournalPaths.isJournalFile($0)
+        }
         let known = tracked.count
         // An incremental listing says what is deleted; for a complete one everything it does not show is missing.
+        // A file whose twin is on the server was locked (`X` with `X.n62lock`) or unlocked for good (`X.n62lock` with
+        // `X`), not deleted: the lock journal checks it before anything is erased here, so a transition of a note
+        // with many attachments is not a mass deletion in either direction.
         let missing = tracked.filter {
             remoteView.entries[$0] == nil && (remoteView.isComplete || remoteView.deleted.contains($0))
+                && !isReplacedByLockTransition($0)
         }.count
         if missing >= 10 && missing * 2 >= known {
             throw SyncError.suspiciousRemoteDeletion(missing: missing, known: known)
         }
+    }
+
+    /// A path the other device locked or unlocked: `X` whose twin `X.n62lock` is on the server, or `X.n62lock` whose
+    /// readable `X` is. The lock journal checks that before anything is erased here; it is not a deletion. An
+    /// incremental listing names only what changed: a twin that is known from the base and was not deleted since is
+    /// still on the server (a transition can arrive over two listings).
+    func isReplacedByLockTransition(_ path: String) -> Bool {
+        let suffix = "." + LockedFile.pathExtension
+        let twin = path.hasSuffix(suffix) ? String(path.dropLast(suffix.count)) : path + suffix
+        if remoteView.entries[twin] != nil { return true }
+        return !remoteView.isComplete && state.entries[twin] != nil && !remoteView.deleted.contains(twin)
     }
 
     /// Paths the local store ignores on purpose are not decided about, whatever the base and the server say.
@@ -298,12 +334,14 @@ public actor SyncEngine {
     /// (as many new local files as missing ones) is not counted.
     private func guardAgainstEmptyLocalScan() throws {
         guard !options.allowMassLocalDeletion else { return }
-        let tracked = state.entries.keys.filter { options.filter.isSyncable($0) && !skippedPaths.contains($0) }
+        let tracked = state.entries.keys.filter {
+            inScope($0) && !skippedPaths.contains($0) && !LockJournalPaths.isJournalFile($0)
+        }
         let gone = tracked.filter { path in
             guard localInfos[path] == nil, case .present = initialRemote(path) else { return false }
             return true
         }.count
-        let created = localInfos.keys.filter { state.entries[$0] == nil }.count
+        let created = localInfos.keys.filter { state.entries[$0] == nil && !LockJournalPaths.isJournalFile($0) }.count
         let missing = max(0, gone - created)
         if missing >= 10 && missing * 2 >= tracked.count {
             throw SyncError.suspiciousLocalDeletion(missing: missing, known: tracked.count)
@@ -315,8 +353,48 @@ public actor SyncEngine {
         paths.formUnion(state.entries.keys)
         paths.formUnion(remoteView.entries.keys)
         paths.formUnion(remoteView.deleted)
-        let sorted = paths.filter { options.filter.isSyncable($0) && !skippedPaths.contains($0) }.sorted()
-        return Self.placingFilesAfterTheirContents(sorted) { remoteView.entries[$0] != nil }
+        let sorted = paths.filter { inScope($0) && !skippedPaths.contains($0) }.sorted()
+        let ordered = Self.placingFilesAfterTheirContents(sorted) { remoteView.entries[$0] != nil }
+        return Self.placingReleasedFilesAfterTheirTwins(ordered) { remoteView.entries[$0] == nil }
+    }
+
+    /// `ordered` with the readable file of every encrypted twin that is gone from the server (an unlock or a release
+    /// finished on another device) moved right behind that twin. The twin is removed here first, so the readable
+    /// file it was replaced with can come in the same run: the store refuses a readable file beside its twin
+    /// (`VaultLocalStore.write`), and that still holds for a twin the server keeps.
+    static func placingReleasedFilesAfterTheirTwins(
+        _ ordered: [String], isGoneFromServer: (String) -> Bool
+    ) -> [String] {
+        let suffix = "." + LockedFile.pathExtension
+        let present = Set(ordered)
+        var deferred = Set<String>()
+        for path in ordered where path.hasSuffix(suffix) && isGoneFromServer(path) {
+            let readable = String(path.dropLast(suffix.count))
+            if present.contains(readable) { deferred.insert(readable) }
+        }
+        guard !deferred.isEmpty else { return ordered }
+        var result: [String] = []
+        result.reserveCapacity(ordered.count)
+        for path in ordered where !deferred.contains(path) {
+            result.append(path)
+            if path.hasSuffix(suffix) {
+                let readable = String(path.dropLast(suffix.count))
+                if deferred.contains(readable) { result.append(readable) }
+            }
+        }
+        return result
+    }
+
+    /// A path the filter allows but this run leaves out (a lock journal file without lock support): a later run with
+    /// support must see it, so the change token stays. What the filter excludes does not count: the token is tied to
+    /// the filter (`tokenScope`), and a change of the filter drops it.
+    func narrowsScope(_ path: String) -> Bool {
+        options.filter.isSyncable(path) && !inScope(path)
+    }
+
+    /// What this run synchronizes: not what the filter excludes, and the lock journal only with its support on.
+    func inScope(_ path: String) -> Bool {
+        options.filter.isSyncable(path) && (lock != nil || !LockJournalPaths.isJournalFile(path))
     }
 
     /// `sorted` with every path that is a file on the server and has paths below it (it was a folder here) moved
@@ -370,7 +448,7 @@ public actor SyncEngine {
             if let info = current, info.size > options.maximumFileSize {
                 throw SyncAdapterError.tooLarge(path)  // grown beyond the limit meanwhile: not "deleted"
             }
-            if let info = current, options.filter.isSyncable(path) {
+            if let info = current, inScope(path) {
                 localInfos[path] = info
                 localHashes[path] = nil
             } else {
