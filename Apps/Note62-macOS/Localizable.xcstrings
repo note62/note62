@@ -25588,6 +25588,70 @@
           }
         }
       }
+    },
+    "Unsaved text would be lost": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Neuložený text by se ztratil"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Unsaved text would be lost"
+          }
+        }
+      }
+    },
+    "These notes were locked on another device and cannot be saved without the key of the vault: %@. Keep Note62 open, copy the text or unlock the vault first.": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Tyto poznámky zamkla jiné zařízení a bez klíče vaultu je nejde uložit: %@. Nechte Note62 otevřené, text si zkopírujte nebo nejdřív odemkněte vault."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "These notes were locked on another device and cannot be saved without the key of the vault: %@. Keep Note62 open, copy the text or unlock the vault first."
+          }
+        }
+      }
+    },
+    "Don't Quit": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Neukončovat"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Don't Quit"
+          }
+        }
+      }
+    },
+    "Quit and Discard": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ukončit a zahodit"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Quit and Discard"
+          }
+        }
+      }
     }
   },
   "version": "1.0"
