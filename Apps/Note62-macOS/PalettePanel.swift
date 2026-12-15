@@ -1,6 +1,7 @@
 import AppKit
 import IconKit
 import IconKitUI
+import SharedUI
 import SwiftUI
 
 /// The floating windows of the main window that start with a text field: quick open, vault search and the
