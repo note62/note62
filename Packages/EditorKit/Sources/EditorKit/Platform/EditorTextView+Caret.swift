@@ -26,7 +26,8 @@ extension EditorTextView {
         return storage.attribute(.font, at: index, effectiveRange: nil) as? NSFont ?? fallback
     }
 
-    /// The line fragment of the caret from the layout; `nil` before it is laid out (or on the empty last line).
+    /// The line fragment of the caret from the layout, by the selection affinity at a soft wrap; `nil` before it is
+    /// laid out (or on the empty last line).
     func caretLine() -> CaretLine? {
         guard let manager = textLayoutManager else { return nil }
         let offset = min(selectedRange().location, textStorage?.length ?? 0)
@@ -35,8 +36,10 @@ extension EditorTextView {
         else { return nil }
         let inside = manager.offset(from: fragment.rangeInElement.location, to: location)
         let lines = fragment.textLineFragments
-        let line =
-            lines.first { $0.characterRange.contains(inside) } ?? lines.last { $0.characterRange.upperBound == inside }
+        // At a soft wrap the offset ends one visual line and starts the next; the affinity says which one.
+        let containing = lines.first { $0.characterRange.contains(inside) }
+        let ending = lines.last { $0.characterRange.length > 0 && $0.characterRange.upperBound == inside }
+        let line = selectionAffinity == .upstream ? ending ?? containing : containing ?? ending
         guard let line else { return nil }
         let origin = textContainerOrigin
         let frame = fragment.layoutFragmentFrame

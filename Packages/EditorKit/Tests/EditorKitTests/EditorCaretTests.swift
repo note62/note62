@@ -100,5 +100,29 @@ struct EditorCaretTests {
         let (_, rect) = caret(view, at: 12)
         #expect(view.caretRect(in: rect) == rect)
     }
+
+    @Test("at a soft wrap the caret stays on the visual line given by the affinity", arguments: [false, true])
+    func softWrap(upstream: Bool) throws {
+        let view = makeView()
+        view.frame.size.width = 160
+        view.textContainer?.containerSize = NSSize(width: 140, height: CGFloat.greatestFiniteMagnitude)
+        view.textContainer?.widthTracksTextView = false
+        let words = Array(repeating: "word", count: 30).joined(separator: " ")
+        view.textStorage?.replaceCharacters(in: NSRange(location: 8, length: 9), with: words)
+        let manager = try #require(view.textLayoutManager)
+        manager.ensureLayout(for: manager.documentRange)
+        let start = try #require(manager.location(manager.documentRange.location, offsetBy: 8))
+        let fragment = try #require(manager.textLayoutFragment(for: start))
+        let lines = fragment.textLineFragments
+        try #require(lines.count > 1)
+        let boundary = 8 + lines[0].characterRange.upperBound
+        view.setSelectedRange(
+            NSRange(location: boundary, length: 0), affinity: upstream ? .upstream : .downstream, stillSelecting: false)
+        let expected = lines[upstream ? 0 : 1].typographicBounds.offsetBy(
+            dx: view.textContainerOrigin.x + fragment.layoutFragmentFrame.minX,
+            dy: view.textContainerOrigin.y + fragment.layoutFragmentFrame.minY)
+        let line = try #require(view.caretLine())
+        #expect(abs(line.bounds.minY - expected.minY) <= 0.5)
+    }
 }
 #endif
