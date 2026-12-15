@@ -1,7 +1,8 @@
 name: CI
 
 # What runs is decided by scripts/packages.py (job `changes`): on a pull request only the packages touched by
-# the change and the packages that depend on them; on a push to main everything. Jobs that are not needed are
+# the change and the packages that depend on them; on a push to main everything (nothing for a push of only light
+# files: documentation, logo, image assets). Jobs that are not needed are
 # skipped (a job skipped by its own `if` counts as passed for branch protection; the job names stay the same). If
 # the plan itself fails, every job below fails too (a job skipped only because `needs` failed would count as
 # passed). Packages are found automatically, nothing in this file lists them. Details: docs/11-distribuce.md.
@@ -46,19 +47,24 @@ jobs:
           fetch-depth: 0
 
       # A pull request is compared with its base branch (full history, so the merge base is found); a push to
-      # main runs everything, so a force push or a first commit cannot lose a run. If the diff cannot be made,
-      # the script runs everything. The output goes through a file so that a failing script fails the step.
+      # main runs everything, unless it changed only light files (documentation, logo and brand images, image
+      # assets of the apps: nothing then). A force push, a first commit or a diff that cannot be made runs
+      # everything. The output goes through a file so that a failing script fails the step.
       - name: Plan
         id: plan
         env:
           EVENT: ${{ github.event_name }}
           BASE_REF: ${{ github.base_ref }}
+          BEFORE: ${{ github.event.before }}
         run: |
           set -eu
           PYTHONDONTWRITEBYTECODE=1 python3 scripts/test-packages-changed.py
           if [ "$EVENT" = pull_request ]; then
             git diff --name-only --no-renames "origin/$BASE_REF...HEAD" | sed 's/^/changed: /' || true
             python3 scripts/packages.py plan --base "origin/$BASE_REF" > plan.txt
+          elif [ "$EVENT" = push ] && git merge-base --is-ancestor "$BEFORE" HEAD 2>/dev/null; then
+            git diff --name-only --no-renames "$BEFORE" HEAD | sed 's/^/changed: /' || true
+            python3 scripts/packages.py plan --base "$BEFORE" --all-unless-light > plan.txt
           else
             python3 scripts/packages.py plan --all > plan.txt
           fi

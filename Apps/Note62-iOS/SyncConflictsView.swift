@@ -16,7 +16,7 @@ struct SyncConflictsView: View {
                 ConflictsContent(model: model, service: session.sync, vaultName: session.vault.name)
             } else {
                 ContentUnavailableView(
-                    "No Synchronization", systemImage: "arrow.triangle.2.circlepath",
+                    "No Synchronization", icon: .sync,
                     description: Text("Open a vault with synchronization to see its conflicts."))
             }
         }
@@ -78,7 +78,7 @@ private struct ConflictsContent: View {
             HStack {
                 ConflictRowView(row: row)
                 Spacer()
-                Image(systemName: "chevron.right").font(.caption.weight(.semibold)).foregroundStyle(.tertiary)
+                AppIconView(.chevronRight, size: 14.5).foregroundStyle(.tertiary)
             }
             .contentShape(Rectangle())
         }
@@ -89,7 +89,7 @@ private struct ConflictsContent: View {
         if model.open.isEmpty, model.resolved.isEmpty {
             if model.problem != nil {
                 ContentUnavailableView {
-                    Label("The Conflicts Could Not Be Read", systemImage: "exclamationmark.triangle")
+                    Label("The Conflicts Could Not Be Read", icon: .alert)
                 } actions: {
                     ActionButton(title: "Try Again") { Task { await model.reload() } }
                 }
@@ -100,7 +100,7 @@ private struct ConflictsContent: View {
                 }
             } else {
                 ContentUnavailableView(
-                    "No Conflicts", systemImage: "checkmark.circle",
+                    "No Conflicts", icon: .checkCircle,
                     description: Text(
                         "A note that changed on two devices at once shows up here, with both versions to choose from."
                     ))
@@ -119,7 +119,7 @@ private struct ConflictRowView: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 2) {
             HStack(spacing: 5) {
-                if row.isLocked { Image(systemName: "lock.fill").imageScale(.small).foregroundStyle(.secondary) }
+                if row.isLocked { AppIconView(.lock, size: 13).foregroundStyle(.secondary) }
                 Text(LockedNoteName.stem(row.name)).fontWeight(.medium).lineLimit(1)
             }
             HStack(spacing: 4) {

@@ -49,7 +49,7 @@ struct RemoteAgentsSection: View {
                 Label {
                     Text(RemoteAgentTransportNotice.encryptedAccount).chromeFont(11.5)
                 } icon: {
-                    Image(systemName: "exclamationmark.triangle.fill").foregroundStyle(.orange)
+                    AppIconView(.alert).foregroundStyle(.orange)
                 }
             }
             Text(RemoteAgentTransportNotice.general).chromeFont(11.5).foregroundStyle(chrome.muted)
@@ -112,7 +112,7 @@ private struct RemoteAgentEditor: View {
             DisclosureGroup(isExpanded: $expanded) {
                 fields(agent)
             } label: {
-                Label(agent.name, systemImage: "network")
+                Label(agent.name, icon: .network)
             }
             .onChange(of: expanded) { _, isOpen in
                 if isOpen && !loaded { load(agent) }
@@ -179,7 +179,7 @@ private struct RemoteAgentEditor: View {
         LabeledContent("Token") {
             HStack {
                 if settings.hasRemoteToken(agent: agent.id, for: vaultID) {
-                    Label("Stored in the Keychain", systemImage: "checkmark.circle.fill")
+                    Label("Stored in the Keychain", icon: .checkCircle)
                         .chromeFont(11.5).foregroundStyle(chrome.accentText)
                     Button("Remove Token") { Task { await settings.removeRemoteToken(agent: agent.id, for: vaultID) } }
                 } else {

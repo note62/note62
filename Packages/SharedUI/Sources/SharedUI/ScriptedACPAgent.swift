@@ -108,6 +108,7 @@ public final class ScriptedACPAgent: @unchecked Sendable {
     private var directory = ""
     private var servers: [JSONValue] = []
     private let modes: JSONValue?
+    private let acceptsImages: Bool
     private let loadableSessions: Set<String>?
     private let replay: [String]
     private let loadDelay: Duration
@@ -123,12 +124,15 @@ public final class ScriptedACPAgent: @unchecked Sendable {
     ///     load sessions.
     ///   - replay: what the agent replays as answer text before it answers `session/load` (the client drops it).
     ///   - loadDelay: how long `session/load` takes before it answers.
+    ///   - acceptsImages: the agent announces `promptCapabilities.image`.
     ///   - configOptions: the options of the session (the model, the effort); empty: the agent announces none and does
     ///     not know `session/set_config_option`.
     public init(
         _ prompts: [[Step]], modes: JSONValue? = nil, loadableSessions: Set<String>? = nil, replay: [String] = [],
-        loadDelay: Duration = .zero, configOptions: [ConfigOption] = [], legacyModels: LegacyModels? = nil
+        loadDelay: Duration = .zero, configOptions: [ConfigOption] = [], legacyModels: LegacyModels? = nil,
+        acceptsImages: Bool = false
     ) {
+        self.acceptsImages = acceptsImages
         self.configOptions = configOptions
         self.legacyModels = legacyModels
         self.loadDelay = loadDelay
@@ -209,6 +213,7 @@ public final class ScriptedACPAgent: @unchecked Sendable {
                         "protocolVersion": .int(acpProtocolVersion),
                         "agentCapabilities": [
                             "loadSession": .bool(loadableSessions != nil),
+                            "promptCapabilities": ["image": .bool(acceptsImages)],
                             "mcpCapabilities": ["http": true, "sse": false],
                         ],
                         "agentInfo": ["name": "scripted-agent", "title": "Scripted Agent", "version": "0"],

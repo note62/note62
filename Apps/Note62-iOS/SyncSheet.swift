@@ -18,7 +18,7 @@ struct SyncToolbarButton: View {
                 if indicator == .syncing {
                     ProgressView()
                 } else {
-                    Image(systemName: symbol)
+                    AppIconView(symbol)
                 }
             }
             .accessibilityLabel(Text(title))
@@ -26,12 +26,12 @@ struct SyncToolbarButton: View {
         }
     }
 
-    private var symbol: String {
+    private var symbol: AppIcon {
         switch indicator {
-        case .off: "icloud.slash"
-        case .synced: "checkmark.icloud"
-        case .syncing: "arrow.triangle.2.circlepath.icloud"
-        case .error, .conflicts, .incomplete: "exclamationmark.icloud"
+        case .off: .cloudOff
+        case .synced: .cloudCheck
+        case .syncing: .cloudSync
+        case .error, .conflicts, .incomplete: .cloudAlert
         }
     }
 
@@ -99,7 +99,7 @@ private struct SyncStatusList: View {
                     } label: {
                         Label(
                             "\(service.openConflicts) conflicts",
-                            systemImage: "exclamationmark.arrow.triangle.2.circlepath")
+                            icon: .syncProblem)
                     }
                 } footer: {
                     Text("Compare the two versions of each note and choose which one to keep.")
@@ -174,7 +174,7 @@ private struct CollisionRows: View {
         VStack(alignment: .leading, spacing: 6) {
             Label(
                 "\(groups.reduce(0) { $0 + $1.count }) notes have names that differ only in letter case",
-                systemImage: "exclamationmark.triangle"
+                icon: .alert
             )
             .fontWeight(.medium)
             .foregroundStyle(.orange)
@@ -208,7 +208,7 @@ private struct ReportRows: View {
         count("Merged", report.merged.count)
         count("Skipped, too large", report.skipped.count)
         if !report.failed.isEmpty {
-            Label("\(report.failed.count) files could not be synchronized.", systemImage: "exclamationmark.triangle")
+            Label("\(report.failed.count) files could not be synchronized.", icon: .alert)
                 .foregroundStyle(.orange)
         }
     }

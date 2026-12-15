@@ -9,10 +9,13 @@ struct NoteBarView: View {
 
     let session: VaultSession
     @Binding var mode: ViewMode
-    @Environment(\.chrome) private var chrome
+    @Environment(\.windowPalettes) private var palettes
     @Environment(\.lockFlowBinding) private var lockFlow
     @Environment(\.itemActions) private var itemActions
     @Environment(\.windowNoteActions) private var noteActions
+
+    /// The bar belongs to the page under it (docs/09): the colors of the note surface, not of the frame.
+    private var chrome: ChromePalette { palettes.palette(for: .noteBar(session.columnContent)) }
 
     private var showsModes: Bool {
         session.openNote != nil && session.taskView == nil && session.openView == nil
@@ -35,6 +38,7 @@ struct NoteBarView: View {
         .frame(height: Self.height)
         .background { WindowDragArea() }
         .background(chrome.background)
+        .environment(\.chrome, chrome)
         .accessibilityElement(children: .contain)
     }
 
@@ -47,8 +51,7 @@ struct NoteBarView: View {
             Button {
                 session.toggleFavorite(path)
             } label: {
-                Image(systemName: isFavorite ? "star.fill" : "star")
-                    .font(.system(size: 13, weight: .regular))
+                AppIconView(isFavorite ? .favoriteFilled : .favorite, size: 14.5)
                     .foregroundStyle(isFavorite ? chrome.accent : chrome.muted)
                     .frame(width: 26, height: 26)
                     .contentShape(Rectangle())
@@ -70,8 +73,7 @@ struct NoteBarView: View {
             ).actions(for: path)
             let isProtected = LockedNoteName.isLocked(VaultPath.name(of: path))
             if isProtected {
-                Image(systemName: "lock.fill")
-                    .font(.system(size: 11))
+                AppIconView(.lock, size: 12)
                     .foregroundStyle(chrome.muted)
                     .help("Password protected note")
                     .accessibilityLabel(Text("Password protected note"))
@@ -79,7 +81,7 @@ struct NoteBarView: View {
             Menu {
                 NoteActionButtons(actions: actions, place: .noteMenu)
             } label: {
-                HeaderIcon(symbol: "ellipsis")
+                HeaderIcon(symbol: .more)
             }
             .menuStyle(.button)
             .menuIndicator(.hidden)
@@ -115,8 +117,7 @@ struct ViewModeSwitch: View {
                 Button {
                     mode = item
                 } label: {
-                    Image(systemName: item.symbol)
-                        .font(.system(size: 12, weight: .regular))
+                    AppIconView(item.symbol, size: 13)
                         .foregroundStyle(mode == item ? chrome.text : (hovered == item ? chrome.text : chrome.muted))
                         .frame(width: 30, height: 22)
                         .background {

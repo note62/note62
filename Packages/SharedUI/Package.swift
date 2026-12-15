@@ -23,6 +23,7 @@ let package = Package(
         .package(path: "../SyncKit"),
         .package(path: "../AgentKit"),
         .package(path: "../IntelligenceKit"),
+        .package(path: "../IconKit"),
     ],
     targets: [
         .target(
@@ -41,6 +42,8 @@ let package = Package(
                 .product(name: "SyncKit", package: "SyncKit"),
                 .product(name: "AgentKit", package: "AgentKit"),
                 .product(name: "IntelligenceKit", package: "IntelligenceKit"),
+                .product(name: "IconKit", package: "IconKit"),
+                .product(name: "IconKitUI", package: "IconKit"),
             ]),
         // Measures what the window of a vault does (start, switching notes, memory); see docs/21 and scripts/bench-vault.sh.
         .executableTarget(

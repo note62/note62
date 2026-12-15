@@ -86,7 +86,7 @@ struct AgentHistorySheet: View {
             } label: {
                 HStack(spacing: 8) {
                     if case .locked = item.content {
-                        Image(systemName: "lock.fill").font(.caption).foregroundStyle(palette.muted)
+                        AppIconView(.lock, size: 14.5).foregroundStyle(palette.muted)
                             .accessibilityHidden(true)
                     }
                     VStack(alignment: .leading, spacing: 2) {
@@ -104,7 +104,7 @@ struct AgentHistorySheet: View {
             Button {
                 model.deleteConversation(item.id)
             } label: {
-                Image(systemName: "trash").foregroundStyle(palette.muted).frame(width: 44, height: 44)
+                AppIconView(.trash).foregroundStyle(palette.muted).frame(width: 44, height: 44)
                     .contentShape(Rectangle())
             }
             .buttonStyle(.plain)
