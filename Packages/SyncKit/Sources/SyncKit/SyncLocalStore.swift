@@ -1,4 +1,5 @@
 import Foundation
+import LockKit
 import VaultKit
 
 /// A file on the local side, as the scan sees it.
@@ -321,7 +322,13 @@ public struct VaultLocalStore: SyncLocalStore {
             if isJournal(path) {
                 try data.write(to: url, options: .atomic)
             } else {
-                try vault.lockGate.write(to: path) { try data.write(to: url, options: .atomic) }
+                try vault.lockGate.write(to: path) {
+                    // Protected here meanwhile (the transition already ended): the readable file must not come
+                    // back beside its encrypted twin. The device that changed it keeps its edit encrypted when it
+                    // applies this device's lock record; until then the download is refused and tried again.
+                    if hasProtectedTwin(path) { throw VaultError.noteBeingLocked(path) }
+                    try data.write(to: url, options: .atomic)
+                }
             }
         } catch let error as VaultError {
             throw error
@@ -350,6 +357,14 @@ public struct VaultLocalStore: SyncLocalStore {
             if !FileManager.default.fileExists(atPath: url.path) { throw VaultError.notFound(path) }
             throw VaultError.io(path: path, message: error.localizedDescription)
         }
+    }
+
+    /// Whether `path` (a readable file) has its encrypted twin `path.n62lock` in the vault.
+    private func hasProtectedTwin(_ path: String) -> Bool {
+        guard !path.hasSuffix("." + LockedFile.pathExtension),
+            let twin = try? vault.url(for: path + "." + LockedFile.pathExtension)
+        else { return false }
+        return FileManager.default.fileExists(atPath: twin.path)
     }
 
     public func holdWriters(_ path: String) async {

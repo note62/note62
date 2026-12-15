@@ -85,4 +85,22 @@ extension LockJournalSyncTests {
         vault.lockGate.end(["pic.png"])
         #expect(try Data(contentsOf: root.appendingPathComponent("pic.png")) == Data("one".utf8))
     }
+
+    @Test func aLateDownloadDoesNotBringBackAReadableFileBesideItsEncryptedTwin() async throws {
+        let root = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        defer { try? FileManager.default.removeItem(at: root) }
+        try FileManager.default.createDirectory(
+            at: root.appendingPathComponent(".note62"), withIntermediateDirectories: true)
+        let vault = try Vault.open(at: root)
+        // The attachment was protected here: only its encrypted twin is left.
+        try vault.createFile(cipher, at: "pic.png.n62lock")
+        let store = VaultLocalStore(vault: vault)
+
+        await #expect(throws: VaultError.noteBeingLocked("pic.png")) {
+            _ = try await store.write(Data("readable".utf8), to: "pic.png", expectedHash: nil)
+        }
+        #expect(!FileManager.default.fileExists(atPath: root.appendingPathComponent("pic.png").path))
+        // A file without an encrypted twin is written as before.
+        #expect(try await store.write(Data("other".utf8), to: "other.png", expectedHash: nil))
+    }
 }
