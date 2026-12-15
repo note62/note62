@@ -74,6 +74,7 @@ public struct DeferredLinkRewriter: Sendable {
         let maps = steps.map { step in PathMap(moves: step.map { PathMap.Move(from: $0.from, to: $0.to) }) }
         let reverses = steps.map { step in PathMap(moves: step.map { PathMap.Move(from: $0.to, to: $0.from) }) }
         // The vault and the note as they were after each step (the last one is now).
+        let current = Self.withMovedItems(current, steps: steps, maps: maps)
         var after = [LinkSnapshot](repeating: current, count: steps.count)
         var paths = [String](repeating: path, count: steps.count + 1)
         if !steps.isEmpty {
@@ -117,5 +118,35 @@ public struct DeferredLinkRewriter: Sendable {
             for warning in warnings { result.issues.append(Issue(line: 0, message: warning.message)) }
         }
         return result
+    }
+
+    /// The vault now, with the moved notes and files that are not in it any more (deleted or in the trash since) put
+    /// back where their moves took them: without them the vault before a move has no target for the links to the
+    /// moved item, the links would be left as they are and the step stamped as applied, so restoring the item would
+    /// not fix them. Plain notes got those links rewritten at the move. A folder that is gone cannot be put back (what
+    /// was in it is not known).
+    private static func withMovedItems(_ current: LinkSnapshot, steps: [[Move]], maps: [PathMap]) -> LinkSnapshot {
+        var notes = current.notes
+        var files = current.files
+        var added: Set<String> = []
+        for (index, step) in steps.enumerated() {
+            for move in step {
+                let now = maps[(index + 1)...].reduce(move.to) { $1.apply($0) }
+                let key = Keys.path(now)
+                guard !added.contains(key), !current.containsNote(at: now), !current.containsFile(at: now) else {
+                    continue
+                }
+                let ext = (now as NSString).pathExtension.lowercased()
+                if ext == "md" {
+                    notes.append(LinkSnapshot.Note(path: now, aliases: []))
+                } else if !ext.isEmpty {
+                    files.append(now)
+                } else {
+                    continue
+                }
+                added.insert(key)
+            }
+        }
+        return added.isEmpty ? current : LinkSnapshot(notes: notes, files: files)
     }
 }

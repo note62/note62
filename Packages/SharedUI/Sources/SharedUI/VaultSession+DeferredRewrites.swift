@@ -145,7 +145,8 @@ extension VaultSession {
     /// Unlocks for good after the rewrites that run (or are queued) are done: the pass would find the plain note
     /// instead of the encrypted one, skip it and acknowledge the records, and its links would never be fixed. When the
     /// pending rewrites cannot be applied (the pass is incomplete), the notes stay locked and the error says so.
-    func unlockNotes(at paths: [String]) async throws -> FolderLockResult {
+    /// `folder` is a locked folder whose mark is removed before the conversion (an unlock of the whole folder).
+    func unlockNotes(at paths: [String], unmarking folder: String? = nil) async throws -> FolderLockResult {
         let previous = deferredRewriteTask
         let work = Task { @MainActor [weak self] () -> Result<FolderLockResult, Error> in
             await previous?.value
@@ -157,6 +158,12 @@ extension VaultSession {
             defer { self.refactorGate.release() }
             guard await self.runDeferredRewritesHoldingGate() else {
                 return .failure(NoteLockFailure.linksNotUpdated)
+            }
+            if let folder {
+                do { try LockedFolderStorage(vaultRoot: self.vault.rootURL).unmark(folder) } catch {
+                    return .failure(NoteLockFailure.failed("the mark of the locked folder cannot be removed"))
+                }
+                self.refreshLockedFolders()
             }
             await self.beforeUnlockConversion?()
             // Counted before the conversion: it may fail half way, with some notes plain already.
@@ -186,17 +193,14 @@ extension VaultSession {
         let records = journal.records().filter { $0.kind == .rewrite }
         let processed = journal.acknowledged(by: device)
         guard !records.isEmpty else { return true }
-        // A locked note that arrived after this device acknowledged a record (from a device that was offline) has
-        // no stamp for it, so with every record acknowledged the pass still goes through all of them; a note that
-        // has them all is only hashed, not decrypted.
-        let first = records.firstIndex(where: { !processed.contains($0.id) }) ?? records.startIndex
-        let pending = records[first...].filter { !processed.contains($0.id) }
-        // Every record from the oldest pending one on: a note has to go through the moves in their order, those that
-        // this device acknowledged before included (replaying them again changes nothing).
-        let steps = records[first...].map { record in
+        // Every record the journal keeps, acknowledged ones included, in their order: a locked note that arrived after
+        // this device acknowledged a record (from a device that was offline) has no stamp for it and needs it before
+        // the later ones. The stamps tell which records a note has; a note that has them all is only hashed.
+        let pending = records.filter { !processed.contains($0.id) }
+        let steps = records.map { record in
             record.rewrites.map { DeferredLinkRewriter.Move(from: $0.from, to: $0.to) }
         }
-        let stepIDs = records[first...].map(\.id)
+        let stepIDs = records.map(\.id)
         let progress = journal.rewriteProgress()
         let key = unlocked.encryptionKey
         guard key.suite.isSupportedHere else { return false }

@@ -78,6 +78,7 @@ extension VaultSession {
         let sessions = locks.sessionHolder
         let carry = rewriteProgressCarrier()
         let markCopy = rewriteProgressCopier()
+        let applied = rewritesAppliedLookup()
         noteTask = Task { [weak self] in
             // When the read began: a read that began before an own write finished can show the older file.
             let started = Date()
@@ -88,7 +89,8 @@ extension VaultSession {
                     guard let text = NoteText.decode(plain) else { return .failure(.notUTF8) }
                     let access = Self.lockedAccess(
                         vault: vault, path: path, key: key, sessions: sessions,
-                        state: LockedFileState(data, plain: plain), carryProgress: carry, markCopy: markCopy)
+                        state: LockedFileState(data, plain: plain), carryProgress: carry, markCopy: markCopy,
+                        appliedRecords: applied)
                     return .success((text, access))
                 } catch let error as LockError {
                     return .failure(.other(String(describing: error)))
@@ -116,8 +118,11 @@ extension VaultSession {
     nonisolated static func lockedAccess(
         vault: Vault, path: String, key: LockPublicKey, sessions: LockSessionHolder, state: LockedFileState,
         carryProgress: (@Sendable (_ oldHash: String, _ new: Data) throws -> Void)? = nil,
-        markCopy: (@Sendable (_ source: String, _ copy: Data, _ copyPath: String) throws -> Void)? = nil
+        markCopy: (@Sendable (_ applied: [String], _ copy: Data, _ copyPath: String) throws -> Void)? = nil,
+        appliedRecords: (@Sendable (_ hash: String) -> [String])? = nil
     ) -> OpenNote.Access {
+        // The records the version the editor has applied are read while its stamps are surely in the journal.
+        if state.appliedRecords == nil, let appliedRecords { state.appliedRecords = appliedRecords(state.stampHash) }
         let writer: OpenNote.GuardedWriter = { text, _ in
             let url = try vault.url(for: path)
             // Check and replacement under the same lock as a deferred rewrite of the note (docs/16).
@@ -144,8 +149,9 @@ extension VaultSession {
                 // The records the note has stay applied (docs/16); without their stamps the note is not saved. They
                 // come from the version the editor read or wrote last, which is also what a note that is gone had.
                 try carryProgress?(state.stampHash, encrypted)
+                let applied = state.appliedRecords
                 try encrypted.write(to: url, options: .atomic)
-                state.set(encrypted, plain: plain)
+                state.set(encrypted, plain: plain, appliedRecords: applied)
                 return normalized
             }
         }
@@ -162,13 +168,15 @@ extension VaultSession {
             guard let text = NoteText.decode(plain) else { throw VaultError.notUTF8(path) }
             // Off the main thread: the state the writer checks against moves only when the editor takes this
             // version in (`adopt`, main actor), never here, or a write could pass against a version nobody saw.
-            return OpenNote.DiskRead(text, adopt: { state.set(data, plain: plain) })
+            let applied = appliedRecords?(LockRewriteStamp.hash(of: data))
+            return OpenNote.DiskRead(text, adopt: { state.set(data, plain: plain, appliedRecords: applied) })
         }
         // The copy of a note that is closed with a conflict is encrypted too, never a readable file.
         let copy: OpenNote.CopyWriter = { text, copyPath in
             let encrypted = try LockedFile.encrypt(Data(text.utf8), to: key)
             // The copy has the rewrites that the editor's version had: they are not replayed on it again (docs/16).
-            try markCopy?(state.stampHash, encrypted, copyPath)
+            let applied = state.appliedRecords ?? appliedRecords?(state.stampHash) ?? []
+            try markCopy?(applied, encrypted, copyPath)
             try vault.createFile(encrypted, at: copyPath)
         }
         return OpenNote.Access(writer: writer, reader: reader, copy: copy)
@@ -471,12 +479,9 @@ extension VaultSession {
             throw locks.state == .notConfigured ? NoteLockFailure.notConfigured : NoteLockFailure.notUnlocked
         }
         try requireSupportedSuites(of: Self.lockedNotePaths(in: folder))
-        // Unlocking for good removes the mark: new notes in the folder are plain again.
-        do { try LockedFolderStorage(vaultRoot: vault.rootURL).unmark(path) } catch {
-            throw NoteLockFailure.failed("the mark of the locked folder cannot be removed")
-        }
-        refreshLockedFolders()
-        return try await unlockNotes(at: Self.lockedNotePaths(in: folder))
+        // Unlocking for good removes the mark (new notes in the folder are plain again), once the pending rewrites
+        // are applied: a refused unlock leaves the folder protected.
+        return try await unlockNotes(at: Self.lockedNotePaths(in: folder), unmarking: path)
     }
 
     func unlockNotesNow(at paths: [String]) async throws -> FolderLockResult {

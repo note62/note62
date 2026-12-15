@@ -21,6 +21,18 @@ struct DeferredLinkRewriterTests {
         #expect(result.issues.isEmpty)
     }
 
+    @Test func aMovedNoteThatIsGoneNowStillGetsItsLinksFixed() {
+        // `Alpha.md` became `Beta.md`, which is in the trash now: the link follows the move as it did in plain notes,
+        // so restoring the note reconnects it.
+        let vault = rewriter(notes: ["Secret.md"], files: [])
+        let steps = [[Move(from: "Alpha.md", to: "Beta.md")], [Move(from: "img.png", to: "pics/img.png")]]
+        let result = vault.rewrite("See [[Alpha]] ![](img.png).\n", at: "Secret.md", steps: steps)
+        #expect(result.text == "See [[Beta]] ![](pics/img.png).\n")
+        #expect(result.isComplete)
+        let again = vault.rewrite(result.text, at: "Secret.md", steps: steps)
+        #expect(again.text == result.text)
+    }
+
     @Test func replayingTwiceChangesNothing() {
         let vault = rewriter(notes: ["Secret.md", "Beta.md"])
         let steps = [[Move(from: "Alpha.md", to: "Beta.md")]]

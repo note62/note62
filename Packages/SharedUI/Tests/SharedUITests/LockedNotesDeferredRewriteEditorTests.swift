@@ -1,0 +1,93 @@
+import Foundation
+import IndexKit
+@_spi(Testing) import LockKit
+import Testing
+import VaultKit
+
+@testable import SharedUI
+
+/// The editor of a locked note keeps the records of the deferred rewrites that its version has: a save or a conflict
+/// copy carries them, so a correct `[[B]]` is not taken for an original link to `folder/B.md` (docs/16, issue 231).
+@MainActor
+@Suite struct LockedNotesDeferredRewriteEditorTests {
+    /// `A.md` and `folder/B.md` exist; the locked notes are given by name and text. The session is locked.
+    private func lockedVault(
+        _ folder: TempFolder, notes: [String: String], plain: [String: String] = [:]
+    ) async throws -> VaultSession {
+        try folder.write("A.md", "# A\n")
+        for (name, text) in plain { try folder.write(name, text) }
+        try folder.write("folder/B.md", "# B\n")
+        for (name, text) in notes { try folder.write(name, text) }
+        let session = try await makeLockSession(folder, services: lockServices(), indexed: true)
+        _ = try await session.locks.setUp(password: "pw", withRecovery: false)
+        for name in notes.keys { try await session.lockNote(name) }
+        session.lockNotes()
+        return session
+    }
+
+    private func renameAToB(_ session: VaultSession) async throws {
+        let preview = try await session.planRefactor(.rename(path: "A.md", name: "B"))
+        try await session.applyRefactor(preview)
+    }
+
+    private func plainText(_ session: VaultSession, _ folder: TempFolder, _ path: String) throws -> String {
+        let unlocked = try #require(session.locks.currentSession)
+        let plain = try unlocked.decrypt(try fileBytes(folder, path))
+        return try #require(String(data: plain, encoding: .utf8))
+    }
+
+    /// A note whose file was deleted while its editor stayed open is written again by the next save; the records the
+    /// editor's version had stay applied in it, though the old file is not there to be read.
+    @Test func aDeletedNoteSavedAgainKeepsTheRecordsItHadApplied() async throws {
+        let folder = try TempFolder()
+        let session = try await lockedVault(folder, notes: ["Secret.md": "See [[A]].\n"])
+        defer { session.stop() }
+        try await renameAToB(session)
+        try await session.locks.unlock(password: "pw")
+        #expect(await eventually { session.lockJournal.acknowledged(by: session.lockDeviceID).count == 1 })
+        let url = folder.url.appendingPathComponent("Secret.md.n62lock")
+        let data = try Data(contentsOf: url)
+        let access = VaultSession.lockedAccess(
+            vault: session.vault, path: "Secret.md.n62lock", key: try session.locks.publicKey(),
+            sessions: session.locks.sessionHolder, state: LockedFileState(data, plain: nil),
+            carryProgress: session.rewriteProgressCarrier())
+        try FileManager.default.removeItem(at: url)
+        _ = try access.writer("See [[B]] and more.\n", "")
+
+        #expect(await session.applyDeferredRewrites())
+        #expect(try plainText(session, folder, "Secret.md.n62lock") == "See [[B]] and more.\n", "not [[folder/B]]")
+    }
+
+    /// Two windows have the note open; one saves it twice (its stamps no longer name the version the other read), then
+    /// the other closes with a conflict: the copy still has the records that version had.
+    @Test func aConflictCopyKeepsTheRecordsAfterTheOtherWindowSavedTwice() async throws {
+        let folder = try TempFolder()
+        let session = try await lockedVault(folder, notes: ["Secret.md": "See [[A]].\n"])
+        defer { session.stop() }
+        try await renameAToB(session)
+        try await session.locks.unlock(password: "pw")
+        #expect(await eventually { session.lockJournal.acknowledged(by: session.lockDeviceID).count == 1 })
+        let data = try Data(contentsOf: folder.url.appendingPathComponent("Secret.md.n62lock"))
+        let (key, vault, holder) = (try session.locks.publicKey(), session.vault, session.locks.sessionHolder)
+        let (carry, copier, lookup) = (
+            session.rewriteProgressCarrier(), session.rewriteProgressCopier(), session.rewritesAppliedLookup()
+        )
+        var windows: [OpenNote.Access] = []
+        for _ in 0..<2 {
+            windows.append(
+                VaultSession.lockedAccess(
+                    vault: vault, path: "Secret.md.n62lock", key: key, sessions: holder,
+                    state: LockedFileState(data, plain: nil), carryProgress: carry, markCopy: copier,
+                    appliedRecords: lookup))
+        }
+        let (first, second) = (windows[0], windows[1])
+        _ = try first.writer("See [[B]] once.\n", "")
+        _ = try first.writer("See [[B]] twice.\n", "")
+        let writeCopy = try #require(second.copy)
+        try writeCopy("See [[B]].\n", "Secret (copy).md.n62lock")
+
+        #expect(await session.applyDeferredRewrites())
+        #expect(try plainText(session, folder, "Secret (copy).md.n62lock") == "See [[B]].\n", "not [[folder/B]]")
+        #expect(try plainText(session, folder, "Secret.md.n62lock") == "See [[B]] twice.\n")
+    }
+}

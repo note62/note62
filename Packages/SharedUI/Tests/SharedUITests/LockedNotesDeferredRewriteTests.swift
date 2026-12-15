@@ -203,6 +203,28 @@ import VaultKit
         #expect(try plainText(session, folder, "Secret.md.n62lock").contains("[[Orchard]]"))
     }
 
+    /// A folder whose unlock for good is refused because of the pending rewrites stays a locked folder: a new note
+    /// in it is still created encrypted.
+    @Test func aRefusedFolderUnlockKeepsTheFolderLocked() async throws {
+        let folder = try vaultFolder()
+        try folder.write("Hidden/Other.md", "# Other\n")
+        try folder.write("Vault/Keep.md", "See [[Garden]].\n")
+        let session = try await lockedVault(folder)
+        defer { session.stop() }
+        _ = try await session.lockFolder("Vault")
+        try await rename(session, "Garden.md", to: "Orchard")
+        VaultSession.ScanIO.setUnreadable(["Hidden"], in: session.vault)
+        defer { VaultSession.ScanIO.setUnreadable([], in: session.vault) }
+        try await session.locks.unlock(password: "pw")
+
+        await #expect(throws: NoteLockFailure.linksNotUpdated) {
+            try await session.unlockFolderPermanently("Vault")
+        }
+        #expect(session.lockedFolders.contains("Vault"))
+        let path = await session.createNote(named: "New", in: "Vault", text: "x\n", opening: false)
+        #expect(path == "Vault/New.md.n62lock")
+    }
+
     @Test func unlockingForGoodIsRefusedWhileTheRewritesCannotBeApplied() async throws {
         let folder = try vaultFolder()
         try folder.write("Hidden/Other.md", "# Other\n")

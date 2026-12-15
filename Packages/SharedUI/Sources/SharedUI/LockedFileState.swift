@@ -8,6 +8,7 @@ final class LockedFileState: @unchecked Sendable {
     private var hash: SHA256.Digest
     private var storedPlain: Data?
     private var storedStampHash: String
+    private var storedAppliedRecords: [String]?
 
     init(_ data: Data, plain: Data?) {
         hash = SHA256.hash(data: data)
@@ -20,6 +21,21 @@ final class LockedFileState: @unchecked Sendable {
         lock.lock()
         defer { lock.unlock() }
         return storedStampHash
+    }
+
+    /// The rewrite records the version that was read or written last has applied (docs/16), when known: kept by the
+    /// editor, because the stamps of its file may be gone from the journal once another window saved the note twice.
+    var appliedRecords: [String]? {
+        get {
+            lock.lock()
+            defer { lock.unlock() }
+            return storedAppliedRecords
+        }
+        set {
+            lock.lock()
+            storedAppliedRecords = newValue
+            lock.unlock()
+        }
     }
 
     /// Only a note that has something to keep (a BOM, a CR, no final line ending) needs its bytes remembered.
@@ -37,7 +53,8 @@ final class LockedFileState: @unchecked Sendable {
         return storedPlain
     }
 
-    func set(_ data: Data, plain: Data?) {
+    /// A new version: `appliedRecords` are its applied rewrite records (`nil`: not known).
+    func set(_ data: Data, plain: Data?, appliedRecords: [String]? = nil) {
         let value = SHA256.hash(data: data)
         let kept = Self.worthKeeping(plain)
         let stamp = LockRewriteStamp.hash(of: data)
@@ -45,6 +62,7 @@ final class LockedFileState: @unchecked Sendable {
         hash = value
         storedPlain = kept
         storedStampHash = stamp
+        storedAppliedRecords = appliedRecords
         lock.unlock()
     }
 

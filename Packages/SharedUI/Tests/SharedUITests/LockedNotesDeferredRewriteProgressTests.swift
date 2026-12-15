@@ -218,28 +218,6 @@ import VaultKit
         #expect(try plainText(session, folder, "Secret.md.n62lock") == "See [[B]] and more.\n")
     }
 
-    /// A note whose file was deleted while its editor stayed open is written again by the next save; the records the
-    /// editor's version had stay applied in it, though the old file is not there to be read.
-    @Test func aDeletedNoteSavedAgainKeepsTheRecordsItHadApplied() async throws {
-        let folder = try TempFolder()
-        let session = try await lockedVault(folder, notes: ["Secret.md": "See [[A]].\n"])
-        defer { session.stop() }
-        try await renameAToB(session)
-        try await session.locks.unlock(password: "pw")
-        #expect(await eventually { session.lockJournal.acknowledged(by: session.lockDeviceID).count == 1 })
-        let url = folder.url.appendingPathComponent("Secret.md.n62lock")
-        let data = try Data(contentsOf: url)
-        let access = VaultSession.lockedAccess(
-            vault: session.vault, path: "Secret.md.n62lock", key: try session.locks.publicKey(),
-            sessions: session.locks.sessionHolder, state: LockedFileState(data, plain: nil),
-            carryProgress: session.rewriteProgressCarrier())
-        try FileManager.default.removeItem(at: url)
-        _ = try access.writer("See [[B]] and more.\n", "")
-
-        #expect(await session.applyDeferredRewrites())
-        #expect(try plainText(session, folder, "Secret.md.n62lock") == "See [[B]] and more.\n", "not [[folder/B]]")
-    }
-
     @Test func anEditorSaveDuringAReplayIsNotOverwritten() async throws {
         let folder = try TempFolder()
         let session = try await lockedVault(folder, notes: ["Secret.md": "See [[A]].\n"])
@@ -282,7 +260,7 @@ import VaultKit
         let access = VaultSession.lockedAccess(
             vault: session.vault, path: "Secret.md.n62lock", key: try session.locks.publicKey(),
             sessions: session.locks.sessionHolder, state: LockedFileState(data, plain: nil),
-            markCopy: session.rewriteProgressCopier())
+            markCopy: session.rewriteProgressCopier(), appliedRecords: session.rewritesAppliedLookup())
         let writeCopy = try #require(access.copy)
         try writeCopy("See [[B]].\n", "Secret (copy).md.n62lock")
 
@@ -356,6 +334,26 @@ import VaultKit
         let outcome = VaultSession.replayRewrites(job)
         #expect(!outcome.incomplete)
         #expect(try plainText(session, folder, "Later.md.n62lock") == "See [[B]].\n")
+    }
+
+    /// A locked note that arrives after an acknowledged record, while a later record is pending, gets both moves.
+    @Test func aLateNoteGetsTheAcknowledgedRecordsBeforeThePendingOnes() async throws {
+        let folder = try TempFolder()
+        let session = try await lockedVault(folder, notes: ["Secret.md": "See [[A]].\n"])
+        defer { session.stop() }
+        try await renameAToB(session)
+        try await session.locks.unlock(password: "pw")
+        #expect(await eventually { session.lockJournal.acknowledged(by: session.lockDeviceID).count == 1 })
+        session.lockNotes()
+        let plan = try await session.planRefactor(.rename(path: "B.md", name: "C"))
+        try await session.applyRefactor(plan)
+
+        let arrived = try LockedFile.encrypt(Data("Also [[A]].\n".utf8), to: try session.locks.publicKey())
+        try arrived.write(to: folder.url.appendingPathComponent("Arrived.md.n62lock"))
+        try await session.locks.unlock(password: "pw")
+        #expect(await eventually { session.lockJournal.acknowledged(by: session.lockDeviceID).count == 2 })
+        #expect(try plainText(session, folder, "Arrived.md.n62lock") == "Also [[C]].\n")
+        #expect(try plainText(session, folder, "Secret.md.n62lock") == "See [[C]].\n")
     }
 
     /// The stamp a new encrypted note gets before it is created holds only for its own file: when the creation fails
