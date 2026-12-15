@@ -865,22 +865,6 @@
         }
       }
     },
-    "Unpin Sidebar": {
-      "localizations": {
-        "cs": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Odepnout postranní panel"
-          }
-        },
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Unpin Sidebar"
-          }
-        }
-      }
-    },
     "Always Dark": {
       "localizations": {
         "cs": {

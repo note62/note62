@@ -67,8 +67,8 @@ private struct SidebarFooter: View {
     }
 }
 
-/// The top of the panel, 44 pt like the top bar. The traffic lights hang over its left end, so the title of a
-/// section starts after them; the icons of the files sit at the right end.
+/// The top of the panel, 44 pt like the top bar. The traffic lights hang over its left end, so the
+/// icons of the section start after them; the button that hides or docks the panel sits at the right end.
 private struct SidebarHeader: View {
     let session: VaultSession
     let section: SidebarSection
@@ -84,31 +84,11 @@ private struct SidebarHeader: View {
 
     var body: some View {
         HStack(spacing: 2) {
-            // The pin sits apart at the left end, after the traffic lights, with a line between it and the rest.
-            pinButton
+            // The icons of the section start after the traffic lights, the button of the panel is at the right end.
+            HStack(spacing: 2) { sectionIcons }
                 .padding(.leading, 30)
-            Rectangle().fill(chrome.border).frame(width: 1, height: 16).padding(.horizontal, 6)
-            if section == .files {
-                Spacer(minLength: 0)
-                HeaderIconButton(symbol: .newNote, label: "New Note", help: "New Note (⌘N)") {
-                    newItem?.wrappedValue = session.newItemModel(.note)
-                }
-                HeaderIconButton(symbol: .newFolder, label: "New Folder") {
-                    let name = String(localized: "New Folder")
-                    Task { await session.createFolder(named: name, in: session.newNoteFolder) }
-                }
-                sortMenu
-                HeaderIconButton(symbol: .chevronsUpDown, label: "Collapse All") {
-                    session.collapseAll()
-                }
-            } else {
-                // No title: the ribbon already says which section is open.
-                Spacer(minLength: 0)
-                if section == .views { NewViewMenu(session: session) }
-                if section == .tasks { NewTaskButton(session: session) }
-                if section == .tags { tagSortMenu }
-                if section == .favorites { favoritesSortMenu }
-            }
+            Spacer(minLength: 0)
+            panelButton
         }
         .padding(.horizontal, 8)
         .frame(height: WindowChrome.barHeight)
@@ -116,14 +96,40 @@ private struct SidebarHeader: View {
         .overlay(alignment: .bottom) { chrome.hairline.frame(height: 1) }
     }
 
+    /// The icons of the section (none of them has a title: the ribbon already says which section is open).
+    @ViewBuilder private var sectionIcons: some View {
+        if section == .files {
+            HeaderIconButton(symbol: .newNote, label: "New Note", help: "New Note (⌘N)") {
+                newItem?.wrappedValue = session.newItemModel(.note)
+            }
+            HeaderIconButton(symbol: .newFolder, label: "New Folder") {
+                let name = String(localized: "New Folder")
+                Task { await session.createFolder(named: name, in: session.newNoteFolder) }
+            }
+            sortMenu
+            HeaderIconButton(symbol: .chevronsUpDown, label: "Collapse All") {
+                session.collapseAll()
+            }
+        } else if section == .views {
+            NewViewMenu(session: session)
+        } else if section == .tasks {
+            NewTaskButton(session: session)
+        } else if section == .tags {
+            tagSortMenu
+        } else if section == .favorites {
+            favoritesSortMenu
+        }
+    }
+
     /// The floating layer docks the panel again; the docked panel hides (unpins) itself.
-    @ViewBuilder private var pinButton: some View {
+    @ViewBuilder private var panelButton: some View {
         if let pin {
             HeaderIconButton(
-                symbol: .pin, label: "Pin Sidebar", help: "Keep the sidebar next to the note (⌃⌘S)", action: pin)
+                symbol: .leftPanelOpen, label: "Pin Sidebar", help: "Keep the sidebar next to the note (⌃⌘S)",
+                action: pin)
         } else if let unpin {
             HeaderIconButton(
-                symbol: .unpin, label: "Unpin Sidebar",
+                symbol: .leftPanelClose, label: "Hide Sidebar",
                 help: "Hide the sidebar; the ribbon opens it over the note (⌃⌘S)", action: unpin)
         }
     }
