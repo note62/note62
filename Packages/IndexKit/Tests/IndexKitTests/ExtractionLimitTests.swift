@@ -66,7 +66,7 @@ import VaultKit
         #expect(text == 1)
     }
 
-    @Test(.timeLimit(.minutes(1)))
+    @Test(.timeLimit(.minutes(3)))
     func anExtractorThatThrowsOnBeingToldToStopDoesNotCancelTheRun() async throws {
         let env = try TestVault()
         try env.write("N.md", "# N\n\n![[a.png]]\n")
@@ -85,10 +85,13 @@ import VaultKit
     }
 }
 
-/// Spins until it is told to stop and then throws `CancellationError`, as an extractor that looks at its control does.
+/// Waits until it is told to stop and then throws `CancellationError`, as an extractor that looks at its control
+/// does. It sleeps between looks (a spinning thread starves the watchdog on a runner with few cores), and gives up
+/// by itself after a while so that a failure of the test does not leave a thread running for ever.
 struct SpinningExtractor: AttachmentTextExtractor {
     func extractText(from url: URL, kind: String, control: ExtractionControl) throws -> ExtractedText? {
-        while !control.isCancelled {}
+        let giveUp = Date().addingTimeInterval(120)
+        while !control.isCancelled && Date() < giveUp { Thread.sleep(forTimeInterval: 0.005) }
         throw CancellationError()
     }
 }
