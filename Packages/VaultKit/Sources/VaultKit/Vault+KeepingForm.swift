@@ -8,7 +8,7 @@ extension Vault {
         try lockGate.write(to: path) { try replaceNoteKeepingFormUngated(text, at: path, ifUnchangedFrom: expected) }
     }
 
-    private func replaceNoteKeepingFormUngated(
+    func replaceNoteKeepingFormUngated(
         _ text: String, at path: String, ifUnchangedFrom expected: String
     ) throws {
         let url = try url(for: path)

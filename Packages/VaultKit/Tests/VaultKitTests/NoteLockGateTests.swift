@@ -60,6 +60,18 @@ import Testing
         }
     }
 
+    @Test func aConditionalWriteAlreadyRegisteredInTheGateIsNotGatedAgain() throws {
+        try withVault { vault, folder in
+            try folder.write("a.md", "one\n")
+            // The write passed the gate before the locking began; the locking begins before its inner replacement.
+            vault.lockGate.begin(["a.md"])
+            defer { vault.lockGate.end(["a.md"]) }
+            let written = try vault.writeNoteUngated("two\n", to: "a.md", ifUnchangedFrom: "one\n")
+            #expect(written == "two\n")
+            #expect(try text(folder, "a.md") == "two\n")
+        }
+    }
+
     @Test func aWriteThatIsAlreadyRunningFinishesBeforeTheLockingReadsTheFile() throws {
         try withVault { vault, folder in
             try folder.write("a.md", "one\n")

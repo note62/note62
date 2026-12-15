@@ -431,7 +431,7 @@ extension Vault {
         try lockGate.write(to: path) { try writeNoteUngated(text, to: path, ifUnchangedFrom: expected) }
     }
 
-    private func writeNoteUngated(_ text: String, to path: String, ifUnchangedFrom expected: String) throws -> String {
+    func writeNoteUngated(_ text: String, to path: String, ifUnchangedFrom expected: String) throws -> String {
         let url = try url(for: path)
         let normalized = NoteText.normalized(text)
         // A note can disappear between the two cases; the second round then creates it.
@@ -439,7 +439,7 @@ extension Vault {
             switch FileKind.of(path: url.path) {
             case .file:
                 do {
-                    try replaceNoteKeepingForm(text, at: path, ifUnchangedFrom: expected)
+                    try replaceNoteKeepingFormUngated(text, at: path, ifUnchangedFrom: expected)
                     return normalized
                 } catch VaultError.notFound {
                     continue
