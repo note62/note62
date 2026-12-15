@@ -344,6 +344,32 @@ extension LockJournalSyncTests {
         #expect(await server.text(".note62/locked.json") == nil)
     }
 
+    @Test func aDeletionSeenOnlyInACompleteListingThatCannotBeAppliedIsRetried() async throws {
+        let hooks = AdapterHooks()
+        let capabilities: SyncCapabilities = [.conditionalWrite, .changeToken]
+        let adapter = InMemorySyncAdapter(server: server, capabilities: capabilities, hooks: hooks)
+        let mac = TestDevice("Mac", clock: clock, adapter: adapter, hooks: hooks, lock: support("mac"))
+        await server.put(".note62/locked.json", "{\"version\":1}")
+        await mac.local.put("a.md", "one\n")
+        try await mac.sync()
+        try await mac.sync()
+
+        // The server restarts and lists everything (no deletions named); this device cannot erase its copy.
+        await mac.local.setRefusesErase(true)
+        await server.remove(".note62/locked.json")
+        await server.setListsCompletely(true)
+        let first = try await mac.sync()
+        #expect(first.lockJournalFailures.map(\.path) == [".note62/locked.json"])
+        #expect(await mac.storage.state?.lockRetry == [".note62/locked.json"])
+
+        // Incremental listings again: the queued deletion is decided again and applied once erasing works.
+        await server.setListsCompletely(false)
+        await mac.local.setRefusesErase(false)
+        try await mac.sync()
+        #expect(await mac.local.text(".note62/locked.json") == nil)
+        #expect(await mac.storage.state?.lockRetry == [])
+    }
+
     @Test func theRetryQueueSurvivesARestartAndAnOldStateHasNone() throws {
         var state = SyncState()
         state.lockRetry = [".note62/lock-journal/a.json"]

@@ -253,8 +253,10 @@ extension SyncEngine {
         // An update of a file that is already here (`locked.json`, a key, a folder marker) is queued as well: the cursor
         // moves on, and the unchanged remote update would not be named again, so the local lock state would stay old.
         // A deletion that could not be applied (the metadata directory is not writable) is queued as well: the remote
-        // deletion is not named again either, and the stale base entry would keep the old lock state for good.
-        guard remoteView.entries[path] != nil || (remoteView.deleted.contains(path) && state.entries[path] != nil)
+        // deletion is not named again either, and the stale base entry would keep the old lock state for good. A
+        // complete listing (a fallback after a restart of the server) names no deletions: a missing file is deleted.
+        let deleted = remoteView.deleted.contains(path) || remoteView.isComplete
+        guard remoteView.entries[path] != nil || (deleted && state.entries[path] != nil)
         else { return }
         unfetchedLockFiles.insert(path)
         if !state.lockRetry.contains(path) { state.lockRetry.append(path) }
