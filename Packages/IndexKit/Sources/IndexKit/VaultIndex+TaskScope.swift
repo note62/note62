@@ -6,12 +6,14 @@ extension VaultIndex {
     /// The one place that says which notes the task overviews leave out (docs/07, "Archiv a koš"): the sidebar
     /// counts, the views, the kanban and calendar, the tags of tasks, the notifications, the `tasks` blocks and the
     /// tools of the agent and of MCP all read tasks through the queries that put these conditions into their SQL.
-    /// A new reason to leave a note out (a `task_scope` of the note, say) is one more condition here.
+    /// A new reason to leave a note out is one more condition here.
     ///
     /// - The trash (`.trash/`) is never part of the index (the scan ignores it); the condition keeps rows that an
     ///   older build might have left there out as well.
     /// - The folder with the role Archive, with the folders below it, unless `folder` (the folder a view or a block
     ///   asks for) is that folder or lies in it: a view that names the archive gets what is in it.
+    /// - A note with `task_scope: local` in its frontmatter (docs/07): its checklist is for the note only. The flag
+    ///   is stored with the note, so a change of the property shows after the note is indexed again.
     ///
     /// Tasks of one note (``tasks(inNote:)``) and one task by its identity (``task(id:)``) are not an overview and
     /// are not filtered.
@@ -29,6 +31,7 @@ extension VaultIndex {
             conditions.append("NOT \(condition)")
             arguments += found
         }
+        conditions.append("\(alias).local_tasks = 0")
         leaveOut(Vault.trashFolderName)
         if let archive = Self.usableFolder(archiveFolder) {
             let wanted = Self.normalizedFolder(folder)

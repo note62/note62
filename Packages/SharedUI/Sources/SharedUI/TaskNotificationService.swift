@@ -404,6 +404,15 @@ public final class TaskNotificationService {
         return true
     }
 
+    /// What the user is told when the write failed: the note began to be locked after the action had checked it (the
+    /// vault refused the write), or the system's own text.
+    private static func failureText(_ error: any Error) -> String {
+        if case VaultError.noteBeingLocked = error {
+            return String(localized: "The note is being locked, so nothing was written.")
+        }
+        return (error as NSError).localizedDescription
+    }
+
     /// Does what the response asks for. Returns when the note is written (or when nothing was changed).
     public func perform(_ response: TaskNotificationResponse, in session: VaultSession) async {
         // The task may have moved or the note been renamed since the notification was planned: the index knows.
@@ -474,7 +483,7 @@ public final class TaskNotificationService {
                         localized:
                             "The note was changed by someone else while the task was being changed. Nothing was overwritten."
                     ), in: vault.id)
-            case .failure(let error): fail((error as NSError).localizedDescription, in: vault.id)
+            case .failure(let error): fail(Self.failureText(error), in: vault.id)
             }
         }
     }
