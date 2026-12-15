@@ -45,7 +45,14 @@ public final class IndexDiagnosticsModel {
                 guard let session, let index = session.index else { return nil }
                 return Subject(vault: session.vault, index: index)
             },
-            indexIsUpToDate: { session?.indexState == .ready })
+            indexIsUpToDate: { Self.indexIsUpToDate(in: session) })
+    }
+
+    /// The index of `session` is open and no run fills it: neither the first one nor one for changes on the disk
+    /// (those leave `indexState` at `.ready` and report through the progress).
+    static func indexIsUpToDate(in session: VaultSession?) -> Bool {
+        guard let session else { return false }
+        return session.indexState == .ready && !session.isIndexing
     }
 
     init(

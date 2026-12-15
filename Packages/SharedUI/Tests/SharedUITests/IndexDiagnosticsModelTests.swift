@@ -25,6 +25,19 @@ import VaultKit
         #expect(model.state == .noVault)
     }
 
+    @Test func aRunForChangesOnTheDiskKeepsTheIndexBusy() async throws {
+        let folder = try TempFolder()
+        try folder.write("A.md")
+        let session = VaultSession(vault: try Vault.open(at: folder.url))
+        session.indexState = .ready
+        #expect(IndexDiagnosticsModel.indexIsUpToDate(in: session))
+        session.applyIndexProgress(IndexProgress(phase: .writing, processed: 1, total: 10), number: 1)
+        #expect(!IndexDiagnosticsModel.indexIsUpToDate(in: session))
+        session.applyIndexProgress(nil, number: 2)
+        #expect(IndexDiagnosticsModel.indexIsUpToDate(in: session))
+        #expect(!IndexDiagnosticsModel.indexIsUpToDate(in: nil))
+    }
+
     @Test func nothingRunsUntilTheUserAsks() async throws {
         let folder = try TempFolder()
         try folder.write("A.md")

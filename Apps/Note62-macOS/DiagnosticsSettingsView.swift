@@ -9,9 +9,10 @@ struct DiagnosticsSettingsView: View {
     @Environment(ActiveSync.self) private var active
 
     var body: some View {
-        // A model per vault: the result of one vault is never shown for another.
+        // A model per session (two windows of one vault are two sessions): the result of one vault is never shown
+        // for another, and the model never keeps a session whose window has closed.
         IndexDiagnosticsPane(session: active.session)
-            .id(active.session?.vault.id)
+            .id(active.session.map(ObjectIdentifier.init))
     }
 }
 
