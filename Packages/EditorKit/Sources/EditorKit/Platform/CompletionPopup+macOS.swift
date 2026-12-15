@@ -1,5 +1,7 @@
 #if canImport(AppKit)
 import AppKit
+import IconKit
+import IconKitUI
 import Observation
 import SwiftUI
 
@@ -59,7 +61,7 @@ private struct CompletionList: View {
 
     private func row(_ suggestion: LinkSuggestion, isSelected: Bool) -> some View {
         HStack(spacing: 6) {
-            Image(systemName: suggestion.symbol ?? Self.symbol(for: suggestion.kind))
+            AppIconView(suggestion.symbol ?? Self.symbol(for: suggestion.kind))
                 .frame(width: 16)
                 .foregroundStyle(isSelected ? Color.white : Color.secondary)
                 .accessibilityHidden(true)
@@ -93,18 +95,18 @@ private struct CompletionList: View {
         .accessibilityAddTraits(isSelected ? .isSelected : [])
     }
 
-    private static func symbol(for kind: LinkSuggestion.Kind) -> String {
+    private static func symbol(for kind: LinkSuggestion.Kind) -> AppIcon {
         switch kind {
-        case .note: "doc.text"
-        case .attachment: "paperclip"
-        case .heading: "number"
-        case .block: "text.quote"
-        case .create: "plus.circle"
-        case .recurrence: "arrow.triangle.2.circlepath"
-        case .tag: "number.square"
-        case .command: "slash.circle"
-        case .badgeColor: "circle.fill"
-        case .badgeRemove: "trash"
+        case .note: .note
+        case .attachment: .attachment
+        case .heading: .number
+        case .block: .quote
+        case .create: .add
+        case .recurrence: .sync
+        case .tag: .number
+        case .command: .slash
+        case .badgeColor: .circleFilled
+        case .badgeRemove: .trash
         }
     }
 }
@@ -138,7 +140,7 @@ enum BadgeChip {
 
 /// The list of suggestions, a subview of the text view that sits under the caret.
 @MainActor
-final class CompletionPopupView: NSView {
+final class CompletionPopupView: NSView, EditorFloatingPanel {
     let model = CompletionPopupModel()
     private let host: NSHostingView<CompletionList>
     static let rowHeight: CGFloat = 24
@@ -161,6 +163,10 @@ final class CompletionPopupView: NSView {
 
     @available(*, unavailable)
     required init?(coder: NSCoder) { fatalError("init(coder:) is not supported") }
+
+    override func resetCursorRects() {
+        addArrowCursorRect()
+    }
 
     var height: CGFloat {
         let rows = min(model.suggestions.count, Self.visibleRows)

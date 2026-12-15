@@ -299,13 +299,13 @@ import VaultKit
     @Test func anIndexFromBeforeTheSemanticSearchIsMigratedNotRebuilt() async throws {
         let note = try #require(try await index.note(atPath: "Uvod.md"))
         try await index.write { db in
-            for table in ["chunk_vectors", "chunks", "attachment_fts", "attachment_text"] {
+            for table in ["chunk_failures", "chunk_vectors", "chunks", "attachment_fts", "attachment_text"] {
                 try db.execute(sql: "DROP TABLE \(table)")
             }
             try db.execute(sql: "DROP INDEX links_attachment")
-            try db.execute(sql: "DELETE FROM grdb_migrations WHERE identifier = 'v2'")
+            try db.execute(sql: "DELETE FROM grdb_migrations WHERE identifier IN ('v2', 'v3')")
         }
-        try index.pool.close()
+        try index.close()
 
         let reopened = try env.openIndex()
         #expect(!reopened.wasRebuilt)

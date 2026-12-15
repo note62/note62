@@ -47,6 +47,7 @@ struct LockFlowSheet: View {
         }
         .padding(24)
         .frame(width: 440)
+        .task { await model.loadPlan() }
         .onDisappear { model.answerHistoryLoss(.cancel) }
     }
 
@@ -68,6 +69,7 @@ struct LockFlowSheet: View {
         @Bindable var model = model
         Text(model.title).font(.headline)
         Text(model.message).fixedSize(horizontal: false, vertical: true)
+        if case .lock = model.flow { attachmentSection }
         if model.needsSetUp {
             Text(
                 """
@@ -83,6 +85,9 @@ struct LockFlowSheet: View {
         if let summary = model.summary {
             Text(summary).font(.callout).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
         }
+        if let notice = model.orphanNotice {
+            Text(notice).font(.callout).fixedSize(horizontal: false, vertical: true)
+        }
         if let error = model.error {
             Text(error).font(.callout).foregroundStyle(.red).fixedSize(horizontal: false, vertical: true)
         }
@@ -93,6 +98,11 @@ struct LockFlowSheet: View {
                 Button(model.isDone ? "Done" : "Cancel", role: .cancel) { onClose() }
                     .keyboardShortcut(.cancelAction)
                     .buttonStyle(AppButtonStyle(.secondary, palette: chrome))
+                if !model.orphans.isEmpty {
+                    Button("Remove Attachment Protection") { Task { await model.releaseOrphans() } }
+                        .buttonStyle(AppButtonStyle(.primary, palette: chrome))
+                        .disabled(model.busy)
+                }
                 if !model.isDone {
                     Button(model.actionTitle) {
                         Task { if await model.perform() { onClose() } }
@@ -104,6 +114,40 @@ struct LockFlowSheet: View {
             }
         }
     }
+
+    /// The first names of a list, for a sentence.
+    private static func names(_ paths: [String]) -> String {
+        paths.prefix(3).map { VaultPath.name(of: $0) }.joined(separator: ", ")
+    }
+
+    /// What happens to the attachments: encrypted with the note, shared ones asked about, too big ones named.
+    @ViewBuilder private var attachmentSection: some View {
+        @Bindable var model = model
+        if !model.plan.exclusive.isEmpty {
+            Text(
+                "Attachments used only by these notes (\(model.plan.exclusive.count)) are encrypted together with them."
+            )
+            .font(.callout).fixedSize(horizontal: false, vertical: true)
+        }
+        if !model.plan.shared.isEmpty {
+            VStack(alignment: .leading, spacing: 6) {
+                Text(
+                    "Attachments used by other notes too (\(model.plan.shared.count)): \(Self.names(model.plan.shared.map(\.path)))"
+                )
+                .font(.callout).fixedSize(horizontal: false, vertical: true)
+                Picker("Shared attachments", selection: $model.sharedChoice) {
+                    Text("Encrypt a copy for the protected notes").tag(SharedAttachmentChoice.copy)
+                    Text("Keep them readable").tag(SharedAttachmentChoice.keepReadable)
+                }
+                .pickerStyle(.radioGroup)
+                .labelsHidden()
+            }
+        }
+        if !model.plan.tooLarge.isEmpty {
+            Text("These attachments are over 50 MB and stay readable: \(Self.names(model.plan.tooLarge))")
+                .font(.callout).foregroundStyle(.orange).fixedSize(horizontal: false, vertical: true)
+        }
+    }
 }
 
 /// Why Touch ID is not offered: the key could not be stored in the Keychain (for example a build without the
@@ -113,7 +157,7 @@ struct DeviceKeyNotice: View {
 
     var body: some View {
         HStack(alignment: .top, spacing: 8) {
-            Image(systemName: "exclamationmark.triangle")
+            AppIconView(.alert)
                 .foregroundStyle(chrome.muted)
                 .accessibilityHidden(true)
             Text(

@@ -54,6 +54,20 @@ private func due(_ s: String, _ h: Int? = nil, _ m: Int = 0) -> TaskDue {
     #expect(t.text == "Odeslat fakturu")
 }
 
+@Test func examplePostponed() {
+    let t = task("- [~] Přestavět kolo na zimu @2026-12-20 #kolo")
+    #expect(t.state == .postponed)
+    #expect(t.text == "Přestavět kolo na zimu")
+    #expect(t.due?.date == date("2026-12-20") && t.tags == ["kolo"])
+    #expect(TaskState.postponed.marker == "~")
+    // the other tokens stay as they are when the state changes, in both directions
+    var line = t
+    line.setState(.open)
+    #expect(line.source == "- [ ] Přestavět kolo na zimu @2026-12-20 #kolo")
+    line.setState(.postponed)
+    #expect(line.source == "- [~] Přestavět kolo na zimu @2026-12-20 #kolo")
+}
+
 @Test func exampleCancelled() {
     let t = task("- [-] Zrušený úkol")
     #expect(t.state == .cancelled)

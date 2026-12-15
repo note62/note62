@@ -28,7 +28,7 @@ struct SyncHeadersSection: View {
                 .buttonStyle(AppButtonStyle(.secondary, palette: chrome))
                 .disabled(model.headers.count >= CustomHeaders.maximumCount)
             if let problem = model.headerProblem {
-                Label(Self.text(problem), systemImage: "exclamationmark.triangle.fill")
+                Label(Self.text(problem), icon: .alert)
                     .foregroundStyle(.orange)
             }
         } header: {

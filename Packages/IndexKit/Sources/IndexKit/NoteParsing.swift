@@ -112,6 +112,8 @@ struct ParsedNote: Sendable {
     var hash: String
     var title: String
     var frontmatterJSON: String?
+    /// `task_scope: local` in the frontmatter (docs/07): the tasks of the note are not part of any overview.
+    var localTasks: Bool
     var frontmatterProblem: String?
     var aliases: [String]
     var body: String
@@ -148,6 +150,7 @@ enum NoteParser {
             path: path, mtime: mtime, size: size, hash: hash,
             title: title,
             frontmatterJSON: document.frontmatter.flatMap(frontmatterJSON),
+            localTasks: hasLocalTaskScope(document.frontmatter),
             frontmatterProblem: document.frontmatter?.error.map {
                 "line \($0.line), column \($0.column): \($0.message)"
             },
@@ -198,6 +201,13 @@ enum NoteParser {
     }
 
     // MARK: Frontmatter as JSON
+
+    /// Whether `task_scope` is the text `local` (any letter case, white space around it ignored). Values of other
+    /// types (a list, a number, a map) are ignored, as with `task_area`.
+    static func hasLocalTaskScope(_ frontmatter: Frontmatter?) -> Bool {
+        guard case .string(let value)? = frontmatter?["task_scope"] else { return false }
+        return value.trimmingCharacters(in: .whitespacesAndNewlines).lowercased() == "local"
+    }
 
     private static func frontmatterJSON(_ frontmatter: Frontmatter) -> String? {
         var object: [String: Any] = [:]

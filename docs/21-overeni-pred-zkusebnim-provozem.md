@@ -93,7 +93,7 @@ Kanárkový text (`kanarek-…`) je v titulku, aliasu, tagu, vlastnosti, nadpisu
 | --- | --- | --- |
 | Tabulky indexu, soubory indexu a vaultu, rychlé otevření | `LockedNoteIndexExposureTests` | prochází |
 | MCP: 25 čtecích a 12 zápisových volání (zamčená i odemčená relace) | `LockedNoteMCPExposureTests` | prochází |
-| Nástroje agenta: `create_note` nad zamčeným názvem lze navrhnout, ale schválení selže; `propose_edit` je odmítnut | `LockedNoteAgentExposureTests` | prochází |
+| Nástroje agenta: `create_note` nad zamčeným názvem a `propose_edit` zamčené poznámky jsou odmítnuty, nic se nezapíše | `LockedNoteAgentExposureTests` | prochází |
 | MCP zápisové nástroje v režimu návrhů (`proposalsOnly`): zamčená poznámka je odmítnuta a v inboxu nevznikne soubor | `LockedNoteMCPExposureTests` | prochází |
 | Zamykání, odemykání, scrub indexu | `LockedNotesTests`, `LockedNotesAutoLockAndIndexTests` (existující) | prochází |
 

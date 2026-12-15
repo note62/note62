@@ -12,7 +12,7 @@ function page(html) {
 describe("describeContext", () => {
   const d = page(
     render(
-      "# Nadpis\n\n- [ ] otevřený\n- [@] rozpracovaný\n- [x] hotový\n- [-] zrušený\n- obyčejná položka\n\n" +
+      "# Nadpis\n\n- [ ] otevřený\n- [@] rozpracovaný\n- [x] hotový\n- [-] zrušený\n- [~] odložený\n- obyčejná položka\n\n" +
         "[[Cíl#Sekce]] [web](https://example.com/a) ![](img.png)\n\n> - [ ] v citaci\n",
       { links: { Cíl: "Cíl.md" } },
     ),
@@ -21,7 +21,7 @@ describe("describeContext", () => {
 
   it("knows the state and the line of a task, over its text as well as over its circle", () => {
     const items = [...d.querySelectorAll("li.task")];
-    expect(items.map((li) => describeContext(li, {}, "").task?.state)).toEqual(["open", "progress", "done", "cancelled", "open"]);
+    expect(items.map((li) => describeContext(li, {}, "").task?.state)).toEqual(["open", "progress", "done", "cancelled", "postponed", "open"]);
     const first = items[0];
     expect(describeContext(first.querySelector("button.task-circle"), {}, "").task).toEqual({ state: "open", line: 2 });
     expect(describeContext(first, {}, "").task).toEqual({ state: "open", line: 2 });

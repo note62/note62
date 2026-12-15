@@ -379,3 +379,73 @@ private func tokenizer(_ text: String, applying edits: [(Range<Int>, String)]) -
     #expect(texts("[^a] [a]\n\n[a]: /u\n", .footnoteReference).isEmpty)
     #expect(texts("[a] [^a]\n\n[a]: /u\n", .linkReference) == ["[a]"])
 }
+
+@Test func aDefinitionKnowsWhetherAnImageUsesIt() {
+    let note = MarkdownDocument("![a][i] [b][l] ![c][m] [d][m]\n\n[i]: i.png\n[l]: l.png\n[m]: m.png\n")
+    let definitions = note.links.filter {
+        $0.targetRange != nil && $0.text != nil && ["i", "l", "m"].contains($0.text!)
+    }
+    #expect(definitions.map(\.kind) == [.image, .markdown, .markdown])
+    #expect(definitions.map(\.isUsedByImage) == [true, false, true])
+}
+
+@Test(arguments: [
+    "![multi\nline][pic]\n\n[pic]: #p.png\n", "![multi\nline][]\n\n[multi line]: #p.png\n",
+    "![multi\nline]\n\n[multi line]: #p.png\n", "x [intro] ![multi\nline][pic]\n\n[pic]: #p.png\n",
+    // The line break only in the label after the text.
+    "![image][pi\nc]\n\n[pi c]: #p.png\n", "![multi\nline][pi\nc]\n\n[pi c]: #p.png\n",
+    // Brackets in the text before an explicit label: the text is no label, the reference still is one.
+    "![multi [nested]\nline][pic]\n\n[pic]: #p.png\n",
+    // An escaped bracket in the label after the text is part of it.
+    "![multi\nline][pi\\]c]\n\n[pi\\]c]: #p.png\n",
+    // In a block quote the markers of the next line are not part of the label.
+    "> ![image][pi\n> c]\n\n[pi c]: #p.png\n", "> ![multi\n> line]\n\n[multi line]: #p.png\n",
+    "> > ![image][pi\n> > c]\n\n[pi c]: #p.png\n",
+    // A block quote in a list item: the marker of the item is not a marker of the quote.
+    "- > ![image][pi\n  > c]\n\n[pi c]: #p.png\n", "1. > ![image][pi\n   > c]\n\n[pi c]: #p.png\n",
+    "> - > ![image][pi\n>   > c]\n\n[pi c]: #p.png\n",
+])
+func aReferenceWithAMultilineLabelMakesItsDefinitionAnImage(_ text: String) {
+    let definition = MarkdownDocument(text).links.first { $0.targetRange != nil }
+    #expect(definition?.kind == .image)
+    #expect(definition?.isUsedByImage == true)
+}
+
+@Test func aMultilineLinkReferenceLeavesItsDefinitionALinkAndAMixedOneIsMarked() {
+    let link = MarkdownDocument("[multi\nline][pic]\n\n[pic]: p.png\n").links.first { $0.targetRange != nil }
+    #expect(link?.kind == .markdown && link?.isUsedByImage == false)
+    let mixed = MarkdownDocument("![a\nb][pic] [c\nd][pic]\n\n[pic]: p.png\n").links.first { $0.targetRange != nil }
+    #expect(mixed?.kind == .markdown && mixed?.isUsedByImage == true)
+    let split = MarkdownDocument("[text][pi\nc]\n\n[pi c]: p.png\n").links.first { $0.targetRange != nil }
+    #expect(split?.kind == .markdown && split?.isUsedByImage == false)
+}
+
+/// Nested brackets over line breaks make no label each: only a bracket pair with nothing bracketed inside is read,
+/// so the number of labels decoded stays linear (no timing involved).
+@Test func nestedBracketsAcrossLinesAreNotDecodedAsLabels() {
+    let pairs = 8000
+    let nested = String(repeating: "[\n", count: pairs) + "x" + String(repeating: "]", count: pairs)
+    let uses = DocumentBuilder.multilineReferenceUses(in: Array(nested.utf16))
+    #expect(uses.count == 1, "only the innermost pair is a label")
+    // A label of more than 999 characters is none; one of 999 is.
+    func count(label length: Int) -> Int {
+        let text = "![\n" + String(repeating: "a", count: length - 1) + "][]\n"
+        return DocumentBuilder.multilineReferenceUses(in: Array(text.utf16)).count
+    }
+    #expect(count(label: 999) == 1 && count(label: 1001) == 0)
+}
+
+/// The tokens that lie in the label of a multiline reference are found by a search, not by a pass over all of them.
+@Test func claimedPositionsAreFoundInTheOrderedRanges() {
+    let ranges = (0..<5000).map { ($0 * 10 + 2)..<($0 * 10 + 6) }
+    for position in stride(from: 0, to: 50_000, by: 7) {
+        #expect(DocumentBuilder.isClaimed(position, by: ranges) == ranges.contains { $0.contains(position) })
+    }
+    #expect(!DocumentBuilder.isClaimed(0, by: []))
+    // Many references with the same label: each is one use and one claimed range, and all of them are read.
+    let text = String(repeating: "![multi\nline][pic]\n\n", count: 3000) + "[pic]: #p.png\n"
+    let uses = DocumentBuilder.multilineReferenceUses(in: Array(text.utf16))
+    #expect(uses.count == 3000 && uses.allSatisfy { $0.claimed != nil })
+    let definition = MarkdownDocument(text).links.first { $0.targetRange != nil }
+    #expect(definition?.kind == .image)
+}

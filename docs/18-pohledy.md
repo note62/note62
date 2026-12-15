@@ -54,7 +54,7 @@ Na Macu se definice upravuje klikáním na liště pohledu (Filtr, Řazení, Ses
 | `totals` | table | `sloupec sum\|avg\|count`, jen pro sloupce tabulky |
 | `items` | kanban | `notes` (výchozí) nebo `tasks` |
 | `by` | kanban | poznámky: název vlastnosti (povinné); úkoly: `state` (výchozí) nebo `tag` |
-| `lanes` | kanban | pořadí sloupců; u `by: tag` povinné, u `by: state` jen z `open`, `in-progress`, `done`, `cancelled` |
+| `lanes` | kanban | pořadí sloupců; u `by: tag` povinné, u `by: state` jen z `open`, `in-progress`, `done`, `cancelled`, `postponed` |
 | `wip` | kanban | limit karet ve sloupci |
 | `daily` | calendar | složka denních poznámek (tečka u dne); bez ní se hledají poznámky `YYYY-MM-DD.md` kdekoli |
 
@@ -102,7 +102,7 @@ Složka nebo tag jako tabulka podle vlastností z frontmatteru.
 - Limit počtu karet ve sloupci (WIP) volitelně s upozorněním.
 - Pořadí karet ve sloupci: podle termínu a priority (návrh). Ruční pořadí by vyžadovalo ukládat pořadí mimo Markdown – otevřená otázka. Karty poznámek: `due` (datum) a `priority` (1–3) z frontmatteru, pak název a cesta; `sort:` pořadí nahradí.
 - **Sloupce.** `lanes` určují pořadí a ukážou se i prázdné; hodnoty, které v `lanes` nejsou, dostanou vlastní sloupce za nimi (podle textu) a poznámky bez hodnoty sloupec „bez hodnoty“ úplně vpravo (jen když má karty). Při přetažení do něj se klíč odebere. Seznam jako hodnota sloupec neurčí. Hodnota sloupce, která je celé číslo, se píše jako číslo.
-- **Úkoly podle stavu** mají výchozí sloupce `open`, `in-progress`, `done`; zrušené (`[-]`) se ukážou jen, když je `lanes` obsahují. Přetažení do `done` doplní `done:` dnešním datem a opakovaný úkol se dokončí jako v 07 (nový otevřený řádek s dalším termínem). **Podle tagu**: úkol je ve sloupci prvního tagu z `lanes`, který má; úkol bez takového tagu na tabuli není. Přetažení odebere všechny sloupcové tagy a přidá cílový (na konec textu úkolu, před blokové ID, takže identita úkolu zůstane). Filtry úkolů: `state`, `text`, `due`, `priority` (1–3), `tags`, `done`, `path`, `note` (název poznámky), `line`.
+- **Úkoly podle stavu** mají výchozí sloupce `open`, `in-progress`, `done`; zrušené (`[-]`) a odložené (`[~]`) se ukážou jen, když je `lanes` obsahují. Přetažení do `done` doplní `done:` dnešním datem a opakovaný úkol se dokončí jako v 07 (nový otevřený řádek s dalším termínem). **Podle tagu**: úkol je ve sloupci prvního tagu z `lanes`, který má; úkol bez takového tagu na tabuli není. Přetažení odebere všechny sloupcové tagy a přidá cílový (na konec textu úkolu, před blokové ID, takže identita úkolu zůstane). Filtry úkolů: `state` (`open`, `in-progress`, `done`, `cancelled`, `postponed`), `text`, `due`, `priority` (1–3), `tags`, `done`, `path`, `note` (název poznámky), `line`.
 - Karta se při přetažení nese s řádkem úkolu tak, jak ho pohled viděl; když se řádky mezitím posunuly, úkol se najde podle textu, a není-li jednoznačný nebo se změnil, úprava se odmítne.
 
 ## Kalendář úkolů

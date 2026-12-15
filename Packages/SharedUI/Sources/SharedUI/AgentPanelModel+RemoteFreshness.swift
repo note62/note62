@@ -118,14 +118,6 @@ extension AgentPanelModel {
         endACPConversation()
         return true
     }
-
-    /// The permission level or the excluded folders differ from what the server was told: the connection does not learn
-    /// about a change, so the conversation starts again and the next one connects with the new rules (docs/08).
-    func endRemoteConversationIfRulesChanged() -> Bool {
-        guard let run = acp.run, run.launched.isRemote, remoteRulesDiffer else { return false }
-        resetConversation(notice: entries.isEmpty ? nil : .permissionChanged)
-        return true
-    }
 }
 
 extension AgentContext {

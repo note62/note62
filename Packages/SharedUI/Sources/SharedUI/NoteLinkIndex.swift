@@ -1,4 +1,5 @@
 import Foundation
+import LockKit
 import VaultKit
 
 /// Where a `[[link]]` points.
@@ -28,8 +29,17 @@ public struct NoteLinkIndex: Sendable {
     /// Note paths by the whole path without extension (folded). Notes whose paths differ in case only (possible on
     /// a case-sensitive volume) are all kept.
     private var byPath: [String: [Entry]] = [:]
-    /// Attachments (images, PDFs, ...) by file name with the extension (folded).
+    /// Attachments (images, PDFs, ...) by file name with the extension (folded). A protected attachment
+    /// (`photo.jpg.n62lock`, docs/16) is found under the name of the plain file, which is what a link says.
     private var attachmentsByName: [String: [Entry]] = [:]
+    /// The same by the whole path (folded), the path of a protected attachment without `.n62lock`.
+    private var attachmentsByPath: [String: [Entry]] = [:]
+    /// What the preview draws for a wikilink with a path, built once: the file by the path it is shown under (the
+    /// plain path of a protected one), as written and in lower case. Of several files the first by stored path.
+    private var previewByShown: [String: Entry] = [:]
+    private var previewByShownLower: [String: Entry] = [:]
+    /// How many attachments the index of the preview paths holds (tests: it is built once, not for every link).
+    var previewIndexCount: Int { previewByShown.count }
 
     public init(root: TreeItem) {
         func visit(_ item: TreeItem) {
@@ -41,11 +51,20 @@ public struct NoteLinkIndex: Sendable {
             }
             if item.kind == .attachment {
                 let entry = Entry(path: item.id, folders: Array(VaultPath.components(item.id).dropLast()))
-                attachmentsByName[Self.fold(item.name), default: []].append(entry)
+                let plainName = LockedAttachment.plainName(of: item.name) ?? item.name
+                attachmentsByName[Self.fold(plainName), default: []].append(entry)
+                attachmentsByPath[Self.fold(LockedAttachment.plainPath(of: item.id) ?? item.id), default: []]
+                    .append(entry)
             }
             item.children.forEach(visit)
         }
         visit(root)
+        // Sorted once, so that every lookup of a path is a dictionary access.
+        for entry in attachmentsByName.values.joined().sorted(by: { $0.path < $1.path }) {
+            let shown = LockedAttachment.plainPath(of: entry.path) ?? entry.path
+            if previewByShown[shown] == nil { previewByShown[shown] = entry }
+            if previewByShownLower[shown.lowercased()] == nil { previewByShownLower[shown.lowercased()] = entry }
+        }
     }
 
     private static func fold(_ text: String) -> String {
@@ -103,20 +122,73 @@ public struct NoteLinkIndex: Sendable {
     /// The attachment a target such as `Ararat-2026-12-10-1530.jpg` or `attachments/a.pdf` points to: by name
     /// (the nearest one when several files have it), by the exact path from the root of the vault (also written
     /// with a leading `/`), or by a path that ends with the target. The exact path wins over the ends.
-    public func resolveAttachment(_ target: String, from note: String) -> NoteLinkTarget? {
-        var name = target.trimmingCharacters(in: .whitespaces)
+    /// `keepingSpaces`: a decoded Markdown path, whose spaces at the ends belong to the name (`%20photo.png`).
+    public func resolveAttachment(_ target: String, from note: String, keepingSpaces: Bool = false) -> NoteLinkTarget? {
+        var name = keepingSpaces ? target : target.trimmingCharacters(in: .whitespaces)
         while name.hasPrefix("/") { name.removeFirst() }
         guard !name.isEmpty, let candidates = attachmentsByName[Self.fold((name as NSString).lastPathComponent)]
         else { return nil }
         var matching = candidates
         if name.contains("/") {
+            // By the path the link shows: a protected attachment (`.n62lock`) is found under its plain name.
             let key = Self.fold(name)
-            let exact = candidates.filter { Self.fold($0.path) == key }
-            matching = exact.isEmpty ? candidates.filter { Self.fold($0.path).hasSuffix("/" + key) } : exact
+            func shown(_ entry: Entry) -> String { Self.fold(Self.shownPath(entry)) }
+            let exact = candidates.filter { shown($0) == key }
+            let exactCase = exact.filter { Self.shownPath($0) == name }
+            matching =
+                !exactCase.isEmpty
+                ? exactCase : exact.isEmpty ? candidates.filter { shown($0).hasSuffix("/" + key) } : exact
         }
         let from = Array(VaultPath.components(note).dropLast())
         let ranked = matching.sorted { Self.distance(from, $0.folders) < Self.distance(from, $1.folders) }
         return ranked.first.map { NoteLinkTarget(path: $0.path) }
+    }
+
+    /// The path a link shows for an attachment: a protected one (`.n62lock`) under its plain name.
+    private static func shownPath(_ entry: Entry) -> String {
+        LockedAttachment.plainPath(of: entry.path) ?? entry.path
+    }
+
+    /// The attachment a link of `note` points to, written as a path relative to the note (`attachments/a.png`,
+    /// `../a.png`), as a path from the root of the vault, or as a bare name. The result is the file as it is stored
+    /// (a protected attachment has the `.n62lock` suffix).
+    /// `keepingSpaces` as in `resolveAttachment(_:from:keepingSpaces:)`.
+    public func resolveAttachment(
+        linkTarget target: String, from note: String, keepingSpaces: Bool = false
+    ) -> NoteLinkTarget? {
+        let written = keepingSpaces ? target : target.trimmingCharacters(in: .whitespaces)
+        guard !written.isEmpty else { return nil }
+        // A bare name is a path beside the note first (the renderer asks for exactly that file), then a name.
+        let candidates =
+            written.contains("/")
+            ? [VaultSession.relativePath(written, from: note), VaultSession.relativePath("/" + written, from: note)]
+            : [VaultSession.relativePath(written, from: note)]
+        for candidate in candidates.compactMap({ $0 }) {
+            // A case-sensitive vault can hold `A.png` and `a.png`: the exact path wins, as the preview serves it.
+            let bucket = attachmentsByPath[Self.fold(candidate)] ?? []
+            if let found = bucket.first(where: { Self.shownPath($0) == candidate }) ?? bucket.first {
+                return NoteLinkTarget(path: found.path)
+            }
+        }
+        return resolveAttachment(written, from: note, keepingSpaces: keepingSpaces)
+    }
+
+    /// The attachment a link of `note` shows, as the file is stored. A wikilink (`![[...]]`) is resolved as the
+    /// preview does (`targets(from:)`: a bare name by the nearest file, a path as a path from the root of the
+    /// vault), the other links as Markdown does. Protecting a note and drawing it must pick the same file.
+    public func resolveAttachment(linkTarget target: String, isWikilink: Bool, from note: String) -> NoteLinkTarget? {
+        if isWikilink, let shown = previewAttachment(target, from: note) { return shown }
+        // A Markdown destination is decoded already: its spaces are part of the name, as the preview reads it.
+        return resolveAttachment(linkTarget: target, from: note, keepingSpaces: !isWikilink)
+    }
+
+    /// The file the preview draws for the wikilink text `written`: the single mapping behind `targets(from:)`.
+    func previewAttachment(_ written: String, from note: String) -> NoteLinkTarget? {
+        let key = written.trimmingCharacters(in: .whitespaces)
+        guard !key.isEmpty else { return nil }
+        guard key.contains("/") else { return resolveAttachment(key, from: note) }
+        let found = previewByShown[key] ?? previewByShownLower[key.lowercased()]
+        return found.map { NoteLinkTarget(path: $0.path) }
     }
 
     /// Every target a note could be written as, resolved from `note`: file names and paths, as written and in
@@ -137,12 +209,14 @@ public struct NoteLinkIndex: Sendable {
         }
         for (_, entries) in attachmentsByName {
             for entry in entries {
-                let name = (entry.path as NSString).lastPathComponent
-                for key in [name, name.lowercased()] where result[key] == nil {
-                    result[key] = resolveAttachment(key, from: note)
-                }
-                for key in [entry.path, entry.path.lowercased()] where result[key] == nil {
-                    result[key] = NoteLinkTarget(path: entry.path)
+                // The page shows a protected attachment under the name of the plain file (`photo.jpg`): its URL is
+                // served from the `.n62lock` file next to it (docs/16), so the page never sees the suffix.
+                let shown = LockedAttachment.plainPath(of: entry.path) ?? entry.path
+                let name = (shown as NSString).lastPathComponent
+                for key in [name, name.lowercased(), shown, shown.lowercased()] where result[key] == nil {
+                    result[key] = previewAttachment(key, from: note).map {
+                        NoteLinkTarget(path: LockedAttachment.plainPath(of: $0.path) ?? $0.path)
+                    }
                 }
             }
         }

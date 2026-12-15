@@ -34,7 +34,7 @@ struct NoteListColumn: View {
             if notes.isEmpty && !session.isLoading {
                 ContentUnavailableView(
                     "No notes",
-                    systemImage: "tray",
+                    icon: .inbox,
                     description: Text("There are no notes in this folder yet."))
             }
         }
@@ -42,7 +42,7 @@ struct NoteListColumn: View {
         .navigationBarTitleDisplayMode(.inline)
         .toolbar {
             ToolbarItem(placement: .topBarTrailing) {
-                Button("New Folder", systemImage: "folder.badge.plus") {
+                Button("New Folder", icon: .newFolder) {
                     folderName = ""
                     askingFolderName = true
                 }
@@ -87,7 +87,7 @@ struct NoteListColumn: View {
             column = .detail
         } label: {
             HStack(spacing: 8) {
-                Image(systemName: note.isLocked ? "lock.fill" : "doc.text")
+                AppIconView(note.isLocked ? .lock : .note)
                     .foregroundStyle(selected ? palette.accentText : palette.muted)
                     .frame(width: 22)
                 Text(verbatim: note.displayName)
@@ -95,8 +95,7 @@ struct NoteListColumn: View {
                     .lineLimit(1)
                 Spacer(minLength: 0)
                 if pinned {
-                    Image(systemName: "pin.fill")
-                        .font(.caption)
+                    AppIconView(.pinFilled, size: 14.5)
                         .foregroundStyle(palette.muted)
                         .accessibilityLabel(Text("Pinned"))
                 }
@@ -115,7 +114,7 @@ struct NoteListColumn: View {
             Button {
                 actions.togglePin(note.id)
             } label: {
-                Label(pinned ? "Unpin" : "Pin", systemImage: pinned ? "pin.slash" : "pin")
+                Label(pinned ? "Unpin" : "Pin", icon: pinned ? .unpin : .pin)
             }
             .tint(palette.accent)
         }
@@ -127,20 +126,20 @@ struct NoteListColumn: View {
         Button(role: .destructive) {
             actions.trash(note.id)
         } label: {
-            Label("Move to Trash", systemImage: "trash")
+            Label("Move to Trash", icon: .trash)
         }
         .tint(palette.danger)
         Button {
             actions.move(note.id)
         } label: {
-            Label("Move…", systemImage: "folder")
+            Label("Move…", icon: .folder)
         }
         .tint(palette.accent)
         if actions.showsArchive(note.id) {
             Button {
                 actions.archive(note.id)
             } label: {
-                Label("Move to Archive", systemImage: "archivebox")
+                Label("Move to Archive", icon: .archive)
             }
             .tint(palette.muted)
         }
@@ -152,29 +151,29 @@ struct NoteListColumn: View {
             Button {
                 NoteWindows.open(SceneRestoration(vaultID: session.vault.id, notePath: note.id))
             } label: {
-                Label("Open in New Window", systemImage: "macwindow.badge.plus")
+                Label("Open in New Window", icon: .openWindow)
             }
         }
         Button {
             actions.togglePin(note.id)
         } label: {
-            Label(pinned ? "Unpin" : "Pin", systemImage: pinned ? "pin.slash" : "pin")
+            Label(pinned ? "Unpin" : "Pin", icon: pinned ? .unpin : .pin)
         }
         Button {
             actions.rename(note.id)
         } label: {
-            Label("Rename…", systemImage: "pencil")
+            Label("Rename…", icon: .edit)
         }
         Button {
             actions.move(note.id)
         } label: {
-            Label("Move…", systemImage: "folder")
+            Label("Move…", icon: .folder)
         }
         if actions.showsArchive(note.id) {
             Button {
                 actions.archive(note.id)
             } label: {
-                Label("Move to Archive", systemImage: "archivebox")
+                Label("Move to Archive", icon: .archive)
             }
         }
         Divider()
@@ -183,7 +182,7 @@ struct NoteListColumn: View {
         Button(role: .destructive) {
             actions.trash(note.id)
         } label: {
-            Label("Move to Trash", systemImage: "trash")
+            Label("Move to Trash", icon: .trash)
         }
     }
 
@@ -193,14 +192,14 @@ struct NoteListColumn: View {
             Button {
                 actions.lock(.unlockForGood(path: note.id, isFolder: false))
             } label: {
-                Label("Remove Password Protection…", systemImage: "lock.open")
+                Label("Remove Password Protection…", icon: .unlock)
             }
             .disabled(session.locks.state != .unlocked)
         } else {
             Button {
                 actions.lock(.lock(path: note.id, isFolder: false))
             } label: {
-                Label("Protect with Password…", systemImage: "lock")
+                Label("Protect with Password…", icon: .lock)
             }
         }
     }

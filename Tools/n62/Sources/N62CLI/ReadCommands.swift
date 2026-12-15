@@ -18,7 +18,45 @@ struct IndexCommand: ParsableCommand, CLIExecutable {
     @Flag(name: .long, help: "Delete everything in the index first and index the vault from scratch.")
     var rebuild = false
 
+    @Flag(
+        name: .long,
+        help: "Do not change the index: compare its notes with a fresh walk of the vault and list the differences.")
+    var check = false
+
+    func validate() throws {
+        if check && (deep || rebuild) { throw ValidationError("--check cannot be combined with --deep or --rebuild.") }
+    }
+
+    private func executeCheck(_ environment: CLIEnvironment) async throws {
+        let vault = try options.openVault()
+        let index = try VaultIndex.open(vault: vault, directory: options.indexDirectoryURL, mode: .readOnly)
+        let comparison = try await index.compareNotes(with: vault)
+        if options.json {
+            environment.print(
+                try JSONOutput.render(
+                    IndexCheckJSON(vault: VaultInfoJSON(vault), indexPath: index.databaseURL.path, comparison)))
+            return
+        }
+        environment.print("Vault: \(vault.name.terminalSafe) (\(vault.rootURL.path.terminalSafe))")
+        environment.print("Index: \(index.databaseURL.path)")
+        environment.print(
+            "Notes in the index \(comparison.indexNotes) (\(comparison.indexNotesInHiddenFolders) in hidden folders), "
+                + "notes on the disk \(comparison.diskNotes)")
+        for (title, entries) in [
+            ("Only in the index", comparison.indexOnly), ("Only on the disk", comparison.diskOnly),
+        ] {
+            guard !entries.isEmpty else { continue }
+            environment.print("\(title) (\(entries.count)):")
+            for entry in entries {
+                let other = entry.reason.relatedPath.map { " (\($0.terminalSafe))" } ?? ""
+                environment.print("  \(entry.path.terminalSafe): \(entry.reason.code)\(other)")
+            }
+        }
+        if comparison.isConsistent { environment.print("The index has the same notes as the disk.") }
+    }
+
     func execute(_ environment: CLIEnvironment) async throws {
+        if check { return try await executeCheck(environment) }
         let vault = try options.openVault()
         let index = try VaultIndex.open(vault: vault, directory: options.indexDirectoryURL)
         if rebuild { try await index.erase() }
@@ -103,6 +141,7 @@ struct SearchCommand: ParsableCommand, CLIExecutable {
 enum TaskViewName: String, CaseIterable, ExpressibleByArgument {
     case today, overdue, upcoming
     case inProgress = "in-progress"
+    case postponed
     case noDate = "no-date"
     case tag, done
 

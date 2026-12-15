@@ -27,6 +27,8 @@ public enum VaultError: Error, Equatable, Sendable {
     case trashUnavailable(String)
     /// No free name was found in the trash after many numbered attempts.
     case noFreeName(String)
+    /// The note is being locked (encrypted in place, docs/16), so nothing is written to it now.
+    case noteBeingLocked(String)
     /// Any other file system failure (the message holds the system description).
     case io(path: String, message: String)
 }

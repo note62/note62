@@ -98,6 +98,8 @@ extension AgentPanelModel {
             rebuildRemoteHandoff(before: retrying.userEntryID)
         } else {
             draft = ""
+            imageAttachments = []
+            imageNotice = nil
             append(
                 .user(
                     text: text, note: attached.currentNote, selectionCharacters: attached.selection?.text.count))

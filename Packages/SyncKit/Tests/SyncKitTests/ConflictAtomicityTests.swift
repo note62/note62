@@ -313,6 +313,84 @@ private struct Case: Sendable, CustomTestStringConvertible {
     }
 }
 
+/// A conflict of a locked note (`isLockConflict`): `path` is the encrypted copy of the edit, `copyPath` the locked
+/// note of the other device. The same guarantee as for the others: a failure in the step changes nothing.
+extension ConflictAtomicityTests {
+    private func lockFixture() async throws -> Fixture {
+        let phone = TestDevice("Phone", server: server, clock: clock)
+        await phone.local.put("a.md", "x\n")
+        try await phone.sync()
+        let edit = Data("ENC:edit".utf8)
+        let locked = Data("ENC:locked".utf8)
+        await phone.local.put("Secret (konflikt 1).md.n62lock", edit)
+        await phone.local.put("Secret.md.n62lock", locked)
+        let (editHash, lockedHash) = (ContentHash.sha256Hex(edit), ContentHash.sha256Hex(locked))
+        try await phone.storage.saveBaseContent(edit, hash: editHash)
+        try await phone.storage.saveBaseContent(locked, hash: lockedHash)
+        var conflict = SyncConflict(
+            id: "lock-1", path: "Secret (konflikt 1).md.n62lock", copyPath: "Secret.md.n62lock", baseHash: nil,
+            localHash: editHash, remoteHash: lockedHash, createdAt: clock.now, device: "Phone")
+        conflict.isLockConflict = true
+        var saved = try #require(await phone.storage.state)
+        saved.conflicts.append(conflict)
+        await phone.storage.saveState(saved)
+        let fault = Fault()
+        let engine = SyncEngine(
+            local: FaultyLocal(base: phone.local, fault: fault),
+            adapter: InMemorySyncAdapter(server: server),
+            storage: FaultyStorage(base: phone.storage, fault: fault, local: phone.local),
+            history: FaultyHistory(base: CompositeSyncHistory([phone.history, phone.versions]), fault: fault),
+            options: SyncOptions(deviceName: "Phone"), clock: { [clock] in clock.now })
+        return Fixture(phone: phone, conflict: conflict, fault: fault, engine: engine)
+    }
+
+    @Test func aFailureAfterTheEditCopyWentToTheTrashBringsItBack() async throws {
+        let setup = try await lockFixture()
+        await setup.fault.arm(.init(operation: "saveState", occurrence: 1))
+        await #expect(throws: InjectedFailure.self) {
+            try await setup.engine.resolve(setup.conflict.id, with: .keepRemote)
+        }
+        #expect(await setup.phone.local.data(setup.conflict.path) == Data("ENC:edit".utf8))
+        #expect(await setup.phone.local.data("Secret.md.n62lock") == Data("ENC:locked".utf8))
+        let open = try await setup.phone.engine.conflicts().map(\.id)
+        #expect(open == [setup.conflict.id])
+        // Done again without the failure: the copy goes to the trash and the locked note stays.
+        try await setup.engine.resolve(setup.conflict.id, with: .keepRemote)
+        #expect(await setup.phone.local.data(setup.conflict.path) == nil)
+        #expect(await setup.phone.local.data("Secret.md.n62lock") == Data("ENC:locked".utf8))
+    }
+
+    @Test func aFailureWhileSavingTheStateOfAKeptLockConflictLeavesItOpen() async throws {
+        let setup = try await lockFixture()
+        await setup.fault.arm(.init(operation: "saveState", occurrence: 1))
+        await #expect(throws: InjectedFailure.self) {
+            try await setup.engine.resolve(setup.conflict.id, with: .keepBoth)
+        }
+        let open = try await setup.phone.engine.conflicts().map(\.id)
+        #expect(open == [setup.conflict.id])
+        #expect(await setup.phone.local.data(setup.conflict.path) == Data("ENC:edit".utf8))
+    }
+
+    @Test func aCopyThatCannotBeBroughtBackIsReportedForALockConflict() async throws {
+        let setup = try await lockFixture()
+        await setup.fault.arm(.init(operation: "saveState", occurrence: 1), .init(operation: "write", occurrence: 1))
+        await #expect(throws: ConflictError.rollbackFailed(setup.conflict.path)) {
+            try await setup.engine.resolve(setup.conflict.id, with: .keepRemote)
+        }
+        // The edit is in the history (encrypted) and the conflict is open.
+        let open = try await setup.phone.engine.conflicts().map(\.id)
+        #expect(open == [setup.conflict.id])
+    }
+
+    @Test func aCustomTextIsRefusedForALockConflictWithoutChangingAnything() async throws {
+        let setup = try await lockFixture()
+        await #expect(throws: ConflictError.notForLockedNote(setup.conflict.path)) {
+            try await setup.engine.resolve(setup.conflict.id, with: .custom(Data("readable".utf8)))
+        }
+        #expect(await setup.phone.local.data(setup.conflict.path) == Data("ENC:edit".utf8))
+    }
+}
+
 private actor PathBox {
     private(set) var path = ""
     func set(_ path: String) { self.path = path }

@@ -261,7 +261,6 @@ extension VaultSession {
             if tabs.isEmpty {
                 activeTabID = nil
                 showEmpty()
-                openEmptyWindowTargetSoon()
             } else {
                 let next = tabs[min(index, tabs.count - 1)]
                 activeTabID = next.id
@@ -272,7 +271,7 @@ extension VaultSession {
     }
 
     /// Closes the tabs `ids` at once (their note went to the trash). When the active tab is among them, the tab that
-    /// took its place is shown, or the target of the empty window (``emptyWindowTarget()``) when no tab is left.
+    /// took its place is shown, or nothing when no tab is left (the window is empty, docs/09).
     func closeTabs(_ ids: Set<UUID>) {
         guard !ids.isEmpty else { return }
         let activeIsClosed = activeTabID.map(ids.contains) ?? false
@@ -283,7 +282,6 @@ extension VaultSession {
             if tabs.isEmpty {
                 activeTabID = nil
                 showEmpty()
-                openEmptyWindowTargetSoon()
             } else {
                 let next = tabs[min(position, tabs.count - 1)]
                 activeTabID = next.id
@@ -291,6 +289,18 @@ extension VaultSession {
             }
         }
         persistWorkspace()
+    }
+
+    /// The note of the open tab vanished from the disk (deleted by another program, a sync or the MCP server): its
+    /// tabs are closed, no empty tab stays. A note with unsaved changes keeps its tab (the text must not be lost).
+    func closeTabsOfVanishedNote(_ path: String) {
+        guard managesTabs, openNote?.path != path else { return }
+        // An in-app rename or move: the watcher can see the old path vanish before the tabs are remapped, and the
+        // tab has to follow the note, not close.
+        guard !pathsInRefactor.contains(where: { VaultPath.isDescendant(path, of: $0) }) else { return }
+        let showing = tabs.filter { $0.path == path }.map(\.id)
+        for index in tabs.indices { tabs[index].history.removeNotes(under: path) }
+        closeTabs(Set(showing))
     }
 
     /// Closes every tab but `id`, which becomes the active one.
@@ -360,10 +370,7 @@ extension VaultSession {
             // A tab without content (saved by an older version) is not restored.
             if !tab.history.entries.isEmpty { restored.append(tab) }
         }
-        guard !restored.isEmpty else {
-            if !saved.tabs.isEmpty { openEmptyWindowTargetSoon() }
-            return
-        }
+        guard !restored.isEmpty else { return }
         tabs = restored
         let active = restored.first { $0.id == saved.activeTab } ?? restored[0]
         activeTabID = active.id

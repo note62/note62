@@ -279,8 +279,9 @@ private func listTasksTool(_ config: VaultToolsConfiguration) -> AgentTool {
         spec: ToolSpec(
             name: "list_tasks",
             description:
-                "Tasks of the vault by view: today, overdue, upcoming, in-progress, no-date, tag, done. "
-                + "Tasks of locked notes are not included. Lines are 1-based.",
+                "Tasks of the vault by view: today, overdue, upcoming, in-progress, postponed, no-date, tag, done. "
+                + "Tasks of locked notes and of the archive are not included (name a folder in the archive to get them). "
+                + "Lines are 1-based.",
             inputSchema: schema([
                 "view": ["type": "string", "enum": .array(views), "description": "The view (default 'today')."],
                 "folder": ["type": "string", "description": "Only tasks of notes in this folder and below."],
@@ -333,6 +334,7 @@ private func taskJSON(_ indexed: IndexedTask, group: TaskGroupKind) -> JSONValue
     case .inProgress: state = "in-progress"
     case .done: state = "done"
     case .cancelled: state = "cancelled"
+    case .postponed: state = "postponed"
     }
     let label: String
     switch group {
@@ -358,14 +360,34 @@ private func lineEndings(_ text: String) -> String {
     text.replacingOccurrences(of: "\r\n", with: "\n").replacingOccurrences(of: "\r", with: "\n")
 }
 
+/// Writes the change at once and reports why it could not be written to the model.
+private func writeChange(
+    _ config: VaultToolsConfiguration, kind: ProposalKind, path: String, summary: String,
+    texts: (base: String, proposed: String)
+) async throws -> EditProposal {
+    do {
+        return try await config.proposals.write(
+            kind: kind, path: path, summary: summary, base: texts.base, proposed: texts.proposed)
+    } catch ProposalError.conflict {
+        throw ToolError(
+            kind == .create
+                ? "A note with this path appeared meanwhile. Nothing was written."
+                : "The note changed meanwhile. Nothing was written. Read the note again and repeat the change.")
+    } catch ProposalError.notAllowed {
+        throw ToolError("This path is not available to the agent.")
+    } catch {
+        throw ToolError("The note cannot be written.")
+    }
+}
+
 private func proposeEditTool(_ config: VaultToolsConfiguration) -> AgentTool {
     AgentTool(
         spec: ToolSpec(
             name: "propose_edit",
             description:
-                "Suggests a change of an existing note: 'old_text' (it must occur exactly once in the note, copy it "
-                + "from read_note) is replaced with 'new_text' (may be empty to delete). Nothing is written: the user "
-                + "sees a diff and approves or rejects it. Make several small suggestions instead of one big one.",
+                "Changes an existing note: 'old_text' (it must occur exactly once in the note, copy it from "
+                + "read_note) is replaced with 'new_text' (may be empty to delete). The change is written at once and "
+                + "the user sees the diff. Make several small changes instead of one big one.",
             inputSchema: schema(
                 [
                     "path": ["type": "string", "description": "Vault-relative path of an existing note."],
@@ -402,11 +424,9 @@ private func proposeEditTool(_ config: VaultToolsConfiguration) -> AgentTool {
         proposed.replaceSubrange(found, with: new)
         proposed = NoteText.normalized(proposed)
         guard proposed.count <= config.maxProposalCharacters else { throw ToolError("The result would be too large.") }
-        let proposal = await config.proposals.add(
-            kind: .edit, path: path, summary: summary, base: base, proposed: proposed)
-        return ToolOutput(
-            "Proposal \(proposal.id.uuidString) recorded. Nothing was written: the user has to approve it.",
-            proposal: proposal, notePaths: [path])
+        let written = try await writeChange(
+            config, kind: .edit, path: path, summary: summary, texts: (base, proposed))
+        return ToolOutput("The note was changed.", proposal: written, notePaths: [path])
     }
 }
 
@@ -415,8 +435,8 @@ private func createNoteTool(_ config: VaultToolsConfiguration) -> AgentTool {
         spec: ToolSpec(
             name: "create_note",
             description:
-                "Suggests a new Markdown note. The path must not exist yet. Nothing is written: the user sees the "
-                + "text and approves or rejects it.",
+                "Creates a new Markdown note. The path must not exist yet. The note is written at once and the user "
+                + "sees its text.",
             inputSchema: schema(
                 [
                     "path": ["type": "string", "description": "Vault-relative path ending with '.md'."],
@@ -444,10 +464,8 @@ private func createNoteTool(_ config: VaultToolsConfiguration) -> AgentTool {
         } catch {
             throw ToolError("This path is not available to the agent.")
         }
-        let proposal = await config.proposals.add(
-            kind: .create, path: path, summary: summary, base: "", proposed: content)
-        return ToolOutput(
-            "Proposal \(proposal.id.uuidString) recorded. Nothing was written: the user has to approve it.",
-            proposal: proposal)
+        let written = try await writeChange(
+            config, kind: .create, path: path, summary: summary, texts: ("", content))
+        return ToolOutput("The note was created.", proposal: written)
     }
 }

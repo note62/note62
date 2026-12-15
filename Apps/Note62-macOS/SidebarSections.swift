@@ -5,7 +5,7 @@ import TasksKit
 import ViewsKit
 
 /// The views of tasks with the number of tasks, from the index of the vault (docs/07): Today, By Area, By Priority,
-/// Overdue, In Progress, Upcoming, No Date and Done, and under them the board and the calendar of tasks. A click
+/// Overdue, In Progress, Upcoming, No Date, Postponed and Done, and under them the board and the calendar of tasks. A click
 /// shows the view in the middle column. The "Tasks" section of the ribbon.
 struct TaskViewsSection: View {
     let session: VaultSession
@@ -25,17 +25,18 @@ struct TaskViewsSection: View {
                 row("In Progress", .inProgress, count: counts.inProgress, tint: chrome.accent)
                 row("Upcoming", .upcoming, count: counts.upcoming, tint: chrome.muted)
                 row("No Date", .noDate, count: counts.noDate, tint: chrome.muted)
+                row("Postponed", .postponed, count: counts.postponed, tint: chrome.muted)
                 row("Done", .done, count: counts.done, tint: chrome.muted)
                 chrome.hairline.frame(height: 1).padding(.horizontal, 8).padding(.vertical, 6)
-                fixedRow("Kanban", .taskBoard, symbol: "rectangle.split.3x1")
-                fixedRow("Calendar", .calendar, symbol: "calendar")
+                fixedRow("Kanban", .taskBoard, symbol: .kanban)
+                fixedRow("Calendar", .calendar, symbol: .calendar)
                 // The saved views over tasks (docs/09); the Views section lists all of them.
                 let saved = session.savedTaskViews.filter(\.isReadable)
                 if !saved.isEmpty {
                     chrome.hairline.frame(height: 1).padding(.horizontal, 8).padding(.vertical, 6)
                     ForEach(saved) { item in
                         SavedViewRow(
-                            session: session, item: item, symbol: item.layout.map(ViewText.symbol(of:)) ?? "",
+                            session: session, item: item, symbol: item.layout.map(ViewText.symbol(of:)) ?? .views,
                             renaming: $renaming)
                     }
                 }
@@ -57,7 +58,7 @@ struct TaskViewsSection: View {
         }
     }
 
-    private func fixedRow(_ title: LocalizedStringKey, _ kind: NewViewKind, symbol: String) -> some View {
+    private func fixedRow(_ title: LocalizedStringKey, _ kind: NewViewKind, symbol: AppIcon) -> some View {
         TaskViewListRow(
             title: Text(title), count: nil, symbol: symbol, tint: chrome.muted, alert: false,
             isSelected: shown == nil && session.isFixedViewActive(kind)
@@ -96,7 +97,7 @@ struct TagsSection: View {
         let rows = rows
         if rows.isEmpty {
             SidebarEmptyText(
-                symbol: "tag", title: "No tags",
+                symbol: .tag, title: "No tags",
                 text: "Tags of notes and tasks, like #home, show up here.")
         } else {
             ScrollView {
@@ -142,7 +143,7 @@ private struct TagListRowView: View {
             if row.openTaskCount > 0 {
                 Button(action: showTasks) {
                     HStack(spacing: 3) {
-                        Image(systemName: "checkmark.circle").font(.system(size: 10.5))
+                        AppIconView(.tasks, size: 11.5)
                         Text(verbatim: CountText.number(row.openTaskCount)).chromeFont(11.5).monospacedDigit()
                     }
                     .foregroundStyle(chrome.muted)
@@ -168,14 +169,14 @@ private struct TagListRowView: View {
 
 /// A short explanation in an empty section of the sidebar.
 struct SidebarEmptyText: View {
-    let symbol: String
+    let symbol: AppIcon
     let title: LocalizedStringKey
     let text: LocalizedStringKey
     @Environment(\.chrome) private var chrome
 
     var body: some View {
         VStack(spacing: 6) {
-            Image(systemName: symbol).font(.system(size: 20, weight: .light)).foregroundStyle(chrome.faint)
+            AppIconView(symbol, size: 22).foregroundStyle(chrome.faint)
             Text(title).chromeFont(12.5, .semibold).foregroundStyle(chrome.text)
             Text(text).chromeFont(12).foregroundStyle(chrome.muted).multilineTextAlignment(.center)
         }
@@ -189,7 +190,7 @@ struct SidebarEmptyText: View {
 private struct TaskViewListRow: View {
     let title: Text
     let count: Int?
-    let symbol: String?
+    let symbol: AppIcon?
     let tint: Color
     let alert: Bool
     let isSelected: Bool
@@ -200,8 +201,7 @@ private struct TaskViewListRow: View {
     var body: some View {
         HStack(spacing: 8) {
             if let symbol {
-                Image(systemName: symbol)
-                    .font(.system(size: 12, weight: .regular))
+                AppIconView(symbol, size: 13)
                     .foregroundStyle(isSelected ? chrome.accentText : tint)
                     .frame(width: 16)
                     .accessibilityHidden(true)
@@ -244,7 +244,7 @@ struct VaultPicker: View {
                     Task { await model.open(recent: recent) }
                 } label: {
                     if recent.id == session.vault.id {
-                        Label(recent.name, systemImage: "checkmark")
+                        Label(recent.name, icon: .check)
                     } else {
                         Text(recent.name)
                     }
@@ -270,8 +270,7 @@ struct VaultPicker: View {
                     .foregroundStyle(chrome.text)
                     .lineLimit(1)
                     .truncationMode(.tail)
-                Image(systemName: "chevron.up.chevron.down")
-                    .font(.system(size: 7, weight: .semibold))
+                AppIconView(.chevronsUpDown, size: 7.5)
                     .foregroundStyle(chrome.faint)
             }
             .padding(.horizontal, 4)

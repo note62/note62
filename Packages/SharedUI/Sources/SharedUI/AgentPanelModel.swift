@@ -30,6 +30,14 @@ public final class AgentPanelModel {
     @ObservationIgnored var cardScopeStart = 0
     /// What is typed in the composer.
     public var draft = ""
+    /// Images pasted into the composer, sent with the next message (see `AgentPanelModel+Images`).
+    public internal(set) var imageAttachments: [AgentImage] = []
+    /// Why the last paste of an image did not attach it, or why the message did not go; shown under the field.
+    public internal(set) var imageNotice: String?
+    /// What each agent announced about images (`promptCapabilities.image`), learned when it was started.
+    var learnedImageSupport: [AgentBackend: (supports: Bool, endpoint: String)] = [:]
+    /// Images still being read and converted; a message waits for them (see `AgentPanelModel+Images`).
+    public internal(set) var pendingImageIntake = 0
     public internal(set) var isRunning = false
     /// The tokens of the conversation so far.
     public internal(set) var usage = TokenUsage()
@@ -62,13 +70,19 @@ public final class AgentPanelModel {
     @ObservationIgnored var hasUnsavedEdits: @MainActor () -> Bool = { false }
     @ObservationIgnored let willSend: @MainActor (_ path: String?) -> Bool
     /// The notes and folders protected by a password now (the session's `protectedPaths`).
-    @ObservationIgnored let protectedPaths: @MainActor () -> Set<String>
+    @ObservationIgnored let protectedPathsSource: @MainActor () -> Set<String>
+    /// `protectedPathsSource()` as it was last read (see `cachedProtectedPaths()`).
+    @ObservationIgnored var protectedCache: Set<String>?
+    /// How many times the tree was walked for `cachedProtectedPaths()` (tests check it stays small).
+    @ObservationIgnored var protectedReads = 0
     /// The language model of this device (a fake in tests).
     @ObservationIgnored let onDevice: any OnDeviceModel
     /// Where the proposals of quick actions live (they need no index and no conversation with a model).
     @ObservationIgnored var quickProposals: ProposalStore?
     /// The excluded folders `quickProposals` was made with.
     @ObservationIgnored var quickExcludedFolders: [String] = []
+    /// The excluded folders the `AGENTS.md` block of the vault was last brought in line with (`nil`: not yet).
+    @ObservationIgnored var syncedExcludedFolders: [String]?
     @ObservationIgnored let settings: AgentSettingsModel
     /// The time stamped on the reports of limits (tests set a fixed one).
     @ObservationIgnored var clock: @MainActor () -> Date = { Date() }
@@ -139,6 +153,12 @@ public final class AgentPanelModel {
     @ObservationIgnored var flushTask: Task<Void, Never>?
     /// How many times streamed text was written to `entries` (tests check that the pieces are batched).
     @ObservationIgnored private(set) var textUpdates = 0
+    /// What an ACP agent sent (text, tool calls, plans) and is not in `entries` yet, in the order it arrived. A long turn
+    /// sends thousands of updates; they are applied together every `flushInterval`, so the transcript is drawn a few
+    /// times a second instead of once per update.
+    @ObservationIgnored var pendingUpdates: [PendingACPUpdate] = []
+    /// How many batches of ACP updates were applied (tests check that thousands of updates make a few batches).
+    @ObservationIgnored private(set) var updateBatches = 0
     /// Test hook: awaited before each event of an ACP agent is handled (lets a test hold the stream back).
     @ObservationIgnored var acpEventGate: (@MainActor (ACPEvent) async -> Void)?
     static let flushInterval: Duration = .milliseconds(60)
@@ -151,8 +171,6 @@ public final class AgentPanelModel {
         let session: AgentSession
         let proposals: ProposalStore
         let excludedFolders: [String]
-        /// Whether the session was built with the tools that propose changes (the permission level then).
-        let allowsProposals: Bool
         let index: VaultIndex
     }
 
@@ -186,7 +204,7 @@ public final class AgentPanelModel {
         protectedPaths: @escaping @MainActor () -> Set<String> = { [] },
         history: AgentHistoryConfiguration? = nil
     ) {
-        self.protectedPaths = protectedPaths
+        protectedPathsSource = protectedPaths
         historyConfig = history
         historyStore = history.map { AgentHistoryStore(directory: $0.directory) }
         historyQueue = AgentHistoryStore.queue(for: history?.directory, registering: shownIDs)
@@ -211,6 +229,7 @@ public final class AgentPanelModel {
         acpMCPServers = mcpServers
         backend = AgentBackend.initial(start)
         watchSettings()
+        syncExcludedFoldersFile()
         if let vaultChanges { forwardVaultChanges(vaultChanges) }
         startHistory()
     }
@@ -228,6 +247,7 @@ public final class AgentPanelModel {
             // `onChange` runs before the value is set, so the change is applied right after it.
             Task { @MainActor [weak self] in
                 guard let self, !isShutDown else { return }
+                protectedCache = nil
                 applySettings()
                 watchSettings()
             }
@@ -252,7 +272,7 @@ public final class AgentPanelModel {
 
     public var canSend: Bool {
         let hasText = !draft.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
-        return !isRunning && !recipientGone && availability == .ready && hasText
+        return !isRunning && !recipientGone && availability == .ready && hasText && pendingImageIntake == 0
     }
 
     // MARK: Sending
@@ -261,6 +281,11 @@ public final class AgentPanelModel {
     /// empty draft.
     public func send() {
         guard canSend else { return }
+        // An agent known not to take images: the message stays as it is, the person is told (nothing is dropped).
+        if !imageAttachments.isEmpty, imageSupport == .refused {
+            imageNotice = AgentImageRejection.unsupportedByAgent.message
+            return
+        }
         let text = draft.trimmingCharacters(in: .whitespacesAndNewlines)
         applySettings()
         leaveConversationThatCannotGoOn()
@@ -293,6 +318,8 @@ public final class AgentPanelModel {
     /// Makes the settings take effect: a changed list of excluded folders starts a new conversation, because the
     /// old one may hold text from folders that are excluded now. The model and the key apply to the next request.
     public func applySettings() {
+        protectedCache = nil
+        syncExcludedFoldersFile()
         shownIDs.retentionDays = effective.historyRetentionDays
         reconcileHistory()
         adoptSealingByAnotherWindow()
@@ -315,11 +342,7 @@ public final class AgentPanelModel {
             resetConversation(notice: entries.isEmpty ? nil : .foldersChanged)
             return
         }
-        if let run = acp.run, run.level != effective.permission {
-            resetConversation(notice: entries.isEmpty ? nil : .permissionChanged)
-            return
-        }
-        if endRemoteConversationIfRulesChanged() || endRemoteRunIfTargetChanged() { return }
+        if endRemoteRunIfTargetChanged() { return }
         if quickProposals != nil, quickExcludedFolders != effective.excludedFolders {
             resetConversation(notice: entries.isEmpty ? nil : .foldersChanged)
             return
@@ -328,8 +351,6 @@ public final class AgentPanelModel {
         guard let built else { return }
         if built.excludedFolders != effective.excludedFolders {
             resetConversation(notice: entries.isEmpty ? nil : .foldersChanged)
-        } else if built.allowsProposals != effective.permission.allowsProposals {
-            resetConversation(notice: entries.isEmpty ? nil : .permissionChanged)
         }
     }
 
@@ -460,21 +481,51 @@ public final class AgentPanelModel {
     /// Streamed text waits a moment and is written to `entries` in batches.
     func enqueueText(_ delta: String) {
         pendingText += delta
-        if flushTask == nil {
-            flushTask = Task { [weak self] in
-                try? await Task.sleep(for: Self.flushInterval)
-                guard !Task.isCancelled else { return }
-                self?.flushText()
+        armFlush()
+    }
+
+    /// An update of an ACP agent waits a moment too; text that follows text is joined.
+    func enqueue(_ update: PendingACPUpdate) {
+        if case .text(let delta) = update, case .text(let before)? = pendingUpdates.last {
+            pendingUpdates[pendingUpdates.count - 1] = .text(before + delta)
+        } else {
+            pendingUpdates.append(update)
+        }
+        armFlush()
+    }
+
+    private func armFlush() {
+        guard flushTask == nil else { return }
+        flushTask = Task { [weak self] in
+            try? await Task.sleep(for: Self.flushInterval)
+            guard !Task.isCancelled else { return }
+            self?.flushText()
+        }
+    }
+
+    /// Writes what waits (text of the direct API, updates of an ACP agent) to `entries`, in the order it came.
+    func flushText() {
+        flushTask?.cancel()
+        flushTask = nil
+        if !pendingText.isEmpty {
+            let delta = pendingText
+            pendingText = ""
+            appendAssistantText(delta)
+        }
+        guard !pendingUpdates.isEmpty else { return }
+        let updates = pendingUpdates
+        pendingUpdates = []
+        updateBatches += 1
+        for update in updates {
+            switch update {
+            case .text(let delta): appendAssistantText(delta)
+            case .tool(let call): upsertToolCard(mappedToolCall(call))
+            case .plan(let plan): setPlan(plan)
             }
         }
     }
 
-    func flushText() {
-        flushTask?.cancel()
-        flushTask = nil
-        guard !pendingText.isEmpty else { return }
-        let delta = pendingText
-        pendingText = ""
+    private func appendAssistantText(_ delta: String) {
         textUpdates += 1
         scheduleHistorySave()
         if let last = entries.indices.last, case .assistant(let text) = entries[last].kind {
@@ -488,6 +539,7 @@ public final class AgentPanelModel {
         flushTask?.cancel()
         flushTask = nil
         pendingText = ""
+        pendingUpdates = []
     }
 
     func append(_ kind: AgentChatEntry.Kind) {

@@ -22,6 +22,8 @@ struct MainWindowView: View {
     @State private var host = PreviewHost()
     @State private var lockFlow: LockFlow?
     @State var refactor: RefactorModel?
+    /// The dialog that asks for the name of a new note or diagram.
+    @State var newItem: NewItemModel?
     @State var trashing = ItemTrashing()
     /// The text the search of the vault starts with (a tag clicked in the right panel).
     @State private var searchSeed = ""
@@ -57,6 +59,13 @@ struct MainWindowView: View {
     /// The colors of the window around the editor, from the theme.
     private var chrome: ChromePalette { ChromePalette(appearance.active(colorScheme, contrast)) }
 
+    /// The palettes of the frame and of the page (the note surface): the active tab, the bar of the note and the
+    /// lists of tasks take the second one.
+    private var palettes: WindowPalettes {
+        WindowPalettes(
+            app: appearance.active(colorScheme, contrast), surface: appearance.surface(colorScheme, contrast))
+    }
+
     /// The theme of the note surface of this window (export) and the one for paper.
     private var themes: NoteThemes {
         NoteThemes(surface: appearance.surface(colorScheme, contrast), printing: appearance.printing())
@@ -82,8 +91,8 @@ struct MainWindowView: View {
                 }
                 NoteDetailView(
                     session: session, mode: $viewMode, sidebarVisible: sidebarVisible,
-                    agentPanelVisible: $agentPanelVisible, isFullScreen: isFullScreen, host: host, activity: activity,
-                    contextMenu: { editorContextMenu() }
+                    agentPanelVisible: $agentPanelVisible, overlay: $overlay, isFullScreen: isFullScreen,
+                    host: host, activity: activity, contextMenu: { editorContextMenu() }
                 )
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
                 .marksContent(for: activity)
@@ -110,6 +119,7 @@ struct MainWindowView: View {
         .background(chrome.background)
         .ignoresSafeArea(.container, edges: .top)
         .environment(\.chrome, chrome)
+        .environment(\.windowPalettes, palettes)
         .navigationTitle(session.vault.name)
         .withoutWindowToolbarChrome()
         .onAppear {
@@ -165,12 +175,18 @@ struct MainWindowView: View {
         .sheet(item: $refactor) { item in
             RefactorSheet(session: session, model: item) { refactor = nil }
         }
+        .sheet(item: $newItem) { item in
+            NewItemSheet(model: item) { newItem = nil }
+        }
+        .focusedSceneValue(\.newItem, $newItem)
+        .environment(\.newItemBinding, $newItem)
         .trashBrowser(of: session)
         .itemManagement(session, model: trashing, refactor: $refactor, lockFlow: $lockFlow)
         .lockLifecycle(session: session)
         // Again over everything: the panels laid over the window (search, palette), the undo bar and the sheets
         // are outside the first one and would fall back to the light colors (docs/09).
         .environment(\.chrome, chrome)
+        .environment(\.windowPalettes, palettes)
         #if DEBUG
         .task { await debugLock() }
         .task { await debugRefactor() }
@@ -360,7 +376,7 @@ extension MainWindowView {
         let note = NoteExport.actions(session: session, host: host, themes: themes)
         return [
             PaletteCommand(id: "newNote", title: String(localized: "New Note"), shortcut: "⌘N") {
-                Task { await session.createNote(named: String(localized: "Untitled"), in: session.newNoteFolder) }
+                newItem = session.newItemModel(.note)
             },
             insertBadgeCommand,
             newDiagramCommand(.mermaid),
@@ -568,33 +584,5 @@ extension MainWindowView {
             .marksPanel(for: activity)
             .transition(.opacity)
         }
-    }
-}
-
-/// What the middle column shows, for closing the sidebar layer when it changes.
-struct SidebarContentKey: Equatable {
-    let tab: UUID?
-    let path: String?
-    let view: ViewTarget?
-    let attachment: String?
-}
-
-extension EnvironmentValues {
-    /// Shows a section of the sidebar for an action of the window: switches the docked panel, or opens the layer
-    /// of a hidden one (`SidebarLayout.reveal`).
-    @Entry var revealSidebarSection: @MainActor (SidebarSection) -> Void = { _ in }
-}
-
-/// The agent ends with the window, and also when the app quits (quitting does not close the windows first): the
-/// history of the conversation is written before the app ends.
-private struct ShutdownOnQuit: ViewModifier {
-    let agent: AgentPanelModel?
-
-    func body(content: Content) -> some View {
-        content
-            .onDisappear { agent?.shutdown() }
-            .onReceive(NotificationCenter.default.publisher(for: NSApplication.willTerminateNotification)) { _ in
-                agent?.shutdown()
-            }
     }
 }

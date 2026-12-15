@@ -62,6 +62,36 @@ final class EditorTextView: NSTextView {
         }
     }
 
+    // MARK: Cursor
+
+    override func resetCursorRects() {
+        super.resetCursorRects()
+        for case let panel as any EditorFloatingPanel in subviews where !panel.isHidden {
+            addCursorRect(panel.frame, cursor: .arrow)
+        }
+    }
+
+    override func cursorUpdate(with event: NSEvent) {
+        if !setPanelCursor(for: event) { super.cursorUpdate(with: event) }
+    }
+
+    // MARK: Caret
+
+    override func drawInsertionPoint(in rect: NSRect, color: NSColor, turnedOn flag: Bool) {
+        // Inside AppKit's own rectangle, which it invalidates to erase the old caret.
+        super.drawInsertionPoint(in: clipped(caretRect(in: rect), to: rect), color: color, turnedOn: flag)
+    }
+
+    override func updateInsertionPointStateAndRestartTimer(_ restartFlag: Bool) {
+        super.updateInsertionPointStateAndRestartTimer(restartFlag)
+        adjustInsertionIndicator()
+    }
+
+    override func didAddSubview(_ subview: NSView) {
+        super.didAddSubview(subview)
+        watchInsertionIndicator(subview)
+    }
+
     // MARK: Context menu
 
     override func menu(for event: NSEvent) -> NSMenu? {
@@ -138,24 +168,6 @@ final class EditorTextView: NSTextView {
     }
 }
 
-/// A menu item that runs a closure.
-@MainActor
-private final class ClosureMenuItem: NSMenuItem {
-    private let handler: @MainActor () -> Void
-
-    init(title: String, handler: @escaping @MainActor () -> Void) {
-        self.handler = handler
-        super.init(title: title, action: #selector(fire), keyEquivalent: "")
-        target = self
-    }
-
-    required init(coder: NSCoder) { fatalError("init(coder:) is not used") }
-
-    @objc private func fire() {
-        handler()
-    }
-}
-
 /// Owns the text view and everything around it. `EditorView` creates one per editor.
 @MainActor
 final class EditorController: NSObject, NSTextViewDelegate, EditorBuffer {
@@ -176,6 +188,8 @@ final class EditorController: NSObject, NSTextViewDelegate, EditorBuffer {
     /// The next edit is the one that put a suggestion or a date into the text: no list is shown for it.
     var suppressCompletion = false
     var decorationTask: Task<Void, Never>?
+    /// Some link has the orange color of an ambiguous one (a rendering attribute of the layout).
+    var hasAmbiguousColors = false
     /// Redraws the date chips every minute (a time that has come turns the chip overdue).
     private var chipClock: MinuteTicker?
     /// The gutter with the line numbers; it is created when they are first shown.
@@ -389,6 +403,7 @@ final class EditorController: NSObject, NSTextViewDelegate, EditorBuffer {
             scheduleCompletionCheck()
         }
         scheduleLinkDecoration()
+        textView.textLayoutManager?.textViewportLayoutController.layoutViewport()
     }
 
     func textView(

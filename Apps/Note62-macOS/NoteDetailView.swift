@@ -9,12 +9,18 @@ struct NoteDetailView: View {
     @Binding var mode: ViewMode
     let sidebarVisible: Bool
     @Binding var agentPanelVisible: Bool
+    @Binding var overlay: WindowOverlay?
     let isFullScreen: Bool
     let host: PreviewHost
     /// Tells the left panel where the tabs are (a click on a tab is followed after the tab is activated).
     var activity: PanelActivityMonitor?
+    @Environment(\.windowPalettes) private var palettes
+    @Environment(AppearanceModel.self) private var appearance
+    @Environment(\.colorScheme) private var colorScheme
+    @Environment(\.colorSchemeContrast) private var contrast
     @AppStorage(EditorSetting.lineNumbersKey) private var lineNumbers = true
     @AppStorage(EditorSetting.fontSizeKey) private var fontSize = TextSize.default
+    @AppStorage(EditorSetting.strictLineBreaksKey) private var strictLineBreaks = false
     /// The AI quick actions in the context menu of the editor.
     var contextMenu: (@MainActor () -> EditorContextMenu?)?
 
@@ -26,15 +32,25 @@ struct NoteDetailView: View {
             )
             .background { if let activity { Color.clear.marksTabBar(for: activity) } }
             // The tasks and the views have neither a path nor modes: no empty bar above them.
-            if session.taskView == nil && session.openView == nil { NoteBarView(session: session, mode: $mode) }
+            if showsNoteBar { NoteBarView(session: session, mode: $mode) }
             content
         }
         // The preview keeps the text of the last note: it must not outlive the editor of a locked note (⌘L, a
         // closed tab, an attachment shown instead of the note).
         .onChange(of: previewIsHidden, initial: true) { if previewIsHidden { host.clear() } }
         .onChange(of: fontSize, initial: true) { host.textSize = TextSize.previewPixels(for: fontSize) }
+        .onChange(of: strictLineBreaks, initial: true) { host.strictLineBreaks = strictLineBreaks }
         // The column fills the space under the top bar and the tabs start at its top edge, whatever the content is.
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
+    }
+
+    private var showsNoteBar: Bool {
+        session.taskView == nil && session.openView == nil && !session.tabs.isEmpty
+    }
+
+    /// The color scheme of the note surface (a light page in a dark window, or the other way round).
+    private var surfaceScheme: ColorScheme {
+        appearance.surface(colorScheme, contrast).appearance == .dark ? .dark : .light
     }
 
     private var previewIsHidden: Bool {
@@ -51,7 +67,11 @@ struct NoteDetailView: View {
                 .allowsHitTesting(session.taskView == nil)
                 .accessibilityHidden(session.taskView != nil)
             if let taskView = session.taskView {
+                // The list is on the page, in the colors of the note surface, like the note it covers.
                 TaskViewPanel(session: session, model: taskView)
+                    .environment(\.chrome, palettes.palette(for: .taskList))
+                    // The native controls (empty states, the text field of a task) follow the page too.
+                    .environment(\.colorScheme, surfaceScheme)
             }
         }
     }
@@ -81,9 +101,12 @@ struct NoteDetailView: View {
         } else {
             switch session.note {
             case .none, .loaded:
-                // A window without a tab opens a note (``VaultSession/openEmptyWindowTarget()``), so there is no
-                // empty state to show: only the surface while it is opened.
-                Color.clear.frame(maxWidth: .infinity, maxHeight: .infinity)
+                // No tab is left: the window is empty (docs/09), with a hint in the color of the frame.
+                if session.tabs.isEmpty {
+                    EmptyWindowView(session: session, overlay: $overlay)
+                } else {
+                    Color.clear.frame(maxWidth: .infinity, maxHeight: .infinity)
+                }
             case .loading:
                 ProgressView().frame(maxWidth: .infinity, maxHeight: .infinity)
             case .locked(let path):
@@ -94,7 +117,7 @@ struct NoteDetailView: View {
             case .failed(_, let failure):
                 ContentUnavailableView(
                     "The note cannot be shown",
-                    systemImage: "exclamationmark.triangle",
+                    icon: .alert,
                     description: Text(NoteFailureText.message(failure)))
             }
         }

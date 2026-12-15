@@ -32,8 +32,17 @@ public struct ViewEditor: Sendable {
         let original = try vault.readNote(at: edit.notePath)
         let updated = try Self.apply(edit, to: original)
         guard updated != original else { return false }
-        try vault.replaceNoteKeepingForm(updated, at: edit.notePath, ifUnchangedFrom: original)
+        try write(updated, at: edit.notePath, ifUnchangedFrom: original)
         return true
+    }
+
+    /// A note that is being locked (docs/16) is refused by the vault at the write; the edit reports it as its own error.
+    private func write(_ text: String, at path: String, ifUnchangedFrom original: String) throws {
+        do {
+            try vault.replaceNoteKeepingForm(text, at: path, ifUnchangedFrom: original)
+        } catch VaultError.noteBeingLocked {
+            throw ViewEditError.noteBeingLocked(path: path)
+        }
     }
 
     /// Applies edits one after another, for example a value set on several selected rows. The edits of one note
@@ -68,7 +77,7 @@ public struct ViewEditor: Sendable {
             }
             guard text != original else { continue }
             do {
-                try vault.replaceNoteKeepingForm(text, at: path, ifUnchangedFrom: original)
+                try write(text, at: path, ifUnchangedFrom: original)
             } catch {
                 for position in positions {
                     if case .success = outcomes[position] { outcomes[position] = .failure(error) }

@@ -36,6 +36,8 @@ public enum EditorKeyMap {
             (KeyChord("return", .command), .toggleTask),
             (KeyChord(".", [.command, .shift]), .setTask(.inProgress)),
             (KeyChord("-", [.command, .shift]), .setTask(.cancelled)),
+            // Not the backtick: ⌘⇧` is the system shortcut that cycles windows backwards.
+            (KeyChord(",", [.command, .shift]), .setTask(.postponed)),
             (KeyChord("b", .command), .wrap(.bold)),
             (KeyChord("i", .command), .wrap(.italic)),
             (KeyChord("x", [.command, .shift]), .wrap(.strikethrough)),
@@ -62,6 +64,7 @@ extension EditorKeyMap {
         case .toggleTask: "shortcut.toggleTask"
         case .setTask(.inProgress): "shortcut.taskInProgress"
         case .setTask(.cancelled): "shortcut.taskCancelled"
+        case .setTask(.postponed): "shortcut.taskPostponed"
         case .setTask: nil
         case .wrap(.bold): "shortcut.bold"
         case .wrap(.italic): "shortcut.italic"

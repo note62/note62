@@ -110,6 +110,40 @@ struct IndexResultJSON: Encodable {
     var issues: [IssueJSON]
 }
 
+/// `n62 index --check`: paths and reasons only, never the content of a note.
+struct IndexCheckJSON: Encodable {
+    struct DifferenceJSON: Encodable {
+        var path: String
+        var side: String
+        var reason: String
+        var otherPath: String?
+    }
+
+    var schemaVersion = JSONOutput.schemaVersion
+    var command = "index"
+    var check = true
+    var vault: VaultInfoJSON
+    var indexPath: String
+    var indexNotes: Int
+    var diskNotes: Int
+    var indexNotesInHiddenFolders: Int
+    var consistent: Bool
+    var differences: [DifferenceJSON]
+
+    init(vault: VaultInfoJSON, indexPath: String, _ comparison: IndexComparison) {
+        self.vault = vault
+        self.indexPath = indexPath
+        indexNotes = comparison.indexNotes
+        diskNotes = comparison.diskNotes
+        indexNotesInHiddenFolders = comparison.indexNotesInHiddenFolders
+        consistent = comparison.isConsistent
+        differences = comparison.entries.map {
+            DifferenceJSON(
+                path: $0.path, side: $0.side.rawValue, reason: $0.reason.code, otherPath: $0.reason.relatedPath)
+        }
+    }
+}
+
 // MARK: search
 
 struct HighlightJSON: Encodable {
@@ -199,6 +233,7 @@ struct TaskJSON: Encodable {
         case .inProgress: "in-progress"
         case .done: "done"
         case .cancelled: "cancelled"
+        case .postponed: "postponed"
         }
     }
 

@@ -13,6 +13,11 @@ public enum RefactorText {
         case .invalidName: String(localized: "The name cannot be used as a file name.")
         case .unsavedConflict: String(localized: "Settle the conflict with the file on disk first.")
         case .lockedNote: String(localized: "Locked notes cannot be renamed or moved.")
+        case .protectedAttachment:
+            String(
+                localized:
+                    "Protected attachments, and folders that hold them, cannot be renamed or moved yet: the links to them would break."
+            )
         case .noteBeingLocked: String(localized: "The note is being locked, so nothing was written.")
         case .beingTrashed: String(localized: "The item is being moved to the trash, so nothing was written.")
         case .refactor(let failure): message(failure)

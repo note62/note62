@@ -12,6 +12,7 @@
 "task.progress" = "Task in progress";
 "task.done" = "Completed task";
 "task.cancelled" = "Cancelled task";
+"task.postponed" = "Postponed task";
 "diagram.error" = "Diagram error";
 "diagram.zoom" = "Show diagram at full size";
 "diagram.zoom.close" = "Close";
@@ -36,6 +37,7 @@
 "menu.task.progress" = "In Progress";
 "menu.task.done" = "Done";
 "menu.task.cancelled" = "Cancelled";
+"menu.task.postponed" = "Postponed";
 "menu.task.priority" = "Priority";
 "menu.task.priority.none" = "None";
 "menu.task.priority.low" = "Low (!)";

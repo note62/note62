@@ -25,6 +25,18 @@ import VaultKit
         return session
     }
 
+    @Test func anOldPreviewCannotMoveAFolderThatGotAProtectedAttachmentMeanwhile() async throws {
+        let folder = try TempFolder()
+        try folder.write("Docs/Note.md", "# Note\n")
+        let session = try await makeIndexedSession(folder)
+        defer { session.stop() }
+        let preview = try await session.planRefactor(.rename(path: "Docs", name: "Papers"))
+        // Synchronization brings a protected attachment while the confirmation is open (the tree does not know yet).
+        try folder.writeBytes("Docs/pic.png.n62lock", [1, 2, 3])
+        await #expect(throws: RefactorError.protectedAttachment) { try await session.applyRefactor(preview) }
+        #expect(folder.exists("Docs/Note.md") && !folder.exists("Papers"))
+    }
+
     @Test func aNoteCannotTakeTheNameOfALockedNote() async throws {
         let folder = try vaultFolder()
         let session = try await session(folder)
@@ -37,6 +49,26 @@ import VaultKit
         await #expect(throws: RefactorError.refactor(.destinationExists("Work/Garden.md"))) {
             _ = try await session.planRefactor(.move(path: "Garden.md", folder: "Work"))
         }
+    }
+
+    /// The preview serves a plain file before the protected twin, so an attachment that takes the plain name of a
+    /// protected one would show its image in the notes of the protected one.
+    @Test func anAttachmentCannotTakeThePlainNameOfAProtectedAttachment() async throws {
+        let folder = try vaultFolder()
+        try folder.write("attachments/pic.png.n62lock", "locked image")
+        try folder.write("attachments/other.png", "other image")
+        try folder.write("Other/other.png", "another image")
+        try folder.write("Work/other.png.n62lock", "locked too")
+        let session = try await session(folder)
+        defer { session.stop() }
+        await #expect(throws: RefactorError.refactor(.destinationExists("attachments/pic.png"))) {
+            _ = try await session.planRefactor(.rename(path: "attachments/other.png", name: "pic.png"))
+        }
+        await #expect(throws: RefactorError.refactor(.destinationExists("Work/other.png"))) {
+            _ = try await session.planRefactor(.move(path: "Other/other.png", folder: "Work"))
+        }
+        // Another name is fine.
+        _ = try await session.planRefactor(.rename(path: "attachments/other.png", name: "third.png"))
     }
 
     /// A note that is being encrypted is replaced by its locked file: a rewrite of its links now would be lost.

@@ -11,13 +11,13 @@ struct SavedViewsSection: View {
     var body: some View {
         if session.savedViews.isEmpty {
             SidebarEmptyText(
-                symbol: "rectangle.stack", title: "No saved views",
+                symbol: .views, title: "No saved views",
                 text: "A view shows notes or tasks as a table, a board or a calendar. Create one with +.")
         } else {
             ScrollView {
                 VStack(alignment: .leading, spacing: 1) {
                     ForEach(session.savedViews) { item in
-                        SavedViewRow(session: session, item: item, symbol: "rectangle.stack", renaming: $renaming)
+                        SavedViewRow(session: session, item: item, symbol: .views, renaming: $renaming)
                     }
                 }
                 .padding(.horizontal, 6)
@@ -52,11 +52,11 @@ struct NewViewMenu: View {
                 Button {
                     session.openNewView(kind)
                 } label: {
-                    Label(ViewTypeName.name(of: kind), systemImage: ViewText.symbol(of: kind))
+                    Label(ViewTypeName.name(of: kind), icon: ViewText.symbol(of: kind))
                 }
             }
         } label: {
-            HeaderIcon(symbol: "plus", framed: true)
+            HeaderIcon(symbol: .add)
         }
         .menuStyle(.button)
         .menuIndicator(.hidden)
@@ -72,7 +72,7 @@ struct NewViewMenu: View {
 struct SavedViewRow: View {
     let session: VaultSession
     let item: SavedViewItem
-    let symbol: String
+    let symbol: AppIcon
     @Binding var renaming: String?
     @Environment(\.chrome) private var chrome
     @State private var hovering = false
@@ -82,8 +82,7 @@ struct SavedViewRow: View {
     var body: some View {
         let isOpen = session.openView?.name == item.name
         HStack(spacing: 8) {
-            Image(systemName: item.isReadable ? symbol : "exclamationmark.triangle")
-                .font(.system(size: 12, weight: .regular))
+            AppIconView(item.isReadable ? symbol : .alert, size: 13)
                 .foregroundStyle(item.isReadable ? chrome.muted : chrome.dangerText)
                 .frame(width: 15)
             Text(item.name).lineLimit(1).truncationMode(.tail)

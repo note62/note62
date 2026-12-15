@@ -1,4 +1,6 @@
 #if canImport(AppKit)
+import IconKit
+import IconKitUI
 import SwiftUI
 import TasksKit
 import ThemeKit
@@ -33,9 +35,9 @@ public struct FindBar: View {
                     .foregroundStyle(find.isInvalid ? palette.danger : palette.muted)
                     .lineLimit(1)
                 options
-                icon("find.previous", "chevron.up") { find.previous() }
-                icon("find.next", "chevron.down") { find.next() }
-                icon("find.close", "xmark") { find.close() }
+                icon("find.previous", .chevronUp) { find.previous() }
+                icon("find.next", .chevronDown) { find.next() }
+                icon("find.close", .close) { find.close() }
             }
             if find.showsReplace && find.canReplace {
                 HStack(spacing: 6) {
@@ -87,7 +89,7 @@ public struct FindBar: View {
         Button {
             find.showsReplace.toggle()
         } label: {
-            Image(systemName: find.showsReplace ? "chevron.down" : "chevron.right")
+            AppIconView(find.showsReplace ? .chevronDown : .chevronRight)
                 .frame(width: 10)
         }
         .buttonStyle(style(.text))
@@ -120,8 +122,8 @@ public struct FindBar: View {
         .accessibilityAddTraits(isOn.wrappedValue ? .isSelected : [])
     }
 
-    private func icon(_ title: LocalizedStringKey, _ symbol: String, _ action: @escaping () -> Void) -> some View {
-        Button(action: action) { Image(systemName: symbol) }
+    private func icon(_ title: LocalizedStringKey, _ symbol: AppIcon, _ action: @escaping () -> Void) -> some View {
+        Button(action: action) { AppIconView(symbol) }
             .buttonStyle(style(.secondary))
             .help(Text(title, bundle: .module))
             .accessibilityLabel(Text(title, bundle: .module))

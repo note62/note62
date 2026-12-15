@@ -83,14 +83,17 @@ public actor InMemoryLocalStore: SyncLocalStore {
 
     /// Folders the store leaves out on purpose, like the ignore rules of a vault.
     public nonisolated let ignoredFolders: [String]
+    /// File name endings the store leaves out as well (a rule such as `*.n62lock`).
+    public nonisolated let ignoredSuffixes: [String]
 
-    public init(clock: TestClock, ignoring ignoredFolders: [String] = []) {
+    public init(clock: TestClock, ignoring ignoredFolders: [String] = [], ignoringSuffixes: [String] = []) {
         self.clock = clock
         self.ignoredFolders = ignoredFolders
+        self.ignoredSuffixes = ignoringSuffixes
     }
 
     public nonisolated func isIgnored(_ path: String) -> Bool {
-        ignoredFolders.contains { path.hasPrefix($0 + "/") }
+        ignoredFolders.contains { path.hasPrefix($0 + "/") } || ignoredSuffixes.contains { path.hasSuffix($0) }
     }
 
     public func setBeforeOperation(_ hook: (@Sendable (InMemoryLocalStore, String) async -> Void)?) {
@@ -139,6 +142,44 @@ public actor InMemoryLocalStore: SyncLocalStore {
         }
         files[path] = Item(data: data, modified: clock.now)
         return true
+    }
+
+    /// Everything `erase` removed, as paths (the content is gone for good).
+    public private(set) var erased: [String] = []
+
+    /// The encrypted backups made before something was erased, with their time.
+    public struct ErasedCopy: Sendable {
+        public let path: String
+        public let date: Date
+        public let data: Data
+    }
+    public private(set) var erasedCopies: [ErasedCopy] = []
+    /// Makes the backup fail (the file must then not be erased).
+    public var failsErasedCopies = false
+
+    public func setFailsErasedCopies(_ value: Bool) { failsErasedCopies = value }
+
+    public func keepErasedCopy(_ data: Data, of path: String, at date: Date) async throws {
+        if failsErasedCopies { throw InMemoryStoreError.notFound(path) }
+        erasedCopies.append(ErasedCopy(path: path, date: date, data: data))
+    }
+
+    public func removeErasedCopies(olderThan cutoff: Date) async throws {
+        erasedCopies.removeAll { $0.date < cutoff }
+    }
+
+    /// Paths held by ``holdWriters(_:)`` right now.
+    public private(set) var heldWriters: Set<String> = []
+
+    public func holdWriters(_ path: String) async { heldWriters.insert(path) }
+
+    public func releaseWriters(_ path: String) async { heldWriters.remove(path) }
+
+    public func erase(_ path: String) async throws {
+        await beforeOperation?(self, "erase")
+        guard files[path] != nil else { throw InMemoryStoreError.notFound(path) }
+        files[path] = nil
+        erased.append(path)
     }
 
     public func move(from source: String, to destination: String) async throws {

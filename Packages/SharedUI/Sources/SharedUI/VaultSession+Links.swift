@@ -119,7 +119,9 @@ extension VaultSession {
             return nil
         case .markdown, .image:
             guard let path = Self.relativePath(link.target, from: note) else { return nil }
-            for candidate in [path, path + ".md"] where root.item(at: candidate) != nil {
+            // `.n62lock`: the same file when it is a protected attachment (docs/16).
+            for candidate in [path, path + ".md", LockedAttachment.protectedName(for: path)]
+            where root.item(at: candidate) != nil {
                 return NoteLinkTarget(path: root.item(at: candidate)?.id ?? candidate)
             }
             return nil
@@ -282,16 +284,19 @@ extension VaultSession {
         }
         walk(root)
         var names: [String: Int] = [:]
-        for file in files { names[VaultPath.folded(file.name), default: 0] += 1 }
+        // A protected attachment (`pic.png.n62lock`) is linked by its plain name: that is what the links resolve.
+        func plainName(_ file: TreeItem) -> String { LockedAttachment.plainName(of: file.name) ?? file.name }
+        for file in files { names[VaultPath.folded(plainName(file)), default: 0] += 1 }
         let words = FuzzyMatcher.words(query)
         let ranked = files.compactMap { file -> (TreeItem, Double)? in
-            FuzzyMatcher.score(words: words, in: file.name).map { (file, $0) }
+            FuzzyMatcher.score(words: words, in: plainName(file)).map { (file, $0) }
         }.sorted { $0.1 > $1.1 }
         return ranked.prefix(10).map { file, _ in
-            let unique = names[VaultPath.folded(file.name), default: 0] == 1
+            let unique = names[VaultPath.folded(plainName(file)), default: 0] == 1
+            let plainPath = LockedAttachment.plainPath(of: file.id) ?? file.id
             return LinkSuggestion(
-                kind: .attachment, title: file.name, detail: VaultPath.parent(of: file.id),
-                insertText: unique ? file.name : file.id)
+                kind: .attachment, title: plainName(file), detail: VaultPath.parent(of: file.id),
+                insertText: unique ? plainName(file) : plainPath)
         }
     }
 

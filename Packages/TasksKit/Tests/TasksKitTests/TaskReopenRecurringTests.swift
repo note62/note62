@@ -135,4 +135,10 @@ private func reopen(_ note: String, line: Int, to state: TaskState = .open, _ da
         #expect(reopen(note, line: 1) == nil)
         #expect(reopen("- [ ] a\n- [x] a done:2026-12-10\n", line: 1) == nil)
     }
+
+    /// A postponed repeating task that is completed does not end its series: the next occurrence is open.
+    @Test func completingAPostponedRepeatingTaskAddsTheNextOccurrence() throws {
+        let completed = try #require(complete("- [~] test @2026-12-11 every week\n", line: 0))
+        #expect(completed.hasPrefix("- [ ] test @2026-12-18 every week\n- [x] test @2026-12-11 every week"))
+    }
 }

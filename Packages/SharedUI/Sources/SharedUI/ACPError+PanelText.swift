@@ -8,6 +8,11 @@ extension ACPError {
         switch self {
         case .lineTooLong(let limit):
             String(localized: "A message is longer than \(Int64(limit).formatted(.byteCount(style: .binary))).")
+        case .imagesNotSupported:
+            String(
+                localized:
+                    "This agent does not accept images. Remove the image, choose an agent that does, or describe it in words."
+            )
         default:
             description
         }

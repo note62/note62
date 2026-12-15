@@ -1,11 +1,12 @@
 import Foundation
 
-/// The state of a task as the page knows it (the class names of `docs/07`: `[ ]`, `[@]`, `[x]`, `[-]`).
+/// The state of a task as the page knows it (the class names of `docs/07`: `[ ]`, `[@]`, `[x]`, `[-]`, `[~]`).
 public enum PreviewTaskState: String, Sendable, CaseIterable {
     case open
     case progress
     case done
     case cancelled
+    case postponed
 }
 
 /// Which task a menu command is about.

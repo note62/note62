@@ -20,7 +20,7 @@ struct AgentRemoteStatusStrip: View {
                     if isWaiting(status) {
                         ProgressView().controlSize(.small)
                     } else {
-                        Image(systemName: "exclamationmark.triangle.fill").font(.system(size: 11))
+                        AppIconView(.alert, size: 12)
                             .foregroundStyle(chrome.danger).accessibilityHidden(true)
                     }
                     Text(line).chromeFont(11).foregroundStyle(isWaiting(status) ? chrome.muted : chrome.dangerText)

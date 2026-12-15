@@ -1,4 +1,4 @@
-// Tasks (docs/07): list items starting with `[ ] [@] [x] [-]` become clickable circles.
+// Tasks (docs/07): list items starting with `[ ] [@] [x] [-] [~]` become clickable circles.
 // The circle is a <button>; a click is sent to Swift together with the source line (data-line
 // of the list item), Swift edits the file and the preview re-renders. Tokens (date, priority,
 // repeat, done) are highlighted as chips; the grammar follows docs/07 (edge cases covered by tests).
@@ -6,7 +6,7 @@
 import { own, vaultURL } from "../util.js";
 import { tokenRegExp } from "../task-grammar.js";
 
-const STATES = { " ": "open", "@": "progress", x: "done", X: "done", "-": "cancelled" };
+const STATES = { " ": "open", "@": "progress", x: "done", X: "done", "-": "cancelled", "~": "postponed" };
 
 // token boundaries live in task-grammar.json, shared with the Swift side (TaskEditing)
 const DATE = tokenRegExp("date");
@@ -132,7 +132,7 @@ export default function tasksPlugin(md) {
   }
 }
 
-const STATE_NAMES = new Set(["open", "progress", "done", "cancelled"]);
+const STATE_NAMES = new Set(["open", "progress", "done", "cancelled", "postponed"]);
 
 function renderTaskItem(it, labels, refKey, index) {
   const state = STATE_NAMES.has(it.state) ? it.state : "open";

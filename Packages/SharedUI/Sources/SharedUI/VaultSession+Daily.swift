@@ -99,6 +99,7 @@ extension VaultSession {
                 await Task.detached(priority: .utility) { vault.refreshFolderRoles() }.value
                 // Nothing is set when nothing changed, so observers are not woken every interval.
                 applyFolderRoles(to: loadedSettings)
+                refreshHomePage()
             }
         }
     }
@@ -114,6 +115,16 @@ extension VaultSession {
         if resolved != settings { settings = resolved }
         let enabled = !vault.folderRoles.isUnused(.journal)
         if enabled != dailyNotesEnabled { dailyNotesEnabled = enabled }
+        // The tasks of the archive and of the folders "Tasks only in notes" stay out of the overviews: another folder
+        // (or none) changes what they hold. The index reads the roles itself, so the views, the counts and the tags
+        // only have to read again.
+        let archive = vault.folderRoles[.archive]
+        let local = vault.folderRoles.localTaskFolders
+        if archive != enrichmentJob.archiveFolder || local != enrichmentJob.localTaskFolders {
+            enrichmentJob.archiveFolder = archive
+            enrichmentJob.localTaskFolders = local
+            indexRevision += 1
+        }
     }
 
     /// Opens the daily note of `date` (today by default) and creates it when it does not exist yet: from the

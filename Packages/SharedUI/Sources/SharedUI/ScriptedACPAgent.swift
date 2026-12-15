@@ -87,6 +87,8 @@ public final class ScriptedACPAgent: @unchecked Sendable {
         case pause(Duration)
         /// Waits for `session/cancel`, then ends the turn as cancelled.
         case hang
+        /// The agent never answers the prompt and ignores `session/cancel`; it is over only when it is terminated.
+        case stuck
         /// The agent exits in the middle of the turn (its end of the pipes closes).
         case crash
         /// The prompt fails with an error.
@@ -106,6 +108,7 @@ public final class ScriptedACPAgent: @unchecked Sendable {
     private var directory = ""
     private var servers: [JSONValue] = []
     private let modes: JSONValue?
+    private let acceptsImages: Bool
     private let loadableSessions: Set<String>?
     private let replay: [String]
     private let loadDelay: Duration
@@ -121,12 +124,15 @@ public final class ScriptedACPAgent: @unchecked Sendable {
     ///     load sessions.
     ///   - replay: what the agent replays as answer text before it answers `session/load` (the client drops it).
     ///   - loadDelay: how long `session/load` takes before it answers.
+    ///   - acceptsImages: the agent announces `promptCapabilities.image`.
     ///   - configOptions: the options of the session (the model, the effort); empty: the agent announces none and does
     ///     not know `session/set_config_option`.
     public init(
         _ prompts: [[Step]], modes: JSONValue? = nil, loadableSessions: Set<String>? = nil, replay: [String] = [],
-        loadDelay: Duration = .zero, configOptions: [ConfigOption] = [], legacyModels: LegacyModels? = nil
+        loadDelay: Duration = .zero, configOptions: [ConfigOption] = [], legacyModels: LegacyModels? = nil,
+        acceptsImages: Bool = false
     ) {
+        self.acceptsImages = acceptsImages
         self.configOptions = configOptions
         self.legacyModels = legacyModels
         self.loadDelay = loadDelay
@@ -154,9 +160,16 @@ public final class ScriptedACPAgent: @unchecked Sendable {
         { [self] _, _ in
             ACPLaunchedAgent(
                 transport: transport, errorTail: { "The scripted agent stopped." },
-                terminate: { [agentSide] in await agentSide.close() })
+                terminate: { [self, agentSide] in
+                    lock.withLock { terminations += 1 }
+                    await agentSide.close()
+                })
         }
     }
+
+    /// How many times the application ended this agent (`ACPLaunchedAgent.terminate`).
+    public var terminationCount: Int { lock.withLock { terminations } }
+    private var terminations = 0
 
     /// While `true` the agent receives `session/set_config_option` and never answers it (an agent that hangs).
     public var stallsConfigChanges: Bool {
@@ -200,6 +213,7 @@ public final class ScriptedACPAgent: @unchecked Sendable {
                         "protocolVersion": .int(acpProtocolVersion),
                         "agentCapabilities": [
                             "loadSession": .bool(loadableSessions != nil),
+                            "promptCapabilities": ["image": .bool(acceptsImages)],
                             "mcpCapabilities": ["http": true, "sse": false],
                         ],
                         "agentInfo": ["name": "scripted-agent", "title": "Scripted Agent", "version": "0"],
@@ -422,6 +436,9 @@ public final class ScriptedACPAgent: @unchecked Sendable {
                 try? await Task.sleep(for: duration)
             case .hang:
                 while !isCancelled { try? await Task.sleep(for: .milliseconds(10)) }
+            case .stuck:
+                while terminationCount == 0, !Task.isCancelled { try? await Task.sleep(for: .milliseconds(10)) }
+                return
             case .crash:
                 await agentSide.close()
                 return
