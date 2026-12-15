@@ -121,8 +121,7 @@ enum ErasedCopyNames {
 }
 
 /// The lock journal of a vault (`docs/16-zamcene-poznamky.md`) lives in `.note62/lock-journal/`, which the vault
-/// hides from its own API. These are the only files of `.note62/` a store may hand to the engine, and only when
-/// lock journal support is switched on.
+/// hides from its own API.
 enum LockJournalPaths {
     static let folder = ".note62/lock-journal/"
 
@@ -131,11 +130,46 @@ enum LockJournalPaths {
         guard path.hasPrefix(folder) else { return false }
         var rest = Substring(path.dropFirst(folder.count))
         if rest.hasPrefix("acks/") { rest = rest.dropFirst(5) }
-        return rest.hasSuffix(".json") && rest.count > 5 && !rest.hasPrefix(".")
-            && rest.allSatisfy { $0.isASCII && ($0.isLetter || $0.isNumber || "-_.".contains($0)) }
+        return isPlainJSONName(rest)
     }
 
     static func isAck(_ path: String) -> Bool { path.hasPrefix(folder + "acks/") }
+
+    /// `<name>.json` with ASCII letters, digits, `-`, `_` and `.`, not starting with a dot.
+    static func isPlainJSONName(_ name: Substring) -> Bool {
+        name.hasSuffix(".json") && name.count > 5 && !name.hasPrefix(".")
+            && name.allSatisfy { $0.isASCII && ($0.isLetter || $0.isNumber || "-_.".contains($0)) }
+    }
+}
+
+/// The files of `.note62/` that a store may hand to the engine, and only when lock support is switched on: the
+/// journal and the lock state (`locked.json`, `lock-keys/<name>.json`, `locked-folders/<name>.json`, docs/16).
+/// Nothing else of `.note62/` is ever synchronized.
+enum LockStatePaths {
+    static let index = ".note62/locked.json"
+    static let keysFolder = ".note62/lock-keys/"
+    static let foldersFolder = ".note62/locked-folders/"
+
+    /// The folders that hold synchronized files (with a trailing slash).
+    static let folders = [LockJournalPaths.folder, LockJournalPaths.folder + "acks/", keysFolder, foldersFolder]
+
+    /// A file of the lock state that is not a journal file: the first step of a synchronization (the keys must be
+    /// here before a transition is applied).
+    static func isStateFile(_ path: String) -> Bool {
+        path == index || isKeyFile(path) || isFolderMarker(path)
+    }
+
+    /// `.note62/lock-keys/<name>.json`: a pair of keys. Never deleted by a synchronization, retired pairs stay.
+    static func isKeyFile(_ path: String) -> Bool { isFile(path, in: keysFolder) }
+
+    static func isFolderMarker(_ path: String) -> Bool { isFile(path, in: foldersFolder) }
+
+    /// Everything the engine synchronizes of `.note62/`.
+    static func isSynced(_ path: String) -> Bool { LockJournalPaths.isJournalFile(path) || isStateFile(path) }
+
+    private static func isFile(_ path: String, in folder: String) -> Bool {
+        path.hasPrefix(folder) && LockJournalPaths.isPlainJSONName(path.dropFirst(folder.count))
+    }
 }
 
 /// ``SyncLocalStore`` over a ``Vault``: scanning, moves and the trash are the vault's, bytes are written atomically
@@ -147,20 +181,21 @@ public struct VaultLocalStore: SyncLocalStore {
     private let vault: Vault
     private let syncsLockJournal: Bool
 
-    /// - Parameter syncsLockJournal: also hands `.note62/lock-journal/*.json` to the engine (the engine then
-    ///   processes the records of the other devices before it compares paths).
+    /// - Parameter syncsLockJournal: also hands the lock state and the lock journal (`LockStatePaths`) to the
+    ///   engine (the engine then takes the keys first and processes the records of the other devices before it
+    ///   compares paths).
     public init(vault: Vault, syncsLockJournal: Bool = false) {
         self.vault = vault
         self.syncsLockJournal = syncsLockJournal
     }
 
     private func isJournal(_ path: String) -> Bool {
-        syncsLockJournal && LockJournalPaths.isJournalFile(path)
+        syncsLockJournal && LockStatePaths.isSynced(path)
     }
 
     /// The URL of a journal file, or `nil` when the journal folder (or a parent) is a symbolic link.
     private func journalURL(_ path: String) throws -> URL {
-        guard LockJournalPaths.isJournalFile(path) else { throw VaultError.invalidPath(path) }
+        guard LockStatePaths.isSynced(path) else { throw VaultError.invalidPath(path) }
         var url = vault.rootURL
         for component in path.split(separator: "/").dropLast() {
             url.appendPathComponent(String(component), isDirectory: true)
@@ -177,8 +212,8 @@ public struct VaultLocalStore: SyncLocalStore {
         guard syncsLockJournal else { return ([], []) }
         var files: [LocalFileInfo] = []
         var unreadable: [String] = []
-        for folder in ["", "acks/"] {
-            let relative = LockJournalPaths.folder + folder
+        if let info = journalInfo(LockStatePaths.index) { files.append(info) }
+        for relative in LockStatePaths.folders {
             guard let url = try? journalURL(relative + "x.json").deletingLastPathComponent() else {
                 unreadable.append(relative)
                 continue
@@ -191,7 +226,7 @@ public struct VaultLocalStore: SyncLocalStore {
                 unreadable.append(relative)
                 continue
             }
-            for name in names.sorted() where LockJournalPaths.isJournalFile(relative + name) {
+            for name in names.sorted() where LockStatePaths.isSynced(relative + name) {
                 if let info = journalInfo(relative + name) { files.append(info) }
             }
         }

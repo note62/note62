@@ -11,6 +11,10 @@ public actor InMemoryRemoteServer {
     private var files: [String: Stored] = [:]
     private var counter = 0
     private var log: [(sequence: Int, path: String)] = []
+    /// While `true`, every listing is complete, as after a restart of a server that keeps no change history.
+    public private(set) var listsCompletely = false
+
+    public func setListsCompletely(_ value: Bool) { listsCompletely = value }
 
     public init() {}
 
@@ -54,7 +58,7 @@ public actor InMemoryRemoteServer {
                 contentHash: withHash ? ContentHash.sha256Hex(stored.data) : nil)
         }
         let next = incremental ? String(counter) : nil
-        guard incremental, let token, let since = Int(token), since <= counter else {
+        guard !listsCompletely, incremental, let token, let since = Int(token), since <= counter else {
             let all = files.map { info($0.key, $0.value) }.sorted { $0.path < $1.path }
             return RemoteListing(entries: all, token: next, isComplete: true)
         }
