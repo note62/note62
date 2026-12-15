@@ -50,19 +50,20 @@ struct SidebarView: View {
     }
 }
 
-/// The bottom of the panel under every section: the vault switcher.
+/// The bottom of the panel under every section: the trash and, under it, the vault switcher, both as wide as the
+/// panel.
 private struct SidebarFooter: View {
     let session: VaultSession
     let model: AppModel
     @Environment(\.chrome) private var chrome
 
     var body: some View {
-        HStack(spacing: 0) {
+        VStack(spacing: 0) {
+            SidebarTrashRow()
             VaultPicker(session: session, model: model)
-            Spacer(minLength: 0)
         }
-        .padding(.horizontal, 8)
-        .frame(height: 34)
+        .padding(.horizontal, 6)
+        .padding(.vertical, 4)
         .overlay(alignment: .top) { chrome.hairline.frame(height: 1) }
     }
 }
@@ -267,7 +268,6 @@ private struct FilesSidebar: View {
                     if let path = session.selection { proxy.scrollTo(path) }
                 }
             }
-            SidebarTrashRow()
             status
         }
         .overlay {
