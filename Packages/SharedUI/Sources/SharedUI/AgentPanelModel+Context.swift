@@ -15,6 +15,7 @@ extension AgentPanelModel {
         if let selection = current.selection, selection != dismissedSelection {
             if !selection.text.isEmpty && access.canUse(selection.path) { attached.selection = selection }
         }
+        attached.images = imageAttachments
         return attached
     }
 

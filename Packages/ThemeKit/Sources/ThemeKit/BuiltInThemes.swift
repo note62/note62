@@ -41,12 +41,10 @@ extension Theme {
             fixedVariables: Self.builtInFixedVariables[id] ?? [])
     }
 
-    /// What the built-in themes decide themselves (docs/14); the values the themes had as options before. The
-    /// chrome is not tinted, the rule under H1 and H2 is on in Note62 and off in Paper and Studio.
+    /// What the built-in themes decide themselves (docs/14); the values the themes had as options before: the
+    /// chrome is not tinted. No theme draws a rule under H1 and H2.
     private static let builtInFixedVariables: [String: [String]] = [
-        "note62": ["--n62-opt-tinted-chrome: 0;", "--n62-opt-chrome-amount: 0.1;", "--n62-opt-heading-rule: 1;"],
-        "paper": ["--n62-opt-heading-rule: 0;"],
-        "studio": ["--n62-opt-heading-rule: 0;"],
+        "note62": ["--n62-opt-tinted-chrome: 0;", "--n62-opt-chrome-amount: 0.1;"]
     ]
 }
 

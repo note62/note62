@@ -38,10 +38,7 @@ struct ProposalCard: View {
                     .accessibilityHidden(true)
                 Text(title).chromeFont(11.5, .semibold).foregroundStyle(chrome.text).lineLimit(1)
             }
-            if model.isAgentWrite(proposal.id) {
-                Text("The agent wants to write this file.").chromeFont(11).foregroundStyle(chrome.muted)
-                    .frame(maxWidth: .infinity, alignment: .leading)
-            } else if !proposal.summary.isEmpty {
+            if !proposal.summary.isEmpty {
                 Text(proposal.summary).chromeFont(11).foregroundStyle(chrome.muted)
                     .frame(maxWidth: .infinity, alignment: .leading)
             }

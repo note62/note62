@@ -148,14 +148,10 @@ private struct AgentEntryView: View {
         case .user, .tool, .toolCall, .plan:
             // The tool calls are lines (`AgentStepLineView`); plans only exist for ACP agents.
             EmptyView()
-        case .permission(let card):
-            AgentPermissionCardView(card: card, model: model)
         case .externalChanges(let paths, let rescan):
             AgentExternalChangesView(paths: paths, rescan: rescan)
         case .remoteConflicts(let conflicts):
             AgentRemoteConflictsView(conflicts: conflicts)
-        case .fileChange(let change):
-            AgentFileChangeView(change: change)
         case .assistant(let text):
             Text(Self.markdown(text)).lineSpacing(3).textSelection(.enabled)
                 .frame(maxWidth: .infinity, alignment: .leading)
@@ -247,8 +243,6 @@ enum AgentTexts {
                     """)
         case .turnLimit, .conversationDeleted, .onDeviceFallback:
             String(localized: "A new conversation started.")
-        case .agentWriteRefused, .agentChangesUnknown, .agentModeLeft, .agentModeLoop, .agentNotRestricted:
-            AgentSafetyNoticeText.text(of: notice)
         }
     }
 }

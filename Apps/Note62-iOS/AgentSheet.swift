@@ -207,7 +207,6 @@ private struct AgentEmptyView: View {
     private var intro: String {
         switch model.emptyIntro {
         case .askSearchDraft: String(localized: "Ask about your notes, search them, or have the agent draft a change.")
-        case .askSearch: String(localized: "Ask about your notes or search them.")
         case .askOpenNote: String(localized: "Ask about the open note or the text you selected.")
         }
     }
@@ -217,21 +216,13 @@ private struct AgentEmptyView: View {
         case .approval:
             String(
                 localized:
-                    "The agent never changes a note on its own: you approve each change, as the permission level in Settings says."
+                    "The agent never changes a note on its own: you approve each change."
             )
-        case .readOnly: String(localized: "The agent reads and searches your notes and changes nothing.")
         case .answersOnly: String(localized: "This model only answers: it does not change your notes.")
         case .ownTools:
             String(
                 localized:
-                    // swiftlint:disable:next line_length
-                    "This agent may write with its own tools if you allow it. Note62 shows every such change with a diff, and you can undo it."
-            )
-        case .ownToolsRefused:
-            String(
-                localized:
-                    // swiftlint:disable:next line_length
-                    "Note62 refuses this agent’s own requests to write, so it has to propose changes. An agent that writes without asking cannot be stopped: Note62 then shows the change with a diff, and you can undo it."
+                    "This agent works with full rights: it reads and changes the files of your vault by itself, without asking."
             )
         }
     }
