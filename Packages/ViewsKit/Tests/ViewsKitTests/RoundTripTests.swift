@@ -103,8 +103,8 @@ private struct Random {
                     items: .notes, by: .property(name(&random)), lanes: lanes,
                     wip: random.chance(40) ? random.int(1...50) : nil))
         case 2:
-            let states = ["open", "in-progress", "done", "cancelled"]
-            let lanes = Array(states.prefix(random.int(0...4)))
+            let states = ["open", "in-progress", "done", "cancelled", "postponed"]
+            let lanes = Array(states.prefix(random.int(0...5)))
             let byTag = random.chance(50)
             let tagLanes = unique(random.int(1...4), &random, name)
             layout = .kanban(

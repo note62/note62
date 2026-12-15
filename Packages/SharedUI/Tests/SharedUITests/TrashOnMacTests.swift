@@ -75,18 +75,18 @@ import VaultKit
         #expect(session.tabs.map(\.path) == ["A.md"])
     }
 
-    @Test func theLastTabIsReplacedByAnotherNoteNotByAnEmptyWindow() async throws {
+    @Test func theLastTabIsClosedAndNothingTakesItsPlace() async throws {
         let folder = try vaultFolder()
         let session = try await session(folder)
         defer { session.stop() }
         session.open("B.md")
         #expect(await eventually { session.openNote?.path == "B.md" })
         _ = try await session.moveToTrash("B.md")
-        await session.emptyWindowTask?.value
-        // The note of the closed tab is gone; the window opened another one (docs/09).
-        #expect(session.tabs.count == 1)
-        #expect(session.activeTab?.path != nil && session.activeTab?.path != "B.md")
-        #expect(session.openNotePath != "B.md")
+        // The window stays empty (docs/09): no other note is opened and no tab is made.
+        try await Task.sleep(for: .milliseconds(300))
+        #expect(session.tabs.isEmpty)
+        #expect(session.activeTabID == nil)
+        #expect(session.openNotePath == nil)
     }
 
     @Test func aFolderClosesTheTabsOfItsNotes() async throws {

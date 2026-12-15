@@ -125,13 +125,14 @@ describe("pdf frame sources", () => {
 
 describe("tasks", () => {
   const li = (h) => h.match(/<li class="task[^>]*>.*<\/li>/g) || [];
-  it("four states with data-line", () => {
-    const h = render("- [ ] a\n- [@] b\n- [x] c\n- [X] d\n- [-] e\n");
+  it("five states with data-line", () => {
+    const h = render("- [ ] a\n- [@] b\n- [x] c\n- [X] d\n- [-] e\n- [~] f\n");
     expect(h).toMatch(/task-open" data-task="open" data-line="0"/);
     expect(h).toMatch(/task-progress" data-task="progress" data-line="1"/);
     expect(count(h, /class="task task-done"/g)).toBe(2); // [x] and [X]
     expect(h).toMatch(/task-cancelled" data-task="cancelled" data-line="4"/);
-    expect(count(h, /class="task-circle"/g)).toBe(5);
+    expect(h).toMatch(/task-postponed" data-task="postponed" data-line="5"/);
+    expect(count(h, /class="task-circle"/g)).toBe(6);
   });
   it("tokens in any order, first date only, chips", () => {
     const h = render("- [ ] Obráceně #kolo every week !!! @2026-12-11 09:30\n");
@@ -358,7 +359,8 @@ describe("what the editor (MarkdownKit) must read the same way", () => {
     expect(render("[é]\n\n[é]: /u\n")).not.toContain("<a ");
   });
   it("makes the heading of a setext heading from every line of the paragraph", () => {
-    expect(render("a\nb\n---\n")).toMatch(/<h2 id="a-b"[^>]*>a\s+b<\/h2>/);
+    expect(render("a\nb\n---\n")).toMatch(/<h2 id="a-b"[^>]*>a<br>\s*b<\/h2>/);
+    expect(render("a\nb\n---\n", { strictLineBreaks: true })).toMatch(/<h2 id="a-b"[^>]*>a\s+b<\/h2>/);
   });
 });
 

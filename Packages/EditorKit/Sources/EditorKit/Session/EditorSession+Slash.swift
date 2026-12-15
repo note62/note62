@@ -22,7 +22,7 @@ extension EditorSession {
     func templateItem(_ id: String) -> SlashItem? {
         guard id.hasPrefix("template:") else { return nil }
         return SlashItem(
-            id: id, english: id, czech: id, keywords: [], isBlock: true, symbol: "doc.badge.plus", followUp: .none,
+            id: id, english: id, czech: id, keywords: [], isBlock: true, symbol: .noteAdd, followUp: .none,
             group: .templates)
     }
 

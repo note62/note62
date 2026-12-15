@@ -32,7 +32,7 @@ struct AgentProposalCard: View {
 
     private var header: some View {
         VStack(alignment: .leading, spacing: 3) {
-            Label(title, systemImage: proposal.kind == .create ? "doc.badge.plus" : "pencil")
+            Label(title, icon: proposal.kind == .create ? .noteAdd : .edit)
                 .font(.subheadline.weight(.semibold)).lineLimit(1)
             if !proposal.summary.isEmpty {
                 Text(proposal.summary).font(.footnote).foregroundStyle(.secondary)
@@ -55,16 +55,16 @@ struct AgentProposalCard: View {
                 .frame(maxWidth: .infinity)
                 .disabled(isBusy)
             case .applied:
-                Label("Written to the note", systemImage: "checkmark.circle.fill")
+                Label("Written to the note", icon: .checkCircle)
                     .font(.footnote.weight(.medium)).foregroundStyle(.green)
             case .rejected:
-                Label("Rejected", systemImage: "xmark.circle").font(.footnote).foregroundStyle(.secondary)
+                Label("Rejected", icon: .closeCircle).font(.footnote).foregroundStyle(.secondary)
             case .conflicted:
                 Label(
                     proposal.kind == .create
                         ? "A note with this name appeared meanwhile. Nothing was written."
                         : "The note changed since this proposal. Nothing was written. Ask the agent again.",
-                    systemImage: "exclamationmark.triangle.fill"
+                    icon: .alert
                 )
                 .font(.footnote).foregroundStyle(.red)
             }

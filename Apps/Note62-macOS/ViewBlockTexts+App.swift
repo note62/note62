@@ -11,6 +11,7 @@ extension ViewBlockTexts {
         texts.stateInProgress = String(localized: "In Progress")
         texts.stateDone = String(localized: "Done")
         texts.stateCancelled = String(localized: "Cancelled")
+        texts.statePostponed = String(localized: "Postponed")
         texts.definitionError = definitionErrorText
         texts.savedViewMissing = { String(localized: "There is no saved view “\($0)”.") }
         texts.savedViewUnreadable = { String(localized: "The saved view “\($0)” cannot be read.") }

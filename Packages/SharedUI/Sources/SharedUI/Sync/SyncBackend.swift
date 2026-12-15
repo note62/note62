@@ -1,4 +1,5 @@
 import Foundation
+import LockKit
 import SyncKit
 import VaultKit
 
@@ -225,6 +226,24 @@ public struct LiveSyncBackend: SyncBackend {
             .appendingPathComponent("state-\(key)", isDirectory: true)
     }
 
+    /// The lock journal of the vault: this device's id and the encryption for the locked notes (the public key
+    /// only; nothing here needs the password).
+    static func lockSupport(for vault: Vault) -> SyncLockSupport {
+        let root = vault.rootURL
+        return SyncLockSupport(
+            deviceID: VaultSession.persistentLockDeviceID(),
+            encrypt: { data in
+                let storage = LockKeyStorage(vaultRoot: root)
+                guard let index = try? storage.loadIndex(), let files = try? storage.loadKeyFiles(),
+                    let primary = files.first(where: { $0.kid == index.primaryKid })
+                else { return nil }
+                return try? LockedFile.encrypt(data, to: primary.lockPublicKey)
+            },
+            hasKey: { kid in
+                (try? LockKeyStorage(vaultRoot: root).loadKeyFiles())?.contains { $0.kid == kid } == true
+            })
+    }
+
     public func makeAdapter(account: SyncAccount, vault: Vault) async throws -> any SyncAdapter {
         let adapter: any SyncAdapter
         switch account.kind {
@@ -257,12 +276,12 @@ public struct LiveSyncBackend: SyncBackend {
                 directory: VaultSupportFolders.history(applicationSupport: applicationSupport, vaultID: vault.id)),
             deviceName: deviceName)
         return SyncEngine(
-            local: VaultLocalStore(vault: vault),
+            local: VaultLocalStore(vault: vault, syncsLockJournal: true),
             adapter: adapter,
             storage: FileSyncStateStorage(
                 directory: Self.stateFolder(
                     applicationSupport: applicationSupport, vault: vault.id, kind: account.kind, principal: principal)),
-            history: history, options: options)
+            history: history, options: options, lock: Self.lockSupport(for: vault))
     }
 }
 

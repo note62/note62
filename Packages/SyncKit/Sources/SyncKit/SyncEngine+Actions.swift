@@ -121,7 +121,7 @@ extension SyncEngine {
     }
 
     /// Best effort check for servers without conditional writes: the remote file is still the one we decided on.
-    private func remoteMatches(_ path: String, expected: RemoteState) async throws -> Bool {
+    func remoteMatches(_ path: String, expected: RemoteState) async throws -> Bool {
         let current = try await adapter.stat(path)
         switch (expected, current) {
         case (.absent, nil): return true

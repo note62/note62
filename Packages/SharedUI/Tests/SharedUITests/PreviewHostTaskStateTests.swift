@@ -11,7 +11,7 @@ import Testing
     @Test func everyMenuStateMapsToTheMatchingMarkerAndTaskState() {
         let expected: [PreviewTaskState: (TaskMarkerState, TaskState)] = [
             .open: (.open, .open), .progress: (.inProgress, .inProgress), .done: (.done, .done),
-            .cancelled: (.cancelled, .cancelled),
+            .cancelled: (.cancelled, .cancelled), .postponed: (.postponed, .postponed),
         ]
         #expect(expected.count == PreviewTaskState.allCases.count)
         for state in PreviewTaskState.allCases {

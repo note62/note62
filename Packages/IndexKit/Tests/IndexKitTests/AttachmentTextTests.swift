@@ -280,3 +280,13 @@ final class BlockingExtractor: AttachmentTextExtractor, @unchecked Sendable {
         throw CancellationError()
     }
 }
+
+/// A protected attachment (`photo.png.n62lock`, docs/16) is cipher text: it is not an image or a PDF for the index,
+/// so nothing is ever read from it (no OCR) and its plain name is not taken for the file.
+@Suite struct ProtectedAttachmentIndexTests {
+    @Test func anEncryptedAttachmentIsNeverAnImageOrAPdf() {
+        #expect(Keys.attachmentKind("Notes/photo.png.n62lock") == "other")
+        #expect(Keys.attachmentKind("Scan.pdf.n62lock") == "other")
+        #expect(Keys.attachmentKind("photo.png") == "image")
+    }
+}

@@ -10,7 +10,7 @@ struct TaskStatisticsItems: View {
     @Environment(\.chrome) private var chrome
 
     var body: some View {
-        if session.indexState == .ready && session.index != nil {
+        if session.index != nil {
             let counts = session.taskCounts
             item("Show the open tasks", .byArea) { Text("\(counts.byArea) open") }
             item("Show the tasks due today", .today) { Text("\(counts.today) today") }
@@ -62,7 +62,7 @@ struct TagStatisticsItems: View {
     }
 
     @ViewBuilder private var items: some View {
-        if session.indexState == .ready, let statistics, !statistics.isEmpty {
+        if session.index != nil, let statistics, !statistics.isEmpty {
             Text("\(statistics.tagCount) tags")
             Text("\(statistics.taggedNoteCount) notes with tags")
             if let top = statistics.mostUsed {

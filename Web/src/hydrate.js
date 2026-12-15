@@ -95,7 +95,7 @@ export function markOverdue(root, today, time = "", labels = null) {
     if (labels) el.textContent = dueText(el.dataset.date, el.dataset.time, today, labels);
     // The task is a list item of a note or a card of a board (`div.view-card`).
     const task = el.closest("li.task, .view-card");
-    const closed = task ? task.classList.contains("task-done") || task.classList.contains("task-cancelled") : false;
+    const closed = task ? ["task-done", "task-cancelled", "task-postponed"].some((c) => task.classList.contains(c)) : false;
     const date = el.dataset.date;
     const late = date < today || (date === today && !!time && !!el.dataset.time && el.dataset.time <= time);
     el.classList.toggle("overdue", late && !closed);

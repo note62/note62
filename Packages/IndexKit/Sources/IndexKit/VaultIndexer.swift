@@ -94,9 +94,9 @@ public actor VaultIndexer {
         var existingHash: String?
     }
 
-    private let vault: Vault
+    let vault: Vault
     private let index: VaultIndex
-    private let configuration: Configuration
+    let configuration: Configuration
     private var running = false
     private var waiters: [CheckedContinuation<Void, Never>] = []
     private var pendingHints: [String: [Int: String]] = [:]
@@ -116,19 +116,26 @@ public actor VaultIndexer {
 
     /// Compares the whole vault with the index and brings the index up to date.
     ///
-    /// - Parameter deep: also reads every note whose mtime and size did not change and compares its hash. Without
+    /// - Parameters:
+    ///   - progress: called after the scan and after every batch of notes (from the indexer's tasks, not the main
+    ///     thread), so the caller can show how far the run is. The calls are cheap; throttle what they update.
+    ///   - deep: also reads every note whose mtime and size did not change and compares its hash. Without
     ///   it an edit that keeps both (to the resolution of the file system) is not noticed.
     /// - Throws: `CancellationError` (the work done so far stays, it is consistent), ``IndexError`` or a
     ///   `VaultError` when the vault folder cannot be read. Problems with single files are ``IndexIssue``s.
     @discardableResult
-    public func sync(deep: Bool = false) async throws -> IndexReport {
-        try await run(regions: [Region(path: "", subtree: true)], deep: deep)
+    public func sync(
+        deep: Bool = false, progress: (@Sendable (IndexProgress) -> Void)? = nil
+    ) async throws -> IndexReport {
+        try await run(regions: [Region(path: "", subtree: true)], deep: deep, progress: progress)
     }
 
     /// Brings the index up to date after the changes a ``VaultWatcher`` reported. Events say where to look: the
     /// disk is checked, not the kind of the event.
     @discardableResult
-    public func apply(_ changes: [VaultChange]) async throws -> IndexReport {
+    public func apply(
+        _ changes: [VaultChange], progress: (@Sendable (IndexProgress) -> Void)? = nil
+    ) async throws -> IndexReport {
         var regions: [Region] = []
         for change in changes {
             switch change {
@@ -138,24 +145,36 @@ public actor VaultIndexer {
             }
         }
         guard !regions.isEmpty else { return IndexReport() }
-        return try await run(regions: regions, deep: false)
+        return try await run(regions: regions, deep: false, progress: progress)
     }
 
     /// Applies the batches of a watcher stream until the stream ends or the task is cancelled. A failed run is
     /// reported to `onReport` and the next batch is tried (a lost `rescan` is repaired by the next ``sync(deep:)``).
+    ///
+    /// The batches that arrive while a run is in progress (a big folder copied into the vault arrives as hundreds
+    /// of events) are merged and applied by one run, so the vault is not compared again for every event.
+    /// - Parameter onProgress: the progress of every run; `nil` is passed when the queue became empty.
     public func follow(
-        _ changes: AsyncStream<[VaultChange]>, onReport: (@Sendable (Result<IndexReport, Error>) -> Void)? = nil
+        _ changes: AsyncStream<[VaultChange]>, onReport: (@Sendable (Result<IndexReport, Error>) -> Void)? = nil,
+        onProgress: (@Sendable (IndexProgress?) -> Void)? = nil
     ) async {
-        for await batch in changes {
+        let queue = ChangeQueue()
+        let reader = Task {
+            for await batch in changes { await queue.add(batch) }
+            await queue.finish()
+        }
+        defer { reader.cancel() }
+        while let batch = await queue.next() {
             if Task.isCancelled { return }
             do {
-                let report = try await apply(batch)
+                let report = try await apply(batch, progress: onProgress)
                 onReport?(.success(report))
             } catch is CancellationError {
                 return
             } catch {
                 onReport?(.failure(error))
             }
+            if await queue.isEmpty { onProgress?(nil) }
         }
     }
 
@@ -250,7 +269,9 @@ public actor VaultIndexer {
         var staleIssues: [String] = []
     }
 
-    private func run(regions requested: [Region], deep: Bool) async throws -> IndexReport {
+    private func run(
+        regions requested: [Region], deep: Bool, progress: (@Sendable (IndexProgress) -> Void)? = nil
+    ) async throws -> IndexReport {
         await acquire()
         defer { release() }
         try Task.checkCancellation()
@@ -260,6 +281,7 @@ public actor VaultIndexer {
         let started = configuration.clock()
         let now = started.timeIntervalSince1970
 
+        progress?(IndexProgress(phase: .scanning))
         // 1. The disk and the index, restricted to the regions.
         var disk: [String: DiskItem] = [:]
         var listings: [Listing] = []
@@ -295,11 +317,16 @@ public actor VaultIndexer {
 
         // 3. Notes in batches: read and parse outside the database, write in one transaction per batch.
         let size = max(1, configuration.batchSize)
-        for start in stride(from: 0, to: difference.work.count, by: size) {
+        let total = difference.work.count
+        progress?(IndexProgress(phase: .writing, processed: 0, total: total, problems: report.problems))
+        for start in stride(from: 0, to: total, by: size) {
             try Task.checkCancellation()
-            let batch = Array(difference.work[start..<min(start + size, difference.work.count)])
+            let batch = Array(difference.work[start..<min(start + size, total)])
             let state = try await writeBatch(batch, now: now)
             merge(&report, state.report)
+            progress?(
+                IndexProgress(
+                    phase: .writing, processed: start + batch.count, total: total, problems: report.problems))
         }
 
         if backfill {
@@ -354,9 +381,12 @@ public actor VaultIndexer {
             writes.append(NoteWrite(kind: kind, forceUID: forcedUIDs[key], hints: hints))
         }
         let toWrite = writes
+        let batchItems = batch.map(\.item)
         let state = try await index.write { db -> WriteState in
             var state = WriteState()
-            for write in toWrite { try IndexWriter.apply(write, db: db, now: now, state: &state) }
+            for (item, write) in zip(batchItems, toWrite) {
+                try Self.applyIsolated(write, item: item, db: db, now: now, state: &state)
+            }
             try IndexWriter.resolveLinks(db: db, state: &state)
             // A note that was removed, locked or edited may have been the last one that used a file: its text goes now.
             state.report.attachmentTextRemoved += try IndexWriter.removeUnusedAttachmentText(db: db)
@@ -536,65 +566,5 @@ extension VaultIndexer {
                 other != region && other.subtree && other.contains(region.path)
             }
         }.sorted { $0.path < $1.path }
-    }
-
-    // MARK: Parsing
-
-    private func parse(_ batch: [WorkItem]) async throws -> [NoteWrite.Kind] {
-        let vault = self.vault
-        let workers = max(1, min(configuration.concurrency, batch.count))
-        return try await withThrowingTaskGroup(of: [(Int, NoteWrite.Kind)].self) { group in
-            for worker in 0..<workers {
-                group.addTask {
-                    var output: [(Int, NoteWrite.Kind)] = []
-                    var position = worker
-                    while position < batch.count {
-                        try Task.checkCancellation()
-                        output.append((position, try Self.load(batch[position], vault: vault)))
-                        position += workers
-                    }
-                    return output
-                }
-            }
-            var all: [(Int, NoteWrite.Kind)] = []
-            for try await part in group { all += part }
-            return all.sorted { $0.0 < $1.0 }.map(\.1)
-        }
-    }
-
-    /// Reads a note the way VaultKit does (`openat` with `O_NOFOLLOW` along the path), so that a link put in place
-    /// of the note or of a folder after the scan is not followed. The hash is the one of the text as VaultKit gives
-    /// it (UTF-8 without a BOM), the same for every run.
-    static func load(_ work: WorkItem, vault: Vault) throws -> NoteWrite.Kind {
-        let item = work.item
-        let text: String
-        do {
-            text = try vault.readNote(at: item.path)
-        } catch VaultError.symbolicLink {
-            return .problem(
-                path: item.path, kind: .symbolicLink, message: "symbolic links are not followed", mtime: item.mtime,
-                size: item.size)
-        } catch VaultError.notUTF8 {
-            return .problem(
-                path: item.path, kind: .notUTF8, message: "invalid UTF-8", mtime: item.mtime, size: item.size)
-        } catch let error as VaultError where error.isRootChange {
-            throw error  // the vault is gone, not the file: nothing may be removed because of it
-        } catch {
-            return .problem(
-                path: item.path, kind: .unreadable, message: (error as NSError).localizedDescription,
-                mtime: item.mtime, size: item.size)
-        }
-        let hash = noteContentHash(text)
-        if hash == work.existingHash { return .unchanged(path: item.path, mtime: item.mtime, size: item.size) }
-        return .parsed(
-            NoteParser.parse(text: text, path: item.path, mtime: item.mtime, size: item.size, hash: hash))
-    }
-}
-
-extension VaultError {
-    /// The vault folder itself is not what it was (moved, replaced, unmounted).
-    fileprivate var isRootChange: Bool {
-        if case .vaultRootChanged = self { return true }
-        return false
     }
 }

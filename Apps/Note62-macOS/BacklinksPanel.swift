@@ -29,11 +29,11 @@ struct BacklinksPanel: View {
                     ProgressView("Indexing…").frame(maxWidth: .infinity, maxHeight: .infinity)
                 } else if session.index == nil {
                     PanelEmpty(
-                        symbol: "link", title: "Backlinks are not available",
+                        symbol: .link, title: "Backlinks are not available",
                         text: "The index of the vault is not ready.")
                 } else if let path = notePath, session.root.item(at: path)?.isLocked == true {
                     PanelEmpty(
-                        symbol: "lock", title: "Locked note",
+                        symbol: .lock, title: "Locked note",
                         text: "The index does not know the links of locked notes.")
                 } else {
                     list
@@ -66,11 +66,9 @@ struct BacklinksPanel: View {
     private var list: some View {
         ScrollView {
             LazyVStack(alignment: .leading, spacing: 0) {
-                PanelSectionTitle(title: "Linked Mentions", count: result.linked.count)
-                if result.linked.isEmpty {
-                    Text("No note links here yet.").chromeFont(12).foregroundStyle(chrome.muted)
-                        .padding(.horizontal, 14).padding(.vertical, 4)
-                }
+                PanelSectionTitle(
+                    title: "Links to this note", count: result.linked.count,
+                    help: "Notes that link to this note with [[…]] or embed it.")
                 ForEach(result.linked) { group in
                     // Only the name of the note: the raw Markdown of the line with the link said little (docs/09).
                     VStack(alignment: .leading, spacing: 0) {
@@ -78,7 +76,7 @@ struct BacklinksPanel: View {
                             session.open(group.path, line: group.mentions.first?.line)
                         } label: {
                             HStack(spacing: 6) {
-                                Image(systemName: "doc.text").font(.system(size: 11)).foregroundStyle(chrome.muted)
+                                AppIconView(.note, size: 12).foregroundStyle(chrome.muted)
                                 Text(group.title).lineLimit(1)
                             }
                             .chromeFont(12.5, .medium)
@@ -91,11 +89,9 @@ struct BacklinksPanel: View {
                     .padding(.bottom, 4)
                     .accessibilityElement(children: .contain)
                 }
-                PanelSectionTitle(title: "Unlinked Mentions", count: result.unlinked.count)
-                if result.unlinked.isEmpty {
-                    Text("No other note mentions the name.").chromeFont(12).foregroundStyle(chrome.muted)
-                        .padding(.horizontal, 14).padding(.vertical, 4)
-                }
+                PanelSectionTitle(
+                    title: "Mention the name", count: result.unlinked.count,
+                    help: "Notes that have the name or an alias of this note as plain text, without a link.")
                 ForEach(result.unlinked) { mention in
                     VStack(alignment: .leading, spacing: 1) {
                         HStack(spacing: 6) {
@@ -103,7 +99,7 @@ struct BacklinksPanel: View {
                                 session.open(mention.path, line: mention.line)
                             } label: {
                                 HStack(spacing: 6) {
-                                    Image(systemName: "doc.text").font(.system(size: 11)).foregroundStyle(chrome.muted)
+                                    AppIconView(.note, size: 12).foregroundStyle(chrome.muted)
                                     Text(mention.title).lineLimit(1)
                                 }
                                 .chromeFont(12.5, .medium)
@@ -111,9 +107,10 @@ struct BacklinksPanel: View {
                             }
                             .buttonStyle(.plain)
                             Spacer(minLength: 0)
-                            Button("Link") { link(mention) }
+                            Button("Add link") { link(mention) }
                                 .controlSize(.small)
-                                .accessibilityLabel(Text("Link the mention in \(mention.title)"))
+                                .help("Turns the first mention in this note into a link [[Name]]")
+                                .accessibilityLabel(Text("Add link to the mention in \(mention.title)"))
                         }
                     }
                     .padding(.horizontal, 14)

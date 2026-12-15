@@ -15,7 +15,7 @@ enum TaskLineEditor {
         }
         switch change {
         case .setState(let state, let today):
-            let finishes = task.state == .open || task.state == .inProgress
+            let finishes = task.state == .open || task.state == .inProgress || task.state == .postponed
             let completion = TaskItem.completeRecurring(in: text, line: line, today: today)
             if state == .done, finishes, task.recurrence != nil, let completion {
                 return completion.text

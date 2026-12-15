@@ -38,8 +38,8 @@ struct VaultSettingsView: View {
     }
 
     @ViewBuilder private var rolesPart: some View {
-        if let vault = active.service?.vault {
-            VaultRolesForm(vault: vault) { active.session?.folderRolesDidChange() }.id(vault.id)
+        if let vault = active.service?.vault, let session = active.session {
+            VaultRolesForm(vault: vault, session: session) { session.folderRolesDidChange() }.id(vault.id)
         } else {
             Form {
                 Text("Open a vault to set the roles of its folders.").foregroundStyle(.secondary)
@@ -91,6 +91,7 @@ enum SearchSettings {
 
 private struct VaultRolesForm: View {
     let vault: Vault
+    let session: VaultSession
     /// Called after a role changed: the session follows (the daily folder, the daily note commands).
     let didChange: () -> Void
     @Environment(\.chrome) private var chrome
@@ -98,8 +99,9 @@ private struct VaultRolesForm: View {
     @State private var folders: [String]
     @State private var failure: String?
 
-    init(vault: Vault, didChange: @escaping () -> Void) {
+    init(vault: Vault, session: VaultSession, didChange: @escaping () -> Void) {
         self.vault = vault
+        self.session = session
         self.didChange = didChange
         _roles = State(initialValue: vault.folderRoles)
         _folders = State(initialValue: Self.topLevelFolders(of: vault))
@@ -120,6 +122,7 @@ private struct VaultRolesForm: View {
             } footer: {
                 Text("Folder roles hint")
             }
+            HomePageSection(session: session)
             Section {
                 HStack {
                     Button("Create PARA Structure") { applyTemplate() }
@@ -220,7 +223,7 @@ struct RoleFolderPopup: View {
             Divider()
             Picker("", selection: $selection) {
                 ForEach(folders, id: \.self) { name in
-                    Label(name, systemImage: "folder").tag(RoleChoice.folder(name))
+                    Label(name, icon: .folder).tag(RoleChoice.folder(name))
                 }
             }
             .pickerStyle(.inline)
@@ -228,7 +231,7 @@ struct RoleFolderPopup: View {
         } label: {
             HStack(spacing: 6) {
                 current.lineLimit(1)
-                Image(systemName: "chevron.up.chevron.down").font(.system(size: 8, weight: .semibold))
+                AppIconView(.chevronsUpDown, size: 9)
             }
         }
         .menuStyle(.button)
@@ -241,7 +244,7 @@ struct RoleFolderPopup: View {
         switch selection {
         case .notAssigned: Text("Not assigned").italic().foregroundStyle(chrome.muted)
         case .dontUse: Text("Don’t use").italic().foregroundStyle(chrome.muted)
-        case .folder(let name): Label(name, systemImage: "folder")
+        case .folder(let name): Label(name, icon: .folder)
         }
     }
 }

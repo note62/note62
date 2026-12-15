@@ -256,11 +256,13 @@ private func listTasksTool(_ configuration: NoteToolsConfiguration, _ access: No
     MCPTool(
         name: "list_tasks", title: "Tasks",
         description:
-            "Tasks of the vault by view (docs/07): today, overdue, upcoming, in-progress, no-date, tag, done. "
-            + "Tasks of locked notes are not included. Lines are 1-based.",
+            "Tasks of the vault by view (docs/07): today, overdue, upcoming, in-progress, postponed, no-date, tag, done. "
+            + "Tasks of locked notes and of the archive are not included (name a folder in the archive to get them). "
+            + "Lines are 1-based.",
         inputSchema: objectSchema([
             "view": [
-                "type": "string", "enum": ["today", "overdue", "upcoming", "in-progress", "no-date", "tag", "done"],
+                "type": "string",
+                "enum": ["today", "overdue", "upcoming", "in-progress", "postponed", "no-date", "tag", "done"],
                 "description": "The view (default 'today'). 'tag' needs the 'tag' argument.",
             ],
             "folder": ["type": "string", "description": "Only tasks of notes in this folder and below."],
@@ -351,6 +353,7 @@ private func taskJSON(_ indexed: IndexedTask, group: String) -> JSONValue {
     case .inProgress: state = "in-progress"
     case .done: state = "done"
     case .cancelled: state = "cancelled"
+    case .postponed: state = "postponed"
     }
     var item: [String: JSONValue] = [
         "id": .string(indexed.id), "path": .string(indexed.notePath), "line": .int(indexed.line + 1),

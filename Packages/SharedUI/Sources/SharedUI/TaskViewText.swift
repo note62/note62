@@ -1,4 +1,5 @@
 import Foundation
+import IconKit
 import SwiftUI
 import TasksKit
 
@@ -10,6 +11,7 @@ public enum TaskViewTitle {
         case .overdue: Text("Overdue")
         case .upcoming: Text("Upcoming")
         case .inProgress: Text("In Progress")
+        case .postponed: Text("Postponed")
         case .noDate: Text("No Date")
         case .done: Text("Done")
         case .byArea: Text("By Area")
@@ -25,6 +27,7 @@ public enum TaskViewTitle {
         case .overdue: String(localized: "Overdue")
         case .upcoming: String(localized: "Upcoming")
         case .inProgress: String(localized: "In Progress")
+        case .postponed: String(localized: "Postponed")
         case .noDate: String(localized: "No Date")
         case .done: String(localized: "Done")
         case .byArea: String(localized: "By Area")
@@ -34,17 +37,18 @@ public enum TaskViewTitle {
     }
 
     /// The small icon of the tab of a view.
-    public static func symbol(_ kind: TaskViewKind) -> String {
+    public static func symbol(_ kind: TaskViewKind) -> AppIcon {
         switch kind {
-        case .today: "star"
-        case .overdue: "exclamationmark.circle"
-        case .upcoming: "calendar.badge.clock"
-        case .inProgress: "circle.lefthalf.filled"
-        case .noDate: "tray"
-        case .done: "checkmark.circle"
-        case .byArea: "square.grid.2x2"
-        case .byPriority: "exclamationmark.3"
-        case .tag: "number"
+        case .today: .favorite
+        case .overdue: .errorCircle
+        case .upcoming: .calendarClock
+        case .inProgress: .inProgress
+        case .postponed: .history
+        case .noDate: .inbox
+        case .done: .checkCircle
+        case .byArea: .area
+        case .byPriority: .priority
+        case .tag: .number
         }
     }
 }

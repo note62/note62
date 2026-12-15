@@ -26,7 +26,7 @@ struct ViewBarView: View {
             Button {
                 showsAdvanced.toggle()
             } label: {
-                Label("Advanced", systemImage: showsAdvanced ? "chevron.down" : "chevron.right")
+                Label("Advanced", icon: showsAdvanced ? .chevronDown : .chevronRight)
                     .labelStyle(.titleAndIcon)
             }
             .buttonStyle(AppButtonStyle(showsAdvanced ? .selected : .text, palette: chrome))
@@ -88,8 +88,7 @@ private struct SectionButton: View {
             isOpen.wrappedValue.toggle()
         } label: {
             HStack(spacing: 5) {
-                Image(systemName: section.symbol)
-                    .font(.system(size: 11))
+                AppIconView(section.symbol, size: 12)
                     .foregroundStyle(chrome.muted)
                     .accessibilityHidden(true)
                 Text(section.title)

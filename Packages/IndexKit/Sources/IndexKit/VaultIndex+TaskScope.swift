@@ -1,0 +1,52 @@
+import Foundation
+import GRDB
+import VaultKit
+
+extension VaultIndex {
+    /// The one place that says which notes the task overviews leave out (docs/07, "Archiv a koš"): the sidebar
+    /// counts, the views, the kanban and calendar, the tags of tasks, the notifications, the `tasks` blocks and the
+    /// tools of the agent and of MCP all read tasks through the queries that put these conditions into their SQL.
+    /// A new reason to leave a note out is one more condition here.
+    ///
+    /// - The trash (`.trash/`) is never part of the index (the scan ignores it); the condition keeps rows that an
+    ///   older build might have left there out as well.
+    /// - The folder with the role Archive, with the folders below it, unless `folder` (the folder a view or a block
+    ///   asks for) is that folder or lies in it: a view that names the archive gets what is in it.
+    /// - A note with `task_scope: local` in its frontmatter (docs/07): its checklist is for the note only. The flag
+    ///   is stored with the note, so a change of the property shows after the note is indexed again.
+    /// - The folders with the role "Tasks only in notes", with the folders below them: the same as the property in
+    ///   every note there. Unlike the archive there is no exception for a view that names the folder.
+    ///
+    /// Tasks of one note (``tasks(inNote:)``) and one task by its identity (``task(id:)``) are not an overview and
+    /// are not filtered.
+    ///
+    /// - Parameters:
+    ///   - folder: the folder of the query, if it has one.
+    ///   - notes: the alias of the `notes` table in the query.
+    /// - Returns: conditions to join with `AND`; never empty.
+    func overviewConditions(folder: String? = nil, notes alias: String = "n") -> ([String], StatementArguments) {
+        let column = "\(alias).path_key"
+        var conditions: [String] = []
+        var arguments = StatementArguments()
+        func leaveOut(_ path: String) {
+            let (condition, found) = Region(path: path, subtree: true).sqlCondition(column: column)
+            conditions.append("NOT \(condition)")
+            arguments += found
+        }
+        conditions.append("\(alias).local_tasks = 0")
+        leaveOut(Vault.trashFolderName)
+        if let archive = Self.usableFolder(archiveFolder) {
+            let wanted = Self.normalizedFolder(folder)
+            if wanted.map({ !VaultPath.isDescendant($0, of: archive) }) ?? true { leaveOut(archive) }
+        }
+        for local in localTaskFolders.compactMap(Self.usableFolder) { leaveOut(local) }
+        return (conditions, arguments)
+    }
+
+    /// A folder as a path of the vault; `nil` for none or for the root (which would leave out everything).
+    private static func usableFolder(_ path: String?) -> String? {
+        guard let path else { return nil }
+        let folder = VaultPath.components(path).joined(separator: "/")
+        return folder.isEmpty ? nil : folder
+    }
+}

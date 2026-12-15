@@ -31,8 +31,6 @@ public struct AgentSettings: Sendable, Codable, Equatable {
     public var ollamaURL: URL?
     /// The basic instructions of the agent (the system prompt); `nil` is the default text (`AgentInstructions`).
     public var instructions: String?
-    /// What the tools of Note62 let the agent do (`AgentPermissionLevel`).
-    public var permission = AgentPermissionLevel.standard
     /// Agents the person switched off for the panel, by `AgentChoiceKey` (`acp:<id>`, `api:<provider>`, `device`).
     public var disabledAgents: [String] = []
     /// After how many days a saved conversation is deleted (docs/08, "Historie konverzací"); `0` keeps them for ever.
@@ -41,7 +39,7 @@ public struct AgentSettings: Sendable, Codable, Equatable {
     public static let defaultRetentionDays = 90
 
     /// What a vault starts with (docs/09): no agent, no provider (every provider and the model of the device are off in
-    /// the panel), the default permission level. API keys are kept for the whole device, so they are not part of it.
+    /// the panel), API keys are kept for the whole device, so they are not part of it.
     public static var forNewVault: AgentSettings {
         var settings = AgentSettings()
         settings.disabledAgents =
@@ -75,7 +73,6 @@ public struct AgentSettings: Sendable, Codable, Equatable {
         // Settings of an older version have none of these: the defaults apply.
         instructions = (try? container.decodeIfPresent(String.self, forKey: .instructions))
             .flatMap { AgentInstructions.stored($0) }
-        permission = (try? container.decodeIfPresent(AgentPermissionLevel.self, forKey: .permission)) ?? .standard
         disabledAgents = (try? container.decodeIfPresent([String].self, forKey: .disabledAgents)) ?? []
         historyRetentionDays =
             ((try? container.decodeIfPresent(Int.self, forKey: .historyRetentionDays)) ?? nil)

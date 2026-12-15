@@ -20,7 +20,7 @@ public struct PreviewLinkTarget: Sendable, Hashable {
 
 /// One task of a ```` ```tasks ```` block, as the host computed it from the index.
 public struct PreviewTaskItem: Sendable, Hashable {
-    /// `open`, `progress`, `done` or `cancelled`.
+    /// `open`, `progress`, `done`, `cancelled` or `postponed`.
     public var state: String
     public var text: String
     /// The note of the task, its 0-based line and the line as the index knew it. Without a path the circle does nothing.
@@ -146,6 +146,9 @@ public struct PreviewEnvironment: Sendable, Equatable {
     public var diagramIncludes: [String: [String: PreviewDiagramInclude]]?
     /// Strings the page shows itself (callout titles, task states ...). Defaults to the localised ones.
     public var labels: [String: String]
+    /// A single line break stays a soft break (a space), as CommonMark has it. Off by default: the page draws
+    /// it as `<br>` like Obsidian (docs/02). The file never changes, only the drawing.
+    public var strictLineBreaks: Bool
 
     public init(
         links: [String: PreviewLinkTarget] = [:],
@@ -154,7 +157,8 @@ public struct PreviewEnvironment: Sendable, Equatable {
         taskViews: [String: PreviewTaskView] = [:],
         viewBlocks: [String: PreviewViewBlock] = [:],
         diagramIncludes: [String: [String: PreviewDiagramInclude]]? = nil,
-        labels: [String: String] = PreviewLabels.localized()
+        labels: [String: String] = PreviewLabels.localized(),
+        strictLineBreaks: Bool = false
     ) {
         self.links = links
         self.noteLinks = noteLinks
@@ -163,6 +167,7 @@ public struct PreviewEnvironment: Sendable, Equatable {
         self.viewBlocks = viewBlocks
         self.diagramIncludes = diagramIncludes
         self.labels = labels
+        self.strictLineBreaks = strictLineBreaks
     }
 
     /// The JSON the page reads (`environment` of `window.note62.update`).
@@ -174,6 +179,7 @@ public struct PreviewEnvironment: Sendable, Equatable {
             "taskViews": taskViews.mapValues(\.json),
             "viewBlocks": viewBlocks.mapValues(\.json),
             "labels": labels,
+            "strictLineBreaks": strictLineBreaks,
         ]
         if let diagramIncludes { object["diagramIncludes"] = diagramIncludes.mapValues { $0.mapValues(\.json) } }
         return object
@@ -188,7 +194,7 @@ public enum PreviewLabels {
         for type in ["note", "info", "tip", "success", "question", "warning", "danger", "bug", "example", "quote"] {
             labels["callout.\(type)"] = string("callout.\(type)")
         }
-        for state in ["open", "progress", "done", "cancelled"] {
+        for state in ["open", "progress", "done", "cancelled", "postponed"] {
             labels["task.\(state)"] = string("task.\(state)")
         }
         // The page writes dates like the app does (the same ICU locale, region included).

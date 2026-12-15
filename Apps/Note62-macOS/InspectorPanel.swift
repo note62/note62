@@ -22,13 +22,13 @@ enum InspectorTab: String, CaseIterable, Identifiable {
         }
     }
 
-    var symbol: String {
+    var symbol: AppIcon {
         switch self {
-        case .agent: "sparkles"
-        case .backlinks: "link"
-        case .outline: "list.bullet.indent"
-        case .properties: "list.bullet.rectangle"
-        case .info: "info.circle"
+        case .agent: .agent
+        case .backlinks: .link
+        case .outline: .outline
+        case .properties: .properties
+        case .info: .info
         }
     }
 }
@@ -76,7 +76,7 @@ struct InspectorPanel: View {
             }
             Spacer(minLength: 0)
             HeaderIconButton(
-                symbol: "sidebar.right", label: "Hide Right Panel", help: "Hide the right panel (⇧⌘A)", action: hide)
+                symbol: .rightPanel, label: "Hide Right Panel", help: "Hide the right panel (⇧⌘A)", action: hide)
         }
         .padding(.horizontal, 8)
         .frame(maxWidth: .infinity)
@@ -117,8 +117,7 @@ private struct InspectorTabButton: View {
 
     var body: some View {
         Button(action: action) {
-            Image(systemName: item.symbol)
-                .font(.system(size: 13, weight: .regular))
+            AppIconView(item.symbol, size: 14.5)
                 .foregroundStyle(isSelected ? chrome.accentText : (hovering ? chrome.text : chrome.muted))
                 .frame(width: 28, height: 26)
                 .background(
@@ -166,6 +165,7 @@ extension PanelHeader where Actions == EmptyView {
 struct PanelSectionTitle: View {
     let title: LocalizedStringKey
     var count: Int?
+    var help: LocalizedStringKey?
     @Environment(\.chrome) private var chrome
 
     var body: some View {
@@ -180,6 +180,7 @@ struct PanelSectionTitle: View {
         .padding(.bottom, 4)
         .frame(maxWidth: .infinity, alignment: .leading)
         .accessibilityAddTraits(.isHeader)
+        .help(help ?? "")
     }
 }
 
@@ -221,25 +222,25 @@ struct PanelNoNote: View {
     var body: some View {
         if session.showsNonNote {
             PanelEmpty(
-                symbol: "doc.text", title: "Only for notes",
+                symbol: .note, title: "Only for notes",
                 text: "This card describes a note. A view, a list of tasks, an attachment or a diagram file has none."
             )
         } else {
-            PanelEmpty(symbol: "doc.text", title: "No note selected", text: "Pick a note in the sidebar.")
+            PanelEmpty(symbol: .note, title: "No note selected", text: "Pick a note in the sidebar.")
         }
     }
 }
 
 /// What a tab says when it has nothing to show.
 struct PanelEmpty: View {
-    let symbol: String
+    let symbol: AppIcon
     let title: LocalizedStringKey
     var text: LocalizedStringKey?
     @Environment(\.chrome) private var chrome
 
     var body: some View {
         VStack(spacing: 6) {
-            Image(systemName: symbol).font(.system(size: 20, weight: .light)).foregroundStyle(chrome.faint)
+            AppIconView(symbol, size: 22).foregroundStyle(chrome.faint)
             Text(title).chromeFont(12.5, .semibold).foregroundStyle(chrome.text)
             if let text {
                 Text(text).chromeFont(12).foregroundStyle(chrome.muted).multilineTextAlignment(.center)

@@ -106,6 +106,9 @@ public enum ACPPromptBlock: Sendable, Equatable {
     case text(String)
     /// A file the agent may read through `fs/read_text_file` (an absolute `file://` URI).
     case resourceLink(uri: String, name: String, mimeType: String? = nil)
+    /// An image (`ImageContent`): base64 data and the MIME type. Only for an agent that announced
+    /// `promptCapabilities.image`.
+    case image(data: Data, mimeType: String)
 
     var json: JSONValue {
         switch self {
@@ -115,6 +118,10 @@ public enum ACPPromptBlock: Sendable, Equatable {
             var object: [String: JSONValue] = ["type": "resource_link", "uri": .string(uri), "name": .string(name)]
             if let mimeType { object["mimeType"] = .string(mimeType) }
             return .object(object)
+        case .image(let data, let mimeType):
+            return .object([
+                "type": "image", "data": .string(data.base64EncodedString()), "mimeType": .string(mimeType),
+            ])
         }
     }
 }
@@ -318,49 +325,7 @@ public struct ACPPermissionOption: Sendable, Equatable {
     }
 }
 
-/// `session/request_permission`: the agent asks before it does something. `toolCall` is Agent-authored text, show
-/// it as such.
-public struct ACPPermissionRequest: Sendable, Equatable {
-    public var sessionID: ACPSessionID
-    public var toolCall: ACPToolCall
-    public var options: [ACPPermissionOption]
-
-    public init(sessionID: ACPSessionID, toolCall: ACPToolCall, options: [ACPPermissionOption]) {
-        self.sessionID = sessionID
-        self.toolCall = toolCall
-        self.options = options
-    }
-}
-
-public enum ACPPermissionDecision: Sendable, Equatable {
-    /// The user chose one of the offered options.
-    case selected(optionID: String)
-    /// The user closed the question, or the turn was cancelled. The agent must not treat it as approval.
-    case cancelled
-}
-
-/// The application's answer to permission requests (a card with the options the agent offered).
-public protocol ACPPermissionHandler: Sendable {
-    /// Waits for the user. The task is cancelled when the turn is cancelled or the agent disconnects; the result of
-    /// a cancelled call is ignored.
-    func decide(_ request: ACPPermissionRequest) async -> ACPPermissionDecision
-}
-
-/// Rejects everything. For tests, and for a client nobody is attending.
-public struct ACPDenyingPermissionHandler: ACPPermissionHandler {
-    public init() {}
-    public func decide(_ request: ACPPermissionRequest) async -> ACPPermissionDecision { .cancelled }
-}
-
 // MARK: - Events
-
-/// A change in the vault that did not come through ACP (see `ACPClient.vaultDidChange`).
-public struct ACPExternalChange: Sendable, Equatable {
-    /// Vault-relative paths of notes or folders that changed.
-    public var paths: [String]
-    /// The watcher lost events: compare the whole vault.
-    public var needsRescan: Bool
-}
 
 /// What the application watches (`ACPClient.events`).
 public enum ACPEvent: Sendable {
@@ -368,22 +333,6 @@ public enum ACPEvent: Sendable {
     /// Limits an agent reported outside of `usage_update` (a window of a subscription in the `_meta` of another
     /// update or of the notification).
     case quota(sessionID: ACPSessionID, AgentQuotaUpdate)
-    /// The agent wants to write a file. `proposal` is pending; approving or rejecting it in the `ProposalStore`
-    /// answers the agent's request.
-    case proposalCreated(sessionID: ACPSessionID, EditProposal)
-    /// The vault changed while a turn was running, and not because of an approved proposal: the agent probably wrote
-    /// with its own tools (docs/08, "Riziko").
-    case externalChange(ACPExternalChange)
-    /// The turn is over: these are the notes the agent changed with its own tools, each with the text before and after
-    /// (`ACPClient.revert(path:)` undoes one). Comes before `turnEnded`, and only when there is something to tell.
-    case changesSettled([ACPFileChange])
-    /// The turn is over, but the vault could not be compared with the state before it: the agent may have changed notes.
-    case changesUnknown
-    /// The agent left the mode the client had put it in (`current_mode_update`); `restored` says whether the client put
-    /// it back.
-    case modeLeft(mode: String, restored: Bool)
-    /// The agent kept leaving the mode, so the turn was cancelled (`session/cancel`).
-    case modeLoopStopped
     /// The agent read this note (vault-relative path) through `fs/read_text_file`: its text is in the conversation.
     case noteRead(sessionID: ACPSessionID, path: String)
     /// `prompt` is about to return: every update of the turn is in the stream before this event.

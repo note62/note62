@@ -124,6 +124,7 @@ import VaultKit
 
         #expect(dialog.needsSetUp)
         #expect(!dialog.canPerform)
+        await dialog.loadPlan()
         dialog.password = "pw"
         dialog.repeated = "other"
         #expect(!dialog.canPerform, "the two passwords must match")
@@ -136,6 +137,40 @@ import VaultKit
         #expect(folder.exists("Secret.md.n62lock") && !folder.exists("Secret.md"))
     }
 
+    @Test func protectingWaitsUntilThePlanOfTheAttachmentsIsRead() async throws {
+        let folder = try lockNotesFolder()
+        let session = try await makeLockSession(folder, services: lockServices())
+        defer { session.stop() }
+        _ = try await session.locks.setUp(password: "pw", withRecovery: false)
+        let dialog = LockFlowModel(session: session, flow: .lock(path: "Secret.md", isFolder: false))
+        var duringPlanning: (Bool, Bool)?
+        dialog.whilePlanning = { duringPlanning = (dialog.isPlanning, dialog.canPerform) }
+
+        await dialog.loadPlan()
+        #expect(duringPlanning?.0 == true && duringPlanning?.1 == false, "no protecting before the plan is known")
+        #expect(!dialog.isPlanning && dialog.canPerform)
+    }
+
+    /// Whatever comes of reading the plan (nothing to read, a task that is cancelled), the dialog is not left waiting.
+    @Test func theDialogIsNotLeftWaitingWhenThePlanIsMissingOrTheTaskIsCancelled() async throws {
+        let folder = try lockNotesFolder()
+        let session = try await makeLockSession(folder, services: lockServices())
+        defer { session.stop() }
+        _ = try await session.locks.setUp(password: "pw", withRecovery: false)
+        let missing = LockFlowModel(session: session, flow: .lock(path: "Nowhere", isFolder: true))
+        #expect(missing.isPlanning && !missing.canPerform)
+        await missing.loadPlan()
+        #expect(!missing.isPlanning && missing.canPerform && missing.plan.exclusive.isEmpty)
+
+        let cancelled = LockFlowModel(session: session, flow: .lock(path: "Secret.md", isFolder: false))
+        let task = Task { await cancelled.loadPlan() }
+        task.cancel()
+        await task.value
+        #expect(!cancelled.isPlanning && cancelled.canPerform)
+        // A flow that has no plan to read is never waiting.
+        #expect(!LockFlowModel(session: session, flow: .unlockAll).isPlanning)
+    }
+
     @Test func protectingWithKeysAlreadySetUpClosesTheDialog() async throws {
         let folder = try lockNotesFolder()
         let session = try await makeLockSession(folder, services: lockServices())
@@ -144,9 +179,33 @@ import VaultKit
         let dialog = LockFlowModel(session: session, flow: .lock(path: "Secret.md", isFolder: false))
 
         #expect(!dialog.needsSetUp)
+        #expect(!dialog.canPerform, "the plan of the attachments is not read yet")
+        await dialog.loadPlan()
         #expect(dialog.canPerform)
         #expect(await dialog.perform())
         #expect(dialog.error == nil && dialog.recovery == nil && !dialog.isDone)
+        #expect(folder.exists("Secret.md.n62lock"))
+    }
+
+    /// A shared attachment that appeared after the dialog showed its plan is not handled by a choice nobody saw: the
+    /// dialog shows the new plan and protects nothing until asked again.
+    @Test func aPlanThatChangedBeforeProtectingIsShownFirst() async throws {
+        let folder = try TempFolder()
+        try folder.write("Secret.md", "# Secret\n\n![[chart.png]]\n")
+        try folder.writeBytes("attachments/chart.png", [0x89, 0x50, 0x4E, 0x47])
+        let session = try await makeLockSession(folder, services: lockServices())
+        defer { session.stop() }
+        _ = try await session.locks.setUp(password: "pw", withRecovery: false)
+        let dialog = LockFlowModel(session: session, flow: .lock(path: "Secret.md", isFolder: false))
+        await dialog.loadPlan()
+        #expect(dialog.plan.shared.isEmpty)
+        try folder.write("Public.md", "# Public\n\n![[chart.png]]\n")
+        await session.reload()
+        #expect(!(await dialog.perform()))
+        #expect(dialog.plan.shared.map(\.path) == ["attachments/chart.png"])
+        #expect(dialog.error != nil)
+        #expect(!folder.exists("Secret.md.n62lock"))
+        #expect(await dialog.perform())
         #expect(folder.exists("Secret.md.n62lock"))
     }
 
@@ -210,9 +269,9 @@ import VaultKit
     }
 
     @Test func biometryKindsHaveASymbolAndATitle() {
-        #expect(BiometryKind.faceID.symbol == "faceid")
-        #expect(BiometryKind.touchID.symbol == "touchid")
-        #expect(BiometryKind.opticID.symbol == "opticid")
+        #expect(BiometryKind.faceID.symbol == .faceID)
+        #expect(BiometryKind.touchID.symbol == .touchID)
+        #expect(BiometryKind.opticID.symbol == .opticID)
         #expect(BiometryKind.faceID.unlockTitle != BiometryKind.touchID.unlockTitle)
     }
 }

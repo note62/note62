@@ -164,7 +164,7 @@ struct OtherProvidersSessionTests {
     }
 
     @Test(arguments: [ProviderKind.openAI, .gemini, .ollama])
-    func proposalComesAsAnEventAndNothingIsWritten(kind: ProviderKind) async throws {
+    func changeComesAsAnEventAndIsWrittenAtOnce(kind: ProviderKind) async throws {
         let env = try await env()
         let transport = MockTransport(proposeEdit(kind))
         let session = env.session(provider: chatProvider(kind, transport, key: kind == .ollama ? nil : testKey))
@@ -173,9 +173,8 @@ struct OtherProvidersSessionTests {
         let proposal = try #require(
             events.compactMap { if case .proposal(let found) = $0 { found } else { nil } }.first)
         #expect(proposal.path == "Plan.md")
-        #expect(try env.read("Plan.md") == "# Plan\n\nThe first draft.\n")
+        #expect(proposal.status == .applied)
         #expect(events.last == .finished(.endTurn))
-        try await session.proposals.approve(id: proposal.id)
         #expect(try env.read("Plan.md") == "# Plan\n\nThe final text.\n")
         #expect(transport.requests.count == 2)
     }

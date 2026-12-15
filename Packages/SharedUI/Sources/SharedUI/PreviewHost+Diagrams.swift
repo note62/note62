@@ -1,4 +1,5 @@
 import Foundation
+import LockKit
 import MarkdownKit
 import PreviewKit
 import VaultKit
@@ -35,35 +36,53 @@ enum DiagramEmbeds {
     static func files(in text: String, from note: String, index: NoteLinkIndex) -> [String: String] {
         var result: [String: String] = [:]
         for target in targets(in: text) {
-            if let found = index.resolveAttachment(target, from: note), DiagramFile.isDiagram(found.path) {
+            if let found = index.resolveAttachment(target, from: note), isDiagram(found.path) {
                 result[target] = found.path
             }
         }
         return result
     }
 
+    /// The path a diagram file is known by (the page, the links): a protected one (`flow.mmd.n62lock`, docs/16) under
+    /// its plain name, which is what the note says.
+    static func shownPath(_ path: String) -> String { LockedAttachment.plainPath(of: path) ?? path }
+
+    /// Whether `path` (as stored) is a diagram file, protected or not.
+    static func isDiagram(_ path: String) -> Bool { DiagramFile.isDiagram(shownPath(path)) }
+
     /// The link entries of the targets from ``files(in:from:index:)``, by the path of the page.
     static func links(of files: [String: String]) -> [String: PreviewLinkTarget] {
-        files.mapValues { PreviewLinkTarget(path: DiagramFile.embedPath(for: $0), isAmbiguous: false) }
+        files.mapValues { PreviewLinkTarget(path: DiagramFile.embedPath(for: shownPath($0)), isAmbiguous: false) }
     }
 
     /// The text the page needs for each diagram file that `text` (the note `note`) embeds: the code block of the
     /// diagram, by the path of the page. A file that is missing, too big or not text has no entry, so the page shows
     /// the embed as not found.
-    static func texts(in text: String, from note: String, index: NoteLinkIndex, vault: Vault) -> [String: String] {
-        texts(of: files(in: text, from: note, index: index), vault: vault)
+    static func texts(
+        in text: String, from note: String, index: NoteLinkIndex, vault: Vault, session: LockSession? = nil
+    ) -> [String: String] {
+        texts(of: files(in: text, from: note, index: index), vault: vault, session: session)
     }
 
-    /// The same for files that are resolved already.
-    static func texts(of files: [String: String], vault: Vault) -> [String: String] {
+    /// The same for files that are resolved already. A protected diagram file is decrypted in memory with `session`;
+    /// without it (the vault is locked) it has no entry and the embed shows as not found.
+    static func texts(of files: [String: String], vault: Vault, session: LockSession? = nil) -> [String: String] {
         var result: [String: String] = [:]
         for path in Set(files.values) {
-            guard let language = DiagramFile(fileName: path),
-                let source = try? vault.readNote(at: path, maxBytes: maxBytes)
+            guard let language = DiagramFile(fileName: shownPath(path)), let source = source(path, vault, session)
             else { continue }
-            result[DiagramFile.embedPath(for: path)] = language.previewMarkdown(for: source)
+            result[DiagramFile.embedPath(for: shownPath(path))] = language.previewMarkdown(for: source)
         }
         return result
+    }
+
+    private static func source(_ path: String, _ vault: Vault, _ session: LockSession?) -> String? {
+        guard LockedAttachment.isProtected(path) else { return try? vault.readNote(at: path, maxBytes: maxBytes) }
+        guard let session else { return nil }
+        if case .text(let text) = AttachmentProtection.lockedText(vault, path, session: session, maxBytes: maxBytes) {
+            return text
+        }
+        return nil
     }
 }
 
@@ -73,13 +92,13 @@ extension PreviewHost {
     public func refreshDiagramEmbeds() {
         diagramTask?.cancel()
         guard hasContent, let session, let index = linkIndex else { return }
-        let (text, note, vault) = (shownText, shownPath, session.vault)
+        let (text, note, vault, unlocked) = (shownText, shownPath, session.vault, session.locks.currentSession)
         guard DiagramEmbeds.mightEmbed(text) || !controller.environment.embeddedNotes.isEmpty else { return }
         let base = baseLinks
         diagramTask = Task { [weak self] in
             let (files, texts) = await OffMain.job {
                 let files = DiagramEmbeds.files(in: text, from: note, index: index)
-                return (files, DiagramEmbeds.texts(of: files, vault: vault))
+                return (files, DiagramEmbeds.texts(of: files, vault: vault, session: unlocked))
             }.value
             let links = DiagramEmbeds.links(of: files)
             guard let self, !Task.isCancelled else { return }

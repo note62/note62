@@ -17,6 +17,8 @@ struct TaskRowView: View {
 
     private var task: TaskItem { row.task }
     private var isClosed: Bool { task.state == .done || task.state == .cancelled }
+    /// Muted like a closed task, but not struck through: the task is not finished, it is only put aside.
+    private var isMuted: Bool { isClosed || task.state == .postponed }
 
     var body: some View {
         // One line per task: the marker, the text (it gives way first), the date, tags and repeat, and the note at
@@ -59,6 +61,9 @@ struct TaskRowView: View {
             TextField("Task", text: $draft)
                 .textFieldStyle(.plain)
                 .chromeFont(13)
+                // The colors of the palette, not of the system: the list may be on a light page in a dark window.
+                .foregroundStyle(chrome.text)
+                .tint(chrome.accent)
                 .focused($fieldFocused)
                 .onSubmit(commitText)
                 .onExitCommand { editing = false }
@@ -67,13 +72,14 @@ struct TaskRowView: View {
                 .padding(.vertical, 2)
                 .background(RoundedRectangle(cornerRadius: 5).strokeBorder(chrome.accent, lineWidth: 1.5))
         } else {
-            Text(verbatim: task.text)
+            Text(linkedText)
+                .environment(\.openURL, OpenURLAction(handler: openTextLink))
                 .chromeFont(13)
                 .strikethrough(isClosed)
-                .foregroundStyle(isClosed ? chrome.muted : chrome.text)
+                .foregroundStyle(isMuted ? chrome.muted : chrome.text)
                 .lineLimit(1)
                 .truncationMode(.tail)
-                .help(Text(verbatim: task.text))
+                .help(Text(linkedText))
                 .contentShape(Rectangle())
                 .onTapGesture(count: 2, perform: beginEditing)
         }
@@ -90,7 +96,7 @@ struct TaskRowView: View {
                 Label {
                     Text(verbatim: repeatText)
                 } icon: {
-                    Image(systemName: "repeat")
+                    AppIconView(.recurrence)
                 }
                 .chromeFont(11.5)
                 .foregroundStyle(chrome.muted)
@@ -115,8 +121,7 @@ struct TaskRowView: View {
             if let due = task.due {
                 TaskDueChip(due: due, isOverdue: row.isOverdue)
             } else {
-                Image(systemName: "calendar")
-                    .chromeFont(12)
+                AppIconView(.calendar, size: 13)
                     .foregroundStyle(chrome.muted)
                     .opacity(hovering || datePopover ? 1 : 0)
                     .padding(.horizontal, 4)
@@ -147,8 +152,7 @@ struct TaskRowView: View {
             if let priority = task.priority {
                 Text(verbatim: priority.token).chromeFont(12.5, .semibold).foregroundStyle(chrome.priority)
             } else {
-                Image(systemName: "flag")
-                    .chromeFont(12)
+                AppIconView(.flag, size: 13)
                     .foregroundStyle(chrome.muted)
                     .opacity(hovering ? 1 : 0)
             }
@@ -168,6 +172,7 @@ struct TaskRowView: View {
         Divider()
         Button("Mark as Open") { model.setState(.open, of: row) }.disabled(task.state == .open)
         Button("Mark as In Progress") { model.setState(.inProgress, of: row) }.disabled(task.state == .inProgress)
+        Button("Mark as Postponed") { model.setState(.postponed, of: row) }.disabled(task.state == .postponed)
         Button("Mark as Done") { model.setState(.done, of: row) }.disabled(task.state == .done)
         Button("Mark as Cancelled") { model.setState(.cancelled, of: row) }.disabled(task.state == .cancelled)
         Divider()
@@ -199,6 +204,32 @@ struct TaskRowView: View {
         fieldFocused = true
     }
 
+    /// The text with its links shown by their labels; a link that points somewhere is coloured and clickable.
+    private var linkedText: AttributedString {
+        var result = AttributedString()
+        for (index, part) in model.textParts(of: row).enumerated() {
+            var piece = AttributedString(part.text)
+            if part.isLink, let url = part.url ?? URL(string: "\(Self.linkScheme):\(index)") {
+                piece.link = url
+                piece.foregroundColor = chrome.accentText
+            }
+            result += piece
+        }
+        return result
+    }
+
+    private static let linkScheme = "note62-task-link"
+
+    private func openTextLink(_ url: URL) -> OpenURLAction.Result {
+        guard url.scheme == Self.linkScheme else { return .systemAction }
+        let parts = model.textParts(of: row)
+        guard let index = Int(url.absoluteString.dropFirst(Self.linkScheme.count + 1)), parts.indices.contains(index),
+            let link = parts[index].link
+        else { return .discarded }
+        model.openLink(link, of: row)
+        return .handled
+    }
+
     private func commitText() {
         editing = false
         let text = draft.trimmingCharacters(in: .whitespacesAndNewlines)
@@ -216,6 +247,7 @@ struct TaskRowView: View {
         case .inProgress: "Task in progress"
         case .done: "Task done"
         case .cancelled: "Task cancelled"
+        case .postponed: "Task postponed"
         }
     }
 
@@ -246,7 +278,7 @@ struct TaskDueChip: View {
 }
 
 /// The marker in front of a task, as in the preview: a rounded square, empty, half filled, filled with a check, or
-/// with a minus (cancelled).
+/// with a minus (cancelled) or a tilde (postponed).
 struct TaskCircle: View {
     let state: TaskState
     let label: LocalizedStringKey
@@ -269,10 +301,13 @@ struct TaskCircle: View {
                         .mask(alignment: .leading) { Rectangle().frame(width: 8) }
                 case .done:
                     square.fill(chrome.accent)
-                    Image(systemName: "checkmark").font(.system(size: 9, weight: .bold)).foregroundStyle(.white)
+                    AppIconView(.check, size: 10).foregroundStyle(.white)
                 case .cancelled:
                     square.strokeBorder(chrome.faint, lineWidth: 1.5)
                     Rectangle().fill(chrome.faint).frame(width: 8, height: 1.5)
+                case .postponed:
+                    square.strokeBorder(chrome.faint, lineWidth: 1.5)
+                    Text(verbatim: "~").font(.system(size: 11, weight: .bold)).foregroundStyle(chrome.faint)
                 }
             }
             .frame(width: 16, height: 16)
@@ -295,7 +330,7 @@ private struct NoteLink: View {
     var body: some View {
         Button(action: action) {
             HStack(spacing: 0) {
-                Image(systemName: "doc.text").chromeFont(10.5).padding(.trailing, 4)
+                AppIconView(.note, size: 11.5).padding(.trailing, 4)
                 if let prefix = link.folderPrefix {
                     Text(verbatim: prefix).lineLimit(1).truncationMode(.head).layoutPriority(-1)
                 }

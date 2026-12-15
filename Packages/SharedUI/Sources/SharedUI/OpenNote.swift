@@ -327,9 +327,10 @@ public final class OpenNote {
 
     /// Writes the text of the editor to `Name (local copy).md` (a number is added when it exists); a diagram file keeps
     /// its extension (`flow (local copy).puml`), so the copy is a diagram too. A locked note
-    /// gets `Name (local copy).md.n62lock`, encrypted, never a readable copy. A plain note whose file was locked
-    /// elsewhere meanwhile (a `.n62lock` twin exists) gets an encrypted copy too; without a key to encrypt with
-    /// nothing is written and the text stays in the editor.
+    /// (or a diagram file that was encrypted) gets `Name (local copy).md.n62lock`, encrypted, never a readable copy.
+    /// A plain note whose file was locked elsewhere meanwhile (a `.n62lock` twin exists) or that is being locked
+    /// right now gets an encrypted copy too; without a key to encrypt with nothing is written and the text stays
+    /// in the editor.
     private func saveLocalCopy() -> Bool {
         var suffix = Self.lockedSuffix(of: path)
         var writer = copyWriter
@@ -356,11 +357,12 @@ public final class OpenNote {
         return false
     }
 
-    /// The plain note has a locked file beside it now (another device or session locked it): its text must never
-    /// be written as a readable file again.
+    /// The plain note has a locked file beside it now (another device or session locked it), or is being locked:
+    /// its text must never be written as a readable file again.
     private var hasLockedTwin: Bool {
-        // Only notes are locked; a diagram file has no encrypted twin.
-        guard diagram == nil else { return false }
+        // A diagram file has one too when its note was protected and the file was encrypted as its attachment.
+        // A note being locked now gets its twin in a moment: its text must not be left in a readable copy either.
+        if vault.lockGate.isLocking(path) { return true }
         guard let twin = try? vault.url(for: path + Vault.lockedSuffix) else { return false }
         var info = stat()
         return lstat(twin.path, &info) == 0

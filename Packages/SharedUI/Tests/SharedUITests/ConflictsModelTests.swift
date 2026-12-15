@@ -644,4 +644,23 @@ private final class GatedAccess: ConflictEngineAccess, @unchecked Sendable {
         return try await body(engine)
     }
 }
+@MainActor
+@Suite struct ConflictOwnershipRowTests {
+    private func conflict(editIsRemote: Bool?) -> SyncConflict {
+        var conflict = SyncConflict(
+            id: "c", path: "Secret (konflikt).md.n62lock", copyPath: "Secret.md.n62lock", baseHash: nil, localHash: "a",
+            remoteHash: "b", createdAt: 0, device: "Mac")
+        conflict.isLockConflict = true
+        conflict.editIsRemote = editIsRemote
+        return conflict
+    }
+
+    /// A lock started here: the preview's "mine" is the locked note (`copyPath`), not the copy of the other edit.
+    @Test func theRowOfALockStartedHereTakesMineFromTheLockedNote() {
+        let model = ConflictsModel(engine: { throw CancellationError() }, environment: ConflictEnvironment())
+        #expect(model.row(conflict(editIsRemote: true)).mineIsCopy)
+        #expect(!model.row(conflict(editIsRemote: false)).mineIsCopy)
+        #expect(!model.row(conflict(editIsRemote: nil)).mineIsCopy)
+    }
+}
 // swiftlint:enable file_length type_body_length

@@ -1,3 +1,4 @@
+import EditorKit
 import Foundation
 import IndexKit
 import Observation
@@ -11,6 +12,8 @@ public enum TaskViewKind: Hashable, Codable, Sendable {
     case overdue
     case upcoming
     case inProgress
+    /// Tasks in state `[~]` (docs/07).
+    case postponed
     case noDate
     /// Open and in-progress tasks with this tag (without `#`).
     case tag(String)
@@ -27,6 +30,7 @@ public enum TaskViewKind: Hashable, Codable, Sendable {
         case .overdue: "overdue"
         case .upcoming: "upcoming"
         case .inProgress: "inProgress"
+        case .postponed: "postponed"
         case .noDate: "noDate"
         case .tag: "tag"
         case .done: "done"
@@ -41,6 +45,7 @@ public enum TaskViewKind: Hashable, Codable, Sendable {
         case .overdue: .overdue
         case .upcoming: .upcoming
         case .inProgress: .inProgress
+        case .postponed: .postponed
         case .noDate: .noDate
         case .tag: .tag
         case .done: .done
@@ -62,7 +67,7 @@ public struct TaskViewRow: Identifiable, Hashable, Sendable {
     public var task: TaskItem
     public var subtaskCount: Int
     public var completedSubtaskCount: Int
-    /// Not done or cancelled and overdue: due before today, or today at a time that has come.
+    /// Open or in progress, and overdue: due before today, or today at a time that has come.
     public var isOverdue: Bool
 
     init(_ indexed: IndexedTask, context: TaskViewContext) {
@@ -170,6 +175,9 @@ public final class TaskViewModel {
     public private(set) var tags: [String] = []
     /// False until the first evaluation.
     public private(set) var isLoaded = false
+    /// Why the last evaluation failed (the index could not be read); the view shows it instead of waiting forever.
+    /// Cleared by the next evaluation that succeeds.
+    public private(set) var loadFailure: String?
     /// The last change that was not written; the view shows it once and clears it with ``dismissFailure()``.
     public private(set) var failure: TaskEditFailure?
     /// Set when something that the query depends on changed and the owner has to call ``reload(now:)``.
@@ -247,26 +255,53 @@ public final class TaskViewModel {
         }
     }
 
+    /// The button of the failure: opens the index again when it could not be opened, else reads the view again.
+    public func retry() async {
+        if session.retryIndexing() {
+            loadFailure = nil
+            return
+        }
+        await reload()
+    }
+
     /// Evaluates the view over the index again (after a change of the index, of the day, or of ``doneDays``).
     public func reload(now: Date? = nil) async {
         let date = now ?? clock()
-        guard let index = session.index, let context = TaskViewContext(now: date, timeZone: .current) else { return }
+        // An index whose file was replaced on disk is opened again; the session reloads the view when it is ready.
+        if session.recoverIndexIfReplaced() { return }
+        guard let index = session.index else {
+            // The index could not be opened (again): the view says so instead of waiting for it.
+            if case .failed(let message) = session.indexState { loadFailure = message }
+            return
+        }
+        guard let context = TaskViewContext(now: date, timeZone: .current) else { return }
         var query = TaskQuery(view: kind.view)
         if case .tag(let name) = kind { query.tag = name }
         query.doneDays = doneDays
         needsReload = false
         let requested = kind
         let groups: [(kind: TaskGroupKind, tasks: [IndexedTask])]
-        if kind == .byArea {
-            guard let all = await Self.openTasks(index, context: context), requested == kind else { return }
-            groups = [(.all, all)]
-        } else if kind == .byPriority {
-            guard let all = await Self.openTasks(index, context: context), requested == kind else { return }
-            groups = Self.priorityGroups(all)
-        } else {
-            guard let found = try? await index.tasks(query, context: context), requested == kind else { return }
-            groups = found.map { ($0.kind, $0.tasks) }
+        do {
+            if kind == .byArea {
+                let all = try await Self.openTasks(index, context: context)
+                guard requested == kind else { return }
+                groups = [(.all, all)]
+            } else if kind == .byPriority {
+                let all = try await Self.openTasks(index, context: context)
+                guard requested == kind else { return }
+                groups = Self.priorityGroups(all)
+            } else {
+                let found = try await index.tasks(query, context: context)
+                guard requested == kind else { return }
+                groups = found.map { ($0.kind, $0.tasks) }
+            }
+        } catch {
+            guard requested == kind else { return }
+            if session.recoverIndexIfReplaced() { return }
+            loadFailure = (error as NSError).localizedDescription
+            return
         }
+        loadFailure = nil
         let areas = await session.taskAreaProperties()
         guard requested == kind else { return }
         taskAreas = areas
@@ -464,5 +499,17 @@ public final class TaskViewModel {
             failure = .unavailable
         }
         return false
+    }
+}
+
+extension TaskViewModel {
+    /// The text of the task of `row` with its links shown by their labels; a link that points nowhere is its label.
+    public func textParts(of row: TaskViewRow) -> [TaskTextPart] {
+        TaskTextParts.parts(of: row.task.text) { session.resolve($0, from: row.notePath) != nil }
+    }
+
+    /// Opens what a link in the text of the task of `row` points to, as a ⌘-click in the note would.
+    public func openLink(_ link: EditorLink, of row: TaskViewRow) {
+        _ = session.openLink(link, from: row.notePath, inNewTab: false)
     }
 }

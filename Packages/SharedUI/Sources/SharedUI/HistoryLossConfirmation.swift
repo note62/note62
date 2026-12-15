@@ -72,7 +72,9 @@ extension VaultSession {
 
     /// Marks the folder and locks its notes. The conversations that cannot be encrypted are asked about before the
     /// mark exists: with the mark the panel would take the folder for protected and delete them without asking.
-    func markAndLock(folder path: String, notes: [String]) async throws -> FolderLockResult {
+    func markAndLock(
+        folder path: String, notes: [String], shared: SharedAttachmentChoice = .copy
+    ) async throws -> FolderLockResult {
         try await protectHistory(of: notes)
         let storage = LockedFolderStorage(vaultRoot: vault.rootURL)
         let wasMarked = storage.paths().contains(path)
@@ -80,7 +82,7 @@ extension VaultSession {
         do { try storage.mark(path) } catch { throw NoteLockFailure.failed("the folder cannot be marked as locked") }
         refreshLockedFolders()
         do {
-            return try await lockNotes(at: notes)
+            return try await lockNotes(at: notes, shared: shared)
         } catch NoteLockFailure.cancelled {
             // Nothing is changed: the mark added above goes again (one that was there before stays).
             if !wasMarked { try? storage.unmark(path) }

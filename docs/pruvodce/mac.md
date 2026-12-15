@@ -59,7 +59,7 @@ Zleva doprava:
 - **Přesunout do koše:** v nabídce „…“ v liště poznámky, v kontextové nabídce stromu a karty, v nabídce Soubor nebo ⌘⌫ ve stromu souborů. Poznámka se přesune hned, u složky se aplikace nejdřív zeptá („Přesunout „…“ do koše?“). Neuložený text se před přesunem uloží. Dole se na chvíli ukáže „„…“ je v koši“ s tlačítkem „Zpět“; vrátit jde i ⌘Z ve stromu. Zamčené poznámky (a složky, které je obsahují) se do koše přesunout nedají. Natrvalo se maže jen v [koši](#koš).
 - **Přílohy:** obrázek nebo soubor vložte (⌘V) nebo přetáhněte do editoru. Uloží se do složky `attachments/` vedle poznámky jako `název-YYYY-MM-DD-HHMM.přípona` (nejvýš 256 MiB) a do textu se vloží `![[název]]`. Soubor přetažený na složku ve stromu se do ní zkopíruje. Obrázky a PDF se otevřou v prohlížeči přílohy („Zpět k poznámce“). Složky příloh jsou ve stromu skryté, dokud nezapnete „Zobrazit složky příloh“ v nabídce „Vaulty“.
 - **Soubory diagramů:** soubor `.mermaid`, `.mmd`, `.puml` nebo `.plantuml` ve vaultu se otevře v záložce jako prostý text (bez Markdownu, našeptávání a lomítkového menu) a v náhledu se vykreslí jako jeden diagram. Přepínač nahoře funguje jako u poznámky. Pravý panel u něj píše „Platí jen pro poznámky“. V zamčené složce zůstane v prostém textu (šifrují se jen poznámky). V diagramu PlantUML (blok v poznámce i soubor `.puml`) funguje `!include soubor.puml` z vaultu a přibalená knihovna C4 (`!include <C4/C4_Container>`), vše offline. Do poznámky ho vložíte přes `![[tok.puml]]` (v náhledu se vykreslí na místě vložení, i do exportu), `[[tok.puml]]` je odkaz, který soubor otevře. Nový soubor založí Soubor › „Nový diagram“ (Mermaid, PlantUML), nabídka složky ve stromu nebo paleta příkazů.
-- **Zpětné odkazy** (pravý panel, ⌥⌘B): „Odkazy“ ukazuje poznámky, které sem odkazují, „Nepropojené zmínky“ místa, kde se název poznámky objevuje bez odkazu; tlačítko „Propojit“ z nich udělá odkaz.
+- **Zpětné odkazy** (pravý panel, ⌥⌘B): „Odkazují sem“ ukazuje poznámky, které sem odkazují, „Zmiňují název“ poznámky, kde se název objevuje jen jako text; tlačítko „Vytvořit odkaz“ z první zmínky udělá odkaz.
 - **Vlastnosti** (pravý panel): úprava frontmatteru YAML s typy „Text“, „Číslo“, „Datum“, „Zaškrtávátko“, „Seznam“, „Tagy“ („Přidat vlastnost“). **Informace:** cesta, vytvořeno, změněno, velikost, počty a stav šifrování.
 
 ## Editor
@@ -239,7 +239,7 @@ Se serverem `note62d` v režimu šifrovaného přenosu se aplikace připojí ste
 
 Pravý panel › „Agent“. Nahoře vyberete agenta („Vybrat agenta“: lokální agenti, „Přímé API“, model v zařízení) a model a úsilí. „Nová konverzace“ začne znovu; „Historie konverzací“ ukáže starší konverzace (uchovávají se podle nastavení, výchozí 90 dní).
 
-Do pole „Zeptejte se agenta…“ napište otázku; agent vidí otevřenou poznámku a vybraný text („Odpojit poznámku“, „Odpojit výběr“ je odeberou z kontextu). Agent poznámky čte a prohledává. **Když chce poznámku změnit, ukáže kartu „Návrh úpravy“ nebo „Nová poznámka“ s rozdílem** – zápis proběhne až po „Schválit zápis“; „Zamítnout“ ho zahodí. Lokální agent může požádat o povolení („Agent žádá o povolení“). Změny, které agent udělal vlastními nástroji mimo schválení, panel vypíše jako „Změněno bez vašeho schválení“.
+Do pole „Zeptejte se agenta…“ napište otázku; agent vidí otevřenou poznámku a vybraný text („Odpojit poznámku“, „Odpojit výběr“ je odeberou z kontextu). Agent poznámky čte a prohledává. **Agent přímého API poznámky mění rovnou, bez schvalování** (karta ukáže provedený rozdíl a „Otevřít poznámku“; změnu, kterou jste mezitím sami uložili jinak, nepřepíše). **Lokální agent (Claude Code a další) pracuje s plnými právy:** nic se ho neptá, jeho zápisy jdou rovnou do vaultu a smí číst i psát mimo vault. Zamčené poznámky a složky vyloučené pro agenty se mu nedají ani přes aplikaci; do `AGENTS.md` v kořeni vaultu aplikace vloží blok se seznamem vyloučených složek, aby je agent, který čte soubory sám, nechal být. Návrhy ke schválení zůstávají u rychlých akcí AI.
 
 ### Nastavení › Agent
 
@@ -248,8 +248,7 @@ Do pole „Zeptejte se agenta…“ napište otázku; agent vidí otevřenou poz
 - **„Přímé API“:** Anthropic (Claude), OpenAI, Google Gemini, Ollama (jen na tomto počítači). Klíč API se ukládá do Klíčenky.
 - **„Vzdálení agenti“:** adresa `wss://…`, agent na serveru, token, „Otestovat spojení“. Server pro ně umí `note62d` (viz [provoz note62d](note62d.md#vzdálení-agenti)). V panelu je zatím vybrat nejde (rozpracováno, #302).
 - **„Základní pokyny“:** co se agent o Note62 dozví (do 4000 znaků; „Obnovit výchozí znění“).
-- **„Úroveň oprávnění“:** „Čtení“ (jen čte), „Koncepty“, „Zápis“ (navrhuje změny, každou potvrzujete). Koncepty a Zápis se zatím chovají stejně (#281).
-- **„Soukromí“:** složky vyloučené pro agenty – agent je nevidí ani přes server MCP.
+- **„Soukromí“:** složky vyloučené pro agenty – agent je nevidí ani přes server MCP. Seznam se zapisuje i do bloku v `AGENTS.md` v kořeni vaultu (zbytek souboru se nemění).
 
 ### Rychlé akce AI
 

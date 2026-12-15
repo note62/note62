@@ -15,7 +15,10 @@ struct NoteWriteToolsTests {
         let tools = noteWriteTools(configuration, actor: WriteActor(name: "t"))
         #expect(
             tools.map(\.name)
-                == ["create_note", "append_to_note", "edit_note", "add_task", "update_task", "move_note"])
+                == [
+                    "create_note", "append_to_note", "edit_note", "add_task", "update_task", "move_note",
+                    "delete_note", "delete_file",
+                ])
         #expect(tools.allSatisfy { !$0.readOnly })
         #expect(readOnlyNoteTools(env.env.configuration).allSatisfy { $0.readOnly })
     }
@@ -443,5 +446,35 @@ final class CountingSerializer: WriteSerializer, @unchecked Sendable {
     func exclusively<T: Sendable>(_ work: @escaping @Sendable () throws -> T) async throws -> T {
         _ = counter.next()
         return try await inner.exclusively(work)
+    }
+}
+
+/// Docs/16: a write tool never writes to a note that is being locked (encrypted in place).
+@Suite struct NoteWriteLockingTests {
+    @Test func aNoteBeingLockedIsNotWritten() async throws {
+        let env = try await WriteEnv()
+        let before = try env.text("Uvod.md")
+        env.env.vault.lockGate.begin(["Uvod.md"])
+        let result = await env.call("append_to_note", ["path": "Uvod.md", "text": "- nová položka"])
+        #expect(result.isError)
+        #expect(try env.text("Uvod.md") == before)
+        env.env.vault.lockGate.end(["Uvod.md"])
+        let again = await env.call("append_to_note", ["path": "Uvod.md", "text": "- nová položka"])
+        #expect(!again.isError, "\(again.text)")
+    }
+
+    @Test func aLockingThatBeginsDuringTheWriteWinsAtTheWrite() async throws {
+        let env = try await WriteEnv()
+        let before = try env.text("Uvod.md")
+        let gate = env.env.vault.lockGate
+        // The check of the path is done and the old version is being saved when the locking begins.
+        env.history.onPreserve { _ in
+            gate.begin(["Uvod.md"])
+            env.history.onPreserve(nil)
+        }
+        let result = await env.call("append_to_note", ["path": "Uvod.md", "text": "- nová položka"])
+        #expect(result.isError)
+        #expect(try env.text("Uvod.md") == before)
+        gate.end(["Uvod.md"])
     }
 }

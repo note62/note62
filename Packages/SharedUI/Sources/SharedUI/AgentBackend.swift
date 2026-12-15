@@ -71,33 +71,6 @@ public struct AgentToolCard: Equatable, Sendable, Identifiable {
     var evidenceUnknown = false
 }
 
-/// `session/request_permission` as a card: the agent asks and offers choices (docs/08).
-public struct AgentPermissionCard: Equatable, Sendable, Identifiable {
-    public struct Option: Equatable, Sendable, Identifiable {
-        public let id: String
-        public let name: String
-        /// The agent offers it as "allow" (once or always); the others reject.
-        public let allows: Bool
-    }
-
-    public enum State: Equatable, Sendable {
-        case pending
-        /// The user chose this option.
-        case chosen(optionID: String)
-        /// Nobody answered: the turn was cancelled or the agent went away.
-        case cancelled
-    }
-
-    public let id: UUID
-    public var title: String
-    public var kind: AgentToolCard.Kind
-    public var options: [Option]
-    public var state: State
-    /// What the agent wants to run or touch (the command, the paths), shown so the person decides on more than the
-    /// title the agent wrote. Untrusted text.
-    public var detail: String?
-}
-
 extension AgentToolCard.Kind {
     init(_ kind: ACPToolKind?) {
         switch kind {

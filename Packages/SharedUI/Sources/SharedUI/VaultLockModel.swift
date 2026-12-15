@@ -121,6 +121,10 @@ public final class VaultLockModel {
 
     @ObservationIgnored let services: LockServices
     @ObservationIgnored let storage: LockKeyStorage
+    /// This device in the transition journal (docs/16); only tests change it.
+    @ObservationIgnored var journalDeviceID = VaultSession.persistentLockDeviceID()
+    /// The crash recovery while it runs: a new transition waits for it.
+    @ObservationIgnored var recovery: Task<Void, Never>?
     @ObservationIgnored private(set) var session: LockSession? {
         didSet { sessionHolder.set(session) }
     }
@@ -132,6 +136,17 @@ public final class VaultLockModel {
     /// postpones the locking.
     @ObservationIgnored var willLock: (@MainActor () -> Bool)?
     @ObservationIgnored var didUnlock: (@MainActor () -> Void)?
+    @ObservationIgnored private var lockObservers: [@MainActor () -> Void] = []
+    @ObservationIgnored private var unlockObservers: [@MainActor () -> Void] = []
+
+    /// Calls `handler` whenever the key got into the memory (the preview shows the protected attachments again).
+    public func onUnlocked(_ handler: @escaping @MainActor () -> Void) { unlockObservers.append(handler) }
+
+    /// Calls `handler` whenever the key leaves the memory (the vault was locked, by hand or automatically). The
+    /// preview uses it to drop the protected attachments it has rendered.
+    public func onLocked(_ handler: @escaping @MainActor () -> Void) { lockObservers.append(handler) }
+
+    private func notifyLocked() { for handler in lockObservers { handler() } }
 
     public init(vaultRoot: URL, services: LockServices = LockServices()) {
         self.services = services
@@ -147,6 +162,8 @@ public final class VaultLockModel {
 
     /// Reads the key files again (another device, `n62` or another window may have changed them).
     public func refresh() {
+        let wasUnlocked = state == .unlocked
+        defer { if wasUnlocked && state != .unlocked { notifyLocked() } }
         do {
             guard let index = try storage.loadIndex() else {
                 state = .notConfigured
@@ -349,6 +366,7 @@ public final class VaultLockModel {
         lockBlocked = false
         lastActivity = services.now()
         didUnlock?()
+        for handler in unlockObservers { handler() }
     }
 
     private func rememberOnDevice(_ key: UnlockedKey) async {
@@ -378,6 +396,7 @@ public final class VaultLockModel {
         session = nil
         state = .locked
         lockBlocked = false
+        notifyLocked()
         return true
     }
 

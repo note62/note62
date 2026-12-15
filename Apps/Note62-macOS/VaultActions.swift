@@ -50,6 +50,7 @@ struct Note62Commands: Commands {
     @FocusedValue(\.inspectorTab) private var inspectorTab
     @FocusedValue(\.noteActions) private var noteActions
     @FocusedValue(\.lockFlow) private var lockFlow
+    @FocusedValue(\.newItem) private var newItem
     @FocusedValue(\.treeItemActions) private var treeActions
     @FocusedValue(\.openNoteActions) private var openNoteActions
     @AppStorage(EditorSetting.fontSizeKey) private var fontSize = TextSize.default
@@ -74,9 +75,7 @@ struct Note62Commands: Commands {
     var body: some Commands {
         CommandGroup(replacing: .newItem) {
             Button("New Note") {
-                if let session = model?.session {
-                    Task { await session.createNote(named: String(localized: "Untitled"), in: session.newNoteFolder) }
-                }
+                if let session = model?.session { newItem?.wrappedValue = session.newItemModel(.note) }
             }
             .keyboardShortcut("n")
             .disabled(model?.session == nil)
@@ -85,18 +84,16 @@ struct Note62Commands: Commands {
                 ForEach(templates) { template in
                     Button(template.name) {
                         guard let session = model?.session else { return }
-                        Task {
-                            await session.createNote(
-                                fromTemplate: template.path, named: String(localized: "Untitled"),
-                                in: session.newNoteFolder)
-                        }
+                        newItem?.wrappedValue = session.newItemModel(.template(template.path))
                     }
                 }
                 if templates.isEmpty { Text("No templates in the Templates folder") }
             }
             .disabled(model?.session == nil)
             Menu("New Diagram") {
-                if let session = model?.session { NewDiagramButtons(session: session) { session.newNoteFolder } }
+                if let session = model?.session {
+                    NewDiagramButtons(session: session, newItem: newItem) { session.newNoteFolder }
+                }
             }
             .disabled(model?.session == nil)
             Button("New Window") { openWindow(id: WindowID.main) }

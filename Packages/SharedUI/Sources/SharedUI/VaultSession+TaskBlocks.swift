@@ -124,6 +124,7 @@ extension VaultSession {
         case .inProgress: state = "progress"
         case .done: state = "done"
         case .cancelled: state = "cancelled"
+        case .postponed: state = "postponed"
         }
         var due: String?
         if let value = task.due { due = "\(value.date)" + (value.time.map { " \($0)" } ?? "") }

@@ -73,7 +73,6 @@ extension VaultSession {
             buildingByPath[item.source.path]?.lines.append(item.link.line)
         }
         let (order, byPath) = (building, buildingByPath)
-        let linkedPaths = Set(order.map(VaultPath.normalized))
         let groups = await OffMain.job { () -> [BacklinkGroup] in
             order.compactMap { source -> BacklinkGroup? in
                 guard let entry = byPath[source], let text = try? vault.readNote(at: source) else { return nil }
@@ -90,7 +89,8 @@ extension VaultSession {
         let stem = LockedNoteName.stem(VaultPath.name(of: path))
         if FuzzyMatcher.fold(stem) != FuzzyMatcher.fold(note.title) { terms.append(stem) }
         terms += Self.aliases(inFrontmatter: note.frontmatterJSON)
-        let unlinked = await unlinkedMentions(of: terms, excluding: linkedPaths.union([VaultPath.normalized(path)]))
+        // A note that links here is also listed as a mention when some mention stays outside the links.
+        let unlinked = await unlinkedMentions(of: terms, excluding: [VaultPath.normalized(path)])
         return BacklinksResult(linked: groups, unlinked: unlinked)
     }
 
@@ -131,6 +131,7 @@ extension VaultSession {
         var skipped: [NSRange] = document.links.map(\.location.nsRange)
         skipped += document.codeBlocks.map(\.location.nsRange)
         skipped += document.comments.map(\.location.nsRange)
+        skipped += document.tokens.filter { $0.kind == .inlineCode }.map(\.nsRange)
         if let frontmatter = document.frontmatter { skipped.append(frontmatter.location.nsRange) }
         let string = text as NSString
         var best: (range: NSRange, term: String)?

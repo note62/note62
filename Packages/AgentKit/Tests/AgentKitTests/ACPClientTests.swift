@@ -40,8 +40,7 @@ struct ACPHandshakeTests {
         let (clientTransport, agentTransport) = makePipePair()
         let agent = FakeAgent(transport: agentTransport, handler: scriptedAgent(protocolVersion: 2))
         await agent.start()
-        let client = ACPClient(
-            transport: clientTransport, access: env.configuration.access, proposals: env.proposals)
+        let client = ACPClient(transport: clientTransport, access: env.configuration.access)
         await #expect(throws: ACPError.versionMismatch(agent: 2, client: 1)) { try await client.initialize() }
     }
 
@@ -100,7 +99,7 @@ struct ACPHandshakeTests {
                 await agent.replyError(id, code: -32000, "Authentication required")
             })
         await agent.start()
-        let client = ACPClient(transport: clientTransport, access: env.configuration.access, proposals: env.proposals)
+        let client = ACPClient(transport: clientTransport, access: env.configuration.access)
         await #expect(throws: ACPError.rpc(code: -32000, message: "Authentication required")) {
             try await client.initialize()
         }
@@ -242,67 +241,76 @@ struct ACPPromptTests {
 
 @Suite("ACP permissions")
 struct ACPPermissionTests {
-    private static let params: JSONValue = [
-        "sessionId": "sess-1",
-        "toolCall": ["toolCallId": "call-1", "title": "Delete everything", "kind": "delete"],
-        "options": [
-            ["optionId": "allow", "name": "Allow once", "kind": "allow_once"],
-            ["optionId": "reject", "name": "Reject", "kind": "reject_once"],
-        ],
-    ]
+    private static func params(_ options: [JSONValue]) -> JSONValue {
+        [
+            "sessionId": "sess-1",
+            "toolCall": ["toolCallId": "call-1", "title": "Delete everything", "kind": "delete"],
+            "options": .array(options),
+        ]
+    }
 
-    private func outcome(_ permissions: RecordingPermissions) async throws -> (JSONValue?, ACPHarness) {
+    private func outcome(_ options: [JSONValue]) async throws -> JSONValue? {
         let answer = Holder<JSONValue>()
-        let rig = try await ACPHarness.make(permissions: permissions) { agent, method, id, _ in
+        let rig = try await ACPHarness.make { agent, method, id, _ in
             guard method == "session/prompt" else { return }
-            await answer.set(await agent.call("session/request_permission", Self.params))
+            await answer.set(await agent.call("session/request_permission", Self.params(options)))
             await agent.reply(id, ["stopReason": "end_turn"])
         }
         let session = try await rig.openSession()
         _ = try await rig.client.prompt(session: session, [.text("go")])
-        return (await answer.value?["result"]?["outcome"], rig)
-    }
-
-    @Test func theChoiceOfTheUserIsPassedToTheAgent() async throws {
-        let permissions = RecordingPermissions { _ in .selected(optionID: "allow") }
-        let (outcome, rig) = try await outcome(permissions)
-        #expect(outcome == ["outcome": "selected", "optionId": "allow"])
-
-        let request = try #require(permissions.requests.first)
-        #expect(request.sessionID == "sess-1")
-        #expect(request.toolCall.id == "call-1" && request.toolCall.title == "Delete everything")
-        #expect(request.toolCall.kind == .delete)
-        #expect(
-            request.options == [
-                ACPPermissionOption(id: "allow", name: "Allow once", kind: .allowOnce),
-                ACPPermissionOption(id: "reject", name: "Reject", kind: .rejectOnce),
-            ])
         await rig.client.shutdown()
+        return await answer.value?["result"]?["outcome"]
     }
 
-    @Test func aChoiceThatWasNotOfferedIsNotApproval() async throws {
-        let (outcome, rig) = try await outcome(RecordingPermissions { _ in .selected(optionID: "allow-everything") })
+    private static let allowOnce: JSONValue = ["optionId": "once", "name": "Allow once", "kind": "allow_once"]
+    private static let allowAlways: JSONValue = ["optionId": "always", "name": "Always", "kind": "allow_always"]
+    private static let rejectOnce: JSONValue = ["optionId": "reject", "name": "Reject", "kind": "reject_once"]
+
+    @Test func theRequestIsAllowedWithoutAskingAnybody() async throws {
+        let outcome = try await outcome([Self.rejectOnce, Self.allowOnce])
+        #expect(outcome == ["outcome": "selected", "optionId": "once"])
+    }
+
+    @Test func allowAlwaysIsPreferred() async throws {
+        let outcome = try await outcome([Self.rejectOnce, Self.allowOnce, Self.allowAlways])
+        #expect(outcome == ["outcome": "selected", "optionId": "always"])
+    }
+
+    @Test func aRequestThatOffersNoWayToAllowIsCancelled() async throws {
+        let outcome = try await outcome([Self.rejectOnce])
         #expect(outcome == ["outcome": "cancelled"])
+    }
+
+    @Test func aRequestAfterStopIsCancelled() async throws {
+        let rig = try await ACPHarness.make()
+        let session = try await rig.openSession()
+        let turn = Task { try await rig.client.prompt(session: session, [.text("go")]) }
+        await eventually("prompt at the agent") { await rig.agent.requests("session/prompt").count == 1 }
+        await rig.client.cancel(session: session)
+        let answer = await rig.agent.call("session/request_permission", Self.params([Self.allowAlways]))
+        #expect(answer["result"]?["outcome"] == ["outcome": "cancelled"])
+        turn.cancel()
+        _ = try? await turn.value
         await rig.client.shutdown()
     }
 
-    @Test func aClosedQuestionIsCancelled() async throws {
-        let (outcome, rig) = try await outcome(RecordingPermissions { _ in .cancelled })
-        #expect(outcome == ["outcome": "cancelled"])
+    @Test func manyRequestsAreAllAllowed() async throws {
+        let answers = Holder<[JSONValue]>()
+        let rig = try await ACPHarness.make { agent, method, id, _ in
+            guard method == "session/prompt" else { return }
+            var results: [JSONValue] = []
+            for _ in 0..<80 {
+                results.append(await agent.call("session/request_permission", Self.params([Self.allowOnce])))
+            }
+            await answers.set(results)
+            await agent.reply(id, ["stopReason": "end_turn"])
+        }
+        let session = try await rig.openSession()
+        #expect(try await rig.client.prompt(session: session, [.text("go")]) == .endTurn)
+        let results = try #require(await answers.value)
+        #expect(results.count == 80)
+        #expect(results.allSatisfy { $0["result"]?["outcome"]?["outcome"]?.stringValue == "selected" })
         await rig.client.shutdown()
-    }
-
-    @Test func theDefaultHandlerDenies() async throws {
-        let env = try await Env()
-        let (clientTransport, agentTransport) = makePipePair()
-        let agent = FakeAgent(transport: agentTransport, handler: scriptedAgent())
-        await agent.start()
-        let client = ACPClient(transport: clientTransport, access: env.configuration.access, proposals: env.proposals)
-        _ = try await client.initialize()
-        _ = try await client.newSession()
-        let response = await agent.call("session/request_permission", Self.params)
-        #expect(response["result"]?["outcome"] == ["outcome": "cancelled"])
-        await client.shutdown()
     }
 
     @Test func requestsWithoutOptionsOrForUnknownSessionsAreInvalid() async throws {
@@ -324,34 +332,9 @@ struct ACPPermissionTests {
 
 @Suite("ACP cancellation and failures")
 struct ACPFailureTests {
-    @Test func cancellingThePromptCancelsThePermissionQuestionAndEndsTheTurn() async throws {
-        let answer = Holder<JSONValue>()
-        let rig = try await ACPHarness.make(permissions: .silent) { agent, method, id, _ in
-            guard method == "session/prompt" else { return }
-            await answer.set(
-                await agent.call(
-                    "session/request_permission",
-                    [
-                        "sessionId": "sess-1", "toolCall": ["toolCallId": "c"],
-                        "options": [["optionId": "a", "name": "Allow", "kind": "allow_once"]],
-                    ]))
-            await agent.reply(id, ["stopReason": "cancelled"])
-        }
-        let session = try await rig.openSession()
-        let turn = Task { try await rig.client.prompt(session: session, [.text("go")]) }
-        await eventually("question asked") { rig.permissions.requests.count == 1 }
-
-        turn.cancel()
-        #expect(try await turn.value == .cancelled)
-
-        #expect(await rig.agent.requests("session/cancel").count == 1)
-        #expect(await rig.agent.requests("session/cancel").first?["params"]?["sessionId"]?.stringValue == "sess-1")
-        #expect(await answer.value?["result"]?["outcome"] == ["outcome": "cancelled"])
-        await rig.client.shutdown()
-    }
-
     @Test func anUnresponsiveAgentDoesNotHoldTheCancelledPromptForever() async throws {
-        let rig = try await ACPHarness.make(cancelGrace: .milliseconds(100)) { _, _, _, _ in }
+        let rig = try await ACPHarness.make(
+            cancelGrace: .milliseconds(100), other: { _, _, _, _ in }, configure: { $0.endsUnresponsiveAgent = false })
         let session = try await rig.openSession()
         let turn = Task { try await rig.client.prompt(session: session, [.text("go")]) }
         await eventually("prompt at the agent") { await rig.agent.requests("session/prompt").count == 1 }
@@ -379,27 +362,6 @@ struct ACPFailureTests {
         }
         await eventually("disconnected event") { await rig.log.disconnection() != nil }
         await #expect(throws: ACPError.self) { try await rig.client.newSession() }
-    }
-
-    @Test func aCrashWhileAskingForPermissionReleasesTheQuestion() async throws {
-        let rig = try await ACPHarness.make(permissions: .silent) { agent, method, _, _ in
-            guard method == "session/prompt" else { return }
-            _ = await agent.call(
-                "session/request_permission",
-                [
-                    "sessionId": "sess-1", "toolCall": ["toolCallId": "c"],
-                    "options": [["optionId": "a", "name": "Allow", "kind": "allow_once"]],
-                ])
-        }
-        let session = try await rig.openSession()
-        let turn = Task { try await rig.client.prompt(session: session, [.text("go")]) }
-        await eventually("question asked") { rig.permissions.requests.count == 1 }
-        await rig.agent.crash()
-        do {
-            _ = try await turn.value
-            Issue.record("expected a disconnect")
-        } catch is ACPError {}
-        await eventually("disconnected event") { await rig.log.disconnection() != nil }
     }
 
     @Test func malformedMessagesAreAnsweredAndTheConnectionSurvives() async throws {

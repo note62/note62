@@ -1,5 +1,7 @@
 #if canImport(AppKit)
 import AppKit
+import IconKit
+import IconKitUI
 import Observation
 import SwiftUI
 import TasksKit
@@ -19,6 +21,9 @@ public final class DatePopupModel {
     public var value: DatePickerValue
     public var timeText: String
     public var allowsRecurrence: Bool
+    /// False for a date without a time of the day (a date property of a note): the time row is hidden and the
+    /// result never has a time.
+    public var allowsTime: Bool
     public var mode: Mode
     var focusTime = false
     @ObservationIgnored public var today: TaskDate
@@ -32,15 +37,16 @@ public final class DatePopupModel {
     @ObservationIgnored public var onRefocus: () -> Void = {}
 
     public init(
-        value: DatePickerValue, allowsRecurrence: Bool = false, today: TaskDate, mode: Mode = .insert,
-        locale: Locale = .current
+        value: DatePickerValue, allowsRecurrence: Bool = false, allowsTime: Bool = true, today: TaskDate,
+        mode: Mode = .insert, locale: Locale = .current
     ) {
         self.value = value
         self.allowsRecurrence = allowsRecurrence
+        self.allowsTime = allowsTime
         self.today = today
         self.mode = mode
         self.locale = locale
-        timeText = value.time?.formatted(locale: locale) ?? ""
+        timeText = allowsTime ? value.time?.formatted(locale: locale) ?? "" : ""
     }
 
     /// The time in the field as a time of the day; nil for an empty field and for text that is not a time.
@@ -51,7 +57,7 @@ public final class DatePopupModel {
 
     /// An empty field is "no time"; text that is not a time blocks the insertion.
     public var isTimeValid: Bool {
-        timeText.trimmingCharacters(in: .whitespaces).isEmpty || typedTime != nil
+        !allowsTime || timeText.trimmingCharacters(in: .whitespaces).isEmpty || typedTime != nil
     }
 
     public func move(days: Int) {
@@ -86,7 +92,7 @@ public final class DatePopupModel {
 
     private var currentValue: DatePickerValue {
         var current = value
-        current.time = typedTime
+        current.time = allowsTime ? typedTime : nil
         return current
     }
 
@@ -176,21 +182,20 @@ private struct MonthGridView: View {
                 .foregroundStyle(palette.text)
                 .lineLimit(1)
             Spacer()
-            arrow("chevron.left", "date.previousMonth") {
+            arrow(.chevronLeft, "date.previousMonth") {
                 model.move(months: -1)
                 model.onRefocus()
             }
-            arrow("chevron.right", "date.nextMonth") {
+            arrow(.chevronRight, "date.nextMonth") {
                 model.move(months: 1)
                 model.onRefocus()
             }
         }
     }
 
-    private func arrow(_ symbol: String, _ label: LocalizedStringKey, action: @escaping () -> Void) -> some View {
+    private func arrow(_ symbol: AppIcon, _ label: LocalizedStringKey, action: @escaping () -> Void) -> some View {
         Button(action: action) {
-            Image(systemName: symbol)
-                .font(.system(size: 10, weight: .semibold))
+            AppIconView(symbol, size: 11)
                 .foregroundStyle(palette.muted)
                 .frame(width: 24, height: 22)
                 .contentShape(Rectangle())
@@ -272,8 +277,10 @@ public struct DatePickerPanel: View {
         VStack(alignment: .leading, spacing: 10) {
             quickChoices
             MonthGridView(model: model, palette: palette)
-            palette.border.frame(height: 1)
-            form
+            if model.allowsTime || model.allowsRecurrence {
+                palette.border.frame(height: 1)
+                form
+            }
             footer
         }
         .padding(12)
@@ -334,17 +341,19 @@ public struct DatePickerPanel: View {
     /// The labels in one column, the controls next to them, all as high as a button.
     private var form: some View {
         Grid(alignment: .leading, horizontalSpacing: 8, verticalSpacing: 8) {
-            GridRow {
-                label("date.time")
-                HStack(spacing: 6) {
-                    timeField
-                    Button {
-                        model.choose(.noTime)
-                    } label: {
-                        Text("date.noTime", bundle: .module)
+            if model.allowsTime {
+                GridRow {
+                    label("date.time")
+                    HStack(spacing: 6) {
+                        timeField
+                        Button {
+                            model.choose(.noTime)
+                        } label: {
+                            Text("date.noTime", bundle: .module)
+                        }
+                        .buttonStyle(buttonStyle)
+                        .disabled(model.timeText.trimmingCharacters(in: .whitespaces).isEmpty)
                     }
-                    .buttonStyle(buttonStyle)
-                    .disabled(model.timeText.trimmingCharacters(in: .whitespaces).isEmpty)
                 }
             }
             if model.allowsRecurrence {
@@ -395,7 +404,7 @@ public struct DatePickerPanel: View {
         } label: {
             HStack(spacing: 5) {
                 Text(Self.title(of: model.value.recurrence))
-                Image(systemName: "chevron.down").font(.system(size: 8, weight: .semibold))
+                AppIconView(.chevronDown, size: 9)
             }
         }
         .menuStyle(.button)
@@ -457,7 +466,7 @@ private final class TopLeftView: NSView {
 /// The date popover, a subview of the text view that sits under the caret (like the list of suggestions, so it
 /// moves with the text and is part of the window).
 @MainActor
-final class DatePopupView: NSView {
+final class DatePopupView: NSView, EditorFloatingPanel {
     let model: DatePopupModel
     private let host: NSHostingView<DatePickerPanel>
     private let scroll = NSScrollView()
@@ -493,6 +502,10 @@ final class DatePopupView: NSView {
 
     @available(*, unavailable)
     required init?(coder: NSCoder) { fatalError("init(coder:) is not supported") }
+
+    override func resetCursorRects() {
+        addArrowCursorRect()
+    }
 
     /// Makes the view at most `maxHeight` high, so a small editor does not clip the lower controls: the panel
     /// scrolls instead (scrolled to the top when it is made lower).

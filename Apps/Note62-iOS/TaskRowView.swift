@@ -10,7 +10,8 @@ struct TaskRowView: View {
     @Environment(\.themePalette) private var palette
 
     private var task: TaskItem { row.task }
-    private var isClosed: Bool { task.state == .done || task.state == .cancelled }
+    private var isClosed: Bool { task.state == .done || task.state == .cancelled || task.state == .postponed }
+    private var isStruck: Bool { task.state == .done || task.state == .cancelled }
 
     var body: some View {
         HStack(alignment: .top, spacing: 0) {
@@ -20,7 +21,7 @@ struct TaskRowView: View {
             } label: {
                 VStack(alignment: .leading, spacing: 4) {
                     Text(verbatim: task.text)
-                        .strikethrough(isClosed)
+                        .strikethrough(isStruck)
                         .foregroundStyle(isClosed ? palette.muted : palette.text)
                         .frame(maxWidth: .infinity, alignment: .leading)
                     details
@@ -42,7 +43,7 @@ struct TaskRowView: View {
                 Button {
                     model.complete(row)
                 } label: {
-                    Label("Done", systemImage: "checkmark").foregroundStyle(palette.background)
+                    Label("Done", icon: .check).foregroundStyle(palette.background)
                 }
                 .tint(palette.accent)
             }
@@ -52,7 +53,7 @@ struct TaskRowView: View {
                 Button {
                     model.postponeToTomorrow(row)
                 } label: {
-                    Label("Tomorrow", systemImage: "calendar.badge.clock").foregroundStyle(palette.background)
+                    Label("Tomorrow", icon: .calendarClock).foregroundStyle(palette.background)
                 }
                 .tint(palette.text)
             }
@@ -91,7 +92,7 @@ struct TaskRowView: View {
     private var noteLink: some View {
         let link = row.noteLink
         return HStack(spacing: 0) {
-            Image(systemName: "doc.text").padding(.trailing, 4)
+            AppIconView(.note).padding(.trailing, 4)
             if let prefix = link.folderPrefix {
                 Text(verbatim: prefix).lineLimit(1).truncationMode(.head).layoutPriority(-1)
             }
@@ -137,10 +138,13 @@ struct TaskMarker: View {
                         .mask(alignment: .leading) { Rectangle().frame(width: side / 2) }
                 case .done:
                     square.fill(palette.accent)
-                    Image(systemName: "checkmark").font(.caption.weight(.bold)).foregroundStyle(palette.background)
+                    AppIconView(.check, size: 14.5).foregroundStyle(palette.background)
                 case .cancelled:
                     square.strokeBorder(palette.faint, lineWidth: 1.5)
                     Rectangle().fill(palette.faint).frame(width: side / 2, height: 1.5)
+                case .postponed:
+                    square.strokeBorder(palette.faint, lineWidth: 1.5)
+                    Text(verbatim: "~").font(.footnote.weight(.bold)).foregroundStyle(palette.faint)
                 }
             }
             .frame(width: side, height: side)
@@ -152,7 +156,7 @@ struct TaskMarker: View {
         .accessibilityValue(Text(stateLabel))
     }
 
-    private var isClosed: Bool { state == .done || state == .cancelled }
+    private var isClosed: Bool { state == .done || state == .cancelled || state == .postponed }
 
     private var stateLabel: LocalizedStringKey {
         switch state {
@@ -160,6 +164,7 @@ struct TaskMarker: View {
         case .inProgress: "Task in progress"
         case .done: "Task done"
         case .cancelled: "Task cancelled"
+        case .postponed: "Task postponed"
         }
     }
 }

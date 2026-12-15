@@ -72,7 +72,7 @@ public struct PreviewViewBlock: Sendable, Hashable {
             public var due: String?
             /// 1...3, 0 for none.
             public var priority: Int
-            /// `open`, `progress`, `done` or `cancelled` for a task card, nil for a note card.
+            /// `open`, `progress`, `done`, `cancelled` or `postponed` for a task card, nil for a note card.
             public var state: String?
             public var tags: [String]
             public init(note: Int, title: String, due: String?, priority: Int, state: String?, tags: [String]) {

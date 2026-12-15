@@ -1,0 +1,110 @@
+import Foundation
+import Observation
+import VaultKit
+
+/// What the "new item" dialog creates once the user has chosen the name.
+public enum NewItemKind: Sendable, Equatable {
+    case note
+    /// A note rendered from the template at this path.
+    case template(String)
+    case diagram(DiagramFile)
+
+    /// The extension the file gets (without the dot).
+    var fileExtension: String {
+        switch self {
+        case .note, .template: "md"
+        case .diagram(let language): language.defaultExtension
+        }
+    }
+}
+
+/// Why the typed name cannot be used.
+public enum NewItemNameError: Sendable, Equatable {
+    case empty
+    /// Nothing is left of the name once the characters that do not work in a file name are dropped.
+    case invalid
+    /// A file of that name is in the folder already.
+    case exists
+}
+
+/// The state of the dialog that asks for the name of a new note or diagram before the file is written (docs/09).
+/// The name is checked as the rename dialog checks it (`VaultSession.fileName(forTitle:)`); a name that is taken in
+/// the folder is refused, so the file is never numbered behind the user's back.
+@MainActor
+@Observable
+public final class NewItemModel: Identifiable {
+    public let id = UUID()
+    public let kind: NewItemKind
+    /// The folder of the new file (`""` is the vault itself).
+    public let folder: String
+    public var name: String
+    public private(set) var isCreating = false
+
+    @ObservationIgnored private weak var session: VaultSession?
+
+    init(session: VaultSession, kind: NewItemKind, folder: String) {
+        self.session = session
+        self.kind = kind
+        self.folder = folder
+        name = String(localized: "Untitled")
+    }
+
+    /// The name without the extension the file gets anyway (`Plan.md` typed for a note is the note `Plan`).
+    var baseName: String {
+        var base = VaultSession.fileName(forTitle: name)
+        let suffix = "." + kind.fileExtension
+        if base.lowercased().hasSuffix(suffix) { base = String(base.dropLast(suffix.count)) }
+        return base.trimmingCharacters(in: .whitespaces)
+    }
+
+    /// `nil` when the name can be used.
+    public var error: NewItemNameError? {
+        if name.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty { return .empty }
+        let base = baseName
+        if base.isEmpty { return .invalid }
+        return exists(base) ? .exists : nil
+    }
+
+    public var canCreate: Bool { error == nil && !isCreating && session != nil }
+
+    /// The message under the field; `nil` when there is nothing to say (an empty name is not scolded).
+    public var message: String? {
+        switch error {
+        case .invalid: String(localized: "The name cannot be used as a file name.")
+        case .exists: String(localized: "A file with this name exists already in this folder.")
+        case .empty, nil: nil
+        }
+    }
+
+    private func exists(_ base: String) -> Bool {
+        guard let session else { return false }
+        var paths = [VaultPath.join(folder, base + "." + kind.fileExtension)]
+        // A locked note of the name takes the name too (`B.md.n62lock`).
+        if kind.fileExtension == "md" { paths.append(paths[0] + Vault.lockedSuffix) }
+        return paths.contains { path in
+            session.root.item(at: path) != nil
+                || FileManager.default.fileExists(atPath: session.vault.rootURL.path + "/" + path)
+        }
+    }
+
+    /// Writes the file and opens it. Returns its path, or `nil` when the name is not usable or the write failed.
+    @discardableResult
+    public func create() async -> String? {
+        guard canCreate, let session else { return nil }
+        isCreating = true
+        defer { isCreating = false }
+        let base = baseName
+        switch kind {
+        case .note: return await session.createNote(named: base, in: folder)
+        case .template(let path): return await session.createNote(fromTemplate: path, named: base, in: folder)
+        case .diagram(let language): return await session.createDiagram(language, named: base, in: folder)
+        }
+    }
+}
+
+extension VaultSession {
+    /// The dialog for a new note (or diagram) in `folder`, which is `newNoteFolder` unless said otherwise.
+    public func newItemModel(_ kind: NewItemKind, in folder: String? = nil) -> NewItemModel {
+        NewItemModel(session: self, kind: kind, folder: folder ?? newNoteFolder)
+    }
+}

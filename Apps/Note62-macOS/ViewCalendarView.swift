@@ -49,7 +49,7 @@ struct ViewCalendarView: View {
             Button {
                 Task { await model.showMonth(offset: -1) }
             } label: {
-                Image(systemName: "chevron.left")
+                AppIconView(.chevronLeft)
             }
             .help("Previous Month")
             .accessibilityLabel(Text("Previous Month"))
@@ -57,7 +57,7 @@ struct ViewCalendarView: View {
             Button {
                 Task { await model.showMonth(offset: 1) }
             } label: {
-                Image(systemName: "chevron.right")
+                AppIconView(.chevronRight)
             }
             .help("Next Month")
             .accessibilityLabel(Text("Next Month"))

@@ -100,6 +100,7 @@ extension TaskStateName {
         case .inProgress: .inProgress
         case .done: .done
         case .cancelled: .cancelled
+        case .postponed: .postponed
         }
     }
 
@@ -109,6 +110,7 @@ extension TaskStateName {
         case .inProgress: self = .inProgress
         case .done: self = .done
         case .cancelled: self = .cancelled
+        case .postponed: self = .postponed
         }
     }
 }
