@@ -503,6 +503,8 @@ final class EnrichmentJob {
     @ObservationIgnored var linkAliases: Task<Void, Never>?
     @ObservationIgnored var linkAliasesAgain = false
     @ObservationIgnored var taskCountsGeneration = 0
+    /// The folder of the role Archive that the task overviews were last read with (docs/07, "Archiv a koš").
+    @ObservationIgnored var archiveFolder: String?
     @ObservationIgnored var taskCountsApplied = 0
     /// How many panels with the tags of tasks are on screen (`VaultSession.taskTagsDidAppear()`); the tags are read
     /// while there is at least one. The generations are for the reads, like the ones of the counts.
