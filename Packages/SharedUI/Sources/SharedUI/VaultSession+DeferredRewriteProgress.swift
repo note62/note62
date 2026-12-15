@@ -44,11 +44,10 @@ extension VaultSession {
     /// had stay applied in the new one (the text only changed where the user edited it). Without it the stamps would
     /// point at the replaced file and the next pass would replay the records on the edited text (with names that
     /// collide, an updated link would be redirected). A failure is a failure of the save.
-    func rewriteProgressCarrier() -> @Sendable (Data, Data) throws -> Void {
+    func rewriteProgressCarrier() -> @Sendable (_ oldHash: String, _ new: Data) throws -> Void {
         let (journal, device) = (lockJournal, lockDeviceID)
-        return { old, new in
-            try journal.carryRewriteProgress(
-                from: LockRewriteStamp.hash(of: old), to: LockRewriteStamp.hash(of: new), device: device)
+        return { oldHash, new in
+            try journal.carryRewriteProgress(from: oldHash, to: LockRewriteStamp.hash(of: new), device: device)
         }
     }
 

@@ -115,20 +115,18 @@ extension VaultSession {
     /// time of one write (docs/16).
     nonisolated static func lockedAccess(
         vault: Vault, path: String, key: LockPublicKey, sessions: LockSessionHolder, state: LockedFileState,
-        carryProgress: (@Sendable (_ old: Data, _ new: Data) throws -> Void)? = nil,
+        carryProgress: (@Sendable (_ oldHash: String, _ new: Data) throws -> Void)? = nil,
         markCopy: (@Sendable (_ source: String, _ copy: Data, _ copyPath: String) throws -> Void)? = nil
     ) -> OpenNote.Access {
         let writer: OpenNote.GuardedWriter = { text, _ in
             let url = try vault.url(for: path)
             // Check and replacement under the same lock as a deferred rewrite of the note (docs/16).
             return try LockedNoteWrites.serialized {
-                var previous: Data?
                 switch Self.kind(of: url) {
                 case .file:
                     // An error of the read is an error of the write, not a note that is gone.
                     let current = try Data(contentsOf: url)
                     if !state.matches(current) { throw VaultError.conflict(path) }
-                    previous = current
                 case .missing:
                     // A note that is gone is written again, as a plain note is, unless an ordinary note took its place.
                     let isLockedName = !OpenNote.lockedSuffix(of: path).isEmpty
@@ -143,8 +141,9 @@ extension VaultSession {
                 // The note keeps the BOM and line endings of the plain text that was read or written last (issue 252).
                 let plain = NoteText.stored(text, like: state.plain)
                 let encrypted = try LockedFile.encrypt(plain, to: key)
-                // The records the note has stay applied (docs/16); without their stamps the note is not saved.
-                if let previous { try carryProgress?(previous, encrypted) }
+                // The records the note has stay applied (docs/16); without their stamps the note is not saved. They
+                // come from the version the editor read or wrote last, which is also what a note that is gone had.
+                try carryProgress?(state.stampHash, encrypted)
                 try encrypted.write(to: url, options: .atomic)
                 state.set(encrypted, plain: plain)
                 return normalized

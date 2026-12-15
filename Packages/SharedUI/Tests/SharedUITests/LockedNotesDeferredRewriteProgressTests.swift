@@ -218,6 +218,28 @@ import VaultKit
         #expect(try plainText(session, folder, "Secret.md.n62lock") == "See [[B]] and more.\n")
     }
 
+    /// A note whose file was deleted while its editor stayed open is written again by the next save; the records the
+    /// editor's version had stay applied in it, though the old file is not there to be read.
+    @Test func aDeletedNoteSavedAgainKeepsTheRecordsItHadApplied() async throws {
+        let folder = try TempFolder()
+        let session = try await lockedVault(folder, notes: ["Secret.md": "See [[A]].\n"])
+        defer { session.stop() }
+        try await renameAToB(session)
+        try await session.locks.unlock(password: "pw")
+        #expect(await eventually { session.lockJournal.acknowledged(by: session.lockDeviceID).count == 1 })
+        let url = folder.url.appendingPathComponent("Secret.md.n62lock")
+        let data = try Data(contentsOf: url)
+        let access = VaultSession.lockedAccess(
+            vault: session.vault, path: "Secret.md.n62lock", key: try session.locks.publicKey(),
+            sessions: session.locks.sessionHolder, state: LockedFileState(data, plain: nil),
+            carryProgress: session.rewriteProgressCarrier())
+        try FileManager.default.removeItem(at: url)
+        _ = try access.writer("See [[B]] and more.\n", "")
+
+        #expect(await session.applyDeferredRewrites())
+        #expect(try plainText(session, folder, "Secret.md.n62lock") == "See [[B]] and more.\n", "not [[folder/B]]")
+    }
+
     @Test func anEditorSaveDuringAReplayIsNotOverwritten() async throws {
         let folder = try TempFolder()
         let session = try await lockedVault(folder, notes: ["Secret.md": "See [[A]].\n"])
