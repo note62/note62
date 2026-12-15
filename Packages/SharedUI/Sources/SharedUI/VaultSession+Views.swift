@@ -389,3 +389,25 @@ extension VaultSession {
         lhs?.precomposedStringWithCanonicalMapping == rhs.precomposedStringWithCanonicalMapping
     }
 }
+
+extension VaultSession {
+    /// What the middle column shows now, for the left panel that follows it (`SidebarFollow`).
+    public var activeContent: ActiveContent {
+        if openAttachmentPath != nil { return .attachment }
+        switch activeTab?.view {
+        case .tasks?: return .taskView
+        case .saved?, .draft?: return .view(showsTasks: openView?.definition.isTaskView ?? false)
+        case nil: return activeTab?.path == nil ? .none : .note
+        }
+    }
+}
+
+extension VaultSession {
+    /// Shows the note or attachment of the middle column in the tree of files (its folders open, the row
+    /// selected) without opening anything: the left panel follows the content (`SidebarFollow`).
+    public func revealActiveFileInTree() {
+        guard let path = openAttachmentPath ?? activeTab?.path, root.item(at: path) != nil else { return }
+        expandAncestors(of: path)
+        selection = path
+    }
+}

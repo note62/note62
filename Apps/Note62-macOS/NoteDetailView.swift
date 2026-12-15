@@ -12,6 +12,8 @@ struct NoteDetailView: View {
     @Binding var overlay: WindowOverlay?
     let isFullScreen: Bool
     let host: PreviewHost
+    /// Tells the left panel where the tabs are (a click on a tab is followed after the tab is activated).
+    var activity: PanelActivityMonitor?
     @Environment(\.windowPalettes) private var palettes
     @Environment(AppearanceModel.self) private var appearance
     @Environment(\.colorScheme) private var colorScheme
@@ -26,7 +28,9 @@ struct NoteDetailView: View {
         VStack(spacing: 0) {
             TabBarView(
                 session: session, sidebarVisible: sidebarVisible, agentPanelVisible: $agentPanelVisible,
-                isFullScreen: isFullScreen)
+                isFullScreen: isFullScreen
+            )
+            .background { if let activity { Color.clear.marksTabBar(for: activity) } }
             // The tasks and the views have neither a path nor modes: no empty bar above them.
             if showsNoteBar { NoteBarView(session: session, mode: $mode) }
             content

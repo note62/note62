@@ -76,8 +76,12 @@ public struct AttachmentProtectionPlan: Sendable, Equatable {
     public var shared: [SharedAttachment] = []
     /// Too big to encrypt: they stay readable.
     public var tooLarge: [String] = []
-    /// Attachments each note links to (plain ones only), by the path of the note.
+    /// Files each note uses (plain ones only), by the path of the note: the attachments it links to and the files its
+    /// PlantUML diagrams include.
     var links: [String: [String]] = [:]
+    /// The files of ``links`` that a diagram of a protected note includes (`!include`). A shared one is never copied:
+    /// the include keeps reading the original, so it stays readable and is reported.
+    var included: Set<String> = []
 
     public init() {}
 
@@ -227,9 +231,11 @@ enum AttachmentProtection {
         var all = Set<String>()
         for note in notes {
             guard let text = plainText(vault, note) else { continue }
-            let found = attachments(in: text, of: note, index: index, tree: tree)
-                .filter { !LockedAttachment.isProtected(VaultPath.name(of: $0)) }
+            let context = UsageContext(index: index, tree: tree, vault: vault, session: nil)
+            let used = split(usedBy: text, of: note, in: context)
+            let found = (used.linked + used.included).filter { !LockedAttachment.isProtected(VaultPath.name(of: $0)) }
             if !found.isEmpty { plan.links[note] = found }
+            plan.included.formUnion(used.included.filter(found.contains))
             all.formUnion(found)
         }
         guard !all.isEmpty else { return plan }
@@ -265,9 +271,14 @@ enum AttachmentProtection {
     static func note(_ note: String, isCoveredBy plan: AttachmentProtectionPlan, vault: Vault, tree: TreeItem) -> Bool {
         guard let text = plainText(vault, note) else { return true }
         let planned = Set(plan.links[note] ?? [])
-        let current = attachments(in: text, of: note, index: NoteLinkIndex(root: tree), tree: tree)
-            .filter { !LockedAttachment.isProtected(VaultPath.name(of: $0)) }
-        return Set(current).isSubset(of: planned)
+        let index = NoteLinkIndex(root: tree)
+        let used = split(usedBy: text, of: note, in: UsageContext(index: index, tree: tree, vault: vault, session: nil))
+        let unprotected = { (path: String) in !LockedAttachment.isProtected(VaultPath.name(of: path)) }
+        let included = used.included.filter(unprotected)
+        // An include of a file the plan only knew as linked is not covered either: its copy would redirect the link,
+        // and the include would keep reading the readable original.
+        return Set(used.linked.filter(unprotected) + included).isSubset(of: planned)
+            && Set(included).isSubset(of: plan.included)
     }
 
     /// The protected attachments that become plain again when `notes` (protected, `session` is unlocked) are
@@ -289,7 +300,7 @@ enum AttachmentProtection {
                 unreadable = true
                 continue
             }
-            let found = attachments(in: text, of: note, index: index, tree: tree)
+            let found = filesUsed(by: text, of: note, in: used)
                 .filter { LockedAttachment.isProtected(VaultPath.name(of: $0)) }
             candidates.formUnion(found)
             for path in found { owners[path, default: []].append(note) }

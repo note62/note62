@@ -63,6 +63,12 @@ public struct SidebarLayout<Section: Hashable & Sendable>: Equatable, Sendable {
         if !isDocked { layerOpen = true }
     }
 
+    /// The panel follows the content in the middle (`SidebarFollow`): only the shown section changes. A hidden
+    /// panel stays hidden and an open layer stays as it is.
+    public mutating func follow(_ target: Section) {
+        section = target
+    }
+
     /// The content of the middle changed (a note or another item opened): the layer is not needed any more.
     public mutating func contentChanged() {
         layerOpen = false

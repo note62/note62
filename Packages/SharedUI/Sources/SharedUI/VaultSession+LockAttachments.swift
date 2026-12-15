@@ -44,7 +44,8 @@ extension VaultSession {
     /// then the record that is synchronized. Throws when that is not possible, so nothing is changed.
     nonisolated static func beginTransitions(
         _ journal: LockJournalStorage, _ direction: LockJournalRecord.Direction, _ items: [LockJournalRecord.Item],
-        vault: Vault, device: String, now: Date = Date(), covered: [String: [String]]? = nil
+        vault: Vault, device: String, now: Date = Date(), covered: [String: [String]]? = nil,
+        included: Set<String>? = nil
     ) throws -> [LockJournalRecord] {
         var records: [LockJournalRecord] = []
         let time = journal.causalTime(now: now)
@@ -58,7 +59,7 @@ extension VaultSession {
                 let existing = chunk.filter { AttachmentProtection.regularFile(vault, $0.to) != nil }.map(\.to)
                 try journal.beginPending(
                     record, existingTargets: Set(existing), operation: operation, part: records.count,
-                    covered: covered)
+                    covered: covered, included: included?.sorted())
                 records.append(record)  // the mark is there from now on, the record may or may not be
                 try journal.append(record)
             }
@@ -173,7 +174,7 @@ extension VaultSession {
             .init(from: $0, to: LockedAttachment.protectedName(for: $0), isAttachment: true)
         }
         if job.choice == .copy {
-            for shared in job.plan.shared {
+            for shared in job.plan.shared where !job.plan.included.contains(shared.path) {
                 guard let name = job.copyNames[shared.path] else { continue }
                 let target = VaultPath.join(VaultPath.parent(of: shared.path), name)
                 items.append(
@@ -190,7 +191,10 @@ extension VaultSession {
     nonisolated static func copySharedAttachments(_ job: LockJobInput, into report: inout AttachmentProtectionReport) {
         var renames: [String: [String: String]] = [:]  // note -> attachment -> the name of its encrypted copy
         for shared in job.plan.shared {
-            guard job.choice == .copy, let name = job.copyNames[shared.path] else {
+            // A file a diagram includes is read by its own name: a copy would change nothing, it stays readable.
+            guard job.choice == .copy, !job.plan.included.contains(shared.path),
+                let name = job.copyNames[shared.path]
+            else {
                 report.keptReadable.append(shared.path)
                 continue
             }
@@ -239,7 +243,8 @@ extension VaultSession {
         let records: [LockJournalRecord]
         do {
             records = try beginTransitions(
-                journal, .lock, lockItems(job), vault: job.vault, device: job.device, covered: job.plan.links)
+                journal, .lock, lockItems(job), vault: job.vault, device: job.device, covered: job.plan.links,
+                included: job.plan.included)
         } catch {
             return .journalFailed
         }
