@@ -362,4 +362,27 @@ import VaultKit
         await #expect(throws: Error.self) { try await session.lockNote("Later.md") }
         #expect(folder.exists("Later.md") && !folder.exists("Later.md.n62lock"))
     }
+
+    /// An editor save whose stamps cannot be carried over is refused: the next pass would replay the records on the
+    /// saved text and could redirect a link that was updated already.
+    @Test func anEditorSaveWithoutItsStampsIsRefused() async throws {
+        let folder = try TempFolder()
+        let session = try await lockedVault(folder, notes: ["Secret.md": "See [[A]].\n"])
+        defer { session.stop() }
+        try await renameAToB(session)
+        try await session.locks.unlock(password: "pw")
+        #expect(await eventually { session.lockJournal.acknowledged(by: session.lockDeviceID).count == 1 })
+        let acks = folder.url.appendingPathComponent(".note62/lock-journal/acks")
+        try FileManager.default.setAttributes([.posixPermissions: 0o500], ofItemAtPath: acks.path)
+        defer { try? FileManager.default.setAttributes([.posixPermissions: 0o700], ofItemAtPath: acks.path) }
+
+        let url = folder.url.appendingPathComponent("Secret.md.n62lock")
+        let data = try Data(contentsOf: url)
+        let access = VaultSession.lockedAccess(
+            vault: session.vault, path: "Secret.md.n62lock", key: try session.locks.publicKey(),
+            sessions: session.locks.sessionHolder, state: LockedFileState(data, plain: nil),
+            carryProgress: session.rewriteProgressCarrier())
+        #expect(throws: Error.self) { _ = try access.writer("See [[B]] and more.\n", "") }
+        #expect(try Data(contentsOf: url) == data, "the note is not replaced")
+    }
 }

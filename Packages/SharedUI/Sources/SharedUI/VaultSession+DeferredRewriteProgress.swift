@@ -42,19 +42,19 @@ extension DeferredRewriteJob {
 extension VaultSession {
     /// What a save of a locked note in the editor calls before it replaces the file: the records that the old file
     /// had stay applied in the new one (the text only changed where the user edited it). Without it the stamps would
-    /// point at the replaced file and the next pass would replay the records on the edited text. A failure leaves the
-    /// stamps as they are: the records are replayed then, which is harmless for a text that has them.
-    func rewriteProgressCarrier() -> @Sendable (Data, Data) -> Void {
+    /// point at the replaced file and the next pass would replay the records on the edited text (with names that
+    /// collide, an updated link would be redirected). A failure is a failure of the save.
+    func rewriteProgressCarrier() -> @Sendable (Data, Data) throws -> Void {
         let (journal, device) = (lockJournal, lockDeviceID)
         return { old, new in
-            try? journal.carryRewriteProgress(
+            try journal.carryRewriteProgress(
                 from: LockRewriteStamp.hash(of: old), to: LockRewriteStamp.hash(of: new), device: device)
         }
     }
 
     /// Stamps an encrypted copy (a conflict copy of a locked note) with the records that the version it was made from
     /// had applied, so that a pass does not replay them on the copy's text a second time.
-    func rewriteProgressCopier() -> @Sendable (_ source: String, _ copy: Data, _ copyPath: String) -> Void {
+    func rewriteProgressCopier() -> @Sendable (_ source: String, _ copy: Data, _ copyPath: String) throws -> Void {
         let (journal, device) = (lockJournal, lockDeviceID)
         return { source, copy, copyPath in
             let hash = LockRewriteStamp.hash(of: copy)
@@ -62,7 +62,7 @@ extension VaultSession {
             for record in journal.rewritesApplied(toFileWithHash: source) {
                 entries[record] = [copyPath: LockRewriteStamp(before: hash, after: hash)]
             }
-            if !entries.isEmpty { try? journal.recordRewriteProgress(entries, device: device) }
+            if !entries.isEmpty { try journal.recordRewriteProgress(entries, device: device) }
         }
     }
 

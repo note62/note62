@@ -115,8 +115,8 @@ extension VaultSession {
     /// time of one write (docs/16).
     nonisolated static func lockedAccess(
         vault: Vault, path: String, key: LockPublicKey, sessions: LockSessionHolder, state: LockedFileState,
-        carryProgress: (@Sendable (_ old: Data, _ new: Data) -> Void)? = nil,
-        markCopy: (@Sendable (_ source: String, _ copy: Data, _ copyPath: String) -> Void)? = nil
+        carryProgress: (@Sendable (_ old: Data, _ new: Data) throws -> Void)? = nil,
+        markCopy: (@Sendable (_ source: String, _ copy: Data, _ copyPath: String) throws -> Void)? = nil
     ) -> OpenNote.Access {
         let writer: OpenNote.GuardedWriter = { text, _ in
             let url = try vault.url(for: path)
@@ -143,8 +143,8 @@ extension VaultSession {
                 // The note keeps the BOM and line endings of the plain text that was read or written last (issue 252).
                 let plain = NoteText.stored(text, like: state.plain)
                 let encrypted = try LockedFile.encrypt(plain, to: key)
-                // The records the note has stay applied (docs/16).
-                if let previous { carryProgress?(previous, encrypted) }
+                // The records the note has stay applied (docs/16); without their stamps the note is not saved.
+                if let previous { try carryProgress?(previous, encrypted) }
                 try encrypted.write(to: url, options: .atomic)
                 state.set(encrypted, plain: plain)
                 return normalized
@@ -169,7 +169,7 @@ extension VaultSession {
         let copy: OpenNote.CopyWriter = { text, copyPath in
             let encrypted = try LockedFile.encrypt(Data(text.utf8), to: key)
             // The copy has the rewrites that the editor's version had: they are not replayed on it again (docs/16).
-            markCopy?(state.stampHash, encrypted, copyPath)
+            try markCopy?(state.stampHash, encrypted, copyPath)
             try vault.createFile(encrypted, at: copyPath)
         }
         return OpenNote.Access(writer: writer, reader: reader, copy: copy)
