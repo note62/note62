@@ -58,6 +58,8 @@ public enum AppIcon: String, CaseIterable, Sendable {
     case arrowUp = "arrow-up"
     case arrowUpRight = "arrow-up-right"
     case rightPanel = "panel-right"
+    case leftPanelClose = "panel-left-close"
+    case leftPanelOpen = "panel-left-open"
 
     // Content
     case folder = "folder"
