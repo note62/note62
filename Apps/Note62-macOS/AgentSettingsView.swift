@@ -28,7 +28,6 @@ struct AgentSettingsView: View {
                 AgentListSection(vaultID: vaultID, searchPath: searchPath, detecting: detecting)
                 RemoteAgentsSection(vaultID: vaultID)
                 InstructionsSection(vaultID: vaultID)
-                PermissionSection(vaultID: vaultID)
                 McpSettingsSection()
                 HistorySection(vaultID: vaultID)
                 PrivacySection(vaultID: vaultID)
@@ -84,7 +83,7 @@ private struct AgentListSection: View {
                         direct API with your key, or the version distributed outside the App Store.
                         """)
                 } icon: {
-                    Image(systemName: "exclamationmark.triangle.fill").foregroundStyle(chrome.danger)
+                    AppIconView(.alert).foregroundStyle(chrome.danger)
                 }
                 .chromeFont(12)
             }
@@ -229,7 +228,7 @@ private struct AgentListSection: View {
         if let kind = choice.kind {
             switch settings.keyState(for: kind) {
             case .stored:
-                Label("Key in the Keychain", systemImage: "checkmark.circle.fill").foregroundStyle(chrome.accentText)
+                Label("Key in the Keychain", icon: .checkCircle).foregroundStyle(chrome.accentText)
                     .chromeFont(11.5)
             case .unavailable:
                 Text("The Keychain is not available").chromeFont(11.5).foregroundStyle(chrome.danger)
@@ -387,52 +386,5 @@ private struct InstructionsSection: View {
         guard baseline != saved else { return }
         if text.trimmingCharacters(in: .whitespacesAndNewlines) == baseline { text = saved }
         baseline = saved
-    }
-}
-
-// MARK: - Permission
-
-/// What the tools of Note62 let the agent do; a change applies at once.
-private struct PermissionSection: View {
-    let vaultID: UUID?
-    @Environment(AgentSettingsModel.self) private var settings
-    @Environment(\.chrome) private var chrome
-
-    private var level: AgentPermissionLevel { settings.settings(for: vaultID).permission }
-
-    var body: some View {
-        Section {
-            AppSegmentedControl(
-                options: [
-                    (AgentPermissionLevel.read, Text("Read")), (.drafts, Text("Drafts")), (.write, Text("Write")),
-                ],
-                selection: Binding(get: { level }, set: { settings.setPermission($0, for: vaultID) })
-            )
-            .accessibilityLabel(Text("Permission Level"))
-            Text(description(level)).chromeFont(12).foregroundStyle(chrome.muted)
-        } header: {
-            Text("Permission Level")
-        } footer: {
-            VStack(alignment: .leading, spacing: 4) {
-                Text(
-                    // swiftlint:disable:next line_length
-                    "A local agent (Claude Code, Codex, …) has tools of its own that can write to your notes without Note62. Note62 refuses their requests below the level Write and asks the agent for a mode that does not write, but it cannot stop an agent that writes without asking. It shows such changes with a diff you can undo (not for very large notes)."
-                )
-                Text("A change applies at once.")
-            }
-        }
-    }
-
-    private func description(_ level: AgentPermissionLevel) -> LocalizedStringKey {
-        switch level {
-        case .read:
-            "The agent reads and searches your notes and changes nothing. A local agent’s own tools that write are refused."
-        case .drafts:
-            // swiftlint:disable:next line_length
-            "The agent reads, and it proposes changes that only you apply, one by one. A local agent’s own tools that write are refused, so it has to propose."
-        case .write:
-            // swiftlint:disable:next line_length
-            "As Drafts, and you may allow a local agent to write with its own tools: its request shows a card, and every change is shown with a diff you can undo."
-        }
     }
 }

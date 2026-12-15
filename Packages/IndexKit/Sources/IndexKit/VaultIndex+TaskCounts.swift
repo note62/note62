@@ -71,6 +71,10 @@ extension VaultIndex {
         let upcomingEnd = upcomingDays < 1 ? nil : context.today.adding(days: upcomingDays)?.description
         // The first day of the done window; a window that reaches past the first day of the calendar has no start.
         let doneStart = doneDays < 1 ? nil : context.today.adding(days: 1 - doneDays)?.description
+        // The tasks of the archive and of the trash are not counted (see `overviewConditions`); the conditions are
+        // positional, the rest of the statement uses names.
+        let (scopeConditions, scopeArguments) = overviewConditions()
+        let scope = scopeConditions.joined(separator: " AND ")
         let overdue = """
             (due IS NOT NULL AND (substr(due, 1, 10) < :today
               OR (substr(due, 1, 10) = :today AND :now IS NOT NULL AND has_time != 0 AND substr(due, 12, 5) <= :now)))
@@ -91,17 +95,20 @@ extension VaultIndex {
               coalesce(sum(status IN (' ', '@')), 0) AS by_area,
               coalesce(sum(status IN (' ', '@') AND priority IS NOT NULL), 0) AS by_priority,
               coalesce(sum(status IN (' ', '@') AND priority = \(TaskPriority.high.rawValue)), 0) AS high_priority
-            FROM tasks WHERE status IN (' ', '@', 'x', '~')
+            FROM tasks t JOIN notes n ON n.id = t.note_id
+            WHERE status IN (' ', '@', 'x', '~') AND \(scope)
             """
         let timesSQL = """
-            SELECT DISTINCT substr(due, 12, 5) FROM tasks
+            SELECT DISTINCT substr(due, 12, 5) FROM tasks t JOIN notes n ON n.id = t.note_id
             WHERE status IN (' ', '@') AND due IS NOT NULL AND substr(due, 1, 10) = :today AND has_time != 0
-              AND NOT \(overdue)
+              AND NOT \(overdue) AND \(scope)
             """
-        let arguments: StatementArguments = [
+        var named: StatementArguments = [
             "today": today, "now": context.time?.description, "upcomingDays": upcomingDays, "end": upcomingEnd,
             "doneDays": doneDays, "doneStart": doneStart,
         ]
+        named += scopeArguments
+        let arguments = named
         return try await read { db in
             guard let row = try Row.fetchOne(db, sql: sql, arguments: arguments) else { return IndexedTaskCounts() }
             let times = try String.fetchAll(db, sql: timesSQL, arguments: arguments).compactMap(Self.taskTime)
@@ -118,16 +125,20 @@ extension VaultIndex {
     /// leaves out the notes whose name ends with it, longer than the suffix itself and compared without regard to
     /// the case of ASCII letters (the names of locked notes, docs/16). Not sorted.
     public func taskTagCounts(excludingPathSuffix suffix: String? = nil) async throws -> [IndexedTaskTagCount] {
+        let (scopeConditions, scopeArguments) = overviewConditions()
+        let scope = scopeConditions.joined(separator: " AND ")
         let wanted = suffix.map { $0.lowercased() }
         let length = wanted?.count ?? 0
         let sql = """
             SELECT DISTINCT t.id AS id, j.value AS tag
             FROM tasks t JOIN notes n ON n.id = t.note_id, json_each(t.tags) j
-            WHERE t.status IN (' ', '@') AND j.type = 'text'
+            WHERE t.status IN (' ', '@') AND j.type = 'text' AND \(scope)
               AND (:suffix IS NULL OR NOT (lower(substr(n.path, -:length)) = :suffix
                 AND length(n.path) > :length AND substr(n.path, -(:length + 1), 1) != '/'))
             """
-        let arguments: StatementArguments = ["suffix": wanted, "length": length]
+        var named: StatementArguments = ["suffix": wanted, "length": length]
+        named += scopeArguments
+        let arguments = named
         let pairs = try await read { db in
             try Row.fetchAll(db, sql: sql, arguments: arguments).map { ($0["id"] as Int64, $0["tag"] as String) }
         }

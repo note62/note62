@@ -31,7 +31,7 @@ import Testing
         #expect(await model.saveACPSecret(agent: acp, variable: "KEY", value: "acp-secret"))
         let remote = try await model.addRemoteAgent(name: "Home", address: address)
         #expect(await model.saveRemoteToken("remote-token", agent: remote))
-        model.setPermission(.drafts)
+        model.setHistoryRetention(days: 30)
         model.addExcludedFolder("Personal")
         model.setModel("claude-opus-5-5")
         model.setAgent(AgentChoiceKey.acp(acp), enabled: false)
@@ -50,7 +50,7 @@ import Testing
             #expect(model.settings(for: vault).acpAgents.map(\.id) == [device.acpAgent])
             #expect(model.settings(for: vault).remoteAgents.map(\.id) == [device.remoteAgent])
             #expect(model.settings(for: vault).defaultAgentID == device.acpAgent)
-            #expect(model.settings(for: vault).permission == .drafts)
+            #expect(model.settings(for: vault).historyRetentionDays == 30)
             #expect(model.settings(for: vault).excludedFolders == ["Personal"])
             #expect(model.settings(for: vault).model == "claude-opus-5-5")
             #expect(!model.settings(for: vault).isAgentEnabled(AgentChoiceKey.acp(device.acpAgent)))
@@ -87,12 +87,12 @@ import Testing
         let shared = model.settings
         model.migrateLegacySettings(vaults: [vaultA, vaultB])
 
-        model.setPermission(.read, for: vaultA)
+        model.setHistoryRetention(days: 7, for: vaultA)
         model.updateSettings(for: vaultA) { $0.excludedFolders = [] }
         await model.removeACPAgent(device.acpAgent, for: vaultA)
         await model.removeRemoteAgent(device.remoteAgent, for: vaultA)
 
-        #expect(model.settings(for: vaultA).permission == .read)
+        #expect(model.settings(for: vaultA).historyRetentionDays == 7)
         #expect(model.settings(for: vaultA).acpAgents.isEmpty)
         #expect(model.settings(for: vaultA).remoteAgents.isEmpty)
         #expect(model.settings(for: vaultB) == shared)
@@ -130,7 +130,7 @@ import Testing
         #expect(start.remoteAgents.isEmpty)
         #expect(start.defaultAgentID == nil)
         #expect(start.excludedFolders.isEmpty)
-        #expect(start.permission == AgentPermissionLevel.standard)
+        #expect(start.historyRetentionDays == AgentSettings.defaultRetentionDays)
         #expect(start.model == ClaudeConfiguration.defaultModel)
         // Every provider and the model of the device are off in the panel.
         for choice in ProviderChoice.allCases {
@@ -138,10 +138,10 @@ import Testing
             #expect(!start.isAgentEnabled(key))
         }
         // The first change gives the vault its settings, on top of the empty start and not of the shared ones.
-        model.setPermission(.read, for: fresh)
+        model.setHistoryRetention(days: 7, for: fresh)
         #expect(model.usesOwnSettings(fresh))
         #expect(model.settings(for: fresh).acpAgents.isEmpty)
-        #expect(model.settings(for: fresh).permission == .read)
+        #expect(model.settings(for: fresh).historyRetentionDays == 7)
         #expect(model.settings(for: vaultA).acpAgents.map(\.id) == [device.acpAgent])
     }
 
@@ -149,10 +149,10 @@ import Testing
         let device = try await legacyDevice()
         let model = device.model
         model.ensureOwnSettings(for: vaultA)
-        model.setPermission(.read, for: vaultA)
+        model.setHistoryRetention(days: 7, for: vaultA)
         model.migrateLegacySettings(vaults: [vaultA, vaultB])
-        #expect(model.settings(for: vaultA).permission == .read)
-        #expect(model.settings(for: vaultB).permission == .drafts)
+        #expect(model.settings(for: vaultA).historyRetentionDays == 7)
+        #expect(model.settings(for: vaultB).historyRetentionDays == 30)
     }
 
     @Test func theConversionRunsOnceAndSurvivesARestart() async throws {
@@ -161,18 +161,18 @@ import Testing
         defer { defaults.removePersistentDomain(forName: suite) }
         let store = UserDefaultsAgentSettingsStore(defaults: defaults)
         let first = AgentSettingsModel(store: store, secrets: InMemorySecretStore())
-        first.setPermission(.drafts)
+        first.setHistoryRetention(days: 30)
         first.migrateLegacySettings(vaults: [vaultA])
 
         let second = AgentSettingsModel(
             store: UserDefaultsAgentSettingsStore(defaults: defaults), secrets: InMemorySecretStore())
         #expect(second.legacyMigrated)
-        #expect(second.settings(for: vaultA).permission == .drafts)
+        #expect(second.settings(for: vaultA).historyRetentionDays == 30)
         // A later call does not give a vault the shared settings.
         second.migrateLegacySettings(vaults: [vaultB])
         #expect(!second.usesOwnSettings(vaultB))
         #expect(second.settings(for: vaultB).acpAgents.isEmpty)
-        #expect(second.settings(for: vaultB).permission == AgentPermissionLevel.standard)
+        #expect(second.settings(for: vaultB).historyRetentionDays == AgentSettings.defaultRetentionDays)
     }
 
     @Test func aCopyOfTokensThatFailedIsStoredAndFinishedLater() async throws {

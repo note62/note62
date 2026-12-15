@@ -81,11 +81,11 @@ struct SyncEncryptionSection: View {
     }
 
     @ViewBuilder private var encrypted: some View {
-        Label("The data on the server are encrypted.", systemImage: "lock.fill")
+        Label("The data on the server are encrypted.", icon: .lock)
         if service.account.recoveryKeyPending {
             Label(
                 "The recovery key of this vault was not confirmed as saved.",
-                systemImage: "exclamationmark.triangle.fill"
+                icon: .alert
             )
             .foregroundStyle(.orange)
             Button("Decide About the Recovery Key…") { model.askAboutRecoveryKey() }
@@ -111,7 +111,7 @@ struct SyncEncryptionSection: View {
                 "If you lose the password and the recovery key, nobody can read the data on the server, not even us. The notes on your Macs stay as they are."
             )
         } icon: {
-            Image(systemName: "exclamationmark.triangle.fill").foregroundStyle(.orange)
+            AppIconView(.alert).foregroundStyle(.orange)
         }
         Toggle("I understand that a lost password cannot be recovered", isOn: $model.understandsPasswordLoss)
     }
@@ -135,7 +135,7 @@ struct SyncEncryptionSection: View {
                 "The server no longer holds an encrypted vault, for example because its owner turned the encryption off. Nothing is uploaded from this Mac. To go on without encryption, remove the credentials and set the synchronization up again; the notes on this Mac stay."
             )
         } icon: {
-            Image(systemName: "exclamationmark.triangle.fill").foregroundStyle(.orange)
+            AppIconView(.alert).foregroundStyle(.orange)
         }
     }
 
@@ -152,7 +152,7 @@ struct SyncEncryptionSection: View {
                     "The server now requires encryption. Enter the password of its vault to go on. The connection and the credentials stay, and only what changed is transferred."
                 )
             } icon: {
-                Image(systemName: "lock.fill")
+                AppIconView(.lock)
             }
         } else {
             Text(

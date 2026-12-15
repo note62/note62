@@ -36,6 +36,8 @@ packages:
     path: Packages/IntelligenceKit
   ViewsKit:
     path: Packages/ViewsKit
+  IconKit:
+    path: Packages/IconKit
   SharedUI:
     path: Packages/SharedUI
   # Sparkle (updates of the direct version only): a dependency of Note62-macOS-Direct, never of the other targets.
@@ -49,6 +51,8 @@ targets:
     deploymentTarget: "15.0"
     sources:
       - Apps/Note62-macOS
+      - path: THIRD_PARTY_NOTICES.md
+        buildPhase: resources
     entitlements:
       path: Apps/Note62-macOS/Note62.entitlements
       properties:
@@ -71,6 +75,8 @@ targets:
       - package: MCPKit
       - package: IntelligenceKit
       - package: ViewsKit
+      - package: IconKit
+        product: IconKitUI
       - package: SharedUI
     settings:
       base:
@@ -92,6 +98,8 @@ targets:
         excludes:
           - Note62.entitlements
       - Apps/Note62-macOS-Direct
+      - path: THIRD_PARTY_NOTICES.md
+        buildPhase: resources
     entitlements:
       path: Apps/Note62-macOS-Direct/Note62-Direct.entitlements
     dependencies:
@@ -108,6 +116,8 @@ targets:
       - package: MCPKit
       - package: IntelligenceKit
       - package: ViewsKit
+      - package: IconKit
+        product: IconKitUI
       - package: SharedUI
       - package: Sparkle
     settings:
@@ -128,6 +138,8 @@ targets:
     deploymentTarget: "18.0"
     sources:
       - Apps/Note62-iOS
+      - path: THIRD_PARTY_NOTICES.md
+        buildPhase: resources
     dependencies:
       - package: VaultKit
       - package: MarkdownKit
@@ -141,6 +153,8 @@ targets:
       - package: LockKit
       - package: IntelligenceKit
       - package: ViewsKit
+      - package: IconKit
+        product: IconKitUI
       - package: SharedUI
     settings:
       base:

@@ -292,24 +292,20 @@ sequenceDiagram
     C-->>G: obsah (jen v rámci vaultu, ne zamčené)
     G->>M: tools/call search_notes …
     G->>C: session/request_permission
-    C->>U: karta „Agent žádá o povolení“
-    U-->>C: volba
-    C-->>G: {outcome: selected | cancelled}
+    C-->>G: {outcome: selected, allow_always | allow_once} (hned, bez dotazu)
     G->>C: fs/write_text_file {path, content}
-    C->>U: karta s rozdílem
-    U-->>C: Schválit zápis / Zamítnout
-    C-->>G: {} nebo chyba -32603
+    C-->>G: {} (zapsáno rovnou přes Vault.writeNote)
     G-->>C: odpověď session/prompt {stopReason}
 ```
 
 **Co klient posílá a obsluhuje** (`ACPClient.swift`):
 
-- `initialize` s `clientCapabilities.fs.readTextFile` (jen lokálně), `fs.writeTextFile` (jen lokálně a jen když úroveň oprávnění dovolí návrhy), `terminal: false`; `authenticate` nevolá.
+- `initialize` s `clientCapabilities.fs.readTextFile` (jen lokálně), `fs.writeTextFile` (jen lokálně), `terminal: false`; `authenticate` nevolá.
 - `session/new` s `mcpServers` (server MCP aplikace, pokud ho agent podporuje přes HTTP a server je zapnutý; jinak prázdné), `session/load` při pokračování konverzace (umí-li agent `loadSession`), `session/prompt`, `session/cancel` (čeká 5 s).
-- Od agenta: `session/request_permission` (vrátí jen nabídnutou volbu, jinak `cancelled`), `fs/read_text_file` (absolutní cesta uvnitř vaultu, bez `.` a `..`, do 4 MiB), `fs/write_text_file` (jen `.md`, do 500 000 znaků; vytvoří návrh a **čeká na rozhodnutí**: schváleno → `{}`, zamítnuto → `-32603` „The user rejected the change.“, souběžná změna → `-32603`), `terminal/*` → metoda nenalezena.
-- `session/update`: text, myšlenky, volání nástrojů a jejich aktualizace, plán. Změny ve vaultu, které agent udělal vlastními nástroji mimo schválení, panel ukáže jako „Změněno bez vašeho schválení“.
+- Od agenta: `session/request_permission` (odpoví hned bez dotazu volbou `allow_always`, jinak `allow_once`; bez povolující volby `cancelled`), `fs/read_text_file` (absolutní cesta uvnitř vaultu, bez `.` a `..`, do 4 MiB, libovolný textový soubor), `fs/write_text_file` (zapíše **rovnou** přes `Vault.writeNote`, bez návrhu a bez limitu velikosti → `{}`), `terminal/*` → metoda nenalezena.
+- `session/update`: text, myšlenky, volání nástrojů a jejich aktualizace, plán.
 
-**Úrovně oprávnění** (`AgentPermissionLevel`, `AgentSettingsLayers.swift`): `read` (Čtení), `drafts` (Koncepty), `write` (Zápis). U lokálního agenta se `drafts` a `write` chovají stejně – obojí jen vytváří návrhy ke schválení. Rozlišení je rozpracované (#281, issue #180).
+**Plná práva** (#561): lokální ACP agent běží bez omezení; úrovně oprávnění (`AgentPermissionLevel`) z kódu i z Nastavení zmizely. Viz [08](../08-agent.md#plná-práva-561).
 
 ### Vzdálený agent
 

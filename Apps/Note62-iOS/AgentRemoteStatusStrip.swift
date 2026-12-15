@@ -18,7 +18,7 @@ struct AgentRemoteStatusStrip: View {
                     if isWaiting(status) {
                         ProgressView().controlSize(.small)
                     } else {
-                        Image(systemName: "exclamationmark.triangle.fill").font(.footnote)
+                        AppIconView(.alert, size: 15.5)
                             .foregroundStyle(.red).accessibilityHidden(true)
                     }
                     Text(line).font(.footnote).foregroundStyle(isWaiting(status) ? Color.secondary : Color.red)

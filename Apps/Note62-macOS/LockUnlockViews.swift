@@ -15,8 +15,7 @@ struct LockedNoteView: View {
 
     var body: some View {
         VStack(spacing: 14) {
-            Image(systemName: "lock.fill")
-                .font(.system(size: 44))
+            AppIconView(.lock, size: 48.5)
                 .foregroundStyle(.secondary)
                 .accessibilityHidden(true)
             Text(LockedNoteName.stem(VaultPath.name(of: path))).font(.title2.weight(.semibold))
@@ -73,7 +72,7 @@ struct UnlockPanel: View {
                 Button {
                     Task { await model.unlockWithBiometrics() }
                 } label: {
-                    Label("Unlock with Touch ID", systemImage: "touchid").frame(maxWidth: .infinity)
+                    Label("Unlock with Touch ID", icon: .touchID).frame(maxWidth: .infinity)
                 }
                 .buttonStyle(AppButtonStyle(.primary, palette: chrome))
                 .disabled(model.busy)

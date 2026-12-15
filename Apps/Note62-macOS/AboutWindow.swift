@@ -10,6 +10,7 @@ struct AboutWindowView: View {
     @Environment(AppearanceModel.self) private var appearance
     @Environment(\.colorScheme) private var colorScheme
     @Environment(\.colorSchemeContrast) private var contrast
+    @Environment(\.openWindow) private var openWindow
     @State private var copied = false
 
     private let info = AboutInfo(infoDictionary: Bundle.main.infoDictionary)
@@ -20,7 +21,7 @@ struct AboutWindowView: View {
             Image("Logo")
                 .resizable()
                 .scaledToFit()
-                .frame(height: 84)
+                .frame(height: 48)
                 .accessibilityHidden(true)
             VStack(spacing: 4) {
                 Text(verbatim: "Note62").font(chrome.font(22, .semibold)).foregroundStyle(chrome.text)
@@ -39,6 +40,7 @@ struct AboutWindowView: View {
                     Button("Source Code") { NSWorkspace.shared.open(AboutInfo.repositoryURL) }
                     Button(copied ? "Copied" : "Copy Version") { copyVersion() }
                 }
+                Button("Licenses") { openWindow(id: WindowID.licenses) }
                 if updater.isOffered {
                     Button("Check for Updates…") { updater.checkForUpdates() }
                         .disabled(!updater.canCheckForUpdates)

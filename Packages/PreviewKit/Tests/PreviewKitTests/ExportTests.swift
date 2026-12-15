@@ -106,6 +106,18 @@ import PDFKit
         #expect(!html.contains("@font-face"))
     }
 
+    @Test func exportDrawsASingleLineBreakUnlessStrict() async throws {
+        let theme = PreviewTheme(css: ":root { color-scheme: light; }")
+        for strict in [false, true] {
+            let exporter = PreviewExporter(
+                vaultRoot: nil, environment: PreviewEnvironment(strictLineBreaks: strict), theme: theme,
+                colorScheme: .light)
+            try await exporter.load(text: "a\nb\n", notePath: "N.md")
+            let html = try await exporter.html(title: "T")
+            #expect(html.contains("a<br>") == !strict, "strict \(strict)")
+        }
+    }
+
     /// A diagram file that the note embeds is exported like a block of code with a diagram: as the SVG it was drawn as.
     @Test func htmlHasAnEmbeddedDiagramFileAsSVG() async throws {
         let theme = PreviewTheme(css: ":root { --n62-background: #ffffff; --n62-text: #111111; }")

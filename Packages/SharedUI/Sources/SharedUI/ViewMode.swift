@@ -1,3 +1,4 @@
+import IconKit
 import SwiftUI
 
 /// What the middle column shows of the open note (docs/09, docs/04).
@@ -17,11 +18,11 @@ public enum ViewMode: String, CaseIterable, Identifiable, Sendable {
         }
     }
 
-    public var symbol: String {
+    public var symbol: AppIcon {
         switch self {
-        case .editor: "pencil.line"
-        case .preview: "doc.richtext"
-        case .split: "rectangle.split.2x1"
+        case .editor: .editLine
+        case .preview: .previewView
+        case .split: .splitView
         }
     }
 

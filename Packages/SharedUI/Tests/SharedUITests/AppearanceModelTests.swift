@@ -158,11 +158,11 @@ private func directory(themes: [String: String]) throws -> URL {
         }
     }
 
-    @Test func theRuleUnderHeadingsIsFixedByTheTheme() {
+    @Test func noThemeDrawsARuleUnderHeadings() {
         let model = model()
-        for (id, rule) in [("note62", "1"), ("paper", "0"), ("studio", "0")] {
-            model.selectEverywhere(theme: id)
-            #expect(model.active(system: .light).css?.contains("--n62-opt-heading-rule: \(rule);") == true, "\(id)")
+        for theme in Theme.builtIn {
+            model.selectEverywhere(theme: theme.id)
+            #expect(model.active(system: .light).css?.contains("heading-rule") == false, "\(theme.id)")
         }
     }
 
