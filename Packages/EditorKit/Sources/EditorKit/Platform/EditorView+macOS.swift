@@ -189,6 +189,8 @@ final class EditorController: NSObject, NSTextViewDelegate, EditorBuffer {
     /// The next edit is the one that put a suggestion or a date into the text: no list is shown for it.
     var suppressCompletion = false
     var decorationTask: Task<Void, Never>?
+    /// Some link has the orange color of an ambiguous one (a rendering attribute of the layout).
+    var hasAmbiguousColors = false
     /// Redraws the date chips every minute (a time that has come turns the chip overdue).
     private var chipClock: MinuteTicker?
     /// The gutter with the line numbers; it is created when they are first shown.
@@ -402,6 +404,7 @@ final class EditorController: NSObject, NSTextViewDelegate, EditorBuffer {
             scheduleCompletionCheck()
         }
         scheduleLinkDecoration()
+        textView.textLayoutManager?.textViewportLayoutController.layoutViewport()
     }
 
     func textView(

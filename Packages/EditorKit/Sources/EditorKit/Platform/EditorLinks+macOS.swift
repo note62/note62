@@ -196,35 +196,90 @@ extension EditorController {
     /// attribute of the text storage (a rendering attribute of the layout does not draw one); the highlighting
     /// repaints the lines that were edited, so this runs again after every edit. The color is a rendering
     /// attribute, which the highlighting never touches.
+    ///
+    /// Only what differs from the text storage is written. An attribute edit of the whole storage would drop the
+    /// layout of every paragraph (it runs after every pause in typing): the heights fall back to estimates, the
+    /// text under the viewport moves and the visible area stays blank until the caret moves.
     private func decorateLinks() {
         guard let manager = textView.textLayoutManager, let content = manager.textContentManager,
             let storage = textView.textStorage
         else { return }
         let document = manager.documentRange
-        manager.removeRenderingAttribute(.foregroundColor, for: document)
         let length = storage.length
-        storage.beginEditing()
-        storage.removeAttribute(.underlineStyle, range: NSRange(location: 0, length: length))
-        storage.removeAttribute(.underlineColor, range: NSRange(location: 0, length: length))
+        var unresolved: [NSRange] = []
+        var ambiguous: [NSTextRange] = []
         for (link, state) in core.session.linkStates() where NSMaxRange(link.range) <= length {
             switch state {
             case .unresolved:
-                storage.addAttributes(
-                    [
-                        .underlineStyle: NSUnderlineStyle.single.union(.patternDash).rawValue,
-                        .underlineColor: NSColor.systemRed,
-                    ], range: link.range)
+                unresolved.append(link.range)
             case .ambiguous:
                 guard let start = content.location(document.location, offsetBy: link.range.location),
                     let end = content.location(start, offsetBy: link.range.length),
                     let range = NSTextRange(location: start, end: end)
                 else { continue }
-                manager.addRenderingAttribute(.foregroundColor, value: NSColor.systemOrange, for: range)
+                ambiguous.append(range)
             case .resolved:
                 break
             }
         }
-        storage.endEditing()
+        // Rendering attributes only redraw; they are cleared for the whole text only when some were set.
+        if hasAmbiguousColors || !ambiguous.isEmpty {
+            manager.removeRenderingAttribute(.foregroundColor, for: document)
+            for range in ambiguous {
+                manager.addRenderingAttribute(.foregroundColor, value: NSColor.systemOrange, for: range)
+            }
+            hasAmbiguousColors = !ambiguous.isEmpty
+        }
+        let underlines = Self.underlineChanges(in: storage, wanted: unresolved)
+        guard !underlines.remove.isEmpty || !underlines.add.isEmpty else { return }
+        // One edit for each range: an edit that spans two far apart links would drop the layout of all between them.
+        for range in underlines.remove {
+            storage.beginEditing()
+            storage.removeAttribute(.underlineStyle, range: range)
+            storage.removeAttribute(.underlineColor, range: range)
+            storage.endEditing()
+        }
+        for range in underlines.add {
+            storage.beginEditing()
+            storage.addAttributes(
+                [
+                    .underlineStyle: NSUnderlineStyle.single.union(.patternDash).rawValue,
+                    .underlineColor: NSColor.systemRed,
+                ], range: range)
+            storage.endEditing()
+        }
+        // The edit invalidated the layout of these ranges only; the viewport lays them out again right away.
+        manager.textViewportLayoutController.layoutViewport()
+    }
+
+    /// The ranges whose underline has to be removed (not wanted) and added (wanted, not there yet), so that the
+    /// underline covers exactly `wanted` (sorted, not overlapping).
+    static func underlineChanges(
+        in storage: NSTextStorage, wanted: [NSRange]
+    ) -> (remove: [NSRange], add: [NSRange]) {
+        var remove: [NSRange] = []
+        storage.enumerateAttribute(.underlineStyle, in: NSRange(location: 0, length: storage.length)) { value, run, _ in
+            guard value != nil else { return }
+            // What of the underlined run is not wanted.
+            var start = run.location
+            for range in wanted where NSMaxRange(range) > start && range.location < NSMaxRange(run) {
+                if range.location > start { remove.append(NSRange(location: start, length: range.location - start)) }
+                start = max(start, NSMaxRange(range))
+            }
+            if start < NSMaxRange(run) { remove.append(NSRange(location: start, length: NSMaxRange(run) - start)) }
+        }
+        var add: [NSRange] = []
+        for range in wanted {
+            var missing = false
+            storage.enumerateAttribute(.underlineStyle, in: range) { value, _, stop in
+                if value == nil {
+                    missing = true
+                    stop.pointee = true
+                }
+            }
+            if missing { add.append(range) }
+        }
+        return (remove, add)
     }
 }
 #endif
