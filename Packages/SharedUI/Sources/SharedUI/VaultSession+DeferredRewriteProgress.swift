@@ -51,15 +51,16 @@ extension VaultSession {
         }
     }
 
-    /// Stamps an encrypted copy (a conflict copy of a locked note) with the records that the version it was made from
-    /// had applied, so that a pass does not replay them on the copy's text a second time.
+    /// Stamps an encrypted file made from the editor's version (a conflict copy of a locked note, or the note written
+    /// again after its file was deleted) with the records that version had applied, so that a pass does not replay
+    /// them on its text a second time. The stamps hold for that file only (like those of a new note).
     func rewriteProgressCopier() -> @Sendable (_ applied: [String], _ copy: Data, _ copyPath: String) throws -> Void {
         let (journal, device) = (lockJournal, lockDeviceID)
         return { applied, copy, copyPath in
             let hash = LockRewriteStamp.hash(of: copy)
             var entries: [String: [String: LockRewriteStamp]] = [:]
             for record in applied {
-                entries[record] = [copyPath: LockRewriteStamp(before: hash, after: hash)]
+                entries[record] = [copyPath: LockRewriteStamp(before: "new", after: hash)]
             }
             if !entries.isEmpty { try journal.recordRewriteProgress(entries, device: device) }
         }

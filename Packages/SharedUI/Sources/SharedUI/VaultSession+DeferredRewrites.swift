@@ -166,8 +166,11 @@ extension VaultSession {
                 self.refreshLockedFolders()
             }
             await self.beforeUnlockConversion?()
-            // Counted before the conversion: it may fail half way, with some notes plain already.
+            // Counted before the conversion (it may fail half way, with some notes plain already) and again after it:
+            // a plan made while it ran still has the notes that are plain now as encrypted ones.
             self.refactorGate.unprotections += 1
+            defer { self.refactorGate.unprotections += 1 }
+            await self.duringUnlockConversion?()
             do { return .success(try await self.unlockNotesNow(at: paths)) } catch { return .failure(error) }
         }
         deferredRewriteTask = Task { _ = await work.value }

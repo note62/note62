@@ -127,7 +127,8 @@ extension VaultSession {
             let url = try vault.url(for: path)
             // Check and replacement under the same lock as a deferred rewrite of the note (docs/16).
             return try LockedNoteWrites.serialized {
-                switch Self.kind(of: url) {
+                let kind = Self.kind(of: url)
+                switch kind {
                 case .file:
                     // An error of the read is an error of the write, not a note that is gone.
                     let current = try Data(contentsOf: url)
@@ -150,6 +151,11 @@ extension VaultSession {
                 // come from the version the editor read or wrote last, which is also what a note that is gone had.
                 try carryProgress?(state.stampHash, encrypted)
                 let applied = state.appliedRecords
+                if kind == .missing, let applied {
+                    // The stamps of the version the editor had may be gone (another window saved it twice since):
+                    // the records it remembers are stamped on the file that is written again.
+                    try markCopy?(applied, encrypted, path)
+                }
                 try encrypted.write(to: url, options: .atomic)
                 state.set(encrypted, plain: plain, appliedRecords: applied)
                 return normalized

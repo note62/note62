@@ -70,6 +70,25 @@ import VaultKit
         #expect(secret == "See [[B]].\n")
     }
 
+    /// A plan made while the conversion runs (counted already, the note still encrypted) is refused afterwards too.
+    @Test func aPlanMadeDuringTheConversionIsRefused() async throws {
+        let folder = try TempFolder()
+        let session = try await lockedVault(folder)
+        defer { session.stop() }
+        try await session.locks.unlock(password: "pw")
+        await session.applyDeferredRewrites()
+
+        var plan: RefactorPreview?
+        session.duringUnlockConversion = {
+            plan = try? await session.planRefactor(.rename(path: "A.md", name: "B"))
+        }
+        _ = try await session.unlockNotePermanently("Secret.md.n62lock")
+        session.duringUnlockConversion = nil
+        let outdated = try #require(plan)
+        await #expect(throws: RefactorError.planOutdated) { try await session.applyRefactor(outdated) }
+        #expect(folder.exists("A.md") && !folder.exists("B.md"))
+    }
+
     /// Two windows of one vault share the gate: a rename in one cannot run inside the permanent unlocking (or a pass)
     /// of the other.
     @Test func theWindowsOfOneVaultShareTheGate() async throws {

@@ -165,6 +165,8 @@ public final class VaultSession {
     @ObservationIgnored lazy var refactorGate = AsyncGate.shared(for: vault)
     /// Test hook: runs while `unlockNotes` holds the gate, after the check of the pending rewrites.
     @ObservationIgnored var beforeUnlockConversion: (@MainActor () async -> Void)?
+    /// Tests: runs when the permanent unlocking has started the conversion of the notes (counted already).
+    @ObservationIgnored var duringUnlockConversion: (@MainActor () async -> Void)?
     @ObservationIgnored var scrubRunning = false
     @ObservationIgnored var scrubPending = false
     /// How many scrubs of the index ran (tests).

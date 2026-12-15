@@ -114,4 +114,36 @@ import VaultKit
         #expect(await session.applyDeferredRewrites())
         #expect(try plainText(session, folder, "Later (copy).md.n62lock") == "See [[B]].\n", "not [[folder/B]]")
     }
+
+    /// One window saved the note twice and the file was deleted; the other window's save writes it again with the
+    /// records its version had, though the journal no longer names that version.
+    @Test func aNoteWrittenAgainFromAnOlderWindowKeepsItsRecords() async throws {
+        let folder = try TempFolder()
+        let session = try await lockedVault(folder, notes: ["Secret.md": "See [[A]].\n"])
+        defer { session.stop() }
+        try await renameAToB(session)
+        try await session.locks.unlock(password: "pw")
+        #expect(await eventually { session.lockJournal.acknowledged(by: session.lockDeviceID).count == 1 })
+        let url = folder.url.appendingPathComponent("Secret.md.n62lock")
+        let data = try Data(contentsOf: url)
+        let (key, vault, holder) = (try session.locks.publicKey(), session.vault, session.locks.sessionHolder)
+        let (carry, copier, lookup) = (
+            session.rewriteProgressCarrier(), session.rewriteProgressCopier(), session.rewritesAppliedLookup()
+        )
+        var windows: [OpenNote.Access] = []
+        for _ in 0..<2 {
+            windows.append(
+                VaultSession.lockedAccess(
+                    vault: vault, path: "Secret.md.n62lock", key: key, sessions: holder,
+                    state: LockedFileState(data, plain: nil), carryProgress: carry, markCopy: copier,
+                    appliedRecords: lookup))
+        }
+        _ = try windows[0].writer("See [[B]] once.\n", "")
+        _ = try windows[0].writer("See [[B]] twice.\n", "")
+        try FileManager.default.removeItem(at: url)
+        _ = try windows[1].writer("See [[B]] again.\n", "")
+
+        #expect(await session.applyDeferredRewrites())
+        #expect(try plainText(session, folder, "Secret.md.n62lock") == "See [[B]] again.\n", "not [[folder/B]]")
+    }
 }
