@@ -11,6 +11,10 @@ struct NoteDetailView: View {
     @Binding var agentPanelVisible: Bool
     let isFullScreen: Bool
     let host: PreviewHost
+    @Environment(\.windowPalettes) private var palettes
+    @Environment(AppearanceModel.self) private var appearance
+    @Environment(\.colorScheme) private var colorScheme
+    @Environment(\.colorSchemeContrast) private var contrast
     @AppStorage(EditorSetting.lineNumbersKey) private var lineNumbers = true
     @AppStorage(EditorSetting.fontSizeKey) private var fontSize = TextSize.default
     @AppStorage(EditorSetting.strictLineBreaksKey) private var strictLineBreaks = false
@@ -35,6 +39,11 @@ struct NoteDetailView: View {
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
     }
 
+    /// The color scheme of the note surface (a light page in a dark window, or the other way round).
+    private var surfaceScheme: ColorScheme {
+        appearance.surface(colorScheme, contrast).appearance == .dark ? .dark : .light
+    }
+
     private var previewIsHidden: Bool {
         session.openView != nil || session.openAttachmentPath != nil || session.openNote == nil
             || session.taskView != nil
@@ -49,7 +58,11 @@ struct NoteDetailView: View {
                 .allowsHitTesting(session.taskView == nil)
                 .accessibilityHidden(session.taskView != nil)
             if let taskView = session.taskView {
+                // The list is on the page, in the colors of the note surface, like the note it covers.
                 TaskViewPanel(session: session, model: taskView)
+                    .environment(\.chrome, palettes.palette(for: .taskList))
+                    // The native controls (empty states, the text field of a task) follow the page too.
+                    .environment(\.colorScheme, surfaceScheme)
             }
         }
     }
