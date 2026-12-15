@@ -2,7 +2,7 @@
 
 Note62 je aplikace na poznámky v Markdownu. Poznámky jsou obyčejné soubory `.md` ve složce, kterou si vyberete (**vault**). Aplikace nad nimi přidává editor, náhled, hledání, úkoly, pohledy, zamykání, synchronizaci a agenty AI. Soubory můžete kdykoli otevřít i jiným programem.
 
-Návod odpovídá stavu na větvi `main`. Požadavky: macOS 15 nebo novější; rychlé akce AI v zařízení potřebují macOS 26 s Apple Intelligence.
+Návod odpovídá stavu na větvi `main`. Požadavky: macOS 26 nebo novější; rychlé akce AI v zařízení potřebují Apple Intelligence.
 
 **Dvě verze pro Mac.** Verze z App Store běží v sandboxu a lokální agenty (Claude Code, Codex a další programy v terminálu) spustit neumí. Přímá verze (stažená jako DMG) sandbox nemá, lokální agenty spouští a aktualizuje se sama (Note62 › „Zkontrolovat aktualizace…“). Jinak jsou stejné.
 

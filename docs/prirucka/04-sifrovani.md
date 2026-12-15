@@ -250,7 +250,7 @@ sequenceDiagram
 
 ## Známá omezení a otevřené body
 
-- **Postkvantová odolnost (ADR 0009, #322, #307):** nové páry jsou hybridní (X-Wing) jen na macOS / iOS 26 a novějších. Na macOS 15–25, iOS 18–25 a na Linuxu (`n62`, `note62d`, swift-crypto 3.x) vzniká klasický pár X25519, zranitelný strategií „sesbírej teď, rozšifruj později“; aplikace to v nastavení řekne. Vault s hybridním párem tato zařízení ani starší verze aplikace neotevřou. Převod stávajících klasických párů a souborů v aplikaci a v `n62` chybí. Staré kopie na serveru, v zálohách a v historii zůstávají se starým zabalením i po převodu. Šifrování vaultu je čistě symetrické (AES-256), tohoto se netýká.
+- **Postkvantová odolnost (ADR 0009, #322, #307):** nové páry jsou hybridní (X-Wing) na Macu vždy (minimum macOS 26, #601) a na iOS 26 a novějších. Na iOS 18–25 a na Linuxu (`n62`, `note62d`, swift-crypto 3.x) vzniká klasický pár X25519, zranitelný strategií „sesbírej teď, rozšifruj později“; aplikace to v nastavení řekne. Vault s hybridním párem tato zařízení ani starší verze aplikace neotevřou. Převod stávajících klasických párů a souborů v aplikaci a v `n62` chybí. Staré kopie na serveru, v zálohách a v historii zůstávají se starým zabalením i po převodu. Šifrování vaultu je čistě symetrické (AES-256), tohoto se netýká.
 - **iCloud Keychain (#306):** klíč vaultu je na `main` jen v Keychainu zařízení; volba „sdílet klíč mezi mými zařízeními“ (výchozí vypnuto) je rozpracovaná v PR #320.
 - **KDF:** jen PBKDF2-HMAC-SHA256. Argon2id ADR 0009 odložilo (není v CryptoKitu ani swift-crypto, znamenal by novou závislost).
 - **Synchronizace klíčů zamčených poznámek a žurnál zámků** chybí (#230, #235, #260); šifrování příloh zamčených poznámek rozpracované (#235, #261).

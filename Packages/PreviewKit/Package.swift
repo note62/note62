@@ -5,7 +5,7 @@ import PackageDescription
 let package = Package(
     name: "PreviewKit",
     defaultLocalization: "cs",
-    platforms: [.macOS(.v15), .iOS(.v18)],
+    platforms: [.macOS("26.0"), .iOS(.v18)],
     products: [
         .library(name: "PreviewKit", targets: ["PreviewKit"])
     ],

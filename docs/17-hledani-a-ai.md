@@ -5,7 +5,7 @@ Všechno v této části běží **přímo v zařízení**, zdarma a bez odesíl
 ## AI v zařízení (Apple Foundation Models)
 
 - Framework Foundation Models dává aplikacím přístup k jazykovému modelu Apple Intelligence přímo v zařízení (iOS/iPadOS/macOS 26 a novější, jen zařízení s Apple Intelligence). Bez API klíče, offline, zdarma.
-- Note62 má minimum macOS 15 / iOS 18, funkce se tedy zobrazí jen tam, kde je model dostupný (`SystemLanguageModel.default.availability`). Jinde se nabídne API (08).
+- Note62 má minimum macOS 26 / iOS 18, funkce se tedy zobrazí jen tam, kde je model dostupný (`SystemLanguageModel.default.availability`). Jinde se nabídne API (08).
 - **Použití:**
 
 | Akce | Kde |

@@ -48,7 +48,7 @@ targets:
   Note62-macOS:
     type: application
     platform: macOS
-    deploymentTarget: "15.0"
+    deploymentTarget: "26.0"
     sources:
       - Apps/Note62-macOS
       - path: THIRD_PARTY_NOTICES.md
@@ -92,7 +92,7 @@ targets:
   Note62-macOS-Direct:
     type: application
     platform: macOS
-    deploymentTarget: "15.0"
+    deploymentTarget: "26.0"
     sources:
       - path: Apps/Note62-macOS
         excludes:

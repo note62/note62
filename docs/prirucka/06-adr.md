@@ -66,7 +66,7 @@ Body označené **K POTVRZENÍ** v textu ADR:
 Oddíl „K potvrzení vlastníkem“ v ADR:
 
 1. **swift-crypto 4.x:** zvednout rozsah verzí (`"4.0.0"..<"5.0.0"`) v `LockKit`, `SyncKit` a `IndexKit`, aby hybridní sada šla i na Linuxu (`note62d`, `n62`, CI). Do té doby vznikají na Linuxu klasické páry a hybridní pár se tam nečte ani nezapisuje.
-2. **Klasické páry na starších systémech:** zda je později (až bude UI převodu) zakázat a nechat jen hybridní pár s minimem macOS / iOS 26. Dnes vzniká na macOS 15–25 a iOS 18–25 klasický pár s upozorněním v nastavení.
+2. **Klasické páry na starších systémech:** zda je později (až bude UI převodu) zakázat a nechat jen hybridní pár s minimem macOS / iOS 26. Na Macu rozhodnuto: minimum macOS 26 (#601), Mac aplikace zakládá jen hybridní pár. Na iOS 18–25 dál vzniká klasický pár s upozorněním v nastavení.
 3. **Oznámení nekompatibility:** starší verze aplikace vault s hybridním párem neotevřou; je potřeba to oznámit uživatelům.
 
 Mimo potvrzovací body ADR výslovně ponechává PBKDF2 (Argon2id odložen) a jako samostatnou práci UI převodu, průchod všemi zamčenými soubory včetně příloh a příkaz `n62` pro převod.

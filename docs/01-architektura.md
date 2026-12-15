@@ -2,7 +2,7 @@
 
 ## Cílové systémy
 
-**Návrh:** minimum macOS 15 a iOS/iPadOS 18, sestavení vždy s aktuálním SDK, aby standardní ovládací prvky měly vzhled aktuálního systému.
+**Návrh:** minimum macOS 26 a iOS/iPadOS 18, sestavení vždy s aktuálním SDK, aby standardní ovládací prvky měly vzhled aktuálního systému.
 
 - `CKSyncEngine` (volitelný adaptér CloudKit) vyžaduje macOS 14 / iOS 17.
 - TextKit 2 v `UITextView` / `NSTextView` je použitelný od iOS 16 / macOS 13, s verzí 15/18 je ale méně obcházení chyb (neověřeno, posoudí prototyp editoru).
