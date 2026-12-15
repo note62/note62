@@ -24577,18 +24577,18 @@
         }
       }
     },
-    "The agent never changes a note on its own: you approve each change.": {
+    "The agent changes your notes by itself, without asking. You see each change in the conversation.": {
       "localizations": {
         "cs": {
           "stringUnit": {
             "state": "translated",
-            "value": "Agent nikdy nezmění poznámku sám: každou změnu schvaluješ ty."
+            "value": "Agent mění tvé poznámky sám, bez ptaní. Každou změnu vidíš v konverzaci."
           }
         },
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "The agent never changes a note on its own: you approve each change."
+            "value": "The agent changes your notes by itself, without asking. You see each change in the conversation."
           }
         }
       }

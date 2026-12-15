@@ -133,10 +133,10 @@ private struct AgentEmptyState: View {
                 localized:
                     "This agent works with full rights: it reads and changes the files of your vault by itself, without asking."
             )
-        case .approval:
+        case .writesDirectly:
             String(
                 localized:
-                    "The agent never changes a note on its own: you approve each change."
+                    "The agent changes your notes by itself, without asking. You see each change in the conversation."
             )
         case .answersOnly: String(localized: "This model only answers: it does not change your notes.")
         }

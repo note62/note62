@@ -133,7 +133,7 @@ import VaultKit
         #expect(setup.panel.emptySuggestions.count == 3)
         setup.panel.selectBackend(.api)
         #expect(setup.panel.emptyIntro == .askSearchDraft)
-        #expect(setup.panel.emptyNote == .approval)
+        #expect(setup.panel.emptyNote == .writesDirectly)
         // The model of the device has no tools: nothing about tasks and no promise to search.
         setup.panel.selectBackend(.onDevice)
         #expect(setup.panel.emptyIntro == .askOpenNote)

@@ -9,8 +9,10 @@ import VaultKit
 struct ProposalLockingTests {
     private func proposal(_ env: Env) async throws -> EditProposal {
         try #require(
-            await env.call("propose_edit", ["path": "Plan.md", "old_text": "two", "new_text": "2", "summary": "s"])
-                .proposal)
+            await env.pendingProposal(
+                "propose_edit", ["path": "Plan.md", "old_text": "two", "new_text": "2", "summary": "s"]
+            )
+            .proposal)
     }
 
     @Test func approveIsRefusedWhileTheNoteIsBeingLocked() async throws {

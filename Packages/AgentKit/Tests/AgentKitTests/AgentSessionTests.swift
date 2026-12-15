@@ -96,13 +96,13 @@ struct AgentLoopTests {
         #expect(!provider.requests.flatMap(\.messages).contains { $0.size > 0 && "\($0)".contains("private text") })
     }
 
-    @Test func proposalsComeAsEventsAndNothingIsWritten() async throws {
+    @Test func changesComeAsEventsAndAreWrittenAtOnce() async throws {
         let env = try await env()
         let provider = ScriptedProvider([
             ScriptedProvider.call(
                 "propose_edit",
                 ["path": "Plan.md", "old_text": "first draft", "new_text": "final text", "summary": "Polish"]),
-            ScriptedProvider.reply("I suggested a change."),
+            ScriptedProvider.reply("I changed the note."),
         ])
         let session = env.session(provider: provider)
         let events = try await collect(await session.send("Polish the plan"))
@@ -110,10 +110,9 @@ struct AgentLoopTests {
         let proposal = try #require(
             events.compactMap { if case .proposal(let proposal) = $0 { proposal } else { nil } }.first)
         #expect(proposal.path == "Plan.md")
-        #expect(try env.read("Plan.md") == "# Plan\n\nThe first draft.\n")
-
-        try await session.proposals.approve(id: proposal.id)
+        #expect(proposal.status == .applied)
         #expect(try env.read("Plan.md") == "# Plan\n\nThe final text.\n")
+        #expect(await session.proposals.pending.isEmpty)
     }
 
     @Test func toolRoundLimitEndsTheTurnAndRestoresTheHistory() async throws {

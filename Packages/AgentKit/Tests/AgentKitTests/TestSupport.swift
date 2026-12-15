@@ -73,6 +73,26 @@ final class Env: @unchecked Sendable {
         }
     }
 
+    /// A proposal that waits for approval, as a person's quick action makes it (the tools of the agent write at once).
+    /// `propose_edit` takes `path`, `old_text`, `new_text`, `summary`; `create_note` takes `path`, `content`, `summary`.
+    func pendingProposal(_ name: String, _ input: JSONValue) async -> ToolRun {
+        let path = input["path"]?.stringValue ?? ""
+        let summary = input["summary"]?.stringValue ?? ""
+        if name == "create_note" {
+            let content = NoteText.normalized(input["content"]?.stringValue ?? "")
+            let proposal = await proposals.add(kind: .create, path: path, summary: summary, base: "", proposed: content)
+            return ToolRun(text: "", isError: false, proposal: proposal)
+        }
+        guard let base = try? await proposals.currentText(of: path),
+            let old = input["old_text"]?.stringValue, let range = base.range(of: old)
+        else { return ToolRun(text: "not found", isError: true, proposal: nil) }
+        var proposed = base
+        proposed.replaceSubrange(range, with: input["new_text"]?.stringValue ?? "")
+        let proposal = await proposals.add(
+            kind: .edit, path: path, summary: summary, base: base, proposed: NoteText.normalized(proposed))
+        return ToolRun(text: "", isError: false, proposal: proposal)
+    }
+
     func session(provider: any AgentProvider, limits: AgentLimits = AgentLimits()) -> AgentSession {
         AgentSession(
             provider: provider, tools: tools, proposals: proposals, access: configuration.access, limits: limits)

@@ -10,8 +10,8 @@ public enum AgentEmptyIntro: Sendable, Equatable {
 
 /// The note under the suggestions of the empty panel.
 public enum AgentEmptyNote: Sendable, Equatable {
-    /// Each change the agent proposes is approved by the person.
-    case approval
+    /// The agent of the direct API changes notes at once, without asking; the panel shows each change (docs/08).
+    case writesDirectly
     /// A local ACP agent works with full rights: it reads and writes the files of the vault itself (docs/08, "Plná
     /// práva").
     case ownTools
@@ -37,7 +37,7 @@ extension AgentPanelModel {
     public var emptyNote: AgentEmptyNote {
         if case .acp = backend { return .ownTools }
         if backend == .onDevice { return .answersOnly }
-        return .approval
+        return .writesDirectly
     }
 
     /// Questions that make sense for the backend: the ones about tasks need the tools to search the notes.
