@@ -398,9 +398,9 @@ public struct LockJournalStorage: Sendable {
     }
 
     private func writeAcknowledgement(_ ids: Set<String>, device: String) throws {
-        let existing = Set(records().map(\.id))
-        let merged = acknowledged(by: device).union(ids).intersection(existing)
-        let progress = rewriteProgress(by: device).filter { existing.contains($0.key) }
+        let existing = recordsIfComplete().map { Set($0.map(\.id)) }  // nil: some record unreadable, nothing dropped
+        let merged = acknowledged(by: device).union(ids).filter { existing?.contains($0) ?? true }
+        let progress = rewriteProgress(by: device).filter { existing?.contains($0.key) ?? true }
         let ack = LockJournalAck(
             device: device, processed: merged.sorted(), rewriteProgress: progress.isEmpty ? nil : progress)
         try LockAtomicFile.write(

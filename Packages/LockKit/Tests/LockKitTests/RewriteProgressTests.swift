@@ -49,6 +49,29 @@ import Testing
         #expect(storage.acknowledged(by: "mac-1") == [records[0].id], "the acknowledgement is not lost")
     }
 
+    /// A record that cannot be read for a while (a partial download, a damaged file) is not taken for a gone one: its
+    /// stamps stay through a save that carries others over and through an acknowledgement.
+    @Test func progressOfARecordThatCannotBeReadIsKept() throws {
+        let fixture = try storage(with: 2)
+        let (storage, records, root) = (fixture.storage, fixture.records, fixture.root)
+        defer { try? FileManager.default.removeItem(at: root) }
+        let stamp = LockRewriteStamp(before: "aa", after: "bb")
+        try storage.recordRewriteProgress([records[0].id: ["Secret.md.n62lock": stamp]], device: "mac-1")
+        try storage.acknowledge([records[0].id], device: "mac-1")
+        let file = storage.directory.appendingPathComponent(LockJournalStorage.fileName(for: records[0]))
+        let original = try Data(contentsOf: file)
+        try Data("{".utf8).write(to: file)
+
+        try storage.recordRewriteProgress([records[1].id: ["Other.md.n62lock": stamp]], device: "mac-1")
+        try storage.acknowledge([records[1].id], device: "mac-1")
+        try original.write(to: file)
+
+        let progress = storage.rewriteProgress()
+        #expect(progress[records[0].id]?["Secret.md.n62lock"] == [stamp])
+        #expect(progress[records[1].id]?["Other.md.n62lock"] == [stamp])
+        #expect(storage.acknowledged(by: "mac-1") == Set(records.map(\.id)))
+    }
+
     /// An acknowledgement and stamps written at the same time (a pass acknowledges while an editor save carries stamps
     /// over) both stay: the file is read, merged and written by one of them at a time.
     @Test func anAcknowledgementAndStampsWrittenAtTheSameTimeBothStay() throws {

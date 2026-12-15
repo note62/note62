@@ -84,16 +84,18 @@ extension LockJournalStorage {
 
     /// Remembers (merged with what this device recorded before) that records were applied to notes, or are about to
     /// be: written before the encrypted note is replaced, so a crash in between is told from "not applied" by the hash
-    /// of the file. Entries of records that no longer exist are dropped.
+    /// of the file. Entries of records that no longer exist are dropped (only when every record could be read).
     public func recordRewriteProgress(_ entries: [String: [String: LockRewriteStamp]], device: String) throws {
         guard LockBytes.isValidKeyID(device) else { throw LockError.invalidKeyID }
         try Self.acknowledgementWrites.withLock { try writeRewriteProgress(entries, device: device) }
     }
 
     private func writeRewriteProgress(_ entries: [String: [String: LockRewriteStamp]], device: String) throws {
-        let existing = Set(records().map(\.id))
-        var merged = rewriteProgress(by: device).filter { existing.contains($0.key) }
-        for (record, notes) in entries where existing.contains(record) {
+        // Only a complete read of the journal shows that a record is gone: an entry of a record that cannot be read
+        // now is kept (dropping it would replay the record on a note that already has it).
+        let existing = recordsIfComplete().map { Set($0.map(\.id)) }
+        var merged = rewriteProgress(by: device).filter { existing?.contains($0.key) ?? true }
+        for (record, notes) in entries where existing?.contains(record) ?? true {
             for (path, stamp) in notes { merged[record, default: [:]][path] = stamp.encoded }
         }
         let ack = LockJournalAck(
