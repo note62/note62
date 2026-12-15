@@ -136,7 +136,10 @@ struct MCPPermissionTests {
             let write = toolNames(try await post(client, rpc("tools/list"), secret: writeSecret))
             #expect(
                 write
-                    == read + ["create_note", "append_to_note", "edit_note", "add_task", "update_task", "move_note"])
+                    == read + [
+                        "create_note", "append_to_note", "edit_note", "add_task", "update_task", "move_note",
+                        "delete_note", "delete_file",
+                    ])
         }
     }
 
@@ -144,7 +147,10 @@ struct MCPPermissionTests {
         let env = try await Env()
         try await env.run { client in
             let arguments: JSONValue = ["path": "Nová poznámka.md", "content": "Text"]
-            for tool in ["create_note", "append_to_note", "edit_note", "add_task", "update_task", "move_note"] {
+            for tool in [
+                "create_note", "append_to_note", "edit_note", "add_task", "update_task", "move_note", "delete_note",
+                "delete_file",
+            ] {
                 let call = rpc("tools/call", ["name": .string(tool), "arguments": arguments])
                 let refused = try await post(client, call, secret: readSecret)
                 #expect(refused.status == .forbidden, "\(tool)")

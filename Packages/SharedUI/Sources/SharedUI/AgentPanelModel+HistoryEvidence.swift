@@ -180,6 +180,9 @@ extension AgentPanelModel {
             case "create_note":
                 // A note that does not exist yet: it is recorded when the proposal is applied.
                 return ([], false)
+            case "delete_note", "delete_file":
+                // Nothing is read: the same as a delete of an ACP agent.
+                return (named, unrecognized)
             default:
                 return (named, true)
             }
