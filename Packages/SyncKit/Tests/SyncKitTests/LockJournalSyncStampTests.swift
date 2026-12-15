@@ -77,7 +77,8 @@ extension LockJournalSyncTests {
         #expect(stamps.first?.path == copy)
         #expect(stamps.first?.ids == [known.id])
         #expect(stamps.first.map { $0.token == $0.latest } == true, "the token of this run")
-        #expect(stamps.first?.data == (await mac.local.data(copy)))
+        let stored = await mac.local.data(copy)
+        #expect(stamps.first?.data == stored)
     }
 
     /// When the stamps cannot be written, no copy is written and the edit stays where it is.

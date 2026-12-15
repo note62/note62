@@ -19,7 +19,7 @@ import VaultKit
 
         init() throws {
             let created = try LockKeyFile.create(
-                password: "pw", withRecovery: false,
+                password: "pw", suite: .preferredForNewPairs, withRecovery: false,
                 kdf: KDFParameters(iterations: 1, salt: Data(repeating: 7, count: 16)), policy: .testing,
                 random: SystemLockRandom())
             kid = created.file.kid
