@@ -127,14 +127,14 @@ struct RefactorSheet: View {
                 .frame(height: min(CGFloat(preview.plan.edits.count) * 52 + 12, 220))
             }
             ForEach(Array(preview.plan.warnings.enumerated()), id: \.offset) { _, warning in
-                Label(RefactorText.warning(warning), systemImage: "exclamationmark.triangle")
+                Label(RefactorText.warning(warning), icon: .alert)
                     .font(.callout)
                     .foregroundStyle(.orange)
             }
             if preview.lockedNoteCount > 0 {
                 Label(
                     "Links in locked notes are updated the next time the notes are unlocked (they are never decrypted for this).",
-                    systemImage: "lock"
+                    icon: .lock
                 )
                 .font(.callout)
                 .foregroundStyle(.secondary)
@@ -151,7 +151,7 @@ struct RefactorSheet: View {
 
     private func failure(_ error: RefactorError) -> some View {
         VStack(alignment: .leading, spacing: 12) {
-            Label(RefactorText.message(error), systemImage: "exclamationmark.triangle")
+            Label(RefactorText.message(error), icon: .alert)
                 .foregroundStyle(.red)
             HStack {
                 Spacer()
@@ -171,7 +171,7 @@ struct RefactorUndoBar: View {
     var body: some View {
         if let outcome = session.lastRefactor, session.latestUndo == .refactor {
             HStack(spacing: 10) {
-                Image(systemName: "checkmark.circle.fill").foregroundStyle(.green)
+                AppIconView(.checkCircle).foregroundStyle(.green)
                 VStack(alignment: .leading, spacing: 1) {
                     Text(RefactorText.done(outcome)).lineLimit(1)
                     Text(detail(outcome)).font(.caption).foregroundStyle(.secondary).lineLimit(1)
@@ -184,7 +184,7 @@ struct RefactorUndoBar: View {
                 Button {
                     session.dismissLastRefactor()
                 } label: {
-                    Image(systemName: "xmark")
+                    AppIconView(.close)
                 }
                 .buttonStyle(.plain)
                 .accessibilityLabel("Dismiss")

@@ -22,7 +22,7 @@ struct ViewTableView: View {
     var body: some View {
         if table.rowCount == 0 {
             ContentUnavailableView(
-                "No notes match", systemImage: "tablecells",
+                "No notes match", icon: .table,
                 description: Text("Change the source or the filter in the definition of the view.")
             )
             .frame(maxWidth: .infinity, maxHeight: .infinity)
@@ -161,7 +161,7 @@ private struct ViewTableCell: View {
             .background(focused ? chrome.accent.opacity(0.08) : .clear)
             .overlay(alignment: .trailing) {
                 if focused, !isValid {
-                    Image(systemName: "exclamationmark.circle.fill").foregroundStyle(chrome.danger).padding(
+                    AppIconView(.errorCircle).foregroundStyle(chrome.danger).padding(
                         .trailing, 6
                     )
                     .help("This is not a value of the type of the column.")

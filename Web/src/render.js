@@ -15,6 +15,7 @@ import wikilinksPlugin from "./plugins/wikilinks.js";
 import calloutsPlugin from "./plugins/callouts.js";
 import tasksPlugin from "./plugins/tasks.js";
 import viewsPlugin from "./plugins/views.js";
+import tableWidthsPlugin from "./plugins/tablewidths.js";
 import { badgePlugin, blockIdPlugin, dataLinePlugin, fencesPlugin, linksPlugin, tagsPlugin } from "./plugins/blocks.js";
 import { frontmatterSpan, own, slugify } from "./util.js";
 
@@ -44,6 +45,10 @@ function create({ nested }) {
   const md = new MarkdownIt({ html: true, linkify: true, typographer: false, breaks: false });
   configureLinkify(md.linkify);
 
+  // A single line break is a <br> unless the host asks for strict CommonMark (`env.strictLineBreaks`, docs/02).
+  // Decided per render from `env`, so one instance serves both modes and nested (embedded) notes inherit it.
+  md.renderer.rules.softbreak = (tokens, idx, options, env) => (env && env.strictLineBreaks ? "\n" : "<br>\n");
+
   const renderNested = (text, env) => nestedMd().render(prepare(text).body, env);
   let nestedInstance = null;
   const nestedMd = () => (nestedInstance ||= create({ nested: true }));
@@ -55,6 +60,7 @@ function create({ nested }) {
   md.use(interop(footnote));
   md.use(interop(mark));
   md.use(interop(multimdTable), { multiline: true, rowspan: true, headerless: true, multibody: false });
+  md.use(tableWidthsPlugin);
   md.use(interop(bracketedSpans));
   md.use(interop(katexPlugin), { throwOnError: false, strict: "ignore" });
   // `$ a 7 $`: an opening dollar followed by whitespace is a price, not a formula (docs/02)

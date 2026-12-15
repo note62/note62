@@ -7,7 +7,7 @@ struct SelectableRow: View {
     let selected: Bool
     let select: () -> Void
     let title: Text
-    let systemImage: String
+    let icon: AppIcon
     var count: Int?
     var depth = 0
     /// Folders with subfolders: whether they are open and how to toggle them.
@@ -19,7 +19,7 @@ struct SelectableRow: View {
             Color.clear.frame(width: CGFloat(depth) * 16, height: 1)
             chevron
             HStack(spacing: 8) {
-                Image(systemName: systemImage)
+                AppIconView(icon)
                     .foregroundStyle(selected ? palette.accentText : palette.muted)
                     .frame(width: 22)
                 title
@@ -47,8 +47,7 @@ struct SelectableRow: View {
     @ViewBuilder private var chevron: some View {
         if let disclosure {
             Button(action: disclosure.toggle) {
-                Image(systemName: "chevron.right")
-                    .font(.caption.weight(.semibold))
+                AppIconView(.chevronRight, size: 14.5)
                     .rotationEffect(.degrees(disclosure.isExpanded ? 90 : 0))
                     .foregroundStyle(palette.faint)
                     .frame(width: 28, height: 44)

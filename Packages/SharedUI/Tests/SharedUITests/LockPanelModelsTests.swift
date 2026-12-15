@@ -269,9 +269,9 @@ import VaultKit
     }
 
     @Test func biometryKindsHaveASymbolAndATitle() {
-        #expect(BiometryKind.faceID.symbol == "faceid")
-        #expect(BiometryKind.touchID.symbol == "touchid")
-        #expect(BiometryKind.opticID.symbol == "opticid")
+        #expect(BiometryKind.faceID.symbol == .faceID)
+        #expect(BiometryKind.touchID.symbol == .touchID)
+        #expect(BiometryKind.opticID.symbol == .opticID)
         #expect(BiometryKind.faceID.unlockTitle != BiometryKind.touchID.unlockTitle)
     }
 }

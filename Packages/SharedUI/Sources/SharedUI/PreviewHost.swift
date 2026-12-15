@@ -42,9 +42,19 @@ public final class PreviewHost: PreviewControllerDelegate {
     }
     private var isControllerCreated = false
 
+    /// Strict CommonMark line breaks (Settings › Editor): off draws a single line break as `<br>`. Kept until the web
+    /// view exists and used by the exporter too.
+    public var strictLineBreaks = false {
+        didSet {
+            guard isControllerCreated, controller.environment.strictLineBreaks != strictLineBreaks else { return }
+            controller.environment.strictLineBreaks = strictLineBreaks
+        }
+    }
+
     public private(set) lazy var controller: PreviewController = {
         let controller = PreviewController(vaultRoot: session?.vault.rootURL)
         controller.environment.labels = PreviewEnvironment.hostLabels()
+        controller.environment.strictLineBreaks = strictLineBreaks
         controller.delegate = self
         controller.contentTopInset = ContentMetrics.topInset
         controller.fontSize = textSize
@@ -203,7 +213,8 @@ public final class PreviewHost: PreviewControllerDelegate {
         session: VaultSession, note: String, text: String, theme: ActiveTheme
     ) -> PreviewExporter? {
         guard let css = theme.css else { return nil }
-        var environment = PreviewEnvironment(labels: PreviewEnvironment.hostLabels())
+        var environment = PreviewEnvironment(
+            labels: PreviewEnvironment.hostLabels(), strictLineBreaks: strictLineBreaks)
         let index = NoteLinkIndex(root: session.root)
         let files = DiagramEmbeds.files(in: text, from: note, index: index)
         environment.links = Self.links(of: index, from: note).merging(DiagramEmbeds.links(of: files)) { _, new in new }

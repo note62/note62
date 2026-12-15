@@ -73,16 +73,21 @@ extension VaultSession {
     }
 
     /// The rewrite records that exist now: a locked note that is created from now on is written against the vault after
-    /// them, so they are stamped as included in it (`nil` when there are none).
+    /// them, so they are stamped as included in it (`nil` when there are none). When a record cannot be read, the
+    /// stamping fails: a note without the stamp of a record that comes back later would get its older moves.
     func rewriteInclusion() -> RewriteInclusion? {
-        let ids = lockJournal.records().filter { $0.kind == .rewrite }.map(\.id)
+        guard let records = lockJournal.recordsIfComplete() else {
+            return RewriteInclusion(journal: lockJournal, device: lockDeviceID, ids: nil)
+        }
+        let ids = records.filter { $0.kind == .rewrite }.map(\.id)
         return ids.isEmpty ? nil : RewriteInclusion(journal: lockJournal, device: lockDeviceID, ids: ids)
     }
 
     /// Whether the progress can be written now (the acknowledgement file is written again as it is). True when there
     /// is no `rewrite` record, so nothing would have to be stamped.
     func canRecordRewriteProgress() -> Bool {
-        guard lockJournal.records().contains(where: { $0.kind == .rewrite }) else { return true }
+        guard let records = lockJournal.recordsIfComplete() else { return false }  // a record that cannot be read
+        guard records.contains(where: { $0.kind == .rewrite }) else { return true }
         return (try? lockJournal.recordRewriteProgress([:], device: lockDeviceID)) != nil
     }
 
@@ -106,7 +111,8 @@ extension VaultSession {
 struct RewriteInclusion: Sendable {
     let journal: LockJournalStorage
     let device: String
-    let ids: [String]
+    /// `nil`: the journal could not be read whole, so which records the note includes is not known.
+    let ids: [String]?
 
     /// Stamps the encrypted `data` at `path` as having every record. Called before the file is created. The stamp is
     /// bound to this file (no "before", which is not a hash): an "unchanged" stamp (before == after) would hold for any
@@ -114,6 +120,7 @@ struct RewriteInclusion: Sendable {
     /// Throws when the stamps cannot be written: the note is not created then (its links would be taken for
     /// original ones and rewritten by the older records).
     func stamp(_ data: Data, at path: String) throws {
+        guard let ids else { throw LockError.io("the lock journal cannot be read") }
         let stamp = LockRewriteStamp(before: "new", after: LockRewriteStamp.hash(of: data))
         var entries: [String: [String: LockRewriteStamp]] = [:]
         for id in ids { entries[id] = [path: stamp] }

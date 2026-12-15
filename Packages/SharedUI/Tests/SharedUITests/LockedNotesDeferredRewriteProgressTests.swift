@@ -394,6 +394,24 @@ import VaultKit
         #expect(!folder.exists("Locked/Later.md.n62lock") && !folder.exists("Locked/Later.md"))
     }
 
+    /// A new encrypted note is not created while a rewrite record cannot be read: it would get no stamp for it.
+    @Test func aLockedNoteIsNotCreatedWhileARecordCannotBeRead() async throws {
+        let folder = try TempFolder()
+        try folder.write("Locked/Keep.md", "# Keep\n")
+        let session = try await lockedVault(folder, notes: ["Secret.md": "See [[A]].\n"])
+        defer { session.stop() }
+        _ = try await session.lockFolder("Locked")
+        try await renameAToB(session)
+        let record = try #require(session.lockJournal.records().first { $0.kind == .rewrite })
+        let file = folder.url.appendingPathComponent(".note62/lock-journal/" + LockJournalStorage.fileName(for: record))
+        try FileManager.default.setAttributes([.posixPermissions: 0o000], ofItemAtPath: file.path)
+        defer { try? FileManager.default.setAttributes([.posixPermissions: 0o600], ofItemAtPath: file.path) }
+
+        let path = await session.createNote(named: "Later", in: "Locked", text: "See [[B]].\n", opening: false)
+        #expect(path == nil)
+        #expect(!folder.exists("Locked/Later.md.n62lock") && !folder.exists("Locked/Later.md"))
+    }
+
     /// A plain note is not locked while its stamps cannot be written: its links would be taken for original ones.
     @Test func aNoteIsNotLockedWithoutItsStamps() async throws {
         let folder = try TempFolder()

@@ -22,6 +22,7 @@ struct FolderColumn: View {
     @State private var showsProtection = false
     @State private var showsSpotlight = false
     @State private var showsAppearance = false
+    @State private var showsLicenses = false
     @Environment(\.itemActions) private var actions
 
     var body: some View {
@@ -48,6 +49,7 @@ struct FolderColumn: View {
         .sheet(isPresented: $showsProtection) { ProtectedNotesSheet(session: session) }
         .sheet(isPresented: $showsSpotlight) { SpotlightSettingsSheet(session: session) }
         .sheet(isPresented: $showsAppearance) { AppearanceSettingsSheet() }
+        .sheet(isPresented: $showsLicenses) { LicensesSheet() }
     }
 
     /// Switch between the remembered vaults, open a folder, create a vault.
@@ -57,7 +59,7 @@ struct FolderColumn: View {
                 Task { await model.open(recent: recent) }
             } label: {
                 if recent.id == session.vault.id {
-                    Label(recent.name, systemImage: "checkmark")
+                    Label(recent.name, icon: .check)
                 } else {
                     Text(recent.name)
                 }
@@ -71,6 +73,7 @@ struct FolderColumn: View {
         protectionItems
         Button("Appearance…") { showsAppearance = true }
         Button("Spotlight…") { showsSpotlight = true }
+        Button("Licenses…") { showsLicenses = true }
         Button("Close Vault") { model.closeVault() }
     }
 
@@ -131,18 +134,18 @@ private struct FolderList: View {
         if !isPhone {
             Section {
                 SelectableRow(
-                    selected: false, select: openToday, title: Text("Today"), systemImage: "calendar"
+                    selected: false, select: openToday, title: Text("Today"), icon: .calendar
                 )
                 .accessibilityHint(Text("Opens today's note"))
                 SelectableRow(
                     selected: section == .tasks, select: choose(section: .tasks), title: Text("Tasks"),
-                    systemImage: "checkmark.circle")
+                    icon: .tasks)
             }
         }
         Section {
             SelectableRow(
                 selected: section == .notes && folder == "", select: choose(""), title: Text("Top Level"),
-                systemImage: "tray.full",
+                icon: .inbox,
                 count: session.root.childNotes.count)
         }
         let rows = session.root.folderRows(
@@ -153,7 +156,7 @@ private struct FolderList: View {
                     SelectableRow(
                         selected: section == .notes && folder == row.id, select: choose(row.id),
                         title: Text(verbatim: row.item.name),
-                        systemImage: "folder", count: row.item.childNotes.count, depth: row.depth,
+                        icon: .folder, count: row.item.childNotes.count, depth: row.depth,
                         disclosure: row.isExpandable ? (row.isExpanded, { session.toggle(row.id) }) : nil
                     )
                     .contextMenu { folderMenu(row.id) }
@@ -169,37 +172,37 @@ private struct FolderList: View {
         Button {
             actions.rename(path)
         } label: {
-            Label("Rename…", systemImage: "pencil")
+            Label("Rename…", icon: .edit)
         }
         Button {
             actions.move(path)
         } label: {
-            Label("Move…", systemImage: "folder")
+            Label("Move…", icon: .folder)
         }
         if actions.showsArchive(path) {
             Button {
                 actions.archive(path)
             } label: {
-                Label("Move to Archive", systemImage: "archivebox")
+                Label("Move to Archive", icon: .archive)
             }
         }
         Divider()
         Button {
             actions.lock(.lock(path: path, isFolder: true))
         } label: {
-            Label("Protect Folder with Password…", systemImage: "lock")
+            Label("Protect Folder with Password…", icon: .lock)
         }
         Button {
             actions.lock(.unlockForGood(path: path, isFolder: true))
         } label: {
-            Label("Remove Folder Password Protection…", systemImage: "lock.open")
+            Label("Remove Folder Password Protection…", icon: .unlock)
         }
         .disabled(session.locks.state != .unlocked)
         Divider()
         Button(role: .destructive) {
             actions.trash(path)
         } label: {
-            Label("Move to Trash", systemImage: "trash")
+            Label("Move to Trash", icon: .trash)
         }
     }
 
@@ -227,12 +230,12 @@ private struct FolderList: View {
 
     @ViewBuilder private var status: some View {
         if session.indexState == .building {
-            Label("Indexing…", systemImage: "arrow.triangle.2.circlepath")
+            Label("Indexing…", icon: .sync)
                 .font(.caption)
                 .foregroundStyle(palette.muted)
                 .padding(8)
         } else if session.scanFailure != nil {
-            Label("The vault folder cannot be read.", systemImage: "exclamationmark.triangle")
+            Label("The vault folder cannot be read.", icon: .alert)
                 .font(.caption)
                 .foregroundStyle(palette.muted)
                 .padding(8)
