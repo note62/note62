@@ -35,6 +35,14 @@ GLOBAL_PREFIXES = (".github/workflows/", "scripts/", "Makefile", "Fixtures/", ".
 # Changes that touch nothing built or tested.
 IGNORED_PREFIXES = ("docs/", "Prototypes/", ".github/ISSUE_TEMPLATE/", ".github/pull_request_template.md", ".gitignore")
 KNOWN_PREFIXES = ("Packages/", "Tools/", "Apps/", "Web/", "Brand/", "Config/")
+# On main (`--all-unless-light`) a push of nothing but these runs nothing: the logo, images and texts. They passed as a
+# pull request, and the next push of code runs everything anyway.
+LIGHT_PREFIXES = IGNORED_PREFIXES + ("Brand/",)
+
+
+def light(path):
+    """A file whose change needs no build: documentation, brand images, the image assets of the apps."""
+    return path.startswith(LIGHT_PREFIXES) or path.endswith(".md") or ".xcassets/" in path
 
 
 def roots():
@@ -206,6 +214,11 @@ def plan(args):
     package_paths = project_packages()
 
     files = [] if args.all else changed_files(args)
+    if args.all_unless_light:
+        # Nothing at all when every file is light, everything otherwise (also when the diff cannot be made).
+        files = [] if files and all(light(f) for f in files) else None
+        if files == []:
+            print("only light files changed: nothing to run", file=sys.stderr)
     if args.all or files is None:
         files, everything = [], True
     else:
@@ -287,6 +300,8 @@ def main():
     pl.add_argument("--base", default="origin/main")
     pl.add_argument("--files")
     pl.add_argument("--all", action="store_true")
+    pl.add_argument("--all-unless-light", action="store_true",
+                    help="nothing when only light files changed against --base, else everything (push to main)")
     args = ap.parse_args()
 
     if args.cmd == "list":

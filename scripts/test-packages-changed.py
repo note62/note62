@@ -46,5 +46,32 @@ class ChangedFilesTests(unittest.TestCase):
             self.assertEqual(sorted(files), ["Packages/VaultKit/Move.swift", "Prototypes/Archive/Move.swift"])
 
 
+class LightTests(unittest.TestCase):
+    def plan(self, files, unless_light=True):
+        args = argparse.Namespace(all=False, all_unless_light=unless_light, files="-", base="origin/main")
+        saved = sys.stdin, sys.stdout
+        sys.stdin = __import__("io").StringIO("".join(f + "\n" for f in files))
+        sys.stdout = out = __import__("io").StringIO()
+        try:
+            packages.plan(args)
+        finally:
+            sys.stdin, sys.stdout = saved
+        return dict(line.split("=", 1) for line in out.getvalue().splitlines() if "=" in line)
+
+    def test_only_light_files_run_nothing(self):
+        result = self.plan(["Brand/logo.svg", "docs/README.md", "Apps/Note62-macOS/Assets.xcassets/AppIcon/a.png"])
+        self.assertEqual(result["run_macos"], "false")
+        self.assertEqual(result["run_linux"], "false")
+
+    def test_a_code_file_runs_everything(self):
+        result = self.plan(["Brand/logo.svg", "Packages/VaultKit/Sources/VaultKit/Vault.swift"])
+        self.assertEqual(result["run_macos"], "true")
+        self.assertEqual(result["build_macos"], "true")
+        self.assertNotEqual(result["linux_packages"], "")
+
+    def test_no_files_run_everything(self):
+        self.assertEqual(self.plan([])["build_macos"], "true")
+
+
 if __name__ == "__main__":
     unittest.main()
