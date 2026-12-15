@@ -81,6 +81,8 @@ public final class AgentPanelModel {
     @ObservationIgnored var quickProposals: ProposalStore?
     /// The excluded folders `quickProposals` was made with.
     @ObservationIgnored var quickExcludedFolders: [String] = []
+    /// The excluded folders the `AGENTS.md` block of the vault was last brought in line with (`nil`: not yet).
+    @ObservationIgnored var syncedExcludedFolders: [String]?
     @ObservationIgnored let settings: AgentSettingsModel
     /// The time stamped on the reports of limits (tests set a fixed one).
     @ObservationIgnored var clock: @MainActor () -> Date = { Date() }
@@ -227,6 +229,7 @@ public final class AgentPanelModel {
         acpMCPServers = mcpServers
         backend = AgentBackend.initial(start)
         watchSettings()
+        syncExcludedFoldersFile()
         if let vaultChanges { forwardVaultChanges(vaultChanges) }
         startHistory()
     }
@@ -316,6 +319,7 @@ public final class AgentPanelModel {
     /// old one may hold text from folders that are excluded now. The model and the key apply to the next request.
     public func applySettings() {
         protectedCache = nil
+        syncExcludedFoldersFile()
         shownIDs.retentionDays = effective.historyRetentionDays
         reconcileHistory()
         adoptSealingByAnotherWindow()

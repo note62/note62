@@ -347,4 +347,4 @@ sequenceDiagram
 | `gemini` | `v1beta/models/<model>:streamGenerateContent` | `https://generativelanguage.googleapis.com` | `gemini-2.5-flash` |
 | `ollama` | OpenAI-kompatibilní, jen adresa na smyčce | `http://127.0.0.1:11434` | `llama3.1` |
 
-Agent přímého API má nástroje `read_note`, `search_notes`, `list_tasks`, `propose_edit`, `create_note`; poslední dva jen vytvoří návrh ke schválení (na úrovni Čtení se neposílají). Úroveň úsilí (nízké až maximální) se převádí na parametry poskytovatele. Klíče API jsou v Keychainu (`com.note62.agent`), jen na zařízení. Dále je k dispozici model v zařízení (`apple-on-device`, IntelligenceKit) bez nástrojů.
+Agent přímého API má nástroje `read_note`, `search_notes`, `list_tasks`, `propose_edit`, `create_note`; poslední dva zapíšou změnu rovnou, bez schvalování (#573). Úroveň úsilí (nízké až maximální) se převádí na parametry poskytovatele. Klíče API jsou v Keychainu (`com.note62.agent`), jen na zařízení. Dále je k dispozici model v zařízení (`apple-on-device`, IntelligenceKit) bez nástrojů.

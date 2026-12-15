@@ -24,7 +24,7 @@ Note62/
     ├── PreviewKit/            # WKWebView, URL scheme handler, JS bundle
     ├── SyncKit/               # sync engine + adaptéry WebDAV (primární) / S3 / CloudKit
     ├── TasksKit/              # parser úkolů, opakování, notifikace, pohledy
-    ├── AgentKit/              # ACP klient, přímá API, schvalování změn
+    ├── AgentKit/              # ACP klient, přímá API, zápisy agenta
     ├── MCPKit/                # MCP server: JSON-RPC, protokol, stdio, čtecí nástroje (nad VaultKit, IndexKit, TasksKit; běží i na Linuxu)
     ├── IconKit/               # ikony Lucide: výčet `AppIcon` (běží i na Linuxu) a vektorové assety s kreslením (`IconKitUI`)
     ├── ThemeKit/              # témata: tokeny, volby, výstup pro UI, editor a CSS náhledu
