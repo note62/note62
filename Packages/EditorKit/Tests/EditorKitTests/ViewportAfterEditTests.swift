@@ -91,6 +91,23 @@ import ThemeKit
         controller.scrollView.layoutSubtreeIfNeeded()
     }
 
+    /// Pumps the run loop until the layout stops changing (the same number of laid out fragments and the same
+    /// height twice in a row): how soon the system finishes a layout depends on the load of the machine.
+    private func settleFully(_ controller: EditorController) {
+        var previousCount = -1
+        var previousHeight: CGFloat = -1
+        var stable = 0
+        for _ in 0..<100 {
+            settle(controller)
+            let count = laidOutFragments(controller)
+            let height = controller.textView.frame.height
+            stable = count == previousCount && height == previousHeight ? stable + 1 : 0
+            previousCount = count
+            previousHeight = height
+            if stable >= 2 { return }
+        }
+    }
+
     /// How many fragments of the whole text are laid out right now (nothing is laid out by asking).
     private func laidOutFragments(_ controller: EditorController) -> Int {
         let manager = controller.textView.textLayoutManager!
@@ -103,8 +120,12 @@ import ThemeKit
     }
 
     /// A note scrolled to the middle with the caret `offset` characters behind the top of the visible area.
-    private func scrolledNote(_ windows: inout [NSWindow], caretBehindTop offset: Int = 200) -> EditorController {
+    private func scrolledNote(_ windows: inout [NSWindow], caretBehindTop offset: Int = 200) async -> EditorController {
         let controller = makeController(Self.note, windows: &windows)
+        // The opened note is decorated (the underlines of its broken links) before anything else happens; when
+        // that lands is up to the load of the machine, so it is done here and waited for.
+        controller.scheduleLinkDecoration()
+        await controller.decorationTask?.value
         let length = (controller.textView.string as NSString).length
         #expect(length > 12_000)
         scroll(controller, toOffset: length / 2)
@@ -124,7 +145,7 @@ import ThemeKit
 
     @Test func deletingInTheMiddleKeepsTheTextBehindTheEdit() async throws {
         var windows: [NSWindow] = []
-        let controller = scrolledNote(&windows)
+        let controller = await scrolledNote(&windows)
         for _ in 0..<80 {
             controller.textView.deleteBackward(nil)
             settle(controller)
@@ -138,7 +159,7 @@ import ThemeKit
 
     @Test func theDecorationOfLinksDoesNotLayOutTheWholeNoteAgain() async throws {
         var windows: [NSWindow] = []
-        let controller = scrolledNote(&windows)
+        let controller = await scrolledNote(&windows)
         try await waitForDecoration()  // the underlines of the broken links of the opened note
         let editedLengths = AttributeEdits()
         let observer = NotificationCenter.default.addObserver(
@@ -152,7 +173,7 @@ import ThemeKit
         }
         defer { NotificationCenter.default.removeObserver(observer) }
         controller.textView.deleteBackward(nil)
-        settle(controller)
+        settleFully(controller)
         let laidOut = laidOutFragments(controller)
         let height = controller.textView.frame.height
         try await waitForDecoration()
@@ -166,7 +187,7 @@ import ThemeKit
 
     @Test func insertingKeepsTheTextBehindTheEdit() async throws {
         var windows: [NSWindow] = []
-        let controller = scrolledNote(&windows)
+        let controller = await scrolledNote(&windows)
         controller.textView.insertText(
             String(repeating: "inserted text that wraps over several lines ", count: 30),
             replacementRange: NSRange(location: NSNotFound, length: 0))
@@ -178,7 +199,7 @@ import ThemeKit
 
     @Test func deletingASelectionOverSeveralLinesAndUndoKeepTheText() async throws {
         var windows: [NSWindow] = []
-        let controller = scrolledNote(&windows)
+        let controller = await scrolledNote(&windows)
         let start = controller.textView.selectedRange().location
         let original = controller.textView.string
         controller.textView.setSelectedRange(NSRange(location: start, length: 1_200))
