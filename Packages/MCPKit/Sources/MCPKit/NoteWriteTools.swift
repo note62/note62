@@ -13,9 +13,11 @@ import VaultKit
 /// | `add_task` | a new task line in a note |
 /// | `update_task` | state, due date or priority of a task |
 /// | `move_note` | moves or renames a note and fixes the links to it |
+/// | `delete_note` | moves a note to the trash of the vault (never deletes for good) |
+/// | `delete_file` | moves an attachment or another file that is not a note to the trash |
 ///
 /// Every call is checked against the same rules as the read tools (excluded folders, `.note62/`, locked notes) and
-/// the protected folders of docs/16, keeps the replaced content in the history, is written atomically and goes to
+/// the protected folders of docs/16, keeps the replaced or deleted content in the history, is written atomically and goes to
 /// the audit log, see ``NoteWriter``. With `actor.proposalsOnly` nothing is changed: each call becomes a proposal
 /// note in the inbox.
 public func noteWriteTools(_ configuration: NoteWriteConfiguration, actor: WriteActor) -> [MCPTool] {
@@ -27,6 +29,8 @@ public func noteWriteTools(_ configuration: NoteWriteConfiguration, actor: Write
         addTaskTool(writer),
         updateTaskTool(writer),
         moveNoteTool(writer),
+        deleteNoteTool(writer),
+        deleteFileTool(writer),
     ]
 }
 

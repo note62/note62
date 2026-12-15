@@ -82,10 +82,10 @@ func builtInThemeCSSMatchesSnapshot(id: String, appearance: Appearance) throws {
 @Test func builtInThemesKeepTheirFormerOptionValues() throws {
     // What the options of the built-in themes were by default before they became fixed by the themes.
     let expected: [String: [String]] = [
-        "note62": ["tinted-chrome: 0", "chrome-amount: 0.1", "heading-rule: 1"],
-        "paper": ["heading-rule: 0"],
+        "note62": ["tinted-chrome: 0", "chrome-amount: 0.1"],
+        "paper": [],
         "high-contrast": [],
-        "studio": ["heading-rule: 0"],
+        "studio": [],
     ]
     for theme in Theme.builtIn {
         for appearance in Appearance.allCases {

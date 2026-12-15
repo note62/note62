@@ -150,8 +150,6 @@ public final class VaultSession {
     /// Notes that were closed in the editor while their last write failed: they keep trying to save (the text is
     /// not lost) until it is written; quitting and `saveOpenNote()` write them too.
     @ObservationIgnored var unsavedClosedNotes: [OpenNote] = []
-    /// Notes being locked right now (normalized paths): they cannot be opened, so no editor rewrites the plain file.
-    @ObservationIgnored var pathsBeingLocked: Set<String> = []
     /// A note was locked by the app: the next removal from the index has to be scrubbed (docs/16).
     @ObservationIgnored var scrubWanted = false
     @ObservationIgnored var scrubRunning = false
@@ -372,7 +370,7 @@ public final class VaultSession {
         indexTask = nil
         indexFollowTask?.cancel()
         indexFollowTask = nil
-        stopEnrichment()
+        stopIndexWork()
         items.sweepTask?.cancel()
         items.sweepTask = nil
         indexEvents?.finish()

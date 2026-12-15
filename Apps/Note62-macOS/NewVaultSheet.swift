@@ -54,7 +54,7 @@ struct NewVaultSheet: View {
             Toggle("Create PARA structure", isOn: $form.createsPara)
                 .toggleStyle(.checkbox).chromeFont(12)
             if let message = form.hint ?? form.failure {
-                Label(message, systemImage: "exclamationmark.triangle.fill").chromeFont(12)
+                Label(message, icon: .alert).chromeFont(12)
                     .foregroundStyle(chrome.dangerText)
             }
             HStack {

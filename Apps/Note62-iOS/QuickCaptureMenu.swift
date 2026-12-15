@@ -106,21 +106,21 @@ private struct QuickCaptureModifier: ViewModifier {
 
     private var menu: some View {
         Menu {
-            Button("New Note", systemImage: "square.and.pencil") { Task { await model.newNote(newNote) } }
-            Button("To Inbox", systemImage: "tray.and.arrow.down") { model.beginText(.inbox) }
-            Button("Task", systemImage: "checkmark.circle") { model.beginText(.task) }
-            Menu("Photo", systemImage: "camera") {
-                Button("Choose from Library", systemImage: "photo.on.rectangle") { choosingPhoto = true }
+            Button("New Note", icon: .newNote) { Task { await model.newNote(newNote) } }
+            Button("To Inbox", icon: .inbox) { model.beginText(.inbox) }
+            Button("Task", icon: .tasks) { model.beginText(.task) }
+            Menu("Photo", icon: .camera) {
+                Button("Choose from Library", icon: .photos) { choosingPhoto = true }
                 if CameraPicker.isAvailable {
-                    Button("Take Photo", systemImage: "camera") { takingPhoto = true }
+                    Button("Take Photo", icon: .camera) { takingPhoto = true }
                 }
             }
-            Button("Voice Note", systemImage: "mic") { voice.open() }
+            Button("Voice Note", icon: .microphone) { voice.open() }
             if DocumentScanner.isAvailable {
-                Button("Scan Document", systemImage: "doc.viewfinder") { scanning = true }
+                Button("Scan Document", icon: .scanDocument) { scanning = true }
             }
         } label: {
-            Label("Quick Capture", systemImage: "plus")
+            Label("Quick Capture", icon: .add)
         }
     }
 

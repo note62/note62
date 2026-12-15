@@ -45,7 +45,7 @@ struct AttachmentView: View {
                     Button {
                         session.closeAttachment()
                     } label: {
-                        Label("Back to Note", systemImage: "doc.text")
+                        Label("Back to Note", icon: .note)
                     }
                 }
                 Text(LockedAttachment.plainName(of: VaultPath.name(of: path)) ?? VaultPath.name(of: path))
@@ -56,13 +56,13 @@ struct AttachmentView: View {
                     Button {
                         AttachmentOpener.openInSystem(path, in: session)
                     } label: {
-                        Label("Open in Default App", systemImage: "arrow.up.forward.app")
+                        Label("Open in Default App", icon: .openExternal)
                     }
                 }
                 Button {
                     AttachmentOpener.showInFinder(path, in: session)
                 } label: {
-                    Label("Show in Finder", systemImage: "folder")
+                    Label("Show in Finder", icon: .folder)
                 }
             }
             .labelStyle(.titleAndIcon)
@@ -76,7 +76,7 @@ struct AttachmentView: View {
                 QuickLookPreview(url: url).id(url)
             } else {
                 ContentUnavailableView(
-                    "The attachment is no longer available.", systemImage: "exclamationmark.triangle")
+                    "The attachment is no longer available.", icon: .alert)
             }
         }
     }

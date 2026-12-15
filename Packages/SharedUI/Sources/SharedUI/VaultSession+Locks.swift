@@ -384,9 +384,10 @@ extension VaultSession {
         try await protectHistory(of: paths, reopening: reopened)
         for observer in observers.protection.values { observer(paths) }
         // Until the plain files are gone nothing may open or write them (a late autosave would bring one back).
+        // Held by this operation (another window may lock some of the same notes; each releases only its own hold).
         let locking = Set(paths.map(VaultPath.normalized))
-        pathsBeingLocked.formUnion(locking)
         let vault = vault
+        vault.lockGate.begin(locking)
         let tree = root
         let device = lockDeviceID
         let unlocked = locks.currentSession
@@ -402,19 +403,20 @@ extension VaultSession {
             try settleClosedNotes(in: plan.exclusive)
             attachmentEditor = try closeOpenNote(in: plan.exclusive)
         } catch {
-            pathsBeingLocked.subtract(locking)
+            vault.lockGate.end(locking)
             if let reopened { startOpening(reopened) }  // nothing was changed
             throw error
         }
         let job = await runningTransition {
             await OffMain.job {
-                Self.runLock(
+                vault.lockGate.waitForWriters(of: locking)  // writes that began earlier finish first
+                return Self.runLock(
                     LockJobInput(
                         vault: vault, tree: tree, paths: paths, plan: plan, choice: shared, copyNames: names, key: key,
                         session: unlocked, device: device))
             }.value
         }
-        pathsBeingLocked.subtract(locking)
+        vault.lockGate.end(locking)
         scrubWanted = true
         guard case .done(let outcomes, let attachments) = job else {
             if let reopened { startOpening(reopened) }  // nothing was changed

@@ -37,9 +37,6 @@ import Testing
             #expect(json.contains(key))
         }
         #expect(!json.contains("hash"))
-        let rewrite = try LockJournalRecord.rewrite([.init(from: "a/X.md", to: "b/X.md")], device: "mac-1", time: base)
-        try storage.append(rewrite)
-        #expect(Set(storage.records().map(\.id)) == [first.id, rewrite.id])
     }
 
     @Test func aCancellationNamesTheRecordAndItemsItWithdrawsAndADiscardedRecordIsGone() throws {
@@ -112,13 +109,14 @@ import Testing
         expectLockError(
             try LockJournalRecord.transition(.lock, items: [.init(from: ".note62/x", to: "b")], device: "d"))
         expectLockError(try LockJournalRecord.transition(.lock, items: [.init(from: "a", to: "a")], device: "d"))
-        expectLockError(try LockJournalRecord.rewrite([], device: "d"))
-        expectLockError(try LockJournalRecord(id: "NOT-A-UUID", kind: .rewrite, time: base, device: "d"))
+        expectLockError(
+            try LockJournalRecord(
+                id: "NOT-A-UUID", kind: .transition, time: base, device: "d", direction: .lock, items: [item]))
         // A hostile file with an unknown version or a path outside the vault does not decode.
         let id = UUID().uuidString.lowercased()
         let hostile = Data(
-            (#"{"version":2,"id":"\#(id)","kind":"rewrite","time":"2027-01-15T08:00:00Z","device":"d","#
-                + #""rewrites":[{"from":"a","to":"b"}]}"#).utf8)
+            (#"{"version":2,"id":"\#(id)","kind":"transition","time":"2027-01-15T08:00:00Z","device":"d","#
+                + #""direction":"lock","items":[{"from":"a.md","to":"a.md.n62lock","mode":"inPlace"}]}"#).utf8)
         let decoder = JSONDecoder()
         decoder.dateDecodingStrategy = .iso8601
         #expect(throws: (any Error).self) { try decoder.decode(LockJournalRecord.self, from: hostile) }

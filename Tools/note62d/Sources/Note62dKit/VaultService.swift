@@ -116,8 +116,8 @@ final class VaultService: Sendable {
                 Access to a Note62 vault of Markdown notes. Use search_notes to find notes, read_note to read one \
                 (long notes come in parts), list_notes to browse folders, get_backlinks for links between notes and \
                 list_tasks for the tasks. Locked notes cannot be read. A token with the write permission can also \
-                create_note, append_to_note, edit_note, add_task, update_task and move_note; every change is kept in \
-                the version history and logged.
+                create_note, append_to_note, edit_note, add_task, update_task, move_note, delete_note and delete_file \
+                (to the trash, not for good); every change is kept in the version history and logged.
                 """,
             log: log)
         calendar = CalendarEndpoint(

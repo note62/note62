@@ -51,7 +51,7 @@ struct QuickOpenSheet: View {
         List {
             if model.canCreate {
                 Button(action: submit) {
-                    Label("Create “\(model.trimmedQuery)”", systemImage: "plus.square")
+                    Label("Create “\(model.trimmedQuery)”", icon: .add)
                         .frame(maxWidth: .infinity, minHeight: 44, alignment: .leading)
                 }
                 .buttonStyle(.plain)
@@ -75,14 +75,14 @@ struct QuickOpenSheet: View {
 
     private func row(_ result: QuickOpenResult) -> some View {
         HStack(spacing: 10) {
-            Image(systemName: "doc.text").foregroundStyle(palette.muted).frame(width: 22)
+            AppIconView(.note).foregroundStyle(palette.muted).frame(width: 22)
             VStack(alignment: .leading, spacing: 1) {
                 Text(verbatim: result.title).lineLimit(1)
                 Text(verbatim: detail(result)).font(.caption).foregroundStyle(palette.muted).lineLimit(1)
             }
             Spacer(minLength: 0)
             if result.isRecent {
-                Image(systemName: "clock").font(.caption).foregroundStyle(palette.faint)
+                AppIconView(.history, size: 14.5).foregroundStyle(palette.faint)
                     .accessibilityLabel(Text("Recently opened"))
             }
         }

@@ -207,8 +207,10 @@ extension VaultSession {
                 report.issues.append(AttachmentIssue(path: shared.path, reason: reason))
             }
         }
-        for (note, map) in renames
-        where !AttachmentProtection.redirectLinks(vault: job.vault, tree: job.tree, note: note, renames: map) {
+        for (note, map) in renames {
+            let redirected = AttachmentProtection.redirectLinks(
+                vault: job.vault, tree: job.tree, note: note, renames: map, whileLocking: true)
+            if redirected { continue }
             // The note keeps pointing to the readable original; the copy stays unused.
             report.keptReadable.append(contentsOf: map.keys)
             report.issues.append(contentsOf: map.keys.map { AttachmentIssue(path: $0, reason: .failed) })

@@ -11,7 +11,7 @@ struct SavedViewsSection: View {
     var body: some View {
         if session.savedViews.isEmpty {
             SidebarEmptyText(
-                symbol: "rectangle.stack", title: "No saved views",
+                symbol: .views, title: "No saved views",
                 text: "A view shows notes or tasks as a table, a board or a calendar. Create one with +.")
         } else {
             ScrollView {
@@ -45,11 +45,11 @@ struct NewViewMenu: View {
                 Button {
                     session.openNewView(kind)
                 } label: {
-                    Label(ViewTypeName.name(of: kind), systemImage: ViewText.symbol(of: kind))
+                    Label(ViewTypeName.name(of: kind), icon: ViewText.symbol(of: kind))
                 }
             }
         } label: {
-            HeaderIcon(symbol: "plus", framed: true)
+            HeaderIcon(symbol: .add)
         }
         .menuStyle(.button)
         .menuIndicator(.hidden)
@@ -72,8 +72,7 @@ private struct SavedViewRow: View {
     var body: some View {
         let isOpen = session.openView?.name == item.name
         HStack(spacing: 8) {
-            Image(systemName: item.isReadable ? "rectangle.stack" : "exclamationmark.triangle")
-                .font(.system(size: 12, weight: .regular))
+            AppIconView(item.isReadable ? .views : .alert, size: 13)
                 .foregroundStyle(item.isReadable ? chrome.muted : chrome.dangerText)
                 .frame(width: 15)
             Text(item.name).lineLimit(1).truncationMode(.tail)

@@ -8,9 +8,11 @@ extension AttachmentProtection {
     /// Writes the links of the plain note `note` that point to the attachments in `renames` (path to new plain name,
     /// same folder) with the new name. Only the file name inside the link changes; a `#page=3` and everything else stay.
     /// Returns `false` when the note could not be read or written, or when it changed after it was read (it is left
-    /// as it was: a concurrent edit is never overwritten). `beforeWrite` runs between reading and writing (tests).
+    /// as it was: a concurrent edit is never overwritten). `whileLocking`: the caller holds the note in the lock gate
+    /// of the vault. `beforeWrite` runs between reading and writing (tests).
     static func redirectLinks(
-        vault: Vault, tree: TreeItem, note: String, renames: [String: String], beforeWrite: (() -> Void)? = nil
+        vault: Vault, tree: TreeItem, note: String, renames: [String: String], whileLocking: Bool = false,
+        beforeWrite: (() -> Void)? = nil
     ) -> Bool {
         guard !renames.isEmpty, let url = try? vault.url(for: note), let data = try? Data(contentsOf: url),
             let text = NoteText.decode(data)
@@ -25,7 +27,13 @@ extension AttachmentProtection {
         beforeWrite?()
         // Only while the note is still the text the links were found in.
         do {
-            try vault.replaceNote((hadBOM ? "\u{FEFF}" : "") + result, at: note, ifUnchangedFrom: text)
+            let written = (hadBOM ? "\u{FEFF}" : "") + result
+            // The note is held by the locking that calls this (the gate refuses other writers, not this one).
+            if whileLocking {
+                try vault.replaceNoteWhileLocking(written, at: note, ifUnchangedFrom: text)
+            } else {
+                try vault.replaceNote(written, at: note, ifUnchangedFrom: text)
+            }
         } catch { return false }
         return true
     }
