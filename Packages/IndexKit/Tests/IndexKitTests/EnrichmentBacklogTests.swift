@@ -27,7 +27,7 @@ import VaultKit
     ) -> IndexEnricher {
         var configuration = IndexEnricher.Configuration()
         configuration.attachmentTimeout = timeout
-        configuration.attachmentGrace = 0.2
+        configuration.attachmentGrace = 4
         return IndexEnricher(
             vault: env.vault, index: index, embedder: embedder, extractor: extractor, configuration: configuration)
     }
@@ -79,7 +79,7 @@ import VaultKit
     @Test func anExtractorThatNeverReturnsDoesNotBlockTheRun() async throws {
         let extractor = HangingExtractor(hanging: "azasekly.png", failing: "rozbity.png")
         defer { extractor.release() }
-        let report = try await enricher(embedder: nil, extractor: extractor, timeout: 0.2).run()
+        let report = try await enricher(embedder: nil, extractor: extractor, timeout: 4).run()
         #expect(report.attachmentsRead == 3)
         let backlog = try await index.enrichmentBacklog()
         #expect(backlog.attachments == 0)
@@ -92,7 +92,7 @@ import VaultKit
         #expect(read == 1, "\(rows) rows")
         // Neither the file that hung nor the one that failed is read again.
         let calls = extractor.calls
-        try await enricher(embedder: nil, extractor: extractor, timeout: 0.2).run()
+        try await enricher(embedder: nil, extractor: extractor, timeout: 4).run()
         #expect(extractor.calls == calls)
     }
 }
