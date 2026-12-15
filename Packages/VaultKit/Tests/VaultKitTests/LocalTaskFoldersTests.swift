@@ -37,7 +37,12 @@ import Testing
         try withVault { vault, folder in
             try folder.mkdir("Reviews")
             try vault.setLocalTasks("Reviews", enabled: true)
-            try vault.setLocalTasks("reviews/", enabled: true)
+            try vault.setLocalTasks("Reviews/", enabled: true)
+            let listing = try FileManager.default.contentsOfDirectory(atPath: folder.url.path)
+            if !listing.contains("reviews"), FileManager.default.fileExists(atPath: folder.path("reviews")) {
+                // A case-insensitive volume: the alias spelling resolves to the same folder.
+                try vault.setLocalTasks("reviews/", enabled: true)
+            }
             #expect(vault.localTaskFolders == ["Reviews"])
             try vault.setLocalTasks("Reviews", enabled: false)
             #expect(vault.localTaskFolders.isEmpty)
