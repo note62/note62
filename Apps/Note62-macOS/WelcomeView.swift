@@ -7,8 +7,7 @@ struct WelcomeView: View {
 
     var body: some View {
         VStack(spacing: 20) {
-            Image(systemName: "note.text")
-                .font(.system(size: 52, weight: .light))
+            AppIconView(.welcome, size: 57)
                 .foregroundStyle(.tint)
                 .accessibilityHidden(true)
             VStack(spacing: 6) {
@@ -39,7 +38,7 @@ struct WelcomeView: View {
                 Button {
                     Task { await model.open(recent: recent) }
                 } label: {
-                    Label(recent.name, systemImage: "folder")
+                    Label(recent.name, icon: .folder)
                         .frame(maxWidth: .infinity, alignment: .leading)
                 }
                 .buttonStyle(.link)

@@ -172,8 +172,6 @@ func scriptedAgent(
 /// Collects the events of a client.
 actor EventLog {
     private(set) var events: [ACPEvent] = []
-    private(set) var statesAtDisconnect: [ProposalStatus?]?
-    private var probe: (@Sendable () async -> [ProposalStatus?])?
 
     init(_ stream: AsyncStream<ACPEvent>) {
         Task { [weak self] in
@@ -181,28 +179,12 @@ actor EventLog {
         }
     }
 
-    /// Takes a snapshot of what `probe` reports at the very moment the `.disconnected` event arrives.
-    func snapshotAtDisconnect(_ probe: @escaping @Sendable () async -> [ProposalStatus?]) { self.probe = probe }
-
     private func append(_ event: ACPEvent) async {
-        if case .disconnected = event, let probe { statesAtDisconnect = await probe() }
         events.append(event)
     }
 
     func updates() -> [ACPSessionUpdate] {
         events.compactMap { if case .update(_, let update) = $0 { update } else { nil } }
-    }
-
-    func proposals() -> [EditProposal] {
-        events.compactMap { if case .proposalCreated(_, let proposal) = $0 { proposal } else { nil } }
-    }
-
-    func externalChanges() -> [ACPExternalChange] {
-        events.compactMap { if case .externalChange(let change) = $0 { change } else { nil } }
-    }
-
-    func settledChanges() -> [[ACPFileChange]] {
-        events.compactMap { if case .changesSettled(let changes) = $0 { changes } else { nil } }
     }
 
     func noteReads() -> [String] {
@@ -223,45 +205,17 @@ actor EventLog {
     }
 }
 
-/// Answers permission requests with a fixed or computed decision and remembers what it was asked.
-final class RecordingPermissions: ACPPermissionHandler, @unchecked Sendable {
-    private let lock = NSLock()
-    private var asked: [ACPPermissionRequest] = []
-    private let decision: @Sendable (ACPPermissionRequest) async -> ACPPermissionDecision
-
-    init(_ decision: @escaping @Sendable (ACPPermissionRequest) async -> ACPPermissionDecision) {
-        self.decision = decision
-    }
-
-    var requests: [ACPPermissionRequest] { lock.withLock { asked } }
-
-    func decide(_ request: ACPPermissionRequest) async -> ACPPermissionDecision {
-        lock.withLock { asked.append(request) }
-        return await decision(request)
-    }
-
-    /// Never answers (the user has not decided yet).
-    static var silent: RecordingPermissions {
-        RecordingPermissions { _ in
-            try? await Task.sleep(for: .seconds(3600))
-            return .cancelled
-        }
-    }
-}
-
 /// A vault, a simulated agent and a client connected to it.
 struct ACPHarness {
     let env: Env
     let agent: FakeAgent
     let client: ACPClient
     let log: EventLog
-    let permissions: RecordingPermissions
 
     static func make(
         files: [String: String] = [:], excluded: [String] = [],
-        permissions: RecordingPermissions = RecordingPermissions { _ in .cancelled },
         cancelGrace: Duration = .seconds(5), mcpHTTP: Bool = true, loadSession: Bool = false,
-        maxReadBytes: Int? = nil, allowsWrites: Bool = true, modes: JSONValue? = nil,
+        maxReadBytes: Int? = nil, modes: JSONValue? = nil,
         sessionExtra: [String: JSONValue] = [:], isRemote: Bool = false, promptImage: Bool = false,
         other: @escaping FakeAgent.Handler = { _, _, _, _ in },
         configure: (@Sendable (inout ACPClientConfiguration) -> Void)? = nil
@@ -277,14 +231,12 @@ struct ACPHarness {
         var configuration = ACPClientConfiguration()
         configuration.cancelGrace = cancelGrace
         if let maxReadBytes { configuration.maxReadBytes = maxReadBytes }
-        configuration.allowsWrites = allowsWrites
         configuration.isRemote = isRemote
         configure?(&configuration)
         let client = ACPClient(
-            transport: clientTransport, access: env.configuration.access, proposals: env.proposals,
-            permissionHandler: permissions, configuration: configuration)
+            transport: clientTransport, access: env.configuration.access, configuration: configuration)
         let log = EventLog(client.events)
-        return ACPHarness(env: env, agent: agent, client: client, log: log, permissions: permissions)
+        return ACPHarness(env: env, agent: agent, client: client, log: log)
     }
 
     /// `initialize` and `session/new`.

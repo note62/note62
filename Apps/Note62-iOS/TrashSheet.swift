@@ -70,7 +70,7 @@ struct TrashSheet: View {
         case .failed(let failure):
             if case .unreadable(let text) = failure {
                 VStack(spacing: 8) {
-                    Label("The trash could not be read", systemImage: "exclamationmark.triangle")
+                    Label("The trash could not be read", icon: .alert)
                         .foregroundStyle(palette.text)
                     Text(text).font(.callout).foregroundStyle(palette.muted)
                     ActionButton(title: "Try Again") { Task { await model.load() } }
@@ -94,7 +94,7 @@ struct TrashSheet: View {
 
     private func rowView(_ row: TrashRow) -> some View {
         HStack(spacing: 10) {
-            Image(systemName: row.isLocked ? "lock" : "doc.text")
+            AppIconView(row.isLocked ? .lock : .note)
                 .foregroundStyle(palette.muted)
                 .frame(width: 22)
                 .accessibilityHidden(true)
@@ -110,7 +110,7 @@ struct TrashSheet: View {
                 Button {
                     Task { await model.restore(row) }
                 } label: {
-                    Label("Restore", systemImage: "arrow.uturn.backward")
+                    Label("Restore", icon: .undo)
                 }
                 .tint(palette.accent)
             }
@@ -119,7 +119,7 @@ struct TrashSheet: View {
             Button(role: .destructive) {
                 model.requestDelete(row)
             } label: {
-                Label("Delete Permanently", systemImage: "trash")
+                Label("Delete Permanently", icon: .trash)
             }
         }
         .contextMenu {
@@ -127,13 +127,13 @@ struct TrashSheet: View {
                 Button {
                     Task { await model.restore(row) }
                 } label: {
-                    Label("Restore", systemImage: "arrow.uturn.backward")
+                    Label("Restore", icon: .undo)
                 }
             }
             Button(role: .destructive) {
                 model.requestDelete(row)
             } label: {
-                Label("Delete Permanently", systemImage: "trash")
+                Label("Delete Permanently", icon: .trash)
             }
         }
         .accessibilityElement(children: .combine)

@@ -25,17 +25,9 @@ extension AgentPanelModel {
             if let note { conversation?.evidence.add(note) }
         case .proposal(let proposal, _, _):
             recordProposal(proposal)
-        case .fileChange(let change):
-            recordChange(change.kind, path: change.path)
         default:
             break
         }
-    }
-
-    /// The diff of a change of the agent holds the text of its note (a change without a diff holds none).
-    func recordChange(_ kind: ACPFileChange.Kind, path: String) {
-        guard kind != .changed else { return }
-        recordEvidence([path])
     }
 
     func recordProposal(_ proposal: EditProposal) {
