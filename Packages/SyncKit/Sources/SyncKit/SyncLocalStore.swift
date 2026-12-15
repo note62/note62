@@ -42,6 +42,10 @@ public protocol SyncLocalStore: Sendable {
     /// Removes the file for good, without the vault trash. Only for what must not be kept readable anywhere: the
     /// plain file whose encrypted twin has arrived (see ``SyncLockSupport``). The default is the trash.
     func erase(_ path: String) async throws
+    /// Removes the file for good like ``erase(_:)``, but only while its content has the SHA-256 `hash`, checked in the
+    /// same step as the removal: a save that comes in between is never erased. Returns `false` (and keeps the file)
+    /// when the content differs.
+    func erase(_ path: String, ifContentHash hash: String) async throws -> Bool
     /// Keeps `data` (the content of `path`, already encrypted) in a local backup that is neither synchronized nor
     /// indexed, with the time it was made. Called before ``erase(_:)``: a file is not removed for good unless this
     /// succeeded. The default throws, so a store without a backup never erases.
@@ -56,6 +60,11 @@ public struct NoErasedCopyStore: Error, Equatable, Sendable {}
 extension SyncLocalStore {
     public func isIgnored(_ path: String) -> Bool { false }
     public func erase(_ path: String) async throws { try await trash(path) }
+    public func erase(_ path: String, ifContentHash hash: String) async throws -> Bool {
+        guard ContentHash.sha256Hex(try await read(path)) == hash else { return false }
+        try await erase(path)
+        return true
+    }
     public func keepErasedCopy(_ data: Data, of path: String, at date: Date) async throws { throw NoErasedCopyStore() }
     public func removeErasedCopies(olderThan cutoff: Date) async throws {}
 }
@@ -335,6 +344,32 @@ public struct VaultLocalStore: SyncLocalStore {
         // A journal record that was deleted elsewhere (pruned) is just removed: it is metadata, not content.
         if isJournal(path) { return try await erase(path) }
         try vault.moveToTrash(path)
+    }
+
+    /// The file is moved aside (a hidden name in its folder) in one atomic step and what was moved is checked
+    /// afterwards: on a difference it is put back, so a save that came in between stays. If the name was taken again
+    /// meanwhile, the moved file stays aside under its hidden name and the call throws: nothing is removed.
+    public func erase(_ path: String, ifContentHash hash: String) async throws -> Bool {
+        guard !isJournal(path) else { throw VaultError.invalidPath(path) }
+        let url = try vault.url(for: path)
+        let aside = url.deletingLastPathComponent().appendingPathComponent(
+            ".\(url.lastPathComponent).\(UUID().uuidString.lowercased()).erasing")
+        do {
+            try FileManager.default.moveItem(at: url, to: aside)
+        } catch {
+            if !FileManager.default.fileExists(atPath: url.path) { throw VaultError.notFound(path) }
+            throw VaultError.io(path: path, message: error.localizedDescription)
+        }
+        guard let data = try? Data(contentsOf: aside), ContentHash.sha256Hex(data) == hash else {
+            do {
+                try FileManager.default.moveItem(at: aside, to: url)
+            } catch {
+                throw VaultError.io(path: path, message: "kept aside as \(aside.lastPathComponent)")
+            }
+            return false
+        }
+        try? FileManager.default.removeItem(at: aside)
+        return true
     }
 
     public func erase(_ path: String) async throws {

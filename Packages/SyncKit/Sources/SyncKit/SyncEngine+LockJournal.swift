@@ -336,7 +336,11 @@ extension SyncEngine {
             holdLocalFile(from)
             return false
         }
-        try await local.erase(localName(from))
+        // Removed only with the content that was backed up: a save after the check above is kept.
+        guard try await local.erase(localName(from), ifContentHash: hash) else {
+            holdLocalFile(from)
+            return false
+        }
         finishLocalFile(from)
         report.lockErased.append(from)
         return true
@@ -365,7 +369,12 @@ extension SyncEngine {
                 holdLocalFile(from)
                 return false
             }
-            try await local.erase(localName(from))
+            // Removed only with the content that was copied: a save after the check above is kept (and kept
+            // as another copy by a later run).
+            guard try await local.erase(localName(from), ifContentHash: ContentHash.sha256Hex(data)) else {
+                holdLocalFile(from)
+                return false
+            }
             finishLocalFile(from)
             // The readable file is gone for good: what follows must not fail the run.
             localInfos[copy] = (try? await local.stat(copy)) ?? nil

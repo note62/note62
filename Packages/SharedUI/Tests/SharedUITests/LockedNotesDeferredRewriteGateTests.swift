@@ -214,7 +214,7 @@ import VaultKit
         defer { session.stop() }
         try await renameAToB(session)
 
-        let write = try #require(session.lockedCopyWriter())
+        let write = try #require(session.lockedCopyWriter(included: session.rewriteInclusion()))
         try write("See [[B]].\n", "Diary (local copy).md.n62lock")
 
         try await session.locks.unlock(password: "pw")
@@ -222,5 +222,32 @@ import VaultKit
         let unlocked = try #require(session.locks.currentSession)
         let plain = try unlocked.decrypt(try fileBytes(folder, "Diary (local copy).md.n62lock"))
         #expect(String(data: plain, encoding: .utf8) == "See [[B]].\n", "not [[folder/B]]")
+    }
+
+    /// A plain note kept open with changes while another device locked it and then renamed a note it links to: the
+    /// editor's text does not have that rename, so its encrypted copy is not stamped with it and the rename is replayed.
+    @Test func theEncryptedCopyOfAnOpenPlainNoteGetsTheRenamesItDoesNotHave() async throws {
+        let folder = try TempFolder()
+        try folder.write("Diary.md", "See [[A]].\n")
+        let session = try await lockedVault(folder)
+        defer { session.stop() }
+        session.open("Diary.md")
+        #expect(await eventually { session.openNote?.path == "Diary.md" })
+        let opened = try #require(session.openNote)
+
+        try FileManager.default.moveItem(
+            at: folder.url.appendingPathComponent("A.md"), to: folder.url.appendingPathComponent("B.md"))
+        let record = try LockJournalRecord.rewrite(
+            [.init(from: "A.md", to: "B.md")], device: "other-device", time: session.lockJournal.causalTime())
+        try session.lockJournal.append(record)
+
+        let write = try #require(session.lockedCopyWriter(included: opened.includedRewrites))
+        try write("See [[A]].\n", "Diary (local copy).md.n62lock")
+
+        try await session.locks.unlock(password: "pw")
+        #expect(await session.applyDeferredRewrites())
+        let unlocked = try #require(session.locks.currentSession)
+        let plain = try unlocked.decrypt(try fileBytes(folder, "Diary (local copy).md.n62lock"))
+        #expect(String(data: plain, encoding: .utf8) == "See [[B]].\n")
     }
 }

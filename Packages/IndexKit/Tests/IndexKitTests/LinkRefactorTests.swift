@@ -359,6 +359,19 @@ struct LinkRefactorTests {
         #expect(try await fx.brokenLinks().isEmpty)
     }
 
+    /// A `#` inside a character reference belongs to the path, as the renderer reads it; the fragment stays.
+    @Test func aCharacterReferenceInTheDestinationKeepsTheFragment() async throws {
+        let fx = try LinkFixture(files: [
+            "a&b.md": "# Heading\n",
+            "Other.md": "[x](a&#38;b.md#Heading) [y](a\\&b.md)\n",
+        ])
+        try await fx.sync()
+        let plan = try await fx.refactor.planRename("a&b.md", to: "c.md")
+        try await fx.perform(plan)
+        #expect(try fx.text("Other.md") == "[x](c.md#Heading) [y](c.md)\n")
+        #expect(try await fx.brokenLinks().isEmpty)
+    }
+
     @Test(arguments: ["rename", "move"])
     func tasksKeepTheirIdentityWhenALinkInsideThemIsRewritten(_ operation: String) async throws {
         let fx = try LinkFixture(files: [

@@ -175,6 +175,15 @@ public actor InMemoryLocalStore: SyncLocalStore {
         erased.append(path)
     }
 
+    public func erase(_ path: String, ifContentHash hash: String) async throws -> Bool {
+        await beforeOperation?(self, "erase")
+        guard let item = files[path] else { throw InMemoryStoreError.notFound(path) }
+        guard ContentHash.sha256Hex(item.data) == hash else { return false }
+        files[path] = nil
+        erased.append(path)
+        return true
+    }
+
     public func move(from source: String, to destination: String) async throws {
         await beforeOperation?(self, "move")
         guard let item = files[source] else { throw InMemoryStoreError.notFound(source) }

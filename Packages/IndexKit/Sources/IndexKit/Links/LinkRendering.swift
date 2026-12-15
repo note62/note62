@@ -27,11 +27,15 @@ enum LinkRendering {
     /// Nil when the link has no target range.
     static func pathRange(of link: Link, in units: [UInt16]) -> Range<Int>? {
         guard let range = link.targetRange, range.upperBound <= units.count else { return nil }
+        var start = range.lowerBound
+        // The destination of a Markdown link is exact (`<␣Old.md>` is a name that starts with a space), and its `#`
+        // is found as the renderer finds it (`a&#38;b.md#Heading` has the path `a&#38;b.md`).
+        guard link.kind == .wikilink || link.kind == .embed else {
+            let source = String(decoding: units[range], as: UTF16.self)
+            return start..<(start + MarkdownDestination.pathLength(in: source))
+        }
         var end = range.lowerBound
         while end < range.upperBound, units[end] != 0x23 { end += 1 }  // `#`
-        var start = range.lowerBound
-        // The destination of a Markdown link is exact (`<␣Old.md>` is a name that starts with a space).
-        guard link.kind == .wikilink || link.kind == .embed else { return start..<end }
         while start < end, isSpace(units[start]) { start += 1 }
         while end > start, isSpace(units[end - 1]) { end -= 1 }
         return start..<end

@@ -62,6 +62,8 @@ public final class OpenNote {
     /// Gives the writer of an encrypted copy for a plain note whose file was replaced by a locked one (the key is
     /// asked for when it is needed); `nil` or a `nil` result when there is no key to encrypt with.
     @ObservationIgnored private let lockedCopy: (@MainActor () -> CopyWriter?)?
+    /// The rewrite records the text of a plain note has: those that existed when it was last read from the disk.
+    @ObservationIgnored var includedRewrites: RewriteInclusion?
     /// What the file is expected to have for the next write of the queue: the text the newest write stored. A write
     /// that follows another one that has not finished starts from this, not from the baseline of the editor.
     @ObservationIgnored private let expectation = DiskExpectation()

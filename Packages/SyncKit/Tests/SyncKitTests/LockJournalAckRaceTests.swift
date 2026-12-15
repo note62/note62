@@ -1,6 +1,7 @@
 import Foundation
 @_spi(Testing) import LockKit
 import Testing
+import VaultKit
 
 @testable import SyncKit
 
@@ -54,5 +55,45 @@ private final class Injected: @unchecked Sendable {
             done = true
             return true
         }
+    }
+}
+
+// Lock journal: a readable file is removed for good only with the content that was kept.
+extension LockJournalSyncTests {
+    @Test func aSaveRightBeforeTheErasureIsKept() async throws {
+        let mac = device("Mac")
+        let phone = device("Phone")
+        await mac.local.put("Secret.md", "readable text\n")
+        try await mac.sync()
+        try await phone.sync()
+        try await lock(phone, "Secret.md", as: "phone")
+        try await phone.sync()
+
+        // The editor saves after the last check of the synchronization, right before the file is removed.
+        await mac.local.setBeforeOperation { store, operation in
+            if operation == "erase" { await store.put("Secret.md", "saved meanwhile\n") }
+        }
+        let report = try await mac.sync()
+        await mac.local.setBeforeOperation(nil)
+
+        #expect(await mac.local.text("Secret.md") == "saved meanwhile\n")
+        #expect(report.lockErased.isEmpty)
+        #expect(await mac.local.erased.isEmpty)
+    }
+
+    @Test func theVaultStoreErasesOnlyTheContentItWasGiven() async throws {
+        let directory = FileManager.default.temporaryDirectory.appendingPathComponent("erase-\(UUID().uuidString)")
+        try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: directory) }
+        let store = VaultLocalStore(vault: try Vault.open(at: directory), syncsLockJournal: true)
+        #expect(try await store.write(Data("old\n".utf8), to: "a.md", expectedHash: nil))
+        let old = ContentHash.sha256Hex(Data("old\n".utf8))
+        #expect(try await store.write(Data("new\n".utf8), to: "a.md", expectedHash: old))
+
+        #expect(try await store.erase("a.md", ifContentHash: old) == false)
+        #expect(try await store.read("a.md") == Data("new\n".utf8))
+        #expect(try await store.erase("a.md", ifContentHash: ContentHash.sha256Hex(Data("new\n".utf8))))
+        let left = try FileManager.default.contentsOfDirectory(atPath: directory.path)
+        #expect(left.filter { !$0.hasPrefix(".note62") }.isEmpty, "nothing is left aside")
     }
 }
