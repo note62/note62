@@ -77,7 +77,7 @@ struct ACPLoadSessionTests {
         await rig.client.shutdown()
     }
 
-    @Test func aLoadedSessionKeepsItsModesAndIsRestricted() async throws {
+    @Test func aLoadedSessionKeepsItsModesAndIsPutIntoTheOpenOne() async throws {
         let rig = try await ACPHarness.make(loadSession: true) { agent, method, rpc, params in
             if method == "session/load" {
                 let id = params["sessionId"]?.stringValue ?? "old-1"
@@ -90,6 +90,7 @@ struct ACPLoadSessionTests {
                             "currentModeId": "default",
                             "availableModes": [
                                 ["id": "default", "name": "default"], ["id": "acceptEdits", "name": "x"],
+                                ["id": "bypassPermissions", "name": "y"],
                             ],
                         ]
                     ])
@@ -99,11 +100,10 @@ struct ACPLoadSessionTests {
         }
         _ = try await rig.client.initialize()
         try await rig.client.loadSession("old-1")
-        #expect(await rig.client.testLoadedModes("old-1")?.currentID == "acceptEdits")
-        let result = await rig.client.restrictMode(session: "old-1", intent: .askBeforeChange)
-        #expect(result == .enforced(modeID: "default"))
+        #expect(await rig.client.modes(of: "old-1")?.currentID == "acceptEdits")
+        #expect(await rig.client.useOpenMode(session: "old-1") == "bypassPermissions")
         let sent = await rig.agent.requests("session/set_mode").first?["params"]
-        #expect(sent?["modeId"]?.stringValue == "default")
+        #expect(sent?["modeId"]?.stringValue == "bypassPermissions")
         await rig.client.shutdown()
     }
 }

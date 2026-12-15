@@ -37,11 +37,16 @@ public struct AgentContext: Sendable, Equatable {
     public var selection: Selection?
     /// Notes attached with `@` or by drag and drop.
     public var attachedNotes: [String]
+    /// Images pasted into the message. Only an ACP agent that accepts images gets them (`ACPClient.promptBlocks`).
+    public var images: [AgentImage]
 
-    public init(currentNote: String? = nil, selection: Selection? = nil, attachedNotes: [String] = []) {
+    public init(
+        currentNote: String? = nil, selection: Selection? = nil, attachedNotes: [String] = [], images: [AgentImage] = []
+    ) {
         self.currentNote = currentNote
         self.selection = selection
         self.attachedNotes = attachedNotes
+        self.images = images
     }
 }
 

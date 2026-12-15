@@ -62,7 +62,6 @@ import Testing
     @Test func theConversationIsLedLikeOneWithALocalAgent() async throws {
         let setup = try await RemoteSetup.make()
         defer { setup.finish() }
-        setup.settings.setPermission(.drafts)
         _ = setup.settings.addExcludedFolder("Secret")
         let agent = ScriptedACPAgent([
             [

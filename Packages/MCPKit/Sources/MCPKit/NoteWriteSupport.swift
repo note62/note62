@@ -312,6 +312,22 @@ struct WritePolicy: Sendable {
         return path
     }
 
+    /// The path of a file that is not a note (an attachment, a diagram): relative, safe names, below the depth limit.
+    /// A locked (encrypted) file and a note are not accepted here.
+    func filePath(_ argument: String, role: String = "path") throws -> String {
+        guard !argument.isEmpty, !argument.hasPrefix("/"), !argument.contains("\\") else {
+            throw ToolError("Invalid \(role): use a vault-relative path such as 'attachments/photo.png'.")
+        }
+        let parts = VaultPath.components(argument)
+        guard !parts.isEmpty, parts.count <= maxDepth else {
+            throw ToolError("Invalid \(role): use a vault-relative path of at most \(maxDepth) levels.")
+        }
+        for part in parts {
+            try Self.checkName(part, role: role)
+        }
+        return parts.joined(separator: "/")
+    }
+
     /// One name: no control characters, no `:` (it becomes `/` in Finder) or `\`, no reserved prefix, not too long,
     /// not `.`, `..` or empty, no trailing space.
     static func checkName(_ name: String, role: String) throws {

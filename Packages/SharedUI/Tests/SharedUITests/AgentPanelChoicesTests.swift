@@ -97,19 +97,6 @@ import VaultKit
         #expect(setup.settings.selection(for: .ollama, vault: nil).baseURL == ProviderKind.ollama.defaultBaseURL)
     }
 
-    @Test func aChangeOfThePermissionEndsTheSessionBuiltWithTheOldOne() async throws {
-        let setup = try await setup()
-        defer { finish(setup) }
-        _ = try setup.panel.prepareSession()
-        #expect(setup.panel.built?.allowsProposals == true)
-        setup.settings.setPermission(.read)
-        setup.panel.applySettings()
-        #expect(setup.panel.built == nil)
-        let session = try setup.panel.prepareSession()
-        _ = session
-        #expect(setup.panel.built?.allowsProposals == false)
-    }
-
     @Test func theMenuOffersOnlyProvidersThatAreSetUp() async throws {
         let setup = try await setup()
         defer { finish(setup) }
@@ -141,18 +128,12 @@ import VaultKit
     @Test func theEmptyPanelPromisesWhatTheBackendCanDo() async throws {
         let setup = try await setup()
         defer { finish(setup) }
-        // An ACP agent may write with its own tools: they are refused below the level "Write".
-        #expect(setup.panel.emptyNote == .ownToolsRefused)
-        setup.settings.setPermission(.write)
+        // A local ACP agent works with full rights.
         #expect(setup.panel.emptyNote == .ownTools)
-        setup.settings.setPermission(.drafts)
         #expect(setup.panel.emptySuggestions.count == 3)
         setup.panel.selectBackend(.api)
         #expect(setup.panel.emptyIntro == .askSearchDraft)
         #expect(setup.panel.emptyNote == .approval)
-        setup.settings.setPermission(.read)
-        #expect(setup.panel.emptyIntro == .askSearch)
-        #expect(setup.panel.emptyNote == .readOnly)
         // The model of the device has no tools: nothing about tasks and no promise to search.
         setup.panel.selectBackend(.onDevice)
         #expect(setup.panel.emptyIntro == .askOpenNote)

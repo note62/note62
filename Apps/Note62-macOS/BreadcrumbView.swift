@@ -13,8 +13,7 @@ struct BreadcrumbView: View {
         HStack(spacing: 6) {
             ForEach(Array(crumbs.enumerated()), id: \.offset) { index, crumb in
                 if index > 0 {
-                    Image(systemName: "chevron.right")
-                        .chromeFont(9, .semibold)
+                    AppIconView(.chevronRight, size: 10)
                         .foregroundStyle(chrome.faint)
                         .accessibilityHidden(true)
                 }

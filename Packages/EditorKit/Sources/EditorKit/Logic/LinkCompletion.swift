@@ -1,4 +1,5 @@
 import Foundation
+import IconKit
 
 /// A `[[` the caret is in: what is being typed and what a suggestion replaces (docs/03, "Našeptávání").
 public struct LinkCompletionContext: Equatable, Sendable {
@@ -71,8 +72,8 @@ public struct LinkSuggestion: Equatable, Sendable, Identifiable {
     public var detail: String?
     /// What goes into the link in place of the query.
     public var insertText: String
-    /// The SF Symbol of the row, when it is not the one of its kind.
-    public var symbol: String?
+    /// The icon of the row, when it is not the one of its kind.
+    public var symbol: AppIcon?
     /// The group of a command of the slash menu; the list draws a line where it changes.
     public var group: SlashItem.Group?
 
@@ -83,7 +84,7 @@ public struct LinkSuggestion: Equatable, Sendable, Identifiable {
         title: String,
         detail: String? = nil,
         insertText: String? = nil,
-        symbol: String? = nil,
+        symbol: AppIcon? = nil,
         group: SlashItem.Group? = nil
     ) {
         self.kind = kind

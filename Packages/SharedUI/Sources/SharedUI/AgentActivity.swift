@@ -5,7 +5,7 @@ public enum AgentActivity: Sendable, Equatable {
     case idle
     /// A turn is running.
     case running
-    /// A proposal or a permission question waits for the user.
+    /// A proposal waits for the user.
     case waitingForApproval
 }
 
@@ -15,7 +15,6 @@ extension AgentPanelModel {
         let waiting = entries.contains { entry in
             switch entry.kind {
             case .proposal(let proposal, _, _): proposal.status == .pending
-            case .permission(let card): card.state == .pending
             default: false
             }
         }

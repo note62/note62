@@ -19,6 +19,9 @@ enum Schema {
         migrator.registerMigration("v2") { db in
             try db.execute(sql: v2)
         }
+        migrator.registerMigration("v3") { db in
+            try db.execute(sql: v3)
+        }
         return migrator
     }
 
@@ -63,6 +66,14 @@ enum Schema {
         -- The notes of an index made before this migration have no chunks: the next run of the indexer reads them
         -- again (whatever their mtime says) and removes this mark. A new database has no notes and gets no mark.
         INSERT OR REPLACE INTO meta(key, value) SELECT 'chunksPending', '1' WHERE EXISTS (SELECT 1 FROM notes);
+        """
+
+    /// Chunks the embedder refused, so that they leave the backlog of the background work and are not tried at every
+    /// run (#566). The mark goes with the chunk (the note changed) and with the vectors of a model that is replaced.
+    private static let v3 = """
+        CREATE TABLE chunk_failures(
+          chunk_id INTEGER PRIMARY KEY REFERENCES chunks(id) ON DELETE CASCADE
+        );
         """
 
     private static let v1 = """

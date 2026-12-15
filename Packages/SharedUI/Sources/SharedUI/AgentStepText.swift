@@ -317,6 +317,7 @@ public enum AgentSteps {
         case "list_tags": .listTags
         case "propose_edit": .proposeEdit
         case "create_note": .createNote
+        case "delete_note", "delete_file": .deleteNote
         default: .other
         }
     }

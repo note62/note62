@@ -83,6 +83,7 @@ MultiMarkdown rozšíření nad GFM tabulkou:
 
 - Colspan: prázdná buňka za buňkou (`||`) ji spojí s předchozí.
 - Rowspan: `^^` spojí buňku s buňkou nad ní.
+- Šířka sloupců: náhled (i export do HTML a PDF) bere doporučený poměr šířek z oddělovacího řádku, podle počtu znaků jeho buněk včetně dvojteček zarovnání, jako pipe tabulky v Pandocu. `|---|------|` je 1 : 2. Liší-li se buňky, náhled přidá `<colgroup>` s procenty a tabulka vyplní šířku textu. Stejně dlouhé buňky nechávají automatické rozložení podle obsahu. Šířka je jen doporučená: v úzkém okně se sloupce zmenší ve stejném poměru a obsah buněk se zalamuje. GitHub a VS Code oddělovací řádek čtou jako dosud a šířky ignorují.
 - Editor: ⌥⌘T vloží tabulku, Tab / ⇧Tab přeskakuje buňky, příkaz „Zarovnat tabulku“ srovná sloupce mezerami.
 
 ## Další prvky
@@ -98,6 +99,12 @@ MultiMarkdown rozšíření nad GFM tabulkou:
 | Úkoly | viz [07 – Úkoly](07-ukoly.md) |
 | Pohled na úkoly | blok ` ```tasks ` (viz 07) |
 | Tagy | `#tag`, `#oblast/podtag`; musí začínat písmenem, nesmí být součástí URL ani nadpisu `#` |
+
+## Konce řádků
+
+CommonMark spojí řádky odstavce do jednoho (jednoduchý konec řádku je „měkké zalomení“, tedy mezera). Obsidian ve výchozím stavu naopak každý konec řádku zobrazí. Note62 se chová jako Obsidian: **náhled i export (HTML, PDF, tisk) kreslí jednoduchý konec řádku jako `<br>`**, včetně vložených poznámek (`![[…]]`) a nadpisů setext. Odstavec se pořád ukončuje prázdným řádkem a tvrdé zalomení (dvě mezery nebo `\` na konci řádku) funguje stejně.
+
+V Nastavení › Editor je přepínač **Striktní zalomení řádků** (výchozí vypnuto, uložené v `editorStrictLineBreaks`). Zapnutý vrací chování CommonMarku: jednoduchý konec řádku je mezera. Mění se jen vykreslení: soubor se nemění a tokeny `MarkdownKit` (konformní testy CommonMarku, sekce Soft line breaks) zůstávají stejné, protože zalomení řeší až vykreslovač náhledu (`strictLineBreaks` v prostředí stránky, [04](04-nahled.md)).
 
 ## Co se nepodporuje
 
