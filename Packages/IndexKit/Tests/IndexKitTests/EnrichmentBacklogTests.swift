@@ -14,9 +14,9 @@ import VaultKit
     init() async throws {
         env = try TestVault()
         try env.write("Kolo.md", "# Kolo\n\nOprava kola a servis řetězu.\n\n## Čísla\n\n1234 5678\n")
-        try env.write("Obrazky.md", "# Obrázky\n\n![[scan.png]] a ![[zasekly.png]] a ![[rozbity.png]]\n")
+        try env.write("Obrazky.md", "# Obrázky\n\n![[scan.png]] a ![[azasekly.png]] a ![[rozbity.png]]\n")
         try env.writeData("attachments/scan.png", Data([0x89, 0x50]))
-        try env.writeData("attachments/zasekly.png", Data([0x89, 0x51]))
+        try env.writeData("attachments/azasekly.png", Data([0x89, 0x51]))
         try env.writeData("attachments/rozbity.png", Data([0x89, 0x52]))
         index = try env.openIndex()
         try await VaultIndexer(vault: env.vault, index: index).sync()
@@ -77,15 +77,19 @@ import VaultKit
     }
 
     @Test func anExtractorThatNeverReturnsDoesNotBlockTheRun() async throws {
-        let extractor = HangingExtractor(hanging: "zasekly.png", failing: "rozbity.png")
+        let extractor = HangingExtractor(hanging: "azasekly.png", failing: "rozbity.png")
         defer { extractor.release() }
         let report = try await enricher(embedder: nil, extractor: extractor, timeout: 0.2).run()
         #expect(report.attachmentsRead == 3)
         let backlog = try await index.enrichmentBacklog()
         #expect(backlog.attachments == 0)
         let stuck = try await index.scalar(
-            "SELECT count(*) FROM attachment_text WHERE source = 'error' AND path_key LIKE '%zasekly%'")
+            "SELECT count(*) FROM attachment_text WHERE source = 'error' AND path_key LIKE '%azasekly%'")
         #expect(stuck == 1)
+        // The files after the one that hung were read.
+        let read = try await index.scalar("SELECT count(*) FROM attachment_text WHERE text = 'text'")
+        let rows = try await index.scalar("SELECT count(*) FROM attachment_text")
+        #expect(read == 1, "\(rows) rows")
         // Neither the file that hung nor the one that failed is read again.
         let calls = extractor.calls
         try await enricher(embedder: nil, extractor: extractor, timeout: 0.2).run()

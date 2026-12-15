@@ -345,8 +345,10 @@ public actor IndexEnricher {
     }
 
     /// Where extraction runs: not on the shared pool, which Vision and PDFKit would block for seconds.
-    private static let extractionQueue = DispatchQueue(label: "note62.index.extraction", qos: .utility)
-    /// The hard limit of an extraction is watched elsewhere: the queue above is stuck behind a file that hangs.
+    /// Concurrent, so that a file that hangs does not keep the next ones waiting (the run reads one at a time).
+    private static let extractionQueue = DispatchQueue(
+        label: "note62.index.extraction", qos: .utility, attributes: .concurrent)
+    /// The hard limit of an extraction is watched on a queue of its own, not on the one a hung extractor sits on.
     private static let watchdogQueue = DispatchQueue(label: "note62.index.extraction.watchdog", qos: .utility)
 
     /// The text of one file; a file that cannot be read, that makes the extractor throw or that it does not come
