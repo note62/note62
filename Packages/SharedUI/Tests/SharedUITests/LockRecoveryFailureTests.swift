@@ -298,8 +298,9 @@ import VaultKit
     }
 
     @Test func aWithdrawalThatWasWrittenLetsTheMarkGo() async throws {
-        let (_, session) = try await vault()
-        defer { session.stop() }
+        // The folder is kept to the end: dropping it would delete the vault in the middle of the test.
+        let (folder, session) = try await vault()
+        defer { withExtendedLifetime(folder) { session.stop() } }
         let record = try begin(session, items: [.init(from: secretNote, to: secretNote + ".n62lock")])
         try session.lockJournal.append(record)
         let unwritten = VaultSession.cancelUnfinished(

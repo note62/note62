@@ -85,6 +85,9 @@ struct LockFlowSheet: View {
         if let summary = model.summary {
             Text(summary).font(.callout).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
         }
+        if let notice = model.orphanNotice {
+            Text(notice).font(.callout).fixedSize(horizontal: false, vertical: true)
+        }
         if let error = model.error {
             Text(error).font(.callout).foregroundStyle(.red).fixedSize(horizontal: false, vertical: true)
         }
@@ -95,6 +98,11 @@ struct LockFlowSheet: View {
                 Button(model.isDone ? "Done" : "Cancel", role: .cancel) { onClose() }
                     .keyboardShortcut(.cancelAction)
                     .buttonStyle(AppButtonStyle(.secondary, palette: chrome))
+                if !model.orphans.isEmpty {
+                    Button("Remove Attachment Protection") { Task { await model.releaseOrphans() } }
+                        .buttonStyle(AppButtonStyle(.primary, palette: chrome))
+                        .disabled(model.busy)
+                }
                 if !model.isDone {
                     Button(model.actionTitle) {
                         Task { if await model.perform() { onClose() } }

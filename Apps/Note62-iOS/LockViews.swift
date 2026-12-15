@@ -227,6 +227,14 @@ struct LockFlowSheet: View {
         if let summary = model.summary {
             Text(summary).font(.callout).foregroundStyle(palette.muted).fixedSize(horizontal: false, vertical: true)
         }
+        if let notice = model.orphanNotice {
+            Text(notice).font(.callout).foregroundStyle(palette.muted).fixedSize(horizontal: false, vertical: true)
+        }
+        if !model.orphans.isEmpty {
+            Button("Remove Attachment Protection") { Task { await model.releaseOrphans() } }
+                .buttonStyle(TouchButtonStyle(base: AppButtonStyle(.primary, palette: palette)))
+                .disabled(model.busy)
+        }
         if let error = model.error {
             Text(error).font(.callout).foregroundStyle(.red).fixedSize(horizontal: false, vertical: true)
         }

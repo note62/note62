@@ -513,7 +513,7 @@ extension VaultSession {
         unsavedClosedNotes.removeAll { !$0.isDirty }
     }
 
-    private func finish(
+    func finish(
         _ outcomes: [(String, NoteLockOutcome)], attachments: AttachmentProtectionReport, reopen: String?,
         lockSession: Bool = false
     ) async -> FolderLockResult {
