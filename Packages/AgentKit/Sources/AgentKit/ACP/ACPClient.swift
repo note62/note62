@@ -96,9 +96,14 @@ public actor ACPClient {
         self.configuration = configuration
         let root = access.vault.rootURL.standardizedFileURL
         rootPath = root.path
+        // The root as it was given, with Foundation's resolution of links (it maps `/private/var` to `/var`) and with
+        // the real path of the system (`realpath`), which is what a link inside the vault leads to.
         var roots = [VaultPath.components(root.path)]
-        let resolved = VaultPath.components(root.resolvingSymlinksInPath().path)
-        if resolved != roots[0] { roots.append(resolved) }
+        let candidates = [
+            VaultPath.components(root.resolvingSymlinksInPath().path),
+            Self.resolvingLinks(roots[0]).map { VaultPath.components($0.path) },
+        ]
+        for candidate in candidates.compactMap({ $0 }) where !roots.contains(candidate) { roots.append(candidate) }
         rootPaths = roots
     }
 

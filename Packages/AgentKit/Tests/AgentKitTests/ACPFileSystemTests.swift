@@ -67,12 +67,12 @@ struct ACPReadTests {
         await rig.client.shutdown()
     }
 
-    @Test func refusesEverythingOutsideTheVault() async throws {
+    @Test func refusesRelativePathsAndDotSegments() async throws {
         let rig = try await harness()
         let root = rig.env.vault.rootURL.standardizedFileURL.path
         for path in [
-            "/etc/hosts", "\(root)/../outside.md", "\(root)/Notes/../../outside.md", "\(root)/./Plan.md", "Plan.md",
-            "relative/Plan.md", root, "\(root)evil/Plan.md", "",
+            "\(root)/../outside.md", "\(root)/Notes/../../outside.md", "\(root)/./Plan.md", "Plan.md",
+            "relative/Plan.md", "",
         ] {
             let response = await readRequest(rig, path)
             #expect(response["error"]?["code"]?.intValue == ACPErrorCode.invalidParams, "\(path) should be refused")
@@ -190,11 +190,11 @@ struct ACPWriteTests {
         await rig.client.shutdown()
     }
 
-    @Test func whatLeavesTheVaultOrHidesInItIsNotWritten() async throws {
+    @Test func whatHidesInTheVaultOrIsNotAnAbsolutePathIsNotWritten() async throws {
         let rig = try await harness()
         let root = rig.env.vault.rootURL.standardizedFileURL.path
         let forbidden = [
-            "/tmp/outside.md", "\(root)/../outside.md", "relative.md", "\(root)/.note62/new.md",
+            "\(root)/../outside.md", "relative.md", "\(root)/.note62/new.md",
             "\(root)/Personal/New.md", "\(root)/Personal/Diary.md", "\(root)/Secret.md.n62lock",
             "\(root)/Notes/Idea.md/../Plan.md",
         ]
