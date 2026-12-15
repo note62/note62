@@ -468,6 +468,21 @@ private func openView(_ session: VaultSession, _ text: String) async throws -> V
         session.open("P/Kolo.md")
         #expect(session.openView == nil)
     }
+
+    @Test func theActiveContentTellsWhichSectionOfThePanelItBelongsTo() async throws {
+        let (session, _) = try await viewsSession()
+        #expect(session.activeContent == .none)
+        session.open("P/Kolo.md")
+        #expect(session.activeContent == .note)
+        session.showTaskView(.today)
+        #expect(session.activeContent == .taskView)
+        session.openNewView(.taskBoard)
+        #expect(session.activeContent == .view(showsTasks: true))
+        session.openNewView(.table)
+        #expect(session.activeContent == .view(showsTasks: false))
+        session.open("P/Kolo.md")
+        #expect(session.activeContent == .note)
+    }
 }
 
 private enum TaskDateFixture {
