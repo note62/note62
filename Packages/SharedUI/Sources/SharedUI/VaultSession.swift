@@ -150,6 +150,8 @@ public final class VaultSession {
     @ObservationIgnored var unsavedClosedNotes: [OpenNote] = []
     /// Notes being locked right now (normalized paths): they cannot be opened, so no editor rewrites the plain file.
     @ObservationIgnored var pathsBeingLocked: Set<String> = []
+    /// Old paths of an in-app rename or move in progress: their notes vanish from the disk but their tabs follow them.
+    @ObservationIgnored var pathsInRefactor: [String] = []
     /// A note was locked by the app: the next removal from the index has to be scrubbed (docs/16).
     @ObservationIgnored var scrubWanted = false
     @ObservationIgnored var scrubRunning = false

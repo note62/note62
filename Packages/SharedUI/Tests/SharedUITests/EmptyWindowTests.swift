@@ -78,6 +78,25 @@ private func notesByAge() throws -> TempFolder {
         #expect(noteCount(folder) == 2)
     }
 
+    /// An in-app rename or move: the watcher may see the old path vanish before the tabs are remapped, and the
+    /// tab must stay for the remap to follow the note.
+    @Test func aNoteVanishingBecauseOfARefactorKeepsItsTab() async throws {
+        let folder = try notesByAge()
+        let session = try await windowSession(folder)
+        defer { session.stop() }
+        session.open("A.md")
+        #expect(await eventually { session.openNote?.path == "A.md" })
+        session.pathsInRefactor = ["A.md"]
+        try FileManager.default.removeItem(at: folder.url.appendingPathComponent("A.md"))
+        #expect(await eventually { session.root.item(at: "A.md") == nil })
+        try await Task.sleep(for: .milliseconds(300))
+        #expect(session.tabs.map(\.path) == ["A.md"])
+        // Once the refactor is over, the same disappearance closes the tab again.
+        session.pathsInRefactor = []
+        session.closeTabsOfVanishedNote("A.md")
+        #expect(session.tabs.isEmpty)
+    }
+
     @Test func deletingTheOpenNoteFromOutsideKeepsTheOtherTabs() async throws {
         let folder = try notesByAge()
         let session = try await windowSession(folder)

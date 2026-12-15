@@ -183,6 +183,9 @@ extension VaultSession {
         let (refactor, indexer) = try await refactorTools()
         let plan = preview.plan
         try refuseWhileBusy(plan.moves.flatMap { [$0.from, $0.to] } + plan.edits.map(\.path))
+        let moving = plan.moves.map(\.from)
+        pathsInRefactor += moving
+        defer { endRefactor(of: moving) }
         let shown = (selection: selection, attachment: openAttachmentPath)
         let receipt: LinkChangeReceipt
         do {
@@ -216,6 +219,9 @@ extension VaultSession {
         let (refactor, indexer) = try await refactorTools()
         let receipt = outcome.receipt
         try refuseWhileBusy(receipt.moves.flatMap { [$0.from, $0.to] } + receipt.editedPaths)
+        let moving = receipt.moves.map(\.to)
+        pathsInRefactor += moving
+        defer { endRefactor(of: moving) }
         let shown = (selection: selection, attachment: openAttachmentPath)
         let undone: LinkChangeReceipt
         do {
@@ -231,6 +237,13 @@ extension VaultSession {
             moves: undone.moves.map { ($0.from, $0.to) }, edited: undone.editedPaths, indexer: indexer,
             rewrites: undone, shown: shown)
         lastRefactor = nil
+    }
+
+    /// The refactor is over: its old paths no longer shield the tabs of vanished notes.
+    private func endRefactor(of paths: [String]) {
+        for path in paths {
+            if let position = pathsInRefactor.firstIndex(of: path) { pathsInRefactor.remove(at: position) }
+        }
     }
 
     /// The files moved and notes were rewritten: the index learns it, the paths of the tabs and the selection

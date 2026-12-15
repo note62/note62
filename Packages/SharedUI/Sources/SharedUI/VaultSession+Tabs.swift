@@ -295,6 +295,9 @@ extension VaultSession {
     /// tabs are closed, no empty tab stays. A note with unsaved changes keeps its tab (the text must not be lost).
     func closeTabsOfVanishedNote(_ path: String) {
         guard managesTabs, openNote?.path != path else { return }
+        // An in-app rename or move: the watcher can see the old path vanish before the tabs are remapped, and the
+        // tab has to follow the note, not close.
+        guard !pathsInRefactor.contains(where: { VaultPath.isDescendant(path, of: $0) }) else { return }
         let showing = tabs.filter { $0.path == path }.map(\.id)
         for index in tabs.indices { tabs[index].history.removeNotes(under: path) }
         closeTabs(Set(showing))
