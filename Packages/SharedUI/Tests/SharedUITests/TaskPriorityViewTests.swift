@@ -112,4 +112,9 @@ import Testing
         #expect(Set([title(.high), title(.medium), title(.low)]).count == 3)
         #expect(TaskViewTitle.symbol(.byPriority) == .priority)
     }
+
+    @Test func theTodayViewHasItsOwnIconNotTheOneOfFavorites() {
+        #expect(TaskViewTitle.symbol(.today) == .sunrise)
+        #expect(TaskViewTitle.symbol(.today) != .favorite)
+    }
 }

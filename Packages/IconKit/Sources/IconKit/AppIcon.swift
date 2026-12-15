@@ -111,6 +111,7 @@ public enum AppIcon: String, CaseIterable, Sendable {
     case brain = "brain"
     case tools = "wrench"
     case sun = "sun"
+    case sunrise = "sunrise"
     case moon = "moon"
     case palette = "palette"
     case alignLeft = "align-left"
