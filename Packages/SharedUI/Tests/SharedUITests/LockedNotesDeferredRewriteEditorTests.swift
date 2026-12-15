@@ -146,4 +146,38 @@ import VaultKit
         #expect(await session.applyDeferredRewrites())
         #expect(try plainText(session, folder, "Secret.md.n62lock") == "See [[B]] again.\n", "not [[folder/B]]")
     }
+
+    /// A note locked after the rename, saved in the editor and opened again: its unchanged stamp still counts, so the
+    /// conflict copy of the reopened editor keeps the link.
+    @Test func aReopenedNoteLockedAfterTheRenameKeepsItsRecords() async throws {
+        let folder = try TempFolder()
+        let session = try await lockedVault(
+            folder, notes: ["Secret.md": "See [[A]].\n"], plain: ["Later.md": "See [[A]].\n"])
+        defer { session.stop() }
+        try await renameAToB(session)
+        try await session.locks.unlock(password: "pw")
+        #expect(await eventually { session.lockJournal.acknowledged(by: session.lockDeviceID).count == 1 })
+        try await session.lockNote("Later.md")
+        if session.locks.currentSession == nil { try await session.locks.unlock(password: "pw") }
+        let url = folder.url.appendingPathComponent("Later.md.n62lock")
+        let (key, vault, holder) = (try session.locks.publicKey(), session.vault, session.locks.sessionHolder)
+        let (carry, copier, lookup) = (
+            session.rewriteProgressCarrier(), session.rewriteProgressCopier(), session.rewritesAppliedLookup()
+        )
+        let first = VaultSession.lockedAccess(
+            vault: vault, path: "Later.md.n62lock", key: key, sessions: holder,
+            state: LockedFileState(try Data(contentsOf: url), plain: nil), carryProgress: carry, markCopy: copier,
+            appliedRecords: lookup)
+        _ = try first.writer("See [[B]] edited.\n", "")
+        // Opened again, from the file the save wrote.
+        let reopened = VaultSession.lockedAccess(
+            vault: vault, path: "Later.md.n62lock", key: key, sessions: holder,
+            state: LockedFileState(try Data(contentsOf: url), plain: nil), carryProgress: carry, markCopy: copier,
+            appliedRecords: lookup)
+        let writeCopy = try #require(reopened.copy)
+        try writeCopy("See [[B]].\n", "Later (copy).md.n62lock")
+
+        #expect(await session.applyDeferredRewrites())
+        #expect(try plainText(session, folder, "Later (copy).md.n62lock") == "See [[B]].\n", "not [[folder/B]]")
+    }
 }

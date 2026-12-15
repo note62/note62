@@ -67,9 +67,9 @@ extension VaultSession {
     }
 
     /// The rewrite records a locked file has applied, by the hash of the file (what its stamps say now).
-    func rewritesAppliedLookup() -> @Sendable (_ hash: String) -> [String] {
+    func rewritesAppliedLookup() -> @Sendable (_ hash: String, _ path: String) -> [String] {
         let journal = lockJournal
-        return { hash in journal.rewritesApplied(toFileWithHash: hash) }
+        return { hash, path in journal.rewritesApplied(toFileWithHash: hash, at: path) }
     }
 
     /// The rewrite records that exist now: a locked note that is created from now on is written against the vault after

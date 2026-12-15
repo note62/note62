@@ -119,10 +119,12 @@ extension VaultSession {
         vault: Vault, path: String, key: LockPublicKey, sessions: LockSessionHolder, state: LockedFileState,
         carryProgress: (@Sendable (_ oldHash: String, _ new: Data) throws -> Void)? = nil,
         markCopy: (@Sendable (_ applied: [String], _ copy: Data, _ copyPath: String) throws -> Void)? = nil,
-        appliedRecords: (@Sendable (_ hash: String) -> [String])? = nil
+        appliedRecords: (@Sendable (_ hash: String, _ path: String) -> [String])? = nil
     ) -> OpenNote.Access {
         // The records the version the editor has applied are read while its stamps are surely in the journal.
-        if state.appliedRecords == nil, let appliedRecords { state.appliedRecords = appliedRecords(state.stampHash) }
+        if state.appliedRecords == nil, let appliedRecords {
+            state.appliedRecords = appliedRecords(state.stampHash, path)
+        }
         let writer: OpenNote.GuardedWriter = { text, _ in
             let url = try vault.url(for: path)
             // Check and replacement under the same lock as a deferred rewrite of the note (docs/16).
@@ -174,14 +176,14 @@ extension VaultSession {
             guard let text = NoteText.decode(plain) else { throw VaultError.notUTF8(path) }
             // Off the main thread: the state the writer checks against moves only when the editor takes this
             // version in (`adopt`, main actor), never here, or a write could pass against a version nobody saw.
-            let applied = appliedRecords?(LockRewriteStamp.hash(of: data))
+            let applied = appliedRecords?(LockRewriteStamp.hash(of: data), path)
             return OpenNote.DiskRead(text, adopt: { state.set(data, plain: plain, appliedRecords: applied) })
         }
         // The copy of a note that is closed with a conflict is encrypted too, never a readable file.
         let copy: OpenNote.CopyWriter = { text, copyPath in
             let encrypted = try LockedFile.encrypt(Data(text.utf8), to: key)
             // The copy has the rewrites that the editor's version had: they are not replayed on it again (docs/16).
-            let applied = state.appliedRecords ?? appliedRecords?(state.stampHash) ?? []
+            let applied = state.appliedRecords ?? appliedRecords?(state.stampHash, path) ?? []
             try markCopy?(applied, encrypted, copyPath)
             try vault.createFile(encrypted, at: copyPath)
         }
