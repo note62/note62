@@ -1,9 +1,9 @@
 import Foundation
 import LockKit
 import Testing
-import VaultKit
 
 @testable import SharedUI
+@testable import VaultKit
 
 /// The recovery of an interrupted transition runs the checks of the regular one over the vault as it is now.
 @MainActor
@@ -53,6 +53,34 @@ import VaultKit
         #expect(journal.pending().isEmpty)
         #expect(journal.records().contains { $0.kind == .cancel }, "the other devices keep their readable copy")
         #expect(session.attachmentFailure != nil)
+    }
+
+    @Test func theRecoveryWaitsForASaveThatBeganBeforeIt() async throws {
+        let (folder, session) = try await vault()
+        defer { session.stop() }
+        _ = try crashedLock(folder, session, planned: nil)
+        let vault = session.vault
+        let finished = Flag()
+        let secretNote = secretNote
+        await withCheckedContinuation { (running: CheckedContinuation<Void, Never>) in
+            Thread {
+                try? vault.lockGate.write(to: secretNote) {
+                    running.resume()
+                    Thread.sleep(forTimeInterval: 0.5)
+                    finished.set()
+                }
+            }.start()
+        }
+        await session.recoverLockTransitions()
+        #expect(finished.value, "the recovery did not touch the files before the running save ended")
+        #expect(!vault.lockGate.isLocking(secretNote), "the hold ends with the recovery")
+    }
+
+    private final class Flag: @unchecked Sendable {
+        private let lock = NSLock()
+        private var flag = false
+        func set() { lock.lock(); flag = true; lock.unlock() }
+        var value: Bool { lock.lock(); defer { lock.unlock() }; return flag }
     }
 
     @Test func aMarkWithoutAPlanAcceptsOnlyTheAttachmentsOfItsOperation() async throws {

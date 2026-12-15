@@ -264,6 +264,8 @@ import VaultKit
         #expect(VaultSession.mayTouchDiagram(.changed("Docs/a.mmd")))
         #expect(VaultSession.mayTouchDiagram(.changed("a.PlantUML")))
         #expect(!VaultSession.mayTouchDiagram(.changed("a.md")))
+        #expect(VaultSession.mayTouchDiagram(.changed("Docs/flow.puml.n62lock")), "a protected diagram")
+        #expect(!VaultSession.mayTouchDiagram(.changed("Docs/pic.png.n62lock")))
         #expect(!VaultSession.mayTouchDiagram(.changed("a.png")))
         #expect(VaultSession.mayTouchDiagram(.subtreeChanged("Docs")))
         #expect(VaultSession.mayTouchDiagram(.rescan))

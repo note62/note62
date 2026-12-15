@@ -254,7 +254,9 @@ extension VaultSession {
                 for note in notes where AttachmentProtection.regularFile(vault, note) != nil {
                     // A note that cannot be redirected keeps pointing to the readable original: reported.
                     let renames = [item.from: copyName]
-                    if AttachmentProtection.redirectLinks(vault: vault, tree: tree, note: note, renames: renames) {
+                    let redirected = AttachmentProtection.redirectLinks(
+                        vault: vault, tree: tree, note: note, renames: renames, whileLocking: true)
+                    if redirected {
                         outcome.changed = true
                     } else {
                         outcome.readable.insert(item.from)

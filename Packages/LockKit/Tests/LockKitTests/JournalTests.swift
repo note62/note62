@@ -122,6 +122,22 @@ import Testing
         #expect(throws: (any Error).self) { try decoder.decode(LockJournalRecord.self, from: hostile) }
     }
 
+    @Test func aCancellationIsKeptAsLongAsItsTransitionIs() throws {
+        let root = try Fixtures.temporaryDirectory()
+        defer { try? FileManager.default.removeItem(at: root) }
+        let storage = LockJournalStorage(vaultRoot: root)
+        let transition = try record(device: "mac-1", at: base)
+        let item = LockJournalRecord.Item(from: "a.md", to: "a.md.n62lock")
+        let cancel = try LockJournalRecord.cancel([item], of: transition.id, device: "mac-1", time: base)
+        try storage.append(transition)
+        try storage.append(cancel)
+        try storage.acknowledge([cancel.id], device: "iphone-2")  // the cancellation is seen, the transition is not
+        #expect(try storage.prune(now: base.addingTimeInterval(100 * day)) == 0)
+        #expect(Set(storage.records().map(\.id)) == [transition.id, cancel.id])
+        try storage.acknowledge([transition.id, cancel.id], device: "iphone-2")
+        #expect(try storage.prune(now: base.addingTimeInterval(100 * day)) == 2)
+    }
+
     @Test func recordsAreRemovedOnlyAfterEveryKnownDeviceProcessedThem() throws {
         let root = try Fixtures.temporaryDirectory()
         defer { try? FileManager.default.removeItem(at: root) }

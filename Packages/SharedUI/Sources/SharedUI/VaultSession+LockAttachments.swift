@@ -453,9 +453,16 @@ extension VaultSession {
         let session = locks.currentSession
         locks.refresh()
         let key = try? locks.publicKey()
+        // The files the recovery may change are held like in a regular locking: a save from an open editor (of any
+        // window) finishes first or is refused, so it is never removed with the plain file or recreates it.
+        let held = Set(
+            journal.pending().flatMap { $0.record.items.flatMap { [$0.from, $0.to] } }.map(VaultPath.normalized))
+        vault.lockGate.begin(held)
         let result = await OffMain.job {
-            Self.recoverPending(vault: vault, journal: journal, key: key, session: session)
+            vault.lockGate.waitForWriters(of: held)
+            return Self.recoverPending(vault: vault, journal: journal, key: key, session: session)
         }.value
+        vault.lockGate.end(held)
         if result.changed { await reload() }
         if result.kept.isEmpty, let uncovered = result.uncovered.first {
             attachmentFailure = AttachmentFailure(

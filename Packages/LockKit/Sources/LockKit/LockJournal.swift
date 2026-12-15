@@ -389,9 +389,17 @@ public struct LockJournalStorage: Sendable {
         let devices = knownDevices()
         let acks = Dictionary(uniqueKeysWithValues: devices.map { ($0, acknowledged(by: $0)) })
         var removed = 0
-        for record in records() where now.timeIntervalSince(record.time) > Self.retention {
+        let all = records()
+        var eligible: [LockJournalRecord] = []
+        for record in all where now.timeIntervalSince(record.time) > Self.retention {
             let processedByAll = devices.allSatisfy { $0 == record.device || acks[$0]?.contains(record.id) == true }
-            guard processedByAll || now.timeIntervalSince(record.time) > Self.hardRetention else { continue }
+            if processedByAll || now.timeIntervalSince(record.time) > Self.hardRetention { eligible.append(record) }
+        }
+        // A cancellation lives as long as the transition it withdraws items of: without it the other devices would
+        // treat the withdrawn items as finished again.
+        let removing = Set(eligible.filter { $0.kind != .cancel }.map(\.id))
+        let remaining = Set(all.map(\.id)).subtracting(removing)
+        for record in eligible where record.cancels.map({ !remaining.contains($0) }) ?? true {
             let url = directory.appendingPathComponent(Self.fileName(for: record))
             do { try FileManager.default.removeItem(at: url) } catch { throw LockError.io("cannot remove a record") }
             removed += 1
