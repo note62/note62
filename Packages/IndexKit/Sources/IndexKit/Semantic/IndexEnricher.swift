@@ -76,6 +76,9 @@ public actor IndexEnricher {
         public var maxAttachmentBytes = 64 * 1_048_576
         /// Seconds one file may take; a file that takes longer gets what was read so far.
         public var attachmentTimeout: TimeInterval = 120
+        /// Seconds an extractor that ignores its ``ExtractionControl`` gets after the timeout; then the file is
+        /// given up (recorded as an error) and the run goes on.
+        public var attachmentGrace: TimeInterval = 15
 
         public init() {}
     }
@@ -137,10 +140,11 @@ public actor IndexEnricher {
             guard stored != model else { return }
             // Vectors of another model cannot be compared with the new ones: they are made again.
             try db.run("DELETE FROM chunk_vectors")
+            try db.run("DELETE FROM chunk_failures")  // another model may manage what this one refused
             try db.run(
                 "INSERT OR REPLACE INTO meta(key, value) VALUES (?, ?)", [VaultIndex.embeddingModelKey, model])
         }
-        var failed = Set<Int64>()
+        var failedChunks = 0
         var progress = true
         while progress {
             progress = false
@@ -156,6 +160,7 @@ public actor IndexEnricher {
                             SELECT c.id, c.text_hash, n.title, c.heading, c.text FROM chunks c
                             JOIN notes n ON n.id = c.note_id
                             WHERE c.id > ? AND NOT EXISTS (SELECT 1 FROM chunk_vectors v WHERE v.chunk_id = c.id)
+                              AND NOT EXISTS (SELECT 1 FROM chunk_failures f WHERE f.chunk_id = c.id)
                             ORDER BY c.id LIMIT ?
                             """, arguments: [last, size]
                     ).map {
@@ -167,7 +172,8 @@ public actor IndexEnricher {
                 guard let lastChunk = batch.last else { break }
                 after = lastChunk.id
                 var vectors: [(PendingChunk, Data)] = []
-                for chunk in batch where !failed.contains(chunk.id) {
+                var refused: [PendingChunk] = []
+                for chunk in batch {
                     try Task.checkCancellation()
                     do {
                         let vector = VectorMath.normalized(try embedder.embed(chunk.text))
@@ -175,10 +181,11 @@ public actor IndexEnricher {
                     } catch is CancellationError {
                         throw CancellationError()
                     } catch {
-                        failed.insert(chunk.id)
+                        refused.append(chunk)
                     }
                 }
                 let toWrite = vectors
+                let toMark = refused
                 // Only a chunk that is still the same (the note may have changed meanwhile) gets the vector.
                 try await index.write { db in
                     for (chunk, vector) in toWrite {
@@ -188,13 +195,22 @@ public actor IndexEnricher {
                             SELECT id, ? FROM chunks WHERE id = ? AND text_hash = ?
                             """, [vector, chunk.id, chunk.hash])
                     }
+                    // A refused chunk is settled: it is not tried again until its note or the model changes.
+                    for chunk in toMark {
+                        try db.run(
+                            """
+                            INSERT OR REPLACE INTO chunk_failures(chunk_id)
+                            SELECT id FROM chunks WHERE id = ? AND text_hash = ?
+                            """, [chunk.id, chunk.hash])
+                    }
                 }
                 report.embeddedChunks += vectors.count
+                failedChunks += refused.count
                 if !vectors.isEmpty { progress = true }
                 await Task.yield()
             }
         }
-        report.failedChunks += failed.count
+        report.failedChunks += failedChunks
     }
 
     // MARK: Attachments
@@ -328,34 +344,47 @@ public actor IndexEnricher {
         }.value
     }
 
-    /// Where extraction runs: not on the shared pool, which Vision and PDFKit would block for seconds.
-    private static let extractionQueue = DispatchQueue(label: "note62.index.extraction", qos: .utility)
-
-    /// The text of one file; a file that cannot be read is recorded as having no text, so that it is not tried
-    /// again until it changes.
+    /// The text of one file; a file that cannot be read, that makes the extractor throw or that it does not come
+    /// back from in time (the timeout and the grace after it) is recorded as having no text (`error` for the last
+    /// two), so that it is not tried again until it changes.
     private func extract(
         _ item: PendingAttachment, with extractor: any AttachmentTextExtractor
     ) async throws -> ExtractedText {
         let none = ExtractedText(source: "none", text: "")
         guard item.size <= configuration.maxAttachmentBytes, let url = readableURL(item.path) else { return none }
-        let control = ExtractionControl(timeout: configuration.attachmentTimeout)
         let kind = item.kind
+        let timeout = configuration.attachmentTimeout
+        let hardLimit = timeout + configuration.attachmentGrace
+        let outcome = ExtractionOutcome()
         let result: ExtractedText? = try await withTaskCancellationHandler {
             try await withCheckedThrowingContinuation { continuation in
-                Self.extractionQueue.async {
+                outcome.begin(continuation)
+                // A thread of its own for each file: an extractor that hangs keeps its thread (nothing can stop
+                // it) and must not keep the next files, or the files of other vaults, waiting. The limits run from
+                // the moment the extraction starts, not from the moment it was asked for.
+                let thread = Thread {
+                    let control = ExtractionControl(timeout: timeout)
+                    guard outcome.start(control) else { return }  // cancelled before it started
+                    // Weak: a watchdog of a file that was read long ago must not keep its outcome for the whole limit.
+                    DispatchQueue.global(qos: .utility).asyncAfter(deadline: .now() + hardLimit) { [weak outcome] in
+                        outcome?.giveUp()
+                    }
                     do {
-                        continuation.resume(
-                            returning: try extractor.extractText(from: url, kind: kind, control: control))
+                        outcome.finish(returning: try extractor.extractText(from: url, kind: kind, control: control))
                     } catch is CancellationError {
-                        continuation.resume(throwing: CancellationError())
+                        outcome.finish(throwing: CancellationError())
                     } catch {
-                        continuation.resume(returning: nil)
+                        outcome.finish(returning: nil, failed: true)
                     }
                 }
+                thread.name = "note62.index.extraction"
+                thread.qualityOfService = .utility
+                thread.start()
             }
         } onCancel: {
-            control.cancel()
+            outcome.cancel()
         }
+        if outcome.failed { return ExtractedText(source: "error", text: "") }
         return result ?? none
     }
 
@@ -369,5 +398,84 @@ public actor IndexEnricher {
         let root = vault.rootURL.resolvingSymlinksInPath().path
         guard url.resolvingSymlinksInPath().path.hasPrefix(root + "/") else { return nil }
         return url
+    }
+}
+
+/// The answer of one extraction, given once by whoever comes first: the extractor, the hard limit or a cancellation.
+/// The answer is kept until the continuation is registered, so one that comes before it is not lost.
+final class ExtractionOutcome: @unchecked Sendable {
+    private let lock = NSLock()
+    private var continuation: CheckedContinuation<ExtractedText?, Error>?
+    /// The answer that is waiting for a continuation; gone once it is delivered (the text of a file is not kept).
+    private var answer: Result<ExtractedText?, Error>?
+    private var done = false
+    private var control: ExtractionControl?
+    private var gaveUp = false
+
+    /// True when the file could not be read (the extractor threw, or did not come back in time).
+    var failed: Bool { lock.withLock { gaveUp } }
+
+    /// Whether an answer (the text of a file) is still kept; false once it was delivered.
+    var holdsAnswer: Bool { lock.withLock { answer != nil } }
+
+    /// Whether a continuation waits for the answer.
+    var isWaiting: Bool { lock.withLock { continuation != nil } }
+
+    func begin(_ continuation: CheckedContinuation<ExtractedText?, Error>) {
+        let ready = lock.withLock { () -> Result<ExtractedText?, Error>? in
+            guard let ready = answer else {
+                self.continuation = continuation
+                return nil
+            }
+            answer = nil
+            return ready
+        }
+        if let ready { continuation.resume(with: ready) }
+    }
+
+    /// Called by the thread of the extraction when it starts. False when the answer is already given (the job was
+    /// cancelled before the thread ran): the extractor is not called then.
+    func start(_ control: ExtractionControl) -> Bool {
+        lock.withLock {
+            guard !done else { return false }
+            self.control = control
+            return true
+        }
+    }
+
+    func finish(returning value: ExtractedText?, failed: Bool = false) {
+        settle(.success(value), failed: failed)
+    }
+
+    func finish(throwing error: Error) {
+        settle(.failure(error), failed: false)
+    }
+
+    /// The job was cancelled: the answer is given first and only then is the extractor told to stop, so what it
+    /// does on being told (it throws `CancellationError`) cannot change the answer.
+    func cancel() {
+        finish(throwing: CancellationError())
+        lock.withLock { control }?.cancel()
+    }
+
+    /// The hard limit passed: the answer is "failed" first, then the extractor is told to stop (see ``cancel()``).
+    func giveUp() {
+        finish(returning: nil, failed: true)
+        lock.withLock { control }?.cancel()
+    }
+
+    private func settle(_ new: Result<ExtractedText?, Error>, failed: Bool) {
+        let waiting = lock.withLock { () -> CheckedContinuation<ExtractedText?, Error>? in
+            guard !done else { return nil }
+            done = true
+            gaveUp = failed
+            guard let waiting = continuation else {
+                answer = new  // delivered by `begin`
+                return nil
+            }
+            continuation = nil
+            return waiting
+        }
+        waiting?.resume(with: new)
     }
 }

@@ -19,8 +19,7 @@ struct LockedNoteScreen: View {
     var body: some View {
         ScrollView {
             VStack(spacing: 14) {
-                Image(systemName: "lock.fill")
-                    .font(.system(size: 44))
+                AppIconView(.lock, size: 48.5)
                     .foregroundStyle(palette.muted)
                     .accessibilityHidden(true)
                 Text(verbatim: LockedNoteName.stem(VaultPath.name(of: path))).font(.title2.weight(.semibold))
@@ -84,7 +83,7 @@ struct UnlockPanelView: View {
                 Button {
                     Task { await model.unlockWithBiometrics() }
                 } label: {
-                    Label(kind.unlockTitle, systemImage: kind.symbol).frame(maxWidth: .infinity)
+                    Label(kind.unlockTitle, icon: kind.symbol).frame(maxWidth: .infinity)
                 }
                 .buttonStyle(TouchButtonStyle(base: AppButtonStyle(.primary, palette: palette)))
                 .disabled(model.busy)
@@ -130,7 +129,7 @@ struct DeviceKeyNotice: View {
 
     var body: some View {
         HStack(alignment: .top, spacing: 8) {
-            Image(systemName: "exclamationmark.triangle")
+            AppIconView(.alert)
                 .foregroundStyle(palette.muted)
                 .accessibilityHidden(true)
             Text(

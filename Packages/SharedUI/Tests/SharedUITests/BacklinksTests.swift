@@ -15,6 +15,7 @@ import VaultKit
         try folder.write("Code.md", "# Code\n\n```\nGarden\n```\n\n`Garden` and [[Garden]]\n")
         try folder.write("Alias.md", "# Alias\n\nThe sad old tree.\n")
         try folder.write("Linked.md", "# Linked\n\nOnly [[Garden|the garden]] here.\n")
+        try folder.write("Both.md", "# Both\n\nSee [[Garden]].\n\nThe garden is nice.\n")
         try folder.write("Secret.md.n62lock", "Garden [[Garden]]")
         return folder
     }
@@ -32,7 +33,7 @@ import VaultKit
             withExtendedLifetime(folder) {}
         }
         let result = await session.backlinks(for: "Garden.md")
-        #expect(result.linked.map(\.path) == ["Code.md", "Inbox.md", "Linked.md", "Work/Todo.md"])
+        #expect(result.linked.map(\.path) == ["Both.md", "Code.md", "Inbox.md", "Linked.md", "Work/Todo.md"])
         let inbox = try #require(result.linked.first { $0.path == "Inbox.md" })
         #expect(inbox.mentions.map(\.line) == [2, 4])
         #expect(inbox.mentions.first?.text == "See [[Garden]] today.")
@@ -47,8 +48,12 @@ import VaultKit
             withExtendedLifetime(folder) {}
         }
         let result = await session.backlinks(for: "Garden.md")
-        // Diary has the name as plain text; Code only inside code, Linked only in a link.
-        #expect(result.unlinked.map(\.path).sorted() == ["Alias.md", "Diary.md"])
+        // Diary has the name as plain text; Code only inside code, Linked only in a link. Both links here and
+        // mentions the name elsewhere, so it is in both lists; Inbox links only, so it is in the first one.
+        #expect(result.unlinked.map(\.path).sorted() == ["Alias.md", "Both.md", "Diary.md"])
+        let both = try #require(result.unlinked.first { $0.path == "Both.md" })
+        #expect(both.line == 4)
+        #expect(result.linked.contains { $0.path == "Both.md" })
         let diary = try #require(result.unlinked.first { $0.path == "Diary.md" })
         #expect(diary.term == "garden")
         #expect(diary.line == 2)
@@ -90,6 +95,26 @@ import VaultKit
             if !linked { try await Task.sleep(for: .milliseconds(50)) }
         }
         #expect(linked)
+    }
+
+    @Test func aNoteLeavesTheMentionsWhenNoMentionIsLeftWithoutALink() async throws {
+        let folder = try vaultFolder()
+        let session = try await makeIndexedSession(folder)
+        defer {
+            session.stop()
+            withExtendedLifetime(folder) {}
+        }
+        let result = await session.backlinks(for: "Garden.md")
+        let both = try #require(result.unlinked.first { $0.path == "Both.md" })
+        #expect(await session.link(both, to: "Garden.md"))
+        var left = true
+        for _ in 0..<100 where left {
+            let fresh = await session.backlinks(for: "Garden.md")
+            left = fresh.unlinked.contains { $0.path == "Both.md" }
+            if left { try await Task.sleep(for: .milliseconds(50)) }
+        }
+        #expect(!left)
+        #expect(await session.backlinks(for: "Garden.md").linked.contains { $0.path == "Both.md" })
     }
 
     @Test func aMentionThatChangedIsNotLinked() async throws {

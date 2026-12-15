@@ -110,6 +110,6 @@ import Testing
         }
         #expect(title(.high) == String(localized: "High Priority"))
         #expect(Set([title(.high), title(.medium), title(.low)]).count == 3)
-        #expect(TaskViewTitle.symbol(.byPriority) == "exclamationmark.3")
+        #expect(TaskViewTitle.symbol(.byPriority) == .priority)
     }
 }

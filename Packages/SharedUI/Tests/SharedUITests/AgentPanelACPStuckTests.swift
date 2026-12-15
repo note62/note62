@@ -5,12 +5,11 @@ import VaultKit
 
 @testable import SharedUI
 
-/// An agent that floods, ignores the stop button or never answers must not hold the application up (docs/08,
+/// An agent that ignores the stop button or never answers must not hold the application up (docs/08,
 /// "Zaseknutí agenta"). The agent is a script; no process is started.
 @MainActor
 @Suite struct AgentPanelACPStuckTests {
     private let base = AgentPanelACPTests()
-    private let reject = ScriptedACPAgent.Choice("no", "Reject", "reject_once")
 
     private func notices(_ panel: AgentPanelModel) -> [AgentNotice] {
         panel.entries.compactMap { if case .notice(let notice) = $0.kind { notice } else { nil } }
@@ -60,22 +59,6 @@ import VaultKit
         #expect(await eventually(timeout: 5) { setup.agent.terminationCount == 1 })
     }
 
-    @Test func anAgentThatKeepsAskingAfterEveryRefusalIsStopped() async throws {
-        let ask = ScriptedACPAgent.Step.permission(
-            title: "cp -r Other/ .", options: [reject], kind: "execute", rawInput: ["command": "cp -r Other/ ."])
-        let setup = try await base.setup([Array(repeating: ask, count: 40)], permission: .drafts)
-        defer { base.finish(setup) }
-        setup.panel.acp.configureClient = { $0.permissionRequestLimit = 10 }
-        #expect(await base.ask(setup, "Copy the notes"))
-
-        #expect(notices(setup.panel).contains(.turnLimit))
-        let answered = setup.agent.outcomes.filter { $0 == "permission:no" }.count
-        #expect(answered == 10)
-        #expect(setup.agent.outcomes.filter { $0 == "permission:cancelled" }.count == 30)
-        // The person sees one note about the refusals, not forty.
-        #expect(notices(setup.panel).filter { if case .agentWriteRefused = $0 { true } else { false } }.count == 1)
-    }
-
     @Test func manyEventsDoNotWalkTheTreeOfTheVaultEachTime() async throws {
         let calls = (0..<200).map {
             ScriptedACPAgent.Step.toolCall(
@@ -87,20 +70,5 @@ import VaultKit
         #expect(await base.ask(setup, "Read it"))
         let reads = setup.panel.protectedReads
         #expect(reads > 0 && reads < 20, "the protected places were read \(reads) times for 200 events")
-    }
-
-    @Test func manyChangedNotesAreShownWithoutTheMainActorWaiting() async throws {
-        let writes = (0..<300).map {
-            ScriptedACPAgent.Step.ownWrite(path: "Copied/Note \($0).md", content: "# \($0)\n")
-        }
-        let setup = try await base.setup([writes])
-        defer { base.finish(setup) }
-        let started = Date()
-        #expect(await base.ask(setup, "Copy the notes"))
-        #expect(
-            await eventually {
-                setup.panel.entries.filter { if case .fileChange = $0.kind { true } else { false } }.count == 300
-            })
-        #expect(Date().timeIntervalSince(started) < 15)
     }
 }

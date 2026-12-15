@@ -23,6 +23,8 @@ public enum ACPError: Error, Equatable, Sendable, CustomStringConvertible {
     case lineTooLong(Int)
     /// The agent process could not be started.
     case launchFailed(String)
+    /// The message carries an image and the agent did not announce `promptCapabilities.image`.
+    case imagesNotSupported
 
     public var description: String {
         switch self {
@@ -38,6 +40,7 @@ public enum ACPError: Error, Equatable, Sendable, CustomStringConvertible {
         case .unsupported(let what): "Not supported by the agent: \(what)"
         case .lineTooLong(let limit): "A message is longer than \(Int64(limit).formatted(.byteCount(style: .binary)))."
         case .launchFailed(let message): "The agent could not be started: \(message)"
+        case .imagesNotSupported: "The agent does not accept images."
         }
     }
 }

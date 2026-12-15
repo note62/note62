@@ -17,6 +17,8 @@ public struct VaultManifest: Codable, Sendable, Equatable {
     /// Roles the user chose not to use ("Don't use"), by role name: different from a role that has no folder
     /// yet, which falls back to its default folder. `nil` when there are none.
     public var unusedRoles: [String]?
+    /// The home page of the vault (docs/09), by key (`kind`, `path`); `nil` for none. Use ``HomePage`` to read it.
+    public var homePage: [String: String]?
 }
 
 /// A folder opened as a Note62 vault.
@@ -180,7 +182,8 @@ public struct Vault: Sendable {
         guard let existing, var merged = (try? JSONSerialization.jsonObject(with: existing)) as? [String: Any],
             let known = (try? JSONSerialization.jsonObject(with: plain)) as? [String: Any]
         else { return plain }
-        for key in ["vaultID", "formatVersion", "name", "folderRoles", "unusedRoles"] { merged[key] = known[key] }
+        let knownKeys = ["vaultID", "formatVersion", "name", "folderRoles", "unusedRoles", "homePage"]
+        for key in knownKeys { merged[key] = known[key] }
         for (key, value) in known { merged[key] = value }
         let options: JSONSerialization.WritingOptions = [.prettyPrinted, .sortedKeys, .withoutEscapingSlashes]
         guard let data = try? JSONSerialization.data(withJSONObject: merged, options: options) else { return plain }

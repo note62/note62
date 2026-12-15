@@ -115,6 +115,8 @@ public final class VaultSession {
     /// False when the user chose "Don't use" for the role Journal: the daily notes are off (no ribbon icon, menu
     /// items, palette commands), the existing files stay as they are.
     public internal(set) var dailyNotesEnabled = true
+    /// What the window shows when the vault is opened and when its last tab is closed (``VaultSession/homePage``).
+    public internal(set) var homePage = HomePage.none
     /// The lock keys of the vault and the unlocked state of its locked notes (docs/16).
     public let locks: VaultLockModel
     /// The folders marked as locked (docs/16): notes created in or moved into them are locked right away.
@@ -207,6 +209,8 @@ public final class VaultSession {
     @ObservationIgnored var noteTask: Task<Void, Never>?
     /// Opens what the window shows when its last tab was closed (``VaultSession/openEmptyWindowTarget()``).
     @ObservationIgnored var emptyWindowTask: Task<Void, Never>?
+    /// Opens the home page when the vault was opened (``VaultSession/openHomePageOnStart()``).
+    @ObservationIgnored var homeStartTask: Task<Void, Never>?
     /// Whether a window without a tab opens ``VaultSession/emptyWindowTarget()``: the window of the Mac does; the
     /// phone follows a deleted note with its own navigation and must not get a note it did not ask for.
     @ObservationIgnored var fillsEmptyWindow = VaultSession.platformFillsEmptyWindow
@@ -304,6 +308,7 @@ public final class VaultSession {
         let loaded = VaultSettings.load(from: vault)
         vault.adoptJournalRole(from: loaded)
         applyFolderRoles(to: loaded)
+        homePage = vault.loadHomePage()
         var stream: AsyncStream<[VaultChange]>?
         let watcher = vault.makeWatcher(backend: backend)
         do {
@@ -321,7 +326,14 @@ public final class VaultSession {
         }
         await reload()
         guard !stopped else { return }  // closed during the scan: nothing may be attached now
-        if scanFailure == nil { restoreWorkspace() }
+        if scanFailure == nil {
+            restoreWorkspace()
+            openHomePageOnStart()
+            // The home page is open when the start ends: a link that opens a note right after it (a closed vault
+            // opened by `note62://open`) is not replaced by a daily note created in the meantime.
+            await homeStartTask?.value
+            guard !stopped else { return }
+        }
         isLoading = false
         startIndexing()
         startTrashSweep()
@@ -347,6 +359,7 @@ public final class VaultSession {
         stopped = true
         isStopped = true
         emptyWindowTask?.cancel()
+        homeStartTask?.cancel()
         recordCaret()
         persistWorkspace()
         openNote?.close(finally: true)
@@ -365,7 +378,7 @@ public final class VaultSession {
         indexTask = nil
         indexFollowTask?.cancel()
         indexFollowTask = nil
-        stopEnrichment()
+        stopIndexWork()
         items.sweepTask?.cancel()
         items.sweepTask = nil
         indexEvents?.finish()

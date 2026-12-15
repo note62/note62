@@ -24,7 +24,7 @@ struct AgentModelChipLabel: View {
     var body: some View {
         HStack(spacing: 6) {
             Text(verbatim: title).chromeFont(11).foregroundStyle(chrome.muted).lineLimit(1)
-            Image(systemName: "chevron.down").font(.system(size: 8, weight: .semibold))
+            AppIconView(.chevronDown, size: 9)
                 .foregroundStyle(chrome.faint).accessibilityHidden(true)
         }
         .padding(.horizontal, 8)
@@ -82,7 +82,7 @@ private struct AgentACPModelPopover: View {
                     model.selectACPChoice(option: option.id, value: choice.value)
                 } label: {
                     HStack(spacing: 8) {
-                        Image(systemName: "checkmark").font(.system(size: 10, weight: .bold))
+                        AppIconView(.check, size: 11)
                             .foregroundStyle(chrome.accent)
                             .opacity(choice.value == option.currentValue ? 1 : 0)
                             .frame(width: 14)
