@@ -45,13 +45,14 @@ public final class VaultIndex: Sendable {
 
     /// The folder with the role Archive, read whenever a task overview is built, so that a change of the role shows
     /// at once (docs/07, "Archiv a koš"). `nil` when the vault has none.
-    let archiveFolder: @Sendable () -> String?
+    var archiveFolder: String? { archiveRoles.folder() }
+    let archiveRoles: ArchiveRoleSource
 
     init(
         pool: DatabasePool, vaultID: UUID, databaseURL: URL, rebuildReason: String?,
-        archiveFolder: @escaping @Sendable () -> String? = { nil }
+        archiveRoles: ArchiveRoleSource = ArchiveRoleSource()
     ) {
-        self.archiveFolder = archiveFolder
+        self.archiveRoles = archiveRoles
         self.pool = pool
         self.fileIdentity = FileIdentity(path: databaseURL.path)
         self.vaultID = vaultID
@@ -82,7 +83,7 @@ public final class VaultIndex: Sendable {
     ///   deleted and created again (``wasRebuilt``).
     public static func open(vault: Vault, directory: URL? = nil, mode: OpenMode = .readWrite) throws -> VaultIndex {
         try checkCapabilities()
-        let archive: @Sendable () -> String? = { vault.folderRoles[.archive] }
+        let archive = ArchiveRoleSource(vault)
         let folder = try directory ?? defaultDirectory(for: vault.id)
         let file = folder.appendingPathComponent(databaseFileName)
         guard mode == .readWrite else { return try openReadOnly(vault: vault, file: file, archive: archive) }
@@ -95,6 +96,8 @@ public final class VaultIndex: Sendable {
                 guard live.vaultID == vault.id else {
                     throw IndexError.database("\(file.path) is the index of another open vault")
                 }
+                // The roles each window follows are its own: the index reads from the latest opener that lives.
+                live.archiveRoles.adopt(vault)
                 return live
             }
             let opened = try openReadWrite(vault: vault, folder: folder, file: file, archive: archive)
@@ -104,7 +107,7 @@ public final class VaultIndex: Sendable {
     }
 
     private static func openReadOnly(
-        vault: Vault, file: URL, archive: @escaping @Sendable () -> String?
+        vault: Vault, file: URL, archive: ArchiveRoleSource
     ) throws -> VaultIndex {
         guard FileManager.default.fileExists(atPath: file.path) else {
             throw IndexError.unavailable("the index does not exist yet")
@@ -112,7 +115,7 @@ public final class VaultIndex: Sendable {
         do {
             let pool = try attempt(file: file, vaultID: vault.id, mode: .readOnly)
             return VaultIndex(
-                pool: pool, vaultID: vault.id, databaseURL: file, rebuildReason: nil, archiveFolder: archive)
+                pool: pool, vaultID: vault.id, databaseURL: file, rebuildReason: nil, archiveRoles: archive)
         } catch let error as IndexError {
             throw error
         } catch {
@@ -121,7 +124,7 @@ public final class VaultIndex: Sendable {
     }
 
     private static func openReadWrite(
-        vault: Vault, folder: URL, file: URL, archive: @escaping @Sendable () -> String?
+        vault: Vault, folder: URL, file: URL, archive: ArchiveRoleSource
     ) throws -> VaultIndex {
         do {
             try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
@@ -131,7 +134,7 @@ public final class VaultIndex: Sendable {
         do {
             let pool = try attempt(file: file, vaultID: vault.id, mode: .readWrite)
             return VaultIndex(
-                pool: pool, vaultID: vault.id, databaseURL: file, rebuildReason: nil, archiveFolder: archive)
+                pool: pool, vaultID: vault.id, databaseURL: file, rebuildReason: nil, archiveRoles: archive)
         } catch {
             guard isDamage(error) else { throw map(error) }
             let reason = "\(error)"
@@ -139,7 +142,7 @@ public final class VaultIndex: Sendable {
             do {
                 let pool = try attempt(file: file, vaultID: vault.id, mode: .readWrite)
                 return VaultIndex(
-                    pool: pool, vaultID: vault.id, databaseURL: file, rebuildReason: reason, archiveFolder: archive)
+                    pool: pool, vaultID: vault.id, databaseURL: file, rebuildReason: reason, archiveRoles: archive)
             } catch {
                 throw map(error)
             }

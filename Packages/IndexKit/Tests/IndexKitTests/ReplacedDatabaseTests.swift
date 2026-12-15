@@ -1,4 +1,5 @@
 import Foundation
+import TasksKit
 import Testing
 import VaultKit
 
@@ -15,6 +16,25 @@ struct ReplacedDatabaseTests {
         #expect(first === second)
         #expect(!second.isReplacedOnDisk)
         #expect(try await second.stats().notes == 1)
+    }
+
+    /// The index is shared by the windows of one vault; the Archive role is read from a window that is still open,
+    /// not from the first one, which stops following the role when it closes.
+    @Test func theArchiveRoleFollowsTheWindowThatIsStillOpen() async throws {
+        let env = try TestVault()
+        try env.write("Archive/old.md", "- [ ] Archivní úkol @2026-12-11\n")
+        try env.write("Notes/live.md", "- [ ] Živý úkol @2026-12-11\n")
+        var first: Vault? = try Vault.open(at: env.root)
+        let shared = try VaultIndex.open(vault: try #require(first), directory: env.indexDirectory)
+        let second = try Vault.open(at: env.root)
+        let again = try VaultIndex.open(vault: second, directory: env.indexDirectory)
+        #expect(shared === again)
+        try await VaultIndexer(vault: second, index: shared).sync()
+        let context = TaskViewContext(today: try #require(TaskDate("2026-12-11")))
+        #expect(try await shared.taskCounts(context: context).today == 2)
+        first = nil  // the first window is closed
+        try second.setFolderRole(.archive, to: "Archive")
+        #expect(try await shared.taskCounts(context: context).today == 1)
     }
 
     /// The open index of one vault is never handed to another vault that names the same directory.

@@ -205,7 +205,25 @@ final class FolderRoleStore: @unchecked Sendable {
     }
 }
 
+/// A weak view of the folder roles of one opened vault: it reads them while some copy of that ``Vault`` is alive and
+/// answers `nil` after the last copy is gone (a closed window), so a holder never keeps stale roles alive.
+public struct FolderRolesHandle: Sendable {
+    private final class Box: @unchecked Sendable {
+        weak var store: FolderRoleStore?
+        init(_ store: FolderRoleStore) { self.store = store }
+    }
+    private let box: Box
+
+    init(_ store: FolderRoleStore) { box = Box(store) }
+
+    /// The roles as they are now, or `nil` when the vault they belong to is no longer open.
+    public var roles: FolderRoles? { box.store?.value }
+}
+
 extension Vault {
+    /// A handle that follows the roles of this vault without keeping the vault open.
+    public var folderRolesHandle: FolderRolesHandle { FolderRolesHandle(folderRoleStore) }
+
     /// The folder roles as they are now (docs/01). A role may name a folder that no longer exists (it was moved or
     /// removed outside the app): ``folder(for:)`` tells.
     public var folderRoles: FolderRoles { folderRoleStore.value }

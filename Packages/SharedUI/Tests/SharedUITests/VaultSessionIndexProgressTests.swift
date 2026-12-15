@@ -105,6 +105,23 @@ import VaultKit
         #expect(!session.isIndexing)
     }
 
+    @Test func aNewConsumerStartsItsNumberingAndDropsTheOldProgress() async throws {
+        let folder = try TempFolder()
+        let session = try session(folder)
+        defer { session.stop() }
+        // The run before the recovery sent many values and was cut off in the middle.
+        _ = session.startProgressConsumer()
+        session.applyIndexProgress(IndexProgress(phase: .writing, processed: 5, total: 10), number: 50)
+        #expect(session.isIndexing)
+        // The recovery starts a new sink whose numbers begin at one again.
+        let sink = session.startProgressConsumer()
+        #expect(session.indexProgress == nil)
+        session.applyIndexProgress(IndexProgress(phase: .writing, processed: 1, total: 3), number: sink.send(nil))
+        session.finishIndexProgress()
+        #expect(session.indexProgress == nil)
+        #expect(!session.isIndexing)
+    }
+
     @Test func theListsAreRefreshedAtMostOnceInTheRefreshInterval() async throws {
         let folder = try TempFolder()
         let session = try session(folder)
