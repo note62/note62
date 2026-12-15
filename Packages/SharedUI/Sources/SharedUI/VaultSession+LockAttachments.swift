@@ -153,6 +153,8 @@ extension VaultSession {
         var key: LockPublicKey
         var session: LockSession?
         var device: String
+        /// The rewrite records the notes include (stamped before each encrypted file is written, docs/16).
+        var inclusion: RewriteInclusion?
     }
 
     /// What an unlock job needs.
@@ -288,7 +290,8 @@ extension VaultSession {
         let outcomes: [(String, NoteLockOutcome)] = job.paths.map { path in
             guard let after else { return (path, .failure(.vaultNotFullyRead)) }
             guard isCovered(path, by: job, tree: after) else { return (path, .failure(.sourceChanged(path))) }
-            return (path, encryptInPlace(vault: job.vault, path: path, key: job.key))
+            let stamp = job.inclusion.map { inclusion -> RewriteStamping in { try inclusion.stamp($0, at: $1) } }
+            return (path, encryptInPlace(vault: job.vault, path: path, key: job.key, stamp: stamp))
         }
         for (path, outcome) in outcomes where (try? outcome.get()) == nil { failed.insert(path) }
         // A withdrawal that could not be written keeps its mark: the recovery writes it later.

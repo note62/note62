@@ -37,8 +37,10 @@ import VaultKit
         await #expect(throws: Error.self) { try await session.lockNote("Secret.md") }
         #expect(folder.exists("Secret.md"), "the locking failed: its destination exists")
 
-        let progress = session.lockJournal.rewriteProgress()
-        #expect(progress.values.allSatisfy { $0["Secret.md.n62lock"] == nil }, "the encrypted note is not stamped")
+        // The stamps written for the file the locking would have created name that file only, not the older one.
+        let hash = LockRewriteStamp.hash(of: try fileBytes(folder, "Secret.md.n62lock"))
+        let stamps = session.lockJournal.rewriteProgress().values.flatMap { $0["Secret.md.n62lock"] ?? [] }
+        #expect(!stamps.contains { $0.isApplied(toNoteWithHash: hash) }, "the encrypted note is not stamped")
     }
 
     @Test func aRenameWaitsUntilThePermanentUnlockingHasConvertedTheNote() async throws {
@@ -249,5 +251,36 @@ import VaultKit
         let unlocked = try #require(session.locks.currentSession)
         let plain = try unlocked.decrypt(try fileBytes(folder, "Diary (local copy).md.n62lock"))
         #expect(String(data: plain, encoding: .utf8) == "See [[B]].\n")
+    }
+}
+
+extension LockedNotesDeferredRewriteGateTests {
+    /// The regular lock writes the stamps of a note before its encrypted file: a stop right after the lock (before
+    /// anything else runs) leaves a note that already has them, so its correct `[[B]]` is kept.
+    @Test func aNoteIsStampedBeforeItsEncryptedFileIsWritten() async throws {
+        let folder = try TempFolder()
+        let session = try await lockedVault(folder)
+        defer { session.stop() }
+        try await renameAToB(session)
+        try folder.write("folder/B.md", "# B\n")
+        try folder.write("Plain.md", "See [[B]].\n")
+        try await session.locks.unlock(password: "pw")
+        #expect(await eventually { session.lockJournal.acknowledged(by: session.lockDeviceID).count == 1 })
+        await session.reload()
+        let job = VaultSession.LockJobInput(
+            vault: session.vault, tree: session.root, paths: ["Plain.md"], plan: AttachmentProtectionPlan(),
+            choice: .keepReadable, copyNames: [:], key: try session.locks.publicKey(),
+            session: session.locks.currentSession, device: session.lockDeviceID, inclusion: session.rewriteInclusion())
+        guard case .done(let outcomes, _) = VaultSession.runLock(job) else {
+            Issue.record("the lock ran")
+            return
+        }
+        #expect(outcomes.allSatisfy { (try? $0.1.get()) != nil }, "the note is locked")
+
+        await session.reload()
+        #expect(await session.applyDeferredRewrites())
+        let unlocked = try #require(session.locks.currentSession)
+        let plain = try unlocked.decrypt(try fileBytes(folder, "Plain.md.n62lock"))
+        #expect(String(data: plain, encoding: .utf8) == "See [[B]].\n", "not [[folder/B]]")
     }
 }

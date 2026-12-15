@@ -439,8 +439,8 @@ extension VaultSession {
         // No pass of the deferred rewrites may see a newly encrypted note before it has its stamps (below): it would
         // take the links the note has already (`[[B]]` after `A` became `B`) for original ones.
         await refactorGate.acquire()
-        // The stamps are written after the notes are encrypted: the acknowledgement file must take them, or a note
-        // would be locked without them. Checked by writing it before anything is encrypted.
+        // Each note's stamps are written right before its encrypted file (a note whose stamps fail stays plain): the
+        // acknowledgement file is checked first, so that a lock does not end with every note refused.
         guard canRecordRewriteProgress() else {
             refactorGate.release()
             pathsBeingLocked.subtract(locking)
@@ -448,12 +448,13 @@ extension VaultSession {
             if let attachmentEditor { startOpening(attachmentEditor) }
             throw NoteLockFailure.failed("the progress of the link rewrites cannot be written")
         }
+        let inclusion = rewriteInclusion()
         let job = await runningTransition {
             await OffMain.job {
                 Self.runLock(
                     LockJobInput(
                         vault: vault, tree: tree, paths: paths, plan: plan, choice: shared, copyNames: names, key: key,
-                        session: unlocked, device: device))
+                        session: unlocked, device: device, inclusion: inclusion))
             }.value
         }
         pathsBeingLocked.subtract(locking)
@@ -464,9 +465,6 @@ extension VaultSession {
             if let attachmentEditor { startOpening(attachmentEditor) }
             throw NoteLockFailure.failed("the transition journal cannot be written")
         }
-        // Only the notes that were really encrypted: a plain note whose locking failed (`destinationExists`) must not
-        // stamp the older encrypted file that stands at its destination.
-        markRewritesIncluded(inLockedNotes: outcomes.compactMap { try? $0.1.get() })
         refactorGate.release()
         return await finish(
             outcomes, attachments: attachments, reopen: reopened ?? attachmentEditor, lockSession: lockSession)

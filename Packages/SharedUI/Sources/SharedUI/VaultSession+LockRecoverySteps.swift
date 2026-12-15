@@ -22,7 +22,7 @@ extension VaultSession {
 
     nonisolated static func recoverLock(
         _ item: LockJournalRecord.Item, standing: Standing, vault: Vault, key: LockPublicKey?,
-        session: LockSession?
+        session: LockSession?, stamp: RewriteStamping? = nil
     ) -> RecoveredItem {
         guard let from = AttachmentProtection.regularFile(vault, item.from) else { return .settled }
         if let to = AttachmentProtection.regularFile(vault, item.to) {
@@ -53,7 +53,7 @@ extension VaultSession {
             case .failure: return .readable(item.from)
             }
         }
-        if case .success = encryptInPlace(vault: vault, path: item.from, key: key) { return .settled }
+        if case .success = encryptInPlace(vault: vault, path: item.from, key: key, stamp: stamp) { return .settled }
         return .unresolved
     }
 

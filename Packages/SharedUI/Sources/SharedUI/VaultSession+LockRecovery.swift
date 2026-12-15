@@ -210,7 +210,8 @@ extension VaultSession {
             }
             let outcome =
                 locking
-                ? VaultSession.recoverLock(item, standing: standing, vault: vault, key: key, session: session)
+                ? VaultSession.recoverLock(
+                    item, standing: standing, vault: vault, key: key, session: session, stamp: stamping(included))
                 : VaultSession.recoverUnlock(item, standing: standing, vault: vault, session: session)
             if take(outcome, of: item, locking: locking, included: included, refused: &refused) { unresolved = true }
             if before != (exists(item.from), exists(item.to)) { result.changed = true }
@@ -252,7 +253,15 @@ extension VaultSession {
             return ids
         }
 
-        /// Stamps the locked note at `path` as having the records `ids`.
+        /// Stamps a note the recovery encrypts as having the records `ids`, before its file is written (docs/16).
+        private func stamping(_ ids: [String]) -> VaultSession.RewriteStamping? {
+            guard !ids.isEmpty, let device else { return nil }
+            let inclusion = RewriteInclusion(journal: journal, device: device, ids: ids)
+            return { try inclusion.stamp($0, at: $1) }
+        }
+
+        /// Stamps the locked note at `path` as having the records `ids` (one that was encrypted before, by the
+        /// interrupted lock).
         private func stampIncluded(_ ids: [String], in path: String) -> Bool {
             guard let device, let url = try? vault.url(for: path), let data = RecoveryIO.read(url) else { return false }
             let hash = LockRewriteStamp.hash(of: data)

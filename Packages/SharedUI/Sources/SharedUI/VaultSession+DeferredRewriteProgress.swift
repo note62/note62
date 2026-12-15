@@ -98,20 +98,6 @@ extension VaultSession {
         guard records.contains(where: { $0.kind == .rewrite }) else { return true }
         return (try? lockJournal.recordRewriteProgress([:], device: lockDeviceID)) != nil
     }
-
-    /// A note that was plain until now already has the text that every existing record produces (the links of plain
-    /// notes are rewritten at once): it is stamped as looked at, so the pass does not replay the older records on it.
-    func markRewritesIncluded(inLockedNotes lockedPaths: [String]) {
-        let ids = lockJournal.records().filter { $0.kind == .rewrite }.map(\.id)
-        guard !ids.isEmpty else { return }
-        var entries: [String: [String: LockRewriteStamp]] = [:]
-        for locked in lockedPaths {
-            guard let url = try? vault.url(for: locked), let data = try? Data(contentsOf: url) else { continue }
-            let hash = LockRewriteStamp.hash(of: data)
-            for id in ids { entries[id, default: [:]][locked] = LockRewriteStamp(before: hash, after: hash) }
-        }
-        if !entries.isEmpty { try? lockJournal.recordRewriteProgress(entries, device: lockDeviceID) }
-    }
 }
 
 /// The rewrite records that a newly created locked note already includes: taken on the main actor before the note is

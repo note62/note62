@@ -20,13 +20,22 @@ extension VaultSession {
 
     /// Writes `Note.md.n62lock` (never over an existing file), checks it, and only then removes `Note.md`. The
     /// plain file is not moved to the Trash (that would keep the text) and not overwritten (docs/16: copies in the
-    /// history, synchronization and backups stay).
-    nonisolated static func encryptInPlace(vault: Vault, path: String, key: LockPublicKey) -> NoteLockOutcome {
-        Result { try encryptThrowing(vault: vault, path: path, key: key) }
+    /// history, synchronization and backups stay). `stamp` records the rewrites the note includes for the encrypted
+    /// bytes before the file is written (docs/16): a note is never there without its stamps, and when they cannot be
+    /// written the note is not locked.
+    nonisolated static func encryptInPlace(
+        vault: Vault, path: String, key: LockPublicKey, stamp: RewriteStamping? = nil
+    ) -> NoteLockOutcome {
+        Result { try encryptThrowing(vault: vault, path: path, key: key, stamp: stamp) }
             .mapError { ($0 as? NoteLockFailure) ?? .failed("unexpected error") }
     }
 
-    private nonisolated static func encryptThrowing(vault: Vault, path: String, key: LockPublicKey) throws -> String {
+    /// Records the rewrites a new encrypted file (its bytes, its path) includes.
+    typealias RewriteStamping = @Sendable (_ encrypted: Data, _ lockedPath: String) throws -> Void
+
+    private nonisolated static func encryptThrowing(
+        vault: Vault, path: String, key: LockPublicKey, stamp: RewriteStamping?
+    ) throws -> String {
         let source = try sourceURL(vault, path)
         let plain: Data
         do { plain = try Data(contentsOf: source) } catch { throw NoteLockFailure.unreadable(path) }
@@ -35,6 +44,9 @@ extension VaultSession {
         do { encrypted = try LockedFile.encrypt(plain, to: key) } catch {
             if error as? LockError == .hybridUnsupported { throw NoteLockFailure.hybridUnsupported }
             throw NoteLockFailure.failed("encryption failed")
+        }
+        do { try stamp?(encrypted, lockedPath) } catch {
+            throw NoteLockFailure.failed("the progress of the link rewrites cannot be written")
         }
         try publish(encrypted, vault: vault, at: lockedPath)
         guard (try? Data(contentsOf: source)) == plain else { throw NoteLockFailure.sourceChanged(lockedPath) }
