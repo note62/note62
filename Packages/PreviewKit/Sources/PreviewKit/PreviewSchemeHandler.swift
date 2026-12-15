@@ -138,15 +138,22 @@ final class PreviewSchemeHandler: NSObject, WKURLSchemeHandler {
         return .protected(String(resolved.dropFirst(rootPath.count + 1)))
     }
 
-    /// A lock, drawn without text (nothing to translate), for an attachment that cannot be shown while the session is
-    /// locked.
+    /// The Lucide `lock` icon (the shapes of `lock.svg` in IconKit, ADR 0011) on a tile, without text (nothing to
+    /// translate), for an attachment that cannot be shown while the session is locked. PreviewKit does not depend
+    /// on IconKit, so the shapes are copied; a test checks that they are the ones of the icon.
     nonisolated static let lockedPlaceholder = Data(
         """
         <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 120 120" width="120" height="120">\
-        <rect width="120" height="120" rx="12" fill="#8883" /><rect x="34" y="54" width="52" height="40" rx="6" \
-        fill="#888" /><path d="M44 54V42a16 16 0 0 1 32 0v12" fill="none" stroke="#888" stroke-width="8" />\
-        </svg>
+        <rect width="120" height="120" rx="12" fill="#8883" />\
+        <svg x="30" y="30" width="60" height="60" viewBox="0 0 24 24" fill="none" stroke="#888" stroke-width="2" \
+        stroke-linecap="round" stroke-linejoin="round">\
+        \(lucideLockShapes)\
+        </svg></svg>
         """.utf8)
+
+    /// The shapes of the Lucide `lock` icon, as in its SVG.
+    nonisolated static let lucideLockShapes =
+        #"<rect width="18" height="11" x="3" y="11" rx="2" ry="2" /><path d="M7 11V7a5 5 0 0 1 10 0v4" />"#
 
     nonisolated static func mimeType(for url: URL) -> String {
         switch url.pathExtension.lowercased() {

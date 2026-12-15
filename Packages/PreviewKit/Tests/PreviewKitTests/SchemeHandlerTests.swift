@@ -256,6 +256,20 @@ private final class RecordingTask: NSObject, WKURLSchemeTask, @unchecked Sendabl
         #expect(String(bytes: task.body, encoding: .utf8)?.contains("cipher") != true)
     }
 
+    /// The placeholder draws the Lucide `lock` icon of IconKit (ADR 0011), not a shape of its own.
+    @Test func theLockedPlaceholderIsTheLucideLockIcon() throws {
+        let icon = URL(fileURLWithPath: #filePath)
+            .deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
+            .deletingLastPathComponent().appendingPathComponent("IconKit/Sources/IconKitUI/Icons/lock.svg")
+        let lines = try String(contentsOf: icon, encoding: .utf8).split(separator: "\n")
+            .map { $0.trimmingCharacters(in: .whitespaces) }
+        let shapes = lines.filter { $0.hasPrefix("<rect") || $0.hasPrefix("<path") }.joined()
+        #expect(!shapes.isEmpty)
+        #expect(shapes == PreviewSchemeHandler.lucideLockShapes)
+        let placeholder = try #require(String(data: PreviewSchemeHandler.lockedPlaceholder, encoding: .utf8))
+        #expect(placeholder.contains(shapes))
+    }
+
     @Test func aFailedOrMissingLoaderIsNotFound() async throws {
         let failing: ProtectedResourceLoader = { _ in .failed }
         let loaders: [ProtectedResourceLoader?] = [nil, failing]
