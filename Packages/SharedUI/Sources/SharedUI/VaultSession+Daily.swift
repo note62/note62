@@ -208,7 +208,7 @@ extension VaultSession {
             if FileManager.default.fileExists(atPath: vault.rootURL.path + "/" + path) { return .existed }
             do {
                 let encrypted = try LockedFile.encrypt(plain, to: key)
-                included?.stamp(encrypted, at: lockedPath)
+                try included?.stamp(encrypted, at: lockedPath)
                 try vault.createFile(encrypted, at: lockedPath)
             } catch VaultError.alreadyExists {
                 return .existedLocked  // another window created it a moment ago

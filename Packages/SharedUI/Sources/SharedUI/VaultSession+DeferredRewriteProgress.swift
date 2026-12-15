@@ -98,10 +98,12 @@ struct RewriteInclusion: Sendable {
     /// Stamps the encrypted `data` at `path` as having every record. Called before the file is created. The stamp is
     /// bound to this file (no "before", which is not a hash): an "unchanged" stamp (before == after) would hold for any
     /// file, also another one that takes the path when the exclusive creation fails.
-    func stamp(_ data: Data, at path: String) {
+    /// Throws when the stamps cannot be written: the note is not created then (its links would be taken for
+    /// original ones and rewritten by the older records).
+    func stamp(_ data: Data, at path: String) throws {
         let stamp = LockRewriteStamp(before: "new", after: LockRewriteStamp.hash(of: data))
         var entries: [String: [String: LockRewriteStamp]] = [:]
         for id in ids { entries[id] = [path: stamp] }
-        try? journal.recordRewriteProgress(entries, device: device)
+        try journal.recordRewriteProgress(entries, device: device)
     }
 }

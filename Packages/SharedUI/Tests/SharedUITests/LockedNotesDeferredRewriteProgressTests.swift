@@ -327,4 +327,23 @@ import VaultKit
         #expect(await eventually { session.lockJournal.acknowledged(by: session.lockDeviceID).count == 1 })
         #expect(try plainText(session, folder, "Other.md.n62lock") == "See [[B]].\n")
     }
+
+    /// A new encrypted note whose stamps cannot be written is not created: without them its links would be taken for
+    /// original ones and rewritten by the older records.
+    @Test func aLockedNoteIsNotCreatedWithoutItsStamps() async throws {
+        let folder = try TempFolder()
+        try folder.write("Locked/Keep.md", "# Keep\n")
+        let session = try await lockedVault(folder, notes: ["Secret.md": "See [[A]].\n"])
+        defer { session.stop() }
+        _ = try await session.lockFolder("Locked")
+        try await renameAToB(session)
+        let acks = folder.url.appendingPathComponent(".note62/lock-journal/acks")
+        try FileManager.default.createDirectory(at: acks, withIntermediateDirectories: true)
+        try FileManager.default.setAttributes([.posixPermissions: 0o500], ofItemAtPath: acks.path)
+        defer { try? FileManager.default.setAttributes([.posixPermissions: 0o700], ofItemAtPath: acks.path) }
+
+        let path = await session.createNote(named: "Later", in: "Locked", text: "See [[B]].\n", opening: false)
+        #expect(path == nil)
+        #expect(!folder.exists("Locked/Later.md.n62lock") && !folder.exists("Locked/Later.md"))
+    }
 }

@@ -431,7 +431,7 @@ extension VaultSession {
             if key != nil, FileManager.default.fileExists(atPath: vault.rootURL.path + "/" + path) { continue }
             do {
                 if key != nil {
-                    included?.stamp(data, at: path + "." + LockedFile.pathExtension)
+                    try included?.stamp(data, at: path + "." + LockedFile.pathExtension)
                     try vault.createFile(data, at: path + "." + LockedFile.pathExtension)
                     return path + "." + LockedFile.pathExtension
                 }
