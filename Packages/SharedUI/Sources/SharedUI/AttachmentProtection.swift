@@ -431,7 +431,18 @@ enum AttachmentProtection {
     }
 
     /// `photo.jpg.n62lock` becomes `photo.jpg` (never over an existing file), and the encrypted file is removed.
+    /// The encrypted file is held in the lock gate from reading to removal: a download that would replace it
+    /// meanwhile is refused (and tried again later), so a newer revision is never removed unread. Off the main thread.
     static func decryptInPlace(
+        vault: Vault, path: String, session: LockSession
+    ) -> Result<String, AttachmentIssue.Reason> {
+        vault.lockGate.begin([path])
+        defer { vault.lockGate.end([path]) }
+        vault.lockGate.waitForWriters(of: [path])
+        return decryptHeld(vault: vault, path: path, session: session)
+    }
+
+    private static func decryptHeld(
         vault: Vault, path: String, session: LockSession
     ) -> Result<String, AttachmentIssue.Reason> {
         guard let plainPath = LockedAttachment.plainPath(of: path), let source = regularFile(vault, path),
