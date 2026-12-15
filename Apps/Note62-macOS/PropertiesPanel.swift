@@ -1,5 +1,6 @@
 import AppKit
 import EditorKit
+import IconKitUI
 import SharedUI
 import SwiftUI
 import TasksKit
@@ -323,7 +324,7 @@ private struct DateField: View {
             Button {
                 picking = true
             } label: {
-                Image(systemName: "calendar").font(.system(size: 10)).foregroundStyle(chrome.faint)
+                AppIconView(.calendar, size: 11).foregroundStyle(chrome.faint)
                     .frame(width: 20, height: 18).contentShape(Rectangle())
             }
             .buttonStyle(.plain)

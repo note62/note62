@@ -1,5 +1,6 @@
 import AgentKit
 import AppKit
+import IconKitUI
 import SharedUI
 import SwiftUI
 import ThemeKit
@@ -77,7 +78,7 @@ struct ImageAttachmentChip: View {
             .clipShape(RoundedRectangle(cornerRadius: 8))
             .overlay(RoundedRectangle(cornerRadius: 8).strokeBorder(chrome.border))
             Button(action: remove) {
-                Image(systemName: "xmark").font(.system(size: 8, weight: .bold))
+                AppIconView(.close, size: 9)
                     .foregroundStyle(chrome.accentText)
                     .frame(width: 16, height: 16)
                     .background(chrome.accentSoft, in: Circle())
