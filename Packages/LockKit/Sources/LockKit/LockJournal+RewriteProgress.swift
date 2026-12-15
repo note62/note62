@@ -39,18 +39,12 @@ public struct LockRewriteStamp: Sendable, Equatable {
     }
 
     /// Whether the record that this stamp was written for is in the note whose encrypted file hashes to `current`:
-    /// a stamp of a note the record did not change (`before == after`) says it was looked at, and for a note it
-    /// changed the file has to be the one that was written. Any other file (the note was edited, or another device
-    /// saved its own version) is not known to have the record: it is replayed, which is harmless for a text that has
-    /// it already, and never skipped.
+    /// the file has to be one the stamp names, the one that was written or, for a note the record did not change
+    /// (`before == after`), the one that was looked at. Any other file (the note was edited, or another device saved
+    /// its own version, also of a note that was only looked at) is not known to have the record: it is replayed, which
+    /// is harmless for a text that has it already, and never skipped.
     public func isApplied(toNoteWithHash current: String) -> Bool {
-        before == after || current == after || alsoAfter.contains(current)
-    }
-
-    /// Whether the stamp of a note that was changed says the encrypted file with the hash `current` has the record
-    /// (not a note that was only looked at: that stamp holds for every file).
-    func vouches(forFileWithHash current: String) -> Bool {
-        before != after && names(fileWithHash: current)
+        names(fileWithHash: current)
     }
 
     /// Whether the stamp names the encrypted file with the hash `current` (the file it wrote or kept, also an unchanged
@@ -113,7 +107,7 @@ extension LockJournalStorage {
         var carried: [String: [String: LockRewriteStamp]] = [:]
         for (record, notes) in rewriteProgress() {
             for (path, stamps) in notes {
-                guard let stamp = stamps.first(where: { $0.vouches(forFileWithHash: old) }) else { continue }
+                guard let stamp = stamps.first(where: { $0.names(fileWithHash: old) }) else { continue }
                 carried[record, default: [:]][path] = LockRewriteStamp(
                     before: stamp.before, after: new, alsoAfter: [old])
             }
@@ -122,17 +116,11 @@ extension LockJournalStorage {
     }
 
     /// The records that some note's progress counts as applied to the file with hash `hash` (any path, any device):
-    /// a copy made from the text of that file has them too. `paths` gives, by record id, the paths the locked note
-    /// the file belongs to had when a stamp for the record could be written (its path now and, before later moves of
-    /// it or its folder, its earlier ones): the records with an unchanged stamp at one of them (looked at, or locked
-    /// after the record) count too, as they hold for any of its files and a save in the editor does not carry them.
-    public func rewritesApplied(
-        toFileWithHash hash: String, notePaths paths: (_ record: String) -> Set<String> = { _ in [] }
-    ) -> [String] {
+    /// a copy made from the text of that file has them too. A stamp of a note that was only looked at names its file
+    /// as well and is carried over by the saves like any other, so it holds for that file and the ones saved from it.
+    public func rewritesApplied(toFileWithHash hash: String) -> [String] {
         rewriteProgress().compactMap { record, notes in
-            let named = notes.values.contains { $0.contains { $0.names(fileWithHash: hash) } }
-            let unchanged = paths(record).contains { notes[$0]?.contains { $0.before == $0.after } == true }
-            return named || unchanged ? record : nil
+            notes.values.contains { $0.contains { $0.names(fileWithHash: hash) } } ? record : nil
         }
     }
 

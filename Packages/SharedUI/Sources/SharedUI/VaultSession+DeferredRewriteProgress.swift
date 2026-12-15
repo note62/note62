@@ -75,20 +75,9 @@ extension VaultSession {
     }
 
     /// The rewrite records a locked file has applied, by the hash of the file (what its stamps say now).
-    func rewritesAppliedLookup() -> @Sendable (_ hash: String, _ path: String) -> [String] {
+    func rewritesAppliedLookup() -> @Sendable (_ hash: String) -> [String] {
         let journal = lockJournal
-        return { hash, path in
-            // The unchanged stamps are keyed by the path the note had then: later moves are followed backwards.
-            let records = journal.records().filter { $0.kind == .rewrite }
-            let steps = records.map { $0.rewrites.map { DeferredLinkRewriter.Move(from: $0.from, to: $0.to) } }
-            let index = Dictionary(records.enumerated().map { ($1.id, $0) }, uniquingKeysWith: { first, _ in first })
-            let plain = path.hasSuffix(Vault.lockedSuffix) ? String(path.dropLast(Vault.lockedSuffix.count)) : path
-            return journal.rewritesApplied(toFileWithHash: hash) { record in
-                guard let step = index[record] else { return [path] }
-                let paths = DeferredRewriteJob.stampPaths(of: plain, forStep: step, steps: steps)
-                return Set(paths.map { $0 + Vault.lockedSuffix })
-            }
-        }
+        return { hash in journal.rewritesApplied(toFileWithHash: hash) }
     }
 
     /// The rewrite records that exist now: a locked note that is created from now on is written against the vault after

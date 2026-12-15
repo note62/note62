@@ -32,6 +32,7 @@ import Testing
         #expect(!changed.isApplied(toNoteWithHash: "cc"), "neither the one that was read nor the one that was written")
         let unchanged = LockRewriteStamp(before: "aa", after: "aa")
         #expect(unchanged.isApplied(toNoteWithHash: "aa"))
+        #expect(!unchanged.isApplied(toNoteWithHash: "cc"), "another device saved its own version, with a new link")
     }
 
     @Test func progressIsKeptWithTheAcknowledgementAndSeenFromAllDevices() throws {
@@ -137,16 +138,20 @@ import Testing
         #expect(!stamps.contains { $0.isApplied(toNoteWithHash: "bb") })
     }
 
-    @Test func carryingLeavesAlonePendingAndUnchangedStamps() throws {
+    @Test func carryingLeavesAlonePendingStampsAndTakesUnchangedOnes() throws {
         let fixture = try storage(with: 2)
         let (storage, records, root) = (fixture.storage, fixture.records, fixture.root)
         defer { try? FileManager.default.removeItem(at: root) }
         let path = "Secret.md.n62lock"
         try storage.recordRewriteProgress([records[0].id: [path: .init(before: "bb", after: "zz")]], device: "mac-1")
-        try storage.recordRewriteProgress([records[1].id: [path: .init(before: "bb", after: "bb")]], device: "mac-1")
-        #expect(storage.carriedRewriteProgress(from: "bb", to: "cc").isEmpty, "bb is only the file before a write")
+        try storage.recordRewriteProgress([records[1].id: [path: .init(before: "bb", after: "bb")]], device: "mac-2")
+        let carried = storage.carriedRewriteProgress(from: "bb", to: "cc")
+        #expect(carried[records[0].id] == nil, "bb is only the file before a write of the first record")
+        #expect(carried[records[1].id] == [path: .init(before: "bb", after: "cc", alsoAfter: ["bb"])])
         try storage.carryRewriteProgress(from: "bb", to: "cc", device: "mac-1")
         #expect(storage.rewriteProgress()[records[0].id]?[path] == [.init(before: "bb", after: "zz")])
+        #expect(storage.rewritesApplied(toFileWithHash: "cc") == [records[1].id], "a save keeps the looked-at record")
+        #expect(storage.rewritesApplied(toFileWithHash: "dd").isEmpty, "a version the save did not write")
     }
 
     @Test func aStampWithOlderFilesIsStoredAndRead() throws {
