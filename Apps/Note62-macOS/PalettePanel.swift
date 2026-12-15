@@ -1,4 +1,6 @@
 import AppKit
+import IconKit
+import IconKitUI
 import SwiftUI
 
 /// The floating windows of the main window that start with a text field: quick open, vault search and the
@@ -21,7 +23,7 @@ extension FocusedValues {
 struct PalettePanel<Content: View, Footer: View>: View {
     @Environment(\.chrome) private var chrome
     let prompt: LocalizedStringKey
-    let symbol: String
+    let symbol: AppIcon
     @Binding var query: String
     let onMove: (Int) -> Void
     let onSubmit: () -> Void
@@ -36,8 +38,7 @@ struct PalettePanel<Content: View, Footer: View>: View {
     var body: some View {
         VStack(spacing: 0) {
             HStack(spacing: 10) {
-                Image(systemName: symbol)
-                    .font(.title3)
+                AppIconView(symbol, size: 24)
                     .foregroundStyle(.secondary)
                     .accessibilityHidden(true)
                 TextField(prompt, text: $query)
@@ -123,13 +124,13 @@ struct PaletteList<Row: View>: View {
 /// What the panels show when there is no list.
 struct PaletteMessage: View {
     let text: LocalizedStringKey
-    var symbol: String?
+    var symbol: AppIcon?
     var height: CGFloat = 90
 
     var body: some View {
         VStack(spacing: 6) {
             if let symbol {
-                Image(systemName: symbol).font(.title2).foregroundStyle(.tertiary).accessibilityHidden(true)
+                AppIconView(symbol, size: 26.5).foregroundStyle(.tertiary).accessibilityHidden(true)
             }
             Text(text).foregroundStyle(.secondary).multilineTextAlignment(.center)
         }

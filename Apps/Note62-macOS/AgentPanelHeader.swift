@@ -51,7 +51,7 @@ struct AgentHeader: View {
 
     private var saveButton: some View {
         Button(action: save) {
-            AgentHeaderIcon(systemName: "square.and.arrow.down")
+            AgentHeaderIcon(icon: .save)
         }
         .buttonStyle(.plain)
         .foregroundStyle(chrome.muted)
@@ -67,7 +67,7 @@ struct AgentHeader: View {
             Button("Delete Conversation…", role: .destructive) { confirmsDeletion = true }
                 .disabled(!model.canDeleteCurrentConversation)
         } label: {
-            AgentHeaderIcon(systemName: "ellipsis")
+            AgentHeaderIcon(icon: .more)
         }
         .menuStyle(.button)
         .buttonStyle(.plain)
@@ -82,7 +82,7 @@ struct AgentHeader: View {
         HStack(spacing: 8) {
             switch result {
             case .saved(let path):
-                Image(systemName: "checkmark.circle").foregroundStyle(chrome.accent).accessibilityHidden(true)
+                AppIconView(.checkCircle).foregroundStyle(chrome.accent).accessibilityHidden(true)
                 Text("Saved to the Inbox").chromeFont(11).foregroundStyle(chrome.text)
                 Button("Open") {
                     session.open(path)
@@ -120,10 +120,10 @@ struct AgentHeader: View {
 
 /// An icon of the header: 28 pt, so every action has the same hit area.
 struct AgentHeaderIcon: View {
-    let systemName: String
+    let icon: AppIcon
 
     var body: some View {
-        Image(systemName: systemName).font(.system(size: 14, weight: .medium))
+        AppIconView(icon, size: 15.5)
             .frame(width: 28, height: 28)
             .contentShape(Rectangle())
     }
@@ -144,13 +144,13 @@ struct AgentNewConversationButton: View {
         Group {
             switch plan {
             case .needsSetup:
-                Button(action: openSettings) { AgentHeaderIcon(systemName: "plus") }
+                Button(action: openSettings) { AgentHeaderIcon(icon: .add) }
                     .buttonStyle(.plain)
             case .startWith(let choice):
                 Button {
                     model.startConversation(with: choice)
                 } label: {
-                    AgentHeaderIcon(systemName: "plus")
+                    AgentHeaderIcon(icon: .add)
                 }
                 .buttonStyle(.plain)
                 .disabled(model.entries.isEmpty && !model.isRunning && model.isCurrent(choice))
@@ -160,7 +160,7 @@ struct AgentNewConversationButton: View {
                         Button(catalog.title(choice)) { model.startConversation(with: choice) }
                     }
                 } label: {
-                    AgentHeaderIcon(systemName: "plus")
+                    AgentHeaderIcon(icon: .add)
                 }
                 .menuStyle(.button)
                 .buttonStyle(.plain)

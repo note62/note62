@@ -69,12 +69,12 @@ struct PrivacySection: View {
             }
             ForEach(folders, id: \.self) { folder in
                 HStack {
-                    Label(folder, systemImage: "folder").chromeFont(12.5)
+                    Label(folder, icon: .folder).chromeFont(12.5)
                     Spacer()
                     Button {
                         settings.updateSettings(for: vaultID) { $0.excludedFolders.removeAll { $0 == folder } }
                     } label: {
-                        Image(systemName: "minus.circle").foregroundStyle(chrome.faint)
+                        AppIconView(.minusCircle).foregroundStyle(chrome.faint)
                     }
                     .buttonStyle(.plain)
                     .help("Remove Folder")

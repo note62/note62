@@ -257,7 +257,8 @@ private func listTasksTool(_ configuration: NoteToolsConfiguration, _ access: No
         name: "list_tasks", title: "Tasks",
         description:
             "Tasks of the vault by view (docs/07): today, overdue, upcoming, in-progress, postponed, no-date, tag, done. "
-            + "Tasks of locked notes are not included. Lines are 1-based.",
+            + "Tasks of locked notes and of the archive are not included (name a folder in the archive to get them). "
+            + "Lines are 1-based.",
         inputSchema: objectSchema([
             "view": [
                 "type": "string",

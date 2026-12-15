@@ -19,10 +19,7 @@ extension AgentPanelModel {
         guard let index = indexProvider() else { throw AgentError.malformedResponse("The index is not ready.") }
         let current = effective
         if let built, built.index === index {
-            let sameRestrictions =
-                built.excludedFolders == current.excludedFolders
-                && built.allowsProposals == current.permission.allowsProposals
-            if sameRestrictions { return built.session }
+            if built.excludedFolders == current.excludedFolders { return built.session }
         }
         let excluded = effective.excludedFolders
         let proposals = ProposalStore(vault: vault, excludedFolders: excluded)
@@ -32,30 +29,22 @@ extension AgentPanelModel {
             backend == .onDevice
             ? OnDeviceProvider(model: onDevice)
             : LiveProvider(box: selectionBox, secrets: settings.secrets, make: makeProvider)
-        let allowsProposals = effective.permission.allowsProposals
-        // The "Read" level offers the agent no tool that changes a note.
-        let tools = vaultTools(configuration).filter {
-            allowsProposals || !["propose_edit", "create_note"].contains($0.spec.name)
-        }
         let session = AgentSession(
-            provider: provider, tools: tools, proposals: proposals, access: configuration.access,
-            systemPrompt: AgentSession.systemPrompt(
-                instructions: effective.instructions, allowsProposals: allowsProposals),
+            provider: provider, tools: vaultTools(configuration), proposals: proposals, access: configuration.access,
+            systemPrompt: AgentSession.systemPrompt(instructions: effective.instructions, allowsProposals: true),
             history: handoffMessages)
         handoff = []
-        built = Built(
-            session: session, proposals: proposals, excludedFolders: excluded, allowsProposals: allowsProposals,
-            index: index)
+        built = Built(session: session, proposals: proposals, excludedFolders: excluded, index: index)
         return session
     }
 
-    /// The store the proposals of the running conversation live in (the API session's or the ACP client's).
+    /// The store the proposals of the running conversation live in (the API session's; an ACP agent writes its files itself).
     var activeProposals: ProposalStore? {
-        if backend.usesACP { return acp.run?.proposals ?? acp.lastProposals }
+        if backend.usesACP { return nil }
         return built?.proposals
     }
 
-    /// Passes the changes of the vault to the running ACP client.
+    /// Tells a remote agent's connection that the vault changed.
     func forwardVaultChanges(_ stream: AsyncStream<[VaultChange]>) {
         changesTask = Task { [weak self] in
             for await batch in stream {
@@ -65,9 +54,6 @@ extension AgentPanelModel {
                 // Whatever the vault holds is what a remote agent's copy has to be compared with, from the moment a
                 // connection begins to be made (there may be no run yet).
                 if !batch.isEmpty { noteVaultChange() }
-                guard let run = acp.run else { continue }
-                if run.launched.isRemote { continue }
-                await run.client.vaultDidChange(batch)
             }
         }
     }

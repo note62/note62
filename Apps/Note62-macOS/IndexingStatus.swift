@@ -109,7 +109,7 @@ private struct IndexFailureBadge: View {
 
     var body: some View {
         HStack(spacing: 5) {
-            Image(systemName: "exclamationmark.triangle.fill").font(.system(size: 11))
+            AppIconView(.alert, size: 11)
             Text("Index error")
         }
         .foregroundStyle(chrome.dangerText)
@@ -133,7 +133,7 @@ private struct IndexProblemsButton: View {
             shown.toggle()
         } label: {
             HStack(spacing: 4) {
-                Image(systemName: "exclamationmark.triangle").font(.system(size: 10.5))
+                AppIconView(.alert, size: 10.5)
                 Text("\(problems.count) indexing problems")
             }
             .foregroundStyle(chrome.danger)

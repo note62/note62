@@ -1,0 +1,46 @@
+import Foundation
+import GRDB
+import VaultKit
+
+extension VaultIndex {
+    /// The one place that says which notes the task overviews leave out (docs/07, "Archiv a koš"): the sidebar
+    /// counts, the views, the kanban and calendar, the tags of tasks, the notifications, the `tasks` blocks and the
+    /// tools of the agent and of MCP all read tasks through the queries that put these conditions into their SQL.
+    /// A new reason to leave a note out (a `task_scope` of the note, say) is one more condition here.
+    ///
+    /// - The trash (`.trash/`) is never part of the index (the scan ignores it); the condition keeps rows that an
+    ///   older build might have left there out as well.
+    /// - The folder with the role Archive, with the folders below it, unless `folder` (the folder a view or a block
+    ///   asks for) is that folder or lies in it: a view that names the archive gets what is in it.
+    ///
+    /// Tasks of one note (``tasks(inNote:)``) and one task by its identity (``task(id:)``) are not an overview and
+    /// are not filtered.
+    ///
+    /// - Parameters:
+    ///   - folder: the folder of the query, if it has one.
+    ///   - notes: the alias of the `notes` table in the query.
+    /// - Returns: conditions to join with `AND`; never empty.
+    func overviewConditions(folder: String? = nil, notes alias: String = "n") -> ([String], StatementArguments) {
+        let column = "\(alias).path_key"
+        var conditions: [String] = []
+        var arguments = StatementArguments()
+        func leaveOut(_ path: String) {
+            let (condition, found) = Region(path: path, subtree: true).sqlCondition(column: column)
+            conditions.append("NOT \(condition)")
+            arguments += found
+        }
+        leaveOut(Vault.trashFolderName)
+        if let archive = Self.usableFolder(archiveFolder()) {
+            let wanted = Self.normalizedFolder(folder)
+            if wanted.map({ !VaultPath.isDescendant($0, of: archive) }) ?? true { leaveOut(archive) }
+        }
+        return (conditions, arguments)
+    }
+
+    /// A folder as a path of the vault; `nil` for none or for the root (which would leave out everything).
+    private static func usableFolder(_ path: String?) -> String? {
+        guard let path else { return nil }
+        let folder = VaultPath.components(path).joined(separator: "/")
+        return folder.isEmpty ? nil : folder
+    }
+}

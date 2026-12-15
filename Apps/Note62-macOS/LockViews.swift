@@ -113,7 +113,7 @@ struct DeviceKeyNotice: View {
 
     var body: some View {
         HStack(alignment: .top, spacing: 8) {
-            Image(systemName: "exclamationmark.triangle")
+            AppIconView(.alert)
                 .foregroundStyle(chrome.muted)
                 .accessibilityHidden(true)
             Text(
