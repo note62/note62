@@ -173,6 +173,29 @@ final class FolderRoleStore: @unchecked Sendable {
 
     init(_ roles: FolderRoles) { self.roles = roles }
 
+    private final class WeakStore {
+        weak var store: FolderRoleStore?
+        init(_ store: FolderRoleStore) { self.store = store }
+    }
+    private static let registryLock = NSLock()
+    nonisolated(unsafe) private static var registry: [String: WeakStore] = [:]
+
+    /// The store of the vault folder `root`: the one the other opened ``Vault`` values of that folder in this process
+    /// already use (they then all see a change of a role at once, docs/01 "Role složek"), else a new one. An opener
+    /// that joins takes the roles it just read from `vault.json` as the current ones (pending moves stay applied).
+    static func shared(forRoot root: String, roles: FolderRoles) -> FolderRoleStore {
+        registryLock.withLock {
+            registry = registry.filter { $0.value.store != nil }
+            if let live = registry[root]?.store {
+                live.commit(roles, replayed: 0)
+                return live
+            }
+            let store = FolderRoleStore(roles)
+            registry[root] = WeakStore(store)
+            return store
+        }
+    }
+
     var value: FolderRoles {
         get { lock.withLock { roles } }
         set { lock.withLock { roles = newValue } }

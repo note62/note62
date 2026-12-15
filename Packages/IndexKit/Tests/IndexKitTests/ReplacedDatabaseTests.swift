@@ -37,6 +37,26 @@ struct ReplacedDatabaseTests {
         #expect(try await shared.taskCounts(context: context).today == 1)
     }
 
+    /// Two windows of one vault share the index and the roles: the Archive role set in the earlier window is read at
+    /// once by the index, whichever window opened it last.
+    @Test func theArchiveRoleChangedInTheEarlierWindowShowsAtOnce() async throws {
+        let env = try TestVault()
+        try env.write("Archive/old.md", "- [ ] Archivní úkol @2026-12-11\n")
+        try env.write("Notes/live.md", "- [ ] Živý úkol @2026-12-11\n")
+        let first = try Vault.open(at: env.root)
+        let shared = try VaultIndex.open(vault: first, directory: env.indexDirectory)
+        let second = try Vault.open(at: env.root)
+        _ = try VaultIndex.open(vault: second, directory: env.indexDirectory)
+        try await VaultIndexer(vault: first, index: shared).sync()
+        let context = TaskViewContext(today: try #require(TaskDate("2026-12-11")))
+        #expect(try await shared.taskCounts(context: context).today == 2)
+        try first.setFolderRole(.archive, to: "Archive")
+        #expect(second.folderRoles[.archive] == "Archive")
+        #expect(try await shared.taskCounts(context: context).today == 1)
+        try first.setFolderRole(.archive, to: nil)
+        #expect(try await shared.taskCounts(context: context).today == 2)
+    }
+
     /// The open index of one vault is never handed to another vault that names the same directory.
     @Test func theOpenIndexOfAnotherVaultIsNotShared() async throws {
         let env = try TestVault()
