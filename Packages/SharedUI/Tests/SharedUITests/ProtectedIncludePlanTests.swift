@@ -50,6 +50,7 @@ import VaultKit
         #expect(filesContaining(includeMarker, below: folder.url).isEmpty)
 
         try await session.locks.unlock(password: "pw")
+        await session.reload()  // the locked note sits in a folder: the tree must hold its twin
         let released = try await session.unlockNotePermanently("docs/Secret.md.n62lock")
         #expect(released.released.sorted() == ["docs/parts/head.puml", "shared/common.puml"])
         #expect(folder.exists("docs/parts/head.puml") && folder.exists("shared/common.puml"))
