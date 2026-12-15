@@ -77,7 +77,8 @@ public enum AgentNotice: Equatable, Sendable {
     case foldersChanged
     /// A note was protected with a password, so the conversation started again (its text could contain the note).
     case notesProtected
-    /// The permission level changed, so the conversation started again (the agent was started with the old one).
+    /// The permission level changed, so the conversation started again. No longer made (there are no levels any more),
+    /// but conversations saved earlier may hold it.
     case permissionChanged
     /// The person switched to another agent; the conversation goes on and the new agent gets it as context.
     case switchedTo(String)
@@ -88,16 +89,6 @@ public enum AgentNotice: Equatable, Sendable {
     case turnLimit
     /// A quick action did not run on the device; the provider of the settings did (docs/17).
     case onDeviceFallback(QuickActionFallback)
-    /// The permission level refused a request of the agent's own tool to write (docs/08, "Zápis mimo Note62").
-    case agentWriteRefused(ACPPermissionDenial)
-    /// The agent could not be put into a mode that does not write without asking; its own tools may change notes.
-    case agentNotRestricted(String)
-    /// The vault could not be compared after the turn: what the agent changed with its own tools is not known.
-    case agentChangesUnknown
-    /// The agent left the mode it was put in; `restored` says whether Note62 put it back.
-    case agentModeLeft(restored: Bool)
-    /// The agent kept leaving its mode, so the turn was cancelled.
-    case agentModeLoop
     /// A conversation of the history was opened for reading only: the excluded folders changed since it was saved, so
     /// the agent does not get it. The next message starts a new conversation.
     case readOnlyHistory
@@ -156,17 +147,13 @@ public struct AgentChatEntry: Identifiable, Equatable, Sendable {
         case plan([AgentPlanItem])
         /// A tool call of an ACP agent (a card that changes status while the agent works).
         case toolCall(AgentToolCard)
-        /// `session/request_permission`: the agent asks and offers choices.
-        case permission(AgentPermissionCard)
-        /// Notes that changed in the vault during the turn and not through ACP: the agent wrote them with its own
-        /// tools (docs/08, "Riziko"). `rescan` says the watcher lost events, so there may be more.
+        /// Notes that changed in the vault during the turn of a remote agent (docs/08, "Vzdálený agent v panelu").
+        /// `rescan` says the watcher lost events, so there may be more.
         case externalChanges(paths: [String], rescan: Bool)
         /// Writes of a remote agent that did not go into the vault because the vault changed meanwhile: the server told
         /// the panel at the end of the turn (docs/08, "Vzdálený agent v panelu"), before the synchronization brings
         /// the copy of the agent's version.
         case remoteConflicts([AgentRemoteConflict])
-        /// A note the agent changed with its own tools, with the diff and the way back (`AgentFileChange`).
-        case fileChange(AgentFileChange)
     }
 
     public let id: Int

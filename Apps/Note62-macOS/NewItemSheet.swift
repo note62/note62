@@ -38,7 +38,7 @@ struct NewItemSheet: View {
                     .focused($nameFocused)
                     .onSubmit(create)
                 if let message = model.message {
-                    Label(message, systemImage: "exclamationmark.triangle.fill").chromeFont(12)
+                    Label(message, icon: .alert).chromeFont(12)
                         .foregroundStyle(chrome.dangerText)
                 }
             }

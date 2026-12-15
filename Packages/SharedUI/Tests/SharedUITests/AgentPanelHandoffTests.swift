@@ -131,27 +131,13 @@ extension AgentPanelACPTests {
         #expect(setup.panel.activity == .idle)
         setup.panel.isRunning = true
         #expect(setup.panel.activity == .running)
-        let card = AgentPermissionCard(
-            id: UUID(), title: "Run", kind: .execute, options: [], state: .pending)
-        setup.panel.append(.permission(card))
+        let pending = EditProposal(
+            id: UUID(), kind: .edit, path: "Garden.md", summary: "Change", baseText: "a\n", proposedText: "b\n",
+            status: .pending)
+        setup.panel.append(.proposal(pending, problem: nil, isBusy: false))
         #expect(setup.panel.activity == .waitingForApproval)
         setup.panel.isRunning = false
         #expect(setup.panel.activity == .waitingForApproval)
-        setup.panel.selectBackend(.api)
-        #expect(setup.panel.activity == .idle)
-    }
-
-    @Test func aPendingQuestionOfTheOldAgentIsCancelledWhenTheAgentIsSwitched() async throws {
-        let setup = try await setup([])
-        defer { finish(setup) }
-        let card = AgentPermissionCard(
-            id: UUID(), title: "Run", kind: .execute, options: [], state: .pending)
-        setup.panel.append(.permission(card))
-        setup.panel.selectBackend(.api)
-        let cancelled = setup.panel.entries.contains {
-            if case .permission(let card) = $0.kind { card.state == .cancelled } else { false }
-        }
-        #expect(cancelled)
     }
 
     @Test func theCardsOfTheAgentBeforeASwitchAreNotTouchedByTheNextOne() async throws {

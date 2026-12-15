@@ -22,7 +22,7 @@ struct OutlinePanel: View {
                 if let note = session.openNote, !session.showsNonNote {
                     if outline.items.isEmpty {
                         PanelEmpty(
-                            symbol: "list.bullet.indent", title: "No headings",
+                            symbol: .outline, title: "No headings",
                             text: "Headings of the note show up here.")
                     } else {
                         list(note: note)

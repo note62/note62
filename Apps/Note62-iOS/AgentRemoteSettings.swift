@@ -17,7 +17,7 @@ struct RemoteAgentsSection: View {
                 NavigationLink {
                     RemoteAgentEditor(settings: settings, agentID: agent.id, tester: tester)
                 } label: {
-                    Label(agent.name, systemImage: "network")
+                    Label(agent.name, icon: .network)
                 }
             }
             HStack {

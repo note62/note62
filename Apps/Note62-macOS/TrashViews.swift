@@ -45,8 +45,7 @@ struct SidebarTrashRow: View {
                 Button(action: openTrash) {
                     HStack(spacing: 4) {
                         Color.clear.frame(width: 14, height: 20)
-                        Image(systemName: "trash")
-                            .font(.system(size: 12, weight: .regular))
+                        AppIconView(.trash, size: 13)
                             .foregroundStyle(chrome.muted)
                             .frame(width: 15)
                         Text("Trash").lineLimit(1)
@@ -147,7 +146,7 @@ struct TrashSheet: View {
         case .failed(let failure):
             if case .unreadable(let text) = failure {
                 VStack(spacing: 8) {
-                    Label("The trash could not be read", systemImage: "exclamationmark.triangle")
+                    Label("The trash could not be read", icon: .alert)
                     Text(text).font(.callout).foregroundStyle(.secondary)
                     Button("Try Again") { Task { await model.load() } }
                         .buttonStyle(AppButtonStyle(.secondary, palette: chrome))
@@ -176,7 +175,7 @@ private struct TrashRowView: View {
 
     var body: some View {
         HStack(spacing: 10) {
-            Image(systemName: row.isLocked ? "lock" : "doc.text")
+            AppIconView(row.isLocked ? .lock : .note)
                 .foregroundStyle(.secondary)
                 .frame(width: 20)
                 .accessibilityHidden(true)

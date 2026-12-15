@@ -211,8 +211,7 @@ extension StoredEntry {
                     failure: card.status == .failed ? card.failure : nil, exitCode: card.exitCode))
         case .externalChanges(let paths, let rescan):
             self = .externalChanges(paths: paths, rescan: rescan)
-        case .failure, .permission, .fileChange, .remoteConflicts:
-            // Not kept: a card of a change holds the texts that the undo needs, and they go with the conversation.
+        case .failure, .remoteConflicts:
             return nil
         }
     }
@@ -274,8 +273,7 @@ extension StoredNotice {
         case .readOnlyHistory: self = .readOnlyHistory
         case .freshAgentContext: self = .freshAgentContext
         // Not saved: it would hang at the top of the new conversation when it is opened from the history.
-        case .conversationDeleted, .onDeviceFallback, .agentWriteRefused, .agentNotRestricted, .agentChangesUnknown,
-            .agentModeLeft, .agentModeLoop, .recipientGone:
+        case .conversationDeleted, .onDeviceFallback, .recipientGone:
             return nil
         }
     }

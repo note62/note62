@@ -71,23 +71,23 @@ struct ConflictDetailView: View {
     @ViewBuilder private func notices(_ row: ConflictRow) -> some View {
         VStack(spacing: 8) {
             if let problem = model.problem {
-                SyncNotice(symbol: "exclamationmark.triangle.fill", tint: .orange, text: problem.message) {
+                SyncNotice(symbol: .alert, tint: .orange, text: problem.message) {
                     model.dismissProblem()
                 }
             }
             if row.isOpen, model.selectedNoteIsDirty {
                 SyncNotice(
-                    symbol: "info.circle.fill", tint: palette.accent,
+                    symbol: .info, tint: palette.accent,
                     text: "This note is open with unsaved changes. They are saved first and kept in the history.")
             }
             if row.isOpen, model.preview?.mineChangedSinceConflict == true {
                 SyncNotice(
-                    symbol: "info.circle.fill", tint: palette.accent,
+                    symbol: .info, tint: palette.accent,
                     text: "The note changed on this device after the conflict was found. You see the current version.")
             }
             if row.isOpen, model.preview?.mine == .missing {
                 SyncNotice(
-                    symbol: "info.circle.fill", tint: palette.accent,
+                    symbol: .info, tint: palette.accent,
                     text:
                         // swiftlint:disable:next line_length
                         "This note is not on this device any more (deleted or moved). Keep Mine keeps it deleted and moves the remote copy to the trash; Keep Remote brings the remote version back."
@@ -95,7 +95,7 @@ struct ConflictDetailView: View {
             }
             if row.isOpen, model.preview?.remoteCopyDiffers == true, model.preview?.remote != .missing {
                 SyncNotice(
-                    symbol: "info.circle.fill", tint: palette.accent,
+                    symbol: .info, tint: palette.accent,
                     text:
                         // swiftlint:disable:next line_length
                         "The copy of the remote version next to the note was changed or removed. Keep Remote installs the remote version as it arrived, not the copy."
@@ -103,7 +103,7 @@ struct ConflictDetailView: View {
             }
             if row.isLocked, model.preview?.isHidden == true {
                 SyncNotice(
-                    symbol: "lock.fill", tint: palette.muted,
+                    symbol: .lock, tint: palette.muted,
                     text:
                         // swiftlint:disable:next line_length
                         "The content of a locked note is not shown. Unlock the notes to compare the versions; the conflict can be settled without it."
@@ -118,7 +118,7 @@ struct ConflictDetailView: View {
             SizeOnlyComparison(preview: preview)
         } else if let message = placeholder(preview) {
             VStack(spacing: 8) {
-                Image(systemName: message.symbol).font(.largeTitle).foregroundStyle(palette.faint)
+                AppIconView(message.symbol, size: 39.5).foregroundStyle(palette.faint)
                 Text(message.text).foregroundStyle(palette.muted).multilineTextAlignment(.center)
             }
             .padding(30)
@@ -159,12 +159,12 @@ struct ConflictDetailView: View {
         }
     }
 
-    private func placeholder(_ preview: ConflictPreview) -> (symbol: String, text: LocalizedStringKey)? {
+    private func placeholder(_ preview: ConflictPreview) -> (symbol: AppIcon, text: LocalizedStringKey)? {
         switch (preview.mine, preview.remote) {
-        case (.locked, _), (_, .locked): ("lock.fill", "This note is locked.")
+        case (.locked, _), (_, .locked): (.lock, "This note is locked.")
         case (.undecryptable, _), (_, .undecryptable):
-            ("lock.trianglebadge.exclamationmark", "The unlocked keys cannot open this version.")
-        case (.missing, .missing): ("questionmark.folder", "Neither version is there any more.")
+            (.key, "The unlocked keys cannot open this version.")
+        case (.missing, .missing): (.folderMissing, "Neither version is there any more.")
         default: nil
         }
     }
@@ -179,7 +179,7 @@ struct ConflictDetailView: View {
     private func footer(_ row: ConflictRow) -> some View {
         VStack(spacing: 8) {
             if let resolution = row.resolution {
-                Label(resolution.title, systemImage: "checkmark.circle.fill").foregroundStyle(palette.muted)
+                Label(resolution.title, icon: .checkCircle).foregroundStyle(palette.muted)
             } else {
                 Text("Choose the version to keep. The version you do not keep stays in the history.")
                     .font(.callout)
@@ -200,7 +200,7 @@ struct ConflictDetailView: View {
 }
 
 private struct SyncNotice: View {
-    let symbol: String
+    let symbol: AppIcon
     let tint: Color
     let text: LocalizedStringKey
     var dismiss: (() -> Void)?
@@ -208,10 +208,10 @@ private struct SyncNotice: View {
 
     var body: some View {
         HStack(alignment: .firstTextBaseline, spacing: 8) {
-            Image(systemName: symbol).foregroundStyle(tint)
+            AppIconView(symbol).foregroundStyle(tint)
             Text(text).font(.callout).foregroundStyle(palette.text).frame(maxWidth: .infinity, alignment: .leading)
             if let dismiss {
-                Button(action: dismiss) { Image(systemName: "xmark").frame(minWidth: 44, minHeight: 44) }
+                Button(action: dismiss) { AppIconView(.close).frame(minWidth: 44, minHeight: 44) }
                     .buttonStyle(.plain)
                     .foregroundStyle(palette.muted)
                     .accessibilityLabel("Dismiss")
@@ -237,7 +237,7 @@ private struct SizeOnlyComparison: View {
 
     var body: some View {
         VStack(spacing: 14) {
-            Image(systemName: "doc").font(.largeTitle).foregroundStyle(palette.faint)
+            AppIconView(.file, size: 39.5).foregroundStyle(palette.faint)
             Text(
                 isLarge
                     ? "The file is too large to compare here. Choose the version to keep."

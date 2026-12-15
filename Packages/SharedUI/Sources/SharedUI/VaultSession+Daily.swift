@@ -115,6 +115,13 @@ extension VaultSession {
         if resolved != settings { settings = resolved }
         let enabled = !vault.folderRoles.isUnused(.journal)
         if enabled != dailyNotesEnabled { dailyNotesEnabled = enabled }
+        // The tasks of the archive stay out of the overviews: another folder (or none) changes what they hold. The
+        // index reads the role itself, so the views, the counts and the tags only have to read again.
+        let archive = vault.folderRoles[.archive]
+        if archive != enrichmentJob.archiveFolder {
+            enrichmentJob.archiveFolder = archive
+            indexRevision += 1
+        }
     }
 
     /// Opens the daily note of `date` (today by default) and creates it when it does not exist yet: from the
