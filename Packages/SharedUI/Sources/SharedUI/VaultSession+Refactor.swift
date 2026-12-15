@@ -41,6 +41,8 @@ public enum RefactorError: Error, Equatable, Sendable {
     case noteBeingLocked
     /// The item is on its way to the trash.
     case beingTrashed
+    /// A locked note became a plain note while the plan waited: the plan does not have its links. Plan again.
+    case planOutdated
     /// What `LinkRefactor` said.
     case refactor(LinkRefactorError)
     case other(String)
@@ -53,6 +55,8 @@ public struct RefactorPreview: Sendable, Equatable {
     public let plan: LinkChangePlan
     /// The notes locked in this vault. Their links are not in the index, so they are fixed later (when unlocked).
     public let lockedNoteCount: Int
+    /// How many permanent unlockings the vault had when the plan was made (`AsyncGate.unprotections`).
+    var unprotections = 0
     /// The paths after the operation, by what is moved.
     public var changedNoteCount: Int { plan.changedNoteCount }
     public var rewrittenLinkCount: Int { plan.rewrittenLinkCount }
@@ -81,6 +85,8 @@ extension VaultSession {
 
     /// Saves what is open, makes the index current and plans the operation. Nothing is written.
     public func planRefactor(_ request: RefactorRequest) async throws -> RefactorPreview {
+        // Read first: an unlocking that ends while the plan is made makes it outdated, never one that ends before.
+        let unprotections = refactorGate.unprotections
         guard !isLockedPath(request.path) else { throw RefactorError.lockedNote }
         if let item = root.item(at: request.path), Self.holdsProtectedAttachment(item) {
             throw RefactorError.protectedAttachment
@@ -112,7 +118,9 @@ extension VaultSession {
         } catch {
             throw RefactorError.other((error as NSError).localizedDescription)
         }
-        return RefactorPreview(request: request, plan: plan, lockedNoteCount: lockedNoteCount)
+        var preview = RefactorPreview(request: request, plan: plan, lockedNoteCount: lockedNoteCount)
+        preview.unprotections = unprotections
+        return preview
     }
 
     /// Whether `item` is a protected attachment (`pic.png.n62lock`) or a folder with one somewhere below.
@@ -199,7 +207,7 @@ extension VaultSession {
         let plan = preview.plan
         try refuseWhileBusy(plan.moves.flatMap { [$0.from, $0.to] } + plan.edits.map(\.path))
         let shown = (selection: selection, attachment: openAttachmentPath)
-        let receipt = try await changing { try refactor.apply(plan) }
+        let receipt = try await changing(plannedAt: preview.unprotections) { try refactor.apply(plan) }
         let autoLocked = await didChangeFiles(
             moves: receipt.moves.map { ($0.from, $0.to) }, edited: receipt.editedPaths, indexer: indexer,
             rewrites: receipt, shown: shown)
@@ -237,9 +245,14 @@ extension VaultSession {
     /// Runs the change of the files off the main thread and keeps its moves for the locked notes (docs/16) before
     /// anything else may read the vault for the deferred rewrites: a pass of them never sees the files after a move
     /// whose record is not written yet.
-    private func changing(_ run: @escaping @Sendable () throws -> LinkChangeReceipt) async throws -> LinkChangeReceipt {
+    /// A plan made before a permanent unlocking (`plannedAt`) is refused: the note that became plain was encrypted
+    /// then, so the plan does not rewrite its links, and no deferred rewrite reaches a plain note.
+    private func changing(
+        plannedAt: Int? = nil, _ run: @escaping @Sendable () throws -> LinkChangeReceipt
+    ) async throws -> LinkChangeReceipt {
         await refactorGate.acquire()
         defer { refactorGate.release() }
+        if let plannedAt, plannedAt != refactorGate.unprotections { throw RefactorError.planOutdated }
         let receipt: LinkChangeReceipt
         do {
             receipt = try await OffMain.job { try run() }.value

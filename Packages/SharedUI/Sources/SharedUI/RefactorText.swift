@@ -20,6 +20,8 @@ public enum RefactorText {
             )
         case .noteBeingLocked: String(localized: "The note is being locked, so nothing was written.")
         case .beingTrashed: String(localized: "The item is being moved to the trash, so nothing was written.")
+        case .planOutdated:
+            String(localized: "A locked note was unlocked meanwhile, so nothing was written. Try again.")
         case .refactor(let failure): message(failure)
         case .other(let message): message
         }

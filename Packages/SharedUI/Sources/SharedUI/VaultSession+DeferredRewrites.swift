@@ -73,6 +73,8 @@ final class AsyncGate {
         return gate
     }
 
+    /// How many permanent unlockings ran in the vault: a rename planned before one is planned without the note.
+    var unprotections = 0
     private var isHeld = false
     private var waiters: [CheckedContinuation<Void, Never>] = []
 
@@ -155,6 +157,8 @@ extension VaultSession {
                 return .failure(NoteLockFailure.linksNotUpdated)
             }
             await self.beforeUnlockConversion?()
+            // Counted before the conversion: it may fail half way, with some notes plain already.
+            self.refactorGate.unprotections += 1
             do { return .success(try await self.unlockNotesNow(at: paths)) } catch { return .failure(error) }
         }
         deferredRewriteTask = Task { _ = await work.value }

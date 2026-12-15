@@ -57,10 +57,17 @@ import VaultKit
         }
         _ = try await session.unlockNotePermanently("Secret.md.n62lock")
         session.beforeUnlockConversion = nil
-        try await #require(renaming).value
-
-        #expect(folder.exists("B.md") && !folder.exists("A.md"))
+        // Its plan was made while Secret was encrypted, so it would leave Secret's link as it is: refused.
+        await #expect(throws: RefactorError.planOutdated) { try await #require(renaming).value }
+        #expect(folder.exists("A.md") && !folder.exists("B.md"))
         #expect(folder.exists("Secret.md") && !folder.exists("Secret.md.n62lock"))
+
+        // Planned again, the rename has the note that is plain now.
+        await session.reload()
+        try await renameAToB(session)
+        #expect(folder.exists("B.md") && !folder.exists("A.md"))
+        let secret = try String(contentsOf: folder.url.appendingPathComponent("Secret.md"), encoding: .utf8)
+        #expect(secret == "See [[B]].\n")
     }
 
     /// Two windows of one vault share the gate: a rename in one cannot run inside the permanent unlocking (or a pass)

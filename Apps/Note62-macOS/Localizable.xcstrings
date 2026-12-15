@@ -81,6 +81,22 @@
         }
       }
     },
+    "A locked note was unlocked meanwhile, so nothing was written. Try again.": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Zamčená poznámka se mezitím odemkla, nic se nezapsalo. Zkuste to znovu."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "A locked note was unlocked meanwhile, so nothing was written. Try again."
+          }
+        }
+      }
+    },
     "A message can hold up to %lld images.": {
       "localizations": {
         "cs": {
