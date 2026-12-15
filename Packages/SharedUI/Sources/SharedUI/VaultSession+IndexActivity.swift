@@ -96,6 +96,10 @@ extension VaultSession {
     func startProgressConsumer() -> IndexProgressSink {
         stopProgressConsumer()
         let sink = IndexProgressSink()
+        // A new sink counts from one again; the numbering and the progress of the one it replaces would reject
+        // everything it sends (the run would look unfinished for good).
+        activity.appliedNumber = 0
+        activity.progress = nil
         activity.sink = sink
         activity.consumer = Task { [weak self] in
             for await entry in sink.stream {

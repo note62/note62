@@ -49,6 +49,37 @@ struct ReadCommandTests {
         #expect(Set(try #require(issues.first?.keys)) == ["path", "kind", "message"])
     }
 
+    @Test func indexCheckListsDifferencesWithoutChangingTheIndex() async throws {
+        #expect(await n62(["index", workspace.vaultPath] + workspace.indexArguments).code == 0)
+        let clean = try await n62(["index", workspace.vaultPath, "--check", "--json"] + workspace.indexArguments).json()
+        #expect(clean["consistent"] as? Bool == true)
+        #expect(clean["check"] as? Bool == true)
+        #expect(clean["indexNotes"] as? Int == clean["diskNotes"] as? Int)
+
+        try workspace.write("Nova poznamka.md", "# Nova")
+        let arguments = ["index", workspace.vaultPath, "--check"] + workspace.indexArguments
+        let text = await n62(arguments)
+        #expect(text.code == 0)
+        #expect(text.out.contains("Only on the disk (1):"))
+        #expect(text.out.contains("Nova poznamka.md: notIndexed"))
+        let json = try await n62(arguments + ["--json"]).json()
+        #expect(json["consistent"] as? Bool == false)
+        let differences = try #require(json["differences"] as? [[String: Any]])
+        #expect(differences.count == 1)
+        #expect(differences.first?["side"] as? String == "diskOnly")
+        #expect(Set(try #require(json["vault"] as? [String: Any]).keys) == ["id", "name", "path"])
+        // The check did not index the new note: it is still missing the second time.
+        #expect(try await n62(arguments + ["--json"]).json()["consistent"] as? Bool == false)
+    }
+
+    @Test func indexCheckNeedsAnIndexAndExcludesOtherFlags() async throws {
+        let missing = await n62(["index", workspace.vaultPath, "--check"] + workspace.indexArguments)
+        #expect(missing.code == 1)
+        #expect(missing.err.contains("n62 index"))
+        let both = await n62(["index", workspace.vaultPath, "--check", "--rebuild"] + workspace.indexArguments)
+        #expect(both.code == 2)
+    }
+
     @Test func secondIndexRunChangesNothingAndRebuildStartsOver() async throws {
         let arguments = ["index", workspace.vaultPath, "--json"] + workspace.indexArguments
         let first = try await n62(arguments).json()

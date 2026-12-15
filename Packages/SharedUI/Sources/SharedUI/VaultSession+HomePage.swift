@@ -1,10 +1,16 @@
 import Foundation
 import VaultKit
 
-// The home page of a vault (docs/09): the note a window shows when the vault is opened and when its last tab is
-// closed. It is a setting of the vault (`vault.json`), so every window and device of the vault follows it.
+// The home page of a vault (docs/09): the note a window shows when the vault is opened. Nothing opens by itself
+// when the last tab is closed. It is a setting of the vault (`vault.json`), so every window and device follows it.
 
 extension VaultSession {
+    #if os(macOS)
+    static let platformManagesTabs = true
+    #else
+    static let platformManagesTabs = false
+    #endif
+
     /// Sets the home page and writes it to `vault.json`. Returns false when the file could not be written.
     @discardableResult
     public func setHomePage(_ page: HomePage) -> Bool {
@@ -71,7 +77,7 @@ extension VaultSession {
     /// When the vault was opened: the home page becomes the active tab (an open tab with it is only activated), and
     /// the restored tabs stay. Only where a window fills itself (the Mac); `homeStartTask` lets a test wait for it.
     func openHomePageOnStart() {
-        guard fillsEmptyWindow, homePage != .none else { return }
+        guard managesTabs, homePage != .none else { return }
         homeStartTask?.cancel()
         homeStartTask = Task { [weak self] in
             guard let self, let path = await homePagePath(), !isStopped, !Task.isCancelled else { return }

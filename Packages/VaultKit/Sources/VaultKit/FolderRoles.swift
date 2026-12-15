@@ -173,6 +173,29 @@ final class FolderRoleStore: @unchecked Sendable {
 
     init(_ roles: FolderRoles) { self.roles = roles }
 
+    private final class WeakStore {
+        weak var store: FolderRoleStore?
+        init(_ store: FolderRoleStore) { self.store = store }
+    }
+    private static let registryLock = NSLock()
+    nonisolated(unsafe) private static var registry: [String: WeakStore] = [:]
+
+    /// The store of the vault folder `root`: the one the other opened ``Vault`` values of that folder in this process
+    /// already use (they then all see a change of a role at once, docs/01 "Role složek"), else a new one. An opener
+    /// that joins takes the roles it just read from `vault.json` as the current ones (pending moves stay applied).
+    static func shared(forRoot root: String, roles: FolderRoles) -> FolderRoleStore {
+        registryLock.withLock {
+            registry = registry.filter { $0.value.store != nil }
+            if let live = registry[root]?.store {
+                live.commit(roles, replayed: 0)
+                return live
+            }
+            let store = FolderRoleStore(roles)
+            registry[root] = WeakStore(store)
+            return store
+        }
+    }
+
     var value: FolderRoles {
         get { lock.withLock { roles } }
         set { lock.withLock { roles = newValue } }
@@ -205,7 +228,25 @@ final class FolderRoleStore: @unchecked Sendable {
     }
 }
 
+/// A weak view of the folder roles of one opened vault: it reads them while some copy of that ``Vault`` is alive and
+/// answers `nil` after the last copy is gone (a closed window), so a holder never keeps stale roles alive.
+public struct FolderRolesHandle: Sendable {
+    private final class Box: @unchecked Sendable {
+        weak var store: FolderRoleStore?
+        init(_ store: FolderRoleStore) { self.store = store }
+    }
+    private let box: Box
+
+    init(_ store: FolderRoleStore) { box = Box(store) }
+
+    /// The roles as they are now, or `nil` when the vault they belong to is no longer open.
+    public var roles: FolderRoles? { box.store?.value }
+}
+
 extension Vault {
+    /// A handle that follows the roles of this vault without keeping the vault open.
+    public var folderRolesHandle: FolderRolesHandle { FolderRolesHandle(folderRoleStore) }
+
     /// The folder roles as they are now (docs/01). A role may name a folder that no longer exists (it was moved or
     /// removed outside the app): ``folder(for:)`` tells.
     public var folderRoles: FolderRoles { folderRoleStore.value }
