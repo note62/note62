@@ -1,4 +1,5 @@
 import Foundation
+import IndexKit
 @_spi(Testing) import LockKit
 import Testing
 import VaultKit
@@ -307,6 +308,32 @@ import VaultKit
         #expect(await session.applyDeferredRewrites())
         #expect(try plainText(session, folder, "Arrived.md.n62lock") == "Also [[B]].\n")
         #expect(try plainText(session, folder, "Secret.md.n62lock") == "See [[B]].\n")
+    }
+
+    /// A locked note created while a pass runs (after it read the progress) keeps its links: its stamps are written
+    /// before the file, and the pass reads them again before it takes the links for original ones.
+    @Test func aNoteCreatedDuringAPassKeepsItsLinks() async throws {
+        let folder = try TempFolder()
+        let session = try await lockedVault(folder, notes: ["Secret.md": "See [[A]].\n"])
+        defer { session.stop() }
+        try await renameAToB(session)
+        try await session.locks.unlock(password: "pw")
+        #expect(await eventually { session.lockJournal.acknowledged(by: session.lockDeviceID).count == 1 })
+        let unlocked = try #require(session.locks.currentSession)
+        let records = session.lockJournal.records().filter { $0.kind == .rewrite }
+        let progressBefore = session.lockJournal.rewriteProgress()
+
+        let later = try LockedFile.encrypt(Data("See [[B]].\n".utf8), to: try session.locks.publicKey())
+        try #require(session.rewriteInclusion()).stamp(later, at: "Later.md.n62lock")
+        try later.write(to: folder.url.appendingPathComponent("Later.md.n62lock"))
+        let job = DeferredRewriteJob(
+            vault: session.vault, aliases: [:],
+            steps: records.map { $0.rewrites.map { DeferredLinkRewriter.Move(from: $0.from, to: $0.to) } },
+            stepIDs: records.map(\.id), progress: progressBefore, journal: session.lockJournal,
+            device: session.lockDeviceID, session: unlocked, key: unlocked.encryptionKey)
+        let outcome = VaultSession.replayRewrites(job)
+        #expect(!outcome.incomplete)
+        #expect(try plainText(session, folder, "Later.md.n62lock") == "See [[B]].\n")
     }
 
     /// The stamp a new encrypted note gets before it is created holds only for its own file: when the creation fails

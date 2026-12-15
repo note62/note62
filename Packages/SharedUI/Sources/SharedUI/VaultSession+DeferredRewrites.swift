@@ -250,6 +250,7 @@ extension VaultSession {
     /// Goes through the locked notes: decrypts, replays the moves, encrypts again what changed. A note that changed
     /// meanwhile (a synchronization, another window) is left as it is and the pass is incomplete.
     nonisolated static func replayRewrites(_ job: DeferredRewriteJob) -> DeferredRewriteOutcome {
+        var job = job
         let (vault, session, key) = (job.vault, job.session, job.key)
         var outcome = DeferredRewriteOutcome()
         // The notes come from the whole inventory: a folder that cannot be listed leaves its locked notes out, and
@@ -269,7 +270,13 @@ extension VaultSession {
             }
             // The records that are in this note already (a pass that stopped, another device) are not replayed.
             let hash = LockRewriteStamp.hash(of: data)
-            let applied = job.appliedSteps(of: path, hash: hash)
+            var applied = job.appliedSteps(of: path, hash: hash)
+            if applied.count < job.stepIDs.count {
+                // A note created or saved after the progress was read (another window) writes its stamps before the
+                // file, so they are on disk now: read again before its links are taken for original ones.
+                job.progress = job.journal.rewriteProgress()
+                applied = job.appliedSteps(of: path, hash: hash)
+            }
             if applied.count == job.stepIDs.count { continue }
             guard let plain = try? session.decrypt(data), let text = NoteText.decode(plain) else {
                 outcome.incomplete = true
