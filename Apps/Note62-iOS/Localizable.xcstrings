@@ -13264,6 +13264,70 @@
           }
         }
       }
+    },
+    "The search index is damaged and has to be rebuilt.": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Index hledání je poškozený a musí se postavit znovu."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The search index is damaged and has to be rebuilt."
+          }
+        }
+      }
+    },
+    "This system lacks a feature the search index needs.": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Systému chybí funkce, kterou index hledání potřebuje."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "This system lacks a feature the search index needs."
+          }
+        }
+      }
+    },
+    "The search index could not be read or written.": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Index hledání se nepodařilo přečíst nebo zapsat."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The search index could not be read or written."
+          }
+        }
+      }
+    },
+    "The search index is not available.": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Index pro hledání není k dispozici."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The search index is not available."
+          }
+        }
+      }
     }
   },
   "version": "1.0"

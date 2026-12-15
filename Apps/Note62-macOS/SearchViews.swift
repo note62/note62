@@ -1,6 +1,7 @@
 import IndexKit
 import SharedUI
 import SwiftUI
+import TasksKit
 
 private let listHeight: CGFloat = 340
 
@@ -136,10 +137,14 @@ struct VaultSearchView: View {
                 text: "Type to search the text of all notes.\nOperators: tag:name  path:folder  \"exact phrase\"")
         case .searching:
             ProgressView().controlSize(.small).frame(maxWidth: .infinity, minHeight: 90)
+        case .noResults where session.isIndexing:
+            PaletteMessage(text: indexingText, symbol: .sync)
         case .noResults:
             PaletteMessage(text: "No results.", symbol: .search)
         case .unavailable:
             PaletteMessage(text: "The search index is not available.", symbol: .alert)
+        case .failed where session.isIndexing:
+            PaletteMessage(text: indexingText, symbol: .sync)
         case .failed(let message):
             PaletteMessage(text: "The search failed: \(message)", symbol: .alert)
         case .results:
@@ -151,6 +156,20 @@ struct VaultSearchView: View {
                 },
                 row: { index in SearchResultRow(result: model.results[index]) })
         }
+    }
+
+    /// The progress of the indexing the search results wait for ("Indexing… (3 of 12)").
+    private var indexingFooter: LocalizedStringKey {
+        guard let progress = session.indexProgress, progress.total > 0 else { return "Indexing…" }
+        return "Indexing… (\(CountText.number(progress.processed)) of \(CountText.number(progress.total)))"
+    }
+
+    private var indexingText: LocalizedStringKey {
+        guard let progress = session.indexProgress, progress.total > 0 else {
+            return "Indexing… Results appear as the notes are indexed."
+        }
+        let done = CountText.number(progress.processed)
+        return "Indexing… (\(done) of \(CountText.number(progress.total))) Results appear as the notes are indexed."
     }
 
     private var footer: some View {
@@ -166,8 +185,8 @@ struct VaultSearchView: View {
                 )
                 .controlSize(.small)
             }
-            if session.indexState == .building {
-                Label("Indexing…", icon: .sync)
+            if session.isIndexing {
+                Label(indexingFooter, icon: .sync)
             } else if session.isEnriching {
                 Label("Indexing meaning and attachments…", icon: .sync)
             } else if case .failed = session.indexState {

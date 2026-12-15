@@ -24592,6 +24592,362 @@
           }
         }
       }
+    },
+    "Scanning the vault…": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Procházím vault…"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Scanning the vault…"
+          }
+        }
+      }
+    },
+    "Indexing %@ of %@": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Indexuji %@ z %@"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Indexing %@ of %@"
+          }
+        }
+      }
+    },
+    "Preparing search %@ of %@": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Připravuji hledání %@ z %@"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Preparing search %@ of %@"
+          }
+        }
+      }
+    },
+    "The vault is being indexed. Tasks, links and search fill in as the notes are done.": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Vault se indexuje. Úkoly, odkazy a hledání se doplňují, jak jsou poznámky hotové."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The vault is being indexed. Tasks, links and search fill in as the notes are done."
+          }
+        }
+      }
+    },
+    "Index error": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Chyba indexu"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Index error"
+          }
+        }
+      }
+    },
+    "The index of the vault has a problem: %@": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "S indexem vaultu je problém: %@"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The index of the vault has a problem: %@"
+          }
+        }
+      }
+    },
+    "Indexing… (%@ of %@)": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Indexuji… (%@ z %@)"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Indexing… (%@ of %@)"
+          }
+        }
+      }
+    },
+    "Indexing… Results appear as the notes are indexed.": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Indexuji… Výsledky se objeví, jak budou poznámky zaindexované."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Indexing… Results appear as the notes are indexed."
+          }
+        }
+      }
+    },
+    "Indexing… (%@ of %@) Results appear as the notes are indexed.": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Indexuji… (%@ z %@) Výsledky se objeví, jak budou poznámky zaindexované."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Indexing… (%@ of %@) Results appear as the notes are indexed."
+          }
+        }
+      }
+    },
+    "The search index is damaged and has to be rebuilt.": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Index hledání je poškozený a musí se postavit znovu."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The search index is damaged and has to be rebuilt."
+          }
+        }
+      }
+    },
+    "This system lacks a feature the search index needs.": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Systému chybí funkce, kterou index hledání potřebuje."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "This system lacks a feature the search index needs."
+          }
+        }
+      }
+    },
+    "The search index could not be read or written.": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Index hledání se nepodařilo přečíst nebo zapsat."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The search index could not be read or written."
+          }
+        }
+      }
+    },
+    "Files the index skipped or read with a warning. The rest of the vault is indexed.": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Soubory, které index vynechal nebo přečetl s varováním. Zbytek vaultu je zaindexovaný."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Files the index skipped or read with a warning. The rest of the vault is indexed."
+          }
+        }
+      }
+    },
+    "Problems found while indexing": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Problémy při indexování"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Problems found while indexing"
+          }
+        }
+      }
+    },
+    "A symbolic link, not followed.": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Symbolický odkaz, nesleduje se."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "A symbolic link, not followed."
+          }
+        }
+      }
+    },
+    "Cannot be read: %@": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Nejde přečíst: %@"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Cannot be read: %@"
+          }
+        }
+      }
+    },
+    "Not UTF-8 text, not indexed.": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Není to text v UTF-8, nezaindexováno."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Not UTF-8 text, not indexed."
+          }
+        }
+      }
+    },
+    "A folder reached under another path, skipped.": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Složka dostupná pod jinou cestou, vynechána."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "A folder reached under another path, skipped."
+          }
+        }
+      }
+    },
+    "Invalid frontmatter, indexed without properties.": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Neplatný frontmatter, zaindexováno bez vlastností."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Invalid frontmatter, indexed without properties."
+          }
+        }
+      }
+    },
+    "%lld indexing problems": {
+      "localizations": {
+        "cs": {
+          "variations": {
+            "plural": {
+              "one": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld problém s indexem"
+                }
+              },
+              "few": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld problémy s indexem"
+                }
+              },
+              "many": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld problému s indexem"
+                }
+              },
+              "other": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld problémů s indexem"
+                }
+              }
+            }
+          }
+        },
+        "en": {
+          "variations": {
+            "plural": {
+              "one": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld indexing problem"
+                }
+              },
+              "other": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld indexing problems"
+                }
+              }
+            }
+          }
+        }
+      }
     }
   },
   "version": "1.0"

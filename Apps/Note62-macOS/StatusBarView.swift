@@ -112,7 +112,7 @@ struct WindowStatusBar: View {
 
     /// Not for a locked note (the index leaves it out) and not before the index is ready for the first time.
     private func showsBacklinks(of note: OpenNote) -> Bool {
-        session.indexState == .ready && session.index != nil && session.root.item(at: note.path)?.isLocked != true
+        session.index != nil && session.root.item(at: note.path)?.isLocked != true
     }
 
     private struct BacklinkKey: Hashable {
@@ -200,27 +200,6 @@ struct StatusItemButton<Label: View>: View {
         .buttonStyle(.plain)
         .onHover { hovering = $0 }
         .help(help)
-    }
-}
-
-/// The indexing of the vault (and the work on the attachments for the search) while it goes on; nothing otherwise.
-private struct IndexingStatus: View {
-    let session: VaultSession
-
-    var body: some View {
-        if session.indexState == .building {
-            HStack(spacing: 4) {
-                AppIconView(.sync, size: 11.5)
-                Text("Indexing…")
-            }
-            .help(Text("The vault is being indexed"))
-        } else if session.isEnriching {
-            HStack(spacing: 4) {
-                AppIconView(.sync, size: 11.5)
-                Text("Preparing search…")
-            }
-            .help(Text("Notes and attachments are being prepared for the search"))
-        }
     }
 }
 
