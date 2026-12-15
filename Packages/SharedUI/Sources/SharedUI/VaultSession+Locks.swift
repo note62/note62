@@ -364,13 +364,16 @@ extension VaultSession {
         try await protectHistory(of: paths, reopening: reopened)
         for observer in observers.protection.values { observer(paths) }
         // Until the plain files are gone nothing may open or write them (a late autosave would bring one back).
+        // Held by this operation (another window may lock some of the same notes; each releases only its own hold).
         let locking = Set(paths.map(VaultPath.normalized))
-        pathsBeingLocked.formUnion(locking)
         let vault = vault
+        vault.lockGate.begin(locking)
         let outcomes = await OffMain.job {
-            paths.map { path in (path, Self.encryptInPlace(vault: vault, path: path, key: key)) }
+            // A write that began before the notes were marked finishes first; later ones are refused by the vault.
+            vault.lockGate.waitForWriters(of: locking)
+            return paths.map { path in (path, Self.encryptInPlace(vault: vault, path: path, key: key)) }
         }.value
-        pathsBeingLocked.subtract(locking)
+        vault.lockGate.end(locking)
         scrubWanted = true
         return await finish(outcomes, reopen: reopened, lockSession: lockSession)
     }
