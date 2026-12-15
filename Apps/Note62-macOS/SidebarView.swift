@@ -102,10 +102,7 @@ private struct SidebarHeader: View {
                     session.collapseAll()
                 }
             } else {
-                Text(section.title)
-                    .chromeFont(13, .semibold)
-                    .foregroundStyle(chrome.text)
-                    .accessibilityAddTraits(.isHeader)
+                // No title: the ribbon already says which section is open.
                 Spacer(minLength: 0)
                 if section == .views { NewViewMenu(session: session) }
                 if section == .tasks { NewTaskButton(session: session) }
