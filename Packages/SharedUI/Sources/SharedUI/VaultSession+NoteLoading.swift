@@ -1,4 +1,5 @@
 import Foundation
+import LockKit
 import VaultKit
 
 extension VaultSession {
@@ -53,5 +54,18 @@ extension VaultSession {
             }
         }
         applyPendingReveal(path)
+    }
+
+    /// An encrypted copy of a plain note that was locked elsewhere meanwhile, never replacing a file; stamped as a new
+    /// note (its text has every rewrite record, docs/16). `nil` when the vault has no key.
+    func lockedCopyWriter() -> OpenNote.CopyWriter? {
+        guard let key = try? locks.publicKey() else { return nil }
+        let vault = vault
+        let included = rewriteInclusion()
+        return { text, copyPath in
+            let encrypted = try LockedFile.encrypt(Data(text.utf8), to: key)
+            try included?.stamp(encrypted, at: copyPath)  // the copy is not written without them
+            try vault.createFile(encrypted, at: copyPath)
+        }
     }
 }

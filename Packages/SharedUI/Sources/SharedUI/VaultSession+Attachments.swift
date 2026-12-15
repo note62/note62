@@ -123,6 +123,9 @@ extension VaultSession {
             // any other file (an attachment) as `name.ext.n62lock`. Without the keys it is refused (never stored
             // readable).
             var key: LockPublicKey?
+            // A note encrypted here is written against the vault as it is now: stamped as having every rewrite
+            // record (docs/16), or the older renames would be replayed on its links.
+            var inclusion: RewriteInclusion?
             if isInLockedFolder(folder) {
                 guard let publicKey = try? locks.publicKey() else {
                     attachmentFailure = AttachmentFailure(
@@ -145,11 +148,14 @@ extension VaultSession {
                     }
                     data = encrypted
                     fileExtension = "md." + LockedFile.pathExtension
+                    inclusion = rewriteInclusion()
                 } else {
                     key = publicKey
                 }
             }
-            let path = create(data, inFolder: folder, failureName: name, taken: &taken, encryptWith: key) { isTaken in
+            let path = create(
+                data, inFolder: folder, failureName: name, taken: &taken, encryptWith: key, stampWith: inclusion
+            ) { isTaken in
                 AttachmentNaming.firstFree(stem: stem, fileExtension: fileExtension, isTaken: isTaken)
             }
             if let path {
@@ -210,7 +216,8 @@ extension VaultSession {
     /// link says) and the stored one (what is in the tree). A file over ``LockedAttachment/maximumPlainSize`` is refused then.
     private func create(
         _ data: Data, inFolder folder: String, failureName: String, taken: inout Set<String>,
-        encryptWith key: LockPublicKey? = nil, makeName: ((String) -> Bool) -> String
+        encryptWith key: LockPublicKey? = nil, stampWith inclusion: RewriteInclusion? = nil,
+        makeName: ((String) -> Bool) -> String
     ) -> (plain: String, stored: String)? {
         var content = data
         if let key {
@@ -240,6 +247,8 @@ extension VaultSession {
                 continue
             }
             do {
+                // The stamps come first and are bound to this file; when they cannot be written the note is refused.
+                try inclusion?.stamp(content, at: stored)
                 try vault.createFile(content, at: stored)
                 taken.insert(VaultPath.folded(fileName))
                 addToTree(stored)

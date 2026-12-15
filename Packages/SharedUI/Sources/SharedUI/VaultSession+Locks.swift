@@ -190,16 +190,6 @@ extension VaultSession {
         return OpenNote.Access(writer: writer, reader: reader, copy: copy)
     }
 
-    /// Writes a copy of a plain note that was locked elsewhere meanwhile: encrypted to the public key (no unlock
-    /// needed), never replacing a file. `nil` when the vault has no key.
-    func lockedCopyWriter() -> OpenNote.CopyWriter? {
-        guard let key = try? locks.publicKey() else { return nil }
-        let vault = vault
-        return { text, copyPath in
-            try vault.createFile(try LockedFile.encrypt(Data(text.utf8), to: key), at: copyPath)
-        }
-    }
-
     private enum FileState { case missing, file, other }
 
     /// What is at `url` now, without following a link: nothing, a regular file, or something else (a folder, a link).

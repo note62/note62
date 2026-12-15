@@ -178,4 +178,49 @@ import VaultKit
         let plain = try unlocked.decrypt(try fileBytes(folder, "Diary.md.n62lock"))
         #expect(String(data: plain, encoding: .utf8) == "See [[B]].\n")
     }
+
+    /// A Markdown file dropped into a locked folder after a rename is encrypted with the stamps of a new note: its
+    /// links are written against the vault as it is now and are not moved again by the older records.
+    @Test func aNoteImportedIntoALockedFolderAfterTheRenameKeepsItsLinks() async throws {
+        let folder = try TempFolder()
+        try folder.write("folder/B.md", "# Other B\n")
+        try folder.write("Locked/Keep.md", "# Keep\n")
+        let outside = try TempFolder()
+        try outside.write("Dropped.md", "See [[B]].\n")
+        let session = try await lockedVault(folder)
+        defer { session.stop() }
+        if session.locks.currentSession == nil { try await session.locks.unlock(password: "pw") }
+        _ = try await session.lockFolder("Locked")
+        session.lockNotes()
+        try await renameAToB(session)
+
+        let stored = session.importFiles([outside.url.appendingPathComponent("Dropped.md")], intoFolder: "Locked")
+        #expect(stored.count == 1)
+        #expect(folder.exists("Locked/Dropped.md.n62lock"))
+
+        try await session.locks.unlock(password: "pw")
+        #expect(await session.applyDeferredRewrites())
+        let unlocked = try #require(session.locks.currentSession)
+        let plain = try unlocked.decrypt(try fileBytes(folder, "Locked/Dropped.md.n62lock"))
+        #expect(String(data: plain, encoding: .utf8) == "See [[B]].\n", "not [[folder/B]]")
+    }
+
+    /// The encrypted copy of a plain note that was locked elsewhere meanwhile has the text of a plain note: it is
+    /// stamped as a new note and the older records are not replayed on it.
+    @Test func theEncryptedCopyOfAPlainNoteKeepsItsLinks() async throws {
+        let folder = try TempFolder()
+        try folder.write("folder/B.md", "# Other B\n")
+        let session = try await lockedVault(folder)
+        defer { session.stop() }
+        try await renameAToB(session)
+
+        let write = try #require(session.lockedCopyWriter())
+        try write("See [[B]].\n", "Diary (local copy).md.n62lock")
+
+        try await session.locks.unlock(password: "pw")
+        #expect(await session.applyDeferredRewrites())
+        let unlocked = try #require(session.locks.currentSession)
+        let plain = try unlocked.decrypt(try fileBytes(folder, "Diary (local copy).md.n62lock"))
+        #expect(String(data: plain, encoding: .utf8) == "See [[B]].\n", "not [[folder/B]]")
+    }
 }
