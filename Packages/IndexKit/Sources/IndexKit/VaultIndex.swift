@@ -111,7 +111,7 @@ public final class VaultIndex: Sendable {
     public func erase() async throws {
         try await write { db in
             for table in [
-                "chunk_vectors", "chunks", "attachment_fts", "attachment_text",
+                "chunk_vectors", "chunk_failures", "chunks", "attachment_fts", "attachment_text",
                 "links", "tags", "headings", "aliases", "tasks", "notes_fts", "notes", "attachments", "issues",
                 "orphan_tasks", "pending_tasks", "pending_hints", "removed_notes",
             ] {

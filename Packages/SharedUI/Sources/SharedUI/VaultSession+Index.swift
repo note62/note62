@@ -142,6 +142,8 @@ extension VaultSession {
                 }.value
                 guard let self, !Task.isCancelled else { return }
                 job.enricher = IndexEnricher(vault: vault, index: index, embedder: embedder, extractor: extractor)
+                // What the device cannot do is not waiting to be done: it must not keep the status bar busy.
+                job.backlogParts = (chunks: embedder != nil, attachments: extractor != nil)
                 self.embedder = embedder
             }
             guard let enricher = job.enricher else { return }
@@ -178,9 +180,11 @@ extension VaultSession {
 
     /// Reads how much of the background work is left, for the status bar. `reset` starts a new run of the work.
     func updateEnrichmentProgress(index: VaultIndex, reset: Bool = false) async {
-        guard let backlog = try? await index.enrichmentBacklog(), !Task.isCancelled, enrichment == .system else {
-            return
-        }
+        let parts = enrichmentJob.backlogParts
+        guard
+            let backlog = try? await index.enrichmentBacklog(chunks: parts.chunks, attachments: parts.attachments),
+            !Task.isCancelled, enrichment == .system
+        else { return }
         let remaining = backlog.chunks + backlog.attachments
         let total = reset ? remaining : max(remaining, activity.enrichment?.total ?? 0)
         let next = remaining > 0 ? EnrichmentProgress(remaining: remaining, total: total) : nil
@@ -541,6 +545,8 @@ final class EnrichmentJob {
     @ObservationIgnored var again = false
     @ObservationIgnored var isRunning = false
     @ObservationIgnored var enricher: IndexEnricher?
+    /// What the models of the device can do, for the backlog the status bar counts.
+    @ObservationIgnored var backlogParts = (chunks: true, attachments: true)
     @ObservationIgnored var settle: Task<Void, Never>?
     /// What the status bar shows of the index work (progress of the runs, files it could not read).
     let indexActivity = IndexActivity()
