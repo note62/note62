@@ -14,6 +14,8 @@ extension VaultIndex {
     ///   asks for) is that folder or lies in it: a view that names the archive gets what is in it.
     /// - A note with `task_scope: local` in its frontmatter (docs/07): its checklist is for the note only. The flag
     ///   is stored with the note, so a change of the property shows after the note is indexed again.
+    /// - The folders with the role "Tasks only in notes", with the folders below them: the same as the property in
+    ///   every note there. Unlike the archive there is no exception for a view that names the folder.
     ///
     /// Tasks of one note (``tasks(inNote:)``) and one task by its identity (``task(id:)``) are not an overview and
     /// are not filtered.
@@ -37,6 +39,7 @@ extension VaultIndex {
             let wanted = Self.normalizedFolder(folder)
             if wanted.map({ !VaultPath.isDescendant($0, of: archive) }) ?? true { leaveOut(archive) }
         }
+        for local in localTaskFolders.compactMap(Self.usableFolder) { leaveOut(local) }
         return (conditions, arguments)
     }
 

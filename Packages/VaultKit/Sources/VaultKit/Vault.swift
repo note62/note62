@@ -17,6 +17,9 @@ public struct VaultManifest: Codable, Sendable, Equatable {
     /// Roles the user chose not to use ("Don't use"), by role name: different from a role that has no folder
     /// yet, which falls back to its default folder. `nil` when there are none.
     public var unusedRoles: [String]?
+    /// Folders with the role "Tasks only in notes" (docs/07): their tasks stay out of the overviews. Unlike the
+    /// roles in ``folderRoles`` any number of folders may have it. `nil` when there are none.
+    public var localTaskFolders: [String]?
     /// The home page of the vault (docs/09), by key (`kind`, `path`); `nil` for none. Use ``HomePage`` to read it.
     public var homePage: [String: String]?
 }
@@ -59,7 +62,9 @@ public struct Vault: Sendable {
         lockGate = NoteLockGate.shared(forRoot: rootURL)
         // One store per vault folder in the process: a role changed in one window is the role of every window.
         folderRoleStore = FolderRoleStore.shared(
-            forRoot: rootURL.path, roles: FolderRoles(stored: manifest.folderRoles, unused: manifest.unusedRoles))
+            forRoot: rootURL.path,
+            roles: FolderRoles(
+                stored: manifest.folderRoles, unused: manifest.unusedRoles, localTasks: manifest.localTaskFolders))
         self.ignoreRules = ignoreRules
     }
 
@@ -184,7 +189,9 @@ public struct Vault: Sendable {
         guard let existing, var merged = (try? JSONSerialization.jsonObject(with: existing)) as? [String: Any],
             let known = (try? JSONSerialization.jsonObject(with: plain)) as? [String: Any]
         else { return plain }
-        let knownKeys = ["vaultID", "formatVersion", "name", "folderRoles", "unusedRoles", "homePage"]
+        let knownKeys = [
+            "vaultID", "formatVersion", "name", "folderRoles", "unusedRoles", "localTaskFolders", "homePage",
+        ]
         for key in knownKeys { merged[key] = known[key] }
         for (key, value) in known { merged[key] = value }
         let options: JSONSerialization.WritingOptions = [.prettyPrinted, .sortedKeys, .withoutEscapingSlashes]

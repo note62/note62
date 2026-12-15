@@ -46,6 +46,8 @@ public final class VaultIndex: Sendable {
     /// The folder with the role Archive, read whenever a task overview is built, so that a change of the role shows
     /// at once (docs/07, "Archiv a koš"). `nil` when the vault has none.
     var archiveFolder: String? { archiveRoles.folder() }
+    /// The folders with the role "Tasks only in notes", read the same way (docs/07, "Lokální úkoly").
+    var localTaskFolders: [String] { archiveRoles.localTaskFolders() }
     let archiveRoles: ArchiveRoleSource
 
     init(

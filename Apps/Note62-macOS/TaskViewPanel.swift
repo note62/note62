@@ -49,7 +49,7 @@ struct TaskViewPanel: View {
     }
 
     private var rolesKey: String {
-        session.vault.folderRoles.assigned.map { "\($0.role.rawValue)=\($0.path)" }.joined(separator: ";")
+        session.vault.folderRoles.fingerprint
     }
 
     /// "6 tasks"; the Today view lists the overdue tasks too, so it counts both ("6 today · 55 overdue").
