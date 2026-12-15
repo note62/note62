@@ -29,6 +29,7 @@ enum SettingsTab {
     static let editor = "editor"
     static let vault = "vault"
     static let security = "security"
+    static let diagnostics = "diagnostics"
 }
 
 // MARK: - Sync status

@@ -182,7 +182,11 @@ Zkratky půjdou přemapovat v nastavení (pozdější verze).
 | Úkoly | přepínač notifikací, výchozí čas notifikací, notifikace bez času, délka odložení, Připomínky a Kalendář (Mac: pane Úkoly, zatím bez Připomínek a Kalendáře) |
 | Synchronizace | služba, účet, šifrování, vyloučené soubory, historie verzí (hotová část: server, přihlášení, test, zapnutí, viz níže) |
 | Agent | ACP agenti (cesty, vzdálené), API klíče, výchozí model, vyloučené složky |
-| Diagnostika | logy, přestavění indexu, reset synchronizace |
+| Diagnostika | logy, přestavění indexu, reset synchronizace. Mac: hotová je kontrola „Index a disk“ (viz „Diagnostika indexu“ níže) |
+
+### Diagnostika indexu (Mac, #575)
+
+Nastavení › Diagnostika (ikona klíče, poslední karta) ukazuje rozdíl mezi indexem a diskem pro vault okna, které bylo aktivní naposled (banner nad kartou říká, který to je). Bez otevřeného vaultu panel řekne, že je potřeba vault otevřít. Kontrola běží jen po stisku tlačítka „Zkontrolovat index proti disku“ (ne při otevření nastavení), mimo hlavní vlákno (`VaultIndex.compareNotes(with:)`, [01](01-architektura.md#chyby-a-diagnostika)) a index nemění. Za běhu je vedle tlačítka ukazatel průběhu a text; chyba (třeba index, který ještě není otevřený) se ukáže srozumitelnou větou v panelu. Výsledek: počet poznámek v indexu, na disku a v indexu ve skrytých složkách (`.obsidian` apod.), a když se liší, dva seznamy, „Jen v indexu“ a „Jen na disku“, s cestou a důvodem u každé položky. Seznamy ukazují nejvýš 200 položek od každého druhu (počty zůstávají přesné). Zobrazují se jen cesty a důvody, nikdy obsah poznámek. Když index ještě běží, panel upozorní, že některé rozdíly samy zmizí. Logika (`IndexDiagnosticsModel`, texty důvodů `IndexDiagnosticsText`) je v `SharedUI` s testy, pohled v `Apps/Note62-macOS/DiagnosticsSettingsView.swift`. Zbytek karty (export logů, přestavění indexu, reset synchronizace) zatím chybí; na iOS panel není.
 
 ### Okno „O aplikaci Note62“ (Mac, #367)
 
