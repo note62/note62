@@ -1,4 +1,5 @@
 import Foundation
+import LockKit
 import VaultKit
 
 /// A file on the local side, as the scan sees it.
@@ -284,6 +285,16 @@ public struct VaultLocalStore: SyncLocalStore {
     }
 
     public func write(_ data: Data, to path: String, expectedHash: String?) async throws -> Bool {
+        // A journal file (the acknowledgement of this device above all) is compared and replaced while the lock
+        // journal of this process writes none: an editor save that carries rewrite stamps over in between would
+        // otherwise be overwritten by the older merge (docs/16).
+        guard isJournal(path) else { return try writeNow(data, to: path, expectedHash: expectedHash) }
+        return try LockJournalStorage.whileAcknowledgementsWait {
+            try writeNow(data, to: path, expectedHash: expectedHash)
+        }
+    }
+
+    private func writeNow(_ data: Data, to path: String, expectedHash: String?) throws -> Bool {
         let url = isJournal(path) ? try journalURL(path) : try vault.url(for: path)
         var exists = FileManager.default.fileExists(atPath: url.path)
         if exists && expectedHash == nil && !isJournal(path) && Self.removeFolderWithoutFiles(at: url) {

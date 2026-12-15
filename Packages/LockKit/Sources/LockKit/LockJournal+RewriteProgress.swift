@@ -66,6 +66,13 @@ extension LockJournalStorage {
     /// what the other has just written. One lock for the process: every vault and window goes through it.
     static let acknowledgementWrites = NSLock()
 
+    /// Runs `body` while no acknowledgement or rewrite progress of this process is written: for a writer of the
+    /// acknowledgement file outside this type (the synchronization, which compares and replaces it), so that a stamp
+    /// written meanwhile is not replaced by an older merge.
+    public static func whileAcknowledgementsWait<T>(_ body: () throws -> T) rethrows -> T {
+        try acknowledgementWrites.withLock(body)
+    }
+
     /// What this device recorded about the `rewrite` records it applied: record id, then note path.
     func rewriteProgress(by device: String) -> [String: [String: String]] {
         guard LockBytes.isValidKeyID(device),
