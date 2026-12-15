@@ -4,8 +4,7 @@ import SwiftUI
 import TasksKit
 import VaultKit
 
-/// Backlinks of the open note (docs/09): the notes that link to it with the lines, and the notes that only
-/// mention its name, with a button that turns the mention into a link.
+/// Backlinks of the open note (docs/09): the notes that link to it.
 struct BacklinksPanel: View {
     let session: VaultSession
     @State private var result = BacklinksResult()
@@ -89,43 +88,8 @@ struct BacklinksPanel: View {
                     .padding(.bottom, 4)
                     .accessibilityElement(children: .contain)
                 }
-                PanelSectionTitle(
-                    title: "Mention the name", count: result.unlinked.count,
-                    help: "Notes that have the name or an alias of this note as plain text, without a link.")
-                ForEach(result.unlinked) { mention in
-                    VStack(alignment: .leading, spacing: 1) {
-                        HStack(spacing: 6) {
-                            Button {
-                                session.open(mention.path, line: mention.line)
-                            } label: {
-                                HStack(spacing: 6) {
-                                    AppIconView(.note, size: 12).foregroundStyle(chrome.muted)
-                                    Text(mention.title).lineLimit(1)
-                                }
-                                .chromeFont(12.5, .medium)
-                                .foregroundStyle(chrome.text)
-                            }
-                            .buttonStyle(.plain)
-                            Spacer(minLength: 0)
-                            Button("Add link") { link(mention) }
-                                .controlSize(.small)
-                                .help("Turns the first mention in this note into a link [[Name]]")
-                                .accessibilityLabel(Text("Add link to the mention in \(mention.title)"))
-                        }
-                    }
-                    .padding(.horizontal, 14)
-                    .padding(.vertical, 3)
-                }
             }
             .padding(.bottom, 8)
-        }
-    }
-
-    private func link(_ mention: UnlinkedMention) {
-        guard let path = notePath else { return }
-        Task {
-            await session.link(mention, to: path)
-            await reload()
         }
     }
 }

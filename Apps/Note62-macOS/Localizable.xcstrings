@@ -193,38 +193,6 @@
         }
       }
     },
-    "Add link": {
-      "localizations": {
-        "cs": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Vytvořit odkaz"
-          }
-        },
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Add link"
-          }
-        }
-      }
-    },
-    "Add link to the mention in %@": {
-      "localizations": {
-        "cs": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Vytvořit odkaz ze zmínky v poznámce %@"
-          }
-        },
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Add link to the mention in %@"
-          }
-        }
-      }
-    },
     "Add Sort": {
       "localizations": {
         "cs": {
@@ -513,22 +481,6 @@
         }
       }
     },
-    "Mention the name": {
-      "localizations": {
-        "cs": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Zmiňují název"
-          }
-        },
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Mention the name"
-          }
-        }
-      }
-    },
     "No favorites": {
       "localizations": {
         "cs": {
@@ -541,22 +493,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "No favorites"
-          }
-        }
-      }
-    },
-    "Notes that have the name or an alias of this note as plain text, without a link.": {
-      "localizations": {
-        "cs": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Poznámky, které mají název nebo alias této poznámky jen jako text, bez odkazu."
-          }
-        },
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Notes that have the name or an alias of this note as plain text, without a link."
           }
         }
       }
@@ -845,22 +781,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "This is not an image the agent can receive."
-          }
-        }
-      }
-    },
-    "Turns the first mention in this note into a link [[Name]]": {
-      "localizations": {
-        "cs": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Udělá z první zmínky v této poznámce odkaz [[Název]]"
-          }
-        },
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Turns the first mention in this note into a link [[Name]]"
           }
         }
       }
