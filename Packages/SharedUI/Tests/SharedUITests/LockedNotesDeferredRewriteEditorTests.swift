@@ -180,4 +180,40 @@ import VaultKit
         #expect(await session.applyDeferredRewrites())
         #expect(try plainText(session, folder, "Later (copy).md.n62lock") == "See [[B]].\n", "not [[folder/B]]")
     }
+
+    /// As above, but its folder is renamed after the save: the unchanged stamp is at the path the note had then, and
+    /// the lookup follows the move backwards as the pass does.
+    @Test func aReopenedNoteKeepsItsRecordsAfterItsFolderWasRenamed() async throws {
+        let folder = try TempFolder()
+        let session = try await lockedVault(
+            folder, notes: ["Secret.md": "See [[A]].\n"], plain: ["notes/Later.md": "See [[A]].\n"])
+        defer { session.stop() }
+        try await renameAToB(session)
+        try await session.locks.unlock(password: "pw")
+        #expect(await eventually { session.lockJournal.acknowledged(by: session.lockDeviceID).count == 1 })
+        try await session.lockNote("notes/Later.md")
+        if session.locks.currentSession == nil { try await session.locks.unlock(password: "pw") }
+        let (key, vault, holder) = (try session.locks.publicKey(), session.vault, session.locks.sessionHolder)
+        let (carry, copier, lookup) = (
+            session.rewriteProgressCarrier(), session.rewriteProgressCopier(), session.rewritesAppliedLookup()
+        )
+        let saved = VaultSession.lockedAccess(
+            vault: vault, path: "notes/Later.md.n62lock", key: key, sessions: holder,
+            state: LockedFileState(try fileBytes(folder, "notes/Later.md.n62lock"), plain: nil),
+            carryProgress: carry, markCopy: copier, appliedRecords: lookup)
+        _ = try saved.writer("See [[B]] edited.\n", "")
+        let preview = try await session.planRefactor(.rename(path: "notes", name: "diary"))
+        try await session.applyRefactor(preview)
+        #expect(folder.exists("diary/Later.md.n62lock"))
+        // Opened again at its new path, from the file the save wrote.
+        let reopened = VaultSession.lockedAccess(
+            vault: vault, path: "diary/Later.md.n62lock", key: key, sessions: holder,
+            state: LockedFileState(try fileBytes(folder, "diary/Later.md.n62lock"), plain: nil),
+            carryProgress: carry, markCopy: copier, appliedRecords: lookup)
+        let writeCopy = try #require(reopened.copy)
+        try writeCopy("See [[B]].\n", "diary/Later (copy).md.n62lock")
+
+        #expect(await session.applyDeferredRewrites())
+        #expect(try plainText(session, folder, "diary/Later (copy).md.n62lock") == "See [[B]].\n", "not [[folder/B]]")
+    }
 }

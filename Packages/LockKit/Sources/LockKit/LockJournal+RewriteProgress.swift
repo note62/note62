@@ -113,13 +113,16 @@ extension LockJournalStorage {
     }
 
     /// The records that some note's progress counts as applied to the file with hash `hash` (any path, any device):
-    /// a copy made from the text of that file has them too. With `path` (the locked note the file is at), also the
-    /// records with an unchanged stamp for that note (looked at, or locked after the record), which hold for any of
-    /// its files: a save in the editor does not carry them, so the hash of a later file is not in them.
-    public func rewritesApplied(toFileWithHash hash: String, at path: String? = nil) -> [String] {
+    /// a copy made from the text of that file has them too. `paths` gives, by record id, the paths the locked note
+    /// the file belongs to had when a stamp for the record could be written (its path now and, before later moves of
+    /// it or its folder, its earlier ones): the records with an unchanged stamp at one of them (looked at, or locked
+    /// after the record) count too, as they hold for any of its files and a save in the editor does not carry them.
+    public func rewritesApplied(
+        toFileWithHash hash: String, notePaths paths: (_ record: String) -> Set<String> = { _ in [] }
+    ) -> [String] {
         rewriteProgress().compactMap { record, notes in
             let named = notes.values.contains { $0.contains { $0.names(fileWithHash: hash) } }
-            let unchanged = path.flatMap { notes[$0] }?.contains { $0.before == $0.after } == true
+            let unchanged = paths(record).contains { notes[$0]?.contains { $0.before == $0.after } == true }
             return named || unchanged ? record : nil
         }
     }

@@ -1,4 +1,5 @@
 import Foundation
+import IndexKit
 import LockKit
 import VaultKit
 
@@ -24,6 +25,13 @@ extension DeferredRewriteJob {
     /// The paths the note had when the record of `step` was applied: its path now and what the later moves (the
     /// records after it) turn into it when followed backwards. The stamp may have been written at any point between.
     func stampPaths(of plain: String, forStep step: Int) -> Set<String> {
+        Self.stampPaths(of: plain, forStep: step, steps: steps)
+    }
+
+    /// `stampPaths(of:forStep:)` over the moves `steps` of the records in their order.
+    static func stampPaths(
+        of plain: String, forStep step: Int, steps: [[DeferredLinkRewriter.Move]]
+    ) -> Set<String> {
         var paths: Set<String> = [plain]
         var index = steps.count - 1
         while index > step {
@@ -69,7 +77,18 @@ extension VaultSession {
     /// The rewrite records a locked file has applied, by the hash of the file (what its stamps say now).
     func rewritesAppliedLookup() -> @Sendable (_ hash: String, _ path: String) -> [String] {
         let journal = lockJournal
-        return { hash, path in journal.rewritesApplied(toFileWithHash: hash, at: path) }
+        return { hash, path in
+            // The unchanged stamps are keyed by the path the note had then: later moves are followed backwards.
+            let records = journal.records().filter { $0.kind == .rewrite }
+            let steps = records.map { $0.rewrites.map { DeferredLinkRewriter.Move(from: $0.from, to: $0.to) } }
+            let index = Dictionary(records.enumerated().map { ($1.id, $0) }, uniquingKeysWith: { first, _ in first })
+            let plain = path.hasSuffix(Vault.lockedSuffix) ? String(path.dropLast(Vault.lockedSuffix.count)) : path
+            return journal.rewritesApplied(toFileWithHash: hash) { record in
+                guard let step = index[record] else { return [path] }
+                let paths = DeferredRewriteJob.stampPaths(of: plain, forStep: step, steps: steps)
+                return Set(paths.map { $0 + Vault.lockedSuffix })
+            }
+        }
     }
 
     /// The rewrite records that exist now: a locked note that is created from now on is written against the vault after
