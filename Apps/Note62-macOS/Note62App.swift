@@ -50,6 +50,10 @@ struct Note62App: App {
             AboutWindowView(updater: updater).environment(appearance)
         }
         .windowResizability(.contentSize)
+        Window("Licenses", id: WindowID.licenses) {
+            LicensesWindowView().environment(appearance)
+        }
+        .defaultSize(width: 640, height: 520)
         Settings {
             SettingsView()
                 .environment(appearance)
@@ -66,6 +70,7 @@ enum WindowID {
     static let main = "main"
     static let conflicts = "conflicts"
     static let about = "about"
+    static let licenses = "licenses"
 }
 
 enum McpServerSetup {

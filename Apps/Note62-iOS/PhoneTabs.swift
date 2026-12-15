@@ -38,7 +38,7 @@ struct PhoneTabs: View {
 
     var body: some View {
         TabView(selection: $tab) {
-            Tab("Notes", systemImage: "doc.text", value: PhoneTab.notes) {
+            Tab("Notes", icon: .note, value: PhoneTab.notes) {
                 NotesSplitView(
                     session: session, model: model, host: host, mode: $mode, search: search, isPhone: true,
                     showsNote: tab == .notes, folder: $folder, section: $section, column: $column,
@@ -46,21 +46,21 @@ struct PhoneTabs: View {
                 )
                 .environment(\.openOwner, owner(for: .notes))
             }
-            Tab("Tasks", systemImage: "checkmark.circle", value: PhoneTab.tasks) {
+            Tab("Tasks", icon: .tasks, value: PhoneTab.tasks) {
                 PhoneTasksTab(
                     session: session, host: host, mode: $mode, isActive: tab == .tasks,
                     memory: $memory, newNote: startNote
                 )
                 .environment(\.openOwner, owner(for: .tasks))
             }
-            Tab("Search", systemImage: "magnifyingglass", value: PhoneTab.search) {
+            Tab("Search", icon: .search, value: PhoneTab.search) {
                 PhoneSearchTab(
                     session: session, search: search, host: host, mode: $mode, isActive: tab == .search,
                     memory: $memory, newNote: startNote
                 )
                 .environment(\.openOwner, owner(for: .search))
             }
-            Tab("Today", systemImage: "calendar", value: PhoneTab.today) {
+            Tab("Today", icon: .calendar, value: PhoneTab.today) {
                 PhoneTodayTab(
                     session: session, host: host, mode: $mode, isActive: tab == .today, newNote: startNote
                 )
@@ -229,7 +229,7 @@ struct PhoneSearchTab: View {
             .overlay {
                 if search.phase == .idle {
                     ContentUnavailableView(
-                        "Search the vault", systemImage: "magnifyingglass",
+                        "Search the vault", icon: .search,
                         description: Text("Words, `tag:` and `path:` are searched in the index."))
                 }
             }
@@ -270,7 +270,7 @@ struct PhoneTodayTab: View {
             Group {
                 if failed {
                     ContentUnavailableView(
-                        "No daily note", systemImage: "calendar.badge.exclamationmark",
+                        "No daily note", icon: .calendarProblem,
                         description: Text("This vault has no folder for the daily notes."))
                 } else {
                     PhoneNoteDestination(session: session, host: host, mode: $mode, isActive: isActive)

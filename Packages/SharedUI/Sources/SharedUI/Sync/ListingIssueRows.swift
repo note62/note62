@@ -1,3 +1,5 @@
+import IconKit
+import IconKitUI
 import SwiftUI
 import SyncKit
 
@@ -18,7 +20,7 @@ public struct ListingIssueRows: View {
                         Text(group.count, format: .number).foregroundStyle(.secondary)
                     }
                 } icon: {
-                    Image(systemName: group.affectsSynchronization ? "exclamationmark.triangle" : "info.circle")
+                    AppIconView(group.affectsSynchronization ? .alert : .info)
                 }
                 .fontWeight(.medium)
                 .foregroundStyle(group.affectsSynchronization ? Color.orange : Color.secondary)

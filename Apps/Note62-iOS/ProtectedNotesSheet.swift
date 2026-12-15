@@ -51,10 +51,10 @@ struct ProtectedNotesSheet: View {
                 Text("Protect a note with a password first. The settings of the protection appear here then.")
                     .foregroundStyle(palette.muted)
             case .locked:
-                Label("The protected notes are locked.", systemImage: "lock.fill")
+                Label("The protected notes are locked.", icon: .lock)
                 ActionButton(title: "Unlock Notes…", kind: .primary) { flow = .unlockAll }
             case .unlocked:
-                Label("The protected notes are unlocked.", systemImage: "lock.open")
+                Label("The protected notes are unlocked.", icon: .unlock)
                 ActionButton(title: "Lock Notes") { session.lockNotes() }
             }
         }

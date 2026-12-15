@@ -14,7 +14,7 @@ struct AgentHistoryButton: View {
             Task { await model.refreshHistory() }
             open.toggle()
         } label: {
-            Image(systemName: "clock.arrow.circlepath").font(.system(size: 14, weight: .medium))
+            AppIconView(.historyRestore, size: 15.5)
                 .frame(width: 28, height: 28)
                 .contentShape(Rectangle())
         }
@@ -112,7 +112,7 @@ private struct AgentHistoryPopover: View {
             } label: {
                 HStack(spacing: 8) {
                     if case .locked = item.content {
-                        Image(systemName: "lock.fill").font(.system(size: 10)).foregroundStyle(chrome.faint)
+                        AppIconView(.lock, size: 11).foregroundStyle(chrome.faint)
                             .frame(width: 14).accessibilityHidden(true)
                     }
                     VStack(alignment: .leading, spacing: 2) {
@@ -131,7 +131,7 @@ private struct AgentHistoryPopover: View {
             Button {
                 model.deleteConversation(item.id)
             } label: {
-                Image(systemName: "trash").font(.system(size: 11)).foregroundStyle(chrome.faint)
+                AppIconView(.trash, size: 12).foregroundStyle(chrome.faint)
                     .frame(width: 26, height: 26).contentShape(Rectangle())
             }
             .buttonStyle(.plain)

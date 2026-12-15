@@ -44,8 +44,6 @@ body {
 /* the first block adds no margin of its own: the inset above is the whole gap */
 #content > :first-child { margin-top: 0; }
 h1, h2, h3, h4, h5, h6 { line-height: 1.25; margin: 1.4em 0 0.5em; color: var(--n62-heading, var(--n62-text)); }
-/* option "headingRule" of the theme (1 or 0): a rule under H1 and H2 */
-h1, h2 { border-bottom: calc(var(--n62-opt-heading-rule, 0) * 1px) solid var(--n62-border); padding-bottom: calc(var(--n62-opt-heading-rule, 0) * 0.2em); }
 h1 { font-size: 1.8em; } h2 { font-size: 1.45em; } h3 { font-size: 1.2em; }
 a { color: var(--n62-accent); text-decoration: none; }
 a:hover { text-decoration: underline; }
@@ -62,9 +60,14 @@ mark { background: var(--n62-highlight-bg); color: var(--n62-highlight-fg, inher
 hr { border: 0; border-top: 1px solid var(--n62-border); margin: 1.6em 0; }
 kbd { font: 0.85em var(--n62-mono); border: 1px solid var(--n62-border); border-bottom-width: 2px; border-radius: 4px; padding: 0 0.35em; background: var(--n62-chrome); }
 
-table { border-collapse: collapse; margin: 1em 0; }
-th, td { border: 1px solid var(--n62-border); padding: 5px 10px; vertical-align: top; }
+/* As on GitHub: the table is as wide as its content up to the column of text and scrolls sideways beyond that. */
+table { border-collapse: collapse; margin: 1em 0; display: block; width: max-content; max-width: 100%; overflow-x: auto; }
+/* `anywhere` (body) lets a column shrink to one character; `break-word` keeps whole words as the narrowest column. */
+th, td { border: 1px solid var(--n62-border); padding: 5px 10px; vertical-align: top; overflow-wrap: break-word; }
 th { background: var(--n62-chrome); }
+/* column widths from the separator row (<col> percentages) are shares of the line, the cells wrap */
+table.n62-col-widths { display: table; width: 100%; }
+table.n62-col-widths td, table.n62-col-widths th { overflow-wrap: anywhere; }
 
 .tag { color: var(--n62-tag-fg, var(--n62-accent)); background: var(--n62-tag-bg, color-mix(in srgb, var(--n62-accent) 12%, transparent)); border-radius: 10px; padding: 0 0.5em; font-size: 0.92em; }
 .badge { display: inline-block; font-size: 0.8em; font-weight: 600; border-radius: 999px; padding: 0.05em 0.7em; line-height: 1.5; vertical-align: 0.08em; }
@@ -203,6 +206,9 @@ details.callout[open] > summary::before { transform: rotate(90deg); }
 @media print {
   body { padding: 0; }
   .task-circle { --marker: #555; }
+  /* Paper does not scroll: the whole table fits the page, a word breaks only where the page cannot hold it. */
+  table { display: table; width: auto; overflow-x: visible; }
+  th, td { overflow-wrap: anywhere; }
 }
 
 /* a diagram shown smaller than its natural size opens at 100% on click (diagram-zoom.js) */

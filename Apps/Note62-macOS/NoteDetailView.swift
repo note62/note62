@@ -17,6 +17,7 @@ struct NoteDetailView: View {
     @Environment(\.colorSchemeContrast) private var contrast
     @AppStorage(EditorSetting.lineNumbersKey) private var lineNumbers = true
     @AppStorage(EditorSetting.fontSizeKey) private var fontSize = TextSize.default
+    @AppStorage(EditorSetting.strictLineBreaksKey) private var strictLineBreaks = false
     /// The AI quick actions in the context menu of the editor.
     var contextMenu: (@MainActor () -> EditorContextMenu?)?
 
@@ -33,6 +34,7 @@ struct NoteDetailView: View {
         // closed tab, an attachment shown instead of the note).
         .onChange(of: previewIsHidden, initial: true) { if previewIsHidden { host.clear() } }
         .onChange(of: fontSize, initial: true) { host.textSize = TextSize.previewPixels(for: fontSize) }
+        .onChange(of: strictLineBreaks, initial: true) { host.strictLineBreaks = strictLineBreaks }
         // The column fills the space under the top bar and the tabs start at its top edge, whatever the content is.
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
     }
@@ -103,7 +105,7 @@ struct NoteDetailView: View {
             case .failed(_, let failure):
                 ContentUnavailableView(
                     "The note cannot be shown",
-                    systemImage: "exclamationmark.triangle",
+                    icon: .alert,
                     description: Text(NoteFailureText.message(failure)))
             }
         }

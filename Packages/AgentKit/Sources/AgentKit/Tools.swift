@@ -280,7 +280,8 @@ private func listTasksTool(_ config: VaultToolsConfiguration) -> AgentTool {
             name: "list_tasks",
             description:
                 "Tasks of the vault by view: today, overdue, upcoming, in-progress, postponed, no-date, tag, done. "
-                + "Tasks of locked notes are not included. Lines are 1-based.",
+                + "Tasks of locked notes and of the archive are not included (name a folder in the archive to get them). "
+                + "Lines are 1-based.",
             inputSchema: schema([
                 "view": ["type": "string", "enum": .array(views), "description": "The view (default 'today')."],
                 "folder": ["type": "string", "description": "Only tasks of notes in this folder and below."],
