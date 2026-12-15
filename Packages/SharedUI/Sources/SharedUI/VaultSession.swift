@@ -161,7 +161,8 @@ public final class VaultSession {
     @ObservationIgnored var deferredRewriteTask: Task<Void, Never>?
     /// Held while files are moved by a rename or a move (until the moves are in the lock journal) and while a pass of
     /// the deferred rewrites reads the moves and the vault, so a pass never sees a vault that is ahead of its moves.
-    @ObservationIgnored let refactorGate = AsyncGate()
+    /// One gate per vault, shared by all its windows (a rename in one must not run inside a pass of another).
+    @ObservationIgnored lazy var refactorGate = AsyncGate.shared(for: vault)
     /// Test hook: runs while `unlockNotes` holds the gate, after the check of the pending rewrites.
     @ObservationIgnored var beforeUnlockConversion: (@MainActor () async -> Void)?
     @ObservationIgnored var scrubRunning = false

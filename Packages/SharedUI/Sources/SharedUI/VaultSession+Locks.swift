@@ -420,6 +420,9 @@ extension VaultSession {
             if let reopened { startOpening(reopened) }  // nothing was changed
             throw error
         }
+        // No pass of the deferred rewrites may see a newly encrypted note before it has its stamps (below): it would
+        // take the links the note has already (`[[B]]` after `A` became `B`) for original ones.
+        await refactorGate.acquire()
         let job = await runningTransition {
             await OffMain.job {
                 Self.runLock(
@@ -431,6 +434,7 @@ extension VaultSession {
         pathsBeingLocked.subtract(locking)
         scrubWanted = true
         guard case .done(let outcomes, let attachments) = job else {
+            refactorGate.release()
             if let reopened { startOpening(reopened) }  // nothing was changed
             if let attachmentEditor { startOpening(attachmentEditor) }
             throw NoteLockFailure.failed("the transition journal cannot be written")
@@ -438,6 +442,7 @@ extension VaultSession {
         // Only the notes that were really encrypted: a plain note whose locking failed (`destinationExists`) must not
         // stamp the older encrypted file that stands at its destination.
         markRewritesIncluded(inLockedNotes: outcomes.compactMap { try? $0.1.get() })
+        refactorGate.release()
         return await finish(
             outcomes, attachments: attachments, reopen: reopened ?? attachmentEditor, lockSession: lockSession)
     }

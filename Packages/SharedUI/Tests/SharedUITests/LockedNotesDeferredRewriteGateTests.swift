@@ -30,15 +30,12 @@ import VaultKit
         defer { session.stop() }
         try await renameAToB(session)
 
-        // No pass runs until the stamps are written.
-        await session.refactorGate.acquire()
-        try await session.locks.unlock(password: "pw")
+        // The notes stay locked: no pass runs (it would stamp every locked note), only the locking stamps.
         try folder.write("Secret.md", "Another note.\n")  // a plain note next to the encrypted one
         await session.reload()
         #expect(session.root.item(at: "Secret.md")?.kind == .note, "the plain note is in the tree")
         await #expect(throws: Error.self) { try await session.lockNote("Secret.md") }
         #expect(folder.exists("Secret.md"), "the locking failed: its destination exists")
-        session.refactorGate.release()
 
         let progress = session.lockJournal.rewriteProgress()
         #expect(progress.values.allSatisfy { $0["Secret.md.n62lock"] == nil }, "the encrypted note is not stamped")
@@ -64,5 +61,36 @@ import VaultKit
 
         #expect(folder.exists("B.md") && !folder.exists("A.md"))
         #expect(folder.exists("Secret.md") && !folder.exists("Secret.md.n62lock"))
+    }
+
+    /// Two windows of one vault share the gate: a rename in one cannot run inside the permanent unlocking (or a pass)
+    /// of the other.
+    @Test func theWindowsOfOneVaultShareTheGate() async throws {
+        let folder = try TempFolder()
+        let first = try await makeLockSession(folder, services: lockServices())
+        defer { first.stop() }
+        let second = try await makeLockSession(folder, services: lockServices())
+        defer { second.stop() }
+        #expect(first.refactorGate === second.refactorGate)
+        let other = try TempFolder()
+        let elsewhere = try await makeLockSession(other, services: lockServices())
+        defer { elsewhere.stop() }
+        #expect(first.refactorGate !== elsewhere.refactorGate)
+    }
+
+    /// The locking holds the gate until the new encrypted notes have their stamps, so no pass sees one without them.
+    @Test func theLockingWaitsForAPassToEnd() async throws {
+        let folder = try TempFolder()
+        try folder.write("Plain.md", "See [[B]].\n")
+        let session = try await lockedVault(folder)
+        defer { session.stop() }
+
+        await session.refactorGate.acquire()  // a pass that runs
+        let locking = Task { try await session.lockNote("Plain.md") }
+        try? await Task.sleep(for: .milliseconds(400))
+        #expect(folder.exists("Plain.md") && !folder.exists("Plain.md.n62lock"), "nothing is encrypted during a pass")
+        session.refactorGate.release()
+        _ = try await locking.value
+        #expect(folder.exists("Plain.md.n62lock"))
     }
 }

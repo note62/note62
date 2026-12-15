@@ -57,6 +57,22 @@ struct DeferredRewriteOutcome: Sendable {
 /// points.
 @MainActor
 final class AsyncGate {
+    private struct Entry {
+        weak var gate: AsyncGate?
+    }
+
+    private static var registry: [String: Entry] = [:]
+
+    /// The gate of the vault, shared by all its windows (they run in one process); it lives as long as one holds it.
+    static func shared(for vault: Vault) -> AsyncGate {
+        let key = vault.rootURL.standardizedFileURL.path
+        if let gate = registry[key]?.gate { return gate }
+        registry = registry.filter { $0.value.gate != nil }
+        let gate = AsyncGate()
+        registry[key] = Entry(gate: gate)
+        return gate
+    }
+
     private var isHeld = false
     private var waiters: [CheckedContinuation<Void, Never>] = []
 
