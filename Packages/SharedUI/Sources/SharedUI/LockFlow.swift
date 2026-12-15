@@ -41,10 +41,23 @@ public final class LockFlowModel {
     public private(set) var summary: String?
     /// The lock was done and the dialog stays open only to tell about the Keychain.
     public private(set) var finished = false
+    /// What protecting would do to the attachments of the notes (docs/16), read when the dialog opens.
+    public private(set) var plan = AttachmentProtectionPlan()
+    /// The plan is not read yet (a flow that locks starts so, and `loadPlan` ends it whatever comes of it): protecting
+    /// waits for it, or a shared attachment would be copied with no word about it.
+    public private(set) var isPlanning = false
+    /// Runs while the plan is read (a test looks at the dialog meanwhile).
+    @ObservationIgnored var whilePlanning: (@MainActor () async -> Void)?
+    /// What happens to an attachment that other notes link to as well.
+    public var sharedChoice = SharedAttachmentChoice.copy
     /// The number of saved conversations that cannot be encrypted: the dialog asks whether to delete them and protect
     /// the notes, or to leave everything as it is (`answerHistoryLoss`). `nil` when nothing is asked.
     public internal(set) var historyLoss: Int?
     @ObservationIgnored var historyLossAnswer: CheckedContinuation<HistoryLossChoice, Never>?
+
+    /// The protected attachments no protected note links to, found after notes were unprotected (docs/16): the
+    /// dialog offers to unprotect them as well (`releaseOrphans`). Empty when nothing is offered.
+    public private(set) var orphans: [String] = []
 
     @ObservationIgnored let session: VaultSession
     private var locks: VaultLockModel { session.locks }
@@ -52,6 +65,24 @@ public final class LockFlowModel {
     public init(session: VaultSession, flow: LockFlow) {
         self.session = session
         self.flow = flow
+        if case .lock = flow { isPlanning = true }
+    }
+
+    /// Reads what protecting would do to the attachments (only for locking).
+    public func loadPlan() async {
+        guard case .lock(let path, let isFolder) = flow else { return }
+        isPlanning = true
+        defer { isPlanning = false }
+        await whilePlanning?()
+        plan = await currentPlan(path, isFolder: isFolder)
+    }
+
+    /// The plan of the text as it is in the editor: unsaved changes are written first, so that a link typed a moment
+    /// ago is in it.
+    private func currentPlan(_ path: String, isFolder: Bool) async -> AttachmentProtectionPlan {
+        session.saveOpenNote()
+        return isFolder
+            ? await session.attachmentPlan(forLockingFolder: path) : await session.attachmentPlan(forLocking: [path])
     }
 
     /// The vault has no keys yet and the flow locks a note: the dialog asks for the first password.
@@ -73,10 +104,20 @@ public final class LockFlowModel {
     }
 
     /// The dialog is over (the action ran, or it only tells what happened): the button says Done.
-    public var isDone: Bool { summary != nil || finished }
+    public var isDone: Bool { summary != nil || finished || !orphans.isEmpty }
+
+    /// The sentence that offers to unprotect `orphans`, `nil` when nothing is offered.
+    public var orphanNotice: String? {
+        orphans.isEmpty
+            ? nil
+            : String(
+                localized:
+                    "Protected attachments that no protected note links to: \(orphans.count). Remove their protection too?"
+            )
+    }
 
     public var canPerform: Bool {
-        !busy && !(needsSetUp && (password.isEmpty || password != repeated))
+        !busy && !isPlanning && !(needsSetUp && (password.isEmpty || password != repeated))
     }
 
     public var title: String {
@@ -145,10 +186,12 @@ public final class LockFlowModel {
                 if isFolder {
                     result = try await session.unlockFolderPermanently(path)
                 } else {
-                    try await session.unlockNotePermanently(path)
+                    result.attachments = try await session.unlockNotePermanently(path)
                 }
                 summary = Self.summary(result)
-                return summary == nil
+                // An attachment that stayed encrypted because a note of the batch could not be read.
+                orphans = await session.orphanedProtectedAttachments()
+                return summary == nil && orphans.isEmpty
             case .recoveryKey:
                 recovery = try locks.addRecoveryKey()
                 return false
@@ -164,7 +207,33 @@ public final class LockFlowModel {
         }
     }
 
+    /// Unprotects the attachments of `orphans`. Links are read again first: what a protected note links to now stays
+    /// encrypted.
+    public func releaseOrphans() async {
+        busy = true
+        defer { busy = false }
+        error = nil
+        do {
+            var result = FolderLockResult()
+            result.attachments = try await session.releaseOrphanedAttachments()
+            orphans = []
+            // What the first step reported (notes that failed) stays; the flow is done either way.
+            summary = [summary, Self.summary(result)].compactMap { $0 }.joined(separator: "\n").nilIfEmpty
+            finished = true
+        } catch {
+            self.error = LockText.message(error)
+        }
+    }
+
     private func lock(_ path: String, isFolder: Bool) async throws -> Bool {
+        // The notes changed since the dialog showed the plan: a shared attachment it did not name is not handled by a
+        // choice nobody saw. The dialog shows the new plan and protects at the next request.
+        let fresh = await currentPlan(path, isFolder: isFolder)
+        if fresh.shared != plan.shared {
+            plan = fresh
+            error = String(localized: "The attachments of the notes changed. Check the choice and protect again.")
+            return false
+        }
         var created: RecoveryKey?
         let wasSetUp = needsSetUp
         if wasSetUp {
@@ -179,9 +248,9 @@ public final class LockFlowModel {
         defer { removePrompt() }
         do {
             if isFolder {
-                result = try await session.lockFolder(path)
+                result = try await session.lockFolder(path, sharedAttachments: sharedChoice)
             } else {
-                try await session.lockNote(path)
+                result.attachments = try await session.lockNote(path, sharedAttachments: sharedChoice)
             }
         } catch NoteLockFailure.cancelled {
             // The person left everything as it is; what the set-up created is still told (the recovery key, the Keychain).
@@ -203,8 +272,22 @@ public final class LockFlowModel {
     }
 
     private static func summary(_ result: FolderLockResult) -> String? {
-        guard !result.failures.isEmpty else { return nil }
-        let first = LockText.message(result.failures[0].reason)
-        return String(localized: "\(result.failures.count) notes could not be processed. First: \(first)")
+        var lines: [String] = []
+        if !result.failures.isEmpty {
+            let first = LockText.message(result.failures[0].reason)
+            lines.append(String(localized: "\(result.failures.count) notes could not be processed. First: \(first)"))
+        }
+        if let issue = result.attachments.issues.first {
+            let count = result.attachments.issues.count
+            let first = VaultPath.name(of: issue.path)
+            lines.append(
+                String(
+                    localized: "Attachments that could not be processed stay as they were (\(count)). First: \(first)"))
+        }
+        return lines.isEmpty ? nil : lines.joined(separator: "\n")
     }
+}
+
+extension String {
+    fileprivate var nilIfEmpty: String? { isEmpty ? nil : self }
 }

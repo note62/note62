@@ -15,13 +15,13 @@ enum SidebarSection: String, CaseIterable, Identifiable {
 
     var id: String { rawValue }
 
-    var symbol: String {
+    var symbol: AppIcon {
         switch self {
-        case .files: "folder"
-        case .favorites: "star"
-        case .tasks: "checklist"
-        case .views: "rectangle.stack"
-        case .tags: "tag"
+        case .files: .folder
+        case .favorites: .favorite
+        case .tasks: .tasks
+        case .views: .views
+        case .tags: .tag
         }
     }
 
@@ -38,7 +38,7 @@ enum SidebarSection: String, CaseIterable, Identifiable {
 
 /// The narrow strip of icons at the far left (docs/09): the sections of the sidebar, the search and the daily
 /// note, and at the bottom the lock, the switch of the light and dark appearance and the settings. Its top is empty, at the height of the top bar, where the traffic lights
-/// are. All icons are SF Symbols of one weight.
+/// are. All icons are Lucide icons (`AppIcon`) of one weight.
 struct RibbonView: View {
     static let width: CGFloat = 40
 
@@ -62,13 +62,13 @@ struct RibbonView: View {
             VStack(spacing: 2) {
                 sectionButton(.files, help: "Files")
                 sectionButton(.favorites, help: "Favorites")
-                RibbonButton(symbol: "magnifyingglass", label: "Search", help: "Search in Vault… (⌘K)") {
+                RibbonButton(symbol: .search, label: "Search", help: "Search in Vault… (⌘K)") {
                     overlay = .search
                 }
                 sectionButton(.tasks, help: "Tasks")
                 sectionButton(.views, help: "Views")
                 if session.dailyNoteCommands.contains(.today) {
-                    RibbonButton(symbol: "book.closed", label: "Daily Note", help: "Open today’s daily note (⌘D)") {
+                    RibbonButton(symbol: .dailyNote, label: "Daily Note", help: "Open today’s daily note (⌘D)") {
                         // A hidden sidebar stays hidden: its layer would close at once, because a note opens.
                         Task { await DailyNoteCommand.today.performAndReveal(in: session) }
                     }
@@ -77,7 +77,7 @@ struct RibbonView: View {
                 Spacer(minLength: 0)
                 lockButton
                 appearanceButton
-                RibbonButton(symbol: "gearshape", label: "Settings", help: "Settings… (⌘,)") {
+                RibbonButton(symbol: .settings, label: "Settings", help: "Settings… (⌘,)") {
                     openSettings()
                 }
             }
@@ -102,11 +102,11 @@ struct RibbonView: View {
         case .notConfigured:
             EmptyView()
         case .unlocked:
-            RibbonButton(symbol: "lock.open", label: "Lock All", help: "Lock All (⌘L)") {
+            RibbonButton(symbol: .unlock, label: "Lock All", help: "Lock All (⌘L)") {
                 session.lockNotes()
             }
         case .locked:
-            RibbonButton(symbol: "lock", label: "Unlock All", help: "Unlock All…") {
+            RibbonButton(symbol: .lock, label: "Unlock All", help: "Unlock All…") {
                 lockFlow = .unlockAll
             }
         }
@@ -116,7 +116,7 @@ struct RibbonView: View {
     private var appearanceButton: some View {
         let dark = colorScheme == .dark
         let label: LocalizedStringKey = dark ? "Switch to the light appearance" : "Switch to the dark appearance"
-        return RibbonButton(symbol: dark ? "sun.max" : "moon", label: label, help: label) {
+        return RibbonButton(symbol: dark ? .sun : .moon, label: label, help: label) {
             appearance.setMode(dark ? .light : .dark)
         }
     }
@@ -132,7 +132,7 @@ struct RibbonView: View {
 
 /// An icon of the ribbon: muted, with a hover tile; the selected one has the soft accent tile.
 private struct RibbonButton: View {
-    let symbol: String
+    let symbol: AppIcon
     let label: LocalizedStringKey
     let help: LocalizedStringKey
     var isSelected = false
@@ -142,8 +142,7 @@ private struct RibbonButton: View {
 
     var body: some View {
         Button(action: action) {
-            Image(systemName: symbol)
-                .font(.system(size: 15, weight: .regular))
+            AppIconView(symbol, size: 16.5)
                 .foregroundStyle(isSelected ? chrome.accentText : (hovering ? chrome.text : chrome.muted))
                 .frame(width: 30, height: 30)
                 .background(
@@ -163,7 +162,7 @@ private struct RibbonButton: View {
 
 /// A small icon button of a sidebar header (new note, sort, ...): 26 pt, the same weight as the ribbon.
 struct HeaderIconButton: View {
-    let symbol: String
+    let symbol: AppIcon
     let label: LocalizedStringKey
     var help: LocalizedStringKey?
     let action: () -> Void
@@ -176,26 +175,18 @@ struct HeaderIconButton: View {
     }
 }
 
-/// The picture of a ``HeaderIconButton``, also the label of the menus in a header. A framed icon (the "+" that adds
-/// something) sits in a thin rounded frame so it stands out from the other icons.
+/// The picture of a ``HeaderIconButton``, also the label of the menus in a header. The "add" icon is a square with a
+/// plus (`AppIcon.add`), so it stands out from the other icons without a frame of its own.
 struct HeaderIcon: View {
-    let symbol: String
-    var framed = false
+    let symbol: AppIcon
     @Environment(\.chrome) private var chrome
     @Environment(\.isEnabled) private var isEnabled
     @State private var hovering = false
 
     var body: some View {
-        Image(systemName: symbol)
-            .font(.system(size: framed ? 11 : 13, weight: framed ? .semibold : .regular))
-            .foregroundStyle((framed ? chrome.text : chrome.muted).opacity(isEnabled ? 1 : 0.4))
+        AppIconView(symbol, size: 15)
+            .foregroundStyle(chrome.muted.opacity(isEnabled ? 1 : 0.4))
             .frame(width: 20, height: 20)
-            .overlay {
-                if framed {
-                    RoundedRectangle(cornerRadius: 5)
-                        .strokeBorder(chrome.muted.opacity(isEnabled ? 0.7 : 0.3), lineWidth: 1)
-                }
-            }
             .frame(width: 26, height: 26)
             .background(RoundedRectangle(cornerRadius: 6).fill(hovering && isEnabled ? chrome.hover : .clear))
             .contentShape(Rectangle())

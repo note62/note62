@@ -1,4 +1,5 @@
 import Foundation
+import LockKit
 import MarkdownKit
 import PreviewKit
 import TasksKit
@@ -41,9 +42,19 @@ public final class PreviewHost: PreviewControllerDelegate {
     }
     private var isControllerCreated = false
 
+    /// Strict CommonMark line breaks (Settings › Editor): off draws a single line break as `<br>`. Kept until the web
+    /// view exists and used by the exporter too.
+    public var strictLineBreaks = false {
+        didSet {
+            guard isControllerCreated, controller.environment.strictLineBreaks != strictLineBreaks else { return }
+            controller.environment.strictLineBreaks = strictLineBreaks
+        }
+    }
+
     public private(set) lazy var controller: PreviewController = {
         let controller = PreviewController(vaultRoot: session?.vault.rootURL)
         controller.environment.labels = PreviewEnvironment.hostLabels()
+        controller.environment.strictLineBreaks = strictLineBreaks
         controller.delegate = self
         controller.contentTopInset = ContentMetrics.topInset
         controller.fontSize = textSize
@@ -59,6 +70,35 @@ public final class PreviewHost: PreviewControllerDelegate {
         self.session = session
         linkIndex = nil
         controller.vaultRoot = session.vault.rootURL
+        // What the page rendered of a protected attachment does not outlive the unlocked session.
+        session.locks.onLocked { [weak self] in self?.reloadProtectedResources() }
+        session.locks.onUnlocked { [weak self] in self?.reloadProtectedResources() }
+        // Protected attachments (docs/16) are decrypted in memory when the page asks for them.
+        controller.protectedResourceLoader = { [weak session] path in
+            guard let session else { return .failed }
+            return await session.previewResource(forProtectedAttachment: path)
+        }
+    }
+
+    /// The page asks for the protected attachments again (the vault was locked or unlocked).
+    private func reloadProtectedResources() {
+        guard isControllerCreated, hasContent else { return }
+        // What was decrypted for the page goes first and synchronously: the reload below sends the document again, and
+        // a refresh that still runs (or ends later) must not put the old answers back. The refreshes fill in what the
+        // new state allows.
+        diagramTask?.cancel()
+        taskViewsTask?.cancel()
+        diagramLinks = [:]
+        var environment = controller.environment
+        environment.embeddedNotes = [:]
+        environment.diagramIncludes = nil
+        environment.links = baseLinks
+        controller.environment = environment
+        controller.discardRenderedResources()
+        // A protected diagram file is embedded from its decrypted text, which exists only in an unlocked session.
+        refreshDiagramEmbeds()
+        // What a PlantUML `!include` reads of a protected file depends on the same state.
+        refreshTaskViews()
     }
 
     /// Whether the page has shown a note (so that clearing does not create the web view for nothing).
@@ -159,7 +199,9 @@ public final class PreviewHost: PreviewControllerDelegate {
         var links: [String: PreviewLinkTarget] = [:]
         for (key, target) in index.targets(from: note) {
             // A diagram file is embedded as a note whose text is its diagram (``DiagramEmbeds``).
-            let path = DiagramFile.isDiagram(target.path) ? DiagramFile.embedPath(for: target.path) : target.path
+            let path =
+                DiagramEmbeds.isDiagram(target.path)
+                ? DiagramFile.embedPath(for: DiagramEmbeds.shownPath(target.path)) : target.path
             links[key] = PreviewLinkTarget(path: path, isAmbiguous: target.isAmbiguous)
         }
         return links
@@ -171,20 +213,29 @@ public final class PreviewHost: PreviewControllerDelegate {
         session: VaultSession, note: String, text: String, theme: ActiveTheme
     ) -> PreviewExporter? {
         guard let css = theme.css else { return nil }
-        var environment = PreviewEnvironment(labels: PreviewEnvironment.hostLabels())
+        var environment = PreviewEnvironment(
+            labels: PreviewEnvironment.hostLabels(), strictLineBreaks: strictLineBreaks)
         let index = NoteLinkIndex(root: session.root)
         let files = DiagramEmbeds.files(in: text, from: note, index: index)
         environment.links = Self.links(of: index, from: note).merging(DiagramEmbeds.links(of: files)) { _, new in new }
-        environment.embeddedNotes = DiagramEmbeds.texts(of: files, vault: session.vault)
+        environment.embeddedNotes = DiagramEmbeds.texts(
+            of: files, vault: session.vault, session: session.locks.currentSession)
         // The blocks the preview shows now (a block that was never evaluated is exported as a placeholder, like
         // a ```tasks block).
         environment.viewBlocks = hasContent ? controller.environment.viewBlocks : [:]
         // Answered from the text that is exported, whatever the preview has shown (it may never have been opened).
         environment.diagramIncludes = session.diagramIncludeAnswersNow(
             text: text, path: note, embedded: environment.embeddedNotes)
-        return PreviewExporter(
+        let exporter = PreviewExporter(
             vaultRoot: session.vault.rootURL, environment: environment, theme: PreviewTheme(css: css),
             colorScheme: theme.appearance == .dark ? .dark : .light)
+        // The same authorized loading as in the window: a protected image is exported only while the preview may
+        // show it (an unlocked session), a locked one gives the placeholder (PDF, print) or nothing (HTML).
+        exporter.controller.protectedResourceLoader = { [weak session] path in
+            guard let session else { return .failed }
+            return await session.previewResource(forProtectedAttachment: path)
+        }
+        return exporter
     }
 
     /// The variables of the theme (colors, fonts, options) for the page.
@@ -214,12 +265,20 @@ public final class PreviewHost: PreviewControllerDelegate {
         }
     }
 
+    /// The attachment the page means by `path`: the file itself, or its protected twin (`path.n62lock`) when the
+    /// page shows a protected attachment under the plain name. `nil` when there is none.
+    static func attachmentPath(_ path: String, in root: TreeItem) -> String? {
+        if root.item(at: path)?.kind == .attachment { return path }
+        let protected = LockedAttachment.protectedName(for: path)
+        return root.item(at: protected)?.kind == .attachment ? protected : nil
+    }
+
     public func preview(_ preview: PreviewController, openNote path: String?, target: String, fragment: String) {
         guard let session else { return }
         // The page knows a diagram file under the path of its embed (see ``DiagramFile/embedPath(for:)``).
         let path = path.map { DiagramFile.filePath(fromEmbedPath: $0) ?? $0 }
-        if let path, session.root.item(at: path)?.kind == .attachment {
-            openAttachment(path, in: session)
+        if let path, let attachment = Self.attachmentPath(path, in: session.root) {
+            openAttachment(attachment, in: session)
         } else if let path, session.root.item(at: path)?.kind == .note {
             session.reveal(path)
         } else if let note = session.openNotePath, let found = linkIndex?.resolveAttachment(target, from: note) {

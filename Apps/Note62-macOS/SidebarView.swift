@@ -90,15 +90,15 @@ private struct SidebarHeader: View {
             Rectangle().fill(chrome.border).frame(width: 1, height: 16).padding(.horizontal, 6)
             if section == .files {
                 Spacer(minLength: 0)
-                HeaderIconButton(symbol: "square.and.pencil", label: "New Note", help: "New Note (⌘N)") {
+                HeaderIconButton(symbol: .newNote, label: "New Note", help: "New Note (⌘N)") {
                     newItem?.wrappedValue = session.newItemModel(.note)
                 }
-                HeaderIconButton(symbol: "folder.badge.plus", label: "New Folder") {
+                HeaderIconButton(symbol: .newFolder, label: "New Folder") {
                     let name = String(localized: "New Folder")
                     Task { await session.createFolder(named: name, in: session.newNoteFolder) }
                 }
                 sortMenu
-                HeaderIconButton(symbol: "chevron.up.chevron.down", label: "Collapse All") {
+                HeaderIconButton(symbol: .chevronsUpDown, label: "Collapse All") {
                     session.collapseAll()
                 }
             } else {
@@ -120,10 +120,10 @@ private struct SidebarHeader: View {
     @ViewBuilder private var pinButton: some View {
         if let pin {
             HeaderIconButton(
-                symbol: "pin", label: "Pin Sidebar", help: "Keep the sidebar next to the note (⌃⌘S)", action: pin)
+                symbol: .pin, label: "Pin Sidebar", help: "Keep the sidebar next to the note (⌃⌘S)", action: pin)
         } else if let unpin {
             HeaderIconButton(
-                symbol: "pin.slash", label: "Unpin Sidebar",
+                symbol: .unpin, label: "Unpin Sidebar",
                 help: "Hide the sidebar; the ribbon opens it over the note (⌃⌘S)", action: unpin)
         }
     }
@@ -138,7 +138,7 @@ private struct SidebarHeader: View {
             .pickerStyle(.inline)
             .labelsHidden()
         } label: {
-            HeaderIcon(symbol: "arrow.up.arrow.down")
+            HeaderIcon(symbol: .sort)
         }
         .menuStyle(.button)
         .menuIndicator(.hidden)
@@ -159,7 +159,7 @@ private struct SidebarHeader: View {
             .pickerStyle(.inline)
             .labelsHidden()
         } label: {
-            HeaderIcon(symbol: "arrow.up.arrow.down")
+            HeaderIcon(symbol: .sort)
         }
         .menuStyle(.button)
         .menuIndicator(.hidden)
@@ -178,7 +178,7 @@ private struct SidebarHeader: View {
             .pickerStyle(.inline)
             .labelsHidden()
         } label: {
-            HeaderIcon(symbol: "arrow.up.arrow.down")
+            HeaderIcon(symbol: .sort)
         }
         .menuStyle(.button)
         .menuIndicator(.hidden)
@@ -276,7 +276,7 @@ private struct FilesSidebar: View {
             } else if session.rows.isEmpty {
                 ContentUnavailableView(
                     "No notes yet",
-                    systemImage: "tray",
+                    icon: .inbox,
                     description: Text("Add Markdown files to this folder and they will show up here."))
             }
         }
@@ -290,7 +290,8 @@ private struct FilesSidebar: View {
     private func treeRow(_ row: TreeRow, boldFolders: Bool, dimmed: Set<String>) -> some View {
         SidebarRow(
             row: row, isSelected: session.selection == row.id, boldFolder: boldFolders && row.item.isFolder,
-            dimmed: Self.isDimmed(row.id, in: dimmed), isLockedFolder: session.isInLockedFolder(row.id)
+            dimmed: Self.isDimmed(row.id, in: dimmed), isLockedFolder: session.isInLockedFolder(row.id),
+            hasLocalTasks: row.item.isFolder && session.hasLocalTasks(row.id)
         ) {
             choose(row.id)
             if row.item.isFolder, row.isExpandable, !NSEvent.modifierFlags.contains(.command) {
@@ -369,17 +370,17 @@ private struct FilesSidebar: View {
 
     @ViewBuilder private var status: some View {
         if session.indexState == .building {
-            Label("Indexing…", systemImage: "arrow.triangle.2.circlepath")
+            Label("Indexing…", icon: .sync)
                 .font(.caption)
                 .foregroundStyle(chrome.muted)
                 .padding(6)
         } else if session.scanFailure != nil {
-            Label("The vault folder cannot be read.", systemImage: "exclamationmark.triangle")
+            Label("The vault folder cannot be read.", icon: .alert)
                 .font(.caption)
                 .foregroundStyle(chrome.muted)
                 .padding(6)
         } else if session.watcherFailed {
-            Label("Changes on disk are not tracked.", systemImage: "exclamationmark.triangle")
+            Label("Changes on disk are not tracked.", icon: .alert)
                 .font(.caption)
                 .foregroundStyle(chrome.muted)
                 .padding(6)
@@ -395,20 +396,22 @@ struct SidebarRow: View {
     var dimmed = false
     /// A folder whose new notes are locked (docs/16).
     var isLockedFolder = false
+    /// A folder with the role "Tasks only in notes" (docs/07).
+    var hasLocalTasks = false
     let choose: () -> Void
     let toggle: () -> Void
     @Environment(\.chrome) private var chrome
     @State private var hovering = false
 
-    static func symbol(for item: TreeItem) -> String {
+    static func symbol(for item: TreeItem) -> AppIcon {
         switch item.kind {
-        case .folder: "folder"
-        case .note: item.isLocked ? "lock" : "doc.text"
+        case .folder: .folder
+        case .note: item.isLocked ? .lock : .note
         case .attachment:
             switch item.attachmentKind {
-            case .image: "photo"
-            case .pdf: "doc.richtext"
-            case .other: item.isDiagram ? "point.3.connected.trianglepath.dotted" : "doc"
+            case .image: .photo
+            case .pdf: .file
+            case .other: item.isDiagram ? .diagram : .file
             }
         }
     }
@@ -417,8 +420,7 @@ struct SidebarRow: View {
         HStack(spacing: 4) {
             if row.item.isFolder {
                 Button(action: toggle) {
-                    Image(systemName: "chevron.right")
-                        .font(.system(size: 9, weight: .semibold))
+                    AppIconView(.chevronRight, size: 10)
                         .rotationEffect(.degrees(row.isExpanded ? 90 : 0))
                         .frame(width: 14, height: 20)
                         .contentShape(Rectangle())
@@ -431,18 +433,21 @@ struct SidebarRow: View {
             } else {
                 Color.clear.frame(width: 14, height: 20)
             }
-            Image(systemName: Self.symbol(for: row.item))
-                .font(.system(size: 12, weight: .regular))
+            AppIconView(Self.symbol(for: row.item), size: 13)
                 .foregroundStyle(isSelected ? chrome.accentText : chrome.muted)
                 .frame(width: 15)
             Text(row.item.displayName)
                 .lineLimit(1)
                 .truncationMode(.tail)
             if row.item.isFolder && isLockedFolder {
-                Image(systemName: "lock.fill")
-                    .font(.system(size: 9))
+                AppIconView(.lock, size: 10)
                     .foregroundStyle(chrome.faint)
                     .accessibilityLabel(Text("Locked folder"))
+            }
+            if row.item.isFolder && hasLocalTasks {
+                AppIconView(.tasksOff, size: 10)
+                    .foregroundStyle(chrome.faint)
+                    .accessibilityLabel(Text("Tasks only in notes"))
             }
         }
         .chromeFont(12.5, isSelected || boldFolder ? .semibold : .regular)

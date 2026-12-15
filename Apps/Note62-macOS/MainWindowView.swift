@@ -56,6 +56,13 @@ struct MainWindowView: View {
     /// The colors of the window around the editor, from the theme.
     private var chrome: ChromePalette { ChromePalette(appearance.active(colorScheme, contrast)) }
 
+    /// The palettes of the frame and of the page (the note surface): the active tab, the bar of the note and the
+    /// lists of tasks take the second one.
+    private var palettes: WindowPalettes {
+        WindowPalettes(
+            app: appearance.active(colorScheme, contrast), surface: appearance.surface(colorScheme, contrast))
+    }
+
     /// The theme of the note surface of this window (export) and the one for paper.
     private var themes: NoteThemes {
         NoteThemes(surface: appearance.surface(colorScheme, contrast), printing: appearance.printing())
@@ -79,8 +86,8 @@ struct MainWindowView: View {
                 }
                 NoteDetailView(
                     session: session, mode: $viewMode, sidebarVisible: sidebarVisible,
-                    agentPanelVisible: $agentPanelVisible, isFullScreen: isFullScreen, host: host,
-                    contextMenu: { editorContextMenu() }
+                    agentPanelVisible: $agentPanelVisible, overlay: $overlay, isFullScreen: isFullScreen,
+                    host: host, contextMenu: { editorContextMenu() }
                 )
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
                 .overlay(alignment: .topLeading) { sidebarLayer }
@@ -106,6 +113,7 @@ struct MainWindowView: View {
         .background(chrome.background)
         .ignoresSafeArea(.container, edges: .top)
         .environment(\.chrome, chrome)
+        .environment(\.windowPalettes, palettes)
         .navigationTitle(session.vault.name)
         .withoutWindowToolbarChrome()
         .onAppear {
@@ -161,6 +169,7 @@ struct MainWindowView: View {
         // Again over everything: the panels laid over the window (search, palette), the undo bar and the sheets
         // are outside the first one and would fall back to the light colors (docs/09).
         .environment(\.chrome, chrome)
+        .environment(\.windowPalettes, palettes)
         #if DEBUG
         .task { await debugLock() }
         .task { await debugRefactor() }

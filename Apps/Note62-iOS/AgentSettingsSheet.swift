@@ -76,7 +76,7 @@ private struct AgentKeyRow: View {
         VStack(alignment: .leading, spacing: 8) {
             LabeledContent(kind.displayName) {
                 switch settings.keyState(for: kind) {
-                case .stored: Label("Stored", systemImage: "checkmark.circle.fill").foregroundStyle(.secondary)
+                case .stored: Label("Stored", icon: .checkCircle).foregroundStyle(.secondary)
                 case .unavailable: Text("Keychain unavailable").foregroundStyle(.red)
                 case .unknown, .missing: Text("No key").foregroundStyle(.secondary)
                 }

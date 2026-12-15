@@ -27,19 +27,19 @@ enum ViewText {
         model.title
     }
 
-    static func symbol(of layout: ViewLayout) -> String {
+    static func symbol(of layout: ViewLayout) -> AppIcon {
         switch layout {
-        case .table: "tablecells"
-        case .kanban: "rectangle.split.3x1"
-        case .calendar: "calendar"
+        case .table: .table
+        case .kanban: .kanban
+        case .calendar: .calendar
         }
     }
 
-    static func symbol(of kind: NewViewKind) -> String {
+    static func symbol(of kind: NewViewKind) -> AppIcon {
         switch kind {
-        case .table: "tablecells"
-        case .noteBoard, .taskBoard: "rectangle.split.3x1"
-        case .calendar: "calendar"
+        case .table: .table
+        case .noteBoard, .taskBoard: .kanban
+        case .calendar: .calendar
         }
     }
 
@@ -217,7 +217,7 @@ struct ViewPanel: View {
             }
             if let failure = model.actionFailure {
                 HStack(spacing: 8) {
-                    Image(systemName: "exclamationmark.triangle.fill").foregroundStyle(chrome.dangerText)
+                    AppIconView(.alert).foregroundStyle(chrome.dangerText)
                     Text(ViewText.message(failure)).lineLimit(2)
                     Spacer(minLength: 0)
                     Button("Dismiss") { model.dismissFailure() }.buttonStyle(.borderless)
@@ -240,7 +240,7 @@ struct ViewPanel: View {
     /// The kind and the name of the view; what is saved and what is not is on the bar below.
     private var header: some View {
         HStack(spacing: 10) {
-            Image(systemName: ViewText.symbol(of: model.definition.layout))
+            AppIconView(ViewText.symbol(of: model.definition.layout))
                 .foregroundStyle(chrome.accent)
                 .accessibilityHidden(true)
             Text(ViewText.title(of: model)).chromeFont(14, .semibold).lineLimit(1)
@@ -255,7 +255,7 @@ struct ViewPanel: View {
     @ViewBuilder private var content: some View {
         if let failure = model.loadFailure {
             ContentUnavailableView(
-                "The view cannot be shown", systemImage: "exclamationmark.triangle",
+                "The view cannot be shown", icon: .alert,
                 description: Text(ViewText.message(failure))
             )
             .frame(maxWidth: .infinity, maxHeight: .infinity)

@@ -13,7 +13,7 @@ aliases: [Note 62]
 ---
 ```
 
-- Note62 frontmatter nevynucuje. Rozumí jen polím `tags`, `aliases`, `title` (přepíše název v seznamu), `cssclasses` (třída pro náhled; zatím není: kód ji čte, ale náhled ji na prvek nepřidává) a `task_area` (oblast úkolů poznámky, viz [07](07-ukoly.md)). V kódu zná `MarkdownKit.Frontmatter` jen `title`, `tags`, `aliases` a `cssclasses`; `task_area` čte TasksKit z hodnot vlastností.
+- Note62 frontmatter nevynucuje. Rozumí jen polím `tags`, `aliases`, `title` (přepíše název v seznamu), `cssclasses` (třída pro náhled; zatím není: kód ji čte, ale náhled ji na prvek nepřidává), `task_area` (oblast úkolů poznámky) a `task_scope` (`local` vyřadí úkoly poznámky z přehledů), obojí viz [07](07-ukoly.md). V kódu zná `MarkdownKit.Frontmatter` jen `title`, `tags`, `aliases` a `cssclasses`; `task_area` čte TasksKit z hodnot vlastností a `task_scope` čte IndexKit při indexaci poznámky.
 - V editoru je frontmatter zvýrazněný jako YAML. V náhledu se zobrazí jako sbalitelná tabulka vlastností, výchozí stav je sbalený (návrh).
 
 ## Odkazy
@@ -83,6 +83,7 @@ MultiMarkdown rozšíření nad GFM tabulkou:
 
 - Colspan: prázdná buňka za buňkou (`||`) ji spojí s předchozí.
 - Rowspan: `^^` spojí buňku s buňkou nad ní.
+- Šířka sloupců: náhled (i export do HTML a PDF) bere doporučený poměr šířek z oddělovacího řádku, podle počtu znaků jeho buněk včetně dvojteček zarovnání, jako pipe tabulky v Pandocu. `|---|------|` je 1 : 2. Liší-li se buňky, náhled přidá `<colgroup>` s procenty a tabulka vyplní šířku textu. Stejně dlouhé buňky nechávají automatické rozložení podle obsahu. Šířka je jen doporučená: v úzkém okně se sloupce zmenší ve stejném poměru a obsah buněk se zalamuje. GitHub a VS Code oddělovací řádek čtou jako dosud a šířky ignorují.
 - Editor: ⌥⌘T vloží tabulku, Tab / ⇧Tab přeskakuje buňky, příkaz „Zarovnat tabulku“ srovná sloupce mezerami.
 
 ## Další prvky
@@ -98,6 +99,12 @@ MultiMarkdown rozšíření nad GFM tabulkou:
 | Úkoly | viz [07 – Úkoly](07-ukoly.md) |
 | Pohled na úkoly | blok ` ```tasks ` (viz 07) |
 | Tagy | `#tag`, `#oblast/podtag`; musí začínat písmenem, nesmí být součástí URL ani nadpisu `#` |
+
+## Konce řádků
+
+CommonMark spojí řádky odstavce do jednoho (jednoduchý konec řádku je „měkké zalomení“, tedy mezera). Obsidian ve výchozím stavu naopak každý konec řádku zobrazí. Note62 se chová jako Obsidian: **náhled i export (HTML, PDF, tisk) kreslí jednoduchý konec řádku jako `<br>`**, včetně vložených poznámek (`![[…]]`) a nadpisů setext. Odstavec se pořád ukončuje prázdným řádkem a tvrdé zalomení (dvě mezery nebo `\` na konci řádku) funguje stejně.
+
+V Nastavení › Editor je přepínač **Striktní zalomení řádků** (výchozí vypnuto, uložené v `editorStrictLineBreaks`). Zapnutý vrací chování CommonMarku: jednoduchý konec řádku je mezera. Mění se jen vykreslení: soubor se nemění a tokeny `MarkdownKit` (konformní testy CommonMarku, sekce Soft line breaks) zůstávají stejné, protože zalomení řeší až vykreslovač náhledu (`strictLineBreaks` v prostředí stránky, [04](04-nahled.md)).
 
 ## Co se nepodporuje
 
@@ -179,3 +186,5 @@ Co #172 opravil v kontejnerech (`containers`, stejně v `MarkdownKit` i v `Tasks
 Co #181 opravil: setext nadpisy (`===`, `---`) jsou nadpisy (v editoru `headingMarker` na podtržení), odkazy a obrázky přes referenci (`[a][b]`, `[b][]`, `[b]`) jsou odkazy, jen když je štítek někde v poznámce definovaný (`[b]: /url "titul"`, tokeny `linkReference`, `imageReference`, `linkDefinition`; po změně množiny štítků se přeskenují jen řádky, které štítek hledají), poznámky pod čarou (`[^1]`, `[^1]: text`) a blokový `$$ … $$` (`mathBlock`, i přes řádky; neuzavřený blok je obyčejný text) jsou tokeny, holé adresy (`https://…`, `www.…`, e-mail) jsou odkazy v editoru i v náhledu (linkify v náhledu), rozšířené autolinky GFM a hranaté a lomené závorky v odkazech, HTML značky a `<…>` autolinky se nečtou jako Markdown.
 
 Referenční odkazy v modelu (`MarkdownDocument.links`, #222): odkaz `[text][štítek]` nemá vlastní cíl, cíl je v definici, a proto model nemá odkaz za každé použití štítku, ale jeden `Link` za definici (první definice štítku, další jsou podle CommonMarku bez účinku; poznámky pod čarou to nejsou). Je to `.markdown`, nebo `.image`, když štítek používají jen obrázky `![a][štítek]`. `location` je definice od `[` po konec cíle či titulku, `text` je štítek a `targetRange` cíl, takže to, co přepis odkazů při přesunu mění, leží uvnitř odkazu a zpětné odkazy cíl vidí. Definice, kterou nic nepoužívá, je odkaz také (cíl tam je a ostatní nástroje ho čtou stejně). Použití štítku v textu odkazem modelu není (kdo chce vědět, kde se štítek používá, čte tokeny `linkReference` a `imageReference`).
+
+Cíl Markdown odkazu čte `MarkdownDocument` jako renderer náhledu: nejdřív zpětná lomítka a znakové reference (`&amp;`, `&#38;`, `&#x26;`, celá tabulka pojmenovaných referencí HTML5, neplatná reference zůstane tak, jak je napsaná), potom procentové dekódování. Tabulka případů `Fixtures/Conformance/link-destinations.json` se porovnává s rendererem (`Web/test/link-destinations.test.js`), s modelem (`LinkDestinationTests`) a s ochranou příloh (`AttachmentLinkDestinationTests`, docs/16), aby `![](attachments/a&amp;b.png)` chránilo `attachments/a&b.png`, který náhled zobrazí. Odkaz, který přesahuje řádky (popisek, mezera za `(`, titul, definice `[ref]:`), řádkový model nevrací; čte ho `MarkdownDocument.inlineDestinations` jako nadmnožinu toho, co vykreslí renderer, a tabulka obsahuje i případy, kdy prázdný řádek odkaz ukončí (`path: null`). Rozdíl, který zůstává: model odřízne `#fragment` i u obrázku, renderer ho u obrázku nechává v cestě. Model u cíle s úvodním `/` lomítko ponechává (index ho řeší), renderer ho bere jako kořen vaultu; testy tabulky to srovnávají.

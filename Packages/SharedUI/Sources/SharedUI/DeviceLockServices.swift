@@ -1,4 +1,5 @@
 import Foundation
+import IconKit
 import LockKit
 
 #if canImport(LocalAuthentication) && canImport(Security)
@@ -135,12 +136,12 @@ public enum BiometryKind: Equatable, Sendable {
     case faceID
     case opticID
 
-    /// The SF Symbol of the button.
-    public var symbol: String {
+    /// The icon of the button.
+    public var symbol: AppIcon {
         switch self {
-        case .none, .touchID: "touchid"
-        case .faceID: "faceid"
-        case .opticID: "opticid"
+        case .none, .touchID: .touchID
+        case .faceID: .faceID
+        case .opticID: .opticID
         }
     }
 

@@ -49,7 +49,7 @@ struct WindowStatusBar: View {
                         help: "Show the backlinks of the note", action: { showCard(.backlinks) },
                         label: {
                             HStack(spacing: 3) {
-                                Image(systemName: "link").font(.system(size: 10.5))
+                                AppIconView(.link, size: 11.5)
                                 Text("\(backlinks) backlinks")
                             }
                         })
@@ -112,7 +112,7 @@ struct WindowStatusBar: View {
 
     /// Not for a locked note (the index leaves it out) and not before the index is ready for the first time.
     private func showsBacklinks(of note: OpenNote) -> Bool {
-        session.indexState == .ready && session.index != nil && session.root.item(at: note.path)?.isLocked != true
+        session.index != nil && session.root.item(at: note.path)?.isLocked != true
     }
 
     private struct BacklinkKey: Hashable {
@@ -203,27 +203,6 @@ struct StatusItemButton<Label: View>: View {
     }
 }
 
-/// The indexing of the vault (and the work on the attachments for the search) while it goes on; nothing otherwise.
-private struct IndexingStatus: View {
-    let session: VaultSession
-
-    var body: some View {
-        if session.indexState == .building {
-            HStack(spacing: 4) {
-                Image(systemName: "arrow.triangle.2.circlepath").font(.system(size: 10.5))
-                Text("Indexing…")
-            }
-            .help(Text("The vault is being indexed"))
-        } else if session.isEnriching {
-            HStack(spacing: 4) {
-                Image(systemName: "arrow.triangle.2.circlepath").font(.system(size: 10.5))
-                Text("Preparing search…")
-            }
-            .help(Text("Notes and attachments are being prepared for the search"))
-        }
-    }
-}
-
 /// The state of the agent as an icon with a tooltip; a click shows its card. Behind the icon is a short text with the
 /// limits the active agent has reported (the fill of the context, the window of the subscription and when it
 /// renews), with the details in the tooltip, and the icon that reads them again. An agent that reported nothing
@@ -241,7 +220,7 @@ private struct AgentStatusButton: View {
             HStack(spacing: 0) {
                 StatusItemButton(helpText: Self.tooltip(activity, summary, now, model), action: action) {
                     HStack(spacing: 6) {
-                        Image(systemName: Self.symbol(model.activity)).font(.system(size: 11.5)).frame(width: 14)
+                        AppIconView(Self.symbol(model.activity), size: 12.5).frame(width: 14)
                         if let text = summary.flatMap({ AgentQuotaText.compact($0, now: now) }) {
                             Text(verbatim: text)
                         }
@@ -253,7 +232,7 @@ private struct AgentStatusButton: View {
                         helpText: Text(
                             verbatim: AgentQuotaText.refreshHelp(summary, now: now, canRefresh: model.canRefreshQuota)),
                         action: { model.refreshQuota() },
-                        label: { Image(systemName: "arrow.clockwise").font(.system(size: 10.5)).frame(width: 12) }
+                        label: { AppIconView(.refresh, size: 11.5).frame(width: 12) }
                     )
                     .disabled(!model.canRefreshQuota)
                 }
@@ -269,11 +248,11 @@ private struct AgentStatusButton: View {
         return Text(activity) + Text(verbatim: "\n" + detail)
     }
 
-    private static func symbol(_ activity: AgentActivity) -> String {
+    private static func symbol(_ activity: AgentActivity) -> AppIcon {
         switch activity {
-        case .idle: "sparkles"
-        case .running: "ellipsis"
-        case .waitingForApproval: "hand.raised"
+        case .idle: .agent
+        case .running: .more
+        case .waitingForApproval: .hand
         }
     }
 
@@ -296,7 +275,7 @@ struct SaveStatusView: View {
         case .unsaved, .saving:
             Text("Saving…")
         case .failed(let message):
-            Label("Not saved", systemImage: "exclamationmark.triangle.fill")
+            Label("Not saved", icon: .alert)
                 .foregroundStyle(chrome.danger)
                 .help(message)
         case .saved:

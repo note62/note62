@@ -88,6 +88,12 @@ public enum LockedFile {
 
     // MARK: Public API
 
+    /// The most bytes a locked file can take for `plainSize` bytes of content (Base64 body, tag, header and the largest
+    /// metadata line). Compare the size of a container with this, never with a limit meant for the content.
+    public static func maximumContainerSize(forPlainSize plainSize: Int) -> Int {
+        (plainSize + tagLength + 2) / 3 * 4 + maximumMetadataBytes + headerLine.utf8.count + 3
+    }
+
     /// Key ID the file is encrypted for (parses and validates the container structure, does not decrypt).
     public static func keyID(of data: Data) throws -> String {
         try parse(data).kid

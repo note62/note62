@@ -71,8 +71,7 @@ private struct PrivacyCoverView: View {
     var body: some View {
         ZStack {
             (colorScheme == .dark ? Color.black : Color.white).ignoresSafeArea()
-            Image(systemName: "lock.fill")
-                .font(.system(size: 44))
+            AppIconView(.lock, size: 48.5)
                 .foregroundStyle(.secondary)
                 .accessibilityHidden(true)
         }

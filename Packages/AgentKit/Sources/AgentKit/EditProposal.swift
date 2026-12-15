@@ -16,7 +16,8 @@ public enum ProposalStatus: Sendable, Hashable {
     case conflicted
 }
 
-/// A change the agent suggests. Nothing is written until the user approves it.
+/// A change the agent made, or suggests: the agent of the direct API writes at once (`ProposalStore.write`, docs/08),
+/// a change that a person asked for with a quick action waits until the user approves it.
 public struct EditProposal: Sendable, Hashable, Identifiable {
     public let id: UUID
     public let kind: ProposalKind
@@ -124,6 +125,25 @@ public actor ProposalStore {
         return add(
             kind: .edit, path: path, summary: String(summary.prefix(500)), base: NoteText.normalized(base),
             proposed: NoteText.normalized(proposed))
+    }
+
+    /// Writes a change of the agent at once, without a question (the direct API's agent works like an ACP agent, docs/08
+    /// "Plná práva"). The change is recorded like a proposal, so the panel shows the diff, and applied through the same
+    /// checks as `approve`: the path is still allowed, the note is still what the agent read, and nothing is replaced
+    /// that appeared meanwhile. A change that cannot be written is left as `.conflicted` or `.rejected` and thrown.
+    @discardableResult
+    func write(
+        kind: ProposalKind, path: String, summary: String, base: String, proposed: String
+    ) throws -> EditProposal {
+        let proposal = add(kind: kind, path: path, summary: summary, base: base, proposed: proposed)
+        do {
+            return try approve(id: proposal.id)
+        } catch {
+            if let index = items.firstIndex(where: { $0.id == proposal.id }), items[index].status == .pending {
+                setStatus(.rejected, at: index)
+            }
+            throw error
+        }
     }
 
     public func reject(id: UUID) async throws {

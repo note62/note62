@@ -225,6 +225,20 @@ struct ReadToolsTests {
         #expect(await env.call("list_tasks", ["view": "nonsense"]).isError)
     }
 
+    @Test func listTasksOffersTheArchiveOnlyForAFolderInIt() async throws {
+        var more = files
+        more["Archive/Old.md"] = "- [ ] Archived task @2020-01-01\n"
+        let env = try await Env(files: more)
+        try env.vault.setFolderRole(.archive, to: "Archive")
+        let texts: ([String: JSONValue]) async throws -> [String] = { input in
+            let result = await env.call("list_tasks", .object(input))
+            let json = try #require(JSONValue.parse(Data(result.text.utf8)))
+            return (json["tasks"]?.arrayValue ?? []).compactMap { $0["text"]?.stringValue }.sorted()
+        }
+        #expect(try await texts(["view": "overdue"]) == ["Write the report"])
+        #expect(try await texts(["view": "overdue", "folder": "Archive"]) == ["Archived task"])
+    }
+
     @Test func theModelSeesTheFiveTools() async throws {
         let env = try await env()
         #expect(

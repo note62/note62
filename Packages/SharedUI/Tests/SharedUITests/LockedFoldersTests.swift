@@ -204,6 +204,30 @@ import VaultKit
         #expect(!folder.exists("Private/Dropped-2.md"))
     }
 
+    /// A protected note dropped into a protected folder (a backup of the vault) is stored as it is, not encrypted a
+    /// second time; a file that only has the name is refused.
+    @Test func aProtectedNoteDroppedIntoALockedFolderIsKeptAsItIs() async throws {
+        let folder = try lockNotesFolder()
+        let outside = try TempFolder()
+        let session = try await makeLockSession(folder, services: lockServices())
+        defer { session.stop() }
+        _ = try await session.locks.setUp(password: "pw", withRecovery: false)
+        _ = try await session.lockFolder("Private")
+        let container = try fileBytes(folder, "Private/One.md.n62lock")
+        try outside.writeBytes("Backup.md.n62lock", [UInt8](container))
+        try outside.write("Fake.md.n62lock", "# Fake\n\n\(secret)\n")
+        let stored = session.importFiles(
+            [outside.url.appendingPathComponent("Backup.md.n62lock")], intoFolder: "Private")
+        #expect(stored == ["Private/Backup.md.n62lock"])
+        #expect(try fileBytes(folder, "Private/Backup.md.n62lock") == container)
+        #expect(!folder.exists("Private/Backup.md.n62lock.n62lock"))
+        let refused = session.importFiles(
+            [outside.url.appendingPathComponent("Fake.md.n62lock")], intoFolder: "Private")
+        #expect(refused.isEmpty)
+        #expect(session.attachmentFailure != nil)
+        #expect(!folder.exists("Private/Fake.md.n62lock"))
+    }
+
     @Test func aFailedMarkOfAMovedFolderKeepsTheOldMarkAndIsReported() async throws {
         let folder = try lockNotesFolder()
         let session = try await makeLockSession(folder, services: lockServices())

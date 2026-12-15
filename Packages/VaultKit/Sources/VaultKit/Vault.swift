@@ -17,6 +17,9 @@ public struct VaultManifest: Codable, Sendable, Equatable {
     /// Roles the user chose not to use ("Don't use"), by role name: different from a role that has no folder
     /// yet, which falls back to its default folder. `nil` when there are none.
     public var unusedRoles: [String]?
+    /// Folders with the role "Tasks only in notes" (docs/07): their tasks stay out of the overviews. Unlike the
+    /// roles in ``folderRoles`` any number of folders may have it. `nil` when there are none.
+    public var localTaskFolders: [String]?
     /// The home page of the vault (docs/09), by key (`kind`, `path`); `nil` for none. Use ``HomePage`` to read it.
     public var homePage: [String: String]?
 }
@@ -37,8 +40,8 @@ public struct Vault: Sendable {
 
     public let rootURL: URL
     public let manifest: VaultManifest
-    /// The folder roles, shared by all copies of this value and kept current by ``setFolderRole(_:to:)`` and by
-    /// moves, see ``folderRoles``. (`manifest` stays as it was read when the vault was opened.)
+    /// The folder roles, shared by all copies of this value and by every other ``Vault`` opened on the same folder
+    /// in this process, and kept current by ``setFolderRole(_:to:)`` and by moves, see ``folderRoles``. (`manifest` stays as it was read when the vault was opened.)
     let folderRoleStore: FolderRoleStore
     public let ignoreRules: IgnoreRules
     /// Open descriptor of the root folder, shared by all copies of this value, see ``verifyRoot()``.
@@ -46,6 +49,8 @@ public struct Vault: Sendable {
     /// The notes this app wrote lately, shared by all copies of this value: what the watcher reports back of them
     /// is no change by somebody else.
     public let ownWrites = OwnWrites()
+    /// The notes being locked right now, shared by every window on this folder; every note write checks it.
+    public let lockGate: NoteLockGate
 
     public var id: UUID { manifest.vaultID }
     public var name: String { manifest.name }
@@ -54,7 +59,12 @@ public struct Vault: Sendable {
         self.rootHandle = rootHandle
         self.rootURL = rootURL
         self.manifest = manifest
-        folderRoleStore = FolderRoleStore(FolderRoles(stored: manifest.folderRoles, unused: manifest.unusedRoles))
+        lockGate = NoteLockGate.shared(forRoot: rootURL)
+        // One store per vault folder in the process: a role changed in one window is the role of every window.
+        folderRoleStore = FolderRoleStore.shared(
+            forRoot: rootURL.path,
+            roles: FolderRoles(
+                stored: manifest.folderRoles, unused: manifest.unusedRoles, localTasks: manifest.localTaskFolders))
         self.ignoreRules = ignoreRules
     }
 
@@ -179,7 +189,9 @@ public struct Vault: Sendable {
         guard let existing, var merged = (try? JSONSerialization.jsonObject(with: existing)) as? [String: Any],
             let known = (try? JSONSerialization.jsonObject(with: plain)) as? [String: Any]
         else { return plain }
-        let knownKeys = ["vaultID", "formatVersion", "name", "folderRoles", "unusedRoles", "homePage"]
+        let knownKeys = [
+            "vaultID", "formatVersion", "name", "folderRoles", "unusedRoles", "localTaskFolders", "homePage",
+        ]
         for key in knownKeys { merged[key] = known[key] }
         for (key, value) in known { merged[key] = value }
         let options: JSONSerialization.WritingOptions = [.prettyPrinted, .sortedKeys, .withoutEscapingSlashes]

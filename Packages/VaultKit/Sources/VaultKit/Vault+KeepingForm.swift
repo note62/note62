@@ -5,6 +5,12 @@ extension Vault {
     /// the BOM and the line endings it has (``NoteText/stored(_:like:)``). The form is taken from the very file that
     /// is replaced, in the same read the check uses. The end of the file follows ``NoteText/stored(_:like:)``.
     public func replaceNoteKeepingForm(_ text: String, at path: String, ifUnchangedFrom expected: String) throws {
+        try lockGate.write(to: path) { try replaceNoteKeepingFormUngated(text, at: path, ifUnchangedFrom: expected) }
+    }
+
+    func replaceNoteKeepingFormUngated(
+        _ text: String, at path: String, ifUnchangedFrom expected: String
+    ) throws {
         let url = try url(for: path)
         let parts = try VaultPath.validatedComponents(path)
         let directory = try openDirectory(Array(parts.dropLast()), create: false, path: path)

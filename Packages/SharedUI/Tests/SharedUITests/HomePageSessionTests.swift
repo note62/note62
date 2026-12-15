@@ -120,11 +120,6 @@ private func homeSession(
         #expect(session.tabs.isEmpty)
         #expect(session.homePageIsMissing)
         #expect(session.homePage == .note("Gone.md"))
-        // The last tab closes: the note changed last takes its place, as without a home page.
-        session.open("A.md")
-        session.closeActiveTab()
-        await session.emptyWindowTask?.value
-        #expect(session.tabs.map(\.path) == ["Sub/B.md"])
     }
 
     @Test func theDailyNoteIsOpenedAndCreatedWhenTheVaultIsOpened() async throws {
@@ -151,33 +146,7 @@ private func homeSession(
         #expect(session.activeTab?.path == "A.md")
     }
 
-    /// The home note being moved to the trash cannot be opened: the last tab closing takes the note changed last.
-    @Test func aHomeNoteBeingTrashedIsNotTheReplacement() async throws {
-        let (session, folder) = try await homeSession(.note("Home.md"))
-        defer {
-            session.stop()
-            withExtendedLifetime(folder) {}
-        }
-        session.items.beingTrashed.insert("Home.md")
-        #expect(await session.emptyWindowTarget() == .note("Sub/B.md"))
-        session.items.beingTrashed.remove("Home.md")
-        #expect(await session.emptyWindowTarget() == .note("Home.md"))
-    }
-
-    /// Today's daily note being moved to the trash from the last tab: the note changed last takes its place.
-    @Test func aDailyHomeNoteBeingTrashedIsNotTheReplacement() async throws {
-        let (session, folder) = try await homeSession(.dailyNote)
-        defer {
-            session.stop()
-            withExtendedLifetime(folder) {}
-        }
-        session.items.beingTrashed.insert("Journal/2026-12-11.md")
-        session.closeActiveTab()
-        await session.emptyWindowTask?.value
-        #expect(session.tabs.map(\.path) == ["Sub/B.md"])
-    }
-
-    @Test func closingTheLastTabOpensTheHomeNote() async throws {
+    @Test func closingTheLastTabOpensNothingEvenWithAHomeNote() async throws {
         let (session, folder) = try await homeSession(.note("Home.md"))
         defer {
             session.stop()
@@ -186,11 +155,11 @@ private func homeSession(
         await session.homeStartTask?.value
         session.open("A.md")
         session.closeActiveTab()
-        await session.emptyWindowTask?.value
-        #expect(session.tabs.map(\.path) == ["Home.md"])
+        #expect(session.tabs.isEmpty)
+        #expect(session.activeTabID == nil)
     }
 
-    @Test func closingTheLastTabOpensTheDailyNote() async throws {
+    @Test func closingTheLastTabDoesNotCreateTheDailyNote() async throws {
         let (session, folder) = try await homeSession(.dailyNote)
         defer {
             session.stop()
@@ -199,9 +168,7 @@ private func homeSession(
         await session.homeStartTask?.value
         session.open("A.md")
         session.closeActiveTab()
-        await session.emptyWindowTask?.value
-        #expect(session.tabs.map(\.path) == ["Journal/2026-12-11.md"])
-        #expect(folder.exists("Journal/2026-12-11.md"))
+        #expect(session.tabs.isEmpty)
     }
 
     @Test func theDailyHomePageNeedsTheDailyNotes() async throws {
@@ -213,8 +180,7 @@ private func homeSession(
         #expect(session.tabs.isEmpty)
         session.open("A.md")
         session.closeActiveTab()
-        await session.emptyWindowTask?.value
-        #expect(session.tabs.map(\.path) == ["Sub/B.md"])
+        #expect(session.tabs.isEmpty)
         #expect(!folder.exists("Journal"))
     }
 
@@ -224,7 +190,7 @@ private func homeSession(
         let vault = try Vault.open(at: folder.url)
         try vault.setHomePage(.note("Home.md"))
         let session = VaultSession(vault: vault, watcherBackend: .polling(interval: 0.1))
-        session.fillsEmptyWindow = false
+        session.managesTabs = false
         await session.start()
         defer {
             session.stop()

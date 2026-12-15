@@ -200,6 +200,9 @@ public struct Link: Sendable, Hashable {
     public var targetRange: Range<Int>?
     /// UTF-16 range of `text` as written.
     public var textRange: Range<Int>?
+    /// A link of the model that is the definition of a reference label (`[pic]: path`) which an image uses (`![a][pic]`),
+    /// whatever else uses it: `kind` is `.image` only when images use it alone.
+    public var isUsedByImage = false
 
     /// `![[…]]` and `![…](…)`.
     public var isEmbed: Bool { kind == .embed || kind == .image }

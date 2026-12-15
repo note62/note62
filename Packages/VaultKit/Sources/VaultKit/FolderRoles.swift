@@ -25,13 +25,16 @@ public struct FolderRoles: Sendable, Equatable {
     private var entries: [String: String] = [:]
     /// Roles the user does not use (`unusedRoles` of the manifest); never a role that has a folder.
     private var unused: Set<String> = []
+    /// Folders whose tasks stay in their notes (docs/07, "Lokální úkoly"). Unlike the roles above this one may be on
+    /// any number of folders, so it is a set of its own, `localTaskFolders` in the manifest.
+    private var localTasks: [String] = []
 
     public init() {}
 
     /// Roles from the `folderRoles` object of `vault.json`. An unusable value for a known role (an absolute or
     /// hidden path, `..`, empty) is dropped; when two roles name one folder the first in ``FolderRole/allCases``
     /// order keeps it.
-    init(stored: [String: String]?, unused: [String]? = nil) {
+    init(stored: [String: String]?, unused: [String]? = nil, localTasks: [String]? = nil) {
         for role in FolderRole.allCases {
             guard let value = stored?[role.rawValue], let path = Self.usable(value), !contains(path: path) else {
                 continue
@@ -44,6 +47,35 @@ public struct FolderRoles: Sendable, Equatable {
         }
         // Unused roles of a newer version are kept as written too.
         self.unused = Set((unused ?? []).filter { entries[$0] == nil })
+        for value in localTasks ?? [] {
+            if let path = Self.usable(value), !hasLocalTasks(path) { self.localTasks.append(path) }
+        }
+    }
+
+    /// The folders whose tasks stay in their notes (the role "Tasks only in notes"), in the order they were chosen.
+    public var localTaskFolders: [String] { localTasks }
+
+    /// True when exactly this folder has the role "Tasks only in notes".
+    public func hasLocalTasks(_ path: String) -> Bool {
+        let wanted = VaultPath.normalized(path)
+        return localTasks.contains { VaultPath.normalized($0) == wanted }
+    }
+
+    /// True when the folder or a folder above it has the role "Tasks only in notes": the role covers the subfolders.
+    public func isInLocalTaskFolder(_ path: String) -> Bool {
+        localTasks.contains { VaultPath.isDescendant(path, of: $0) }
+    }
+
+    /// Value for `vault.json` (`nil` for none).
+    var storedLocalTasks: [String]? { localTasks.isEmpty ? nil : localTasks }
+
+    /// Gives the role "Tasks only in notes" to the folder `path` or takes it away.
+    /// - Throws: ``VaultError/invalidPath(_:)`` for a path no role can have.
+    mutating func setLocalTasks(_ path: String, enabled: Bool) throws {
+        guard let usable = Self.usable(path) else { throw VaultError.invalidPath(path) }
+        let wanted = VaultPath.normalized(usable)
+        localTasks.removeAll { VaultPath.normalized($0) == wanted }
+        if enabled { localTasks.append(usable) }
     }
 
     /// True when the user chose not to use `role` (it has no folder then).
@@ -65,12 +97,18 @@ public struct FolderRoles: Sendable, Equatable {
     /// The folder of `role`, or `nil` when it has none.
     public subscript(role: FolderRole) -> String? { entries[role.rawValue] }
 
-    /// True when no role is assigned (unknown ones included).
-    public var isEmpty: Bool { entries.isEmpty }
+    /// True when no role is assigned (unknown ones and "Tasks only in notes" included).
+    public var isEmpty: Bool { entries.isEmpty && localTasks.isEmpty }
 
     /// The assigned roles with their folders, in the order of ``FolderRole/allCases``.
     public var assigned: [(role: FolderRole, path: String)] {
         FolderRole.allCases.compactMap { role in self[role].map { (role, $0) } }
+    }
+
+    /// A text that changes whenever the folders of the known roles or the folders "Tasks only in notes" change, for
+    /// views that have to read again after that.
+    public var fingerprint: String {
+        (assigned.map { "\($0.role.rawValue)=\($0.path)" } + localTasks.map { "local=\($0)" }).joined(separator: ";")
     }
 
     /// The role of exactly this folder.
@@ -131,13 +169,37 @@ public struct FolderRoles: Sendable, Equatable {
             }
         }
         for (key, value) in updates { entries[key] = value }
-        return !updates.isEmpty
+        let movedLocal = followLocalTasks(from: source, to: destination)
+        return !updates.isEmpty || movedLocal
+    }
+
+    /// The folders with the role "Tasks only in notes" at or below `source` move along (or end, `destination` nil).
+    private mutating func followLocalTasks(from source: String, to destination: String?) -> Bool {
+        let sourceCount = VaultPath.components(source).count
+        var result: [String] = []
+        var changed = false
+        for path in localTasks {
+            guard VaultPath.isDescendant(path, of: source) else {
+                result.append(path)
+                continue
+            }
+            changed = true
+            guard let destination else { continue }
+            let rest = VaultPath.components(path).dropFirst(sourceCount)
+            let moved = (VaultPath.components(destination) + rest).joined(separator: "/")
+            guard let usable = Self.usable(moved) else { continue }
+            let taken = result.contains { VaultPath.normalized($0) == VaultPath.normalized(usable) }
+            if !taken { result.append(usable) }
+        }
+        localTasks = result
+        return changed
     }
 
     /// Equal including the spelling of the paths: `==` of `String` treats NFC and NFD as one, but on a file system
     /// that tells them apart a changed spelling names another folder and has to be written.
     func hasSameSpelling(as other: FolderRoles) -> Bool {
         unused == other.unused
+            && localTasks.map { Array($0.unicodeScalars) } == other.localTasks.map { Array($0.unicodeScalars) }
             && entries.mapValues { Array($0.unicodeScalars) } == other.entries.mapValues { Array($0.unicodeScalars) }
     }
 
@@ -173,6 +235,29 @@ final class FolderRoleStore: @unchecked Sendable {
 
     init(_ roles: FolderRoles) { self.roles = roles }
 
+    private final class WeakStore {
+        weak var store: FolderRoleStore?
+        init(_ store: FolderRoleStore) { self.store = store }
+    }
+    private static let registryLock = NSLock()
+    nonisolated(unsafe) private static var registry: [String: WeakStore] = [:]
+
+    /// The store of the vault folder `root`: the one the other opened ``Vault`` values of that folder in this process
+    /// already use (they then all see a change of a role at once, docs/01 "Role složek"), else a new one. An opener
+    /// that joins takes the roles it just read from `vault.json` as the current ones (pending moves stay applied).
+    static func shared(forRoot root: String, roles: FolderRoles) -> FolderRoleStore {
+        registryLock.withLock {
+            registry = registry.filter { $0.value.store != nil }
+            if let live = registry[root]?.store {
+                live.commit(roles, replayed: 0)
+                return live
+            }
+            let store = FolderRoleStore(roles)
+            registry[root] = WeakStore(store)
+            return store
+        }
+    }
+
     var value: FolderRoles {
         get { lock.withLock { roles } }
         set { lock.withLock { roles = newValue } }
@@ -205,7 +290,25 @@ final class FolderRoleStore: @unchecked Sendable {
     }
 }
 
+/// A weak view of the folder roles of one opened vault: it reads them while some copy of that ``Vault`` is alive and
+/// answers `nil` after the last copy is gone (a closed window), so a holder never keeps stale roles alive.
+public struct FolderRolesHandle: Sendable {
+    private final class Box: @unchecked Sendable {
+        weak var store: FolderRoleStore?
+        init(_ store: FolderRoleStore) { self.store = store }
+    }
+    private let box: Box
+
+    init(_ store: FolderRoleStore) { box = Box(store) }
+
+    /// The roles as they are now, or `nil` when the vault they belong to is no longer open.
+    public var roles: FolderRoles? { box.store?.value }
+}
+
 extension Vault {
+    /// A handle that follows the roles of this vault without keeping the vault open.
+    public var folderRolesHandle: FolderRolesHandle { FolderRolesHandle(folderRoleStore) }
+
     /// The folder roles as they are now (docs/01). A role may name a folder that no longer exists (it was moved or
     /// removed outside the app): ``folder(for:)`` tells.
     public var folderRoles: FolderRoles { folderRoleStore.value }
@@ -243,7 +346,8 @@ extension Vault {
         let url = rootURL.appendingPathComponent(Self.metadataFolderName).appendingPathComponent("vault.json")
         guard let manifest = try? Self.readManifestAndBytesOnce(at: url).manifest else { return }
         folderRoleStore.commit(
-            FolderRoles(stored: manifest.folderRoles, unused: manifest.unusedRoles),
+            FolderRoles(
+                stored: manifest.folderRoles, unused: manifest.unusedRoles, localTasks: manifest.localTaskFolders),
             replayed: 0)
     }
 
@@ -337,7 +441,8 @@ extension Vault {
             let manifestURL = rootURL.appendingPathComponent(Self.metadataFolderName)
                 .appendingPathComponent("vault.json")
             var (current, existing) = try Self.readManifestAndBytes(at: manifestURL)
-            let before = FolderRoles(stored: current.folderRoles, unused: current.unusedRoles)
+            let before = FolderRoles(
+                stored: current.folderRoles, unused: current.unusedRoles, localTasks: current.localTaskFolders)
             var roles = before
             let pending = folderRoleStore.pending
             for move in pending { roles.follow(from: move.source, to: move.destination) }
@@ -345,6 +450,7 @@ extension Vault {
             if !roles.hasSameSpelling(as: before) {
                 current.folderRoles = roles.stored
                 current.unusedRoles = roles.storedUnused
+                current.localTaskFolders = roles.storedLocalTasks
                 let data = try Self.encodeManifest(current, keepingUnknownKeysOf: existing)
                 let directory = try openDirectory([Self.metadataFolderName], create: false, path: manifestURL.path)
                 defer { close(directory) }

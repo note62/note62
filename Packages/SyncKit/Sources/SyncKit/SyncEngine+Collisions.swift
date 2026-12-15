@@ -17,7 +17,7 @@ extension SyncEngine {
         localInfos.keys.forEach(add)
         // What the vault ignores is not synchronized, so a collision in it is nobody's problem.
         remoteView.entries.keys.filter { !local.isIgnored($0) }.forEach(add)
-        for path in state.entries.keys where options.filter.isSyncable(path) && !skippedPaths.contains(path) {
+        for path in state.entries.keys where inScope(path) && !skippedPaths.contains(path) {
             add(path)
         }
         for names in groups.values where names.count > 1 {

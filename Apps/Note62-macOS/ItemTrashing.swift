@@ -178,7 +178,7 @@ struct TrashUndoBar: View {
     var body: some View {
         if let trashed = session.lastTrashed, session.latestUndo == .trash {
             HStack(spacing: 10) {
-                Image(systemName: "trash").foregroundStyle(chrome.muted)
+                AppIconView(.trash).foregroundStyle(chrome.muted)
                 Text("“\(trashed.name)” moved to the trash").lineLimit(1).truncationMode(.middle)
                     .padding(.trailing, 8)
                 Button("Undo", action: undo)
@@ -187,7 +187,7 @@ struct TrashUndoBar: View {
                 Button {
                     session.dismissLastTrashed()
                 } label: {
-                    Image(systemName: "xmark")
+                    AppIconView(.close)
                 }
                 .buttonStyle(.plain)
                 .accessibilityLabel("Dismiss")

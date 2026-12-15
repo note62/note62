@@ -315,12 +315,12 @@ extension AgentSettingsModel {
         }
     }
 
-    /// What the server is told about the agent: the permission level and the excluded folders of the settings that
+    /// What the server is told about the agent: the permission level (always "drafts") and the excluded folders of the settings that
     /// apply to the vault, at the moment of the call (the link asks again at every connection).
     public func remotePolicy(for vault: UUID? = nil) -> ACPRemotePolicy {
         let current = settings(for: vault)
         return ACPRemotePolicy(
-            permission: ACPRemotePermission(rawValue: current.permission.rawValue) ?? .read,
+            permission: .drafts,
             excludedFolders: current.excludedFolders)
     }
 

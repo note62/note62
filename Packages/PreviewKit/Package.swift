@@ -9,9 +9,13 @@ let package = Package(
     products: [
         .library(name: "PreviewKit", targets: ["PreviewKit"])
     ],
+    dependencies: [
+        .package(path: "../IconKit")
+    ],
     targets: [
         .target(
             name: "PreviewKit",
+            dependencies: [.product(name: "IconKitUI", package: "IconKit")],
             resources: [
                 // The JS bundle built from Web/ (`npm run bundle` there; its manifest is checked by a test).
                 .copy("Resources/web"),

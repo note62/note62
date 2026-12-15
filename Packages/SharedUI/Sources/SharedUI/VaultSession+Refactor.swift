@@ -33,6 +33,9 @@ public enum RefactorError: Error, Equatable, Sendable {
     case unsavedConflict
     /// Locked notes are not renamed or moved from here.
     case lockedNote
+    /// The item is (or holds) a protected attachment: plain notes link to it by its plain name, which the index and
+    /// the rewriting of links do not know, so the links would break silently.
+    case protectedAttachment
     /// A note that the change touches is being encrypted: nothing is written until it is done.
     case noteBeingLocked
     /// The item is on its way to the trash.
@@ -78,6 +81,9 @@ extension VaultSession {
     /// Saves what is open, makes the index current and plans the operation. Nothing is written.
     public func planRefactor(_ request: RefactorRequest) async throws -> RefactorPreview {
         guard !isLockedPath(request.path) else { throw RefactorError.lockedNote }
+        if let item = root.item(at: request.path), Self.holdsProtectedAttachment(item) {
+            throw RefactorError.protectedAttachment
+        }
         try refuseWhileLocking([request.path])
         // Another window may be locking the note, or moving it to the trash.
         if let busy = busyError(for: request.path) {
@@ -108,9 +114,30 @@ extension VaultSession {
         return RefactorPreview(request: request, plan: plan, lockedNoteCount: lockedNoteCount)
     }
 
-    /// A note must not take the name of a locked note (`B.md` beside `B.md.n62lock`): both would be the note `B`.
+    /// Whether `item` is a protected attachment (`pic.png.n62lock`) or a folder with one somewhere below.
+    private static func holdsProtectedAttachment(_ item: TreeItem) -> Bool {
+        if item.kind == .attachment { return LockedAttachment.plainName(of: item.name) != nil }
+        return item.children.contains { holdsProtectedAttachment($0) }
+    }
+
+    /// Whether the file or folder `path` holds a protected attachment now, by what is on the disk (not the tree).
+    func holdsProtectedAttachmentOnDisk(_ path: String) -> Bool {
+        guard let url = try? vault.url(for: path) else { return false }
+        var isFolder: ObjCBool = false
+        guard FileManager.default.fileExists(atPath: url.path, isDirectory: &isFolder) else { return false }
+        guard isFolder.boolValue else { return LockedAttachment.isProtected(url.lastPathComponent) }
+        let files = FileManager.default.enumerator(at: url, includingPropertiesForKeys: nil)
+        while let file = files?.nextObject() as? URL {
+            if LockedAttachment.isProtected(file.lastPathComponent) { return true }
+        }
+        return false
+    }
+
+    /// A note must not take the name of a locked note (`B.md` beside `B.md.n62lock`): both would be the note `B`. An
+    /// attachment must not take the plain name of a protected one (`pic.png` beside `pic.png.n62lock`): the preview
+    /// serves the plain file before the protected twin, so the notes would show the wrong image.
     private func refuseLockedSibling(_ destination: String, of source: String) throws {
-        guard root.item(at: source)?.kind == .note else { return }
+        guard let kind = root.item(at: source)?.kind, kind == .note || kind == .attachment else { return }
         let locked = destination + Vault.lockedSuffix
         let onDisk = FileManager.default.fileExists(atPath: vault.rootURL.path + "/" + locked)
         if root.item(at: locked) != nil || onDisk {
@@ -180,9 +207,14 @@ extension VaultSession {
     @discardableResult
     public func applyRefactor(_ preview: RefactorPreview) async throws -> RefactorOutcome {
         try flushForRefactor()
+        // The preview may be old: a protected attachment that arrived since (synchronization) counts as well.
+        if holdsProtectedAttachmentOnDisk(preview.request.path) { throw RefactorError.protectedAttachment }
         let (refactor, indexer) = try await refactorTools()
         let plan = preview.plan
         try refuseWhileBusy(plan.moves.flatMap { [$0.from, $0.to] } + plan.edits.map(\.path))
+        let moving = plan.moves.map(\.from)
+        pathsInRefactor += moving
+        defer { endRefactor(of: moving) }
         let shown = (selection: selection, attachment: openAttachmentPath)
         let receipt: LinkChangeReceipt
         do {
@@ -216,6 +248,9 @@ extension VaultSession {
         let (refactor, indexer) = try await refactorTools()
         let receipt = outcome.receipt
         try refuseWhileBusy(receipt.moves.flatMap { [$0.from, $0.to] } + receipt.editedPaths)
+        let moving = receipt.moves.map(\.to)
+        pathsInRefactor += moving
+        defer { endRefactor(of: moving) }
         let shown = (selection: selection, attachment: openAttachmentPath)
         let undone: LinkChangeReceipt
         do {
@@ -231,6 +266,13 @@ extension VaultSession {
             moves: undone.moves.map { ($0.from, $0.to) }, edited: undone.editedPaths, indexer: indexer,
             rewrites: undone, shown: shown)
         lastRefactor = nil
+    }
+
+    /// The refactor is over: its old paths no longer shield the tabs of vanished notes.
+    private func endRefactor(of paths: [String]) {
+        for path in paths {
+            if let position = pathsInRefactor.firstIndex(of: path) { pathsInRefactor.remove(at: position) }
+        }
     }
 
     /// The files moved and notes were rewritten: the index learns it, the paths of the tabs and the selection

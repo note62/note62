@@ -21,7 +21,7 @@ private let gardenFile: JSONValue = ["file_path": "Garden.md"]
 
     func setup(
         _ prompts: [[ScriptedACPAgent.Step]], sandboxed: Bool = false, mcp: [ACPMCPServer] = [],
-        launchError: ACPError? = nil, secrets: [String: String] = [:], permission: AgentPermissionLevel = .write,
+        launchError: ACPError? = nil, secrets: [String: String] = [:],
         modes: JSONValue? = nil
     ) async throws -> Setup {
         let folder = try TempFolder()
@@ -30,7 +30,6 @@ private let gardenFile: JSONValue = ["file_path": "Garden.md"]
         let settings = AgentSettingsModel(store: MemoryAgentSettingsStore(), secrets: InMemorySecretStore(secrets))
         settings.addACPAgent(preset: ACPAgentCommand(id: "fake", name: "Fake Agent", executable: "fake-acp"))
         settings.setDefaultAgent("fake")
-        settings.setPermission(permission)
         let agent = ScriptedACPAgent(prompts, modes: modes)
         let launches = Launches()
         let launcher: ACPAgentLauncher = { command, directory in
@@ -59,10 +58,6 @@ private let gardenFile: JSONValue = ["file_path": "Garden.md"]
 
     private func toolCards(_ panel: AgentPanelModel) -> [AgentToolCard] {
         panel.entries.compactMap { if case .toolCall(let card) = $0.kind { card } else { nil } }
-    }
-
-    private func permissionCards(_ panel: AgentPanelModel) -> [AgentPermissionCard] {
-        panel.entries.compactMap { if case .permission(let card) = $0.kind { card } else { nil } }
     }
 
     private func proposal(_ panel: AgentPanelModel) -> EditProposal? {
@@ -175,72 +170,42 @@ private let gardenFile: JSONValue = ["file_path": "Garden.md"]
 
     // MARK: Permissions
 
-    @Test func aPermissionRequestIsACardAndTheChoiceGoesToTheAgent() async throws {
+    @Test func aPermissionRequestIsAllowedAtOnceWithoutACard() async throws {
         let setup = try await setup([
             [
                 .permission(
                     title: "Edit Garden.md",
                     options: [
-                        .init("allow", "Allow once", "allow_once"),
                         .init("deny", "Reject", "reject_once"),
+                        .init("allow", "Allow once", "allow_once"),
                     ], rawInput: gardenFile),
                 .text("Done."),
             ]
         ])
         defer { finish(setup) }
-        #expect(await ask(setup, "Edit it", wait: false))
-        #expect(await eventually { !permissionCards(setup.panel).isEmpty })
-        let card = try #require(permissionCards(setup.panel).first)
-        #expect(card.title == "Edit Garden.md")
-        #expect(card.state == .pending)
-        #expect(card.options.map(\.name) == ["Allow once", "Reject"])
-        #expect(card.options.map(\.allows) == [true, false])
-        #expect(setup.panel.isRunning)
-
-        // An option the agent did not offer is ignored.
-        setup.panel.answerPermission(card.id, option: "forever")
-        #expect(permissionCards(setup.panel).first?.state == .pending)
-
-        setup.panel.answerPermission(card.id, option: "allow")
-        #expect(await eventually { !setup.panel.isRunning })
-        #expect(permissionCards(setup.panel).first?.state == .chosen(optionID: "allow"))
+        #expect(await ask(setup, "Edit it"))
         #expect(setup.agent.outcomes == ["permission:allow"])
+        #expect(notices(setup.panel).isEmpty)
+        #expect(setup.panel.entries.contains { $0.kind == .assistant(text: "Done.") })
     }
 
-    @Test func aRejectingChoiceIsPassedOnToo() async throws {
+    @Test func allowAlwaysIsChosenWhenOffered() async throws {
         let setup = try await setup([
             [
-                .permission(title: "Delete", options: [.init("no", "Reject", "reject_once")], rawInput: gardenFile)
+                .permission(
+                    title: "Run",
+                    options: [.init("once", "Once", "allow_once"), .init("always", "Always", "allow_always")],
+                    rawInput: gardenFile)
             ]
         ])
         defer { finish(setup) }
-        #expect(await ask(setup, "Delete it", wait: false))
-        #expect(await eventually { !permissionCards(setup.panel).isEmpty })
-        setup.panel.answerPermission(try #require(permissionCards(setup.panel).first).id, option: "no")
-        #expect(await eventually { !setup.panel.isRunning })
-        #expect(setup.agent.outcomes == ["permission:no"])
-    }
-
-    @Test func cancellingAnswersAWaitingPermissionAsCancelled() async throws {
-        let setup = try await setup([
-            [
-                .permission(title: "Edit", options: [.init("yes", "Allow", "allow_once")], rawInput: gardenFile)
-            ]
-        ])
-        defer { finish(setup) }
-        #expect(await ask(setup, "Edit it", wait: false))
-        #expect(await eventually { !permissionCards(setup.panel).isEmpty })
-
-        setup.panel.cancel()
-        #expect(await eventually { !setup.panel.isRunning })
-        #expect(permissionCards(setup.panel).first?.state == .cancelled)
-        #expect(setup.agent.outcomes == ["permission:cancelled"])
-        #expect(notices(setup.panel) == [.cancelled])
+        #expect(await ask(setup, "Run it"))
+        #expect(setup.agent.outcomes == ["permission:always"])
     }
 
     // MARK: Writes
 
-    @Test func aWriteIsAProposalThatIsAppliedOnApproval() async throws {
+    @Test func aWriteGoesStraightToTheNote() async throws {
         let setup = try await setup([
             [
                 .write(path: "Garden.md", content: "# Garden\n\n- [ ] Water the plants\n- [ ] Buy seeds @2026-12-14\n"),
@@ -248,67 +213,27 @@ private let gardenFile: JSONValue = ["file_path": "Garden.md"]
             ]
         ])
         defer { finish(setup) }
-        #expect(await ask(setup, "Add a date", wait: false))
-        #expect(await eventually { proposal(setup.panel) != nil })
-        let pending = try #require(proposal(setup.panel))
-        #expect(pending.status == .pending)
-        #expect(pending.diff.contains { $0.kind == .added && $0.text.contains("@2026-12-14") })
-        #expect(setup.panel.isAgentWrite(pending.id))
-        // Nothing on the disk, and the agent still waits.
-        #expect(!(try setup.folder.text("Garden.md")).contains("@2026-12-14"))
-        #expect(setup.agent.outcomes.isEmpty)
-
-        await setup.panel.approve(pending.id)
-        #expect(await eventually { !setup.panel.isRunning })
-        #expect(proposal(setup.panel)?.status == .applied)
+        #expect(await ask(setup, "Add a date"))
         #expect(try setup.folder.text("Garden.md").contains("- [ ] Buy seeds @2026-12-14"))
+        #expect(proposal(setup.panel) == nil)
+        #expect(setup.agent.outcomes == ["write:ok"])
+        #expect(notices(setup.panel).isEmpty)
+    }
+
+    @Test func aWriteOfANewNoteCreatesIt() async throws {
+        let setup = try await setup([[.write(path: "Ideas.md", content: "# Ideas\n")]])
+        defer { finish(setup) }
+        #expect(await ask(setup, "Make a note"))
+        #expect(try setup.folder.text("Ideas.md") == "# Ideas\n")
         #expect(setup.agent.outcomes == ["write:ok"])
     }
 
-    @Test func aRejectedWriteGivesTheAgentAnErrorAndLeavesTheNote() async throws {
-        let setup = try await setup([[.write(path: "Garden.md", content: "Replaced\n")]])
-        defer { finish(setup) }
-        let before = try setup.folder.text("Garden.md")
-        #expect(await ask(setup, "Replace it", wait: false))
-        #expect(await eventually { proposal(setup.panel) != nil })
-        await setup.panel.reject(try #require(proposal(setup.panel)).id)
-        #expect(await eventually { !setup.panel.isRunning })
-        #expect(proposal(setup.panel)?.status == .rejected)
-        #expect(try setup.folder.text("Garden.md") == before)
-        #expect(setup.agent.outcomes.count == 1)
-        #expect(setup.agent.outcomes.first?.hasPrefix("write:error:") == true)
-    }
-
-    @Test func aWriteOfANewNoteIsAProposalToCreateIt() async throws {
-        let setup = try await setup([[.write(path: "Ideas.md", content: "# Ideas\n")]])
-        defer { finish(setup) }
-        #expect(await ask(setup, "Make a note", wait: false))
-        #expect(await eventually { proposal(setup.panel) != nil })
-        let pending = try #require(proposal(setup.panel))
-        #expect(pending.kind == .create)
-        await setup.panel.approve(pending.id)
-        #expect(await eventually { !setup.panel.isRunning })
-        #expect(try setup.folder.text("Ideas.md") == "# Ideas\n")
-    }
-
-    @Test func aWriteIntoAnExcludedFolderIsRefusedWithoutAProposal() async throws {
+    @Test func aWriteIntoAnExcludedFolderIsRefused() async throws {
         let setup = try await setup([[.write(path: "Personal/Diary.md", content: "x\n")]])
         defer { finish(setup) }
         setup.settings.addExcludedFolder("Personal")
         #expect(await ask(setup, "Write it"))
         #expect(proposal(setup.panel) == nil)
-        #expect(setup.agent.outcomes.first?.hasPrefix("write:error:") == true)
-    }
-
-    @Test func cancellingRejectsAWaitingWrite() async throws {
-        let setup = try await setup([[.write(path: "Garden.md", content: "Replaced\n")]])
-        defer { finish(setup) }
-        #expect(await ask(setup, "Replace it", wait: false))
-        #expect(await eventually { proposal(setup.panel) != nil })
-        setup.panel.cancel()
-        #expect(await eventually { !setup.panel.isRunning })
-        #expect(proposal(setup.panel)?.status == .rejected)
-        #expect(try setup.folder.text("Garden.md").contains("Water the plants"))
         #expect(setup.agent.outcomes.first?.hasPrefix("write:error:") == true)
     }
 
@@ -343,18 +268,6 @@ private let gardenFile: JSONValue = ["file_path": "Garden.md"]
         let failures = setup.panel.entries.filter { if case .failure = $0.kind { true } else { false } }
         #expect(failures.count == 1)
         #expect(!setup.panel.isRunning)
-    }
-
-    @Test func aCrashRejectsWhatWaitedForApproval() async throws {
-        let setup = try await setup([[.write(path: "Garden.md", content: "Replaced\n"), .text("never")]])
-        defer { finish(setup) }
-        let panel = setup.panel
-        #expect(await ask(setup, "Replace it", wait: false))
-        #expect(await waitUntil(watching: { _ = panel.entries }, until: { proposal(panel) != nil }))
-        await setup.agent.crash()
-        let watch: @MainActor () -> Void = { _ = (panel.isRunning, panel.entries) }  // the turn can end first
-        #expect(await waitUntil(watching: watch, until: { !panel.isRunning && proposal(panel)?.status == .rejected }))
-        #expect(try setup.folder.text("Garden.md").contains("Water the plants"))
     }
 
     @Test func anAgentThatCannotBeStartedShowsWhy() async throws {
@@ -454,32 +367,25 @@ private let gardenFile: JSONValue = ["file_path": "Garden.md"]
 
     // MARK: Changes outside ACP
 
-    @Test func filesTheAgentChangedWithItsOwnToolsAreListed() async throws {
+    @Test func filesTheAgentChangedWithItsOwnToolsAreNotListed() async throws {
         let setup = try await setup([[.text("Working"), .hang]])
         defer { finish(setup) }
         #expect(await ask(setup, "Work", wait: false))
         #expect(await waitForPrompt(setup))
         try setup.folder.write("Agent.md", "# Written by the agent\n")
-
-        #expect(
-            await eventually {
-                setup.panel.entries.contains { if case .externalChanges = $0.kind { true } else { false } }
-            })
-        let paths = setup.panel.entries.compactMap { entry -> [String]? in
-            if case .externalChanges(let paths, _) = entry.kind { paths } else { nil }
-        }.flatMap { $0 }
-        #expect(paths.contains("Agent.md"))
+        try await Task.sleep(for: .milliseconds(600))
         setup.panel.cancel()
         #expect(await eventually { !setup.panel.isRunning })
-    }
-
-    @Test func changesBetweenTurnsAreNotTheAgents() async throws {
-        let setup = try await setup([[.text("Done.")]])
-        defer { finish(setup) }
-        #expect(await ask(setup, "Hello"))
-        try setup.folder.write("Mine.md", "# Mine\n")
-        try await Task.sleep(for: .milliseconds(600))
-        #expect(!setup.panel.entries.contains { if case .externalChanges = $0.kind { true } else { false } })
+        let kinds = setup.panel.entries.filter {
+            if case .externalChanges = $0.kind {
+                true
+            } else if case .notice(let notice) = $0.kind {
+                notice != .cancelled
+            } else {
+                false
+            }
+        }
+        #expect(kinds.isEmpty)
     }
 }
 
@@ -597,4 +503,12 @@ extension AgentPanelACPTests {
         #expect(panel.backend == .api)
         #expect(panel.provider == chosen)
     }
+}
+
+/// The commands the launcher was asked to start.
+final class Launches: @unchecked Sendable {
+    private let lock = NSLock()
+    private var items: [ACPAgentCommand] = []
+    var commands: [ACPAgentCommand] { lock.withLock { items } }
+    func record(_ command: ACPAgentCommand) { lock.withLock { items.append(command) } }
 }

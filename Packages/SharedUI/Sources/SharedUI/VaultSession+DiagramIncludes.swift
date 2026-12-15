@@ -7,24 +7,43 @@ import VaultKit
 extension VaultSession {
     /// Reads the files that `!include` names (docs/04): relative to the note, off the main thread when the
     /// resolver runs there, up to ``PlantUMLIncludeResolver/maxFileBytes`` each, never outside the vault. A file in a
-    /// locked folder is read only while the notes are unlocked (the state is the one of now).
+    /// locked folder is read only while the notes are unlocked (the state is the one of now). A protected file
+    /// (`common.puml.n62lock`, docs/16) is found under its plain name and read decrypted in memory, only in an unlocked
+    /// session; a locked one answers `locked`, and a file is never read as text under its protected name.
     func includeResolver() -> PlantUMLIncludeResolver {
         let vault = vault
         let folders = markedFolders
-        let isUnlocked = locks.currentSession != nil
+        let unlocked = locks.currentSession
         return PlantUMLIncludeResolver { path in
-            if !isUnlocked, LockedFolderStorage.isLocked(folder: VaultPath.parent(of: path), among: folders) {
+            if unlocked == nil, LockedFolderStorage.isLocked(folder: VaultPath.parent(of: path), among: folders) {
                 return .locked
             }
-            do {
-                return .text(try vault.readNote(at: path, maxBytes: PlantUMLIncludeResolver.maxFileBytes))
-            } catch VaultError.notFound {
-                return .notFound
-            } catch VaultError.fileTooLarge {
-                return .tooLarge
-            } catch {
-                return .unreadable
+            return Self.includedFile(path, vault: vault, session: unlocked)
+        }
+    }
+
+    /// The file `path` as an `!include` sees it.
+    nonisolated static func includedFile(_ path: String, vault: Vault, session: LockSession?) -> PlantUMLIncludeFile {
+        if path.lowercased().hasSuffix("." + LockedFile.pathExtension) { return .locked }
+        do {
+            return .text(try vault.readNote(at: path, maxBytes: PlantUMLIncludeResolver.maxFileBytes))
+        } catch VaultError.notFound {
+            let protected = LockedAttachment.protectedName(for: path)
+            // Only a protected attachment: a locked note (`Note.md.n62lock`) is never included as text.
+            guard LockedAttachment.isProtected(VaultPath.name(of: protected)),
+                AttachmentProtection.regularFile(vault, protected) != nil
+            else { return .notFound }
+            guard let session else { return .locked }
+            let limit = PlantUMLIncludeResolver.maxFileBytes
+            switch AttachmentProtection.lockedText(vault, protected, session: session, maxBytes: limit) {
+            case .text(let text): return .text(text)
+            case .tooLarge: return .tooLarge
+            case .unreadable: return .unreadable
             }
+        } catch VaultError.fileTooLarge {
+            return .tooLarge
+        } catch {
+            return .unreadable
         }
     }
 

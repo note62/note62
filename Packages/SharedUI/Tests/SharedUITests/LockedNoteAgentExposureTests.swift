@@ -105,12 +105,12 @@ import VaultKit
             await run(tools, "create_note", ["path": "Secret.md.n62lock", "content": "# T\n", "summary": "s"]).isError)
         #expect(await proposals.pending.isEmpty, "nothing was recorded for the user to approve")
 
-        // A new plain note under the name of the locked one may be proposed (nothing reveals that it exists), but
-        // approving it writes nothing: the locked twin keeps the name.
+        // A new plain note under the name of the locked one is refused when it is written (the locked twin keeps the
+        // name), and nothing waits for approval.
         let create = await run(tools, "create_note", ["path": "Secret.md", "content": "# T\n", "summary": "s"])
-        #expect(!create.isError, "a proposal for a plain note is allowed: \(create.text)")
-        let proposal = try #require(await proposals.pending.first, "the proposal was recorded")
-        await #expect(throws: (any Error).self) { try await proposals.approve(id: proposal.id) }
+        #expect(create.isError, "the name of a locked note is taken: \(create.text)")
+        #expect(Canary.leaks(in: create.text).isEmpty)
+        #expect(await proposals.pending.isEmpty)
         #expect(try vault.lockedFile() == before)
         #expect(!vault.folder.exists("Secret.md"))
     }

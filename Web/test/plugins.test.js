@@ -359,7 +359,8 @@ describe("what the editor (MarkdownKit) must read the same way", () => {
     expect(render("[é]\n\n[é]: /u\n")).not.toContain("<a ");
   });
   it("makes the heading of a setext heading from every line of the paragraph", () => {
-    expect(render("a\nb\n---\n")).toMatch(/<h2 id="a-b"[^>]*>a\s+b<\/h2>/);
+    expect(render("a\nb\n---\n")).toMatch(/<h2 id="a-b"[^>]*>a<br>\s*b<\/h2>/);
+    expect(render("a\nb\n---\n", { strictLineBreaks: true })).toMatch(/<h2 id="a-b"[^>]*>a\s+b<\/h2>/);
   });
 });
 

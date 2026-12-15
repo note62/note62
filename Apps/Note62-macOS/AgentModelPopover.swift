@@ -51,7 +51,7 @@ private struct AgentModelPopover: View {
                     model.selectModel(option.id)
                 } label: {
                     HStack(spacing: 8) {
-                        Image(systemName: "checkmark").font(.system(size: 10, weight: .bold))
+                        AppIconView(.check, size: 11)
                             .foregroundStyle(chrome.accent)
                             .opacity(option.id == model.selectedModel ? 1 : 0)
                             .frame(width: 14)

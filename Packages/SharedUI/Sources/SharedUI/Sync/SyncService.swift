@@ -364,7 +364,7 @@ public final class SyncService {
         case .success(let report):
             // A run that found nothing to do keeps the summary of the last one that did something.
             // A run with files that failed is never hidden by a later one that found nothing: the user must see it.
-            if !report.madeNoChanges || !report.failed.isEmpty || lastReport == nil { lastReport = report }
+            if Self.shouldShow(report, replacing: lastReport) { lastReport = report }
             failedFiles = report.failed
             collisions = report.collisions
             listingIssues = report.listingIssues
