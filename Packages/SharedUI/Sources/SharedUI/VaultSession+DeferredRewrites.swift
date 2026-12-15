@@ -43,6 +43,8 @@ struct DeferredRewriteJob: Sendable {
     var device: String
     var session: LockSession
     var key: LockPublicKey
+    /// Called after each locked note is done with (tests: what happens to it while the pass goes on).
+    var afterNote: (@Sendable (_ path: String) -> Void)?
 }
 
 /// What one pass over the locked notes did.
@@ -273,6 +275,7 @@ extension VaultSession {
         let snapshot = linkSnapshotForRewrites(tree, aliases: job.aliases)
         var visited: [String: [String: LockRewriteStamp]] = [:]
         for path in snapshot.locked {
+            defer { job.afterNote?(path) }
             guard let url = try? vault.url(for: path) else { continue }
             guard FileManager.default.fileExists(atPath: url.path) else { continue }  // gone since the tree was read
             guard let data = try? Data(contentsOf: url) else {
@@ -301,13 +304,12 @@ extension VaultSession {
                 outcome.issues.append(DeferredRewriteIssue(path: path, line: issue.line, message: issue.message))
             }
             guard result.isComplete else { continue }
-            let unchangedStamp = LockRewriteStamp(before: hash, after: hash)
+            let write = NoteWrite(url: url, data: data, hash: hash, pending: pending, path: path)
             guard result.text != text else {
                 // Looked at, nothing to change: kept, so a link written later is not mistaken for an original one.
-                for id in pending { visited[id, default: [:]][path] = unchangedStamp }
+                if !stampUnchanged(write, job: job, visited: &visited) { outcome.incomplete = true }
                 continue
             }
-            let write = NoteWrite(url: url, data: data, hash: hash, pending: pending, path: path)
             let newPlain = NoteText.stored(result.text, like: plain)
             if replaceNote(write, with: newPlain, job: job, visited: &visited) {
                 outcome.changed.append(path)
@@ -338,6 +340,21 @@ extension VaultSession {
         guard (try? job.journal.recordRewriteProgress(visited, device: job.device)) != nil else { return false }
         visited = [:]
         return true
+    }
+
+    /// Stamps a note that the records did not change, but only if it is still the file that was looked at: the stamp
+    /// names that file, and is written at once under the lock of editor saves, so a save after it carries it to the
+    /// saved version and a save before it is seen (the note is left to the next pass). Held back until the end of the
+    /// pass, a save in between could not carry it and the next pass would replay the records on the saved text.
+    private nonisolated static func stampUnchanged(
+        _ note: NoteWrite, job: DeferredRewriteJob, visited: inout [String: [String: LockRewriteStamp]]
+    ) -> Bool {
+        LockedNoteWrites.serialized {
+            guard let again = try? Data(contentsOf: note.url), again == note.data else { return false }
+            let stamp = LockRewriteStamp(before: note.hash, after: note.hash)
+            for id in note.pending { visited[id, default: [:]][note.path] = stamp }
+            return flushProgress(&visited, job: job)
+        }
     }
 
     /// Encrypts the new text and replaces the note, but only if it is still the one that was read. The stamp is

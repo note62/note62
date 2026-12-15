@@ -451,3 +451,44 @@ import VaultKit
         #expect(try Data(contentsOf: url) == data, "the note is not replaced")
     }
 }
+
+extension LockedNotesDeferredRewriteProgressTests {
+    /// A note the records did not change is saved in the editor while the pass goes on with other notes: the save
+    /// carries the stamp to its version, so the link the user wrote after the rename is not taken for an original one.
+    @Test func aSaveRightAfterANoteWasLookedAtKeepsItsStamp() async throws {
+        let folder = try TempFolder()
+        let session = try await lockedVault(folder, notes: ["Secret.md": "Nothing.\n", "Other.md": "See [[A]].\n"])
+        defer { session.stop() }
+        try await renameAToB(session)
+        try await session.locks.unlock(password: "pw")
+        #expect(await eventually { session.lockJournal.acknowledged(by: session.lockDeviceID).count == 1 })
+        let unlocked = try #require(session.locks.currentSession)
+        let records = session.lockJournal.records().filter { $0.kind == .rewrite }
+        // The pass runs again from the start (the progress is forgotten, as before the first one).
+        let ackURL = folder.url.appendingPathComponent(".note62/lock-journal/acks/\(session.lockDeviceID).json")
+        var object = try #require(try JSONSerialization.jsonObject(with: Data(contentsOf: ackURL)) as? [String: Any])
+        object["rewriteProgress"] = nil
+        try JSONSerialization.data(withJSONObject: object).write(to: ackURL)
+
+        let url = folder.url.appendingPathComponent("Secret.md.n62lock")
+        let access = VaultSession.lockedAccess(
+            vault: session.vault, path: "Secret.md.n62lock", key: try session.locks.publicKey(),
+            sessions: session.locks.sessionHolder, state: LockedFileState(try Data(contentsOf: url), plain: nil),
+            carryProgress: session.rewriteProgressCarrier())
+        var job = DeferredRewriteJob(
+            vault: session.vault, aliases: [:],
+            steps: records.map { $0.rewrites.map { DeferredLinkRewriter.Move(from: $0.from, to: $0.to) } },
+            stepIDs: records.map(\.id), progress: [:], journal: session.lockJournal,
+            device: session.lockDeviceID, session: unlocked, key: unlocked.encryptionKey)
+        job.afterNote = { path in
+            if path == "Secret.md.n62lock" { _ = try? access.writer("See [[B]].\n", "") }
+        }
+        _ = VaultSession.replayRewrites(job)
+        #expect(try plainText(session, folder, "Secret.md.n62lock") == "See [[B]].\n", "the save was written")
+
+        job.afterNote = nil
+        job.progress = session.lockJournal.rewriteProgress()
+        _ = VaultSession.replayRewrites(job)
+        #expect(try plainText(session, folder, "Secret.md.n62lock") == "See [[B]].\n")
+    }
+}
