@@ -112,6 +112,7 @@ public final class ScriptedACPAgent: @unchecked Sendable {
     private let loadableSessions: Set<String>?
     private let replay: [String]
     private let loadDelay: Duration
+    private let notesBeforeSession: [JSONValue]
     private var configOptions: [ConfigOption]
     private var legacyModels: LegacyModels?
     private var readTask: Task<Void, Never>?
@@ -125,14 +126,17 @@ public final class ScriptedACPAgent: @unchecked Sendable {
     ///   - replay: what the agent replays as answer text before it answers `session/load` (the client drops it).
     ///   - loadDelay: how long `session/load` takes before it answers.
     ///   - acceptsImages: the agent announces `promptCapabilities.image`.
+    ///   - notesBeforeSession: `session/update` notifications the agent sends before it answers `session/new`, so
+    ///     outside any turn (a message of the agent about itself).
     ///   - configOptions: the options of the session (the model, the effort); empty: the agent announces none and does
     ///     not know `session/set_config_option`.
     public init(
         _ prompts: [[Step]], modes: JSONValue? = nil, loadableSessions: Set<String>? = nil, replay: [String] = [],
         loadDelay: Duration = .zero, configOptions: [ConfigOption] = [], legacyModels: LegacyModels? = nil,
-        acceptsImages: Bool = false
+        acceptsImages: Bool = false, notesBeforeSession: [JSONValue] = []
     ) {
         self.acceptsImages = acceptsImages
+        self.notesBeforeSession = notesBeforeSession
         self.configOptions = configOptions
         self.legacyModels = legacyModels
         self.loadDelay = loadDelay
@@ -276,6 +280,7 @@ public final class ScriptedACPAgent: @unchecked Sendable {
     }
 
     private func replyNewSession(_ id: JSONValue?) async {
+        for note in notesBeforeSession { await update(note) }
         let options = lock.withLock { configOptions }
         var result: [String: JSONValue] = ["sessionId": "scripted-1"]
         if let modes { result["modes"] = modes }

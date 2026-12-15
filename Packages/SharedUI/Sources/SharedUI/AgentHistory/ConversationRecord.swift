@@ -211,7 +211,7 @@ extension StoredEntry {
                     failure: card.status == .failed ? card.failure : nil, exitCode: card.exitCode))
         case .externalChanges(let paths, let rescan):
             self = .externalChanges(paths: paths, rescan: rescan)
-        case .failure, .remoteConflicts:
+        case .failure, .remoteConflicts, .agentNote:
             return nil
         }
     }

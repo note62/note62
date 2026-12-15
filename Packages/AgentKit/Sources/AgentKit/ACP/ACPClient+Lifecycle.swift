@@ -17,7 +17,7 @@ extension ACPClient {
                 if isModeUpdate { sessions[sessionID]?.replayedMode = update["currentModeId"]?.stringValue }
                 return
             }
-            let parsed = ACPSessionUpdate(update)
+            let parsed = classifyMessage(ACPSessionUpdate(update), update: update, sessionID: sessionID)
             if handleConfigOptionsUpdate(parsed, sessionID: sessionID) { return }
             eventSink.yield(.update(sessionID: sessionID, parsed))
             yieldLimits(of: parsed, update: update, params: params, sessionID: sessionID)
@@ -28,6 +28,21 @@ extension ACPClient {
             // `$/…` notifications and extensions are optional for the receiver.
             if !method.hasPrefix("$/") { eventSink.yield(.diagnostic("Ignored notification \(method).")) }
         }
+    }
+
+    /// What the protocol says, not what the text says: a message chunk outside a turn is a note of the agent, and a
+    /// chunk with another `messageId` than the one before it starts a new message. The text is never looked at.
+    private func classifyMessage(
+        _ parsed: ACPSessionUpdate, update: JSONValue, sessionID: ACPSessionID
+    ) -> ACPSessionUpdate {
+        guard case .agentMessageChunk(let content) = parsed else { return parsed }
+        guard sessions[sessionID]?.inTurn == true else { return .agentNote(content) }
+        if let id = update["messageId"]?.stringValue {
+            let previous = sessions[sessionID]?.lastMessageID
+            sessions[sessionID]?.lastMessageID = id
+            if let previous, previous != id { eventSink.yield(.update(sessionID: sessionID, .agentMessageBreak)) }
+        }
+        return parsed
     }
 
     /// A window of a subscription may ride on any update (or on the notification); `usage_update` carries its own.

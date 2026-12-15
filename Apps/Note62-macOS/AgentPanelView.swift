@@ -334,6 +334,8 @@ private struct EntryView: View {
             EmptyView()
         case .assistant(let text):
             AgentMessageView(text: text)
+        case .agentNote(let text):
+            Text(text).chromeFont(11).foregroundStyle(chrome.muted).textSelection(.enabled)
         case .proposal(let proposal, let problem, let isBusy):
             ProposalCard(proposal: proposal, problem: problem, isBusy: isBusy, model: model, session: session)
         case .skipped(let path):
