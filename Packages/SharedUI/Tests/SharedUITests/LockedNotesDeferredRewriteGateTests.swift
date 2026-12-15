@@ -150,4 +150,32 @@ import VaultKit
         #expect(folder.exists("A.md") && !folder.exists("B.md"))
         #expect(!session.lockJournal.records().contains { $0.kind == .rewrite })
     }
+
+    /// A lock that was interrupted before the note was encrypted and is finished by the recovery stamps the note as
+    /// including the existing records, as the regular lock does: its links are not moved again by the next replay.
+    @Test func aLockFinishedByTheRecoveryKeepsTheLinksOfThePlainNote() async throws {
+        let folder = try TempFolder()
+        try folder.write("folder/B.md", "# Other B\n")
+        let session = try await lockedVault(folder)
+        defer { session.stop() }
+        try await renameAToB(session)  // [[B]] is now ambiguous for the record: it was folder/B before the move
+        try folder.write("Diary.md", "See [[B]].\n")  // written after the rename: it means the moved B
+        await session.reload()
+        let record = try LockJournalRecord.transition(
+            .lock, items: [.init(from: "Diary.md", to: "Diary.md.n62lock")], device: session.lockDeviceID)
+        try session.lockJournal.beginPending(record, existingTargets: [], covered: ["Diary.md": []])
+
+        let key = try session.locks.publicKey()
+        let result = VaultSession.recoverPending(
+            vault: session.vault, journal: session.lockJournal, key: key, session: nil, device: session.lockDeviceID)
+        #expect(result.changed)
+        #expect(folder.exists("Diary.md.n62lock") && !folder.exists("Diary.md"))
+        #expect(session.lockJournal.pending().isEmpty)
+
+        try await session.locks.unlock(password: "pw")
+        #expect(await session.applyDeferredRewrites())
+        let unlocked = try #require(session.locks.currentSession)
+        let plain = try unlocked.decrypt(try fileBytes(folder, "Diary.md.n62lock"))
+        #expect(String(data: plain, encoding: .utf8) == "See [[B]].\n")
+    }
 }

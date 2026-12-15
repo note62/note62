@@ -451,8 +451,9 @@ extension VaultSession {
         let session = locks.currentSession
         locks.refresh()
         let key = try? locks.publicKey()
+        let device = lockDeviceID
         let result = await OffMain.job {
-            Self.recoverPending(vault: vault, journal: journal, key: key, session: session)
+            Self.recoverPending(vault: vault, journal: journal, key: key, session: session, device: device)
         }.value
         if result.changed { await reload() }
         if result.kept.isEmpty, let uncovered = result.uncovered.first {

@@ -43,14 +43,16 @@ extension VaultSession {
         var deferred = false
     }
 
+    /// `device` stamps the notes the recovery locks as including the rewrite records that exist (docs/16); `nil` only in
+    /// tests that have no rewrite records.
     nonisolated static func recoverPending(
-        vault: Vault, journal: LockJournalStorage, key: LockPublicKey?, session: LockSession?
+        vault: Vault, journal: LockJournalStorage, key: LockPublicKey?, session: LockSession?, device: String? = nil
     ) -> RecoveryResult {
         let marks = journal.pending()
         // What the recovery writes again is remembered for the marks as well (a crash during the recovery).
         let witness = publishWitness(journal, marks.map(\.record))
         return PublishWitness.$record.withValue(witness) {
-            var run = RecoveryRun(vault: vault, journal: journal, key: key, session: session)
+            var run = RecoveryRun(vault: vault, journal: journal, key: key, session: session, device: device)
             for mark in marks { run.recover(mark, of: marks) }
             run.finishCompleted()
             return run.result
@@ -64,6 +66,7 @@ extension VaultSession {
         let journal: LockJournalStorage
         let key: LockPublicKey?
         let session: LockSession?
+        let device: String?
         var result = RecoveryResult()
         /// The copies of each operation, made once.
         var copies: [String: CopyOutcome] = [:]
@@ -75,11 +78,12 @@ extension VaultSession {
         var openOperations = Set<String>()
         var completed: [(id: String, operation: String)] = []
 
-        init(vault: Vault, journal: LockJournalStorage, key: LockPublicKey?, session: LockSession?) {
+        init(vault: Vault, journal: LockJournalStorage, key: LockPublicKey?, session: LockSession?, device: String?) {
             self.vault = vault
             self.journal = journal
             self.key = key
             self.session = session
+            self.device = device
         }
 
         mutating func recover(_ mark: LockPendingMark, of marks: [LockPendingMark]) {
@@ -193,15 +197,39 @@ extension VaultSession {
                 ours: !Set(mark.existingTargets).contains(item.to),
                 // The target still looks as the transition left it: only then it may be taken back.
                 unchanged: mark.published?[item.to].map { $0 == VaultSession.stampOf(item.to, vault: vault) } ?? false)
+            // A plain note has the text every existing rewrite record produces (the links of plain notes are rewritten at
+            // once): locked here, it is stamped so, as in the regular lock, or the next replay would move its links
+            // again. When the stamps cannot be written, the note is not locked now and the transition waits.
+            var included: [String] = []
+            if locking, !item.isAttachment, exists(item.from) {
+                guard let ids = rewritesToInclude() else {
+                    unresolved = true
+                    return
+                }
+                included = ids
+            }
             let outcome =
                 locking
                 ? VaultSession.recoverLock(item, standing: standing, vault: vault, key: key, session: session)
                 : VaultSession.recoverUnlock(item, standing: standing, vault: vault, session: session)
+            if take(outcome, of: item, locking: locking, included: included, refused: &refused) { unresolved = true }
+            if before != (exists(item.from), exists(item.to)) { result.changed = true }
+        }
+
+        private func exists(_ path: String) -> Bool { AttachmentProtection.regularFile(vault, path) != nil }
+
+        /// Records what the recovery of one item came to; true when the item is still to be decided.
+        private mutating func take(
+            _ outcome: RecoveredItem, of item: LockJournalRecord.Item, locking: Bool, included: [String],
+            refused: inout Set<String>
+        ) -> Bool {
             switch outcome {
-            case .settled: break
+            case .settled:
+                // The note that was locked now gets its stamps; without them the transition waits.
+                return !included.isEmpty && !exists(item.from) && !stampIncluded(included, in: item.to)
             case .unresolved:
-                unresolved = true
                 if locking, item.isAttachment { waiting.insert(item.from) }
+                return true
             case .readable(let path):
                 result.readable.append(path)
                 refused.insert(item.from)
@@ -211,10 +239,27 @@ extension VaultSession {
                 // devices must not go on treating the readable source as locked.
                 if locking { refused.insert(item.from) }
             }
-            if before != (exists(item.from), exists(item.to)) { result.changed = true }
+            return false
         }
 
-        private func exists(_ path: String) -> Bool { AttachmentProtection.regularFile(vault, path) != nil }
+        /// The rewrite records a note locked now includes, once it is sure their stamps can be written; `nil` when a
+        /// record cannot be read or the progress cannot be written.
+        private func rewritesToInclude() -> [String]? {
+            guard let records = journal.recordsIfComplete() else { return nil }
+            let ids = records.filter { $0.kind == .rewrite }.map(\.id)
+            guard !ids.isEmpty else { return [] }
+            guard let device, (try? journal.recordRewriteProgress([:], device: device)) != nil else { return nil }
+            return ids
+        }
+
+        /// Stamps the locked note at `path` as having the records `ids`.
+        private func stampIncluded(_ ids: [String], in path: String) -> Bool {
+            guard let device, let url = try? vault.url(for: path), let data = RecoveryIO.read(url) else { return false }
+            let hash = LockRewriteStamp.hash(of: data)
+            var entries: [String: [String: LockRewriteStamp]] = [:]
+            for id in ids { entries[id] = [path: LockRewriteStamp(before: hash, after: hash)] }
+            return (try? journal.recordRewriteProgress(entries, device: device)) != nil
+        }
 
         private func linksToWaiting(_ note: String, mark: LockPendingMark, operation: [LockPendingMark]) -> Bool {
             let linked =
