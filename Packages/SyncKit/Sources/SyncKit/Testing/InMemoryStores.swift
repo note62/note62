@@ -168,6 +168,13 @@ public actor InMemoryLocalStore: SyncLocalStore {
         erasedCopies.removeAll { $0.date < cutoff }
     }
 
+    /// Paths held by ``holdWriters(_:)`` right now.
+    public private(set) var heldWriters: Set<String> = []
+
+    public func holdWriters(_ path: String) async { heldWriters.insert(path) }
+
+    public func releaseWriters(_ path: String) async { heldWriters.remove(path) }
+
     public func erase(_ path: String) async throws {
         await beforeOperation?(self, "erase")
         guard files[path] != nil else { throw InMemoryStoreError.notFound(path) }

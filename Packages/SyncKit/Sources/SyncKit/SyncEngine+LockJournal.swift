@@ -305,8 +305,21 @@ extension SyncEngine {
             holdLocalFile(from)
             return false
         }
-        if hash == base.hash { return try await eraseWithBackup(from, hash: hash, support: support) }
-        return try await keepEditedCopy(of: from, locked: (to, encryptedFile), hash: hash, support: support)
+        // The app must not save the readable file between the last look at it and its removal: the save would be
+        // lost, the encrypted copy holding the older content.
+        let name = localName(from)
+        await local.holdWriters(name)
+        do {
+            let done =
+                hash == base.hash
+                ? try await eraseWithBackup(from, hash: hash, support: support)
+                : try await keepEditedCopy(of: from, locked: (to, encryptedFile), hash: hash, support: support)
+            await local.releaseWriters(name)
+            return done
+        } catch {
+            await local.releaseWriters(name)
+            throw error
+        }
     }
 
     /// The readable file waits (while the record is young) and the record stays unacknowledged.

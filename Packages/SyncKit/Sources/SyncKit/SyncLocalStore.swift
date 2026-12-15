@@ -41,6 +41,12 @@ public protocol SyncLocalStore: Sendable {
     /// Removes the file for good, without the vault trash. Only for what must not be kept readable anywhere: the
     /// plain file whose encrypted twin has arrived (see ``SyncLockSupport``). The default is the trash.
     func erase(_ path: String) async throws
+    /// Refuses new writes of the app to `path` and waits for those already running, like the locking of a note
+    /// does: what is read afterwards is final until ``releaseWriters(_:)``. Called before a readable file is
+    /// read and erased because of a lock of another device. The default does nothing.
+    func holdWriters(_ path: String) async
+    /// Ends ``holdWriters(_:)``.
+    func releaseWriters(_ path: String) async
     /// Keeps `data` (the content of `path`, already encrypted) in a local backup that is neither synchronized nor
     /// indexed, with the time it was made. Called before ``erase(_:)``: a file is not removed for good unless this
     /// succeeded. The default throws, so a store without a backup never erases.
@@ -55,6 +61,8 @@ public struct NoErasedCopyStore: Error, Equatable, Sendable {}
 extension SyncLocalStore {
     public func isIgnored(_ path: String) -> Bool { false }
     public func erase(_ path: String) async throws { try await trash(path) }
+    public func holdWriters(_ path: String) async {}
+    public func releaseWriters(_ path: String) async {}
     public func keepErasedCopy(_ data: Data, of path: String, at date: Date) async throws { throw NoErasedCopyStore() }
     public func removeErasedCopies(olderThan cutoff: Date) async throws {}
 }
@@ -335,6 +343,14 @@ public struct VaultLocalStore: SyncLocalStore {
             throw VaultError.io(path: path, message: error.localizedDescription)
         }
     }
+
+    public func holdWriters(_ path: String) async {
+        let gate = vault.lockGate
+        gate.begin([path])
+        await Task.detached { gate.waitForWriters(of: [path]) }.value
+    }
+
+    public func releaseWriters(_ path: String) async { vault.lockGate.end([path]) }
 
     public func isIgnored(_ path: String) -> Bool {
         if isJournal(path) { return false }
