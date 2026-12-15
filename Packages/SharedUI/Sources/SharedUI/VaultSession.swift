@@ -166,11 +166,11 @@ public final class VaultSession {
     public internal(set) var index: VaultIndex?
     public internal(set) var indexState: IndexState = .disabled
     /// Grows whenever the index changed (a note was indexed or removed), so views can search again.
-    public internal(set) var indexRevision = 0 {
-        didSet { indexDidChange() }
-    }
+    public internal(set) var indexRevision = 0 { didSet { indexDidChange() } }
     /// How many tasks the fixed views of the sidebar hold (zero until the index is ready).
     public internal(set) var taskCounts = TaskViewCounts()
+    /// Why the task counts could not be read from the index (nil while they can); the counts keep their last value.
+    public internal(set) var taskCountsFailure: String?
     /// The look back of the done view that the "Done" number counts (what the view shows, 7 or 30 days).
     public internal(set) var taskDoneDays = TaskViewModel.defaultDoneDays
     public internal(set) var taskTags: [TaskTagCount] = []

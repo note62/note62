@@ -33,6 +33,9 @@ extension VaultSession {
             case .failure(let failure):
                 finishIndexProgress()
                 indexState = .failed(failure.message)
+                // Another try (``retryIndexing()``) may start; the views read again and show the failure.
+                indexTask = nil
+                indexRevision += 1
             case .success(let index):
                 let indexer = VaultIndexer(vault: vault, index: index)
                 self.index = index
@@ -63,6 +66,7 @@ extension VaultSession {
                 } catch is CancellationError {
                     return
                 } catch {
+                    if recoverIndexIfReplaced() { return }
                     finishIndexProgress()
                     indexState = .failed(Self.indexFailureText(error))
                 }
@@ -80,6 +84,7 @@ extension VaultSession {
     func indexRunDone(_ result: Result<IndexReport, Error>, index: VaultIndex) {
         switch result {
         case .failure(let error):
+            if recoverIndexIfReplaced() { return }
             activity.runFailure = Self.indexFailureText(error)
         case .success(let report):
             activity.runFailure = nil

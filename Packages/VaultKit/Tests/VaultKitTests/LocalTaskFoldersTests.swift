@@ -118,7 +118,7 @@ import Testing
             try folder.mkdir("Journal")
             let other = try Vault.open(at: folder.url)
             try other.setLocalTasks("Journal", enabled: true)
-            #expect(vault.localTaskFolders.isEmpty)
+            #expect(vault.localTaskFolders == ["Journal"])  // the openers of one folder share the roles
             try vault.move(from: "Journal", to: "Deník")
             #expect(vault.localTaskFolders == ["Deník"])
             #expect(try Vault.open(at: folder.url).localTaskFolders == ["Deník"])

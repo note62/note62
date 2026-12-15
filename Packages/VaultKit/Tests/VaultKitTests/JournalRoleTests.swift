@@ -130,6 +130,17 @@ import Testing
         }
     }
 
+    @Test func vaultsOpenedOnTheSameFolderShareTheRoles() throws {
+        try withVault { vault, folder in
+            try folder.mkdir("Old")
+            let other = try Vault.open(at: folder.url)
+            try vault.setFolderRole(.archive, to: "Old")
+            #expect(other.folderRoles[.archive] == "Old")
+            try other.setFolderRole(.archive, to: nil)
+            #expect(vault.folderRoles[.archive] == nil)
+        }
+    }
+
     @Test func aMoveThatCameInDuringAWriteStaysPending() {
         var roles = FolderRoles()
         try? roles.set(.journal, to: "Old")

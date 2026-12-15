@@ -35,11 +35,11 @@ extension VaultIndex {
         }
         conditions.append("\(alias).local_tasks = 0")
         leaveOut(Vault.trashFolderName)
-        if let archive = Self.usableFolder(archiveFolder()) {
+        if let archive = Self.usableFolder(archiveFolder) {
             let wanted = Self.normalizedFolder(folder)
             if wanted.map({ !VaultPath.isDescendant($0, of: archive) }) ?? true { leaveOut(archive) }
         }
-        for local in localTaskFolders().compactMap(Self.usableFolder) { leaveOut(local) }
+        for local in localTaskFolders.compactMap(Self.usableFolder) { leaveOut(local) }
         return (conditions, arguments)
     }
 
