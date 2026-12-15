@@ -61,6 +61,9 @@ struct TaskRowView: View {
             TextField("Task", text: $draft)
                 .textFieldStyle(.plain)
                 .chromeFont(13)
+                // The colors of the palette, not of the system: the list may be on a light page in a dark window.
+                .foregroundStyle(chrome.text)
+                .tint(chrome.accent)
                 .focused($fieldFocused)
                 .onSubmit(commitText)
                 .onExitCommand { editing = false }
