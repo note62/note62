@@ -239,7 +239,7 @@ Se serverem `note62d` v režimu šifrovaného přenosu se aplikace připojí ste
 
 Pravý panel › „Agent“. Nahoře vyberete agenta („Vybrat agenta“: lokální agenti, „Přímé API“, model v zařízení) a model a úsilí. „Nová konverzace“ začne znovu; „Historie konverzací“ ukáže starší konverzace (uchovávají se podle nastavení, výchozí 90 dní).
 
-Do pole „Zeptejte se agenta…“ napište otázku; agent vidí otevřenou poznámku a vybraný text („Odpojit poznámku“, „Odpojit výběr“ je odeberou z kontextu). Agent poznámky čte a prohledává. **Když chce poznámku změnit (přímé API), ukáže kartu „Návrh úpravy“ nebo „Nová poznámka“ s rozdílem** – zápis proběhne až po „Schválit zápis“; „Zamítnout“ ho zahodí. **Lokální agent (Claude Code a další) pracuje s plnými právy:** nic se ho neptá, jeho zápisy jdou rovnou do vaultu a panel ukazuje jen konverzaci a kroky.
+Do pole „Zeptejte se agenta…“ napište otázku; agent vidí otevřenou poznámku a vybraný text („Odpojit poznámku“, „Odpojit výběr“ je odeberou z kontextu). Agent poznámky čte a prohledává. **Agent přímého API poznámky mění rovnou, bez schvalování** (karta ukáže provedený rozdíl a „Otevřít poznámku“; změnu, kterou jste mezitím sami uložili jinak, nepřepíše). **Lokální agent (Claude Code a další) pracuje s plnými právy:** nic se ho neptá, jeho zápisy jdou rovnou do vaultu a smí číst i psát mimo vault. Zamčené poznámky a složky vyloučené pro agenty se mu nedají ani přes aplikaci; do `AGENTS.md` v kořeni vaultu aplikace vloží blok se seznamem vyloučených složek, aby je agent, který čte soubory sám, nechal být. Návrhy ke schválení zůstávají u rychlých akcí AI.
 
 ### Nastavení › Agent
 
@@ -248,7 +248,7 @@ Do pole „Zeptejte se agenta…“ napište otázku; agent vidí otevřenou poz
 - **„Přímé API“:** Anthropic (Claude), OpenAI, Google Gemini, Ollama (jen na tomto počítači). Klíč API se ukládá do Klíčenky.
 - **„Vzdálení agenti“:** adresa `wss://…`, agent na serveru, token, „Otestovat spojení“. Server pro ně umí `note62d` (viz [provoz note62d](note62d.md#vzdálení-agenti)). V panelu je zatím vybrat nejde (rozpracováno, #302).
 - **„Základní pokyny“:** co se agent o Note62 dozví (do 4000 znaků; „Obnovit výchozí znění“).
-- **„Soukromí“:** složky vyloučené pro agenty – agent je nevidí ani přes server MCP.
+- **„Soukromí“:** složky vyloučené pro agenty – agent je nevidí ani přes server MCP. Seznam se zapisuje i do bloku v `AGENTS.md` v kořeni vaultu (zbytek souboru se nemění).
 
 ### Rychlé akce AI
 
