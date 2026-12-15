@@ -45,7 +45,13 @@ public struct LockRewriteStamp: Sendable, Equatable {
     /// Whether the stamp of a note that was changed says the encrypted file with the hash `current` has the record
     /// (not a note that was only looked at: that stamp holds for every file).
     func vouches(forFileWithHash current: String) -> Bool {
-        before != after && (current == after || alsoAfter.contains(current))
+        before != after && names(fileWithHash: current)
+    }
+
+    /// Whether the stamp names the encrypted file with the hash `current` (the file it wrote or kept, also an unchanged
+    /// one, or the one before the last carry).
+    func names(fileWithHash current: String) -> Bool {
+        current == after || alsoAfter.contains(current)
     }
 }
 
@@ -105,7 +111,7 @@ extension LockJournalStorage {
     /// a copy made from the text of that file has them too.
     public func rewritesApplied(toFileWithHash hash: String) -> [String] {
         rewriteProgress().compactMap { record, notes in
-            notes.values.contains { $0.contains { $0.vouches(forFileWithHash: hash) } } ? record : nil
+            notes.values.contains { $0.contains { $0.names(fileWithHash: hash) } } ? record : nil
         }
     }
 

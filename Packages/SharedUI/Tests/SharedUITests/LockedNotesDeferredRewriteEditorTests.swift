@@ -90,4 +90,28 @@ import VaultKit
         #expect(try plainText(session, folder, "Secret (copy).md.n62lock") == "See [[B]].\n", "not [[folder/B]]")
         #expect(try plainText(session, folder, "Secret.md.n62lock") == "See [[B]] twice.\n")
     }
+
+    /// A note locked after the rename has an unchanged stamp for it: the editor still knows the note has the record,
+    /// and its conflict copy keeps the link.
+    @Test func aConflictCopyOfANoteLockedAfterTheRenameKeepsItsLinks() async throws {
+        let folder = try TempFolder()
+        let session = try await lockedVault(
+            folder, notes: ["Secret.md": "See [[A]].\n"], plain: ["Later.md": "See [[A]].\n"])
+        defer { session.stop() }
+        try await renameAToB(session)
+        try await session.locks.unlock(password: "pw")
+        #expect(await eventually { session.lockJournal.acknowledged(by: session.lockDeviceID).count == 1 })
+        try await session.lockNote("Later.md")
+        if session.locks.currentSession == nil { try await session.locks.unlock(password: "pw") }
+        let data = try Data(contentsOf: folder.url.appendingPathComponent("Later.md.n62lock"))
+        let access = VaultSession.lockedAccess(
+            vault: session.vault, path: "Later.md.n62lock", key: try session.locks.publicKey(),
+            sessions: session.locks.sessionHolder, state: LockedFileState(data, plain: nil),
+            markCopy: session.rewriteProgressCopier(), appliedRecords: session.rewritesAppliedLookup())
+        let writeCopy = try #require(access.copy)
+        try writeCopy("See [[B]].\n", "Later (copy).md.n62lock")
+
+        #expect(await session.applyDeferredRewrites())
+        #expect(try plainText(session, folder, "Later (copy).md.n62lock") == "See [[B]].\n", "not [[folder/B]]")
+    }
 }
