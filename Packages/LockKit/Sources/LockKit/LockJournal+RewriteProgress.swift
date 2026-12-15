@@ -67,6 +67,17 @@ extension LockJournalStorage {
         try acknowledgementWrites.withLock(body)
     }
 
+    /// The acknowledgement file of `device` that a write merges with: `nil` when there is none yet; an error when it is
+    /// there but cannot be read or decoded (written over, it would lose the records and stamps it holds).
+    func existingAcknowledgement(by device: String) throws -> LockJournalAck? {
+        let url = acksDirectory.appendingPathComponent("\(device).json")
+        guard FileManager.default.fileExists(atPath: url.path) else { return nil }
+        guard let data = try? Data(contentsOf: url), let ack = Self.decode(LockJournalAck.self, from: data),
+            ack.version == 1, ack.device == device
+        else { throw LockError.io("the acknowledgement of this device cannot be read") }
+        return ack
+    }
+
     /// What this device recorded about the `rewrite` records it applied: record id, then note path.
     func rewriteProgress(by device: String) -> [String: [String: String]] {
         guard LockBytes.isValidKeyID(device),
@@ -88,12 +99,13 @@ extension LockJournalStorage {
         // Only a complete read of the journal shows that a record is gone: an entry of a record that cannot be read
         // now is kept (dropping it would replay the record on a note that already has it).
         let existing = recordsIfComplete().map { Set($0.map(\.id)) }
-        var merged = rewriteProgress(by: device).filter { existing?.contains($0.key) ?? true }
+        let current = try existingAcknowledgement(by: device)  // an unreadable one is not replaced by a partial one
+        var merged = (current?.rewriteProgress ?? [:]).filter { existing?.contains($0.key) ?? true }
         for (record, notes) in entries where existing?.contains(record) ?? true {
             for (path, stamp) in notes { merged[record, default: [:]][path] = stamp.encoded }
         }
         let ack = LockJournalAck(
-            device: device, processed: acknowledged(by: device).sorted(),
+            device: device, processed: (current?.processed ?? []).sorted(),
             rewriteProgress: merged.isEmpty ? nil : merged)
         try LockAtomicFile.write(
             try LockKeyStorage.encode(ack), to: acksDirectory.appendingPathComponent("\(device).json"))

@@ -156,7 +156,10 @@ extension VaultSession {
             let path = create(
                 data, inFolder: folder, failureName: name, taken: &taken, encryptWith: key, stampWith: inclusion
             ) { isTaken in
-                AttachmentNaming.firstFree(stem: stem, fileExtension: fileExtension, isTaken: isTaken)
+                // An encrypted note takes its readable name too (`A.md` beside `A.md.n62lock` is the same note name).
+                AttachmentNaming.firstFree(stem: stem, fileExtension: fileExtension) { name in
+                    isTaken(name) || Self.readableNoteName(of: name).map(isTaken) == true
+                }
             }
             if let path {
                 stored.append(path.plain)
@@ -242,7 +245,8 @@ extension VaultSession {
             let stored = key == nil ? path : LockedAttachment.protectedName(for: path)
             // The preview serves a readable file before its encrypted twin: a protected attachment must not get the
             // name of a readable one that appeared on disk meanwhile.
-            if key != nil, existsOnDisk(path) {
+            let readable = Self.readableNoteName(of: fileName).map { VaultPath.join(folder, $0) }
+            if key != nil && existsOnDisk(path) || readable.map(existsOnDisk) == true {
                 extra.insert(VaultPath.folded(fileName))
                 continue
             }
@@ -263,6 +267,13 @@ extension VaultSession {
         }
         attachmentFailure = AttachmentFailure(name: failureName, message: String(localized: "No free name was found."))
         return nil
+    }
+
+    /// The readable name of an encrypted note (`A.md` for `A.md.n62lock`), `nil` for any other name.
+    nonisolated static func readableNoteName(of name: String) -> String? {
+        let suffix = "." + LockedFile.pathExtension
+        guard name.lowercased().hasSuffix(".md" + suffix) else { return nil }
+        return String(name.dropLast(suffix.count))
     }
 
     /// Whether anything (a file, a folder, a broken link) is at `path` on disk.

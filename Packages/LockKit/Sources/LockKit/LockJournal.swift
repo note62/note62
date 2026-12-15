@@ -390,17 +390,17 @@ public struct LockJournalStorage: Sendable {
 
     // MARK: Acknowledgements and clean-up
 
-    /// Remembers that `device` has processed the records (merged with what it acknowledged before; ids of records
-    /// that no longer exist are dropped, so the file stays small).
+    /// Remembers that `device` has processed the records, merged with its earlier ones minus records now gone.
     public func acknowledge(_ ids: Set<String>, device: String) throws {
         guard LockBytes.isValidKeyID(device) else { throw LockError.invalidKeyID }
         try Self.acknowledgementWrites.withLock { try writeAcknowledgement(ids, device: device) }
     }
 
     private func writeAcknowledgement(_ ids: Set<String>, device: String) throws {
-        let existing = recordsIfComplete().map { Set($0.map(\.id)) }  // nil: some record unreadable, nothing dropped
-        let merged = acknowledged(by: device).union(ids).filter { existing?.contains($0) ?? true }
-        let progress = rewriteProgress(by: device).filter { existing?.contains($0.key) ?? true }
+        let existing = recordsIfComplete().map { Set($0.map(\.id)) }  // nil: a record unreadable, nothing dropped
+        let current = try existingAcknowledgement(by: device)  // throws rather than replace an unreadable one
+        let merged = Set(current?.processed ?? []).union(ids).filter { existing?.contains($0) ?? true }
+        let progress = (current?.rewriteProgress ?? [:]).filter { existing?.contains($0.key) ?? true }
         let ack = LockJournalAck(
             device: device, processed: merged.sorted(), rewriteProgress: progress.isEmpty ? nil : progress)
         try LockAtomicFile.write(

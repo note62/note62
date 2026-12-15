@@ -279,6 +279,23 @@ func imageBytes(_ extra: String = "") -> [UInt8] {
         #expect(session.root.item(at: path + ".n62lock")?.isProtectedAttachment == true)
     }
 
+    /// The editor of an unlocked protected note takes pasted and dropped attachments, stored encrypted.
+    @Test func theEditorOfAProtectedNoteTakesAttachments() async throws {
+        let folder = try folder()
+        let session = try await start(folder)
+        defer { session.stop() }
+        try await session.lockNote("Secret.md")
+        try await session.locks.unlock(password: "pw")
+        session.open("Secret.md.n62lock")
+        #expect(await eventually { session.openNote?.path == "Secret.md.n62lock" })
+        let editor = try #require(session.openNote).editor
+        #expect(editor.acceptsAttachments)
+        let provider = try #require(editor.attachmentProvider)
+        let link = try #require(provider(.image(Data(imageBytes("pasted")), fileExtension: "png")))
+        #expect(link.hasPrefix("![[Secret-") && !link.contains("n62lock"))
+        #expect(filesContaining(marker + "pasted", below: folder.url).isEmpty)
+    }
+
     @Test func aFileDroppedOnAProtectedFolderIsEncrypted() async throws {
         let folder = try lockNotesFolder()
         let outside = try TempFolder()

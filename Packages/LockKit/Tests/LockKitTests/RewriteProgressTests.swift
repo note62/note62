@@ -154,6 +154,24 @@ import Testing
         #expect(storage.rewritesApplied(toFileWithHash: "dd").isEmpty, "a version the save did not write")
     }
 
+    @Test func anAcknowledgementThatCannotBeReadIsNotWrittenOver() throws {
+        let fixture = try storage()
+        let (storage, records, root) = (fixture.storage, fixture.records, fixture.root)
+        defer { try? FileManager.default.removeItem(at: root) }
+        let url = root.appendingPathComponent(LockJournalAcks.path(device: "mac-1"))
+        try FileManager.default.createDirectory(at: url.deletingLastPathComponent(), withIntermediateDirectories: true)
+        let damaged = Data("{\"version\":1,\"device\":\"mac-1\",\"processed\":[".utf8)
+        try damaged.write(to: url)
+
+        let stamp = LockRewriteStamp(before: "aa", after: "bb")
+        #expect(throws: Error.self) {
+            try storage.recordRewriteProgress([records[0].id: ["Secret.md.n62lock": stamp]], device: "mac-1")
+        }
+        #expect(throws: Error.self) { try storage.recordRewriteProgress([:], device: "mac-1") }
+        #expect(throws: Error.self) { try storage.acknowledge([records[0].id], device: "mac-1") }
+        #expect(try Data(contentsOf: url) == damaged, "what it holds is not replaced by a partial file")
+    }
+
     @Test func aStampWithOlderFilesIsStoredAndRead() throws {
         let fixture = try storage()
         let (storage, records, root) = (fixture.storage, fixture.records, fixture.root)

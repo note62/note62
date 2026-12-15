@@ -204,6 +204,24 @@ import VaultKit
         #expect(!folder.exists("Private/Dropped-2.md"))
     }
 
+    /// A readable note left in a protected folder (its locking failed) keeps its name: a note dropped there with the
+    /// same name is encrypted under the next free one, not as `A.md.n62lock` beside `A.md` (the same note name).
+    @Test func aNoteDroppedBesideAReadableNoteOfTheSameNameGetsAFreeName() async throws {
+        let folder = try lockNotesFolder()
+        let outside = try TempFolder()
+        try outside.write("Left.md", "# Dropped\n")
+        let session = try await makeLockSession(folder, services: lockServices())
+        defer { session.stop() }
+        _ = try await session.locks.setUp(password: "pw", withRecovery: false)
+        _ = try await session.lockFolder("Private")
+        try folder.write("Private/Left.md", "# Left readable\n")
+        await session.reload()
+        let stored = session.importFiles([outside.url.appendingPathComponent("Left.md")], intoFolder: "Private")
+        #expect(stored == ["Private/Left-2.md.n62lock"])
+        #expect(!folder.exists("Private/Left.md.n62lock"))
+        #expect(String(data: try fileBytes(folder, "Private/Left.md"), encoding: .utf8) == "# Left readable\n")
+    }
+
     /// A protected note dropped into a protected folder (a backup of the vault) is stored as it is, not encrypted a
     /// second time; a file that only has the name is refused.
     @Test func aProtectedNoteDroppedIntoALockedFolderIsKeptAsItIs() async throws {
