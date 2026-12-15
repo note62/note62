@@ -16,6 +16,7 @@ extension VaultSession {
         let location = indexLocation
         let (stream, continuation) = AsyncStream<[VaultChange]>.makeStream()
         indexEvents = continuation
+        let sink = startProgressConsumer()
         indexTask = Task { [weak self] in
             let opened = await OffMain.job { () -> Result<VaultIndex, IndexOpenFailure> in
                 do {
@@ -24,12 +25,13 @@ extension VaultSession {
                     }
                     return .success(try VaultIndex.open(vault: vault))
                 } catch {
-                    return .failure(IndexOpenFailure(message: (error as NSError).localizedDescription))
+                    return .failure(IndexOpenFailure(message: Self.indexFailureText(error)))
                 }
             }.value
             guard let self, !Task.isCancelled else { return }
             switch opened {
             case .failure(let failure):
+                finishIndexProgress()
                 indexState = .failed(failure.message)
                 // Another try (``retryIndexing()``) may start; the views read again and show the failure.
                 indexTask = nil
@@ -41,67 +43,60 @@ extension VaultSession {
                 // Opened with the search by meaning off (also after a restart): what an earlier run left goes.
                 removeEnrichment(onlyIfLeft: true)
                 // Events that arrive during the first run wait in the stream and are applied after it.
+                // The runs for changes on the disk (a folder copied into the vault) show their progress too: the
+                // events that arrive while a run goes on are applied together by the next one.
                 indexFollowTask = Task { [weak session = self] in
-                    await indexer.follow(stream) { [weak session] result in
-                        if case .failure = result {
-                            Task { @MainActor in session?.recoverIndexIfReplaced() }
-                            return
-                        }
-                        guard case .success(let report) = result, report.changedAnything else { return }
-                        Task { @MainActor in
-                            if report.removed > 0 { session?.scrubAfterRemoval() }
-                            if report.attachmentTextRemoved > 0 { session?.requestScrub() }
-                            session?.indexRevision += 1
-                            session?.scheduleEnrichment()
-                        }
-                    }
+                    await indexer.follow(
+                        stream,
+                        onReport: { [weak session] result in
+                            Task { @MainActor in session?.indexRunDone(result, index: index) }
+                        },
+                        onProgress: { progress in sink.send(progress) })
                 }
                 do {
-                    let report = try await indexer.sync()
+                    let report = try await indexer.sync(progress: { progress in sink.send(progress) })
                     if report.removed > 0 { scrubAfterRemoval() }
                     if report.attachmentTextRemoved > 0 { requestScrub() }
                     indexState = .ready
+                    activity.runFailure = nil
+                    finishIndexProgress()
+                    await refreshIndexProblems(index: index)
                     indexRevision += 1
                     scheduleEnrichment()
                 } catch is CancellationError {
                     return
                 } catch {
                     if recoverIndexIfReplaced() { return }
-                    indexState = .failed((error as NSError).localizedDescription)
+                    finishIndexProgress()
+                    indexState = .failed(Self.indexFailureText(error))
                 }
             }
         }
     }
 
-    /// Opens the index again after it could not be opened (``IndexState/failed(_:)`` without an index), e.g. when
-    /// the user fixed the folder. Returns false when there is nothing to retry.
-    @discardableResult
-    func retryIndexing() -> Bool {
-        guard !isStopped, index == nil, case .failed = indexState else { return false }
-        startIndexing()
-        return true
+    /// The message the status bar and the search show for a failure of the index: the readable description of an
+    /// ``IndexError``, never its type and number.
+    nonisolated static func indexFailureText(_ error: Error) -> String {
+        (error as? LocalizedError)?.errorDescription ?? (error as NSError).localizedDescription
     }
 
-    /// When the database file of the index was deleted or created again under the open index (a rebuild by another
-    /// instance, a tool), the index is closed and opened again, which also brings it up to date: its connections
-    /// would read a file that is gone. Returns true when it started that (the caller has nothing to read now; the
-    /// change of ``indexRevision`` when the new index is ready makes the views read again).
-    @discardableResult
-    func recoverIndexIfReplaced() -> Bool {
-        guard !isStopped, indexLocation != .none, let old = index, old.isReplacedOnDisk else { return false }
-        indexTask?.cancel()
-        indexTask = nil
-        indexFollowTask?.cancel()
-        indexFollowTask = nil
-        indexEvents?.finish()
-        indexEvents = nil
-        stopEnrichment()
-        index = nil
-        indexer = nil
-        taskCountsFailure = nil
-        Task.detached { try? old.close() }
-        startIndexing()
-        return true
+    /// A run for changes on the disk is over.
+    func indexRunDone(_ result: Result<IndexReport, Error>, index: VaultIndex) {
+        switch result {
+        case .failure(let error):
+            if recoverIndexIfReplaced() { return }
+            activity.runFailure = Self.indexFailureText(error)
+        case .success(let report):
+            activity.runFailure = nil
+            // Also when nothing changed in the counters: a deleted file that was a problem, or a problem of the
+            // folder tree, changes the list without changing the report.
+            Task { await refreshIndexProblems(index: index) }
+            guard report.changedAnything else { return }
+            if report.removed > 0 { scrubAfterRemoval() }
+            if report.attachmentTextRemoved > 0 { requestScrub() }
+            indexRevision += 1
+            scheduleEnrichment()
+        }
     }
 
     /// The embedding model of the semantic search (nil until it is loaded, where there is none and while the search by
@@ -152,6 +147,8 @@ extension VaultSession {
                 }.value
                 guard let self, !Task.isCancelled else { return }
                 job.enricher = IndexEnricher(vault: vault, index: index, embedder: embedder, extractor: extractor)
+                // What the device cannot do is not waiting to be done: it must not keep the status bar busy.
+                job.backlogParts = (chunks: embedder != nil, attachments: extractor != nil)
                 self.embedder = embedder
             }
             guard let enricher = job.enricher else { return }
@@ -163,6 +160,7 @@ extension VaultSession {
             watcher?.cancel()
             self?.enrichmentJob.searchRevision += 1  // what the last run added
             guard let self, !Task.isCancelled else { return }
+            self.activity.enrichment = nil
             self.isEnriching = false
             job.isRunning = false
         }
@@ -172,19 +170,34 @@ extension VaultSession {
     /// The first look is taken before the loop starts, so a change written meanwhile is not missed.
     func watchEnrichmentProgress(index: VaultIndex, interval: Duration = .seconds(3)) async -> Task<Void, Never> {
         var last = (try? await index.enrichmentStamp()) ?? 0
+        await updateEnrichmentProgress(index: index, reset: true)
         return Task { [weak self] in
             while !Task.isCancelled {
                 try? await Task.sleep(for: interval)
-                guard !Task.isCancelled, let self,
-                    let stamp = try? await index.enrichmentStamp(), stamp != last
-                else { continue }
+                guard !Task.isCancelled, let self else { continue }
+                await updateEnrichmentProgress(index: index)
+                guard let stamp = try? await index.enrichmentStamp(), stamp != last else { continue }
                 last = stamp
                 self.enrichmentJob.searchRevision += 1
             }
         }
     }
 
+    /// Reads how much of the background work is left, for the status bar. `reset` starts a new run of the work.
+    func updateEnrichmentProgress(index: VaultIndex, reset: Bool = false) async {
+        let parts = enrichmentJob.backlogParts
+        guard
+            let backlog = try? await index.enrichmentBacklog(chunks: parts.chunks, attachments: parts.attachments),
+            !Task.isCancelled, enrichment == .system
+        else { return }
+        let remaining = backlog.chunks + backlog.attachments
+        let total = reset ? remaining : max(remaining, activity.enrichment?.total ?? 0)
+        let next = remaining > 0 ? EnrichmentProgress(remaining: remaining, total: total) : nil
+        if next != activity.enrichment { activity.enrichment = next }
+    }
+
     func stopEnrichment() {
+        activity.enrichment = nil
         enrichmentJob.task?.cancel()
         enrichmentJob.isRunning = false
         enrichmentJob.enricher = nil  // lets go of the models
@@ -209,6 +222,7 @@ extension VaultSession {
         job.enricher = nil
         embedder = nil
         isEnriching = false
+        activity.enrichment = nil  // the status bar must not keep showing work that was switched off
         removeEnrichment(after: running)
     }
 
@@ -536,12 +550,18 @@ final class EnrichmentJob {
     @ObservationIgnored var again = false
     @ObservationIgnored var isRunning = false
     @ObservationIgnored var enricher: IndexEnricher?
+    /// What the models of the device can do, for the backlog the status bar counts.
+    @ObservationIgnored var backlogParts = (chunks: true, attachments: true)
     @ObservationIgnored var settle: Task<Void, Never>?
+    /// What the status bar shows of the index work (progress of the runs, files it could not read).
+    let indexActivity = IndexActivity()
     /// Further state of reads from the index that `VaultSession.swift` has no room for: the last read of the aliases
     /// and tags after a change of the index (`indexDidChange()`), and the number of the last task-count refresh.
     @ObservationIgnored var linkAliases: Task<Void, Never>?
     @ObservationIgnored var linkAliasesAgain = false
     @ObservationIgnored var taskCountsGeneration = 0
+    /// The folder of the role Archive that the task overviews were last read with (docs/07, "Archiv a koš").
+    @ObservationIgnored var archiveFolder: String?
     @ObservationIgnored var taskCountsApplied = 0
     /// How many panels with the tags of tasks are on screen (`VaultSession.taskTagsDidAppear()`); the tags are read
     /// while there is at least one. The generations are for the reads, like the ones of the counts.

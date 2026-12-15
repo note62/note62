@@ -119,16 +119,16 @@ struct TaskViewPanel: View {
     @ViewBuilder private var empty: some View {
         if model.isFiltered {
             ContentUnavailableView {
-                Label("No tasks match the filters", systemImage: "line.3.horizontal.decrease.circle")
+                Label("No tasks match the filters", icon: .filter)
             } actions: {
                 Button("Clear Filters") { model.clearFilters() }
             }
         } else if model.kind == .today {
             ContentUnavailableView(
-                "Nothing is burning today", systemImage: "checkmark.circle",
+                "Nothing is burning today", icon: .tasks,
                 description: Text("A task with a date looks like `- [ ] Call the plumber @2026-12-24`."))
         } else {
-            ContentUnavailableView("No tasks here", systemImage: "checkmark.circle")
+            ContentUnavailableView("No tasks here", icon: .tasks)
         }
     }
 }
@@ -218,7 +218,7 @@ private struct FilterChip<Content: View>: View {
         } label: {
             HStack(spacing: 5) {
                 title.lineLimit(1)
-                Image(systemName: "chevron.down").font(.system(size: 8, weight: .semibold))
+                AppIconView(.chevronDown, size: 9)
             }
         }
         .menuStyle(.button)
@@ -283,10 +283,10 @@ private struct FailureBar: View {
 
     var body: some View {
         HStack(spacing: 8) {
-            Image(systemName: "exclamationmark.triangle").foregroundStyle(chrome.dangerText)
+            AppIconView(.alert).foregroundStyle(chrome.dangerText)
             Text(verbatim: message).lineLimit(2)
             Spacer(minLength: 0)
-            Button(action: dismiss) { Image(systemName: "xmark") }
+            Button(action: dismiss) { AppIconView(.close) }
                 .buttonStyle(.plain)
                 .accessibilityLabel(Text("Dismiss"))
         }

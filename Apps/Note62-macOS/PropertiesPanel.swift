@@ -1,6 +1,9 @@
 import AppKit
+import EditorKit
+import IconKitUI
 import SharedUI
 import SwiftUI
+import TasksKit
 
 /// The Properties tab (docs/09): the frontmatter of the open note as fields, each with the editor of its type. A
 /// change is an edit of the open editor (`OpenNote.editProperties`), so it is saved like typing, ⌘Z takes it back,
@@ -53,7 +56,7 @@ struct PropertiesPanel: View {
         switch state {
         case .invalid(let message, let line):
             PanelEmpty(
-                symbol: "exclamationmark.triangle", title: "The properties cannot be read",
+                symbol: .alert, title: "The properties cannot be read",
                 text: "The frontmatter is not valid YAML (line \(line)): \(message). Fix it in the editor.")
         default:
             ScrollView {
@@ -112,11 +115,11 @@ struct PropertiesPanel: View {
                 Button {
                     adding = kind
                 } label: {
-                    Label(kind.title, systemImage: kind.symbol)
+                    Label(kind.title, icon: kind.symbol)
                 }
             }
         } label: {
-            HeaderIcon(symbol: "plus", framed: true)
+            HeaderIcon(symbol: .add)
         }
         .menuStyle(.button)
         .menuIndicator(.hidden)
@@ -149,14 +152,14 @@ private enum AddKind: String, CaseIterable, Identifiable {
         }
     }
 
-    var symbol: String {
+    var symbol: AppIcon {
         switch self {
-        case .text: "textformat"
-        case .number: "number"
-        case .date: "calendar"
-        case .checkbox: "checkmark.square"
-        case .list: "list.bullet"
-        case .tags: "tag"
+        case .text: .textType
+        case .number: .number
+        case .date: .calendar
+        case .checkbox: .checkSquare
+        case .list: .bulletList
+        case .tags: .tag
         }
     }
 
@@ -164,26 +167,12 @@ private enum AddKind: String, CaseIterable, Identifiable {
         switch self {
         case .text: .text("")
         case .number: .number("0")
-        case .date: .date(PropertyDate.string(from: Date()))
+        case .date: .date((TaskDates.day(Date())?.description ?? "1970-01-01"))
         case .checkbox: .bool(false)
         case .list: .list([])
         case .tags: .tags([])
         }
     }
-}
-
-/// `2026-12-10` and `Date` both ways, in the calendar and the time zone of the user.
-private enum PropertyDate {
-    private static let formatter: DateFormatter = {
-        let formatter = DateFormatter()
-        formatter.locale = Locale(identifier: "en_US_POSIX")
-        formatter.calendar = Calendar(identifier: .gregorian)
-        formatter.dateFormat = "yyyy-MM-dd"
-        return formatter
-    }()
-
-    static func string(from date: Date) -> String { formatter.string(from: date) }
-    static func date(from string: String) -> Date { formatter.date(from: string) ?? Date() }
 }
 
 // MARK: - Rows
@@ -217,8 +206,7 @@ private struct PropertyRow: View {
                 let key = property.key
                 apply { FrontmatterEditing.removing(key, from: $0) }
             } label: {
-                Image(systemName: "minus.circle")
-                    .font(.system(size: 11))
+                AppIconView(.minusCircle, size: 12)
                     .foregroundStyle(chrome.faint)
                     .frame(width: 16, height: 16)
                     .contentShape(Rectangle())
@@ -242,16 +230,7 @@ private struct PropertyRow: View {
                 text: text, placeholder: "0", validate: { FrontmatterEditing.isNumber($0) },
                 commit: { set(.number($0)) })
         case .date(let text):
-            DatePicker(
-                "",
-                selection: Binding(
-                    get: { PropertyDate.date(from: text) },
-                    set: { set(.date(PropertyDate.string(from: $0))) }),
-                displayedComponents: .date
-            )
-            .labelsHidden()
-            .datePickerStyle(.compact)
-            .fixedSize()
+            DateField(text: text) { set(.date($0)) }
         case .dateTime(let text):
             CommitField(
                 text: text, placeholder: "", validate: { FrontmatterEditing.isTimestamp($0) },
@@ -270,7 +249,7 @@ private struct PropertyRow: View {
                 Button {
                     open(link: text)
                 } label: {
-                    Image(systemName: "arrow.up.right").font(.system(size: 10, weight: .medium))
+                    AppIconView(.arrowUpRight, size: 11)
                         .foregroundStyle(chrome.accentText)
                         .frame(width: 18, height: 18)
                         .contentShape(Rectangle())
@@ -324,6 +303,66 @@ private struct CommitField: View {
     }
 }
 
+/// A date without a time: the day as text in the form of the locale (`1. 1. 2027`) in the look of the other fields.
+/// A click opens the date picker of the due date of a task (no repeat, no time); typing a day is allowed too, and
+/// text that is not a day is dropped. The note keeps `YYYY-MM-DD`.
+private struct DateField: View {
+    let text: String
+    let commit: (String) -> Void
+    @State private var picking = false
+    @Environment(\.chrome) private var chrome
+
+    private var day: TaskDate? { TaskDate(text) }
+
+    var body: some View {
+        CommitField(
+            text: day.map { PropertyDateText.text(for: $0) } ?? text, placeholder: "Date",
+            validate: { PropertyDateText.date(from: $0) != nil },
+            commit: { input in PropertyDateText.date(from: input).map { commit($0.description) } }
+        )
+        .overlay(alignment: .trailing) {
+            Button {
+                picking = true
+            } label: {
+                AppIconView(.calendar, size: 11).foregroundStyle(chrome.faint)
+                    .frame(width: 20, height: 18).contentShape(Rectangle())
+            }
+            .buttonStyle(.plain)
+            .help("Pick a date")
+            .accessibilityLabel(Text("Pick a date"))
+        }
+        .popover(isPresented: $picking, arrowEdge: .bottom) {
+            PropertyDatePopover(date: day) { picked in
+                picking = false
+                commit(picked.description)
+            }
+        }
+    }
+}
+
+/// The date picker of the due date of a task (`DatePickerPanel`), without time and without repeat.
+private struct PropertyDatePopover: View {
+    let apply: (TaskDate) -> Void
+    @Environment(\.chrome) private var chrome
+    @Environment(\.dismiss) private var dismiss
+    @State private var model: DatePopupModel
+
+    init(date: TaskDate?, apply: @escaping (TaskDate) -> Void) {
+        self.apply = apply
+        let today = TaskDates.day(Date()) ?? TaskDate(year: 1970, month: 1, day: 1)!
+        let model = DatePopupModel(
+            value: DatePickerValue(date: date ?? today), allowsTime: false, today: today, mode: .edit(canRemove: false))
+        model.onAccept = { apply($0.date) }
+        _model = State(initialValue: model)
+    }
+
+    var body: some View {
+        DatePickerPanel(model: model, palette: DuePopover.palette(chrome), capturesKeys: true)
+            .solidPopover()
+            .onAppear { model.onCancel = { dismiss() } }
+    }
+}
+
 /// The items of a list: chips with a × and a field that adds one (commas split several).
 private struct ChipsEditor: View {
     let items: [String]
@@ -342,7 +381,7 @@ private struct ChipsEditor: View {
                         rest.remove(at: index)
                         change(rest)
                     } label: {
-                        Image(systemName: "xmark").font(.system(size: 8, weight: .semibold))
+                        AppIconView(.close, size: 9)
                             .frame(width: 12, height: 12).contentShape(Rectangle())
                     }
                     .buttonStyle(.plain)
@@ -434,7 +473,7 @@ private struct NewPropertyRow: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 2) {
             HStack(spacing: 8) {
-                Image(systemName: kind.symbol).font(.system(size: 11)).foregroundStyle(chrome.muted)
+                AppIconView(kind.symbol, size: 12).foregroundStyle(chrome.muted)
                     .frame(width: 78, alignment: .leading)
                 TextField("Name of the property", text: $key)
                     .textFieldStyle(.plain)
@@ -446,7 +485,7 @@ private struct NewPropertyRow: View {
                     .onSubmit { if !trimmed.isEmpty, problem == nil { add(trimmed) } }
                     .onExitCommand(perform: cancel)
                 Button(action: cancel) {
-                    Image(systemName: "xmark.circle").font(.system(size: 11)).foregroundStyle(chrome.faint)
+                    AppIconView(.closeCircle, size: 12).foregroundStyle(chrome.faint)
                         .frame(width: 16, height: 16).contentShape(Rectangle())
                 }
                 .buttonStyle(.plain)

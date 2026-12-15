@@ -136,7 +136,7 @@ struct SyncSettingsView: View {
             ProgressView()
         case .passed(let protection):
             VStack(alignment: .leading, spacing: 2) {
-                Label("The connection works.", systemImage: "checkmark.circle.fill")
+                Label("The connection works.", icon: .checkCircle)
                     .foregroundStyle(.green)
                 Text(protectionText(protection)).font(.caption).foregroundStyle(.secondary)
             }
@@ -181,7 +181,7 @@ struct SyncHeadersSection: View {
             ActionButton(title: "Add Header") { model.addHeader() }
                 .disabled(model.headers.count >= CustomHeaders.maximumCount)
             if let problem = model.headerProblem {
-                Label(HeaderProblemText.text(problem), systemImage: "exclamationmark.triangle.fill")
+                Label(HeaderProblemText.text(problem), icon: .alert)
                     .foregroundStyle(.orange)
             }
         } header: {

@@ -43,7 +43,15 @@ public final class VaultIndex: Sendable {
     private let fileIdentity: FileIdentity?
     private let closedFlag = ClosedFlag()
 
-    init(pool: DatabasePool, vaultID: UUID, databaseURL: URL, rebuildReason: String?) {
+    /// The folder with the role Archive, read whenever a task overview is built, so that a change of the role shows
+    /// at once (docs/07, "Archiv a koš"). `nil` when the vault has none.
+    let archiveFolder: @Sendable () -> String?
+
+    init(
+        pool: DatabasePool, vaultID: UUID, databaseURL: URL, rebuildReason: String?,
+        archiveFolder: @escaping @Sendable () -> String? = { nil }
+    ) {
+        self.archiveFolder = archiveFolder
         self.pool = pool
         self.fileIdentity = FileIdentity(path: databaseURL.path)
         self.vaultID = vaultID
@@ -74,9 +82,10 @@ public final class VaultIndex: Sendable {
     ///   deleted and created again (``wasRebuilt``).
     public static func open(vault: Vault, directory: URL? = nil, mode: OpenMode = .readWrite) throws -> VaultIndex {
         try checkCapabilities()
+        let archive: @Sendable () -> String? = { vault.folderRoles[.archive] }
         let folder = try directory ?? defaultDirectory(for: vault.id)
         let file = folder.appendingPathComponent(databaseFileName)
-        guard mode == .readWrite else { return try openReadOnly(vault: vault, file: file) }
+        guard mode == .readWrite else { return try openReadOnly(vault: vault, file: file, archive: archive) }
         // One instance per database file in the process: a second `open` that found the file unusable would delete
         // it under the first one (which then reads a file that is gone). Opens are serialised for the same reason.
         return try openIndexes.withLock { shared in
@@ -88,19 +97,22 @@ public final class VaultIndex: Sendable {
                 }
                 return live
             }
-            let opened = try openReadWrite(vault: vault, folder: folder, file: file)
+            let opened = try openReadWrite(vault: vault, folder: folder, file: file, archive: archive)
             shared[key] = WeakIndex(index: opened)
             return opened
         }
     }
 
-    private static func openReadOnly(vault: Vault, file: URL) throws -> VaultIndex {
+    private static func openReadOnly(
+        vault: Vault, file: URL, archive: @escaping @Sendable () -> String?
+    ) throws -> VaultIndex {
         guard FileManager.default.fileExists(atPath: file.path) else {
             throw IndexError.unavailable("the index does not exist yet")
         }
         do {
             let pool = try attempt(file: file, vaultID: vault.id, mode: .readOnly)
-            return VaultIndex(pool: pool, vaultID: vault.id, databaseURL: file, rebuildReason: nil)
+            return VaultIndex(
+                pool: pool, vaultID: vault.id, databaseURL: file, rebuildReason: nil, archiveFolder: archive)
         } catch let error as IndexError {
             throw error
         } catch {
@@ -108,7 +120,9 @@ public final class VaultIndex: Sendable {
         }
     }
 
-    private static func openReadWrite(vault: Vault, folder: URL, file: URL) throws -> VaultIndex {
+    private static func openReadWrite(
+        vault: Vault, folder: URL, file: URL, archive: @escaping @Sendable () -> String?
+    ) throws -> VaultIndex {
         do {
             try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
         } catch {
@@ -116,14 +130,16 @@ public final class VaultIndex: Sendable {
         }
         do {
             let pool = try attempt(file: file, vaultID: vault.id, mode: .readWrite)
-            return VaultIndex(pool: pool, vaultID: vault.id, databaseURL: file, rebuildReason: nil)
+            return VaultIndex(
+                pool: pool, vaultID: vault.id, databaseURL: file, rebuildReason: nil, archiveFolder: archive)
         } catch {
             guard isDamage(error) else { throw map(error) }
             let reason = "\(error)"
             deleteDatabase(at: file)
             do {
                 let pool = try attempt(file: file, vaultID: vault.id, mode: .readWrite)
-                return VaultIndex(pool: pool, vaultID: vault.id, databaseURL: file, rebuildReason: reason)
+                return VaultIndex(
+                    pool: pool, vaultID: vault.id, databaseURL: file, rebuildReason: reason, archiveFolder: archive)
             } catch {
                 throw map(error)
             }
@@ -150,7 +166,7 @@ public final class VaultIndex: Sendable {
     public func erase() async throws {
         try await write { db in
             for table in [
-                "chunk_vectors", "chunks", "attachment_fts", "attachment_text",
+                "chunk_vectors", "chunk_failures", "chunks", "attachment_fts", "attachment_text",
                 "links", "tags", "headings", "aliases", "tasks", "notes_fts", "notes", "attachments", "issues",
                 "orphan_tasks", "pending_tasks", "pending_hints", "removed_notes",
             ] {
@@ -301,10 +317,25 @@ public final class VaultIndex: Sendable {
     // MARK: Database access
 
     func read<T: Sendable>(_ body: @Sendable @escaping (Database) throws -> T) async throws -> T {
-        do {
-            return try await pool.read(body)
-        } catch {
-            throw Self.map(error)
+        // A read that meets a busy or locked database (a checkpoint, another process, a long write) after the busy
+        // timeout is tried again a few times: the work of the indexer must not make a search fail.
+        var attempt = 0
+        while true {
+            do {
+                return try await pool.read(body)
+            } catch let error as DatabaseError where Self.isBusy(error) && attempt < 3 {
+                attempt += 1
+                try await Task.sleep(for: .milliseconds(200 * attempt))
+            } catch {
+                throw Self.map(error)
+            }
+        }
+    }
+
+    static func isBusy(_ error: DatabaseError) -> Bool {
+        switch error.resultCode.primaryResultCode {
+        case .SQLITE_BUSY, .SQLITE_LOCKED: true
+        default: false
         }
     }
 

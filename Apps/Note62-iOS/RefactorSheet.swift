@@ -118,7 +118,7 @@ struct RefactorSheet: View {
         } label: {
             HStack(spacing: 8) {
                 Color.clear.frame(width: CGFloat(depth) * 16, height: 1)
-                Image(systemName: path.isEmpty ? "tray.full" : "folder")
+                AppIconView(path.isEmpty ? .inbox : .folder)
                     .foregroundStyle(chosen ? palette.accentText : palette.muted)
                     .frame(width: 22)
                 Text(verbatim: name).lineLimit(1)
@@ -127,7 +127,7 @@ struct RefactorSheet: View {
                     Text("Here").font(.footnote).foregroundStyle(palette.muted)
                 }
                 if chosen {
-                    Image(systemName: "checkmark").foregroundStyle(palette.accentText)
+                    AppIconView(.check).foregroundStyle(palette.accentText)
                 }
             }
             .padding(.horizontal, 8)
@@ -164,14 +164,14 @@ struct RefactorSheet: View {
                         .accessibilityElement(children: .combine)
                     }
                     ForEach(Array(preview.plan.warnings.enumerated()), id: \.offset) { _, warning in
-                        Label(RefactorText.warning(warning), systemImage: "exclamationmark.triangle")
+                        Label(RefactorText.warning(warning), icon: .alert)
                             .font(.callout)
                             .foregroundStyle(palette.danger)
                     }
                     if preview.lockedNoteCount > 0 {
                         Label(
                             "Links in locked notes are not changed (they are never decrypted for this) and may stop working.",
-                            systemImage: "lock"
+                            icon: .lock
                         )
                         .font(.callout)
                         .foregroundStyle(palette.muted)
@@ -186,7 +186,7 @@ struct RefactorSheet: View {
 
     private func failure(_ error: RefactorError) -> some View {
         VStack(alignment: .leading, spacing: 12) {
-            Label(RefactorText.message(error), systemImage: "exclamationmark.triangle")
+            Label(RefactorText.message(error), icon: .alert)
                 .foregroundStyle(palette.danger)
             HStack(spacing: 8) {
                 Spacer()

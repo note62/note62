@@ -131,7 +131,7 @@ struct TrashUndoBar: View {
     var body: some View {
         if let trashed = session.lastTrashed {
             HStack(spacing: 8) {
-                Image(systemName: "trash").foregroundStyle(palette.muted)
+                AppIconView(.trash).foregroundStyle(palette.muted)
                 Text("“\(trashed.name)” moved to the trash")
                     .foregroundStyle(palette.text)
                     .lineLimit(1)
@@ -140,7 +140,7 @@ struct TrashUndoBar: View {
                 Button {
                     session.dismissLastTrashed()
                 } label: {
-                    Image(systemName: "xmark")
+                    AppIconView(.close)
                         .foregroundStyle(palette.muted)
                         .frame(width: 44, height: 44)
                         .contentShape(Rectangle())

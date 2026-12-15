@@ -11,7 +11,7 @@ struct SyncFailureText: View {
             Label {
                 Text(message)
             } icon: {
-                Image(systemName: "exclamationmark.triangle.fill").foregroundStyle(.orange)
+                AppIconView(.alert).foregroundStyle(.orange)
             }
             .fontWeight(.medium)
             if !failure.detail.isEmpty, failure.kind != .suspiciousDeletion {
@@ -62,7 +62,7 @@ struct SetupErrorText: View {
                 }
             }
         } icon: {
-            Image(systemName: "exclamationmark.triangle.fill").foregroundStyle(.orange)
+            AppIconView(.alert).foregroundStyle(.orange)
         }
     }
 }

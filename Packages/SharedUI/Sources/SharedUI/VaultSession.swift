@@ -370,7 +370,7 @@ public final class VaultSession {
         indexTask = nil
         indexFollowTask?.cancel()
         indexFollowTask = nil
-        stopEnrichment()
+        stopIndexWork()
         items.sweepTask?.cancel()
         items.sweepTask = nil
         indexEvents?.finish()

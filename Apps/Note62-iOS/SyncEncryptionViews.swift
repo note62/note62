@@ -43,11 +43,11 @@ struct SyncEncryptionSection: View {
     }
 
     @ViewBuilder private var encrypted: some View {
-        Label("The data on the server are encrypted.", systemImage: "lock.fill")
+        Label("The data on the server are encrypted.", icon: .lock)
         if service.account.recoveryKeyPending {
             Label(
                 "The recovery key of this vault was not confirmed as saved.",
-                systemImage: "exclamationmark.triangle.fill"
+                icon: .alert
             )
             .foregroundStyle(.orange)
             ActionButton(title: "Decide About the Recovery Key…") { model.askAboutRecoveryKey() }
@@ -66,7 +66,7 @@ struct SyncEncryptionSection: View {
                 "If you lose the password and the recovery key, nobody can read the data on the server, not even us. The notes on your devices stay as they are."
             )
         } icon: {
-            Image(systemName: "exclamationmark.triangle.fill").foregroundStyle(.orange)
+            AppIconView(.alert).foregroundStyle(.orange)
         }
         Toggle("I understand that a lost password cannot be recovered", isOn: $model.understandsPasswordLoss)
     }

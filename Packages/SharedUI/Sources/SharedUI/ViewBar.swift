@@ -1,4 +1,5 @@
 import Foundation
+import IconKit
 import TasksKit
 import ViewsKit
 
@@ -20,12 +21,12 @@ public enum ViewBarSection: String, CaseIterable, Identifiable, Sendable {
         }
     }
 
-    public var symbol: String {
+    public var symbol: AppIcon {
         switch self {
-        case .filter: "line.3.horizontal.decrease"
-        case .sort: "arrow.up.arrow.down"
-        case .group: "rectangle.3.group"
-        case .properties: "list.bullet"
+        case .filter: .filter
+        case .sort: .sort
+        case .group: .group
+        case .properties: .bulletList
         }
     }
 }

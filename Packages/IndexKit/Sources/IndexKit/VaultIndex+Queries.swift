@@ -354,16 +354,17 @@ extension VaultIndex {
         }
     }
 
-    /// Every task of the vault in the order of the notes and lines, whatever its state. For exports (iCal) that
-    /// filter by themselves; views use ``tasks(_:context:)``.
+    /// Every task of the vault in the order of the notes and lines, whatever its state, but not those of the archive
+    /// and the trash (``overviewConditions(folder:notes:)``). For exports (iCal) that filter by themselves; views use ``tasks(_:context:)``.
     public func allTasks() async throws -> [IndexedTask] {
-        try await read { db in
+        let (conditions, arguments) = overviewConditions()
+        return try await read { db in
             try Row.fetchAll(
                 db,
                 sql: """
                     SELECT \(Self.taskColumns) FROM tasks t JOIN notes n ON n.id = t.note_id
-                    ORDER BY n.path_key, t.line, t.ordinal
-                    """
+                    WHERE \(conditions.joined(separator: " AND ")) ORDER BY n.path_key, t.line, t.ordinal
+                    """, arguments: arguments
             ).compactMap(Self.indexedTask)
         }
     }
@@ -388,8 +389,12 @@ extension VaultIndex {
     /// `prefilter: false` hands every task to `evaluate`; the result must be the same (tested), the filter only
     /// saves parsing the tasks that cannot be in the view.
     func evaluate(_ query: TaskQuery, context: TaskViewContext, prefilter: Bool) async throws -> [IndexedTaskGroup] {
-        let (conditions, arguments) =
+        var (conditions, prefiltered) =
             prefilter ? Self.taskConditions(query, context: context) : ([], StatementArguments())
+        let (scope, scopeArguments) = overviewConditions(folder: query.folder)
+        conditions += scope
+        prefiltered += scopeArguments
+        let arguments = prefiltered
         let sql = """
             SELECT \(Self.taskColumns) FROM tasks t JOIN notes n ON n.id = t.note_id
             \(conditions.isEmpty ? "" : "WHERE " + conditions.joined(separator: " AND ")) ORDER BY n.path_key, t.line, t.ordinal

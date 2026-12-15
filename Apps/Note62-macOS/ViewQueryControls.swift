@@ -48,14 +48,14 @@ struct QueryTextField: View {
 
 /// A small button with an icon, like the × that removes a row.
 struct QueryIconButton: View {
-    let symbol: String
+    let symbol: AppIcon
     let label: LocalizedStringKey
     let action: () -> Void
     @Environment(\.chrome) private var chrome
 
     var body: some View {
         Button(action: action) {
-            Image(systemName: symbol).font(.system(size: 10, weight: .semibold))
+            AppIconView(symbol, size: 11)
         }
         .buttonStyle(AppButtonStyle(.text, palette: chrome))
         .help(Text(label))
@@ -74,7 +74,7 @@ struct QueryChip: View {
         Button(action: remove) {
             HStack(spacing: 5) {
                 Text(title).lineLimit(1)
-                Image(systemName: "xmark").font(.system(size: 8, weight: .semibold))
+                AppIconView(.close, size: 9)
             }
         }
         .buttonStyle(AppButtonStyle(.secondary, palette: chrome))

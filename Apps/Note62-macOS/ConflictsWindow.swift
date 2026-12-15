@@ -27,7 +27,7 @@ struct ConflictsWindowView: View {
                     .id(ObjectIdentifier(session))
             } else {
                 ContentUnavailableView(
-                    "No Synchronization", systemImage: "arrow.triangle.2.circlepath",
+                    "No Synchronization", icon: .sync,
                     description: Text("Open a vault with synchronization to see its conflicts."))
             }
         }
@@ -108,7 +108,7 @@ private struct EmptyConflicts: View {
     var body: some View {
         if let problem = model.problem {
             ContentUnavailableView {
-                Label("The Conflicts Could Not Be Read", systemImage: "exclamationmark.triangle")
+                Label("The Conflicts Could Not Be Read", icon: .alert)
             } description: {
                 Text(problem.message)
             } actions: {
@@ -122,7 +122,7 @@ private struct EmptyConflicts: View {
             }
         } else {
             ContentUnavailableView(
-                "No Conflicts", systemImage: "checkmark.circle",
+                "No Conflicts", icon: .checkCircle,
                 description: Text(
                     !model.resolved.isEmpty
                         ? "All conflicts are settled. A settled conflict can be taken back from the list for 30 days."
@@ -190,7 +190,7 @@ private struct ConflictRowView: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 2) {
             HStack(spacing: 5) {
-                if row.isLocked { Image(systemName: "lock.fill").imageScale(.small).foregroundStyle(chrome.muted) }
+                if row.isLocked { AppIconView(.lock, size: 13).foregroundStyle(chrome.muted) }
                 Text(LockedNoteName.stem(row.name)).fontWeight(.medium).foregroundStyle(chrome.text).lineLimit(1)
             }
             HStack(spacing: 4) {
@@ -267,23 +267,23 @@ private struct ConflictDetailView: View {
     @ViewBuilder private var notices: some View {
         VStack(spacing: 8) {
             if let problem = model.problem {
-                Notice(symbol: "exclamationmark.triangle.fill", tint: .orange, text: problem.message) {
+                Notice(symbol: .alert, tint: .orange, text: problem.message) {
                     model.dismissProblem()
                 }
             }
             if row.isOpen, model.selectedNoteIsDirty {
                 Notice(
-                    symbol: "info.circle.fill", tint: chrome.accent,
+                    symbol: .info, tint: chrome.accent,
                     text: "This note is open with unsaved changes. They are saved first and kept in the history.")
             }
             if row.isOpen, model.preview?.mineChangedSinceConflict == true {
                 Notice(
-                    symbol: "info.circle.fill", tint: chrome.accent,
+                    symbol: .info, tint: chrome.accent,
                     text: "The note changed on this Mac after the conflict was found. You see the current version.")
             }
             if row.isOpen, model.preview?.mine == .missing {
                 Notice(
-                    symbol: "info.circle.fill", tint: chrome.accent,
+                    symbol: .info, tint: chrome.accent,
                     text:
                         // swiftlint:disable:next line_length
                         "This note is not on this Mac any more (deleted or moved). Keep Mine keeps it deleted and moves the remote copy to the trash; Keep Remote brings the remote version back."
@@ -291,7 +291,7 @@ private struct ConflictDetailView: View {
             }
             if row.isOpen, model.preview?.remoteCopyDiffers == true, model.preview?.remote != .missing {
                 Notice(
-                    symbol: "info.circle.fill", tint: chrome.accent,
+                    symbol: .info, tint: chrome.accent,
                     text:
                         // swiftlint:disable:next line_length
                         "The copy of the remote version next to the note was changed or removed. Keep Remote installs the remote version as it arrived, not the copy."
@@ -299,7 +299,7 @@ private struct ConflictDetailView: View {
             }
             if row.isLocked, model.preview?.isHidden == true {
                 Notice(
-                    symbol: "lock.fill", tint: chrome.muted,
+                    symbol: .lock, tint: chrome.muted,
                     text:
                         // swiftlint:disable:next line_length
                         "The content of a locked note is not shown. Unlock the notes to compare the versions; the conflict can be settled without it."
@@ -313,7 +313,7 @@ private struct ConflictDetailView: View {
     private var footer: some View {
         HStack(spacing: 10) {
             if let resolution = row.resolution {
-                Label(resolution.title, systemImage: "checkmark.circle.fill").foregroundStyle(chrome.muted)
+                Label(resolution.title, icon: .checkCircle).foregroundStyle(chrome.muted)
             } else {
                 Text("Choose the version to keep. The version you do not keep stays in the history.")
                     .font(.callout)
@@ -363,7 +363,7 @@ extension ConflictProblem {
 }
 
 private struct Notice: View {
-    let symbol: String
+    let symbol: AppIcon
     let tint: Color
     let text: LocalizedStringKey
     var dismiss: (() -> Void)?
@@ -371,10 +371,10 @@ private struct Notice: View {
 
     var body: some View {
         HStack(alignment: .firstTextBaseline, spacing: 8) {
-            Image(systemName: symbol).foregroundStyle(tint)
+            AppIconView(symbol).foregroundStyle(tint)
             Text(text).font(.callout).foregroundStyle(chrome.text).frame(maxWidth: .infinity, alignment: .leading)
             if let dismiss {
-                Button(action: dismiss) { Image(systemName: "xmark") }
+                Button(action: dismiss) { AppIconView(.close) }
                     .buttonStyle(.plain)
                     .foregroundStyle(chrome.muted)
                     .accessibilityLabel("Dismiss")
@@ -399,7 +399,7 @@ private struct ComparisonView: View {
             SizeOnlyComparison(preview: preview)
         } else if let message = placeholder {
             VStack(spacing: 8) {
-                Image(systemName: message.symbol).font(.largeTitle).foregroundStyle(chrome.faint)
+                AppIconView(message.symbol, size: 39.5).foregroundStyle(chrome.faint)
                 Text(message.text).foregroundStyle(chrome.muted).multilineTextAlignment(.center)
             }
             .padding(30)
@@ -446,14 +446,14 @@ private struct ComparisonView: View {
         }
     }
 
-    private var placeholder: (symbol: String, text: LocalizedStringKey)? {
+    private var placeholder: (symbol: AppIcon, text: LocalizedStringKey)? {
         switch (preview.mine, preview.remote) {
         case (.locked, _), (_, .locked):
-            return ("lock.fill", "This note is locked.")
+            return (.lock, "This note is locked.")
         case (.undecryptable, _), (_, .undecryptable):
-            return ("lock.trianglebadge.exclamationmark", "The unlocked keys cannot open this version.")
+            return (.key, "The unlocked keys cannot open this version.")
         case (.missing, .missing):
-            return ("questionmark.folder", "Neither version is there any more.")
+            return (.folderMissing, "Neither version is there any more.")
         case (.text, .text):
             return nil
         default:
@@ -504,7 +504,7 @@ private struct SizeOnlyComparison: View {
 
     var body: some View {
         VStack(spacing: 14) {
-            Image(systemName: "doc").font(.largeTitle).foregroundStyle(chrome.faint)
+            AppIconView(.file, size: 39.5).foregroundStyle(chrome.faint)
             Text(
                 isLarge
                     ? "The file is too large to compare here. Choose the version to keep."
