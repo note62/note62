@@ -26,6 +26,23 @@ import VaultKit
         #expect(root.filePaths == ["a.md", "image.png", "Sub/b.md", "Sub/data.json"])
     }
 
+    @Test func hidesDotFoldersAtEveryLevel() throws {
+        let folder = try TempFolder()
+        try folder.write("a.md")
+        try folder.write(".obsidian/app.json")
+        try folder.write(".obsidian/notes/x.md")
+        try folder.write("Sub/.github/workflow.md")
+        try folder.write("Sub/.hidden")
+        try folder.write("Sub/b.md")
+        try folder.write("Sub/Inner/c.md")
+        let root = try tree(folder)
+        #expect(root.children.map(\.id) == ["Sub", "a.md"])
+        #expect(root.item(at: "Sub")?.children.map(\.id) == ["Sub/Inner", "Sub/b.md"])
+        #expect(root.item(at: ".obsidian") == nil)
+        #expect(root.item(at: "Sub/.github") == nil)
+        #expect(root.filePaths == ["a.md", "Sub/b.md", "Sub/Inner/c.md"])
+    }
+
     @Test func foldersFirstThenNaturalOrder() throws {
         let folder = try TempFolder()
         for name in ["10.md", "2.md", "b.md", "A.md", "Ž.md"] { try folder.write(name) }
