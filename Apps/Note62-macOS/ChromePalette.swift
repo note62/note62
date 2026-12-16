@@ -46,6 +46,14 @@ extension View {
     }
 }
 
+extension View {
+    /// The controls of the system (a text field, a toggle, a plain text) have no palette of their own: they take the
+    /// text and the accent of the palette. One place for the part, the surface and the popover.
+    func systemControlColors(of palette: ChromePalette) -> some View {
+        foregroundStyle(palette.text).tint(palette.accent)
+    }
+}
+
 private struct PageSurface<S: Shape>: ViewModifier {
     let shape: S
     let surface: ColorToken?
@@ -56,10 +64,7 @@ private struct PageSurface<S: Shape>: ViewModifier {
         return
             content
             .environment(\.chrome, page)
-            // The controls of the system (a text field, a toggle, a plain text) have no palette of their own: they
-            // take the text and the accent of the surface.
-            .foregroundStyle(page.text)
-            .tint(page.accent)
+            .systemControlColors(of: page)
             .background(page.background, in: shape)
     }
 }
@@ -69,6 +74,12 @@ private struct ChromeArea: ViewModifier {
     @Environment(\.chrome) private var chrome
 
     func body(content: Content) -> some View {
-        content.environment(\.chrome, chrome.scoped(to: area))
+        let scoped = chrome.scoped(to: area)
+        // A part the theme leaves alone keeps the colors of the system as before; one it colors gets its own.
+        if chrome.isColored(area) {
+            content.environment(\.chrome, scoped).systemControlColors(of: scoped)
+        } else {
+            content.environment(\.chrome, scoped)
+        }
     }
 }

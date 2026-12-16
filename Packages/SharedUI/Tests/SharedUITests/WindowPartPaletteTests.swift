@@ -312,6 +312,21 @@ import ThemeKit
         }
     }
 
+    /// The system controls of a part take its colors only when the theme colors the part.
+    @Test func aPartIsColoredOnlyWhenTheThemeColorsIt() throws {
+        for area in Self.areas {
+            #expect(!palette(.note62, .light).isColored(area), "\(area)")
+            #expect(!palette(.paper, .dark).isColored(area), "\(area)")
+        }
+        for (area, tokens) in Self.coloredAreas {
+            let theme = try coloredTheme(tokens, background: "#000000", foreground: "#FFFFFF", .light)
+            let base = palette(theme, .light)
+            #expect(base.isColored(area), "\(area)")
+            // The other parts stay as they were.
+            #expect(Self.areas.filter { base.isColored($0) }.count == 1, "only \(area)")
+        }
+    }
+
     /// A translucent surface color is composed with the page once: the foregrounds are worked out for, and the
     /// surface draws, that one color (50 % black on white is a 50 % gray, not the darker one painted twice).
     @Test func aTranslucentSurfaceIsComposedWithThePageOnce() throws {

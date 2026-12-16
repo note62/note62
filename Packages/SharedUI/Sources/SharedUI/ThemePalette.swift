@@ -456,6 +456,10 @@ extension ThemePalette {
         return palette
     }
 
+    /// Whether the theme colors the part (sets its background or foreground), so that the palette of the part differs
+    /// from the general one.
+    public func isColored(_ area: Area) -> Bool { foregrounds(for: area) != nil }
+
     /// The foregrounds on the surface `token`, or `nil` over the page background itself. Call on the page palette.
     func surfaceForegrounds(_ token: ColorToken) -> Foregrounds? {
         let pageBackground = resolved[.background].withAlpha(1)
