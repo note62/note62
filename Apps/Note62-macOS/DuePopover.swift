@@ -59,6 +59,8 @@ private struct SolidPopover: ViewModifier {
         return
             content
             .environment(\.chrome, chrome)
+            .foregroundStyle(chrome.text)
+            .tint(chrome.accent)
             .background(chrome.chrome)
             .presentationBackground(chrome.chrome)
     }

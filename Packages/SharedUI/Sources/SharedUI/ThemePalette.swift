@@ -403,7 +403,13 @@ extension ThemePalette {
             Contrast.ratio(foreground: color, background: base, over: base)
         }
         func faded(_ amount: Double) -> RGBA { foreground.withAlpha(amount).composited(over: background) }
-        let hover = defined.contains(.hoverBG) && !part.alwaysOwnHover ? resolved[.hoverBG] : foreground.withAlpha(0.10)
+        // The tile of the part itself: 10 % of the foreground, less when that would take the text below its contrast
+        // (a mid-gray background, where the text has only a little to spare).
+        let ownTiles = [0.10, 0.06, 0.03].map { foreground.withAlpha($0) }
+        let ownHover =
+            ownTiles.first { ratio(foreground, over: $0.composited(over: background)) >= Contrast.aaNormalText }
+            ?? ownTiles[2]
+        let hover = defined.contains(.hoverBG) && !part.alwaysOwnHover ? resolved[.hoverBG] : ownHover
         let underPointer = hover.composited(over: background)
         let text =
             [part.text, foreground].first {
@@ -445,6 +451,8 @@ extension ThemePalette {
         var palette = page
         palette.apply(found)
         palette.background = found.background.color
+        // A surface is derived from the page like a part is: the page palette inside it is the original one.
+        palette.origin = .palette(page)
         return palette
     }
 

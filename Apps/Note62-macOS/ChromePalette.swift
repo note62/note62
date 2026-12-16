@@ -56,6 +56,10 @@ private struct PageSurface<S: Shape>: ViewModifier {
         return
             content
             .environment(\.chrome, page)
+            // The controls of the system (a text field, a toggle, a plain text) have no palette of their own: they
+            // take the text and the accent of the surface.
+            .foregroundStyle(page.text)
+            .tint(page.accent)
             .background(page.background, in: shape)
     }
 }

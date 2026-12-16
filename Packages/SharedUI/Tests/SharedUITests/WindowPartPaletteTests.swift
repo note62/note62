@@ -280,6 +280,52 @@ import ThemeKit
         }
     }
 
+    /// `scoped(to: .page)` of any nested palette is the original page palette: of a part, of a surface, of a surface
+    /// in a part and of a surface in a surface.
+    @Test func thePagePaletteOfAnyNestedPaletteIsTheOriginalOne() throws {
+        let json = """
+            {"id": "parts", "name": "Parts", "version": "1.0.0", "appearances": ["light"],
+             "tokens": {"light": {"agent": {"composerBg": "#000000"}, "diff": {"removedBg": "#00000080"},
+                                  "sidebar": {"bg": "#5B6270", "fg": "#FFFFFF"}}}}
+            """
+        let base = palette(try Theme(json: Data(json.utf8)), .light)
+        let members = { (palette: ThemePalette) in
+            Dictionary(
+                uniqueKeysWithValues: Mirror(reflecting: palette).children.compactMap { child in
+                    child.label.map { ($0, "\(child.value)") }
+                })
+        }
+        let original = base.scoped(to: .page)
+        let nested: [String: ThemePalette] = [
+            "part": base.scoped(to: .sidebar),
+            "surface": base.onSurface(.agentComposerBG),
+            "surface in a part": base.scoped(to: .sidebar).onSurface(.agentComposerBG),
+            "surface in a surface": base.onSurface(.agentComposerBG).onSurface(.diffRemovedBG),
+            "part in a surface": base.onSurface(.agentComposerBG).scoped(to: .sidebar),
+        ]
+        for (name, palette) in nested {
+            let page = palette.scoped(to: .page)
+            #expect(page == original, Comment(rawValue: name))
+            for (member, value) in members(original) where member != "origin" {
+                #expect(members(page)[member] == value, "\(member) in \(name)")
+            }
+        }
+    }
+
+    /// A translucent surface color is composed with the page once: the foregrounds are worked out for, and the
+    /// surface draws, that one color (50 % black on white is a 50 % gray, not the darker one painted twice).
+    @Test func aTranslucentSurfaceIsComposedWithThePageOnce() throws {
+        let json = """
+            {"id": "parts", "name": "Parts", "version": "1.0.0", "appearances": ["light"],
+             "tokens": {"light": {"diff": {"removedBg": "#00000080"}}}}
+            """
+        let base = palette(try Theme(json: Data(json.utf8)), .light)
+        let found = try #require(base.scoped(to: .page).surfaceForegrounds(.diffRemovedBG))
+        #expect(abs(found.background.red - 0.5) < 0.01)
+        #expect(found.background.alpha == 1)
+        expectReadable(found, "translucent")
+    }
+
     /// A surface with a color of its own, black on a light theme: the foregrounds hold on that color.
     @Test(arguments: [(Appearance.light, "#000000"), (Appearance.dark, "#FFFFFF"), (Appearance.light, "#5B6270")])
     func aSurfaceWithItsOwnColorHasForegroundsThatReadOnIt(appearance: Appearance, color: String) throws {
