@@ -345,6 +345,24 @@ final class LockRequests {
         #expect(kept.destination == outcome.destination)
     }
 
+    @Test(.timeLimit(.minutes(1)))
+    func theLockWaitsForTheTrashOfLockedNotes() async throws {
+        let (folder, session) = try await fixture()
+        defer {
+            session.stop()
+            withExtendedLifetime(folder) {}
+        }
+        let trashing = Task { @MainActor in try await session.moveToTrash("Inbox/Secret.md.n62lock") }
+        await Task.yield()
+        // The scan of the attachments decrypts the note: the key stays until the note is in the trash.
+        #expect(!session.lockNotes())
+        #expect(session.locks.currentSession != nil)
+        let trashed = try await trashing.value
+        #expect(trashed.others.count == 1)
+        #expect(session.lockNotes())
+        #expect(session.locks.currentSession == nil)
+    }
+
     @Test func theEvidenceOfAConversationFollowsAMovedLockedNote() {
         var evidence = ConversationEvidence()
         evidence.add("Inbox/Secret.md")

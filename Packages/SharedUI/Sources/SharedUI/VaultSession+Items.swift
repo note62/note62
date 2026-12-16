@@ -202,6 +202,11 @@ extension VaultSession {
     func trashItem(_ path: String) async throws -> TrashedItem {
         guard let item = root.item(at: path), !path.isEmpty else { throw ItemError.notFound(path) }
         try refuseLocked(path)
+        // The key of the locked notes is in use until the item is in the trash (the scan of the attachments decrypts
+        // the notes, the move must not follow a lock): the locking of the notes waits.
+        let heldKey = touchesLockedItems(path) || isInLockedFolder(path)
+        if heldKey { holdLockedKey() }
+        defer { if heldKey { releaseLockedKey() } }
         // Until the move is done, nothing opens the item, no second move starts and no window begins to lock a note
         // of it (the item is held before anything is awaited).
         let windows = [self] + siblingSessions()
@@ -210,12 +215,7 @@ extension VaultSession {
         defer { for window in windows { window.items.beingTrashed.remove(key) } }
         // The session is taken now: what only the locked notes use goes with them, read before they are gone. A lock
         // that came since the check refuses the trash instead of leaving the attachments without an owner.
-        // Who else uses an attachment is read from the files: what is typed in any window is written first, and when
-        // that fails the attachments stay where they are (an unsaved link may point to them).
-        let saved = windows.allSatisfy { $0.hasNothingUnsaved() }
-        var found: [String]? = []
-        if saved { found = await exclusiveProtectedAttachments(under: path, session: lockedNotesAccess()?.session) }
-        guard let attachments = found else { throw ItemError.lockedNote }
+        let attachments = try await attachmentsGoingWith(path, windows: windows)
         // Nothing is closed or moved until every window has written what was typed in it.
         for window in windows { try window.settleNotes(under: path) }
         // The editors go first: a late autosave must not write the note back to where it was.
@@ -268,6 +268,18 @@ extension VaultSession {
         await reload()
         recordPathChange(removed: [path])
         persistWorkspace()
+    }
+
+    /// The protected attachments that go to the trash with `path`. Who else uses an attachment is read from the files:
+    /// what is typed in any window is written first, and when that fails the attachments stay where they are (an
+    /// unsaved link may point to them).
+    private func attachmentsGoingWith(_ path: String, windows: [VaultSession]) async throws -> [String] {
+        guard windows.allSatisfy({ $0.hasNothingUnsaved() }) else { return [] }
+        // A lock that came since the check refuses the trash instead of leaving the attachments without an owner.
+        guard let found = await exclusiveProtectedAttachments(under: path, session: lockedNotesAccess()?.session) else {
+            throw ItemError.lockedNote
+        }
+        return found
     }
 
     /// Writes what is typed in this window (the open note and the notes closed with a failed write); `false` when

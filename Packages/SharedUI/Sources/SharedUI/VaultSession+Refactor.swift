@@ -117,7 +117,7 @@ extension VaultSession {
         // The key is taken after the waiting for the index, and the locking waits until the plan is made.
         let tools = try await refactorTools(needsLocked: touchesLocked)
         let (refactor, held) = (tools.refactor, tools.held)
-        defer { if held { items.lockedRefactorsRunning -= 1 } }
+        defer { if held { releaseLockedKey() } }
         let source = request.path
         let plan: LinkChangePlan
         do {
@@ -240,8 +240,8 @@ extension VaultSession {
 
     /// The tools of a plan, an apply or an undo. With `needsLocked` the notes must be unlocked after the waiting for
     /// the index (`.lockedNote` otherwise), and the key is taken then, not before: a session that locked meanwhile
-    /// gives no key. `held`: the lock of the notes waits (`ItemTracking.lockedRefactorsRunning`) until the caller is done, which
-    /// the caller then ends with `items.lockedRefactorsRunning -= 1`.
+    /// gives no key. `held`: the lock of the notes waits (``holdLockedKey()``) until the caller is done, which
+    /// the caller then ends with ``releaseLockedKey()``.
     private func refactorTools(needsLocked: Bool = false) async throws -> RefactorTools {
         await waitForIndex()
         guard let index, let indexer else { throw RefactorError.indexUnavailable }
@@ -251,7 +251,7 @@ extension VaultSession {
         if needsLocked {
             guard let found = lockedNotesAccess() else { throw RefactorError.lockedNote }
             access = found
-            items.lockedRefactorsRunning += 1
+            holdLockedKey()
         }
         return RefactorTools(
             refactor: LinkRefactor(vault: vault, index: index, locked: access), indexer: indexer, held: access != nil)
@@ -273,7 +273,7 @@ extension VaultSession {
         }
         let tools = try await refactorTools(needsLocked: plan.usesLockedNotes)
         let (refactor, indexer, held) = (tools.refactor, tools.indexer, tools.held)
-        defer { if held { items.lockedRefactorsRunning -= 1 } }
+        defer { if held { releaseLockedKey() } }
         try refuseWhileBusy(
             plan.moves.flatMap { [$0.from, $0.to] }
                 + plan.edits.map { $0.isLocked ? $0.path + Vault.lockedSuffix : $0.path })
@@ -324,7 +324,7 @@ extension VaultSession {
         if receipt.usesLockedNotes, locks.currentSession == nil { throw RefactorError.lockedNote }
         let tools = try await refactorTools(needsLocked: receipt.usesLockedNotes)
         let (refactor, indexer, held) = (tools.refactor, tools.indexer, tools.held)
-        defer { if held { items.lockedRefactorsRunning -= 1 } }
+        defer { if held { releaseLockedKey() } }
         try refuseWhileBusy(receipt.moves.flatMap { [$0.from, $0.to] } + receipt.editedPaths)
         let moving = receipt.moves.map(\.to)
         pathsInRefactor += moving

@@ -56,6 +56,13 @@ extension VaultSession {
     /// the open locked note is saved (``prepareToLock()``).
     func mayLockNotes() -> Bool { items.lockedRefactorsRunning == 0 && prepareToLock() }
 
+    /// Every operation that works with the key of the locked notes (a plan, an apply or an undo of a refactor, the trash
+    /// of locked notes) holds it between ``holdLockedKey()`` and ``releaseLockedKey()``: the locking of the notes waits
+    /// for it, so that nothing decrypts or moves locked notes after the lock. Call it with no `await` between the check
+    /// that the notes are unlocked and the hold.
+    func holdLockedKey() { items.lockedRefactorsRunning += 1 }
+    func releaseLockedKey() { items.lockedRefactorsRunning -= 1 }
+
     /// Locked notes for a refactor or the trash: `nil` while the session is locked (or the vault has no usable key).
     func lockedNotesAccess() -> LockedNotesDisk? {
         guard let unlocked = locks.currentSession, let key = try? locks.publicKey(), key.suite.isSupportedHere else {
