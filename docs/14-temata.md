@@ -50,6 +50,7 @@ Téma je složka se souborem `theme.json` (a volitelně `preview.css` a náhledo
 - Chybějící tokeny se doplní z výchozího tématu Note62, takže téma může měnit jen pár věcí.
 - `options` vytvoří v Nastavení → Vzhled ovládací prvky (přepínač, posuvník, výběr barvy, výběr ze seznamu, výběr složek). Hodnoty se ukládají zvlášť od tématu, takže aktualizace tématu je nepřepíše. Volby `boldFolders` a `dimFolders` jsou vyhrazené pro nastavení aplikace (viz níže).
 - Volba má volitelný `description` (krátký popisek pod ovládacím prvkem, nejvýše 300 znaků). Sekce voleb se v Nastavení nezobrazí, když téma žádné nemá.
+- **Vzhled calloutů** určuje téma volbou `--n62-opt-callout-stripe`: `0` je **rámeček** (tenký rámeček v barvě calloutu, lehké tónování), `1` **pruh** (tónované pozadí v barvě calloutu, vlevo silnější pruh stejné barvy, zaoblené rohy, nadpis tučně, ikona v barvě calloutu; v tmavém režimu tmavá varianta barvy). Barvu calloutu určuje zápis v poznámce (paleta štítků, [02](02-format.md)), téma jen styl. Uživatelské téma ho nastaví volbou `{"id": "calloutStripe", "type": "toggle", "default": true}`. Vestavěné téma **Studio** kreslí pruh, ostatní vestavěná témata rámeček.
 - **Vestavěná témata nemají žádné volby.** Nastavení → Vzhled u nich ukazuje jen společná nastavení (níže), žádnou sekci voleb ani „Obnovit volby“. Tónování rámce určuje téma samo, pevně: rámec není tónovaný. Linku pod H1 a H2 nekreslí žádné téma a náhled ji nemá (ani pro uživatelská témata). Pevné hodnoty jsou v CSS proměnných `--n62-opt-*` vestavěného tématu (`Theme.fixedVariables`), v UI se nenabízejí. Mechanismus `options` zůstává pro uživatelská témata. Význam voleb pro uživatelská témata: `tintedChrome` a `chromeAmount` smíchají akcent do pozadí postranního panelu a lišt (síla 0 až 0,3).
 - **Tučné a ztlumené složky nejsou volby tématu.** Jsou to nastavení aplikace v Nastavení → Vzhled (sekce „Složky v postranním panelu“), stejná pro všechna témata, vestavěná i uživatelská, i pro obě palety. `boldFolders` (výchozí zapnuto) zobrazí názvy složek v postranním panelu tučně; ztlumené složky zeslabí uvedené složky i vše v nich (cesty od kořene vaultu, oddělené čárkami). Seznam ztlumených složek jsou cesty ve vaultu, ne vzhled; přepnutí tématu obě nastavení nezmění. „Obnovit vzhled“ je vrátí na výchozí (tučné zapnuto, seznam prázdný), „Obnovit volby“ u tématu ne. Uživatelské téma, které v `options` deklaruje `boldFolders` nebo `dimFolders`, tyto dvě volby nedostane: parser je ignoruje (bez chyby). Starší uložené hodnoty (u každého tématu zvlášť) se při prvním načtení převezmou: seznam ztlumených složek se sjednotí (nejdřív ze zvolených témat, pak z ostatních podle id), tučné složky vezmou uloženou hodnotu prvního tématu, které ji mělo (nejdřív zvolená témata), jinak platí výchozí zapnuto.
 - Schéma `theme.json` je verzované a validované. Neplatné téma se nenačte a aplikace řekne proč.
@@ -86,15 +87,15 @@ Téma je složka se souborem `theme.json` (a volitelně `preview.css` a náhledo
 
 | Téma | Popis |
 | --- | --- |
-| **Note62** | výchozí, podle loga (akcent `#1F6FEB`, tmavý `#3B82F6`) |
+| **Výchozí** (`note62`) | výchozí téma, podle loga (akcent `#1F6FEB`, tmavý `#3B82F6`) |
 | **Papír** | teplé krémové pozadí, patkové písmo v náhledu, pro dlouhé čtení |
 | **Vysoký kontrast** | pro přístupnost, automaticky při zapnutém „Zvýšit kontrast“ v systému |
-| **Studio** | noční studio: tmavě námořnické pozadí, bílé nadpisy, světle modré odkazy a tagy bez podbarvení |
+| **Moderní** (`studio`) | tmavě námořnické pozadí, bílé nadpisy, světle modré odkazy a tagy bez podbarvení |
 | Komunitní palety | např. Nord, Gruvbox, Solarized, Catppuccin – jen pokud to licence palet dovolí (ověřit; většinou MIT) |
 
 ## Výběr a světlý / tmavý režim
 
-- Téma se volí zvlášť pro světlý a tmavý režim (např. světlý Note62 a tmavý Papír), přepíná se podle systému. Nebo pevně jedno téma a jeden režim.
+- Téma se volí zvlášť pro světlý a tmavý režim (např. světlé Výchozí a tmavý Papír), přepíná se podle systému. Nebo pevně jedno téma a jeden režim.
 - Témata, která mají jen jeden vzhled (`"appearances": ["dark"]`), jdou vybrat jen pro daný režim.
 - Volba tématu je **na zařízení** (Mac může mít jiné než iPhone). „Použít stejné téma na všech zařízeních“ přes synchronizaci nastavení vaultu zatím není (návrh).
 - Téma pro konkrétní vault (např. pracovní vault jiný akcent, aby se nepletly) zatím není (návrh).

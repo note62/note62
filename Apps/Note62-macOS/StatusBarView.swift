@@ -46,7 +46,7 @@ struct WindowStatusBar: View {
                 Text(verbatim: Self.format(of: note.path))
                 if showsBacklinks(of: note) {
                     StatusItemButton(
-                        help: "Show the backlinks of the note", action: { showCard(.backlinks) },
+                        help: "Show the backlinks of the note", action: { showCard(.links) },
                         label: {
                             HStack(spacing: 3) {
                                 AppIconView(.link, size: 11.5)

@@ -34,6 +34,9 @@ public struct NoteLinkIndex: Sendable {
     private var attachmentsByName: [String: [Entry]] = [:]
     /// The same by the whole path (folded), the path of a protected attachment without `.n62lock`.
     private var attachmentsByPath: [String: [Entry]] = [:]
+    /// Every item of the tree by its path (NFC), the first one when two paths are the same: `TreeItem.item(at:)`
+    /// without walking the tree, for the code that looks up many paths.
+    private var itemsByPath: [String: TreeItem] = [:]
     /// What the preview draws for a wikilink with a path, built once: the file by the path it is shown under (the
     /// plain path of a protected one), as written and in lower case. Of several files the first by stored path.
     private var previewByShown: [String: Entry] = [:]
@@ -43,6 +46,8 @@ public struct NoteLinkIndex: Sendable {
 
     public init(root: TreeItem) {
         func visit(_ item: TreeItem) {
+            let key = VaultPath.normalized(item.id)
+            if itemsByPath[key] == nil { itemsByPath[key] = item }
             if item.kind == .note {
                 let stem = LockedNoteName.stem(item.id)
                 let entry = Entry(path: item.id, folders: Array(VaultPath.components(item.id).dropLast()))
@@ -65,6 +70,11 @@ public struct NoteLinkIndex: Sendable {
             if previewByShown[shown] == nil { previewByShown[shown] = entry }
             if previewByShownLower[shown.lowercased()] == nil { previewByShownLower[shown.lowercased()] = entry }
         }
+    }
+
+    /// The item at a vault path (as `TreeItem.item(at:)`, but one lookup).
+    public func item(at path: String) -> TreeItem? {
+        itemsByPath[VaultPath.normalized(VaultPath.components(path).joined(separator: "/"))]
     }
 
     private static func fold(_ text: String) -> String {

@@ -8,6 +8,7 @@
   - Z názvu se odstraní znaky, které vadí v odkazech nebo na jiných systémech (`[]#^|\/:*?"<>`).
   - Pokud by název kolidoval (dvě přílohy ve stejné minutě), přidá se `-2`, `-3`.
 - Protože jsou názvy unikátní, odkaz `![[Ararat-2026-12-10-1530.jpg]]` funguje bez cesty. Rozlišení podle názvu přes index najde přílohu kdekoli ve vaultu, takže i ručně přesunutá příloha dál funguje.
+- Přílohy otevřené poznámky (obrázky, PDF, diagramy, ostatní soubory, i chybějící) ukazuje karta Přílohy pravého panelu ([09](09-gui.md#pravý-panel)).
 
 ## Přesun poznámky
 
@@ -49,7 +50,7 @@
 
 ## Soubory diagramů
 
-Soubory s příponou `.mermaid`, `.mmd` (Mermaid) a `.puml`, `.plantuml` (PlantUML), bez ohledu na velikost písmen, jsou **soubory diagramů** (`VaultKit.DiagramFile`). Pro vault, index a synchronizaci jsou to přílohy: přejmenování, přesun, koš, vyloučené složky a synchronizace se chovají jako u ostatních souborů a refaktor odkazů je bere jako přílohy. Na rozdíl od ostatních příloh se **otevřou v záložce v editoru** jako prostý text se zvýrazněním syntaxe Mermaid a PlantUML ([03](03-editor.md)) a vykreslí se v náhledu jako jeden diagram ([04](04-nahled.md)). Nejsou to poznámky: neindexuje se z nich nic (žádné tagy, vlastnosti, zpětné odkazy ani úkoly), karty Zpětné odkazy, Osnova, Vlastnosti, Tagy a Informace píšou „Platí jen pro poznámky“ a „Nepoužité přílohy“ je nenabídne ke smazání jen proto, že na ně nic neodkazuje. Ve stromu mají vlastní ikonu, v záložce a v drobečkové navigaci název včetně přípony (`tok.puml` a `tok.mmd` jsou dva soubory). Najdou se rychlým otevřením (⌘O) podle názvu.
+Soubory s příponou `.mermaid`, `.mmd` (Mermaid) a `.puml`, `.plantuml` (PlantUML), bez ohledu na velikost písmen, jsou **soubory diagramů** (`VaultKit.DiagramFile`). Pro vault, index a synchronizaci jsou to přílohy: přejmenování, přesun, koš, vyloučené složky a synchronizace se chovají jako u ostatních souborů a refaktor odkazů je bere jako přílohy. Na rozdíl od ostatních příloh se **otevřou v záložce v editoru** jako prostý text se zvýrazněním syntaxe Mermaid a PlantUML ([03](03-editor.md)) a vykreslí se v náhledu jako jeden diagram ([04](04-nahled.md)). Nejsou to poznámky: neindexuje se z nich nic (žádné tagy, vlastnosti, zpětné odkazy ani úkoly), karty Odkazy, Přílohy, Osnova, Poznámka a Tagy píšou „Platí jen pro poznámky“ a „Nepoužité přílohy“ je nenabídne ke smazání jen proto, že na ně nic neodkazuje. Ve stromu mají vlastní ikonu, v záložce a v drobečkové navigaci název včetně přípony (`tok.puml` a `tok.mmd` jsou dva soubory). Najdou se rychlým otevřením (⌘O) podle názvu.
 
 **Zamčené složky:** šifrují se jen poznámky `.md` (viz [16](16-zamcene-poznamky.md): přílohy zůstávají nešifrované), takže soubor diagramu v zamčené složce zůstane v prostém textu, jako každá jiná příloha. Přípona `.n62lock` za příponou diagramu z něj diagram neudělá.
 

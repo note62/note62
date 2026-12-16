@@ -17,10 +17,10 @@ extension Theme {
     /// For accessibility: black and white with strong colors (AAA contrast for text).
     public static let highContrast: Theme = builtIn(BuiltInThemeSources.highContrast)
 
-    /// A night studio: deep navy background, white headings, light blue links and tags without a chip.
+    /// Modern (id `studio`): deep navy background, white headings, light blue links and tags without a chip.
     public static let studio: Theme = builtIn(BuiltInThemeSources.studio)
 
-    /// The built-in themes: Note62, Papír, Vysoký kontrast, Studio.
+    /// The built-in themes: Výchozí (Default), Papír, Vysoký kontrast, Moderní (Modern).
     public static let builtIn: [Theme] = [note62, paper, highContrast, studio]
 
     private static func builtIn(_ source: String) -> Theme {
@@ -42,9 +42,11 @@ extension Theme {
     }
 
     /// What the built-in themes decide themselves (docs/14); the values the themes had as options before: the
-    /// chrome is not tinted. No theme draws a rule under H1 and H2.
+    /// chrome is not tinted. No theme draws a rule under H1 and H2. The look of callouts: Studio draws the stripe
+    /// (`--n62-opt-callout-stripe: 1`), the others the frame (the variable is not set, the preview takes 0).
     private static let builtInFixedVariables: [String: [String]] = [
-        "note62": ["--n62-opt-tinted-chrome: 0;", "--n62-opt-chrome-amount: 0.1;"]
+        "note62": ["--n62-opt-tinted-chrome: 0;", "--n62-opt-chrome-amount: 0.1;"],
+        "studio": ["--n62-opt-callout-stripe: 1;"],
     ]
 }
 
@@ -54,7 +56,7 @@ enum BuiltInThemeSources {
         {
           "schemaVersion": 1,
           "id": "note62",
-          "name": "Note62",
+          "name": "Default",
           "version": "1.0.0",
           "author": "Note62",
           "appearances": ["light", "dark"],
@@ -280,7 +282,7 @@ enum BuiltInThemeSources {
     static let studio = #"""
         {
           "id": "studio",
-          "name": "Studio",
+          "name": "Modern",
           "version": "1.0.0",
           "author": "Note62",
           "appearances": ["light", "dark"],

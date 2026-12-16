@@ -217,20 +217,28 @@ struct DocumentBuilder {
 
     private mutating func addCallouts(_ markers: [LineToken]) {
         for (line, token) in markers.map({ ($0.line, $0.token) }) {
-            // `[!type]` and an optional `+` or `-`.
+            // `[!name]`, the attributes `{.red.home}` and an optional `+` or `-`.
             let marker = Array(string(token.range).unicodeScalars)
             guard let close = marker.firstIndex(of: "]"), close >= 2 else { continue }
-            let type = String(String.UnicodeScalarView(marker[2..<close]))
-            let sign = close + 1 < marker.count ? marker[close + 1] : nil
+            let type = CalloutVocabulary.trimmed(String(String.UnicodeScalarView(marker[2..<close])))
+            var next = close + 1
+            var attributes: Callout.Attributes?
+            if next < marker.count, marker[next] == "{", let end = marker[next...].firstIndex(of: "}") {
+                attributes = Callout.Attributes(String(String.UnicodeScalarView(marker[(next + 1)..<end])))
+                next = end + 1
+            }
+            let sign = next < marker.count ? marker[next] : nil
             let fold: Callout.Fold = sign == "+" ? .expanded : sign == "-" ? .collapsed : .notFoldable
             let (canonical, isKnown) = Callout.resolve(type)
+            let (color, icon) = Callout.style(canonical: canonical, isKnown: isKnown, attributes: attributes)
             var last = line
             while continuesCallout(last + 1, depth: infos[line].stackDepth) { last += 1 }
             let titleRange = trimmed(token.range.upperBound..<index.contentEnds[line])
             let start = firstQuote[line] >= 0 ? firstQuote[line] : token.range.lowerBound
             callouts.append(
                 Callout(
-                    type: type, canonicalType: canonical, isKnownType: isKnown, fold: fold,
+                    type: type, canonicalType: canonical, isKnownType: isKnown, color: color, icon: icon,
+                    hasAttributes: attributes != nil, fold: fold,
                     title: string(titleRange),
                     location: index.location(start..<max(index.contentEnds[last], start))))
         }

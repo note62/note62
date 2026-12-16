@@ -60,6 +60,46 @@
 > [!note]-
 > Sbalený callout bez vlastního názvu (název se odvodí od typu).
 
+## Agent a ty
+
+> [!you] Ty
+> Co jsem napsal já.
+
+> [!agent] Agent
+> Co odpověděl agent.
+
+## Ikony, barva a vlastní název
+
+> [!tip]
+> Zelený, výchozí ikona tipu.
+
+> [!tip]{}
+> Zelený, bez ikony.
+
+> [!tip]{.blue}
+> Modrý, bez ikony.
+
+> [!tip]{.home}
+> Zelený, ikona home.
+
+> [!tip]{.blue.home}
+> Modrý, ikona home.
+
+> [!tip]{.blue .home}
+> Totéž se mezerou.
+
+> [!Něco]{.red.home}
+> Vlastní název, červený, ikona home.
+
+> [!Trhni si]
+> Vlastní název s mezerou, výchozí barva `note`, bez ikony.
+
+> [!Něco]{.red.home}- Sbalený s vlastním nadpisem
+> Pořadí: název, atributy, `-`, nadpis.
+
+> [!note]{.nesmysl.red.neznama}
+> Neznámá třída se ignoruje a `{…}` se nezobrazí.
+
 ## Okrajové případy
 
 > [!note]

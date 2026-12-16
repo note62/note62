@@ -177,13 +177,24 @@ struct LineScanner {
         return items
     }
 
-    /// End of `[!type]` with an optional `+` or `-` at `from`, when it is followed by a space or the line end.
+    /// End of `[!name]{attributes}` with an optional `+` or `-` at `from`, when it is followed by a space or the line
+    /// end. The name is any text without `]` (not only spaces), the attributes are optional and have no braces inside.
     private func calloutEnd(from: Int) -> Int? {
         guard from + 3 < s.count, s[from] == "[", s[from + 1] == "!" else { return nil }
         var i = from + 2
-        while i < s.count, s[i].properties.isAlphabetic || isASCIIDigit(s[i]) || s[i] == "-" || s[i] == "_" { i += 1 }
-        guard i > from + 2, i < s.count, s[i] == "]" else { return nil }
+        var hasName = false
+        while i < s.count, s[i] != "]" {
+            if !CalloutVocabulary.isTrimmedSpace(s[i]) { hasName = true }
+            i += 1
+        }
+        guard hasName, i < s.count else { return nil }
         i += 1
+        if i < s.count, s[i] == "{" {
+            var close = i + 1
+            while close < s.count, s[close] != "}", s[close] != "{" { close += 1 }
+            guard close < s.count, s[close] == "}" else { return nil }
+            i = close + 1
+        }
         if i < s.count, s[i] == "+" || s[i] == "-" { i += 1 }
         return i == s.count || isSpace(s[i]) ? i : nil
     }
@@ -390,14 +401,25 @@ struct LineScanner {
     mutating func emitText(
         from start: Int, isTask: Bool, allowBlockID: Bool = false, separators: Bool = false
     ) {
-        let spans = CodeSpans(s)
+        // The marker of a callout `[!name]{…}±` is no text: its braces hold classes, so a `[[link]]`, a `#tag`, a `%%` or a
+        // backtick in them is nothing (the preview drops the braces). The text of the line starts behind it, and the
+        // comments and code spans are looked for in the line with the marker blanked out (so a backtick in the braces
+        // pairs with none in the title).
+        let calloutMarker = out.tokens.last { $0.kind == .calloutMarker && $0.lo >= start }
+        var scanned = s
+        if let calloutMarker { for index in calloutMarker.lo..<calloutMarker.hi { scanned[index] = " " } }
+        let spans = CodeSpans(scanned)
+        var start = start
+        if let calloutMarker { start = max(start, calloutMarker.hi) }
         var segments: [Range<Int>] = []
         var current = start
         var inComment = state.comment
         var commentStart = start
         var opener: Int?
-        for marker in commentMarkers(s, spans)
-        where overrides.ignoredMarkers.isEmpty || !overrides.ignoredMarkers.contains([number, marker]) {
+        let markers = commentMarkers(scanned, spans).filter { marker in
+            overrides.ignoredMarkers.isEmpty || !overrides.ignoredMarkers.contains([number, marker])
+        }
+        for marker in markers {
             if inComment {
                 out.tokens.append(RawToken(kind: .comment, lo: commentStart, hi: marker + 2))
                 inComment = false

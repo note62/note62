@@ -60,10 +60,16 @@ private struct SidebarFooter: View {
     var body: some View {
         VStack(spacing: 0) {
             SidebarTrashRow()
+                .padding(.horizontal, 6)
+                .padding(.top, 4)
+                .padding(.bottom, 3)
+            // The trash and the vault switcher are separate things: a line across the panel between them.
+            chrome.hairline.frame(height: 1)
             VaultPicker(session: session, model: model)
+                .padding(.horizontal, 6)
+                .padding(.top, 3)
+                .padding(.bottom, 4)
         }
-        .padding(.horizontal, 6)
-        .padding(.vertical, 4)
         .overlay(alignment: .top) { chrome.hairline.frame(height: 1) }
     }
 }

@@ -114,7 +114,7 @@ private func specExamples() -> [(String, String)] {
 
 @Test func specExamplesHaveTheSameTasksInEditorAndList() {
     let examples = specExamples()
-    #expect(examples.count == 705)
+    #expect(examples.count == 716)
     for (name, text) in examples {
         expectSame(text, name)
         // The same after a frontmatter (closed with `---` or `...`), and as the content of one that is never closed.
@@ -320,6 +320,31 @@ private let definitionLineTexts = [
     for (index, text) in edges.enumerated() {
         expectSameTasks(text, "indented \(index)")
         expectSameLabels(text, "indented \(index)")
+    }
+}
+
+/// The marker of a callout, `[!name]{…}`, is no text. Both scanners must read a `%%` or a backtick in its braces the
+/// same way, and only on the line that opens the callout: on the line of a quote that goes on it is text.
+@Test func calloutMarkersHaveTheSameCommentsInEditorAndList() {
+    // text and the last task that stays visible
+    let cases: [(String, String)] = [
+        ("> [!tip]{.red %%}\n> - [ ] Visible\n> %%\n", "Visible"),
+        ("> text\n> [!tip]{.red %%}\n> - [ ] hidden\n> %%\n> - [ ] shown\n", "shown"),
+        ("> [!tip]{`} %% hidden`\n> - [ ] hidden\n> %%\n> - [ ] shown\n", "shown"),
+        ("> [!tip]{.red} T %%\n> - [ ] hidden\n> %%\n> - [ ] shown\n", "shown"),
+        ("> [!tip]{.red %%}x\n> - [ ] hidden\n> %%\n> - [ ] shown\n", "shown"),
+        ("> > [!tip]{%%}\n> > - [ ] Nested\n", "Nested"),
+        ("> [!a]\n> > [!tip]{%%}\n> > - [ ] Nested\n", "Nested"),
+        ("> a\n> > [!tip]{%%}\n> > - [ ] Nested\n> > %%\n> > - [ ] shown\n", "shown"),
+        ("- > [!tip]{.red %%}\n  > - [ ] In item\n", "In item"),
+        ("1. > [!a]{%%}\n2. > [!b]{%%}\n   > - [ ] Two\n", "Two"),
+        ("- > a\n  > [!tip]{%%}\n  > - [ ] hidden\n  > %%\n  > - [ ] shown\n", "shown"),
+        ("> [!tip]{.red `}\n> - [ ] Visible `code`\n", "Visible `code`"),
+        ("> [!tip]{.red}+ title `a`\n> - [ ] Visible\n", "Visible"),
+    ]
+    for (text, visible) in cases {
+        expectSame(text, text)
+        #expect(TaskItem.parseAll(in: text).map(\.text).last == visible, "\(text.debugDescription)")
     }
 }
 

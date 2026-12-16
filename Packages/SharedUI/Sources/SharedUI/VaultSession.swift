@@ -85,6 +85,8 @@ public final class VaultSession {
     public let vault: Vault
     /// The whole tree (root is `""`); the root itself is not shown.
     public private(set) var root: TreeItem
+    /// Counts what changes how links resolve: the tree and the aliases of the notes (a panel computes again).
+    public internal(set) var linkRevision = 0
     /// Visible rows of the tree, derived from ``root`` and ``expanded``.
     public private(set) var rows: [TreeRow] = []
     public internal(set) var expanded: Set<String> = []
@@ -401,6 +403,7 @@ public final class VaultSession {
     func setRoot(_ newRoot: TreeItem) {
         guard newRoot != root else { return }
         root = newRoot
+        linkRevision += 1
         linkIndexCache = nil
         linkCandidatesCache = nil
         rebuildRows()
@@ -512,18 +515,6 @@ public final class VaultSession {
 
     /// The language of the file in the editor when it is a diagram source and not a note (docs/03).
     public var openDiagram: DiagramFile? { openNote.flatMap { DiagramFile(fileName: $0.path) } }
-
-    /// Folders above the open note and the note itself, for the breadcrumb: `(name, path)` pairs.
-    public var breadcrumb: [(name: String, path: String)] {
-        guard let path = openNotePath else { return [] }
-        var result: [(String, String)] = []
-        var current = ""
-        for component in VaultPath.components(path) {
-            current = VaultPath.join(current, component)
-            result.append((component, current))
-        }
-        return result
-    }
 
     /// Writes the unsaved changes of the open note now (the app is quitting, the window closes).
     public func saveOpenNote() {

@@ -39,7 +39,7 @@ jobs:
     env:
       SIZES: ${{ inputs.sizes }}
       SETTLE: ${{ inputs.settle }}
-      SWIFT_IMAGE: docker.io/library/swift:6.2-noble
+      SWIFT_IMAGE: mirror.gcr.io/library/swift:6.2-noble
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
