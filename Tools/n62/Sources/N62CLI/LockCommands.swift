@@ -177,7 +177,7 @@ struct LockCommand: ParsableCommand, CLIExecutable {
         return try KeySetupLock.withLock(vaultRoot: storage.vaultRoot) {
             if let existing = try existingPublicKey(storage) { return (existing, false) }
             try requireNoOrphanKeys(storage)
-            // Hybrid post-quantum wrapping wherever this build has it. A build without it (Linux until swift-crypto 4)
+            // Hybrid post-quantum wrapping wherever this build has it. A build without it (Apple systems before macOS / iOS 26)
             // creates a classical pair, which `lock` announces, instead of refusing to lock at all.
             let pair = try LockKeyFile.create(
                 password: password, suite: .preferredForNewPairs)

@@ -104,7 +104,7 @@ Gramatika je v [03 – Data](03-data.md#úkoly).
 
 Podrobnosti v [04 – Šifrování](04-sifrovani.md#zamčené-poznámky). Balíček má vlastní `Packages/LockKit/README.md` s popisem formátu.
 
-**Závislosti.** swift-crypto `3.10.0..<4.0.0` (`Crypto`, `_CryptoExtras`).
+**Závislosti.** swift-crypto `4.0.0..<5.0.0` (`Crypto`, `_CryptoExtras`).
 
 **Testy.** `Packages/LockKit/Tests/LockKitTests/`: formát kontejneru, klíče, úložiště, zamčené složky, validace vstupů a testovací vektory (`VectorTests`), hybridní sada, kompatibilita a převod (`Hybrid*Tests`).
 

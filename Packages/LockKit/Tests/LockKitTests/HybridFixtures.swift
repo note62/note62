@@ -1,6 +1,9 @@
 import Foundation
 
-// Stored hybrid (X-Wing) vectors, produced once by LockKit on macOS 27 (CryptoKit). The HPKE ephemeral key is random inside the
+// Stored hybrid (X-Wing) vectors. `lockedFile` was produced once by LockKit on macOS 27 (CryptoKit), `swiftCryptoLockedFile`
+// once by LockKit built against swift-crypto 4 (BoringSSL, the Linux backend; built on macOS with swift-crypto's
+// `development` switch and CryptoKit disabled). Both are decrypted on every device with X-Wing, so the two implementations
+// read each other's files. The HPKE ephemeral key is random inside the
 // library, so the locked file is stored, not regenerated. The key file is deterministic (fixed seed, kid, salt, nonce and time)
 // and is compared byte for byte on devices with X-Wing. The seed and the first 24 bytes of the public key are the X-Wing test
 // vector of draft-connolly-cfrg-xwing-kem; see `Packages/LockKit/README.md`.
@@ -19,6 +22,15 @@ enum HybridFixtures {
         N62LOCK 1
         {"alg":"AES-256-GCM","kid":"404142434445464748494a4b4c4d4e4f","wrap":"HPKE-XWING","encKey":"fbpO0iin3jGrbT5YQfK3An0tFTiJRbrDyiPSxyRooycT8bQxrsxrMDOn9n1ae869feadSEapPsOHgJ+GQbMPsQErolj9/Sjw6/E8E+Sk9HkS9g7Zb/HXANiWqIA6Xb+g0Q6+wuKgVtkuH/cz5cdq64XLHihiKXzpUTGN2Rm5NzR6nBJCs+7pAsguOk7MjCgBWJsJbAMFBNtGmQuoqjmqqBI5n9lVwMt9GIppG7G+Ft0pign9qMlbcFydyTh6TcJpNHzv0W2ak824PwPzlFbv5fvP13dF3uhrkLGBXHljf/9R23a397yipeK1YZ5/d+L4lJAic8AcgNV9ILXeLVrIG5QvTB9ccTUrB0b9U6Su0AdUkPgRZQV6XfeAZErg5CnRc/Oz/9/XswBfpQWmOpTVe3RfavlrKF2glpEhOpTlo+GsbD73XQYHydAVKKBR67VT8od0yqlB5MGDE/c/MYdd6055I81QzsFrtpcczwALUaLRliu40rKCo/cZWzrdE5lK0A5mhSfSYzI/FC1mkA58hedESIoFyWqsYoyz3ll9vhoJua8iw6R40YSAktw1n+rl6YEBSCS2IFBGrOsbrAMkBnNGYded5cTVdmEFVs1ngDMES6FcqfR6LmtRCj9H61mZ5p8WxEUqeu5OOiLNINq9rmgGhJbMDF5HmPHUnTAeQJruYPY0IprpVWSXY7sdtnfUC5oTJ84C5Pm9qRN7rcazRZbCB+/pwdnkhBldPQrgfx8tVHRQwv0D9pnKmdL0Kw/hg4XYHqzBs8HrgeAp7eX3olaFb25vnM+iVnCl/N90Lltpj9WsO1Vh2jSy5dyLAh2CNOCvJntaqfJTLLb6Ml1JrxmY8qFmRbAeddCiP++p9FdjLleQoiLecD7M8zXMpEPXUs9k7HspuHjRR+YqOGNip73CudU0vbicf99OLgoDvAKOkXU2c121g6zy0f530XTOWW1gLZNAfFcYx+MwfIqc88r2r0V+B9UGoDXY5wQwXZH/4AltlXQpgfeenBe95ISXrcXbTS+bsCPvLPzvC+JFREMkvvys5tQ00WNjj+AwKTW7aNoCL4vH85DrSLcDKDrnrYAvkyeudcU1n5JJdop3jCxbb9YPoSU/RoyN0rIRh8ohTE267pSiP8fIKwPZ286KUoCASgEAK/D9YSgMfqVpXYoi8VkZVEZ9eCUr2irGfrH4Xoz8pVIcWINRGSg+lHZAbGDVMD4i+10eHN+/3mZGKDtNe3cA1Fn4WDZD4fojwfPZIMYI6RdKlJw0h2I+JbCeT8N5Ek2PUouYkEQi5dZ9VX4OCfT06FqjxSrNDd+FIMPQ8h09lqP3QIve/7UqD2bilN9dNO7cUu33MbA2QjXMDipr1ovzE8n15IfqTfbr1Z57nW0246zfKiXeVdkfywwAuisjmNaMI4ph1vWDa6T1XORLYzmN+sQzHnilvzyJngQH3j9vetxgFdYn5ffm1nBlP7sZY59iQwSzqdWvLD+CCRPiCH7U0VBZg3/026k6ugGPOKKQOmsgvjlMgGrgT9vULNOVst1E9y7rYxu3W6Oshw==","nonce":"ljuWA7WYEzTg03/J"}
         2plN1QRMy9oL4VDqlOkTH4DkjLcJ5U3FsGdEKMPywBs/011y5A==
+        """#
+
+    static let swiftCryptoPlaintext = Data("Note62 hybrid vector (swift-crypto)\n".utf8)
+
+    /// Locked to the same key pair as `lockedFile`, produced by swift-crypto 4 instead of CryptoKit.
+    static let swiftCryptoLockedFile = #"""
+        N62LOCK 1
+        {"alg":"AES-256-GCM","kid":"404142434445464748494a4b4c4d4e4f","wrap":"HPKE-XWING","encKey":"2hyhIefSGf4KLb/qwp7bABCJdvEZ9YbcgzzLgtHiqzWgPqxVapx8NBRLSVps5VJt5UcY1aBTUe24MbzZlSD/u/PvseSLkLM31WL6xdwbPYmG+7jzrIjvkcqAn3gRVvHWAjCgerQvIbkmhyeFpny0KYthz37/uu2nbEN2kEBJfhW9OjJd5FCq2l3ZIw8YdXAx4dEiyq3ToGnUgwiMGLW0CdZzfk+hGA7vejMslyHukN85Ae816E3FqwIrCwk+05T2oEsb/v75p0bI91SYAHNqne5/fp9P3x/31Vq4bgwlnfG84MtGJ9yXiCtAVadpIX+ejmW8yKi0PrYODoVsxDJthi+DbMhXO3L3/43tk/3zI6/oekXPP4ulDY2VzhKEW6tzLA17Va1NcJVWWoBIasb/ycgpbhr6AER+GUH87DG3jp9OyIRcO4/MIPjNqT4OUgmThbQD9Jtkysc9CWr5CW+cGvKEBbWM73AefhuTnwBfDVFix1mBIU3LhesdJqosFli2uuO2tW/DeB/Xq+iwfflpMNgm5nLgFF4qcZl3jli3wA0j/i/LJXnyGWPhXyK4hNl+3apKsGR/w0Eso6FhOxyC5ju0rg5VY79+Mqg8koPxF3OwmQyYgWi003ILmzYhyV/iycj9NRWCy9+JYhaEtaF4Nd/+Arh2E11VfxSS/9U/zndb2u9tfsXlP5uAaBLBJi6nSBCCUaXRO6RpNqt9dEETjwU+eW9BFGzOHkCv9s5mjUFH1LWK/NT9HzDloyr5D/5630rHidFd7UcNCXd98U1bUFGkr57uSjBVcr2owUdUBxPU1bJBTcihDVkLSU2C43Xg/IIkJBMHqn8LvG/JHvuyMMJ7Ntj+tjjJBw4aH4dAaC/MoTKqHRpiIy6vAtLriRwair7YJc0pt4lZb503bml0FvyCW02xZhlX4plVQ33xAcFrimgKTT/p3iuHYjkTpMH/vIvUklnHBMQrmdbE94LHXGgSikwdtwDZzYeN5LYO+1PG5jdFiRVS2/Tw0uTcjuqCXCiowOmhiCsKrHiiWUgmcrEm/9hYJlJMzeL72xvfSTHeDktIWDKK6YBbx2+cdb//URf+0P3b1bjPtkPhyS8yq6HDRYlHvOGiMIo1LePMuTAFup0UM+POLx1uuyr/+knKPgtmBgl0bgI8VvSNesrmk+GqBjbnItR/sPw5hzgstelq/ln6XHT4AwNbomQF7pOqLsC829z4f56/78Cn4RHzfcN4rLkhIFXs6P6tfzR/ciuJC2twwVKnZL64NQ5TWxC3vjJoh5BlanZUDWnuwv/O4RVt73yEoWyqHtYVTi1rg6VqHZV6huxAncjzJrteFTN1Mq9XhOsijoPWqNQVaALNj7Nam9tMjQ4Wn18GhRvl2yq5oD6rxa6mNbQKeLq5TNClSgXXf4RO0UzqYO96P9SBAjHOUgKHdJkNxRSEESaq31TOvetWpCVgUMGvtiXhefd3MQDNWC1toAQdJ/jxwnYUBH5kk67Jw5d7N9V5iKYWqtHdcP4dp5Ovgn7D5C9Swt90GfmkamrXNhToaZVtStKOjg==","nonce":"tphBtnvliV1BOVvU"}
+        +Ge97pV6iIk3W2AWBoMzuC//2qjlzZmjPaCwJqcIdgR/ssWTFiJbvjFNlhinWFj66GPU/Q==
         """#
 
     /// `Fixtures.newKey` style pair of the seed above: `create(password: "pw", suite: .hybrid, ...)` with the random chunks

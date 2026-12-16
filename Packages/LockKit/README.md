@@ -2,7 +2,7 @@
 
 Šifrovací jádro zamčených poznámek (`docs/16-zamcene-poznamky.md`): formát `.n62lock`, páry klíčů, heslo, klíč pro obnovení.
 Bez UI a bez Apple-only API: na Apple používá CryptoKit, na Linuxu swift-crypto (stejné API, `#if canImport(CryptoKit)`).
-Zabalení datového klíče je hybridní postkvantové (X-Wing: ML-KEM-768 + X25519) tam, kde ho knihovna má (macOS / iOS 26, ne Linux se swift-crypto 3.x), a klasické X25519 pro starší páry a soubory; viz „Sady zabalení klíče“ níže a `docs/adr/0009-postkvantove-baleni-klice.md`.
+Zabalení datového klíče je hybridní postkvantové (X-Wing: ML-KEM-768 + X25519) tam, kde ho knihovna má (macOS / iOS 26 a Linux se swift-crypto 4), a klasické X25519 pro starší páry a soubory; viz „Sady zabalení klíče“ níže a `docs/adr/0009-postkvantove-baleni-klice.md`.
 Keychain a biometrie jsou jen protokoly (`LockDeviceKeyStore`, `LockBiometricAuthenticator`), implementace přijde s aplikací.
 
 ## Použití (shrnutí API)
@@ -108,7 +108,7 @@ Obalový klíč = HKDF-SHA256(entropie, sůl = `kid`, info = `"N62LOCK-KEY 1 rec
 Testy `Tests/LockKitTests/VectorTests.swift`. Hodnoty byly nezávisle spočítány v Pythonu (`hashlib`, `cryptography`; HPKE přepsané
 z RFC 9180 jen s primitivy) a HPKE obal uloženého souboru byl otevřen touto nezávislou implementací. U hybridní sady je nezávislý jen veřejný klíč ze seedu
 (vektor z draftu X-Wing a otisk spočítaný `hashlib`); uložený hybridní soubor a soubor páru vznikly touto implementací
-(CryptoKit na macOS 27) a jejich nezávislá kontrola (jiná implementace, např. swift-crypto 4 na Linuxu) zůstává otevřená.
+(CryptoKit na macOS 27) a čte je i swift-crypto 4 (BoringSSL, Linux); vedle toho je uložený soubor vytvořený swift-crypto, který čte CryptoKit (`HybridFixtures.swiftCryptoLockedFile`). Implementace se tedy navzájem čtou, ale nezávislá kontrola návrhu zůstává otevřená.
 
 | Vektor | Vstup | Očekávaný výstup |
 | --- | --- | --- |

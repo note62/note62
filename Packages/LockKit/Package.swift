@@ -9,7 +9,7 @@ let package = Package(
     ],
     dependencies: [
         // CryptoKit je jen na Apple; swift-crypto má stejné API na Linuxu (obsahuje HPKE a v `_CryptoExtras` PBKDF2).
-        .package(url: "https://github.com/apple/swift-crypto.git", "3.10.0"..<"4.0.0")
+        .package(url: "https://github.com/apple/swift-crypto.git", "4.0.0"..<"5.0.0")
     ],
     targets: [
         .target(
