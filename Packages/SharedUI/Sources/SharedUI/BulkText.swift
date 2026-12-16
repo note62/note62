@@ -14,6 +14,11 @@ public enum BulkText {
         String(localized: "Moved \(count) items.")
     }
 
+    /// The title of the dialog that moves several items.
+    public static func moveTitle(_ count: Int) -> String {
+        String(localized: "Move \(count) items")
+    }
+
     /// The question before the items that include a folder go to the trash.
     public static func trashQuestion(_ count: Int) -> String {
         String(localized: "Move \(count) items to the trash?")
@@ -24,6 +29,7 @@ public enum BulkText {
         if attachments > 0 {
             return String(
                 localized:
+                    // swiftlint:disable:next line_length
                     "The selection goes to the trash of the vault, with the notes (\(notes)) and other files (\(attachments)) in its folders."
             )
         }

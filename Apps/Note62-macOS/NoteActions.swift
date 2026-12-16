@@ -69,6 +69,34 @@ struct NoteActionList {
         ) { session.toggleFavorite(path) }
     }
 
+    /// The actions on a selection of several items (docs/09, "Soubory"): only those that make sense for more than
+    /// one (Rename and Open in a tab are for one item). A folder and something inside it count as the folder.
+    func actions(forSelection paths: [String]) -> [NoteAction] {
+        let targets = TreeSelection.topLevel(paths)
+        guard targets.count > 1 else { return targets.first.map(actions(for:)) ?? [] }
+        var list: [NoteAction] = []
+        if let change = session.favoriteChange(for: targets) {
+            let add = change == .add
+            list.append(
+                NoteAction(
+                    id: "favorite", group: .manage, title: add ? "Add to Favorites" : "Remove from Favorites",
+                    shortcut: withShortcut ? KeyboardShortcut("b", modifiers: [.command, .shift]) : nil,
+                    places: [.contextMenu, .fileMenu], isEnabled: session.canChangeFavorites
+                ) { session.setFavorite(targets, add) })
+        }
+        list.append(
+            NoteAction(id: "move", group: .manage, title: "Move…", places: [.contextMenu, .fileMenu]) {
+                items.moveMany(targets)
+            })
+        list.append(
+            NoteAction(
+                id: "trash", group: .remove, title: "Move to Trash", role: .destructive,
+                shortcut: withShortcut ? KeyboardShortcut(.delete, modifiers: .command) : nil,
+                places: [.contextMenu, .fileMenu]
+            ) { items.trashMany(targets) })
+        return list
+    }
+
     func actions(for path: String) -> [NoteAction] {
         guard let item = session.root.item(at: path), !path.isEmpty else { return [] }
         var list: [NoteAction] = [

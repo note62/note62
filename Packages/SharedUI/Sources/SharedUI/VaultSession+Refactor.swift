@@ -75,6 +75,14 @@ public struct RefactorOutcome: Sendable, Equatable {
     public let destination: String
 }
 
+/// What the window showed before a refactor wrote files: the selection and the attachment, put back when the tree is
+/// scanned again (a scan of the watcher may have come first and shown a tree without the moved items).
+struct ShownState {
+    let selection: String?
+    let attachment: String?
+    let tree: TreeSelection
+}
+
 extension VaultSession {
     // MARK: - Plan
 
@@ -215,7 +223,7 @@ extension VaultSession {
         let moving = plan.moves.map(\.from)
         pathsInRefactor += moving
         defer { endRefactor(of: moving) }
-        let shown = (selection: selection, attachment: openAttachmentPath)
+        let shown = ShownState(selection: selection, attachment: openAttachmentPath, tree: treeSelection)
         let receipt: LinkChangeReceipt
         do {
             receipt = try await OffMain.job { try refactor.apply(plan) }.value
@@ -260,7 +268,7 @@ extension VaultSession {
         let moving = receipt.moves.map(\.to)
         pathsInRefactor += moving
         defer { endRefactor(of: moving) }
-        let shown = (selection: selection, attachment: openAttachmentPath)
+        let shown = ShownState(selection: selection, attachment: openAttachmentPath, tree: treeSelection)
         let undone: LinkChangeReceipt
         do {
             undone = try await OffMain.job { try refactor.undo(receipt) }.value
@@ -288,7 +296,7 @@ extension VaultSession {
     @discardableResult
     private func didChangeFiles(
         moves: [(from: String, to: String)], edited: [String], indexer: VaultIndexer, rewrites: LinkChangeReceipt?,
-        shown: (selection: String?, attachment: String?)
+        shown: ShownState
     ) async -> Int {
         if let rewrites { try? await indexer.recordRewrites(rewrites) }
         for move in moves { _ = try? await indexer.recordMove(from: move.from, to: move.to) }
@@ -299,6 +307,7 @@ extension VaultSession {
         let scanned = await OffMain.job { Self.scanAll(vault) }.value
         if case .success(let tree) = scanned { setRoot(tree) }
         // The watcher may have shown a tree without the moved items before this: the selection is what it was.
+        items.treeSelection = shown.tree
         selection = shown.selection
         openAttachmentPath = shown.attachment
         remapPaths(moves)

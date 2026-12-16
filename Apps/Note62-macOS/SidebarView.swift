@@ -212,8 +212,12 @@ private struct FilesSidebar: View {
 
     /// The actions on the selected item, for the File menu while the tree has the focus (⌘⌫ moves it to the trash).
     private var selectionActions: [NoteAction]? {
-        guard let path = session.selection, !path.isEmpty else { return nil }
         let list = NoteActionList(session: session, items: itemActions, lockFlow: $lockFlow, withShortcut: true)
+        if session.hasMultipleSelection {
+            let actions = list.actions(forSelection: session.selectedPaths)
+            return actions.isEmpty ? nil : actions
+        }
+        guard let path = session.selection, !path.isEmpty else { return nil }
         let actions = list.actions(for: path)
         return actions.isEmpty ? nil : actions
     }
@@ -262,8 +266,18 @@ private struct FilesSidebar: View {
                     session.collapseSelection()
                     return .handled
                 }
-                .onKeyPress(.upArrow) { moveSelection(by: -1) }
-                .onKeyPress(.downArrow) { moveSelection(by: 1) }
+                .onKeyPress(keys: [.upArrow]) { press in
+                    moveSelection(by: -1, extending: press.modifiers.contains(.shift))
+                }
+                .onKeyPress(keys: [.downArrow]) { press in
+                    moveSelection(by: 1, extending: press.modifiers.contains(.shift))
+                }
+                // Esc cancels a selection of several items (or the one that is made).
+                .onKeyPress(.escape) {
+                    guard !session.selectedPaths.isEmpty else { return .ignored }
+                    session.clearSelection()
+                    return .handled
+                }
                 // The selected row stays in view when the arrows (or a click elsewhere) move the selection.
                 .onChange(of: session.selection) { _, path in
                     if let path { proxy.scrollTo(path) }
@@ -295,13 +309,19 @@ private struct FilesSidebar: View {
 
     private func treeRow(_ row: TreeRow, boldFolders: Bool, dimmed: Set<String>) -> some View {
         SidebarRow(
-            row: row, isSelected: session.selection == row.id, boldFolder: boldFolders && row.item.isFolder,
+            row: row, isSelected: session.isSelected(row.id), boldFolder: boldFolders && row.item.isFolder,
             dimmed: Self.isDimmed(row.id, in: dimmed), isLockedFolder: session.isInLockedFolder(row.id),
             hasLocalTasks: row.item.isFolder && session.hasLocalTasks(row.id)
         ) {
-            choose(row.id)
-            if row.item.isFolder, row.isExpandable, !NSEvent.modifierFlags.contains(.command) {
-                session.toggle(row.id)
+            let modifiers = NSEvent.modifierFlags
+            if modifiers.contains(.command) {
+                // ⌘-click adds the item to the selection or takes it out; ⇧-click selects the range.
+                session.toggleSelection(row.id)
+            } else if modifiers.contains(.shift) {
+                session.extendSelection(to: row.id)
+            } else {
+                choose(row.id)
+                if row.item.isFolder, row.isExpandable { session.toggle(row.id) }
             }
             focused = true
         } toggle: {
@@ -319,6 +339,16 @@ private struct FilesSidebar: View {
     }
 
     @ViewBuilder private func contextMenu(for row: TreeRow) -> some View {
+        // On an item of a selection of several the menu works on all of them, on any other item only on it.
+        if session.isSelected(row.id), session.hasMultipleSelection {
+            let list = NoteActionList(session: session, items: itemActions, lockFlow: $lockFlow)
+            NoteActionButtons(actions: list.actions(forSelection: session.selectedPaths), place: .contextMenu)
+        } else {
+            singleContextMenu(for: row)
+        }
+    }
+
+    @ViewBuilder private func singleContextMenu(for row: TreeRow) -> some View {
         switch row.item.kind {
         case .note:
             Button("Open") { session.open(row.id) }
@@ -339,9 +369,13 @@ private struct FilesSidebar: View {
     }
 
     /// ↑ and ↓ select the previous or next visible row.
-    private func moveSelection(by step: Int) -> KeyPress.Result {
+    private func moveSelection(by step: Int, extending: Bool = false) -> KeyPress.Result {
         let rows = session.rows
         guard !rows.isEmpty else { return .ignored }
+        if extending {
+            session.extendSelection(by: step)
+            return .handled
+        }
         let current = rows.firstIndex { $0.id == session.selection }
         let next = min(max((current ?? (step > 0 ? -1 : rows.count)) + step, 0), rows.count - 1)
         choose(rows[next].id)
@@ -350,6 +384,16 @@ private struct FilesSidebar: View {
 
     /// An item of the tree dropped on a folder (or on the vault): the dialog shows what changes.
     private func move(_ items: [DraggedItem], into folder: String) -> Bool {
+        // An item of a selection of several takes the whole selection along.
+        if session.hasMultipleSelection, items.contains(where: { session.isSelected($0.path) }) {
+            let targets = session.selectionTargets
+            guard targets.count > 1 else { return false }
+            Task {
+                let outcome = await session.moveItems(targets, into: folder)
+                if !outcome.failures.isEmpty { itemActions.fail(BulkText.notMoved(outcome.failures)) }
+            }
+            return true
+        }
         guard let item = items.first, let model = session.moveModel(for: item.path, into: folder) else { return false }
         refactor = model
         return true
@@ -360,13 +404,9 @@ private struct FilesSidebar: View {
         !session.importFiles(urls.filter(\.isFileURL), intoFolder: folder).isEmpty
     }
 
-    /// A click selects (a note replaces the one in the tab); ⌘-click opens a note in a new tab. An attachment
+    /// A click selects (a note replaces the one in the tab; ⌘-click and ⇧-click build a selection, see the row). An attachment
     /// is shown in the window, or opened by the system when it has no preview.
     private func choose(_ path: String?) {
-        if NSEvent.modifierFlags.contains(.command) {
-            if let path, session.root.item(at: path)?.opensInEditor == true { session.open(path, inNewTab: true) }
-            return
-        }
         if let path, session.root.item(at: path)?.isAttachment == true {
             AttachmentOpener.open(path, in: session)
             return

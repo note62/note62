@@ -98,6 +98,40 @@ import Testing
         }
     }
 
+    /// The words of the actions on a selection of several items live in the catalog of the Mac app only.
+    @Test func theTextsOfTheActionsOnASelectionReadCorrectly() throws {
+        let strings = try Self.catalog("Note62-macOS")
+        let expected: [String: (cs: [String], en: [String])] = [
+            "%lld items moved to the trash": (
+                ["1 položka v koši", "2 položky v koši", "5 položek v koši", "21 položek v koši"],
+                [
+                    "1 item moved to the trash", "2 items moved to the trash", "5 items moved to the trash",
+                    "21 items moved to the trash",
+                ]
+            ),
+            "Move %lld items to the trash?": (
+                [
+                    "Přesunout 1 položku do koše?", "Přesunout 2 položky do koše?", "Přesunout 5 položek do koše?",
+                    "Přesunout 21 položek do koše?",
+                ],
+                [
+                    "Move 1 item to the trash?", "Move 2 items to the trash?", "Move 5 items to the trash?",
+                    "Move 21 items to the trash?",
+                ]
+            ),
+        ]
+        for (key, texts) in expected {
+            let entry = try #require(strings[key] as? [String: Any], "\(key) is missing")
+            for (language, wanted) in [("cs", texts.cs), ("en", texts.en)] {
+                let forms = try #require(Self.forms(entry, language))
+                for (count, text) in zip(Self.counts, wanted) {
+                    let form = try #require(forms[Self.category(count, language)])
+                    #expect(form.replacingOccurrences(of: "%lld", with: String(count)) == text, "\(key) for \(count)")
+                }
+            }
+        }
+    }
+
     @Test(arguments: ["Note62-macOS", "Note62-iOS"])
     func theContextOfASelectionHasPluralFormsInASubstitution(app: String) throws {
         let entry = try #require(
