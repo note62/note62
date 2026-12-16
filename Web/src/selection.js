@@ -10,6 +10,14 @@ const FOREIGN = ".transclusion, .tasks-view, .view-block";
 
 const WORD = /[\p{L}\p{N}_]+/gu;
 
+/** A longer word is not sent: the host refuses it (`BridgeMessage.maxWordLength`, UTF-16 units), the click then goes to the line only. */
+export const MAX_WORD = 200;
+
+/** A fenced code block starts with its fence line, an indented one (also a `<pre>`) with its first line of code. */
+function isFenced(el) {
+  return el.tagName === "PRE" && el.hasAttribute("data-fence");
+}
+
 /** ⌥-click, the gesture that takes the reader into the editor: no other click handler of the page acts on it. */
 export function isEditClick(event) {
   return event.altKey && !event.metaKey && !event.ctrlKey && !event.shiftKey;
@@ -89,7 +97,7 @@ function locate(node, offset) {
   const first = sourceLine(el);
   const { text, caret } = flatten(el, node, offset);
   // a fenced code block starts with its fence line
-  const base = el.tagName === "PRE" ? first + 1 : first;
+  const base = isFenced(el) ? first + 1 : first;
   const before = text.slice(0, caret);
   const line = Math.min(base + (before.match(/\n/g) || []).length, Math.max(lastLine(el), first));
   const start = before.lastIndexOf("\n") + 1;
@@ -100,7 +108,7 @@ function locate(node, offset) {
   const out = { line, word: null, occurrence: 0, offset: 0, atLineStart: caret === start, atBlockStart: caret === 0, el };
   const words = [...segment.matchAll(WORD)];
   const hit = words.find((m) => at >= m.index && at <= m.index + m[0].length);
-  if (hit) {
+  if (hit && hit[0].length <= MAX_WORD) {
     out.word = hit[0];
     out.offset = at - hit.index;
     out.occurrence = words.filter((m) => m.index < hit.index && m[0] === hit[0]).length;
@@ -161,7 +169,7 @@ export function selectionLines(selection, root) {
   // holds between blocks (a triple click ends at the start of the next one) and between the lines of one block.
   if (to && to.atLineStart && from && to.line > from.line) {
     if (!to.atBlockStart) endLine = to.line - 1;
-    else if (to.el.tagName === "PRE") endLine = sourceLine(to.el);
+    else if (isFenced(to.el)) endLine = sourceLine(to.el);
     else {
       const prev = previousBlock(to.el);
       if (prev) endLine = lastLine(prev);

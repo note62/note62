@@ -297,7 +297,7 @@ describe("data-line", () => {
   });
   it("fences, tables, quotes and math carry it", () => {
     const h = render("a\n\n```js\nx\n```\n\n| a |\n|---|\n| b |\n\n> q\n\n$$\nx\n$$\n");
-    expect(h).toMatch(/<pre data-line="2" data-line-end="5">/);
+    expect(h).toMatch(/<pre data-line="2" data-line-end="5" data-fence>/);
     expect(h).toMatch(/<table data-line="6"/);
     expect(h).toMatch(/<blockquote data-line="10"/);
     expect(h).toMatch(/class="katex-block"/);

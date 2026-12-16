@@ -119,6 +119,25 @@ import Testing
         #expect(SourceJump.caret(line: 0, word: "hello", occurrence: 1, offset: 0, in: line) == 16)
     }
 
+    @Test func theAddressOfALinkInCodeIsShownSoItIsCounted() {
+        // in inline code the preview shows the text as written: `note` three times
+        let code = "`[note](note.md) note`\n" as NSString
+        #expect(SourceJump.caret(line: 0, word: "note", occurrence: 2, offset: 0, in: code) == 17)
+        #expect(SourceJump.caret(line: 0, word: "note", occurrence: 1, offset: 0, in: code) == 8)
+        // in a fenced block as well
+        let block = "```\n[note](note.md) note\n```\n" as NSString
+        #expect(SourceJump.caret(line: 1, word: "note", occurrence: 2, offset: 0, in: block) == 20)
+        // a link next to the code is still a link: its address is not counted
+        let both = "`note` [note](note.md) note\n" as NSString
+        #expect(SourceJump.caret(line: 0, word: "note", occurrence: 2, offset: 0, in: both) == 23)
+    }
+
+    @Test func anImageAndAnAliasedLinkInTheSameLineHideTheirTargets() {
+        let line = "![alt text](pic.png) [[Page|shown]] pic Page\n" as NSString
+        #expect(SourceJump.caret(line: 0, word: "pic", occurrence: 0, offset: 0, in: line) == 36)
+        #expect(SourceJump.caret(line: 0, word: "Page", occurrence: 0, offset: 0, in: line) == 40)
+    }
+
     @Test func aWordWithAccentsIsFoundWhole() {
         let line = "žluťoučký kůň úpěl\n" as NSString
         #expect(SourceJump.caret(line: 0, word: "kůň", occurrence: 0, offset: 1, in: line) == 11)

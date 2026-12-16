@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 import { describe, expect, it } from "vitest";
-import { generatedBlock, lineElement, selectionLines, sourcePoint } from "../src/selection.js";
+import { generatedBlock, lineElement, MAX_WORD, selectionLines, sourcePoint } from "../src/selection.js";
 import { render } from "./helpers.js";
 
 const NOTE = [
@@ -210,5 +210,31 @@ describe("selectionLines", () => {
     const first = textOf(root, "a");
     expect(selectionLines(select(first, 0, node, node.data.indexOf("c")), root)).toEqual({ start: 0, end: 1 });
     expect(selectionLines(select(first, 0, node, node.data.indexOf("c") + 1), root)).toEqual({ start: 0, end: 2 });
+  });
+
+  it("starts the lines of a fenced block after its fence and those of an indented block at its first line", () => {
+    const fenced = page("```\nx\ny\n```\n");
+    expect(fenced.querySelector("pre").hasAttribute("data-fence")).toBe(true);
+    const fx = textOf(fenced, "x");
+    expect(sourcePoint(fx, 0).line).toBe(1);
+    expect(selectionLines(select(fx, 0, fx, 1), fenced)).toEqual({ start: 1, end: 1 });
+    const indented = page("    x\n    y\n");
+    expect(indented.querySelector("pre").hasAttribute("data-fence")).toBe(false);
+    const ix = textOf(indented, "x");
+    expect(sourcePoint(ix, 0).line).toBe(0);
+    expect(sourcePoint(ix, ix.data.indexOf("y")).line).toBe(1);
+    expect(selectionLines(select(ix, 0, ix, 1), indented)).toEqual({ start: 0, end: 0 });
+    // the end of the selection at the start of a line of an indented block does not cover that line
+    expect(selectionLines(select(ix, 0, ix, ix.data.indexOf("y")), indented)).toEqual({ start: 0, end: 0 });
+  });
+
+  it("sends no word the host would refuse, only the line", () => {
+    const long = "字".repeat(MAX_WORD + 1);
+    const root = page(`${long}\n\nshort ${"a".repeat(MAX_WORD)}\n`);
+    const point = sourcePoint(textOf(root, long), 5);
+    expect(point).toEqual({ line: 0, word: null, occurrence: 0, offset: 0 });
+    // the longest word that is allowed is still sent
+    const p = textOf(root, "short");
+    expect(sourcePoint(p, p.data.indexOf("a") + 1)).toMatchObject({ line: 2, word: "a".repeat(MAX_WORD), offset: 1 });
   });
 });

@@ -1,4 +1,5 @@
 import Foundation
+import MarkdownKit
 
 /// Where the editor goes when the preview points at a place of the source (docs/04, "Výběr a vstup do editace"):
 /// the range of some lines, or the cursor at the word that was clicked. Pure functions of the text.
@@ -47,7 +48,7 @@ enum SourceJump {
         guard let word, !word.isEmpty else { return start }
         var end = NSMaxRange(text.lineRange(for: NSRange(location: start, length: 0)))
         while end > start, [10, 13].contains(text.character(at: end - 1)) { end -= 1 }
-        let addresses = linkAddresses(in: NSRange(location: start, length: end - start), of: text)
+        let addresses = hiddenLinkParts(in: NSRange(location: start, length: end - start), of: text)
         var from = start
         var seen = 0
         while from < end {
@@ -64,37 +65,31 @@ enum SourceJump {
         return start
     }
 
-    /// The `(address)` parts of the `[text](address)` links in `range`.
-    private static func linkAddresses(in range: NSRange, of text: NSString) -> [NSRange] {
-        var result: [NSRange] = []
-        var from = range.location
-        while from < NSMaxRange(range) {
-            let open = text.range(
-                of: "](", options: [.literal], range: NSRange(location: from, length: NSMaxRange(range) - from))
-            if open.location == NSNotFound { break }
-            let tail = NSMaxRange(open)
-            let close = text.range(
-                of: ")", options: [.literal], range: NSRange(location: tail, length: NSMaxRange(range) - tail))
-            if close.location == NSNotFound { break }
-            result.append(NSRange(location: tail, length: close.location - tail))
-            from = NSMaxRange(close)
+    /// The parts of links in `range` that the preview does not show: the `(address)` of `[text](address)` and the
+    /// target before the `|` of an aliased wikilink. They come from the links of the document model (`MarkdownKit`),
+    /// so what is code (inline or a block) or a comment, where the text of a link is shown as written, has none.
+    private static func hiddenLinkParts(in range: NSRange, of text: NSString) -> [NSRange] {
+        guard
+            text.range(of: "](", range: range).location != NSNotFound
+                || text.range(of: "|", range: range).location != NSNotFound
+        else { return [] }
+        var parts: [NSRange] = []
+        for link in MarkdownDocument(text as String).links {
+            let whole = link.location.nsRange
+            guard NSIntersectionRange(whole, range).length > 0 else { continue }
+            switch link.kind {
+            case .markdown, .image:
+                // from the `(` after the label to the end of the link
+                let open = text.range(of: "](", options: [.literal], range: whole)
+                guard open.location != NSNotFound else { continue }
+                parts.append(NSRange(location: open.location + 1, length: NSMaxRange(whole) - open.location - 1))
+            case .wikilink, .embed:
+                // the target is hidden only behind an alias: `[[target|alias]]`
+                guard let target = link.targetRange, let alias = link.textRange else { continue }
+                parts.append(NSRange(location: target.lowerBound, length: alias.lowerBound - target.lowerBound))
+            }
         }
-        // the target of `[[target|alias]]` is not shown either
-        var scan = range.location
-        while scan < NSMaxRange(range) {
-            let open = text.range(
-                of: "[[", options: [.literal], range: NSRange(location: scan, length: NSMaxRange(range) - scan))
-            if open.location == NSNotFound { break }
-            let tail = NSMaxRange(open)
-            let close = text.range(
-                of: "]]", options: [.literal], range: NSRange(location: tail, length: NSMaxRange(range) - tail))
-            if close.location == NSNotFound { break }
-            let bar = text.range(
-                of: "|", options: [.literal], range: NSRange(location: tail, length: close.location - tail))
-            if bar.location != NSNotFound { result.append(NSRange(location: tail, length: bar.location - tail)) }
-            scan = NSMaxRange(close)
-        }
-        return result
+        return parts
     }
 
     /// A word of its own, not a part of a longer one (`slovo` in `slovo2` or `přeslovo` is not the word).
