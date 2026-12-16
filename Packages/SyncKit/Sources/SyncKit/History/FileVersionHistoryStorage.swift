@@ -62,16 +62,28 @@ public struct FileVersionHistoryStorage: VersionHistoryStorage {
 
     public func deleteBlob(hash: String) async throws {
         guard Self.isHash(hash) else { return }
-        try? FileManager.default.removeItem(at: blobsURL.appendingPathComponent(hash))
+        try Self.remove(blobsURL.appendingPathComponent(hash))
+    }
+
+    /// Removes a file or folder; one that is not there is fine, any other failure is thrown (readable content that
+    /// stays on the disk must not be taken for removed).
+    private static func remove(_ url: URL) throws {
+        do {
+            try FileManager.default.removeItem(at: url)
+        } catch {
+            if !FileManager.default.fileExists(atPath: url.path) { return }
+            throw error
+        }
     }
 
     public func blobHashes() async throws -> Set<String> {
-        Set(((try? FileManager.default.contentsOfDirectory(atPath: blobsURL.path)) ?? []).filter(Self.isHash))
+        guard FileManager.default.fileExists(atPath: blobsURL.path) else { return [] }
+        return Set(try FileManager.default.contentsOfDirectory(atPath: blobsURL.path).filter(Self.isHash))
     }
 
     public func deleteEverything() async throws {
-        try? FileManager.default.removeItem(at: blobsURL)
-        try? FileManager.default.removeItem(at: indexURL)
+        try Self.remove(blobsURL)
+        try Self.remove(indexURL)
     }
 
     private static func isHash(_ name: String) -> Bool {

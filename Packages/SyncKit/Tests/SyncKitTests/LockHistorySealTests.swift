@@ -389,6 +389,32 @@ import VaultKit
     }
 }
 
+extension LockHistorySealTests {
+    @Test func aReadableBlobThatCannotBeDeletedLeavesTheSealingUnfinished() async throws {
+        let directory = FileManager.default.temporaryDirectory.appendingPathComponent("del-\(UUID().uuidString)")
+        let blobs = directory.appendingPathComponent("blobs")
+        defer {
+            try? FileManager.default.setAttributes([.posixPermissions: 0o755], ofItemAtPath: blobs.path)
+            try? FileManager.default.removeItem(at: directory)
+        }
+        let history = StoredVersionHistory(storage: FileVersionHistoryStorage(directory: directory), deviceName: "Mac")
+        try await history.preserve(path: "a.md", data: Data("one".utf8), reason: .saved)
+        // A folder that cannot be written to: the readable blob cannot be removed.
+        try FileManager.default.setAttributes([.posixPermissions: 0o555], ofItemAtPath: blobs.path)
+        let probe = blobs.appendingPathComponent("probe")
+        if FileManager.default.createFile(atPath: probe.path, contents: nil) { return }  // rights that ignore modes
+
+        await #expect(throws: (any Error).self) {
+            try await history.sealVersions(of: "a.md", as: "a.md.n62lock") { Data("E:".utf8) + $0 }
+        }
+        // Once the folder can be written to again, the next attempt removes the leftover.
+        try FileManager.default.setAttributes([.posixPermissions: 0o755], ofItemAtPath: blobs.path)
+        try await history.sealVersions(of: "a.md", as: "a.md.n62lock") { Data("E:".utf8) + $0 }
+        let hashes = try await FileVersionHistoryStorage(directory: directory).blobHashes()
+        #expect(hashes.count == 1)
+    }
+}
+
 /// A history storage whose blobs can be made unreadable (an I/O or permission error), not missing.
 final class UnreadableBlobStorage: VersionHistoryStorage, @unchecked Sendable {
     let base = InMemoryVersionHistoryStorage()
