@@ -122,6 +122,9 @@ public final class SyncService {
     /// Files the last run left for later (they change on the server, or wait for a lock): this Mac may hold an older
     /// version of them, so it is not a complete copy yet.
     public internal(set) var deferredFiles: [String] = []
+    /// Lock metadata files (state, keys, journal) the last run could not transfer: the notes sync without them, but
+    /// this Mac may hold stale or missing lock state.
+    public internal(set) var lockMetadataFailures: [String] = []
     /// A conversion that was going on when the app ended: something may be left at its new place (`SyncConversion.swift`).
     public internal(set) var interruptedConversion: InterruptedConversion?
 
@@ -383,6 +386,7 @@ public final class SyncService {
             if Self.shouldShow(report, replacing: lastReport) { lastReport = report }
             failedFiles = report.failed
             deferredFiles = report.deferred + report.lockDeferred
+            lockMetadataFailures = report.lockJournalFailures.map(\.path)
             collisions = report.collisions
             listingIssues = report.listingIssues
             lastRun = clock()
@@ -543,6 +547,7 @@ public final class SyncService {
         failure = nil
         failedFiles = []
         deferredFiles = []
+        lockMetadataFailures = []
         collisions = []
         listingIssues = []
         consecutiveFailures = 0

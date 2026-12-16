@@ -68,6 +68,9 @@ public enum SyncConversionBlocker: Equatable, Sendable {
     /// The last run left files for later (they change on the server or wait for a lock): this Mac may hold an older
     /// version of them.
     case deferred
+    /// The lock metadata (keys, state, journal) of the last run could not be transferred: a conversion would upload
+    /// them stale or incomplete, and locked notes could be left without their key.
+    case lockMetadata
     case conflicts
     /// Names that differ only in letter case, or that the server holds in a form that cannot be synchronized.
     case incomplete
@@ -147,6 +150,7 @@ extension SyncService {
         if failure != nil { return .failure }
         if !failedFiles.isEmpty { return .failedFiles }
         if !deferredFiles.isEmpty { return .deferred }
+        if !lockMetadataFailures.isEmpty { return .lockMetadata }
         if openConflicts > 0 { return .conflicts }
         if !collisions.isEmpty || listingIssueGroups.contains(where: \.affectsSynchronization) { return .incomplete }
         if lastRun == nil { return .notSynchronized }

@@ -175,6 +175,14 @@ import VaultKit
         #expect(mac.service.deferredFiles.isEmpty)
     }
 
+    @Test func lockMetadataTheLastRunCouldNotTransferBlocksTheConversion() async throws {
+        let mac = try await base.plainMac(InMemoryRemoteServer(), newPlace: InMemoryRemoteServer())
+        mac.service.lockMetadataFailures = [".note62/locked.json"]
+        #expect(mac.service.conversionBlocker == .lockMetadata)
+        mac.service.clearState()
+        #expect(mac.service.lockMetadataFailures.isEmpty && mac.service.conversionBlocker == .notSynchronized)
+    }
+
     @Test func progressOfAnEarlierConversionAndOldNumbersDoNotCountForTheNextOne() async throws {
         let mac = try await base.plainMac(InMemoryRemoteServer(), newPlace: InMemoryRemoteServer())
         let service = mac.service

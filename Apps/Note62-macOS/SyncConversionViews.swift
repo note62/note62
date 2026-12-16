@@ -323,6 +323,11 @@ struct SyncConversionBlockerText: View {
                 // swiftlint:disable:next line_length
                 "Some files are changing on the server or wait for a lock, so this Mac may hold an older version of them. Wait a moment and try again."
             )
+        case .lockMetadata:
+            Text(
+                // swiftlint:disable:next line_length
+                "The keys and state of the locked notes could not be synchronized. Fix that first, or locked notes could be left without their key."
+            )
         case .conflicts:
             Text("There are conflicts that wait for you. Resolve them first.")
         case .incomplete:

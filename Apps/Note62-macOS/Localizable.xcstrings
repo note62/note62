@@ -1601,6 +1601,22 @@
         }
       }
     },
+    "The keys and state of the locked notes could not be synchronized. Fix that first, or locked notes could be left without their key.": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Klíče a stav zamčených poznámek se nepodařilo synchronizovat. Nejdřív to opravte, jinak by zamčené poznámky mohly zůstat bez klíče."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The keys and state of the locked notes could not be synchronized. Fix that first, or locked notes could be left without their key."
+          }
+        }
+      }
+    },
     "The last synchronization failed. Fix that first: the vault on this Mac must be a complete copy.": {
       "localizations": {
         "cs": {
