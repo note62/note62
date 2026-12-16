@@ -10,7 +10,8 @@ extension TreeItem {
     /// sidebar.
     public func folderRows(expanded: Set<String>, showsAttachmentFolders: Bool = false) -> [TreeRow] {
         let hidden = { (item: TreeItem) in
-            !showsAttachmentFolders && VaultPath.folded(item.name) == AttachmentNaming.folderName
+            item.isHiddenFolder
+                || (!showsAttachmentFolders && VaultPath.folded(item.name) == AttachmentNaming.folderName)
         }
         var result: [TreeRow] = []
         func append(_ items: [TreeItem], depth: Int) {
