@@ -141,7 +141,11 @@ import ThemeKit
 
     /// Black bar with white text in a light theme, white bar with black text in a dark one: whatever the theme
     /// leaves to the page (dark text, light text), every foreground of the part holds its contrast on the bar.
-    @Test(arguments: [(Appearance.light, "#000000", "#FFFFFF"), (Appearance.dark, "#FFFFFF", "#000000")])
+    @Test(arguments: [
+        (Appearance.light, "#000000", "#FFFFFF"), (Appearance.dark, "#FFFFFF", "#000000"),
+        // The color of the default `syntax.marker`: what the faint marks would be, 1 : 1 on it.
+        (Appearance.light, "#9AA1AD", "#000000"), (Appearance.dark, "#9AA1AD", "#000000"),
+    ])
     func everyForegroundOfAColoredPartIsReadableOnIt(
         appearance: Appearance, background: String, foreground: String
     ) throws {
@@ -151,14 +155,27 @@ import ThemeKit
             let found = try #require(base.foregrounds(for: area), "\(area)")
             let bar = found.background
             let name = "\(appearance) \(area)"
-            #expect(Contrast.ratio(found.text, bar) >= 4.5, "text \(name)")
-            #expect(Contrast.ratio(found.muted, bar) >= 3, "muted \(name)")
             let underPointer = found.hover.composited(over: bar)
-            #expect(Contrast.ratio(found.text, underPointer) >= 4.5, "text on hover \(name)")
-            #expect(Contrast.ratio(found.accent, bar) >= 3, "accent \(name)")
-            #expect(Contrast.ratio(found.dangerText, bar) >= 3, "danger text \(name)")
             let tile = found.selection.composited(over: bar)
-            #expect(Contrast.ratio(found.accentText, tile) >= 3, "selected \(name)")
+            // Every member of the palette the window draws in a part, with the contrast it must hold. The list is
+            // checked against the members of the palette below: a new member has to be put here (or declared exempt).
+            let checks: [String: Check] = [
+                "text": Check(color: found.text, base: bar, minimum: 4.5),
+                "muted": Check(color: found.muted, base: bar, minimum: 3),
+                "faint": Check(color: found.faint, base: bar, minimum: 3),
+                "accent": Check(color: found.accent, base: bar, minimum: 3),
+                "danger": Check(color: found.danger, base: bar, minimum: 3),
+                "dangerText": Check(color: found.dangerText, base: bar, minimum: 4.5),
+                "accentText": Check(color: found.accentText, base: tile, minimum: 3),
+                "border": Check(color: found.border, base: bar, minimum: ThemePalette.lineContrast),
+                "hairline": Check(color: found.hairline, base: bar, minimum: ThemePalette.lineContrast),
+                "hover": Check(color: found.text, base: underPointer, minimum: 4.5),
+                "accentSoft": Check(color: found.accentText, base: tile, minimum: 3),
+            ]
+            for (member, check) in checks {
+                #expect(Contrast.ratio(check.color, check.base) >= check.minimum, "\(member) \(name)")
+            }
+            #expect(Set(checks.keys).isSubset(of: Self.checkedMembers), "unknown member")
             // The colors of the tokens the views read directly, the unset ones too.
             for (key, color) in base.adjustedParts(for: area, found) {
                 let tileBase = key == .inspectorTabIconActive ? found.selection.composited(over: bar) : bar
@@ -170,6 +187,11 @@ import ThemeKit
             #expect(scoped.text == found.text.color, "palette text \(name)")
             #expect(scoped.muted == found.muted.color, "palette muted \(name)")
             #expect(scoped.hover == found.hover.color, "palette hover \(name)")
+            #expect(scoped.faint == found.faint.color, "palette faint \(name)")
+            #expect(scoped.border == found.border.color, "palette border \(name)")
+            #expect(scoped.hairline == found.hairline.color, "palette hairline \(name)")
+            #expect(scoped.danger == found.danger.color && scoped.dangerText == found.dangerText.color)
+            #expect(scoped.accent == found.accent.color && scoped.accentText == found.accentText.color)
         }
     }
 
@@ -193,6 +215,38 @@ import ThemeKit
             #expect(page.text == base.text && page.muted == base.muted && page.background == base.background)
             #expect(page.dangerText == base.dangerText && page.hover == base.hover && page.chrome == base.chrome)
         }
+    }
+
+    private struct Check {
+        var color: RGBA
+        var base: RGBA
+        var minimum: Double
+    }
+
+    /// The members of the palette the rule above checks (a contrast each), and the ones it does not and why.
+    static let checkedMembers: Set<String> = [
+        "text", "muted", "faint", "accent", "accentText", "accentSoft", "danger", "dangerText", "border", "hairline",
+        "hover",
+    ]
+    static let exemptMembers: Set<String> = [
+        // The backgrounds of the parts themselves.
+        "background", "chrome",
+        // Not a color of the window around the editor, or not drawn in any part: the font, the task rows (only on
+        // the page), the diff colors (pairs that carry their own background, on the cards of the page).
+        "uiFont", "priority", "tag", "addedBackground", "addedText", "removedBackground", "removedText",
+        // The tokens the views read directly: `adjustedParts`, checked below.
+        "parts",
+        // The inner state of the palette.
+        "areas", "resolved", "defined", "isDark", "pageColors",
+    ]
+
+    /// Fails when somebody adds a member to `ThemePalette` and puts it in neither list: it would be drawn in the
+    /// parts of the window without the rule.
+    @Test func everyMemberOfThePaletteIsCheckedOrDeclaredExempt() {
+        let members = Set(Mirror(reflecting: ThemePalette.fallback).children.compactMap(\.label))
+        let known = Self.checkedMembers.union(Self.exemptMembers)
+        #expect(members.subtracting(known).isEmpty, "not covered by the rule: \(members.subtracting(known).sorted())")
+        #expect(known.subtracting(members).isEmpty, "no longer a member: \(known.subtracting(members).sorted())")
     }
 
     /// A card on a black panel is read with the colors of the page, a row drawn straight onto the panel with the

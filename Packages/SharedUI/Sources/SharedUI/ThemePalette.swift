@@ -326,6 +326,11 @@ extension ThemePalette {
         var muted: RGBA
         /// The tile under the pointer, translucent.
         var hover: RGBA
+        /// Chevrons and the marks next to a name: quiet, but an icon all the same.
+        var faint: RGBA
+        /// The edges of controls and the hairlines between the parts: visible, not loud.
+        var border: RGBA
+        var hairline: RGBA
         var accent: RGBA
         var accentText: RGBA
         /// The selected state: the tile (translucent) and its text.
@@ -424,15 +429,26 @@ extension ThemePalette {
         let tile = part.selectedTile.composited(over: background)
         let selectionHolds = Contrast.ratio(part.selectedText, tile) >= part.selectedMinimum
         let ownSelection = area == .statusBar || !selectionHolds
-        let danger = Self.readableDanger(dark: isDark, minimum: Contrast.aaLargeText, over: background, text: false)
-        let dangerText = Self.readableDanger(dark: isDark, minimum: Contrast.aaNormalText, over: background, text: true)
+        let danger = Self.readableDanger(
+            dark: isDark, minimum: Contrast.aaLargeText, over: background, text: false, else: foreground)
+        let dangerText = Self.readableDanger(
+            dark: isDark, minimum: Contrast.aaNormalText, over: background, text: true, else: foreground)
+        let hairlineOriginal = area == .statusBar ? resolved[.statusBarBorder] : resolved[.divider]
+        func visible(_ line: RGBA) -> RGBA {
+            ratio(line) >= Self.lineContrast ? line : foreground.withAlpha(0.25).composited(over: background)
+        }
         return Foregrounds(
             background: background, text: text, muted: muted, hover: hover,
+            faint: ratio(resolved[.syntaxMarker]) >= Contrast.aaLargeText ? resolved[.syntaxMarker] : muted,
+            border: visible(resolved[.border]), hairline: visible(hairlineOriginal),
             accent: ratio(accent) >= Contrast.aaLargeText ? accent : foreground,
             accentText: ownSelection ? foreground : part.selectedText,
             selection: ownSelection ? foreground.withAlpha(0.12) : part.selectedTile, danger: danger,
             dangerText: dangerText)
     }
+
+    /// The least contrast of a border or a hairline on its background (not a text, just to be seen).
+    static let lineContrast = 1.5
 
     private static func dangerRGBA(dark: Bool, text: Bool) -> RGBA {
         switch (dark, text) {
@@ -444,12 +460,16 @@ extension ThemePalette {
     }
 
     /// The red of the appearance when it reads on the background, otherwise the red of the other appearance, or
-    /// the better of the two.
-    private static func readableDanger(dark: Bool, minimum: Double, over background: RGBA, text: Bool) -> RGBA {
+    /// the foreground of the part when neither reads.
+    private static func readableDanger(
+        dark: Bool, minimum: Double, over background: RGBA, text: Bool, else fallback: RGBA
+    ) -> RGBA {
         let own = dangerRGBA(dark: dark, text: text)
         let other = dangerRGBA(dark: !dark, text: text)
         if Contrast.ratio(own, background) >= minimum { return own }
-        return Contrast.ratio(other, background) > Contrast.ratio(own, background) ? other : own
+        if Contrast.ratio(other, background) >= minimum { return other }
+        // Neither red reads on this bar (a mid-gray one): the foreground of the part does.
+        return fallback
     }
 
     /// The colors of the tokens the views read directly (`parts`), after the rule: the ones the theme did not set
@@ -514,6 +534,9 @@ extension ThemePalette {
         accentSoft = foregrounds.selection.color
         danger = foregrounds.danger.color
         dangerText = foregrounds.dangerText.color
+        faint = foregrounds.faint.color
+        border = foregrounds.border.color
+        hairline = foregrounds.hairline.color
     }
 }
 
