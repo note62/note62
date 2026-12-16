@@ -55,6 +55,7 @@ struct SyncEncryptionSection: View {
         ActionButton(title: "Change Password…") { passwordMode = .change }
         ActionButton(title: "New Recovery Key…") { confirmsRenewal = true }
         ActionButton(title: "Forgot the password?") { passwordMode = .recover }
+        SyncKeySharingRow(model: model)
     }
 
     @ViewBuilder private var newPasswordFields: some View {
