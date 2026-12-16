@@ -81,14 +81,13 @@ import Testing
         #expect(setup.answers == ["Two tasks.", "Done."])
         #expect(setup.connector.requests.count == 1)
         #expect(await eventually { setup.panel.remoteConnection.status == .connected })
-        // What the server got: the token in a header only, the rules in `configure`, a root `cwd`, no MCP servers.
+        // What the server got: the token in a header only, `configure` without rules, a root `cwd`, no MCP servers.
         let request = try #require(setup.connector.requests.first)
         #expect(request.headers["Authorization"] == "Bearer \(panelRemoteToken)")
         #expect(request.headers["X-Note62-Agent"] == "claude")
         #expect(!request.url.absoluteString.contains(panelRemoteToken))
         let configure = try #require(socket.configuration)
-        #expect(configure["permission"]?.stringValue == "drafts")
-        #expect(configure["excludedFolders"]?.arrayValue?.compactMap(\.stringValue) == ["Secret"])
+        #expect(configure["excludedFolders"] == nil)
         #expect(agent.workingDirectory == "/")
         #expect(agent.mcpServers.isEmpty)
     }
@@ -155,19 +154,15 @@ import Testing
         #expect(RemoteAgentIssue.authentication(.missingToken).needsSettings)
     }
 
-    @Test func aServerThatOffersNoAgentAndOneThatIsNotIsolatedAreToldApart() async throws {
+    @Test func aServerThatOffersNoAgentIsToldApart() async throws {
         let setup = try await RemoteSetup.make()
         defer { setup.finish() }
         setup.panel.selectBackend(.remote(setup.agentID))
         setup.connector.answer { $0.reject(status: 404) }
         #expect(await setup.ask("Hi"))
         #expect(setup.failures.last == .remoteLink(.notOffered))
-        setup.connector.serve(ScriptedACPAgent([]), permissions: false, excludedFolders: false)
-        #expect(await setup.ask("Hi again"))
-        #expect(setup.failures.last == .remoteLink(.notIsolated))
-        #expect(await eventually { setup.panel.remoteConnection.status == .refused(.notIsolated) })
-        // Neither of them is tried again by itself.
-        #expect(setup.connector.requests.count == 2)
+        // It is not tried again by itself.
+        #expect(setup.connector.requests.count == 1)
     }
 
     @Test func aTokenThatIsRevokedWhileTheConversationIsOpenEndsItAndSaysWhy() async throws {

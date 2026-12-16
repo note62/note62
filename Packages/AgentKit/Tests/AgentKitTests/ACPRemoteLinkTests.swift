@@ -39,9 +39,8 @@ private func waitForWaiters(_ link: ACPRemoteLink, _ count: Int = 1) async {
 
 @Suite("ACP remote link: connecting")
 struct ACPRemoteLinkConnectTests {
-    @Test func connectsWithTheTokenInTheHeaderAndSendsThePolicy() async throws {
-        let policy = ACPRemotePolicy(permission: .drafts, excludedFolders: ["Personal", "Work/Private"])
-        let rig = try LinkRig.make(agent: "claude", policy: policy)
+    @Test func connectsWithTheTokenInTheHeaderAndSendsTheConfiguration() async throws {
+        let rig = try LinkRig.make(agent: "claude")
         let server = readyConnector(rig.connector)
         let transport = try await rig.link.open()
         await rig.states.wait { $0 == .connected }
@@ -53,16 +52,34 @@ struct ACPRemoteLinkConnectTests {
         #expect(!request.url.absoluteString.contains(remoteToken))
         #expect(rig.connector.maxMessageBytes == [ACPRemoteOptions().maxMessageBytes])
         let configuration = try #require(server.configuration)
-        #expect(configuration["permission"]?.stringValue == "drafts")
-        #expect(configuration["excludedFolders"] == ["Personal", "Work/Private"])
+        // Full rights: no excluded folders go to the server; `permission` is only for an older server that asks for it.
+        #expect(configuration["permission"]?.stringValue == "write")
+        #expect(configuration["excludedFolders"] == nil)
         // The client says which events it understands, so an older server is not asked for more.
         #expect(configuration["events"] == ["conflict"])
         #expect(server.sent.first == configuration.text)
-        #expect(
-            transport.serverInfo
-                == ACPRemoteServerInfo(protocolVersion: 1, enforcesPermission: true, enforcesExcludedFolders: true))
+        #expect(transport.serverInfo == ACPRemoteServerInfo(protocolVersion: 1))
         await transport.close()
         await rig.link.close()
+    }
+
+    @Test func aServerThatAnnouncesNoEnforcementIsUsedAllTheSame() async throws {
+        // An older server said `false` for what it does not enforce; the agent has full rights now (docs/08), so the
+        // client no longer asks for those promises.
+        for hello in [
+            #"{"event":"hello","protocol":1,"permissions":false,"excludedFolders":false,"drafts":false}"#,
+            #"{"event":"hello","protocol":1}"#,
+        ] {
+            let rig = try LinkRig.make()
+            let socket = FakeSocket()
+            socket.push(hello)
+            rig.connector.enqueue(socket)
+            let transport = try await rig.link.open()
+            await rig.states.wait { $0 == .connected }
+            #expect(socket.configuration != nil)
+            await transport.close()
+            await rig.link.close()
+        }
     }
 
     @Test func aRefusedUpgradeIsAnAuthenticationFailureAndIsNotRepeated() async throws {
@@ -158,8 +175,6 @@ struct ACPRemoteLinkConnectTests {
     @Test func whatRetryingCannotMendIsNotRetried() async throws {
         let cases: [(FakeSocket, ACPRemoteFailure)] = [
             (socket { $0.hello(version: 2) }, .unsupportedProtocol),
-            (socket { $0.hello(permissions: false) }, .missingCapabilities),
-            (socket { $0.hello(excludedFolders: false) }, .missingCapabilities),
             (socket { $0.reject(status: 404) }, .rejected(status: 404)),
             (socket { $0.reject(status: 426) }, .rejected(status: 426)),
         ]
@@ -171,7 +186,7 @@ struct ACPRemoteLinkConnectTests {
             await rig.states.wait(isFailed)
             #expect(rig.states.all.last == .failed(reason))
             #expect(rig.connector.requests.count == 1)
-            // The agent was not configured, and nothing was sent to a server that cannot enforce it.
+            // The agent was not configured, and nothing was sent to a server that does not fit.
             #expect(socket.configuration == nil)
             let pauses = await rig.sleeper.count(1)
             #expect(pauses == 0)

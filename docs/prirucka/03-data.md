@@ -420,7 +420,7 @@ TOML (`Tools/note62d/Sources/Note62dKit/ServerConfiguration*.swift`, vlastní pa
 | `[acp] configure_timeout_seconds`, `terminate_grace_seconds` | – | 10, 5 | čekání na `configure`; doba mezi SIGTERM a SIGKILL skupiny procesů agenta |
 | `[acp] max_snapshot_files`, `max_snapshot_bytes`, `max_file_bytes` | – | 50 000, 512 MiB, 8 MiB | limity pracovní kopie (větší vault relaci odmítne, větší soubor se přeskočí) |
 | `[acp] max_changes_per_sync`, `max_changes_per_session`, `max_deletes_per_sync` | – | 500, 5000, 50 | limity zápisu zpět do vaultu |
-| `[[acp.agents]]` | – | – | `name`, `command`, `args` (`{cwd}` = pracovní složka), `env`, `pass_env` (bez `NOTE62D_*`), `vaults`, `default`, `isolated` (`false`; jen správce ručí za izolaci) – `ACPConfiguration.swift` |
+| `[[acp.agents]]` | – | – | `name`, `command`, `args` (`{cwd}` = pracovní složka), `env`, `pass_env` (bez `NOTE62D_*`), `vaults`, `default`; `isolated` se ještě načte, ale nic nedělá (agent běží s právy uživatele serveru) – `ACPConfiguration.swift` |
 | `[[ical.feeds]]` | `NOTE62D_ICAL_FEEDS` = `název:tajemství,…` | – | `name`, `token`, `vault`, `folder`, `tag`, `event_minutes` (15), `alarm_minutes`, `completed_days`, `basic_auth` |
 
 Tajemství musí mít aspoň 20 znaků (nebo `sha256:<64 hex>`), nesmí začínat `change-me`, obsahovat `/` ani mezery a musí být unikátní napříč tokeny, kanály a tokenem monitoringu.

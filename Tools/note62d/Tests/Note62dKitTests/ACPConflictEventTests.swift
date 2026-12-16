@@ -16,7 +16,7 @@ extension AgentLink {
     fileprivate func begin(events: [String]) async throws {
         _ = try await next()
         let list = events.map { "\"\($0)\"" }.joined(separator: ",")
-        try await send(#"{"event":"configure","permission":"write","excludedFolders":[],"events":[\#(list)]}"#)
+        try await send(#"{"event":"configure","excludedFolders":[],"events":[\#(list)]}"#)
     }
 
     /// A prompt for the fake agent; everything up to the response to it.
@@ -38,13 +38,13 @@ extension AgentLink {
 
 struct ACPConflictEventTests {
     @Test func theConfigureMessageAsksForEventsAndIgnoresNamesItDoesNotKnow() {
-        let asked = ACPConfigure(#"{"event":"configure","permission":"write","events":["conflict","later"]}"#)
+        let asked = ACPConfigure(#"{"event":"configure","events":["conflict","later"]}"#)
         #expect(asked?.wantsConflictEvents == true)
-        let silent = ACPConfigure(#"{"event":"configure","permission":"write"}"#)
+        let silent = ACPConfigure(#"{"event":"configure"}"#)
         #expect(silent?.wantsConflictEvents == false)
-        #expect(ACPConfigure(#"{"event":"configure","permission":"write","events":"conflict"}"#) == nil)
+        #expect(ACPConfigure(#"{"event":"configure","events":"conflict"}"#) == nil)
         let tooMany = (0...ACPConfigure.maxEvents).map { "\"e\($0)\"" }.joined(separator: ",")
-        #expect(ACPConfigure(#"{"event":"configure","permission":"write","events":[\#(tooMany)]}"#) == nil)
+        #expect(ACPConfigure(#"{"event":"configure","events":[\#(tooMany)]}"#) == nil)
     }
 
     @Test(.timeLimit(.minutes(1))) func aConflictIsToldToTheClientBeforeTheTurnEnds() async throws {

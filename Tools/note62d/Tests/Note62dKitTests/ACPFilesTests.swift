@@ -37,27 +37,26 @@ struct ACPViewTests {
         try env.addHiddenThings()
         try await env.live { port in
             try await connectAgent(port: port) { link in
-                try await link.begin(permission: "write", excluded: ["Secret"])
+                try await link.begin()
                 try await link.open()
                 let listed = try await link.prompt("list")
                 let files = Set(listed.split(separator: ",").map(String.init))
-                #expect(files == ["Ostatní.md", "Plán.md", "Work/Notes.md", "Image.png"])
+                #expect(files == ["Ostatní.md", "Plán.md", "Work/Notes.md", "Secret/Plan.md", "Image.png"])
                 // Existence, not the wording of an error (it differs between systems). The patterns spare the shell
                 // the non-ASCII name, and the visible file proves that the command runs at all.
                 let visible = try await link.prompt("has Work/Notes.md")
                 let hidden = try await link.prompt("has Priv*/Taj*.md")
                 let metadata = try await link.prompt("has .note62/*")
                 let server = try await link.prompt("has .note62d")
-                let excluded = try await link.prompt("has Secret")
                 let locked = try await link.prompt("has Locked.md.n62lock")
                 #expect(visible == "present")
-                #expect([hidden, metadata, server, excluded, locked] == Array(repeating: "absent", count: 5))
+                #expect([hidden, metadata, server, locked] == Array(repeating: "absent", count: 4))
             }
         }
         try await env.sessionsEnded()
     }
 
-    @Test(.timeLimit(.minutes(1))) func theFoldersTheClientExcludesAreLeftOutWhateverTheirSpelling() async throws {
+    @Test(.timeLimit(.minutes(1))) func theFoldersAnOlderClientExcludesAreNotAHardRuleOfTheServer() async throws {
         let env = try await Env.withAgent()
         try Env.write(env.root, "Work/Sub/Deep.md", "# Deep\n")
         try Env.write(env.root, "Work/Keep.md", "# Keep\n")
@@ -65,9 +64,10 @@ struct ACPViewTests {
             try await connectAgent(port: port) { link in
                 try await link.begin(permission: "read", excluded: ["work/sub"])
                 try await link.open()
+                // Note62 does not send such a folder as context; the server does not hide it (docs/08, "Plná práva").
                 let files = try await link.prompt("list")
                 #expect(files.contains("Work/Keep.md"))
-                #expect(!files.contains("Deep"))
+                #expect(files.contains("Work/Sub/Deep.md"))
             }
         }
     }
@@ -124,13 +124,13 @@ struct ACPViewTests {
 }
 
 struct ACPWriteBackTests {
-    @Test(.timeLimit(.minutes(1))) func readLevelNeverWritesAnything() async throws {
+    @Test(.timeLimit(.minutes(1))) func aTokenThatMayOnlyReadNeverWritesAnything() async throws {
         let env = try await Env.withAgent()
         let before = vaultFiles(env.root)
         try await env.live { port in
-            // `read`, `drafts` (the same here) and `write` asked by a token that may only read.
-            for (token, level) in [(acpWriteSecret, "read"), (acpWriteSecret, "drafts"), (acpReadSecret, "write")] {
-                try await connectAgent(port: port, token: token) { link in
+            // Whatever the client says about a level (an older one still does), the token decides.
+            for level in [nil, "read", "write"] {
+                try await connectAgent(port: port, token: acpReadSecret) { link in
                     try await link.begin(permission: level)
                     try await link.open()
                     _ = try await link.prompt("write Plán.md changed")
@@ -144,19 +144,34 @@ struct ACPWriteBackTests {
         #expect(!FileManager.default.fileExists(atPath: env.stateDirectory.appendingPathComponent("audit.log").path))
     }
 
-    @Test(.timeLimit(.minutes(1))) func writeLevelAppliesTheChangesThroughTheServer() async throws {
+    @Test(.timeLimit(.minutes(1))) func aTokenThatMayWriteLetsTheAgentWriteWhateverLevelTheClientSends() async throws {
+        let env = try await Env.withAgent()
+        try await env.live { port in
+            // An older client that asks for `read` or `drafts` gets the full rights all the same.
+            for (index, level) in ["read", "drafts"].enumerated() {
+                try await connectAgent(port: port) { link in
+                    try await link.begin(permission: level)
+                    try await link.open()
+                    _ = try await link.prompt("write Level\(index).md text")
+                    #expect(env.text("Level\(index).md") == "text\n")
+                }
+                try await env.sessionsEnded()
+            }
+        }
+    }
+
+    @Test(.timeLimit(.minutes(1))) func theChangesOfTheAgentAreAppliedThroughTheServer() async throws {
         let env = try await Env.withAgent()
         let original = env.text("Plán.md")
         try await env.live { port in
             try await connectAgent(port: port) { link in
-                try await link.begin(permission: "write", excluded: ["Secret"])
+                try await link.begin()
                 try await link.open()
                 _ = try await link.prompt("write New/Deep/Note.md hello world")
                 _ = try await link.prompt("write Plán.md replaced text")
                 _ = try await link.prompt("delete Ostatní.md")
                 // Not notes, and places the agent may not write to: nothing of it reaches the vault.
                 _ = try await link.prompt("write notes.txt plain")
-                _ = try await link.prompt("write Secret/New.md hidden")
                 _ = try await link.prompt("write Private/New.md hidden")
                 _ = try await link.prompt("link /etc/hosts evil.md")
                 // The changes of a turn are in the vault when the turn is over.
@@ -164,7 +179,6 @@ struct ACPWriteBackTests {
                 #expect(env.text("Plán.md") == "replaced text\n")
                 #expect(!env.exists("Ostatní.md"))
                 #expect(!env.exists("notes.txt"))
-                #expect(!env.exists("Secret/New.md"))
                 #expect(!env.exists("Private/New.md"))
                 #expect(!env.exists("evil.md"))
                 // A second change of the same note replaces it again, and the first text is kept.

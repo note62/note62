@@ -44,9 +44,9 @@ Použije se hotová HPKE sada `XWingMLKEM768X25519` / HKDF-SHA256 / AES-256-GCM 
 
 Do tohoto PR nepatří a zůstává samostatná práce: UI (nabídka přechodu, text a lokalizace), průchod všemi zamčenými soubory vaultu včetně příloh a konfliktů se synchronizací, příkaz `n62`.
 
-### 5. Argon2id místo PBKDF2: nezměněno
+### 5. Argon2id místo PBKDF2
 
-Argon2id není ani v CryptoKitu, ani ve swift-crypto, a zvažované řešení by znamenalo novou nativní závislost (libsodium), kterou nejde bez dalšího úsilí ověřit na všech cílech (rozhodnutí F1-8). KDF zůstává PBKDF2-HMAC-SHA256 s 600 000 iteracemi; pole `kdf.alg` umožní přidat jiný KDF později bez změny formátu. Postkvantové zabalení klíče tím není ovlivněno: heslo chrání jen soukromý klíč, a to symetricky.
+Původně nezměněno (nová nativní závislost, rozhodnutí F1-8). Nahrazeno [ADR 0012](0012-argon2id.md): Argon2id je od #600 výchozí KDF zamčených poznámek, starší PBKDF2 se čte dál. Postkvantové zabalení klíče tím není ovlivněno: heslo chrání jen soukromý klíč, a to symetricky.
 
 ## Zvažované alternativy
 

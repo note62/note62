@@ -179,6 +179,7 @@ Volba „Sdílet klíč mezi mými zařízeními přes iCloud Keychain“ v Nast
 - **Chyby Keychainu** při zapnutí a vypnutí vrátí `keychain(text)` a stav zůstane, jaký byl (zapnutí selhalo = vypnuto, vypnutí selhalo = zapnuto).
 - **Model hrozeb:** bezpečnost vaultu pak stojí i na účtu Apple a na kódech všech zařízení, která jsou v něm přihlášená (kdo je odemkne a má přístup k iCloud Keychain, má klíč, bez hesla). Text u volby to říká. Server dál klíč nevidí.
 - **Odebrání přihlašovacích údajů** smaže jen položku zařízení; sdílená kopie zůstává, dokud ji uživatel nevypne přepínačem (jinak by smazání na jednom zařízení odebralo klíč všem).
+- **Přepínač je na Macu i na iOS** (stejná logika v `SyncSettingsModel`, na iOS řádek `SyncKeySharingRow` v sekci Šifrování). Entitlements se nemění: položky jsou v data protection keychain pod skupinou aplikace, kterou doplní podepisování (`application-identifier`); do repa se žádné Team ID nedává.
 - **Neověřeno testy:** skutečné chování iCloud Keychainu (doba doručení na druhé zařízení, vypnutá synchronizace Keychainu u uživatele, podpis a `keychain-access-groups` pro synchronizované položky) je třeba ověřit v podepsaném buildu na macOS i iOS.
 
 ### Doplnění (issue #304)
@@ -192,4 +193,4 @@ Volba „Sdílet klíč mezi mými zařízeními přes iCloud Keychain“ v Nast
 - iOS: nastavení a běh jsou hotové (F5-6, #312), viz [06](../06-sync.md); chování šifrování je stejné jako na Macu (od #304 včetně zrušení klíče pro obnovení a potíží výpisu).
 - Zapnutí šifrování na serveru, kde už něco je, a vypnutí šifrování (převod dat): **otevřené rozhodnutí vlastníka** (issue #304), dnes záměrně nejde.
 - Přepsání vzdálené verze u `duplicateName`, `unopenableName` a u šifrovaného účtu (viz Doplnění).
-- Přepínač sdílení klíče na iOS (jádro platí i tam, UI chybí, viz výše), zobrazení stavu iCloud Keychainu a dohledání osiřelých sdílených položek.
+- Zobrazení stavu iCloud Keychainu a dohledání osiřelých sdílených položek.

@@ -8,7 +8,9 @@ struct SyncKeySharingRow: View {
     @Bindable var model: SyncSettingsModel
 
     var body: some View {
-        Group {
+        // A VStack, not a Group: `.task` on a Group runs for its children only, and while the state is still
+        // `.unavailable` there are none, so the state would never be read.
+        VStack(alignment: .leading, spacing: 6) {
             if model.keySharing != .unavailable {
                 Toggle("Share the key between my devices through iCloud Keychain", isOn: isOn)
                     .disabled(model.keySharing != .on && model.keySharing != .off)

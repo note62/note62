@@ -38,15 +38,18 @@ import Testing
         #expect(throws: LockError.kdfParametersOutOfRange) {
             _ = try LockKeyFile.create(password: "x", suite: .classical, kdf: shortSalt, policy: Fixtures.policy)
         }
-        let argon = KDFParameters(alg: "Argon2id", iterations: 3, salt: Data(repeating: 1, count: 16))
-        #expect(throws: LockError.unsupportedKDF("Argon2id")) {
-            _ = try LockKeyFile.create(password: "x", suite: .classical, kdf: argon, policy: Fixtures.policy)
+        let scrypt = KDFParameters(alg: "scrypt", iterations: 3, salt: Data(repeating: 1, count: 16))
+        #expect(throws: LockError.unsupportedKDF("scrypt")) {
+            _ = try LockKeyFile.create(password: "x", suite: .classical, kdf: scrypt, policy: Fixtures.policy)
         }
     }
 
     @Test func standardKDFParametersAreStrong() throws {
         let parameters = try KDFParameters.standard()
-        #expect(parameters.iterations >= 600_000 && parameters.salt.count == 16)
+        #expect(parameters.alg == KDFParameters.argon2id)
+        #expect(parameters.iterations == 3 && parameters.memoryKiB == 65_536 && parameters.parallelism == 1)
+        #expect(parameters.salt.count == 16)
+        try parameters.validate(policy: .standard)
     }
 
     @Test func changingPasswordRewrapsOnlyThePrivateKey() throws {

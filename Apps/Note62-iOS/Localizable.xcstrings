@@ -301,18 +301,18 @@
         }
       }
     },
-    "A remote agent runs on your own server over the copy of the vault there. Note62 connects over an encrypted WebSocket (wss://) with a token that stays in the Keychain of this device. The permission level and the folders excluded from agents are passed to the server, which has to enforce them; a server that cannot is not used.": {
+    "A remote agent runs on your own server over the copy of the vault there. Note62 connects over an encrypted WebSocket (wss://) with a token that stays in the Keychain of this device. Folders excluded from agents are not sent to it as context.": {
       "localizations": {
         "cs": {
           "stringUnit": {
             "state": "translated",
-            "value": "Vzdálený agent běží na vašem serveru nad tamní kopií vaultu. Note62 se připojuje šifrovaným WebSocketem (wss://) s tokenem, který zůstává v Klíčence tohoto zařízení. Úroveň oprávnění a složky vyloučené z agentů se předají serveru, který je musí vynutit; server, který to neumí, se nepoužije."
+            "value": "Vzdálený agent běží na vašem serveru nad tamní kopií vaultu. Note62 se připojuje šifrovaným WebSocketem (wss://) s tokenem, který zůstává v Klíčence tohoto zařízení. Složky vyloučené z agentů se mu neposílají jako kontext."
           }
         },
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "A remote agent runs on your own server over the copy of the vault there. Note62 connects over an encrypted WebSocket (wss://) with a token that stays in the Keychain of this device. The permission level and the folders excluded from agents are passed to the server, which has to enforce them; a server that cannot is not used."
+            "value": "A remote agent runs on your own server over the copy of the vault there. Note62 connects over an encrypted WebSocket (wss://) with a token that stays in the Keychain of this device. Folders excluded from agents are not sent to it as context."
           }
         }
       }
@@ -569,22 +569,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "The address or the agent of the server changed. Send a message to connect to the new one: the conversation goes on, and the agent gets it as context."
-          }
-        }
-      }
-    },
-    "The agent on the server is not isolated, so the server cannot enforce the permission level and the excluded folders. Note62 does not use it. Ask whoever runs the server.": {
-      "localizations": {
-        "cs": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Agent na serveru není izolovaný, takže server nemůže vynutit úroveň oprávnění a vyloučené složky. Note62 ho nepoužije. Obraťte se na toho, kdo server provozuje."
-          }
-        },
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "The agent on the server is not isolated, so the server cannot enforce the permission level and the excluded folders. Note62 does not use it. Ask whoever runs the server."
           }
         }
       }
@@ -10277,22 +10261,6 @@
         }
       }
     },
-    "The server cannot enforce the permission level and the excluded folders. Update it.": {
-      "localizations": {
-        "cs": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Server neumí vynutit úroveň oprávnění a vyloučené složky. Aktualizujte ho."
-          }
-        },
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "The server cannot enforce the permission level and the excluded folders. Update it."
-          }
-        }
-      }
-    },
     "Agent": {
       "localizations": {
         "cs": {
@@ -14189,6 +14157,54 @@
           "stringUnit": {
             "state": "translated",
             "value": "You saved this note from the editor during the turn as well, so the agent’s part cannot be told apart. Check the note yourself: nothing can be undone here."
+          }
+        }
+      }
+    },
+    "Share the key between my devices through iCloud Keychain": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Sdílet klíč mezi mými zařízeními přes iCloud Keychain"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Share the key between my devices through iCloud Keychain"
+          }
+        }
+      }
+    },
+    "A new device then joins the encrypted server without the password. The security of the vault then also depends on your Apple Account and on the passcodes of all devices signed in to it. Turning this off removes the shared copy of the key; devices that already received it keep it.": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Nové zařízení se pak k šifrovanému serveru připojí bez hesla. Bezpečnost vaultu pak stojí i na vašem účtu Apple a na kódech všech zařízení, která jsou v něm přihlášená. Vypnutím se sdílená kopie klíče odstraní; zařízení, která ji už dostala, si klíč ponechají."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "A new device then joins the encrypted server without the password. The security of the vault then also depends on your Apple Account and on the passcodes of all devices signed in to it. Turning this off removes the shared copy of the key; devices that already received it keep it."
+          }
+        }
+      }
+    },
+    "The state could not be read. Check the connection to the server.": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Stav se nepodařilo zjistit. Zkontrolujte spojení se serverem."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The state could not be read. Check the connection to the server."
           }
         }
       }

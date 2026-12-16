@@ -64,6 +64,7 @@ struct SyncEncryptionSection: View {
                 .font(.callout)
                 .foregroundStyle(.secondary)
         }
+        SyncKeySharingRow(model: model)
     }
 
     @ViewBuilder private var newPasswordFields: some View {

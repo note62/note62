@@ -11,31 +11,62 @@ import Crypto
 
 /// Password KDF parameters stored in the key file (so they can be raised later without a format change).
 ///
-/// Only PBKDF2-HMAC-SHA256 is implemented. Argon2id (the preferred algorithm in `docs/16`) needs a third-party library that
-/// is not available on all targets in verified form; the `alg` field leaves room to add it (or scrypt) later.
+/// `alg` is `Argon2id` (RFC 9106 version 1.3; every new key pair, see ``standard(random:)``) or `PBKDF2-HMAC-SHA256`
+/// (read-only compatibility with files written before Argon2id; new files never use it). `iterations` is the Argon2 pass
+/// count `t` for `Argon2id` and the PBKDF2 round count for PBKDF2. `memoryKiB` (`m`) and `parallelism` (`p`, lanes) belong to
+/// Argon2id only and are absent for PBKDF2. All fields, including these, are bound into the AAD of the wrapped private key.
 public struct KDFParameters: Codable, Sendable, Equatable {
     public static let pbkdf2 = "PBKDF2-HMAC-SHA256"
+    public static let argon2id = "Argon2id"
 
     public let alg: String
     public let iterations: Int
     public let salt: Data
+    public let memoryKiB: Int?
+    public let parallelism: Int?
 
-    public init(alg: String = KDFParameters.pbkdf2, iterations: Int, salt: Data) {
+    /// PBKDF2 (the default `alg`, kept for reading old files and for tests) or, with `alg: KDFParameters.argon2id`,
+    /// Argon2id with `memoryKiB` and `parallelism`.
+    public init(
+        alg: String = KDFParameters.pbkdf2, iterations: Int, salt: Data, memoryKiB: Int? = nil, parallelism: Int? = nil
+    ) {
         self.alg = alg
         self.iterations = iterations
         self.salt = salt
+        self.memoryKiB = memoryKiB
+        self.parallelism = parallelism
     }
 
-    /// Default parameters for new key pairs: 600 000 iterations (OWASP recommendation for PBKDF2-HMAC-SHA256), 16-byte salt.
+    /// Argon2id with explicit costs.
+    public static func argon2id(timeCost: Int, memoryKiB: Int, parallelism: Int, salt: Data) -> KDFParameters {
+        KDFParameters(
+            alg: argon2id, iterations: timeCost, salt: salt, memoryKiB: memoryKiB, parallelism: parallelism)
+    }
+
+    /// Default parameters for new key pairs: Argon2id, 64 MiB, 3 passes, 1 lane, 16-byte salt.
+    ///
+    /// This is RFC 9106 section 4 ("second recommended option": t = 3, m = 64 MiB) with one lane. Our build computes lanes
+    /// one after another, so extra lanes would only give an attacker with many cores a speed-up over us; OWASP also
+    /// recommends p = 1. About 0.2 to 0.4 s on a Mac, well within the memory of every supported iPhone.
     public static func standard(random: any LockRandom = SystemLockRandom()) throws -> KDFParameters {
-        KDFParameters(iterations: 600_000, salt: try LockBytes.randomData(random, 16))
+        .argon2id(timeCost: 3, memoryKiB: 65_536, parallelism: 1, salt: try LockBytes.randomData(random, 16))
     }
 
     func validate(policy: LockPolicy) throws {
-        guard alg == KDFParameters.pbkdf2 else { throw LockError.unsupportedKDF(String(alg.prefix(32))) }
-        guard (policy.minimumIterations...policy.maximumIterations).contains(iterations), (16...64).contains(salt.count)
-        else {
-            throw LockError.kdfParametersOutOfRange
+        guard (16...64).contains(salt.count) else { throw LockError.kdfParametersOutOfRange }
+        switch alg {
+        case KDFParameters.pbkdf2:
+            guard memoryKiB == nil, parallelism == nil,
+                (policy.minimumIterations...policy.maximumIterations).contains(iterations)
+            else { throw LockError.kdfParametersOutOfRange }
+        case KDFParameters.argon2id:
+            guard let memoryKiB, let parallelism,
+                (policy.minimumTimeCost...policy.maximumTimeCost).contains(iterations),
+                (policy.minimumMemoryKiB...policy.maximumMemoryKiB).contains(memoryKiB),
+                (1...policy.maximumParallelism).contains(parallelism), memoryKiB >= 8 * parallelism
+            else { throw LockError.kdfParametersOutOfRange }
+        default:
+            throw LockError.unsupportedKDF(String(alg.prefix(32)))
         }
     }
 
@@ -44,6 +75,13 @@ public struct KDFParameters: Codable, Sendable, Equatable {
         // NFC so the same password typed on different platforms yields the same bytes.
         var passwordBytes = Data(password.precomposedStringWithCanonicalMapping.utf8)
         defer { LockBytes.wipe(&passwordBytes) }
+        if alg == KDFParameters.argon2id, let memoryKiB, let parallelism {
+            var derived = try Argon2id.derive(
+                password: [UInt8](passwordBytes), salt: [UInt8](salt), timeCost: iterations, memoryKiB: memoryKiB,
+                lanes: parallelism)
+            defer { for index in derived.indices { derived[index] = 0 } }
+            return SymmetricKey(data: derived)
+        }
         return try lockGuard {
             try KDF.Insecure.PBKDF2.deriveKey(
                 from: passwordBytes, salt: salt, using: .sha256, outputByteCount: 32, unsafeUncheckedRounds: iterations)
@@ -414,7 +452,10 @@ public struct LockKeyFile: Codable, Sendable, Equatable {
     }
 
     static func kdfDescription(_ kdf: KDFParameters) -> String {
-        "\(kdf.alg)\n\(kdf.iterations)\n\(kdf.salt.base64EncodedString())"
+        let base = "\(kdf.alg)\n\(kdf.iterations)\n\(kdf.salt.base64EncodedString())"
+        // PBKDF2 files keep their original description (they were written before the memory fields existed).
+        guard let memoryKiB = kdf.memoryKiB, let parallelism = kdf.parallelism else { return base }
+        return "\(base)\n\(memoryKiB)\n\(parallelism)"
     }
 
     static func recoveryWrapKey(

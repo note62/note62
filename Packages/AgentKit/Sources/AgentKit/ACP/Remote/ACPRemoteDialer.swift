@@ -11,7 +11,7 @@ enum ACPRemoteDialer {
     }
 
     static func dial(
-        endpoint: ACPRemoteEndpoint, token: String?, policy: ACPRemotePolicy, environment: Environment
+        endpoint: ACPRemoteEndpoint, token: String?, environment: Environment
     ) async throws -> ACPRemoteTransport {
         let (connector, options, sleep) = (environment.connector, environment.options, environment.sleep)
         guard let token = token?.trimmingCharacters(in: .whitespacesAndNewlines), !token.isEmpty else {
@@ -34,11 +34,7 @@ enum ACPRemoteDialer {
             } onCancel: {
                 socket.close(code: ACPRemoteCloseCode.goingAway)
             }
-            // A server that cannot enforce the policy is not given the agent at all.
-            guard info.enforcesPermission, info.enforcesExcludedFolders else {
-                throw ACPRemoteLinkError.failed(.missingCapabilities)
-            }
-            try await socket.send(configuration(policy))
+            try await socket.send(configuration())
         } catch {
             socket.close(code: ACPRemoteCloseCode.goingAway)
             if Task.isCancelled { throw CancellationError() }
@@ -67,17 +63,18 @@ enum ACPRemoteDialer {
         }
     }
 
-    /// The first message of the client after the hello: the policy the server has to enforce.
-    static func configuration(_ policy: ACPRemotePolicy) -> String {
+    /// The first message of the client after the hello. The agent has full rights on the server (docs/08, "Plná
+    /// práva"), so it carries no permission level and no excluded folders (a server that still reads them ignores
+    /// what it is not sent; an older server asks for `permission`, so it is sent as `write`).
+    static func configuration() -> String {
         JSONValue.object([
-            "event": "configure", "permission": .string(policy.permission.rawValue),
-            "excludedFolders": .array(policy.excludedFolders.map { .string($0) }),
+            "event": "configure", "permission": "write",
             // The events this client understands; a server sends no other.
             "events": .array([.string(ACPRemoteConflict.eventName)]),
         ]).text
     }
 
-    /// Reads the first message, `{"event":"hello","protocol":1,"permissions":true,"excludedFolders":true}`, within
+    /// Reads the first message, `{"event":"hello","protocol":1}` (other fields of an older or newer server are ignored), within
     /// the timeout.
     private static func greeting(
         of socket: any ACPRemoteSocket, timeout: TimeInterval, sleep: @escaping @Sendable (TimeInterval) async -> Void
@@ -91,10 +88,7 @@ enum ACPRemoteDialer {
                 guard hello["protocol"]?.intValue == ACPRemoteEndpoint.protocolVersion else {
                     throw ACPRemoteLinkError.failed(.unsupportedProtocol)
                 }
-                return ACPRemoteServerInfo(
-                    protocolVersion: ACPRemoteEndpoint.protocolVersion,
-                    enforcesPermission: hello["permissions"] == true,
-                    enforcesExcludedFolders: hello["excludedFolders"] == true)
+                return ACPRemoteServerInfo(protocolVersion: ACPRemoteEndpoint.protocolVersion)
             }
             group.addTask {
                 await sleep(timeout)

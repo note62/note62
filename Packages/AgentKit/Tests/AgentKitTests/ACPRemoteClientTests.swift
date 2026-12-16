@@ -245,14 +245,6 @@ struct ACPRemoteProbeTests {
         #expect(connector.requests.count == 1)
     }
 
-    @Test func aServerThatCannotEnforceThePolicyIsNotUsed() async throws {
-        let socket = FakeSocket()
-        socket.hello(excludedFolders: false)
-        let (result, _) = try await probe(socket)
-        #expect(result == .unreachable(.missingCapabilities))
-        #expect(socket.configuration == nil)
-    }
-
     @Test func anotherVersionOfAcpIsIncompatible() async throws {
         let rig = await RemoteAgentRig.make(protocolVersion: 2)
         let (result, _) = try await probe(rig.socket)

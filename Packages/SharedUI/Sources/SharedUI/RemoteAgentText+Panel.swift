@@ -13,12 +13,6 @@ extension RemoteAgentText {
                     The server does not offer an agent at this address. Check the address, and that the server has an \
                     agent set up.
                     """)
-        case .notIsolated:
-            String(
-                localized: """
-                    The agent on the server is not isolated, so the server cannot enforce the permission level and the \
-                    excluded folders. Note62 does not use it. Ask whoever runs the server.
-                    """)
         case .incompatible:
             String(localized: "The server speaks another version of the protocol. Update Note62 or the server.")
         case .agentNotStarted: String(localized: "The server could not start the agent.")
