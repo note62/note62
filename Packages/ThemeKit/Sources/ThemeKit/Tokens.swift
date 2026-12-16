@@ -132,7 +132,47 @@ public enum ColorToken: String, Sendable, CaseIterable, Hashable {
     /// them out; the value then comes from `fallback(for:)`.
     public var isWindowPart: Bool { Self.windowParts.contains(self) }
 
-    private static let windowParts: Set<ColorToken> = Set(allCases.drop(while: { $0 != .railBG }))
+    private static let windowParts: Set<ColorToken> = [
+        .railBG,
+        .railIcon,
+        .railIconActive,
+        .railActiveBG,
+        .sidebarBG,
+        .sidebarFG,
+        .sidebarMuted,
+        .treeFolder,
+        .treeFile,
+        .treeDimFolder,
+        .treeIcon,
+        .treeSelectionBG,
+        .treeSelectionFG,
+        .hoverBG,
+        .tabBarBG,
+        .tabBarFG,
+        .tabActiveBG,
+        .tabActiveFG,
+        .tabActiveIndicator,
+        .noteBarBG,
+        .noteBarFG,
+        .noteBarIcon,
+        .inspectorBG,
+        .inspectorFG,
+        .inspectorTabIcon,
+        .inspectorTabIconActive,
+        .agentUserBG,
+        .agentUserFG,
+        .agentComposerBG,
+        .agentComposerBorder,
+        .statusBarBG,
+        .statusBarFG,
+        .statusBarIcon,
+        .statusBarBorder,
+        .divider,
+        .diffAddedBG,
+        .diffAddedFG,
+        .diffRemovedBG,
+        .diffRemovedFG,
+    ]
 
     /// What a window token is when the theme does not set it: an expression over other tokens (so a custom `chrome`
     /// or `text` of a user theme shows through) that gives the look the window had before the token existed.

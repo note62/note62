@@ -55,4 +55,33 @@ import ThemeKit
         #expect(base.scoped(to: .tabBar) == base)
         #expect(base.parts.treeDimFolder != nil)
     }
+
+    @Test func theInspectorTakesTheWholeSelectionPairForItsChips() throws {
+        let theme = try Theme(
+            json: Data(
+                ##"""
+                {"id": "parts", "name": "Parts", "version": "1.0.0", "appearances": ["light"],
+                 "tokens": {"light": {"tree": {"selection": {"bg": "#D1D7E3", "fg": "#2A55A0"}}}}}
+                """##.utf8))
+        let base = palette(theme, .light)
+        let inspector = base.scoped(to: .inspector)
+        #expect(inspector.accentSoft == base.scoped(to: .sidebar).accentSoft)
+        #expect(inspector.accentText == base.scoped(to: .sidebar).accentText)
+        #expect(inspector.accentText != base.accentText)
+    }
+
+    @Test func aBarTheThemeColorsItselfGivesItsChipsItsOwnText() throws {
+        let theme = try Theme(
+            json: Data(
+                ##"""
+                {"id": "parts", "name": "Parts", "version": "1.0.0", "appearances": ["dark"],
+                 "tokens": {"dark": {"statusBar": {"bg": "#1F3A63", "fg": "#DCE6F5"}}}}
+                """##.utf8))
+        let base = palette(theme, .dark)
+        let bar = base.scoped(to: .statusBar)
+        #expect(bar.accentText == bar.muted)
+        #expect(bar.accentSoft != base.accentSoft)
+        // A theme that leaves the bar alone keeps the pair.
+        #expect(palette(.note62, .dark).scoped(to: .statusBar).accentText == palette(.note62, .dark).accentText)
+    }
 }

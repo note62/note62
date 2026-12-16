@@ -64,7 +64,7 @@ public struct ContrastPair: Sendable, Hashable {
     /// window (`windowParts`).
     public static let standard: [ContrastPair] = base + windowParts
 
-    /// The text and the icons of the parts of the window on their backgrounds. The ones that are quiet by design
+    /// The text and the icons of the parts of the window on their backgrounds (icons at 3 : 1, interface elements). The ones that are quiet by design
     /// (the dimmed folders, the icons of the tree) are not here.
     public static let windowParts: [ContrastPair] = [
         ContrastPair(.sidebarFG, on: .sidebarBG), ContrastPair(.sidebarMuted, on: .sidebarBG),

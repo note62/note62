@@ -133,7 +133,10 @@ public struct ThemePalette: Equatable, Sendable {
             agentUserBackground: tokens[.agentUserBG].color, agentUserText: tokens[.agentUserFG].color,
             agentComposerBackground: tokens[.agentComposerBG].color,
             agentComposerBorder: tokens[.agentComposerBorder].color, statusBarIcon: tokens[.statusBarIcon].color)
-        areas = Areas(tokens)
+        areas = Areas(
+            tokens,
+            statusBarStyled: active.theme.defines(.statusBarBG, in: active.appearance)
+                || active.theme.defines(.statusBarFG, in: active.appearance))
     }
 
     /// The palette of a part of the window: the general colors replaced by the tokens of the part (docs/14). A theme
@@ -165,10 +168,17 @@ public struct ThemePalette: Equatable, Sendable {
         case .inspector:
             palette.text = colors.inspectorText
             palette.accentSoft = colors.selectionBackground
+            palette.accentText = colors.selectionText
         case .statusBar:
             palette.chrome = colors.statusBarBackground
             palette.muted = colors.statusBarText
             palette.hairline = colors.statusBarBorder
+            // A bar the theme colors itself: the chips on it (the indexing badge, the syncing button) take its text
+            // color, not the accent pair made for the page.
+            if colors.statusBarStyled {
+                palette.accentText = colors.statusBarText
+                palette.accentSoft = colors.statusBarText.opacity(0.12)
+            }
         }
         return palette
     }
@@ -195,7 +205,10 @@ public struct ThemePalette: Equatable, Sendable {
         var statusBarText: Color
         var statusBarBorder: Color
 
-        init(_ tokens: ResolvedTokens) {
+        var statusBarStyled: Bool
+
+        init(_ tokens: ResolvedTokens, statusBarStyled: Bool) {
+            self.statusBarStyled = statusBarStyled
             railBackground = tokens[.railBG].color
             railIcon = tokens[.railIcon].color
             railIconActive = tokens[.railIconActive].color

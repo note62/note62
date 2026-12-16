@@ -18,7 +18,7 @@ struct TokenResolver {
     ///   - fallbackChrome: replaces `chrome` in the fallbacks only (the tinted chrome of the options `tintedChrome`
     ///     and `chromeAmount`), so that the bars the theme does not color itself follow the tint.
     init(
-        expressions: [ColorToken: TokenExpression], pathPrefix: String, appearance: Appearance = .light,
+        expressions: [ColorToken: TokenExpression], pathPrefix: String, appearance: Appearance,
         fallbackChrome: RGBA? = nil
     ) {
         self.expressions = expressions

@@ -76,11 +76,11 @@ Téma je složka se souborem `theme.json` (a volitelně `preview.css` a náhledo
   | `noteBar` | `bg`, `fg`, `icon` | záhlaví poznámky: cesta (`fg`) a ikony (`icon`) | `background`, `textMuted`, `textMuted` |
   | `inspector` | `bg`, `fg`, `tabIcon`, `tabIconActive` | panel vpravo a jeho lišta; `tabIconActive` je ikona vybrané karty na `tree.selection.bg` | `chrome` na 50 % přes `background`, `text`, `textMuted`, `tree.selection.fg` |
   | `agent` | `userBg`, `userFg`, `composerBg`, `composerBorder` | zpráva uživatele v panelu agenta a pole pro zprávu | `text`, `background`, `background`, `border` |
-  | `statusBar` | `bg`, `fg`, `icon`, `border` | stavový řádek | `chrome`, `textMuted`, `statusBar.fg`, `border` |
+  | `statusBar` | `bg`, `fg`, `icon`, `border` | stavový řádek; nastaví-li téma `bg` nebo `fg`, odznaky na něm (indexace, synchronizace) berou `fg` a jeho 12 % místo dvojice výběru | `chrome`, `textMuted`, `statusBar.fg`, `border` |
   | `divider` | (barva) | dělicí čáry mezi oblastmi | `border` |
   | `diff` | `addedBg`, `addedFg`, `removedBg`, `removedFg` | návrh změn agenta | pevné barvy světlého a tmavého vzhledu, které okno mělo dřív |
 
-  Nezavedené (zatím): `tree.guide` (strom dnes nekreslí svislé vodicí linky), `input.*` (pole v okně nemají jednotný styl, dnešní podklad je 8 % textu) a `banner.*` (lišty Zpět a chyb nemají jednotné pozadí). Kontrola kontrastu (`ContrastPair.windowParts`, součást `standard`) hlídá dvojice `fg`/`bg` nových skupin; ztlumené složky a ikony stromu mezi nimi nejsou (jsou tlumené záměrně). Příklad uživatelského tématu, které mění jen stavový řádek a výběr ve stromu (zbytek okna zůstane jako ve Výchozím):
+  Nezavedené (zatím): `tree.guide` (strom dnes nekreslí svislé vodicí linky), `input.*` (pole v okně nemají jednotný styl, dnešní podklad je 8 % textu) a `banner.*` (lišty Zpět a chyb nemají jednotné pozadí). Kontrola kontrastu (`ContrastPair.windowParts`, součást `standard`) hlídá dvojice `fg`/`bg` nových skupin: text 4,5 : 1, ikony (`rail.icon`, `rail.iconActive`, `noteBar.icon`, `inspector.tabIcon`, `inspector.tabIconActive` na výběru, `statusBar.icon`) 3 : 1 jako prvky rozhraní; ztlumené složky a ikony stromu mezi nimi nejsou (jsou tlumené záměrně). Příklad uživatelského tématu, které mění jen stavový řádek a výběr ve stromu (zbytek okna zůstane jako ve Výchozím):
 
   ```json
   {

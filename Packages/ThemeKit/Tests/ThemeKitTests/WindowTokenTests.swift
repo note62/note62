@@ -69,6 +69,13 @@ func aThemeWithoutWindowTokensKeepsTheLookOfTheWindowBeforeThem(id: String, appe
     #expect(colors[.diffAddedBG].hex == "#E9F7EE")
 }
 
+@Test func theWindowTokensAreTheLastOnesOfTheEnum() {
+    // `isWindowPart` is a list: a token added after `railBG` must be added to it, a token before must not be.
+    let cases = ColorToken.allCases
+    let start = cases.firstIndex(of: .railBG) ?? 0
+    for (index, token) in cases.enumerated() { #expect(token.isWindowPart == (index >= start), "\(token.rawValue)") }
+}
+
 @Test func windowTokensAreNotInThePreviewCSS() throws {
     let css = try #require(ThemeCSS.render(Theme.note62, appearance: .light))
     for token in ColorToken.allCases where token.isWindowPart { #expect(!css.contains(token.cssName + ":")) }
