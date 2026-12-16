@@ -14,6 +14,10 @@ public protocol EditorBuffer: AnyObject {
     /// `EditorSession.userDidEdit()`), keeping the selection where it was. The default replaces the text
     /// without any of that; the text views override it.
     func applyUserEdit(_ edit: TextEdit)
+    /// An edit the app makes on its own, not the user typing (a task changed from the preview). It goes through
+    /// also when the view is read-only only because it is covered (`EditorConfiguration.isHidden`), but never
+    /// when the note is read-only for real. Undoable like a user edit. The default is `applyUserEdit(_:)`.
+    func applyAppEdit(_ edit: TextEdit)
     /// The same, but the selection becomes `edit.selection` (a command of the editor, such as accepting a
     /// suggestion). The default is `applyUserEdit(_:)`.
     func applyCommand(_ edit: TextEdit)
@@ -57,6 +61,10 @@ extension EditorBuffer {
     public func focusEditor() {}
 
     public func applyCommand(_ edit: TextEdit) {
+        applyUserEdit(edit)
+    }
+
+    public func applyAppEdit(_ edit: TextEdit) {
         applyUserEdit(edit)
     }
 
