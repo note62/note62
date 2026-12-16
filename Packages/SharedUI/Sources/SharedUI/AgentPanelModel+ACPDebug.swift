@@ -14,8 +14,8 @@ extension AgentPanelModel {
         #if DEBUG
         Logger(subsystem: "app.note62", category: "agent-tool-calls").debug(
             """
-            tool call kind=\(Self.label(String(describing: call.kind)), privacy: .public) \
-            status=\(Self.label(String(describing: call.status)), privacy: .public) \
+            tool call kind=\(Self.label(of: call.kind), privacy: .public) \
+            status=\(Self.label(of: call.status), privacy: .public) \
             title=\(Self.shape(of: call.title), privacy: .public) name=\(Self.shape(of: call.name), privacy: .public) \
             locations=\(call.locations?.count ?? -1, privacy: .public) \
             content=\(Self.shape(of: call.content), privacy: .public) \
@@ -34,8 +34,16 @@ extension AgentPanelModel {
 
     #if DEBUG
     /// A kind or a status the agent sent that the app does not know is only counted.
-    private static func label(_ text: String) -> String {
-        text.contains("unknown(") ? "unknown(\(text.count))" : text
+    private static func label(of kind: ACPToolKind?) -> String {
+        guard let kind else { return "-" }
+        if case .unknown(let wire) = kind { return "unknown(\(wire.count))" }
+        return String(describing: kind)
+    }
+
+    private static func label(of status: ACPToolStatus?) -> String {
+        guard let status else { return "-" }
+        if case .unknown(let wire) = status { return "unknown(\(wire.count))" }
+        return String(describing: status)
     }
 
     private static func shape(of text: String?) -> String { text.map { "string(\($0.count))" } ?? "-" }

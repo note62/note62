@@ -105,7 +105,10 @@ import VaultKit
         let bare = try #require(item { _ in })
         #expect(bare.note == .nothingSent)
         #expect(bare.noteText == "The agent sent neither the command nor the reason for the error.")
-        let withCommand = try #require(item { $0.input = "git status" })
+        let withCommand = try #require(
+            item {
+                $0.input = "git status"; $0.sentCommand = true
+            })
         #expect(withCommand.noteText == "The agent did not say why the call failed.")
         #expect(AgentStepRow(id: 1, items: [bare]).hasDetail)
     }
@@ -342,6 +345,79 @@ extension AgentPanelACPTests {
         let stored = try #require(StoredEntry(AgentChatEntry(id: 1, kind: .toolCall(card))))
         guard case .toolCall(let call) = stored else { return }
         #expect(call.errorText == nil)
+    }
+
+    @Test func aProtectedPathBeyondTheLimitsOfTheCheckIsNeverShown() async throws {
+        for length in [2500, 5000] {
+            let setup = try await setup([
+                [
+                    .toolCall(
+                        id: "t1", title: "Terminal", kind: "execute", status: "in_progress",
+                        rawInput: ["command": "python3 check.py"]),
+                    .toolUpdate(
+                        id: "t1", status: "failed", text: nil,
+                        rawOutput: ["stderr": .string(String(repeating: "x", count: length) + " Personal/Diary.md")]),
+                    .text("Done."),
+                ]
+            ])
+            defer { finish(setup) }
+            setup.settings.addExcludedFolder("Personal")
+            #expect(await ask(setup, "Run"))
+            let card = try #require(errorCard(setup.panel))
+            #expect(card.errorText == nil, "length \(length)")
+            #expect(card.errorWithheld)
+        }
+    }
+
+    @Test func aCommandThatTheAgentDidNotSendIsToldEvenWhenTheLineShowsItsTitle() async throws {
+        let setup = try await setup([
+            [
+                .toolCall(id: "t1", title: "Terminal", kind: "execute", status: "in_progress"),
+                .toolUpdate(id: "t1", status: "failed", text: nil),
+                .toolCall(
+                    id: "t2", title: "Terminal", kind: "execute", status: "in_progress",
+                    rawInput: ["command": "git status"]),
+                .toolUpdate(id: "t2", status: "failed", text: nil),
+                .text("Done."),
+            ]
+        ])
+        defer { finish(setup) }
+        #expect(await ask(setup, "Run"))
+        let items = setup.panel.entries.compactMap { entry -> AgentStepItem? in
+            if case .toolCall = entry.kind { AgentSteps.stepItem(entry) } else { nil }
+        }
+        try #require(items.count == 2)
+        #expect(items[0].input == "Terminal")
+        #expect(items[0].noteText == "The agent sent neither the command nor the reason for the error.")
+        #expect(items[1].noteText == "The agent did not say why the call failed.")
+    }
+
+    @Test func aStructuredErrorOfAReadSurvivesTheCallTurningIntoACommand() async throws {
+        let setup = try await setup([
+            [
+                .toolCall(
+                    id: "t1", title: "Read Garden.md", kind: "read", status: "in_progress",
+                    rawInput: ["file_path": "Garden.md"]),
+                .toolUpdate(id: "t1", status: "in_progress", text: nil, rawOutput: ["error": "No such file"]),
+                .update([
+                    "sessionUpdate": "tool_call_update", "toolCallId": "t1", "kind": "execute", "status": "failed",
+                    "rawInput": ["command": "ls Garden.md"],
+                ]),
+                .text("Done."),
+            ]
+        ])
+        defer { finish(setup) }
+        #expect(await ask(setup, "Run"))
+        let card = try #require(errorCard(setup.panel))
+        #expect(card.errorText == "No such file")
+    }
+
+    @Test func theFenceWithASpaceBeforeTheLanguageIsDropped() {
+        let content: [ACPToolContent] = [.text("``` python\nboom\n```")]
+        let result = AgentStepFailure.errorTexts(content: content, rawOutput: nil, includesResult: true)
+        #expect(result.text == "boom" && result.usesResult)
+        let structured = AgentStepFailure.errorTexts(content: content, rawOutput: ["error": "e"], includesResult: false)
+        #expect(structured.text == "e" && !structured.usesResult)
     }
 
     @Test func aProtectedPathAfterTheCutOfTheTextIsStillFound() async throws {

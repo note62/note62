@@ -179,13 +179,17 @@ public struct AgentStepItem: Identifiable, Equatable, Sendable {
     public var errorText: String?
     /// What to say in the detail of a failed call that has no text of the error.
     public var note: AgentStepNote?
+    /// The agent sent a command (the detail may show only its title or nothing).
+    public var sentCommand: Bool
 
     public let title: String
 
     public init(
         id: Int, step: AgentStep, state: AgentStepState, input: String?, output: String?,
-        failure: AgentStepFailure? = nil, errorText: String? = nil, note: AgentStepNote? = nil
+        failure: AgentStepFailure? = nil, errorText: String? = nil, note: AgentStepNote? = nil,
+        sentCommand: Bool = true
     ) {
+        self.sentCommand = sentCommand
         self.id = id
         self.step = step
         self.state = state
@@ -203,7 +207,7 @@ public struct AgentStepItem: Identifiable, Equatable, Sendable {
         case .hidden?:
             return String(localized: "The details are hidden: they could hold what the agent may not see.")
         case .nothingSent?:
-            if step.action == .runCommand && input == nil {
+            if step.action == .runCommand && !sentCommand {
                 return String(localized: "The agent sent neither the command nor the reason for the error.")
             }
             return String(localized: "The agent did not say why the call failed.")
@@ -344,7 +348,8 @@ public enum AgentSteps {
             }
             return AgentStepItem(
                 id: entry.id, step: step, state: state, input: step.showsInput ? card.input : nil, output: output,
-                failure: state == .failed ? card.failure : nil, errorText: errorText, note: note)
+                failure: state == .failed ? card.failure : nil, errorText: errorText, note: note,
+                sentCommand: card.sentCommand)
         default:
             return nil
         }

@@ -482,6 +482,8 @@ extension AgentPanelModel {
             // What the arguments hold beyond what the line needs (the text of a note that is written) is not kept.
             card.rawUnsafe = card.rawUnsafe || !AgentStepDescriber.isSafeInput(input, visibility: visibility)
             card.rawInput = AgentStepDescriber.merged(card.rawInput, with: input)
+            // Whether the agent sent a command at all, whatever the line shows of it.
+            card.sentCommand = card.sentCommand || AgentStepDescriber.commandString(card.rawInput) != nil
         }
         let step = refreshedStep(of: card, known: known, wasUnsafe: wasUnsafe, visibility: visibility)
         card.step = step

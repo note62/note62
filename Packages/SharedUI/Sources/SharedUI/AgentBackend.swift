@@ -80,6 +80,8 @@ public struct AgentToolCard: Equatable, Sendable, Identifiable {
     /// Whether the panel looked for the text of the error (false for a call restored from a record that is older than
     /// the text of the error: it cannot say that the agent sent nothing).
     var isErrorRecorded = true
+    /// The agent sent a command (also one the line does not show).
+    var sentCommand = false
     /// The call may have read notes it does not name (a search, a command): a note protected later may be in the
     /// conversation (docs/16).
     var evidenceUnknown = false

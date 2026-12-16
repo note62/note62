@@ -89,16 +89,15 @@ extension AgentPanelModel {
             card.reportedErrorWithheld = true
             card.reportedErrorFromResult = false
         }
-        let text = AgentStepFailure.errorText(
+        let found = AgentStepFailure.errorTexts(
             content: call.content, rawOutput: call.rawOutput, includesResult: step.showsOutput)
-        if let raw = text {
-            // The whole text is checked, then shortened: a protected path after the cut would not show, but the check
-            // does not depend on where the cut is.
+        if let raw = found.text {
+            // The whole text is checked, then shortened (a text over the limit of the check is not safe: it is left out).
             let full = display(raw, root: root)
             if step.showsInput, !card.rawUnsafe, AgentStepDescriber.isSafeErrorText(full, visibility: visibility) {
                 card.reportedError = AgentStepText.shortened(full, limit: AgentStepFailure.errorTextLimit)
                 card.reportedErrorWithheld = false
-                card.reportedErrorFromResult = step.showsOutput
+                card.reportedErrorFromResult = found.usesResult
             } else {
                 card.reportedError = nil
                 card.reportedErrorWithheld = true
