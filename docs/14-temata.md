@@ -124,7 +124,7 @@ Téma je složka se souborem `theme.json` (a volitelně `preview.css` a náhledo
 | **Výchozí** (`note62`) | výchozí téma, podle loga (akcent `#1F6FEB`, tmavý `#3B82F6`) |
 | **Papír** | teplé krémové pozadí, patkové písmo v náhledu, pro dlouhé čtení |
 | **Vysoký kontrast** | pro přístupnost, automaticky při zapnutém „Zvýšit kontrast“ v systému |
-| **Moderní** (`studio`) | tmavě námořnické pozadí, bílé nadpisy, světle modré odkazy a tagy bez podbarvení |
+| **Moderní** (`studio`) | šedý rámec okna (lišta ikon, postranní panel, lišta karet, panel vpravo) a výrazná karta s poznámkou, neutrální šedé bez barevného nádechu, světle modré odkazy a výběr ve stromu, tagy bez podbarvení, světle (světlý vzhled) nebo tmavě (tmavý vzhled) modrý stavový řádek. Barvy částí okna jsou v tokenech částí okna (viz Upřesnění formátu); doladění kontrastu AA: tlumený text je tmavší (světlý `#5E5E5E`, tmavý `#AAAAAA`) než na předloze a značky `##` a čísla řádků ve světlém vzhledu `#A5A5A5` (předloha `#B8B8B8` nedosahuje ani 2,4 : 1), odkaz a výběr ve stromu jsou ve světlém vzhledu tmavší modří |
 | Komunitní palety | např. Nord, Gruvbox, Solarized, Catppuccin – jen pokud to licence palet dovolí (ověřit; většinou MIT) |
 
 ## Výběr a světlý / tmavý režim
