@@ -42,15 +42,22 @@ extension AgentPanelModel {
             case .text(let text): "text(\(text.count))"
             case .diff: "diff"
             case .terminal: "terminal"
-            case .other(let type): "other:\(type)"
+            case .other: "other"
             }
         }
         return "[" + types.joined(separator: ",") + "]"
     }
 
-    /// The type of a JSON value and the names of the fields of an object (the names are fixed words of the protocol or
-    /// of the tool, such as `command`).
-    private static func shape(of value: JSONValue?) -> String {
+    /// The field names that may be logged as they are: fixed words of the protocol and of the common tools. Any other name
+    /// (the agent may name a field after a path or a note) is only counted.
+    private static let knownFields: Set<String> = [
+        "command", "cmd", "description", "path", "file_path", "filePath", "pattern", "query", "folder", "directory",
+        "timeout", "exit_code", "exitCode", "error", "message", "stdout", "stderr", "output", "formatted_output",
+        "content", "metadata", "result", "status", "type", "text", "kind", "title",
+    ]
+
+    /// The type of a JSON value and the names of the fields of an object (only the known ones, to a depth of 3).
+    private static func shape(of value: JSONValue?, depth: Int = 0) -> String {
         switch value {
         case nil: return "-"
         case .null?: return "null"
@@ -59,10 +66,10 @@ extension AgentPanelModel {
         case .string(let text)?: return "string(\(text.count))"
         case .array(let items)?: return "array(\(items.count))"
         case .object(let fields)?:
-            let parts = fields.keys.sorted().map { key in
-                "\(key.prefix(24)):\(fields[key].map { shape(of: $0) } ?? "-")"
-            }
-            return "{" + parts.joined(separator: ",") + "}"
+            guard depth < 3 else { return "object(\(fields.count))" }
+            let known = fields.keys.filter { knownFields.contains($0) }.sorted()
+            let parts = known.map { "\($0):\(shape(of: fields[$0], depth: depth + 1))" }
+            return "{" + (parts + ["others:\(fields.count - known.count)"]).joined(separator: ",") + "}"
         }
     }
     #endif

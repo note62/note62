@@ -12,17 +12,18 @@ import VaultKit
 
     // MARK: The text of the error
 
-    @Test func theTextComesFromTheContentAndTheErrorFieldsButNotFromThePrintedOutput() {
-        #expect(
-            AgentStepFailure.errorText(content: [.text("```\nsh: x: not found\n```")], rawOutput: nil)
-                == "sh: x: not found")
-        #expect(
-            AgentStepFailure.errorText(content: nil, rawOutput: ["error": "denied", "stderr": "no"]) == "denied no")
-        #expect(
-            AgentStepFailure.errorText(content: nil, rawOutput: ["stdout": "a note", "output": "b", "exit_code": 1])
-                == nil)
-        #expect(AgentStepFailure.errorText(content: [.terminal(id: "t")], rawOutput: nil) == nil)
-        #expect(AgentStepFailure.errorText(content: [.text("  \n\n")], rawOutput: nil) == nil)
+    @Test func theTextComesFromTheErrorFieldsAndFromTheContentOnlyWhenTheResultMayBeShown() {
+        let fenced: [ACPToolContent] = [.text("```console\nsh: x: not found\n```\n~~~\n")]
+        #expect(AgentStepFailure.errorText(content: fenced, rawOutput: nil, includesResult: true) == "sh: x: not found")
+        // What a command printed is in the content: it is not the text of the error.
+        #expect(AgentStepFailure.errorText(content: fenced, rawOutput: nil, includesResult: false) == nil)
+        #expect(AgentStepFailure.errorText(content: nil, rawOutput: "printed", includesResult: false) == nil)
+        let fields: JSONValue = ["error": "denied", "stderr": "no"]
+        #expect(AgentStepFailure.errorText(content: nil, rawOutput: fields, includesResult: false) == "denied no")
+        let printed: JSONValue = ["stdout": "a note", "output": "b", "exit_code": 1]
+        #expect(AgentStepFailure.errorText(content: nil, rawOutput: printed, includesResult: true) == nil)
+        #expect(AgentStepFailure.errorText(content: [.terminal(id: "t")], rawOutput: nil, includesResult: true) == nil)
+        #expect(AgentStepFailure.errorText(content: [.text("  \n\n")], rawOutput: nil, includesResult: true) == nil)
     }
 
     @Test func aTextThatNamesWhatTheAgentMayNotSeeIsNotSafe() {
@@ -189,7 +190,9 @@ extension AgentPanelACPTests {
                     rawInput: ["command": "git status", "description": "Show it?"]),
                 // An update with other fields keeps the command.
                 .toolUpdate(id: "t1", status: "in_progress", text: nil, rawInput: ["description": "Show it?"]),
-                .toolUpdate(id: "t1", status: "failed", text: "fatal: not a git repository"),
+                .toolUpdate(
+                    id: "t1", status: "failed", text: "printed output",
+                    rawOutput: ["error": "fatal: not a git repository"]),
                 .text("Done."),
             ]
         ])
@@ -245,7 +248,8 @@ extension AgentPanelACPTests {
                 .toolCall(
                     id: "t1", title: "Terminal", kind: "execute", status: "in_progress",
                     rawInput: ["command": "python3 check.py"]),
-                .toolUpdate(id: "t1", status: "failed", text: "KeyError reading Personal/Diary.md"),
+                .toolUpdate(
+                    id: "t1", status: "failed", text: nil, rawOutput: ["stderr": "KeyError reading Personal/Diary.md"]),
                 .text("Done."),
             ]
         ])
@@ -280,5 +284,74 @@ extension AgentPanelACPTests {
         let item = try #require(AgentSteps.stepItem(AgentChatEntry(id: 1, kind: .toolCall(card))))
         #expect(item.input == nil && item.errorText == nil)
         #expect(item.note == .hidden)
+    }
+
+    @Test func whatACommandPrintedIsNeverTheTextOfTheError() async throws {
+        let setup = try await setup([
+            [
+                .toolCall(
+                    id: "t1", title: "Terminal", kind: "execute", status: "in_progress",
+                    rawInput: ["command": "grep -rh heslo ."]),
+                .toolUpdate(id: "t1", status: "failed", text: "```console\nheslo: tajne z Personal/Diary.md\n```"),
+                .toolCall(
+                    id: "t2", title: "Terminal", kind: "execute", status: "in_progress",
+                    rawInput: ["command": "python3 skript.py"]),
+                .toolUpdate(id: "t2", status: "failed", text: "Traceback ... heslo = 'tajne'", rawOutput: "tajne"),
+                .text("Done."),
+            ]
+        ])
+        defer { finish(setup) }
+        #expect(await ask(setup, "Run"))
+        let cards = setup.panel.entries.compactMap { entry -> AgentToolCard? in
+            if case .toolCall(let card) = entry.kind { card } else { nil }
+        }
+        try #require(cards.count == 2)
+        for card in cards {
+            #expect(card.errorText == nil)
+            let item = try #require(AgentSteps.stepItem(AgentChatEntry(id: 1, kind: .toolCall(card))))
+            #expect(item.errorText == nil)
+            #expect(item.note != nil)
+            // Nor does it get into the history.
+            let stored = try #require(StoredEntry(AgentChatEntry(id: 1, kind: .toolCall(card))))
+            guard case .toolCall(let call) = stored else { continue }
+            #expect(call.errorText == nil)
+        }
+    }
+
+    @Test func aProtectedPathAfterTheCutOfTheTextIsStillFound() async throws {
+        let long = String(repeating: "x", count: 320)
+        let setup = try await setup([
+            [
+                .toolCall(
+                    id: "t1", title: "Terminal", kind: "execute", status: "in_progress",
+                    rawInput: ["command": "python3 check.py"]),
+                .toolUpdate(
+                    id: "t1", status: "failed", text: nil, rawOutput: ["stderr": .string(long + " Personal/Diary.md")]),
+                .text("Done."),
+            ]
+        ])
+        defer { finish(setup) }
+        setup.settings.addExcludedFolder("Personal")
+        #expect(await ask(setup, "Run"))
+        let card = try #require(errorCard(setup.panel))
+        #expect(card.errorText == nil)
+        #expect(card.errorWithheld)
+    }
+
+    @Test func theExitCodeOfACommandOfKindOtherIsShown() async throws {
+        let setup = try await setup([
+            [
+                .toolCall(
+                    id: "t1", title: "Bash", kind: "other", status: "in_progress", rawInput: ["command": "python3 x.py"]
+                ),
+                .toolUpdate(id: "t1", status: "failed", text: nil, rawOutput: ["exit_code": 3]),
+                .text("Done."),
+            ]
+        ])
+        defer { finish(setup) }
+        #expect(await ask(setup, "Run"))
+        let card = try #require(errorCard(setup.panel))
+        let item = try #require(AgentSteps.stepItem(AgentChatEntry(id: 1, kind: .toolCall(card))))
+        #expect(item.output == "Exit code 3")
     }
 }

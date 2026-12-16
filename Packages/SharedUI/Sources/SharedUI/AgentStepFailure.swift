@@ -49,16 +49,21 @@ public enum AgentStepFailure: String, Equatable, Sendable, Codable {
     /// The most characters of an error text that the panel keeps.
     static let errorTextLimit = 300
 
-    /// What the agent said about the error, in its own words: the text of its content and the `error`, `message` and
-    /// `stderr` of `rawOutput`. Not `output`, `stdout` or `formatted_output`: what a command printed is never shown.
-    /// Lines that are only the fence of a code block are dropped; the result is one line (not shortened yet).
-    static func errorText(content: [ACPToolContent]?, rawOutput: JSONValue?) -> String? {
+    /// What the agent said about the error: the `error`, `message` and `stderr` of `rawOutput`. The text of `content` and
+    /// a plain text `rawOutput` only when `includesResult` (the result of the call may be shown at all): for a command,
+    /// a search or a listing they are what it printed (an ACP agent puts the whole output of a failed command there),
+    /// which may hold lines of notes the agent may not see, and that is never shown.
+    /// Lines that are only the fence of a code block (` ```console `, `~~~`) are dropped; the result is one line (not
+    /// shortened yet).
+    static func errorText(content: [ACPToolContent]?, rawOutput: JSONValue?, includesResult: Bool) -> String? {
         var parts: [String] = []
-        for item in content ?? [] {
-            if case .text(let text) = item { parts.append(text) }
+        if includesResult {
+            for item in content ?? [] {
+                if case .text(let text) = item { parts.append(text) }
+            }
         }
         if let text = rawOutput?.stringValue {
-            parts.append(text)
+            if includesResult { parts.append(text) }
         } else if let fields = rawOutput?.objectValue {
             for key in ["error", "message", "stderr"] {
                 if let text = fields[key]?.stringValue { parts.append(text) }
@@ -67,7 +72,7 @@ public enum AgentStepFailure: String, Equatable, Sendable, Codable {
         let lines = parts.joined(separator: "\n").prefix(2000)
             .split(whereSeparator: \.isNewline)
             .map { $0.trimmingCharacters(in: .whitespaces) }
-            .filter { !$0.isEmpty && !$0.allSatisfy { $0 == "`" || $0 == "~" } }
+            .filter { !$0.isEmpty && $0.range(of: #"^(```|~~~)[\w-]*$"#, options: .regularExpression) == nil }
         let joined = lines.joined(separator: " ")
         return joined.isEmpty ? nil : joined
     }

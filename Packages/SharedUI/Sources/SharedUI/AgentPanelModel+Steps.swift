@@ -82,10 +82,14 @@ extension AgentPanelModel {
     static func recordError(
         of call: ACPToolCall, on card: inout AgentToolCard, step: AgentStep, visibility: AgentStepVisibility, root: URL
     ) {
-        if let raw = AgentStepFailure.errorText(content: call.content, rawOutput: call.rawOutput) {
-            let shown = AgentStepText.shortened(display(raw, root: root), limit: AgentStepFailure.errorTextLimit)
-            if step.showsInput, !card.rawUnsafe, AgentStepDescriber.isSafeErrorText(shown, visibility: visibility) {
-                card.reportedError = shown
+        let text = AgentStepFailure.errorText(
+            content: call.content, rawOutput: call.rawOutput, includesResult: step.showsOutput)
+        if let raw = text {
+            // The whole text is checked, then shortened: a protected path after the cut would not show, but the check
+            // does not depend on where the cut is.
+            let full = display(raw, root: root)
+            if step.showsInput, !card.rawUnsafe, AgentStepDescriber.isSafeErrorText(full, visibility: visibility) {
+                card.reportedError = AgentStepText.shortened(full, limit: AgentStepFailure.errorTextLimit)
                 card.reportedErrorWithheld = false
             } else {
                 card.reportedError = nil
