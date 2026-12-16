@@ -40,6 +40,8 @@ public final class RefactorModel: Identifiable {
     public var hasInputStep: Bool { !isArchive }
 
     @ObservationIgnored private weak var session: VaultSession?
+    /// Removes the observer of the lock; called when the model goes (a closure that is only called, never kept).
+    @ObservationIgnored private nonisolated(unsafe) var stopObservingLock: (@MainActor @Sendable () -> Void)?
 
     public nonisolated var id: String { "\(kind)|\(path)" }
 
@@ -50,7 +52,12 @@ public final class RefactorModel: Identifiable {
         let item = session.root.item(at: path)
         name = item?.displayName ?? VaultPath.name(of: path)
         // The preview of a change that read locked notes shows pieces of their text: it goes with the unlocking.
-        session.locks.onLocked { [weak self] in self?.sessionDidLock() }
+        stopObservingLock = session.locks.onLocked { [weak self] in self?.sessionDidLock() }
+    }
+
+    deinit {
+        let stop = stopObservingLock
+        Task { @MainActor in stop?() }
     }
 
     /// The notes were locked: a plan that read locked notes is dropped, with the pieces of text it holds.

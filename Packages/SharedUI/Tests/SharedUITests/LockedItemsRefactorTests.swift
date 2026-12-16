@@ -223,6 +223,35 @@ import VaultKit
         #expect(model.phase == .failed(.lockedNote))
     }
 
+    @Test(.timeLimit(.minutes(1)))
+    func aLockDuringThePlanDoesNotShowLockedText() async throws {
+        let (folder, session) = try await fixture()
+        defer {
+            session.stop()
+            withExtendedLifetime(folder) {}
+        }
+        // The lock comes while the plan waits (for the index).
+        Task { @MainActor in session.lockNotes() }
+        await #expect(throws: RefactorError.lockedNote) {
+            _ = try await session.planRefactor(.move(path: "Inbox/Secret.md.n62lock", folder: "Archive/Deep"))
+        }
+    }
+
+    @Test(.timeLimit(.minutes(1)))
+    func theItemIsHeldFromTheStartOfTheTrash() async throws {
+        let (folder, session) = try await fixture()
+        defer {
+            session.stop()
+            withExtendedLifetime(folder) {}
+        }
+        let trashing = Task { @MainActor in try await session.moveToTrash("Inbox") }
+        await Task.yield()
+        // While the attachments are looked for, no window may begin to lock a note of the folder.
+        #expect(session.isHeldByMove("Inbox/Secret.md.n62lock"))
+        _ = try await trashing.value
+        #expect(!session.isHeldByMove("Inbox/Secret.md.n62lock"))
+    }
+
     @Test func theEvidenceOfAConversationFollowsAMovedLockedNote() {
         var evidence = ConversationEvidence()
         evidence.add("Inbox/Secret.md")

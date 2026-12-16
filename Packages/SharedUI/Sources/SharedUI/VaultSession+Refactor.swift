@@ -134,6 +134,10 @@ extension VaultSession {
         } catch {
             throw RefactorError.other((error as NSError).localizedDescription)
         }
+        // The notes may have been locked while the plan was made: its pieces of locked text are not shown then.
+        if plan.usesLockedNotes, locks.currentSession == nil {
+            throw RefactorError.lockedNote
+        }
         // Locked notes that were read have their links fixed: nothing is left to warn about.
         return RefactorPreview(
             request: request, plan: plan, lockedNoteCount: plan.usesLockedNotes ? 0 : lockedNoteCount)

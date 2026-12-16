@@ -199,17 +199,18 @@ extension VaultSession {
     func trashItem(_ path: String) async throws -> TrashedItem {
         guard let item = root.item(at: path), !path.isEmpty else { throw ItemError.notFound(path) }
         try refuseLocked(path)
+        // Until the move is done, nothing opens the item, no second move starts and no window begins to lock a note
+        // of it (the item is held before anything is awaited).
+        let windows = [self] + siblingSessions()
+        let key = VaultPath.normalized(path)
+        for window in windows { window.items.beingTrashed.insert(key) }
+        defer { for window in windows { window.items.beingTrashed.remove(key) } }
         // The session is taken now: what only the locked notes use goes with them, read before they are gone. A lock
         // that came since the check refuses the trash instead of leaving the attachments without an owner.
         guard let attachments = await exclusiveProtectedAttachments(under: path, session: lockedNotesAccess()?.session)
         else { throw ItemError.lockedNote }
-        let windows = [self] + siblingSessions()
         // Nothing is closed or moved until every window has written what was typed in it.
         for window in windows { try window.settleNotes(under: path) }
-        // Until the move is done, nothing opens the item and no second move starts.
-        let key = VaultPath.normalized(path)
-        for window in windows { window.items.beingTrashed.insert(key) }
-        defer { for window in windows { window.items.beingTrashed.remove(key) } }
         // The editors go first: a late autosave must not write the note back to where it was.
         let detached = windows.map { (window: $0, shown: $0.detachEditor(under: path)) }
         let vault = vault

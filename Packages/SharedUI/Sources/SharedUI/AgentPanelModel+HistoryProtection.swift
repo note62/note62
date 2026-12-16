@@ -242,6 +242,14 @@ extension AgentPanelModel {
             for path in protected {
                 let isFolder = path.hasPrefix("folder:")
                 let plain = isFolder ? String(path.dropFirst(7)) : path
+                // The mark of a moved folder may still be at its old place (it follows the move after the observers).
+                if isFolder, VaultSession.moved(plain, by: moves) != plain {
+                    let new = VaultSession.moved(plain, by: moves)
+                    if started.contains(ProtectionDigest.of(path)) {
+                        result.insert(ProtectionDigest.of("folder:" + new))
+                    }
+                    continue
+                }
                 guard let move = moves.first(where: { VaultPath.isDescendant(plain, of: $0.to) }) else { continue }
                 let rest = VaultPath.components(plain).dropFirst(VaultPath.components(move.to).count)
                 let old = ([move.from] + rest).joined(separator: "/")

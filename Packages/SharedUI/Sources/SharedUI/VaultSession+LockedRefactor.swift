@@ -42,7 +42,7 @@ struct LockedNotesDisk: LockedNoteAccess {
         guard NoteText.normalized(note.text) == NoteText.normalized(expected) else { throw VaultError.conflict(path) }
         let plain = Data((bom ? Self.bom : []) + Array(text.utf8))
         let encrypted = try LockedFile.encrypt(plain, to: key)
-        // Like every write of a note: refused while the note is being locked or unlocked elsewhere.
+        // Refused while this note is being locked, or restored from the journal of the transitions (the gate of the vault).
         try vault.lockGate.write(to: path) { try encrypted.write(to: note.url, options: .atomic) }
     }
 }
