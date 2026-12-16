@@ -99,9 +99,14 @@ extension VaultSession {
     /// the trashed folder it would restore (the undo would then find the folder in the way).
     private func dismissUndoWhenGone(touching gone: [String]) {
         guard let trashed = items.lastTrashed else { return }
-        let touched = gone.contains { $0 == trashed.trashPath || VaultPath.isDescendant($0, of: trashed.trashPath) }
-        var info = stat()
-        if touched || lstat(vault.rootURL.path + "/" + trashed.trashPath, &info) != 0 { dismissLastTrashed() }
+        for item in [trashed] + trashed.others {
+            let touched = gone.contains { $0 == item.trashPath || VaultPath.isDescendant($0, of: item.trashPath) }
+            var info = stat()
+            if touched || lstat(vault.rootURL.path + "/" + item.trashPath, &info) != 0 {
+                dismissLastTrashed()
+                return
+            }
+        }
     }
 }
 

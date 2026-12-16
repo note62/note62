@@ -59,6 +59,11 @@ public struct TrashedItem: Sendable, Equatable {
     /// The folder roles (journal, inbox, ...) of the folders among the item, by the name of the role: the trash
     /// takes them away, the undo gives them back.
     let roles: [String: String]
+    /// The other items that went to the trash in the same step (a selection of several): the undo takes them all back.
+    var others: [TrashedItem] = []
+
+    /// How many items the step moved.
+    public var itemCount: Int { 1 + others.count }
 }
 
 /// Why a note or a folder could not be pinned, trashed or taken back from the trash.
@@ -90,6 +95,8 @@ final class ItemTracking {
     var pinned: [String] = []
     var lastTrashed: TrashedItem?
     var pathChange = PathChange()
+    /// The selected items of the tree (``VaultSession/selectedPaths``).
+    var treeSelection = TreeSelection()
     /// How long the undo of the trash is offered.
     var undoDuration = Duration.seconds(10)
     /// Items (normalized paths) that are being moved to the trash right now, in every window of the vault: nothing
@@ -147,7 +154,7 @@ extension VaultSession {
     }
 
     /// The undo is offered for a while, then the bar goes by itself (the item stays in the trash).
-    private func offerUndo(of trashed: TrashedItem) {
+    func offerUndo(of trashed: TrashedItem) {
         items.undoExpiry?.cancel()
         items.lastTrashed = trashed
         // One way back at a time: the older rename or move is not offered again when this bar is gone.
@@ -180,6 +187,16 @@ extension VaultSession {
     /// of the item are closed, and so are the tabs that show it.
     @discardableResult
     public func moveToTrash(_ path: String) async throws -> TrashedItem {
+        let trashed = try await trashItem(path)
+        offerUndo(of: trashed)
+        recordPathChange(removed: [path])
+        persistWorkspace()
+        return trashed
+    }
+
+    /// The move itself, without the offer of the undo: ``moveToTrash(_:)`` and the move of a selection (one undo for
+    /// all of it, `VaultSession+BulkItems.swift`) are built on it.
+    func trashItem(_ path: String) async throws -> TrashedItem {
         guard let item = root.item(at: path), !path.isEmpty else { throw ItemError.notFound(path) }
         try refuseLocked(path)
         let windows = [self] + siblingSessions()
@@ -219,9 +236,6 @@ extension VaultSession {
         await handle([
             item.isFolder ? .subtreeChanged(path) : .changed(path), .subtreeChanged(VaultPath.parent(of: path)),
         ])
-        offerUndo(of: trashed)
-        recordPathChange(removed: [path])
-        persistWorkspace()
         return trashed
     }
 
@@ -255,30 +269,41 @@ extension VaultSession {
         return shown
     }
 
-    /// Takes the last trashed item back to where it was; refuses when something is there now.
+    /// Takes the last trashed item (or all the items of the last step, when a selection went to the trash) back to
+    /// where it was; refuses an item when something is there now, and the others still come back.
     public func restoreLastTrashed() async throws {
         guard let trashed = items.lastTrashed else { return }
         let vault = vault
-        do {
-            try await OffMain.job { try Self.restore(trashed, in: vault) }.value
-        } catch let failure as ItemError {
-            throw failure
-        } catch {
-            throw ItemError.other((error as NSError).localizedDescription)
+        let all = [trashed] + trashed.others
+        var restored: [TrashedItem] = []
+        var firstFailure: ItemError?
+        for item in all.reversed() {
+            do {
+                try await OffMain.job { try Self.restore(item, in: vault) }.value
+                restored.append(item)
+            } catch let failure as ItemError {
+                firstFailure = firstFailure ?? failure
+            } catch {
+                firstFailure = firstFailure ?? ItemError.other((error as NSError).localizedDescription)
+            }
         }
-        items.pinned.append(contentsOf: trashed.pinned.filter { !isPinned($0) })
+        if let firstFailure, restored.isEmpty { throw firstFailure }
+        for item in restored { items.pinned.append(contentsOf: item.pinned.filter { !isPinned($0) }) }
         // Another item may have been trashed meanwhile: its undo stays.
         if items.lastTrashed == trashed { dismissLastTrashed() }
         await reload()
         await handle(
-            [
-                trashed.isFolder ? .subtreeChanged(trashed.path) : .changed(trashed.path),
-                .subtreeChanged(VaultPath.parent(of: trashed.path)),
-            ])
+            restored.flatMap {
+                [
+                    $0.isFolder ? VaultChange.subtreeChanged($0.path) : .changed($0.path),
+                    .subtreeChanged(VaultPath.parent(of: $0.path)),
+                ]
+            })
         // What lay in a folder that was protected meanwhile is plain text again: it is locked like any moved note.
-        let autoLock = await lockMovedNotes([(from: trashed.trashPath, to: trashed.path)])
+        let autoLock = await lockMovedNotes(restored.map { (from: $0.trashPath, to: $0.path) })
         if !autoLock.failed.isEmpty { unprotectedMovedNotes = autoLock.failed }
         persistWorkspace()
+        if let firstFailure { throw firstFailure }
     }
 
     /// One atomic rename (`Vault.restoreFromTrash`): the item never exists twice, nothing is replaced, and there is
@@ -386,6 +411,7 @@ extension VaultSession {
         recentPaths.removeAll(where: below)
         recentsStore?.save(recentPaths, vault: vault.id)
         for index in tabs.indices { tabs[index].history.removeNotes(under: path) }
+        changeSelection { $0.remove(under: path) }
         if let selected = selection, below(selected) { selection = nil }
         if let shown = openAttachmentPath, below(shown) { openAttachmentPath = nil }
         closeTabs(Set(showing))

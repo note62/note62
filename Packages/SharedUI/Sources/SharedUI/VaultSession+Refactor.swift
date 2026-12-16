@@ -231,19 +231,28 @@ extension VaultSession {
             request: preview.request, receipt: receipt, changedNoteCount: preview.changedNoteCount,
             rewrittenLinkCount: preview.rewrittenLinkCount, destination: preview.destination)
         // A note that was locked on arrival is no longer the file the receipt describes: no undo is offered.
+        earlierRefactors = []
         lastRefactor = autoLocked > 0 ? nil : outcome
         return outcome
     }
 
     /// The bar that offers the undo is closed; the operation stays as it is.
     public func dismissLastRefactor() {
+        earlierRefactors = []
         lastRefactor = nil
     }
 
     /// ⌘Z of a rename or a move: the notes get their old text and the files move back. Refuses when a note was
-    /// edited since.
+    /// edited since. After a move of several items (one step) it takes them all back, the last one first; when one
+    /// cannot be taken back, those that were are done and the rest stays on offer.
     public func undoLastRefactor() async throws {
-        guard let outcome = lastRefactor else { return }
+        while let outcome = lastRefactor {
+            try await undoOne(outcome)
+            lastRefactor = earlierRefactors.popLast()
+        }
+    }
+
+    private func undoOne(_ outcome: RefactorOutcome) async throws {
         try flushForRefactor()
         let (refactor, indexer) = try await refactorTools()
         let receipt = outcome.receipt
@@ -265,7 +274,6 @@ extension VaultSession {
         await didChangeFiles(
             moves: undone.moves.map { ($0.from, $0.to) }, edited: undone.editedPaths, indexer: indexer,
             rewrites: undone, shown: shown)
-        lastRefactor = nil
     }
 
     /// The refactor is over: its old paths no longer shield the tabs of vanished notes.
@@ -329,6 +337,7 @@ extension VaultSession {
         recentPaths = recentPaths.map(map)
         recentsStore?.save(recentPaths, vault: vault.id)
         expanded = Set(expanded.map(map))
+        changeSelection { $0.remap(map) }
         selection = selection.map(map)
         openAttachmentPath = openAttachmentPath.map(map)
         items.pinned = items.pinned.map(map)
