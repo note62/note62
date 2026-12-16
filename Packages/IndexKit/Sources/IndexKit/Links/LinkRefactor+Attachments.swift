@@ -34,6 +34,14 @@ extension LinkRefactor {
         overlay: LockedOverlay?
     ) async throws -> (moves: [PlannedMove], warnings: [LinkWarning]) {
         let text = try readText(note, overlay: overlay).text
+        // A folder that cannot be read may hold a note that uses the attachment: nothing goes along (the Trash does
+        // the same, with the inventory of the vault).
+        guard vaultIsReadable(overlay: overlay) else {
+            return (
+                [],
+                [LinkWarning(kind: .attachmentNotMoved, path: note, message: "Part of the vault could not be read.")]
+            )
+        }
         // The links in locked notes are not in the index: what they use is read from the notes.
         let lockedUsers = try lockedFileUsers(in: snapshot, overlay: overlay)
         var used: [String] = []

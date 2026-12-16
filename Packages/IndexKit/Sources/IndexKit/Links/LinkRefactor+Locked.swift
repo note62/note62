@@ -12,7 +12,8 @@ extension LinkRefactor {
     /// ``locked`` (the session is locked, or the caller does not look at locked notes).
     func loadOverlay() throws -> LockedOverlay? {
         guard locked != nil else { return nil }
-        let files = try vault.scan().files.map(\.path)
+        let tree = try vault.scan()
+        let files = tree.files.map(\.path)
         let all = Set(files.map(Keys.path))
         var notes: [String] = []
         var protected: [String] = []
@@ -25,7 +26,18 @@ extension LinkRefactor {
                 protected.append(plain)
             }
         }
-        return LockedOverlay(notes: notes, files: protected)
+        return LockedOverlay(notes: notes, files: protected, isComplete: !Self.hasUnreadable(tree))
+    }
+
+    /// The scan left out something it could not read (a folder without access): a note there may use any attachment.
+    static func hasUnreadable(_ tree: VaultTree) -> Bool { tree.issues.contains { $0.kind == .unreadable } }
+
+    /// Whether the whole vault could be read: only then is it known who uses an attachment. Every decision about the
+    /// attachments of a moved note asks it (the scan of the plan, the same one that finds the locked notes).
+    func vaultIsReadable(overlay: LockedOverlay?) -> Bool {
+        if let overlay { return overlay.isComplete }
+        guard let tree = try? vault.scan() else { return false }
+        return !Self.hasUnreadable(tree)
     }
 
     func readLocked(_ path: String) throws -> (text: String, hasBOM: Bool) {

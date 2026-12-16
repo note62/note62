@@ -26,12 +26,15 @@ public protocol LockedNoteAccess: Sendable {
 struct LockedOverlay: Sendable {
     let notes: [String]
     let files: [String]
+    /// The scan that found them could read the whole vault.
+    let isComplete: Bool
     private let noteKeys: Set<String>
     private let fileKeys: Set<String>
 
-    init(notes: [String], files: [String]) {
+    init(notes: [String], files: [String], isComplete: Bool = true) {
         self.notes = notes
         self.files = files
+        self.isComplete = isComplete
         noteKeys = Set(notes.map(Keys.path))
         fileKeys = Set(files.map(Keys.path))
     }

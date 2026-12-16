@@ -27,4 +27,22 @@ extension AgentPanelHistoryTests {
         let last = try #require(setup.panel.conversation).started
         #expect(!last.contains(ProtectionDigest.of("Elsewhere/Other.md.n62lock")))
     }
+    /// A protected note that is renamed or moved while the conversation goes on is the same protected note: the
+    /// conversation is not reset, as it is for a note that is protected anew.
+    @Test func renamingAProtectedNoteDoesNotEndTheConversationButANewlyProtectedOneDoes() async throws {
+        let setup = try await setup([[.text("Fine."), .text("Again.")]])
+        defer { finish(setup) }
+        setup.protectedPaths.override = ["Old/Secret.md.n62lock"]
+        #expect(await ask(setup, "Hello"))
+        #expect(!setup.panel.entries.isEmpty)
+
+        setup.protectedPaths.override = ["New/Hidden.md.n62lock"]
+        setup.panel.followMoves([(from: "Old/Secret.md.n62lock", to: "New/Hidden.md.n62lock")])
+        #expect(!setup.panel.endStaleTranscript())
+        #expect(!setup.panel.entries.isEmpty)
+
+        // A note that was locked since is new: the conversation may hold its text and ends.
+        setup.protectedPaths.override = ["New/Hidden.md.n62lock", "Other.md.n62lock"]
+        #expect(setup.panel.endStaleTranscript())
+    }
 }

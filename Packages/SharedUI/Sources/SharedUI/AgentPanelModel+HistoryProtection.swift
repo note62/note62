@@ -231,34 +231,25 @@ extension AgentPanelModel {
     /// `Note.md.n62lock`, the evidence names it `Note.md`; what was protected when a conversation began follows it too
     /// (also the locked notes of a moved folder), so that a moved locked note is not taken for a newly protected one.
     func followMoves(_ moves: [(from: String, to: String)]) {
-        guard let store = historyStore, !moves.isEmpty else { return }
+        guard !moves.isEmpty else { return }
         let plainMoves = moves.map {
             (from: ConversationEvidence.plain($0.from), to: ConversationEvidence.plain($0.to))
         }
-        // What is protected now, found at its old place: a note, a folder and everything locked below a moved folder.
-        let protected = protectedPaths()
+        // What is protected now, each with the path it had before the moves: every set that remembers protected
+        // paths follows the moves through these pairs, so that they cannot differ.
+        let pairs = protectedMovePairs(moves)
         let followed = { (started: Set<String>) -> Set<String> in
             var result = started
-            for path in protected {
-                let isFolder = path.hasPrefix("folder:")
-                let plain = isFolder ? String(path.dropFirst(7)) : path
-                // The mark of a moved folder may still be at its old place (it follows the move after the observers).
-                if isFolder, VaultSession.moved(plain, by: moves) != plain {
-                    let new = VaultSession.moved(plain, by: moves)
-                    if started.contains(ProtectionDigest.of(path)) {
-                        result.insert(ProtectionDigest.of("folder:" + new))
-                    }
-                    continue
-                }
-                guard let move = moves.first(where: { VaultPath.isDescendant(plain, of: $0.to) }) else { continue }
-                let rest = VaultPath.components(plain).dropFirst(VaultPath.components(move.to).count)
-                let old = ([move.from] + rest).joined(separator: "/")
-                if started.contains(ProtectionDigest.of(isFolder ? "folder:" + old : old)) {
-                    result.insert(ProtectionDigest.of(path))
-                }
+            for pair in pairs where started.contains(ProtectionDigest.of(pair.old)) {
+                result.insert(ProtectionDigest.of(pair.new))
             }
             return result
         }
+        // A moved protected note is the same protected note, not a newly protected one (`endStaleTranscript`).
+        if let remembered = transcriptProtected {
+            transcriptProtected = remembered.union(pairs.filter { remembered.contains($0.old) }.map(\.new))
+        }
+        guard let store = historyStore else { return }
         for state in [conversation, viewed].compactMap({ $0 }) {
             state.evidence.follow(moves)
             state.started = followed(state.started)
@@ -283,6 +274,26 @@ extension AgentPanelModel {
                 try? store.writeHeader(moved)
             }
         }
+    }
+
+    /// The notes and folders protected now, with the path they had before `moves` (as `protectedPaths()` names them;
+    /// a protected folder is `folder:Path`). The mark of a moved folder may still be at its old place: it follows the
+    /// move after the observers.
+    func protectedMovePairs(_ moves: [(from: String, to: String)]) -> [(old: String, new: String)] {
+        var pairs: [(old: String, new: String)] = []
+        for path in protectedPaths() {
+            let isFolder = path.hasPrefix("folder:")
+            let plain = isFolder ? String(path.dropFirst(7)) : path
+            let label = { (item: String) in isFolder ? "folder:" + item : item }
+            let moved = VaultSession.moved(plain, by: moves)
+            if isFolder, moved != plain {
+                pairs.append((old: path, new: label(moved)))
+            } else if let move = moves.first(where: { VaultPath.isDescendant(plain, of: $0.to) }) {
+                let rest = VaultPath.components(plain).dropFirst(VaultPath.components(move.to).count)
+                pairs.append((old: label(([move.from] + rest).joined(separator: "/")), new: path))
+            }
+        }
+        return pairs
     }
 
     /// An encrypted conversation that is open or shown leaves the screen and the memory when the notes lock.

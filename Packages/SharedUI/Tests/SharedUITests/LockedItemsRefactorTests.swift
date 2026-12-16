@@ -382,6 +382,22 @@ final class LockRequests {
         #expect(folder.exists("Tmp2/pic.png.n62lock"))
     }
 
+    @Test(.timeLimit(.minutes(1)))
+    func theAttachmentStaysWhenAFolderCannotBeReadAndTheNoteMoves() async throws {
+        let (folder, session) = try await fixture()
+        defer {
+            session.stop()
+            withExtendedLifetime(folder) {}
+        }
+        let hidden = folder.url.appendingPathComponent("Hidden")
+        try FileManager.default.createDirectory(at: hidden, withIntermediateDirectories: true)
+        try FileManager.default.setAttributes([.posixPermissions: 0o000], ofItemAtPath: hidden.path)
+        defer { try? FileManager.default.setAttributes([.posixPermissions: 0o755], ofItemAtPath: hidden.path) }
+        let preview = try await session.planRefactor(.move(path: "Inbox/Secret.md.n62lock", folder: "Archive"))
+        #expect(preview.plan.moves.map(\.to) == ["Archive/Secret.md.n62lock"])
+        #expect(preview.plan.warnings.contains { $0.kind == .attachmentNotMoved })
+    }
+
     @Test func theEvidenceOfAConversationFollowsAMovedLockedNote() {
         var evidence = ConversationEvidence()
         evidence.add("Inbox/Secret.md")

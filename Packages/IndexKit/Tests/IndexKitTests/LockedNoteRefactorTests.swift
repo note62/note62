@@ -427,5 +427,35 @@ struct LockedNoteRefactorTests {
         let plan = try await refactor.planMove(from: "Inbox/Secret.md.n62lock", to: "Archive/Secret.md.n62lock")
         #expect(plan.moves.map(\.to) == ["Archive/Secret.md.n62lock"])
     }
+    /// A folder next to the notes that nobody can list: a note in it may use any attachment.
+    private func hideAFolder(_ fx: LinkFixture) throws -> URL {
+        let hidden = URL(fileURLWithPath: fx.env.path("Hidden"))
+        try FileManager.default.createDirectory(at: hidden, withIntermediateDirectories: true)
+        try FileManager.default.setAttributes([.posixPermissions: 0o000], ofItemAtPath: hidden.path)
+        return hidden
+    }
+
+    @Test func nothingGoesAlongWhenAFolderCannotBeRead() async throws {
+        let (fx, _, refactor) = try fixture(
+            locked: ["Inbox/Secret.md": "![a](attachments/mine.png)\n"],
+            protected: ["Inbox/attachments/mine.png": "PNG"])
+        try await fx.sync()
+        let hidden = try hideAFolder(fx)
+        defer { try? FileManager.default.setAttributes([.posixPermissions: 0o755], ofItemAtPath: hidden.path) }
+        let plan = try await refactor.planMove(from: "Inbox/Secret.md.n62lock", to: "Archive/Secret.md.n62lock")
+        #expect(plan.moves.map(\.to) == ["Archive/Secret.md.n62lock"])
+        #expect(plan.warnings.contains { $0.kind == .attachmentNotMoved })
+    }
+
+    @Test func nothingGoesAlongWithAReadableNoteWhenAFolderCannotBeRead() async throws {
+        let fx = try LinkFixture(
+            files: ["Inbox/Plain.md": "![a](attachments/mine.png)\n"], binary: ["Inbox/attachments/mine.png"])
+        try await fx.sync()
+        let hidden = try hideAFolder(fx)
+        defer { try? FileManager.default.setAttributes([.posixPermissions: 0o755], ofItemAtPath: hidden.path) }
+        let plan = try await fx.refactor.planMove(from: "Inbox/Plain.md", to: "Archive/Plain.md")
+        #expect(plan.moves.map(\.to) == ["Archive/Plain.md"])
+        #expect(plan.warnings.contains { $0.kind == .attachmentNotMoved })
+    }
 }
 // swiftlint:enable large_tuple
