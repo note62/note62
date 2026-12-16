@@ -336,6 +336,8 @@ private struct DateField: View {
                 picking = false
                 commit(picked.description)
             }
+            // The panel reads its colors in its own body: the popover must set the palette around it.
+            .solidPopover()
         }
     }
 }
@@ -358,7 +360,6 @@ private struct PropertyDatePopover: View {
 
     var body: some View {
         DatePickerPanel(model: model, palette: DuePopover.palette(chrome), capturesKeys: true)
-            .solidPopover()
             .onAppear { model.onCancel = { dismiss() } }
     }
 }

@@ -22,7 +22,7 @@ struct ProposalCard: View {
             DiffView(diff: proposal.diff)
             footer
         }
-        .background(chrome.background)
+        .pageSurface(in: Rectangle())
         .clipShape(RoundedRectangle(cornerRadius: 12))
         .overlay(RoundedRectangle(cornerRadius: 12).strokeBorder(chrome.border))
         .accessibilityElement(children: .contain)
@@ -111,10 +111,7 @@ struct ProposalCard: View {
 
 private struct CardButtonStyle: ButtonStyle {
     let prominent: Bool
-    @Environment(\.chrome) private var frameChrome
-
-    /// The card draws its own background: it has the general palette, not the one of the part it lies in.
-    private var chrome: ChromePalette { frameChrome.scoped(to: .page) }
+    @Environment(\.chrome) private var chrome
     @Environment(\.isEnabled) private var isEnabled
 
     func makeBody(configuration: Configuration) -> some View {
@@ -137,10 +134,7 @@ struct DiffView: View {
     let diff: [DiffLine]
     /// The card shows a part of a long diff; whoever approves has to be able to see all of it.
     @State private var showsAll = false
-    @Environment(\.chrome) private var frameChrome
-
-    /// The card draws its own background: it has the general palette, not the one of the part it lies in.
-    private var chrome: ChromePalette { frameChrome.scoped(to: .page) }
+    @Environment(\.chrome) private var chrome
 
     private var summary: ProposalDiffSummary {
         showsAll ? ProposalDiffSummary(diff, maxRows: .max) : ProposalDiffSummary(diff)

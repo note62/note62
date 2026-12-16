@@ -32,6 +32,29 @@ extension View {
     }
 }
 
+extension View {
+    /// A surface that draws the opaque background of the page (a card, a field): the background and the palette of the
+    /// page come together, so that the colors of its content are the ones made for that background, whatever part of
+    /// the window it lies in. Only a surface that really draws the page background uses it; anything drawn straight
+    /// onto the part (a row of the transcript, a translucent tint) keeps the palette of the part.
+    func pageSurface<S: Shape>(in shape: S) -> some View {
+        modifier(PageSurface(shape: shape))
+    }
+}
+
+private struct PageSurface<S: Shape>: ViewModifier {
+    let shape: S
+    @Environment(\.chrome) private var chrome
+
+    func body(content: Content) -> some View {
+        let page = chrome.scoped(to: .page)
+        return
+            content
+            .environment(\.chrome, page)
+            .background(page.background, in: shape)
+    }
+}
+
 private struct ChromeArea: ViewModifier {
     let area: ChromePalette.Area
     @Environment(\.chrome) private var chrome

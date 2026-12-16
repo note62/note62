@@ -8,11 +8,8 @@ import ThemeKit
 struct NewTaskButton: View {
     let session: VaultSession
     @State private var isOpen = false
+    /// The draft stays when the popover is closed without sending it.
     @State private var text = ""
-    @State private var failure: String?
-    @State private var isSaving = false
-    @FocusState private var focused: Bool
-    @Environment(\.chrome) private var chrome
 
     var body: some View {
         Button {
@@ -23,10 +20,23 @@ struct NewTaskButton: View {
         .buttonStyle(.plain)
         .help("New Task")
         .accessibilityLabel(Text("New Task"))
-        .popover(isPresented: $isOpen, arrowEdge: .bottom) { form.chromeArea(.page) }
+        // The form reads its colors in its own body, so the popover sets the palette around the whole view.
+        .popover(isPresented: $isOpen, arrowEdge: .bottom) {
+            NewTaskForm(session: session, isOpen: $isOpen, text: $text).solidPopover()
+        }
     }
+}
 
-    private var form: some View {
+private struct NewTaskForm: View {
+    let session: VaultSession
+    @Binding var isOpen: Bool
+    @Binding var text: String
+    @State private var failure: String?
+    @State private var isSaving = false
+    @FocusState private var focused: Bool
+    @Environment(\.chrome) private var chrome
+
+    var body: some View {
         VStack(alignment: .leading, spacing: 8) {
             TextField("Task", text: $text)
                 .textFieldStyle(.roundedBorder)

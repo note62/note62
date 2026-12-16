@@ -32,7 +32,7 @@ struct AgentModelChipLabel: View {
         }
         .padding(.horizontal, 8)
         .frame(height: 24)
-        .background(chrome.background, in: RoundedRectangle(cornerRadius: 7))
+        .pageSurface(in: RoundedRectangle(cornerRadius: 7))
         .overlay(RoundedRectangle(cornerRadius: 7).strokeBorder(chrome.border))
         .contentShape(RoundedRectangle(cornerRadius: 7))
     }

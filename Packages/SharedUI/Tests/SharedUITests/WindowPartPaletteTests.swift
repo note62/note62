@@ -195,6 +195,22 @@ import ThemeKit
         }
     }
 
+    /// A card on a black panel is read with the colors of the page, a row drawn straight onto the panel with the
+    /// colors of the panel: the two palettes differ, and each holds its contrast on its own background.
+    @Test func aCardAndATranscriptRowOnAColoredPanelNeedDifferentPalettes() throws {
+        let theme = try coloredTheme(
+            ##""inspector": {"bg": "BG", "fg": "FG"}"##, background: "#000000", foreground: "#FFFFFF", .light)
+        let base = palette(theme, .light)
+        let panel = base.scoped(to: .inspector)
+        let card = panel.scoped(to: .page)
+        #expect(panel.text != card.text)
+        #expect(card.background == base.background)
+        let found = try #require(base.foregrounds(for: .inspector))
+        #expect(Contrast.ratio(found.text, found.background) >= 4.5)
+        let page = try #require(Theme.note62.resolved(.light))
+        #expect(Contrast.ratio(page[.text], page[.background]) >= 4.5)
+    }
+
     @Test func theModernThemeKeepsItsOwnPartColors() {
         for appearance in Appearance.allCases {
             let base = palette(.studio, appearance)

@@ -425,6 +425,8 @@ private struct FailureView: View {
         }
         .padding(10)
         .background(chrome.removedBackground, in: RoundedRectangle(cornerRadius: 10))
+        // The tint lies on the page, so the text of the failure has the colors made for the page.
+        .pageSurface(in: RoundedRectangle(cornerRadius: 10))
         .accessibilityElement(children: .combine)
     }
 
@@ -529,6 +531,7 @@ private struct AgentComposer: View {
         .padding(.horizontal, 12)
         .padding(.vertical, 10)
         .background(chrome.parts.agentComposerBackground, in: RoundedRectangle(cornerRadius: 14))
+        .pageSurface(in: RoundedRectangle(cornerRadius: 14))
         .overlay(RoundedRectangle(cornerRadius: 14).strokeBorder(chrome.parts.agentComposerBorder))
         .padding(.horizontal, 16)
         .padding(.top, 4)

@@ -29,7 +29,6 @@ struct DuePopover: View {
 
     var body: some View {
         DatePickerPanel(model: model, palette: Self.palette(chrome), capturesKeys: true)
-            .solidPopover()
             .onAppear { model.onCancel = { dismiss() } }
     }
 

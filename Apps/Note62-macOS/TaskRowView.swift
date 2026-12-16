@@ -135,6 +135,7 @@ struct TaskRowView: View {
                 datePopover = false
                 model.setDue(due, of: row)
             }
+            .solidPopover()
         }
     }
 
