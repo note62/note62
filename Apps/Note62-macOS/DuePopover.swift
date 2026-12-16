@@ -52,10 +52,14 @@ extension View {
 }
 
 private struct SolidPopover: ViewModifier {
-    @Environment(\.chrome) private var chrome
+    @Environment(\.chrome) private var frame
 
+    /// A popover is its own surface: the general palette, not the one of the part of the window it opens from.
     func body(content: Content) -> some View {
-        content
+        let chrome = frame.scoped(to: .page)
+        return
+            content
+            .environment(\.chrome, chrome)
             .background(chrome.chrome)
             .presentationBackground(chrome.chrome)
     }

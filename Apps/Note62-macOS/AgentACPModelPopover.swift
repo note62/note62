@@ -19,7 +19,10 @@ struct AgentModelBar: View {
 /// The look of the button with a model: the title and a chevron.
 struct AgentModelChipLabel: View {
     let title: String
-    @Environment(\.chrome) private var chrome
+    @Environment(\.chrome) private var frameChrome
+
+    /// The card draws its own background: it has the general palette, not the one of the part it lies in.
+    private var chrome: ChromePalette { frameChrome.scoped(to: .page) }
 
     var body: some View {
         HStack(spacing: 6) {

@@ -398,7 +398,10 @@ private struct FailureView: View {
     let openSettings: () -> Void
     /// Sends the last message again; `nil` when the failure does not offer it.
     let retry: (() -> Void)?
-    @Environment(\.chrome) private var chrome
+    @Environment(\.chrome) private var frameChrome
+
+    /// The card draws its own background: it has the general palette, not the one of the part it lies in.
+    private var chrome: ChromePalette { frameChrome.scoped(to: .page) }
 
     var body: some View {
         VStack(alignment: .leading, spacing: 6) {
@@ -452,7 +455,10 @@ private struct FailureView: View {
 
 private struct AgentComposer: View {
     @Bindable var model: AgentPanelModel
-    @Environment(\.chrome) private var chrome
+    @Environment(\.chrome) private var frameChrome
+
+    /// The field draws its own background (`agent.composerBg`): the general palette, not the one of the panel.
+    private var chrome: ChromePalette { frameChrome.scoped(to: .page) }
     @FocusState private var focused: Bool
 
     var body: some View {

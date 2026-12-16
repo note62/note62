@@ -86,6 +86,25 @@ public struct ThemePalette: Equatable, Sendable {
         case inspector
         /// The status bar.
         case statusBar
+        /// A surface that draws its own background (a card, a popover, a diff): the colors of the page, the
+        /// general palette, whatever part of the window it lies in.
+        case page
+    }
+
+    /// The general colors a surface with its own background goes back to (``Area/page``).
+    private struct PageColors: Equatable, Sendable {
+        var chrome: Color
+        var background: Color
+        var text: Color
+        var muted: Color
+        var hover: Color
+        var accent: Color
+        var accentText: Color
+        var accentSoft: Color
+        var danger: Color
+        var dangerText: Color
+        var hairline: Color
+        var parts: Parts
     }
 
     public init(_ active: ActiveTheme) {
@@ -134,6 +153,10 @@ public struct ThemePalette: Equatable, Sendable {
             agentComposerBackground: tokens[.agentComposerBG].color,
             agentComposerBorder: tokens[.agentComposerBorder].color, statusBarIcon: tokens[.statusBarIcon].color)
         areas = Areas(tokens)
+        pageColors = PageColors(
+            chrome: chrome, background: background, text: text, muted: muted, hover: hover, accent: accent,
+            accentText: accentText, accentSoft: accentSoft, danger: danger, dangerText: dangerText,
+            hairline: hairline, parts: parts)
         resolved = tokens
         defined = Set(ColorToken.allCases.filter { active.theme.defines($0, in: active.appearance) })
         isDark = dark
@@ -144,6 +167,22 @@ public struct ThemePalette: Equatable, Sendable {
     public func scoped(to area: Area) -> ThemePalette {
         var palette = self
         let colors = areas
+        if area == .page {
+            let page = pageColors
+            palette.chrome = page.chrome
+            palette.background = page.background
+            palette.text = page.text
+            palette.muted = page.muted
+            palette.hover = page.hover
+            palette.accent = page.accent
+            palette.accentText = page.accentText
+            palette.accentSoft = page.accentSoft
+            palette.danger = page.danger
+            palette.dangerText = page.dangerText
+            palette.hairline = page.hairline
+            palette.parts = page.parts
+            return palette
+        }
         switch area {
         case .rail:
             palette.chrome = colors.railBackground
@@ -173,11 +212,106 @@ public struct ThemePalette: Equatable, Sendable {
             palette.chrome = colors.statusBarBackground
             palette.muted = colors.statusBarText
             palette.hairline = colors.statusBarBorder
+        case .page:
+            break
         }
-        if let foregrounds = foregrounds(for: area) { palette.apply(foregrounds) }
+        if let foregrounds = foregrounds(for: area) {
+            palette.apply(foregrounds)
+            palette.applyParts(adjustedParts(for: area, foregrounds))
+        }
         return palette
     }
 
+    /// The colors the areas replace (see ``scoped(to:)``), kept apart from the public fields.
+    private struct Areas: Equatable, Sendable {
+        var railBackground: Color
+        var railIcon: Color
+        var railIconActive: Color
+        var railActive: Color
+        var sidebarBackground: Color
+        var sidebarText: Color
+        var sidebarMuted: Color
+        var selectionBackground: Color
+        var selectionText: Color
+        var tabBarBackground: Color
+        var tabBarText: Color
+        var tabActiveBackground: Color
+        var tabActiveText: Color
+        var noteBarBackground: Color
+        var noteBarIcon: Color
+        var inspectorText: Color
+        var statusBarBackground: Color
+        var statusBarText: Color
+        var statusBarBorder: Color
+
+        init(_ tokens: ResolvedTokens) {
+            railBackground = tokens[.railBG].color
+            railIcon = tokens[.railIcon].color
+            railIconActive = tokens[.railIconActive].color
+            railActive = tokens[.railActiveBG].color
+            sidebarBackground = tokens[.sidebarBG].color
+            sidebarText = tokens[.sidebarFG].color
+            sidebarMuted = tokens[.sidebarMuted].color
+            selectionBackground = tokens[.treeSelectionBG].color
+            selectionText = tokens[.treeSelectionFG].color
+            tabBarBackground = tokens[.tabBarBG].color
+            tabBarText = tokens[.tabBarFG].color
+            tabActiveBackground = tokens[.tabActiveBG].color
+            tabActiveText = tokens[.tabActiveFG].color
+            noteBarBackground = tokens[.noteBarBG].color
+            noteBarIcon = tokens[.noteBarIcon].color
+            inspectorText = tokens[.inspectorFG].color
+            statusBarBackground = tokens[.statusBarBG].color
+            statusBarText = tokens[.statusBarFG].color
+            statusBarBorder = tokens[.statusBarBorder].color
+        }
+    }
+    private var areas: Areas
+    private var pageColors: PageColors
+    private var resolved: ResolvedTokens
+    private var defined: Set<ColorToken>
+    private var isDark: Bool
+
+    /// The color of the bars and the sidebar: the token, with the accent mixed in when the option is on.
+    private static func chromeColor(_ tokens: ResolvedTokens, options: [String: OptionValue]) -> RGBA {
+        guard case .bool(true)? = options["tintedChrome"], case .number(let amount)? = options["chromeAmount"] else {
+            return tokens[.chrome]
+        }
+        return tokens[.accent].withAlpha(min(max(amount, 0), 1)).composited(over: tokens[.chrome])
+    }
+
+    public static let fallback = ThemePalette(
+        ActiveTheme(theme: .note62, appearance: .light, accent: nil, options: [:]))
+
+    private static var fallbackTokens: ResolvedTokens {
+        Theme.note62.resolved(.light) ?? { preconditionFailure("The built-in theme has no light appearance") }()
+    }
+
+    /// The font of the window at `size`: the one the theme names when the system has it, otherwise the system font.
+    public func font(_ size: CGFloat, _ weight: Font.Weight = .regular) -> Font {
+        switch uiFont {
+        case "system-mono": return .system(size: size, weight: weight, design: .monospaced)
+        case "system-serif": return .system(size: size, weight: weight, design: .serif)
+        case "system": return .system(size: size, weight: weight)
+        default:
+            return Self.isInstalled(uiFont, size: size)
+                ? .custom(uiFont, size: size).weight(weight) : .system(size: size, weight: weight)
+        }
+    }
+
+    private static func isInstalled(_ family: String, size: CGFloat) -> Bool {
+        #if canImport(AppKit)
+        NSFont(name: family, size: size) != nil || NSFontManager.shared.availableFontFamilies.contains(family)
+        #else
+        UIFont(name: family, size: size) != nil || !UIFont.fontNames(forFamilyName: family).isEmpty
+        #endif
+    }
+
+    /// Field and segmented control backgrounds.
+    public var control: Color { text.opacity(0.08) }
+}
+
+extension ThemePalette {
     // MARK: - Foregrounds of a part the theme colors itself
 
     /// The rule of the parts of the window (docs/14): when a theme sets the background or the foreground of a part,
@@ -215,7 +349,7 @@ public struct ThemePalette: Equatable, Sendable {
         var alwaysOwnHover = false
     }
 
-    private func spec(for area: Area) -> AreaSpec {
+    private func spec(for area: Area) -> AreaSpec? {
         let tokens = resolved
         switch area {
         case .rail:
@@ -259,12 +393,14 @@ public struct ThemePalette: Equatable, Sendable {
                 muted: tokens[.statusBarFG],
                 own: [.statusBarBG, .statusBarFG], selectedText: tokens[.dateFG], selectedTile: tokens[.dateBG],
                 selectedMinimum: Contrast.aaNormalText, alwaysOwnHover: true)
+        case .page:
+            return nil
         }
     }
 
     /// The foregrounds of a part, or `nil` when the theme sets neither its background nor its foreground.
     func foregrounds(for area: Area) -> Foregrounds? {
-        let part = spec(for: area)
+        guard let part = spec(for: area) else { return nil }
         guard part.own.contains(where: { defined.contains($0) }) else { return nil }
         let page = resolved[.background].withAlpha(1)
         let background = part.background.composited(over: page)
@@ -316,6 +452,63 @@ public struct ThemePalette: Equatable, Sendable {
         return Contrast.ratio(other, background) > Contrast.ratio(own, background) ? other : own
     }
 
+    /// The colors of the tokens the views read directly (`parts`), after the rule: the ones the theme did not set
+    /// fall back to general tokens that know nothing of the background of the part, so they are checked too. A color
+    /// that holds is kept, whether the theme set it or not.
+    enum PartKey: String, CaseIterable {
+        case treeFolder, treeFile, treeIcon, noteBarText, inspectorTabIcon, inspectorTabIconActive, statusBarIcon
+    }
+
+    func adjustedParts(for area: Area, _ found: Foregrounds) -> [PartKey: RGBA] {
+        let bar = found.background
+        func holding(_ color: RGBA, _ minimum: Double, over base: RGBA, else other: RGBA) -> RGBA {
+            Contrast.ratio(color, base) >= minimum ? color : other
+        }
+        func icon(_ color: RGBA) -> RGBA {
+            let under = found.hover.composited(over: bar)
+            let fine =
+                Contrast.ratio(color, bar) >= Contrast.aaLargeText
+                && Contrast.ratio(color, under) >= Contrast.aaLargeText
+            return fine ? color : found.muted
+        }
+        let tokens = resolved
+        switch area {
+        case .sidebar:
+            return [
+                .treeFolder: holding(tokens[.treeFolder], Contrast.aaNormalText, over: bar, else: found.text),
+                .treeFile: holding(tokens[.treeFile], Contrast.aaNormalText, over: bar, else: found.text),
+                .treeIcon: icon(tokens[.treeIcon]),
+            ]
+        case .noteBar:
+            return [.noteBarText: holding(tokens[.noteBarFG], Contrast.aaNormalText, over: bar, else: found.text)]
+        case .inspector:
+            let tile = found.selection.composited(over: bar)
+            return [
+                .inspectorTabIcon: icon(tokens[.inspectorTabIcon]),
+                .inspectorTabIconActive: holding(
+                    tokens[.inspectorTabIconActive], Contrast.aaLargeText, over: tile, else: found.accentText),
+            ]
+        case .statusBar:
+            return [.statusBarIcon: icon(tokens[.statusBarIcon])]
+        case .rail, .tabBar, .activeTab, .page:
+            return [:]
+        }
+    }
+
+    private mutating func applyParts(_ adjusted: [PartKey: RGBA]) {
+        for (key, color) in adjusted {
+            switch key {
+            case .treeFolder: parts.treeFolder = color.color
+            case .treeFile: parts.treeFile = color.color
+            case .treeIcon: parts.treeIcon = color.color
+            case .noteBarText: parts.noteBarText = color.color
+            case .inspectorTabIcon: parts.inspectorTabIcon = color.color
+            case .inspectorTabIconActive: parts.inspectorTabIconActive = color.color
+            case .statusBarIcon: parts.statusBarIcon = color.color
+            }
+        }
+    }
+
     private mutating func apply(_ foregrounds: Foregrounds) {
         text = foregrounds.text.color
         muted = foregrounds.muted.color
@@ -326,93 +519,6 @@ public struct ThemePalette: Equatable, Sendable {
         danger = foregrounds.danger.color
         dangerText = foregrounds.dangerText.color
     }
-
-    /// The colors the areas replace (see ``scoped(to:)``), kept apart from the public fields.
-    private struct Areas: Equatable, Sendable {
-        var railBackground: Color
-        var railIcon: Color
-        var railIconActive: Color
-        var railActive: Color
-        var sidebarBackground: Color
-        var sidebarText: Color
-        var sidebarMuted: Color
-        var selectionBackground: Color
-        var selectionText: Color
-        var tabBarBackground: Color
-        var tabBarText: Color
-        var tabActiveBackground: Color
-        var tabActiveText: Color
-        var noteBarBackground: Color
-        var noteBarIcon: Color
-        var inspectorText: Color
-        var statusBarBackground: Color
-        var statusBarText: Color
-        var statusBarBorder: Color
-
-        init(_ tokens: ResolvedTokens) {
-            railBackground = tokens[.railBG].color
-            railIcon = tokens[.railIcon].color
-            railIconActive = tokens[.railIconActive].color
-            railActive = tokens[.railActiveBG].color
-            sidebarBackground = tokens[.sidebarBG].color
-            sidebarText = tokens[.sidebarFG].color
-            sidebarMuted = tokens[.sidebarMuted].color
-            selectionBackground = tokens[.treeSelectionBG].color
-            selectionText = tokens[.treeSelectionFG].color
-            tabBarBackground = tokens[.tabBarBG].color
-            tabBarText = tokens[.tabBarFG].color
-            tabActiveBackground = tokens[.tabActiveBG].color
-            tabActiveText = tokens[.tabActiveFG].color
-            noteBarBackground = tokens[.noteBarBG].color
-            noteBarIcon = tokens[.noteBarIcon].color
-            inspectorText = tokens[.inspectorFG].color
-            statusBarBackground = tokens[.statusBarBG].color
-            statusBarText = tokens[.statusBarFG].color
-            statusBarBorder = tokens[.statusBarBorder].color
-        }
-    }
-    private var areas: Areas
-    private var resolved: ResolvedTokens
-    private var defined: Set<ColorToken>
-    private var isDark: Bool
-
-    /// The color of the bars and the sidebar: the token, with the accent mixed in when the option is on.
-    private static func chromeColor(_ tokens: ResolvedTokens, options: [String: OptionValue]) -> RGBA {
-        guard case .bool(true)? = options["tintedChrome"], case .number(let amount)? = options["chromeAmount"] else {
-            return tokens[.chrome]
-        }
-        return tokens[.accent].withAlpha(min(max(amount, 0), 1)).composited(over: tokens[.chrome])
-    }
-
-    public static let fallback = ThemePalette(
-        ActiveTheme(theme: .note62, appearance: .light, accent: nil, options: [:]))
-
-    private static var fallbackTokens: ResolvedTokens {
-        Theme.note62.resolved(.light) ?? { preconditionFailure("The built-in theme has no light appearance") }()
-    }
-
-    /// The font of the window at `size`: the one the theme names when the system has it, otherwise the system font.
-    public func font(_ size: CGFloat, _ weight: Font.Weight = .regular) -> Font {
-        switch uiFont {
-        case "system-mono": return .system(size: size, weight: weight, design: .monospaced)
-        case "system-serif": return .system(size: size, weight: weight, design: .serif)
-        case "system": return .system(size: size, weight: weight)
-        default:
-            return Self.isInstalled(uiFont, size: size)
-                ? .custom(uiFont, size: size).weight(weight) : .system(size: size, weight: weight)
-        }
-    }
-
-    private static func isInstalled(_ family: String, size: CGFloat) -> Bool {
-        #if canImport(AppKit)
-        NSFont(name: family, size: size) != nil || NSFontManager.shared.availableFontFamilies.contains(family)
-        #else
-        UIFont(name: family, size: size) != nil || !UIFont.fontNames(forFamilyName: family).isEmpty
-        #endif
-    }
-
-    /// Field and segmented control backgrounds.
-    public var control: Color { text.opacity(0.08) }
 }
 
 extension Color {

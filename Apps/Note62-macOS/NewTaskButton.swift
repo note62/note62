@@ -23,7 +23,7 @@ struct NewTaskButton: View {
         .buttonStyle(.plain)
         .help("New Task")
         .accessibilityLabel(Text("New Task"))
-        .popover(isPresented: $isOpen, arrowEdge: .bottom) { form }
+        .popover(isPresented: $isOpen, arrowEdge: .bottom) { form.chromeArea(.page) }
     }
 
     private var form: some View {

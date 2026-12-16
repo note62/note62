@@ -10,7 +10,10 @@ struct ProposalCard: View {
     let isBusy: Bool
     let model: AgentPanelModel
     let session: VaultSession
-    @Environment(\.chrome) private var chrome
+    @Environment(\.chrome) private var frameChrome
+
+    /// The card draws its own background: it has the general palette, not the one of the part it lies in.
+    private var chrome: ChromePalette { frameChrome.scoped(to: .page) }
 
     var body: some View {
         VStack(spacing: 0) {
@@ -108,7 +111,10 @@ struct ProposalCard: View {
 
 private struct CardButtonStyle: ButtonStyle {
     let prominent: Bool
-    @Environment(\.chrome) private var chrome
+    @Environment(\.chrome) private var frameChrome
+
+    /// The card draws its own background: it has the general palette, not the one of the part it lies in.
+    private var chrome: ChromePalette { frameChrome.scoped(to: .page) }
     @Environment(\.isEnabled) private var isEnabled
 
     func makeBody(configuration: Configuration) -> some View {
@@ -131,7 +137,10 @@ struct DiffView: View {
     let diff: [DiffLine]
     /// The card shows a part of a long diff; whoever approves has to be able to see all of it.
     @State private var showsAll = false
-    @Environment(\.chrome) private var chrome
+    @Environment(\.chrome) private var frameChrome
+
+    /// The card draws its own background: it has the general palette, not the one of the part it lies in.
+    private var chrome: ChromePalette { frameChrome.scoped(to: .page) }
 
     private var summary: ProposalDiffSummary {
         showsAll ? ProposalDiffSummary(diff, maxRows: .max) : ProposalDiffSummary(diff)

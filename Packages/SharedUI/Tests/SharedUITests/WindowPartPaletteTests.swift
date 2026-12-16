@@ -160,6 +160,12 @@ import ThemeKit
             #expect(Contrast.ratio(found.dangerText, bar) >= 3, "danger text \(name)")
             let tile = found.selection.composited(over: bar)
             #expect(Contrast.ratio(found.accentText, tile) >= 3, "selected \(name)")
+            // The colors of the tokens the views read directly, the unset ones too.
+            for (key, color) in base.adjustedParts(for: area, found) {
+                let tileBase = key == .inspectorTabIconActive ? found.selection.composited(over: bar) : bar
+                let minimum: Double = key.group == .text ? 4.5 : 3
+                #expect(Contrast.ratio(color, tileBase) >= minimum, "\(key) \(name)")
+            }
             // The palette of the part has these colors.
             let scoped = base.scoped(to: area)
             #expect(scoped.text == found.text.color, "palette text \(name)")
@@ -175,6 +181,37 @@ import ThemeKit
         for area in Self.areas where theme.defines(.sidebarBG, in: appearance) == false {
             let own = ColorToken.allCases.filter { $0.isWindowPart && theme.defines($0, in: appearance) }
             if own.isEmpty { #expect(base.foregrounds(for: area) == nil, "\(id) \(appearance) \(area)") }
+        }
+    }
+
+    /// A surface with its own background gets the general palette back, in every part of the window.
+    @Test func aSurfaceWithItsOwnBackgroundGetsThePagePalette() throws {
+        for (area, tokens) in Self.coloredAreas {
+            let theme = try coloredTheme(tokens, background: "#000000", foreground: "#FFFFFF", .light)
+            let base = palette(theme, .light)
+            #expect(base.scoped(to: area).scoped(to: .page) == base.scoped(to: .page), "\(area)")
+            let page = base.scoped(to: area).scoped(to: .page)
+            #expect(page.text == base.text && page.muted == base.muted && page.background == base.background)
+            #expect(page.dangerText == base.dangerText && page.hover == base.hover && page.chrome == base.chrome)
+        }
+    }
+
+    @Test func theModernThemeKeepsItsOwnPartColors() {
+        for appearance in Appearance.allCases {
+            let base = palette(.studio, appearance)
+            #expect(base.scoped(to: .inspector).parts.inspectorTabIcon == base.parts.inspectorTabIcon)
+            #expect(base.scoped(to: .sidebar).parts.treeIcon == base.parts.treeIcon)
+        }
+    }
+}
+
+private enum PartKeyGroup { case text, icon }
+
+extension ThemePalette.PartKey {
+    fileprivate var group: PartKeyGroup {
+        switch self {
+        case .treeFolder, .treeFile, .noteBarText: .text
+        default: .icon
         }
     }
 }

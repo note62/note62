@@ -7,7 +7,10 @@ import SwiftUI
 
 /// A card with the border and the background of the proposal cards.
 private struct CardBackground: ViewModifier {
-    @Environment(\.chrome) private var chrome
+    @Environment(\.chrome) private var frameChrome
+
+    /// The card draws its own background: it has the general palette, not the one of the part it lies in.
+    private var chrome: ChromePalette { frameChrome.scoped(to: .page) }
 
     func body(content: Content) -> some View {
         content
@@ -21,7 +24,10 @@ private struct CardBackground: ViewModifier {
 
 struct AgentPlanCard: View {
     let items: [AgentPlanItem]
-    @Environment(\.chrome) private var chrome
+    @Environment(\.chrome) private var frameChrome
+
+    /// The card draws its own background: it has the general palette, not the one of the part it lies in.
+    private var chrome: ChromePalette { frameChrome.scoped(to: .page) }
 
     var body: some View {
         VStack(alignment: .leading, spacing: 6) {
@@ -95,7 +101,10 @@ struct AgentStepRowView: View {
     #else
     @State private var isExpanded = false
     #endif
-    @Environment(\.chrome) private var chrome
+    @Environment(\.chrome) private var frameChrome
+
+    /// The card draws its own background: it has the general palette, not the one of the part it lies in.
+    private var chrome: ChromePalette { frameChrome.scoped(to: .page) }
 
     var body: some View {
         VStack(alignment: .leading, spacing: 4) {
@@ -206,7 +215,10 @@ struct AgentExternalChangesCard: View {
     let paths: [String]
     let rescan: Bool
     let session: VaultSession
-    @Environment(\.chrome) private var chrome
+    @Environment(\.chrome) private var frameChrome
+
+    /// The card draws its own background: it has the general palette, not the one of the part it lies in.
+    private var chrome: ChromePalette { frameChrome.scoped(to: .page) }
 
     var body: some View {
         VStack(alignment: .leading, spacing: 8) {
@@ -251,7 +263,10 @@ struct AgentExternalChangesCard: View {
 struct AgentRemoteConflictsCard: View {
     let conflicts: [AgentRemoteConflict]
     let session: VaultSession
-    @Environment(\.chrome) private var chrome
+    @Environment(\.chrome) private var frameChrome
+
+    /// The card draws its own background: it has the general palette, not the one of the part it lies in.
+    private var chrome: ChromePalette { frameChrome.scoped(to: .page) }
 
     var body: some View {
         VStack(alignment: .leading, spacing: 8) {
