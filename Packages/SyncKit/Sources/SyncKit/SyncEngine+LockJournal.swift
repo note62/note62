@@ -150,6 +150,7 @@ extension SyncEngine {
                     holdLocalFile(VaultPath.normalized(item.from))
                     continue
                 }
+                if record.device == support.deviceID { await sealOwnLock(item, support: support) }
                 try await applyOwnLock(item, support: support)
             }
         }
@@ -352,7 +353,8 @@ extension SyncEngine {
             // transition: the ordinary loop would download the readable file, and its later deletion would put
             // the plain content into the history and the trash. It waits for the removal on the server instead.
             if case .present = initialRemote(from) { return wait(for: from, recent) }
-            return true
+            // The readable file is not here, but this device may still keep it in the history and the trash.
+            return try await sealKeptCopies(of: from, as: to, support: support)
         }
         // The other device is in the middle of the transition (the readable file is still on the server): wait. The
         // file is held, not just left unacknowledged: otherwise the ordinary comparison would upload an edit made
@@ -377,6 +379,12 @@ extension SyncEngine {
             return true  // not a container: a forged or damaged record, nothing is removed
         }
         guard support.hasKey(kid) else {
+            holdLocalFile(from)
+            return false
+        }
+        // The older versions of the note go the way of the file: encrypted in the history, gone from the trash. Before
+        // the file is removed, so a failure leaves everything for the next run.
+        guard await sealNow(from, as: to, support: support) else {
             holdLocalFile(from)
             return false
         }
@@ -502,7 +510,7 @@ extension SyncEngine {
 
     /// The encrypted file as downloaded on this device (it goes through the ordinary decision first), `nil` when
     /// it cannot be had now.
-    private func fetchedLocalCopy(of path: String) async throws -> Data? {
+    func fetchedLocalCopy(of path: String) async throws -> Data? {
         // What the ignore rules of this vault (or the scope of the run) leave out is not downloaded: the readable
         // file waits instead (the caller holds it), never erased for a twin that cannot be had here.
         guard inScope(path), !skippedPaths.contains(path) else { return nil }

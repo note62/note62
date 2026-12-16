@@ -37,6 +37,21 @@ public actor InMemorySyncHistory: SyncHistory {
     public func preserve(path: String, data: Data, reason: SyncHistoryReason) {
         records.append(HistoryRecord(path: path, data: data, reason: reason))
     }
+
+    public func hasVersions(of path: String) -> Bool { records.contains { $0.path == path } }
+
+    public func sealVersions(
+        of path: String, as lockedPath: String, using encrypt: @Sendable (Data) -> Data?
+    ) throws -> Int {
+        var count = 0
+        for position in records.indices where records[position].path == path {
+            guard let encrypted = encrypt(records[position].data) else { throw HistoryError.contentMissing(path) }
+            records[position].path = lockedPath
+            records[position].data = encrypted
+            count += 1
+        }
+        return count
+    }
 }
 
 public actor InMemoryStateStorage: SyncStateStorage {
@@ -202,6 +217,12 @@ public actor InMemoryLocalStore: SyncLocalStore {
         files[path] = nil
         trashed.append((path, item.data))
     }
+
+    public func forgetTrashed(_ path: String) async throws -> Int {
+        let before = trashed.count
+        trashed.removeAll { $0.path == path }
+        return before - trashed.count
+    }
 }
 
 public enum InMemoryStoreError: Error, Equatable, Sendable {
@@ -240,5 +261,18 @@ public struct CompositeSyncHistory: SyncHistory {
 
     public func preserve(path: String, data: Data, reason: SyncHistoryReason) async throws {
         for part in parts { try await part.preserve(path: path, data: data, reason: reason) }
+    }
+
+    public func hasVersions(of path: String) async -> Bool {
+        for part in parts where await part.hasVersions(of: path) { return true }
+        return false
+    }
+
+    public func sealVersions(
+        of path: String, as lockedPath: String, using encrypt: @Sendable (Data) -> Data?
+    ) async throws -> Int {
+        var count = 0
+        for part in parts { count += try await part.sealVersions(of: path, as: lockedPath, using: encrypt) }
+        return count
     }
 }

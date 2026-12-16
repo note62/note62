@@ -222,6 +222,25 @@ extension SyncStateStorage {
 /// Where versions go before sync overwrites or removes them (`docs/06-sync.md`, "Historie verzí").
 public protocol SyncHistory: Sendable {
     func preserve(path: String, data: Data, reason: SyncHistoryReason) async throws
+    /// Whether the history holds a version of `path`. Asked before a lock of another device is applied (cheap, no
+    /// content is read). The default is `false` (a history that keeps nothing).
+    func hasVersions(of path: String) async -> Bool
+    /// A note was locked (`path` became `lockedPath`): every version of `path` is replaced by its encrypted form,
+    /// filed under `lockedPath`, and the readable content is removed. Throws, with the readable versions still in
+    /// place, when a version cannot be encrypted. Returns the number of versions sealed. The default does nothing.
+    @discardableResult
+    func sealVersions(
+        of path: String, as lockedPath: String, using encrypt: @Sendable (Data) -> Data?
+    ) async throws -> Int
+}
+
+extension SyncHistory {
+    public func hasVersions(of path: String) async -> Bool { false }
+
+    @discardableResult
+    public func sealVersions(
+        of path: String, as lockedPath: String, using encrypt: @Sendable (Data) -> Data?
+    ) async throws -> Int { 0 }
 }
 
 public enum SyncHistoryReason: String, Codable, Sendable, Equatable {

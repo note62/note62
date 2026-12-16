@@ -54,6 +54,9 @@ public protocol SyncLocalStore: Sendable {
     func keepErasedCopy(_ data: Data, of path: String, at date: Date) async throws
     /// Removes the backups made before `cutoff`.
     func removeErasedCopies(olderThan cutoff: Date) async throws
+    /// Removes from the vault trash the readable copies of `path` (a note that was locked on another device: the
+    /// trash keeps files readable). Returns how many were removed. The default has no trash.
+    func forgetTrashed(_ path: String) async throws -> Int
 }
 
 /// A store that cannot keep the backup of an erased file.
@@ -66,6 +69,7 @@ extension SyncLocalStore {
     public func releaseWriters(_ path: String) async {}
     public func keepErasedCopy(_ data: Data, of path: String, at date: Date) async throws { throw NoErasedCopyStore() }
     public func removeErasedCopies(olderThan cutoff: Date) async throws {}
+    public func forgetTrashed(_ path: String) async throws -> Int { 0 }
 }
 
 /// The local backup of files that were removed for good because a lock record of another device said so
@@ -382,6 +386,16 @@ public struct VaultLocalStore: SyncLocalStore {
         // A journal record that was deleted elsewhere (pruned) is just removed: it is metadata, not content.
         if isJournal(path) { return try await erase(path) }
         try vault.moveToTrash(path)
+    }
+
+    public func forgetTrashed(_ path: String) async throws -> Int {
+        let trash = VaultTrash(vault: vault)
+        var removed = 0
+        for item in try trash.items()
+        where item.isFile && VaultPath.normalized(item.originalPath) == VaultPath.normalized(path) {
+            if try trash.deletePermanently(item) { removed += 1 }
+        }
+        return removed
     }
 
     public func erase(_ path: String) async throws {

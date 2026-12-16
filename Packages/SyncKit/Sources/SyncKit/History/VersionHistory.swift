@@ -227,6 +227,56 @@ public actor StoredVersionHistory: VersionHistory {
         }
     }
 
+    public func hasVersions(of path: String) async -> Bool {
+        guard let current = try? await loadedIndex() else { return false }
+        return current.versions.contains { $0.path == path }
+    }
+
+    /// Replaces every version of `path` by its encrypted content under `lockedPath` (a note that was locked: the
+    /// readable text must not stay in the history, docs/16). The encrypted blobs and the index are written first;
+    /// the readable blobs nothing else uses are deleted last, so an interruption leaves readable content at worst,
+    /// never a version without content. Nothing changes when a version cannot be encrypted. A version whose content
+    /// is missing holds no text and is dropped.
+    @discardableResult
+    public func sealVersions(
+        of path: String, as lockedPath: String, using encrypt: @Sendable (Data) -> Data?
+    ) async throws -> Int {
+        try await exclusively {
+            var current = try await loadedIndex()
+            let targets = current.versions.indices.filter { current.versions[$0].path == path }
+            guard !targets.isEmpty else { return 0 }
+            var sealed: [String: SealedContent] = [:]  // by the hash of the readable content
+            var dropped: Set<String> = []
+            for position in targets {
+                let hash = current.versions[position].hash
+                guard sealed[hash] == nil else { continue }
+                guard let data = try await storage.blob(hash: hash) else {
+                    dropped.insert(hash)
+                    continue
+                }
+                guard let encrypted = encrypt(data) else {
+                    throw HistoryError.contentMissing(current.versions[position].id)
+                }
+                sealed[hash] = SealedContent(
+                    hash: ContentHash.sha256Hex(encrypted), size: Int64(encrypted.count), data: encrypted)
+            }
+            for item in sealed.values { try await storage.saveBlob(item.data, hash: item.hash) }
+            for position in targets {
+                let hash = current.versions[position].hash
+                if let item = sealed[hash] {
+                    current.versions[position].path = lockedPath
+                    current.versions[position].hash = item.hash
+                    current.versions[position].size = item.size
+                }
+            }
+            current.versions.removeAll { $0.path == path && dropped.contains($0.hash) }
+            try await storage.saveIndex(current)
+            index = current
+            try await deleteUnusedBlobs(of: current)
+            return targets.count
+        }
+    }
+
     /// Removes the versions with these ids (the content nothing else uses goes with them).
     @discardableResult
     public func forget(versionIDs: Set<String>) async throws -> Int {
@@ -268,6 +318,12 @@ public actor StoredVersionHistory: VersionHistory {
             try await deleteUnusedBlobs(of: current)
             return removed.count
         }
+    }
+
+    private struct SealedContent {
+        var hash: String
+        var size: Int64
+        var data: Data
     }
 
     private func deleteUnusedBlobs(of current: HistoryIndex) async throws {
