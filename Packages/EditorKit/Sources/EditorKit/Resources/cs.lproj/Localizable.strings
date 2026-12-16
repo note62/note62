@@ -26,6 +26,7 @@
 "badge.orange" = "Oranžová";
 "badge.red" = "Červená";
 "badge.purple" = "Fialová";
+"callout.noIcon" = "Bez ikony";
 "badge.remove" = "Odstranit štítek";
 "accessory.tag" = "Vložit tag";
 "accessory.date" = "Vložit datum";
@@ -52,6 +53,15 @@
 "slash.callout-note" = "Callout: poznámka";
 "slash.callout-tip" = "Callout: tip";
 "slash.callout-warning" = "Callout: varování";
+"slash.callout-info" = "Callout: informace";
+"slash.callout-success" = "Callout: hotovo";
+"slash.callout-question" = "Callout: otázka";
+"slash.callout-bug" = "Callout: chyba";
+"slash.callout-example" = "Callout: příklad";
+"slash.callout-quote" = "Callout: citát";
+"slash.callout-you" = "Callout: ty";
+"slash.callout-agent" = "Callout: agent";
+"slash.callout-custom" = "Callout: vlastní název…";
 "slash.callout-danger" = "Callout: nebezpečí";
 "slash.table" = "Tabulka";
 "slash.code" = "Kódový blok";

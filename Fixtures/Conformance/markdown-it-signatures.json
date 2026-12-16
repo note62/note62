@@ -1920,6 +1920,39 @@
   "task": 1,
   "math": 1
  },
+ "note62:26": {
+  "callout": 1
+ },
+ "note62:27": {
+  "quote": 1
+ },
+ "note62:28": {
+  "quote": 1
+ },
+ "note62:29": {
+  "quote": 1
+ },
+ "note62:30": {
+  "quote": 1
+ },
+ "note62:31": {
+  "callout": 1
+ },
+ "note62:32": {
+  "quote": 1
+ },
+ "note62:33": {
+  "quote": 1
+ },
+ "note62:34": {
+  "callout": 1
+ },
+ "note62:35": {
+  "callout": 1
+ },
+ "note62:36": {
+  "quote": 1
+ },
  "vault:Areas/Sport.md": {
   "h1": 1,
   "item": 2,
@@ -2039,14 +2072,14 @@
  },
  "vault:format/Callouty.md": {
   "h1": 1,
-  "h2": 4,
+  "h2": 6,
   "quote": 1,
-  "callout": 25,
+  "callout": 37,
   "item": 2,
   "task": 2,
   "strong": 1,
   "link": 1,
-  "codeSpan": 17
+  "codeSpan": 20
  },
  "vault:format/Dalsi prvky.md": {
   "h1": 1,

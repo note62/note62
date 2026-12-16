@@ -167,12 +167,28 @@ a.view-daily::after { content: "\00a0\2022"; color: var(--n62-accent); }
 .view-undated h4 { margin: 0.8em 0 0.3em; font-size: 0.82em; text-transform: uppercase; letter-spacing: 0.05em; }
 @media print { .view-open { display: none; } .view-lanes { flex-wrap: wrap; } }
 
-/* callouts */
-.callout { --c: #0a84ff; margin: 1em 0; border-radius: 8px; border: 1px solid color-mix(in srgb, var(--c) 35%, transparent); background: color-mix(in srgb, var(--c) 9%, transparent); overflow: hidden; color: var(--n62-text); }
-.callout-info { --c: #0a84ff; } .callout-tip { --c: #00b3a4; } .callout-success { --c: #30b04f; }
-.callout-question { --c: #d9a400; } .callout-warning { --c: #ff9f0a; } .callout-danger { --c: #ff453a; }
-.callout-bug { --c: #ff453a; } .callout-example { --c: #8e5af2; } .callout-quote { --c: #8e8e93; }
-.callout-title { font-weight: 600; padding: 0.45em 0.9em; color: var(--c); list-style: none; }
+/* callouts: the color comes from the palette of badges (data-callout-color, written or the default of the type):
+   --cb is the base color, --cf the shade of the title and the icon. The look is set by the theme through
+   --n62-opt-callout-stripe: 0 is the frame, 1 the stripe (tinted background, a stronger stripe on the left). */
+.callout { --cb: #0a84ff; --cf: #0a64d6; --stripe: var(--n62-opt-callout-stripe, 0); margin: 1em 0; overflow: hidden; color: var(--n62-text);
+  border-radius: calc(8px - 2px * var(--stripe)); border: calc(1px * (1 - var(--stripe))) solid color-mix(in srgb, var(--cb) 35%, transparent);
+  background: color-mix(in srgb, var(--cb) calc(9% + 7% * var(--stripe)), transparent); box-shadow: inset calc(4px * var(--stripe)) 0 0 var(--cf); }
+.callout[data-callout-color="gray"] { --cb: #8e8e93; --cf: var(--n62-text-muted); }
+.callout[data-callout-color="blue"] { --cb: #0a84ff; --cf: #0a64d6; }
+.callout[data-callout-color="green"] { --cb: #30d158; --cf: #1b8a38; }
+.callout[data-callout-color="yellow"] { --cb: #ffd60a; --cf: #8a6d00; }
+.callout[data-callout-color="orange"] { --cb: #ff9f0a; --cf: #b25e00; }
+.callout[data-callout-color="red"] { --cb: #ff453a; --cf: #c4251d; }
+.callout[data-callout-color="purple"] { --cb: #bf5af2; --cf: #8a38b3; }
+:root[data-theme="dark"] .callout[data-callout-color="blue"] { --cf: #6fb1ff; }
+:root[data-theme="dark"] .callout[data-callout-color="green"] { --cf: #54d878; }
+:root[data-theme="dark"] .callout[data-callout-color="yellow"] { --cf: #ffd84a; }
+:root[data-theme="dark"] .callout[data-callout-color="orange"] { --cf: #ffb44d; }
+:root[data-theme="dark"] .callout[data-callout-color="red"] { --cf: #ff6b63; }
+:root[data-theme="dark"] .callout[data-callout-color="purple"] { --cf: #d58cf5; }
+:root[data-theme="dark"] .callout { background: color-mix(in srgb, var(--cb) calc(9% + 5% * var(--stripe)), transparent); }
+.callout-title { font-weight: calc(600 + 100 * var(--stripe)); padding: 0.45em 0.9em; color: var(--cf); list-style: none; }
+.callout-icon { display: inline-block; width: 1.15em; height: 1.15em; vertical-align: -0.22em; margin-right: 0.5em; }
 details.callout > summary { cursor: pointer; }
 details.callout > summary::before { content: "\25B8"; display: inline-block; margin-right: 0.45em; transition: transform 0.12s; }
 details.callout[open] > summary::before { transform: rotate(90deg); }

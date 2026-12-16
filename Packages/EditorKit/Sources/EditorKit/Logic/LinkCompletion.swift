@@ -16,6 +16,8 @@ public struct LinkCompletionContext: Equatable, Sendable {
         case tag
         /// After a `/` that opens the menu of commands (`SlashMenu`).
         case slash
+        /// After the `.` of a class in the braces of a callout, `> [!tip]{.` (`CalloutCompletion`).
+        case calloutClass
     }
 
     /// What follows the part that is replaced.
@@ -63,6 +65,8 @@ public struct LinkSuggestion: Equatable, Sendable, Identifiable {
         case badgeColor
         /// Removes a badge (keeps its text).
         case badgeRemove
+        /// A color or an icon in the braces of a callout; `insertText` is its name.
+        case calloutClass
     }
 
     public var kind: Kind
@@ -150,7 +154,8 @@ public enum LinkCompletion {
         let insert = suggestion.insertText
         let length = (insert as NSString).length
         // `every …` and `#tag` are not links: the typed part is replaced and nothing is added.
-        if context.stage == .recurrence || context.stage == .tag || context.stage == .slash {
+        let isPlainInsertion: Bool = [.recurrence, .tag, .slash, .calloutClass].contains(context.stage)
+        if isPlainInsertion {
             return TextEdit(
                 range: context.range, replacement: insert,
                 selection: NSRange(location: context.range.location + length, length: 0))

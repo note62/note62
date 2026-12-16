@@ -18,6 +18,8 @@ public enum AppIcon: String, CaseIterable, Sendable {
     case circleFilled = "circle-filled"
     case inProgress = "circle-dot"
     case tip = "lightbulb"
+    case help = "circle-help"
+    case bug = "bug"
 
     // Actions
     case add = "square-plus"
@@ -100,6 +102,7 @@ public enum AppIcon: String, CaseIterable, Sendable {
     case tasks = "list-todo"
     case tasksOff = "list-x"
     case agent = "bot"
+    case user = "user"
     case views = "layers"
     case kanban = "columns-3"
     case table = "table"

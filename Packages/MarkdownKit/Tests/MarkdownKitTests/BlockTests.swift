@@ -86,7 +86,8 @@ import Testing
     #expect(texts(note, .quote) == ["> plain quote\n", "> [!tip] not first\n"])
     #expect(texts("> a\n> > b\n", .quoteMarker) == [">", ">", ">"])
     #expect(texts("> [!note]\n> > [!tip]\n", .calloutMarker) == ["[!note]", "[!tip]"])
-    #expect(texts("> [!bad type] x\n", .calloutMarker).isEmpty)
+    #expect(texts("> [!own name] x\n", .calloutMarker) == ["[!own name]"])
+    #expect(texts("> [!unclosed x\n", .calloutMarker).isEmpty)
     // Without a space after `>`.
     #expect(texts(">#tag\n", .tag) == ["#tag"])
 }

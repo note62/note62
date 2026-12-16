@@ -98,7 +98,7 @@ public struct SlashTemplate: Equatable, Sendable {
 /// pure; the platform shows the list and applies the edit.
 public enum SlashMenu {
     /// How many commands the list shows at most.
-    public static let limit = 30
+    public static let limit = 40
     /// The longest word that is searched: behind it the `/` was only a slash.
     public static let maxQueryLength = 24
 
@@ -150,13 +150,31 @@ public enum SlashMenu {
         item("bullets", "List", "Seznam", .bulletList, .lists, keywords: ["bullet", "odrazky", "list"]),
         item("numbers", "Numbered list", "Číslovaný seznam", .numberedList, .lists, keywords: ["ordered", "cisla"]),
         item("quote", "Quote", "Citace", .quote, keywords: ["blockquote"]),
-        item("callout-note", "Callout: note", "Callout: poznámka", .info, keywords: ["callout", "note"]),
+        item("callout-note", "Callout: note", "Callout: poznámka", .edit, keywords: ["callout", "note"]),
+        item("callout-info", "Callout: info", "Callout: informace", .info, keywords: ["callout", "info", "informace"]),
         item("callout-tip", "Callout: tip", "Callout: tip", .tip, keywords: ["callout", "hint"]),
+        item(
+            "callout-success", "Callout: success", "Callout: hotovo", .checkCircle,
+            keywords: ["callout", "done", "check", "hotovo"]),
+        item(
+            "callout-question", "Callout: question", "Callout: otázka", .help,
+            keywords: ["callout", "help", "faq", "otazka"]),
         item(
             "callout-warning", "Callout: warning", "Callout: varování", .alert,
             keywords: ["callout", "caution", "varovani"]),
         item(
             "callout-danger", "Callout: danger", "Callout: nebezpečí", .danger, keywords: ["callout", "error"]),
+        item("callout-bug", "Callout: bug", "Callout: chyba", .bug, keywords: ["callout", "bug", "chyba"]),
+        item(
+            "callout-example", "Callout: example", "Callout: příklad", .bulletList,
+            keywords: ["callout", "example", "priklad"]),
+        item("callout-quote", "Callout: quote", "Callout: citát", .quote, keywords: ["callout", "cite", "citat"]),
+        item(
+            "callout-you", "Callout: you", "Callout: ty", .user, keywords: ["callout", "you", "ty", "user", "uzivatel"]),
+        item("callout-agent", "Callout: agent", "Callout: agent", .agent, keywords: ["callout", "agent", "ai", "bot"]),
+        item(
+            "callout-custom", "Callout: custom name…", "Callout: vlastní název…", .editLine,
+            keywords: ["callout", "custom", "vlastni", "nazev", "name"]),
         item("table", "Table", "Tabulka", .table, keywords: ["grid"]),
         item(
             "code", "Code block", "Kódový blok", .codeBlock, keywords: ["fence", "kod"]),
@@ -247,7 +265,13 @@ public enum SlashMenu {
         "h1": ("# ", ""), "h2": ("## ", ""), "h3": ("### ", ""),
         "task": ("- [ ] ", ""), "bullets": ("- ", ""), "numbers": ("1. ", ""), "quote": ("> ", ""),
         "callout-note": ("> [!note]\n> ", ""), "callout-tip": ("> [!tip]\n> ", ""),
+        "callout-info": ("> [!info]\n> ", ""), "callout-success": ("> [!success]\n> ", ""),
+        "callout-question": ("> [!question]\n> ", ""), "callout-bug": ("> [!bug]\n> ", ""),
+        "callout-example": ("> [!example]\n> ", ""), "callout-quote": ("> [!quote]\n> ", ""),
         "callout-warning": ("> [!warning]\n> ", ""), "callout-danger": ("> [!danger]\n> ", ""),
+        "callout-you": ("> [!you]\n> ", ""), "callout-agent": ("> [!agent]\n> ", ""),
+        // the caret goes into the name: `> [!‸]`
+        "callout-custom": ("> [!", "]\n> "),
         "table": ("| ", " |  |\n| --- | --- |\n|  |  |"),
         "code": ("```\n", "\n```"), "mermaid": ("```mermaid\n", "\n```"),
         "plantuml": ("```plantuml\n@startuml\n", "\n@enduml\n```"), "math": ("$$\n", "\n$$"),
