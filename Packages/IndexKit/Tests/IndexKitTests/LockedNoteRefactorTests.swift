@@ -47,7 +47,7 @@ final class FakeLocks: LockedNoteAccess, @unchecked Sendable {
     }
 
     /// Files a note includes with `!include <path>` lines (relative to the note), as stored.
-    func usedFiles(in text: String, of note: String) throws -> [String] {
+    func includedFiles(in text: String, of note: String) throws -> [String] {
         let folder = VaultPath.parent(of: note)
         return text.split(separator: "\n").compactMap { line -> String? in
             guard line.hasPrefix("!include ") else { return nil }
@@ -290,7 +290,7 @@ struct LockedNoteRefactorTests {
         let plan = try await refactor.planMove(from: "Inbox/Secret.md.n62lock", to: "Archive/Secret.md.n62lock")
         // The broken note may link to the attachment: it is not taken for used by one note alone.
         #expect(plan.moves.map(\.to) == ["Archive/Secret.md.n62lock"])
-        #expect(plan.warnings.contains { $0.kind == .attachmentNotMoved && $0.path == "Inbox/attachments/mine.png" })
+        #expect(plan.warnings.contains { $0.kind == .attachmentNotMoved })
     }
 
     @Test func aFailedWriteOfTheSecondLockedNoteRollsTheFirstBack() async throws {
@@ -339,6 +339,39 @@ struct LockedNoteRefactorTests {
         await #expect(throws: LinkRefactorError.invalidDestination("Archive")) {
             try await refactor.planMove(from: "Box", to: "Archive")
         }
+    }
+    @Test func aFileTheMovedNoteIncludesStaysAndTheNoteIsWarned() async throws {
+        let (fx, _, refactor) = try fixture(
+            locked: ["Inbox/Secret.md": "![d](attachments/common.puml)\n!include attachments/common.puml\n"],
+            protected: ["Inbox/attachments/common.puml": "@startuml"])
+        try await fx.sync()
+        let plan = try await refactor.planMove(from: "Inbox/Secret.md.n62lock", to: "Archive/Secret.md.n62lock")
+        // The include is relative to the note and is not rewritten: the file stays and the note is told.
+        #expect(plan.moves.map(\.to) == ["Archive/Secret.md.n62lock"])
+        #expect(plan.warnings.contains { $0.kind == .attachmentNotMoved && $0.path == "Inbox/attachments/common.puml" })
+        #expect(plan.warnings.contains { $0.kind == .cannotKeepLink && $0.path == "Inbox/Secret.md" })
+    }
+
+    @Test func aFileAReadableNoteIncludesStaysWhereItIs() async throws {
+        let (fx, _, refactor) = try fixture(
+            files: ["Inbox/Plain.md": "```plantuml\n!include attachments/shared.puml\n```\n"],
+            locked: ["Inbox/Secret.md": "![d](attachments/shared.puml)\n"],
+            protected: ["Inbox/attachments/shared.puml": "@startuml"])
+        // The note includes the file by a line; the index knows no link of it.
+        try fx.env.write("Inbox/Plain.md", "!include attachments/shared.puml\n")
+        try await fx.sync()
+        let plan = try await refactor.planMove(from: "Inbox/Secret.md.n62lock", to: "Archive/Secret.md.n62lock")
+        #expect(plan.moves.map(\.to) == ["Archive/Secret.md.n62lock"])
+    }
+
+    @Test func aDiagramFileThatIncludesAnotherKeepsItInPlace() async throws {
+        let (fx, _, refactor) = try fixture(
+            files: ["Inbox/flow.puml": "!include attachments/common.puml\n"],
+            locked: ["Inbox/Secret.md": "![c](attachments/common.puml)\n"],
+            protected: ["Inbox/attachments/common.puml": "@startuml"])
+        try await fx.sync()
+        let plan = try await refactor.planMove(from: "Inbox/Secret.md.n62lock", to: "Archive/Secret.md.n62lock")
+        #expect(plan.moves.map(\.to) == ["Archive/Secret.md.n62lock"])
     }
 }
 // swiftlint:enable large_tuple

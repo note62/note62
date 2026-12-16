@@ -11,10 +11,10 @@ import VaultKit
 public protocol LockedNoteAccess: Sendable {
     /// The text of the locked note, decrypted in memory (BOM dropped), and whether the plain text started with a BOM.
     func read(_ path: String) throws -> (text: String, hasBOM: Bool)
-    /// The files (as stored: a protected one has the suffix) that a note with this text uses besides the links it has:
-    /// what its PlantUML diagrams include with `!include`, also inside the diagrams it embeds (the rules of the
-    /// preview). Locked notes are read in memory, so only the host can tell. Not the files the links point to.
-    func usedFiles(in text: String, of note: String) throws -> [String]
+    /// The files (as stored: a protected one has the suffix) that a note, or a diagram file, with this text includes
+    /// with `!include`: in its PlantUML diagrams and in the diagrams it embeds (the rules of the preview). Locked
+    /// notes are read in memory, so only the host can tell. Not the files the links point to.
+    func includedFiles(in text: String, of note: String) throws -> [String]
     /// Replaces the text of the locked note with `text` (with the BOM when `bom`), encrypted, while the note is still
     /// `expected` (as ``read(_:)`` gives it, compared after ``NoteText/normalized(_:)`` on both sides).
     /// - Throws: ``VaultError/conflict(_:)`` when the note differs from `expected`.

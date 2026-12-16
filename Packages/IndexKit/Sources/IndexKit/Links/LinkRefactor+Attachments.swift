@@ -11,6 +11,24 @@ extension LinkRefactor {
 
     // MARK: Attachments of a moved note
 
+    /// The files that stay where they are because a diagram includes them (the include is relative to the note that
+    /// has it and is not rewritten), and the warning for the moved note when it includes a file itself. `nil` when
+    /// that cannot be told (a note cannot be read, the host cannot decide): nothing goes along then.
+    func includeConstraints(
+        of note: String, text: String, in snapshot: LinkSnapshot, overlay: LockedOverlay
+    ) -> (Set<String>, [LinkWarning])? {
+        guard let included = includedByAnyone(in: snapshot, overlay: overlay) else { return nil }
+        guard let own = try? includedFiles(by: text, of: note, in: snapshot, overlay: overlay) else { return nil }
+        var warnings: [LinkWarning] = []
+        if let first = own.first {
+            warnings.append(
+                LinkWarning(
+                    kind: .cannotKeepLink, path: note,
+                    message: "A diagram includes \(first): after the move the include may not find the file."))
+        }
+        return (included, warnings)
+    }
+
     func exclusiveAttachments(
         of note: String, to destination: String, in snapshot: LinkSnapshot, keepingInPlace: Set<String>,
         overlay: LockedOverlay?
@@ -20,14 +38,25 @@ extension LinkRefactor {
         let lockedUsers = try lockedFileUsers(in: snapshot, overlay: overlay)
         var used: [String] = []
         var seen: Set<String> = []
-        // What the diagrams of the note include is not in its links; when the host cannot tell, nothing goes along.
-        guard let files = try? filesUsed(by: text, of: note, in: snapshot, overlay: overlay) else {
-            return (
-                [],
-                [LinkWarning(kind: .attachmentNotMoved, path: note, message: "The files the note uses are not known.")]
-            )
+        // What diagrams include with `!include` is not in the links: such a file stays where it is.
+        var warnings: [LinkWarning] = []
+        var included: Set<String> = []
+        if let overlay {
+            guard let found = includeConstraints(of: note, text: text, in: snapshot, overlay: overlay) else {
+                return (
+                    [],
+                    [
+                        LinkWarning(
+                            kind: .attachmentNotMoved, path: note, message: "Which files diagrams include is not known."
+                        )
+                    ]
+                )
+            }
+            (included, warnings) = found
         }
-        for path in files where seen.insert(Keys.path(path)).inserted { used.append(path) }
+        for path in linkedFiles(by: text, of: note, in: snapshot) where seen.insert(Keys.path(path)).inserted {
+            used.append(path)
+        }
         // A locked note that cannot be read may link to any of them: none is taken for used by this note alone.
         if overlay != nil, lockedUsers == nil {
             let warnings = used.map {
@@ -39,53 +68,61 @@ extension LinkRefactor {
         }
         let folder = VaultPath.join(VaultPath.parent(of: destination), "attachments")
         var moves: [PlannedMove] = []
-        var warnings: [LinkWarning] = []
         var taken: Set<String> = []
         for path in used {
             if keepingInPlace.contains(where: { VaultPath.isDescendant(path, of: $0) }) { continue }
-            var others = try await index.notesLinking(toAttachment: path).filter { Keys.path($0) != Keys.path(note) }
-            if overlay?.isStoredLocked(path) == true {
-                // The index does not know a protected attachment by its plain name: a note that links to a file of
-                // that name may mean it.
-                others += try await index.notesLinking(toNames: [Keys.fileName(of: path)]).filter {
-                    Keys.path($0) != Keys.path(note)
-                }
+            if included.contains(Keys.path(path)) {
+                warnings.append(
+                    LinkWarning(
+                        kind: .attachmentNotMoved, path: path,
+                        message: "A diagram includes the file with !include; it stays where it is."))
+                continue
             }
-            others += (lockedUsers?[Keys.path(path)] ?? []).filter { $0 != Keys.path(note) }
-            guard others.isEmpty else { continue }
+            let users = try await otherUsers(of: path, besides: note, lockedUsers: lockedUsers, overlay: overlay)
+            guard !users else { continue }
             if Keys.path(VaultPath.parent(of: path)) == Keys.path(folder) { continue }
             let target = VaultPath.join(folder, VaultPath.name(of: path))
-            if isBlocked(target, in: snapshot) {
-                warnings.append(
-                    LinkWarning(
-                        kind: .attachmentNotMoved, path: path,
-                        message: "A file is where the folder of \(target) should be; the attachment stays where it is.")
-                )
-                continue
-            }
-            let storedTarget = overlay?.isStoredLocked(path) == true ? LockedOverlay.stored(target) : target
-            if vault.isExcluded(storedTarget, isDirectory: false) {
-                warnings.append(
-                    LinkWarning(
-                        kind: .attachmentNotMoved, path: path,
-                        message: "\(target) is in an ignored place; the attachment stays where it is."))
-                continue
-            }
-            let occupied =
-                snapshot.containsFile(at: target) || snapshot.containsNote(at: target)
-                || !taken.insert(Keys.path(target)).inserted
-                || ((try? vault.url(for: target)).map { FileManager.default.fileExists(atPath: $0.path) } ?? false)
-                || (overlay != nil && Self.exists(LockedOverlay.stored(target), in: vault))
-            if occupied {
-                warnings.append(
-                    LinkWarning(
-                        kind: .attachmentNotMoved, path: path,
-                        message: "\(target) exists already; the attachment stays where it is."))
+            let alreadyTaken = !taken.insert(Keys.path(target)).inserted
+            if let reason = targetRefusal(target, for: path, in: snapshot, overlay: overlay, taken: alreadyTaken) {
+                warnings.append(LinkWarning(kind: .attachmentNotMoved, path: path, message: reason))
                 continue
             }
             moves.append(PlannedMove(from: path, to: target, kind: .attachment, reason: .exclusiveAttachment))
         }
         return (moves, warnings)
+    }
+
+    /// Whether a note other than `note` uses the attachment (the index knows the links of readable notes; protected
+    /// attachments are known there only by their name, and the links of locked notes were read in memory).
+    func otherUsers(
+        of path: String, besides note: String, lockedUsers: [String: [String]]?, overlay: LockedOverlay?
+    ) async throws -> Bool {
+        var others = try await index.notesLinking(toAttachment: path).filter { Keys.path($0) != Keys.path(note) }
+        if overlay?.isStoredLocked(path) == true {
+            others += try await index.notesLinking(toNames: [Keys.fileName(of: path)]).filter {
+                Keys.path($0) != Keys.path(note)
+            }
+        }
+        others += (lockedUsers?[Keys.path(path)] ?? []).filter { $0 != Keys.path(note) }
+        return !others.isEmpty
+    }
+
+    /// Why the attachment cannot go to `target` (it stays where it is), or `nil`.
+    func targetRefusal(
+        _ target: String, for path: String, in snapshot: LinkSnapshot, overlay: LockedOverlay?, taken: Bool
+    ) -> String? {
+        if isBlocked(target, in: snapshot) {
+            return "A file is where the folder of \(target) should be; the attachment stays where it is."
+        }
+        let storedTarget = overlay?.isStoredLocked(path) == true ? LockedOverlay.stored(target) : target
+        if vault.isExcluded(storedTarget, isDirectory: false) {
+            return "\(target) is in an ignored place; the attachment stays where it is."
+        }
+        let occupied =
+            snapshot.containsFile(at: target) || snapshot.containsNote(at: target) || taken
+            || ((try? vault.url(for: target)).map { FileManager.default.fileExists(atPath: $0.path) } ?? false)
+            || (overlay != nil && Self.exists(LockedOverlay.stored(target), in: vault))
+        return occupied ? "\(target) exists already; the attachment stays where it is." : nil
     }
 
     /// A part of the path above the target is a file (a note, an attachment or something on the disk).

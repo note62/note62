@@ -62,12 +62,8 @@ extension LinkRefactor {
         return onDisk
     }
 
-    /// The files the note with this `text` uses, by their plain names: the ones it links to, and (for a note the host
-    /// reads) the ones its diagrams include (`!include`, also inside the diagrams it embeds), which the links do not
-    /// show. The host decides the latter, with the rules of the preview (``LockedNoteAccess/usedFiles(in:of:)``).
-    func filesUsed(
-        by text: String, of note: String, in snapshot: LinkSnapshot, overlay: LockedOverlay?
-    ) throws -> [String] {
+    /// The files a note links to, by their plain names.
+    func linkedFiles(by text: String, of note: String, in snapshot: LinkSnapshot) -> [String] {
         var files: [String] = []
         for link in MarkdownDocument(text).links {
             guard let parsed = ParsedLink(link), !parsed.target.isEmpty,
@@ -75,13 +71,42 @@ extension LinkRefactor {
             else { continue }
             files.append(path)
         }
-        if let overlay, let locked {
-            for stored in try locked.usedFiles(in: text, of: note) {
-                let plain = overlay.plain(stored)
-                if snapshot.containsFile(at: plain) { files.append(plain) }
-            }
-        }
         return files
+    }
+
+    /// The files the diagrams of a note include with `!include` (also inside the diagrams it embeds), by their plain
+    /// names. The links do not show them; the host decides, with the rules of the preview
+    /// (``LockedNoteAccess/includedFiles(in:of:)``).
+    func includedFiles(
+        by text: String, of note: String, in snapshot: LinkSnapshot, overlay: LockedOverlay
+    ) throws -> [String] {
+        guard let locked, text.contains("!include") else { return [] }
+        let stored = try locked.includedFiles(in: text, of: note)
+        return stored.map { overlay.plain($0) }.filter { snapshot.containsFile(at: $0) }
+    }
+
+    /// The files (by `Keys.path`) that any note, or any diagram file, includes with `!include`: such a file never goes
+    /// along with a moved note, because the include is relative to the note that has it and is not rewritten. `nil`
+    /// when that cannot be told (a note cannot be read, the host cannot decide): nothing goes along then.
+    func includedByAnyone(in snapshot: LinkSnapshot, overlay: LockedOverlay) -> Set<String>? {
+        var included: Set<String> = []
+        var sources =
+            snapshot.notes.map(\.path) + snapshot.files.filter { DiagramFile(fileName: VaultPath.name(of: $0)) != nil }
+        sources = sources.filter { !overlay.isStoredLocked($0) || overlay.isLockedNote($0) }
+        for path in sources {
+            let text: String
+            if overlay.isLockedNote(path) {
+                guard let read = try? readLocked(path).text else { return nil }
+                text = read
+            } else {
+                // Notes and diagram files are plain files here (a protected diagram is not read: nobody can include it).
+                guard let read = try? vault.readNote(at: path) else { continue }
+                text = read
+            }
+            guard let files = try? includedFiles(by: text, of: path, in: snapshot, overlay: overlay) else { return nil }
+            included.formUnion(files.map(Keys.path))
+        }
+        return included
     }
 
     /// The files each locked note links to (by `Keys.path`), read in memory; `nil` without locked notes in view or when
@@ -90,10 +115,10 @@ extension LinkRefactor {
         guard let overlay else { return [:] }
         var users: [String: [String]] = [:]
         for note in overlay.notes {
-            guard let text = try? readLocked(note).text,
-                let files = try? filesUsed(by: text, of: note, in: snapshot, overlay: overlay)
-            else { return nil }
-            for path in files { users[Keys.path(path), default: []].append(Keys.path(note)) }
+            guard let text = try? readLocked(note).text else { return nil }
+            for path in linkedFiles(by: text, of: note, in: snapshot) {
+                users[Keys.path(path), default: []].append(Keys.path(note))
+            }
         }
         return users
     }

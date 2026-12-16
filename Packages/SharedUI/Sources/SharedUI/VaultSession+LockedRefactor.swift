@@ -55,15 +55,15 @@ struct LockedNotesDisk: LockedNoteAccess {
         return (note.text, note.plain.starts(with: Self.bom))
     }
 
-    /// The files a note uses by what its diagrams include: one place decides "who uses a file" for the trash and for the
-    /// move (``AttachmentProtection/filesUsed(by:of:in:)``). It throws when the vault cannot be read as a whole.
-    func usedFiles(in text: String, of note: String) throws -> [String] {
+    /// The files the diagrams of a note include: the same rules as the preview and as "who uses a file" of the trash
+    /// (``AttachmentProtection/split(usedBy:of:in:)``). It throws when the vault cannot be read as a whole.
+    func includedFiles(in text: String, of note: String) throws -> [String] {
         guard let tree = inventory.tree(of: vault) else {
             throw VaultError.io(path: note, message: "The vault cannot be read as a whole.")
         }
         let context = AttachmentProtection.UsageContext(
             index: NoteLinkIndex(root: tree), tree: tree, vault: vault, session: session)
-        return AttachmentProtection.filesUsed(by: text, of: note, in: context)
+        return AttachmentProtection.split(usedBy: text, of: note, in: context).included
     }
 
     func replace(_ path: String, with text: String, bom: Bool, ifUnchangedFrom expected: String) throws {
