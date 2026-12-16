@@ -10,6 +10,7 @@ on purpose, bump its version, run this script and update the expected values in 
 """
 import base64
 import hashlib
+import subprocess
 import hmac
 import json
 import unicodedata
@@ -56,11 +57,21 @@ print("longest", len(component("a" * 175, "")))
 vault_id = b64u(bytes(range(0x60, 0x70)))
 check = hmac.new(hkdf(key, b"", b"N62 key check v1"), vault_id.encode(), hashlib.sha256).digest()
 kdf_salt = bytes(range(0x40, 0x50))
-iterations = 1000
+# Argon2id (RFC 9106, v1.3) with small costs for the test policy; the production default is t = 3, m = 65536, p = 1.
+# Python has no Argon2 in the standard library: the tag comes from `openssl kdf` (OpenSSL 3.2 or newer).
+iterations, memory_kib, parallelism = 2, 64, 1
 password = unicodedata.normalize("NFC", "correct horse Příliš")
-kek = hashlib.pbkdf2_hmac("sha256", password.encode(), kdf_salt, iterations, 32)
+kek = subprocess.run(
+    [
+        "openssl", "kdf", "-keylen", "32", "-kdfopt", f"hexpass:{password.encode().hex()}",
+        "-kdfopt", f"hexsalt:{kdf_salt.hex()}", "-kdfopt", f"iter:{iterations}", "-kdfopt", f"memcost:{memory_kib}",
+        "-kdfopt", f"lanes:{parallelism}", "-kdfopt", "threads:1", "-binary", "ARGON2ID",
+    ],
+    check=True, capture_output=True,
+).stdout
+# The AAD binds the algorithm and every cost parameter (t, m, p), then the salt.
 password_aad = (
-    f"N62VAULT 1\npassword\n{vault_id}\nAES-256-GCM\nPBKDF2-HMAC-SHA256\n{iterations}\n{b64(kdf_salt)}".encode()
+    f"N62VAULT 1\npassword\n{vault_id}\nAES-256-GCM\nArgon2id\n{iterations}\n{b64(kdf_salt)}\n{memory_kib}\n{parallelism}".encode()
 )
 password_nonce = bytes(range(0x50, 0x5C))
 password_sealed = AESGCM(kek).encrypt(password_nonce, key, password_aad)
@@ -79,7 +90,10 @@ header = {
     "vaultID": vault_id,
     "cipher": "AES-256-GCM",
     "keyCheck": b64(check),
-    "kdf": {"alg": "PBKDF2-HMAC-SHA256", "iterations": iterations, "salt": b64(kdf_salt)},
+    "kdf": {
+        "alg": "Argon2id", "iterations": iterations, "memoryKiB": memory_kib, "parallelism": parallelism,
+        "salt": b64(kdf_salt),
+    },
     "passwordWrap": {"nonce": b64(password_nonce), "sealed": b64(password_sealed)},
     "recoveryWrap": {"nonce": b64(recovery_nonce), "sealed": b64(recovery_sealed)},
 }

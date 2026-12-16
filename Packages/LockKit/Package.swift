@@ -8,7 +8,7 @@ let package = Package(
         .library(name: "LockKit", targets: ["LockKit"])
     ],
     dependencies: [
-        // CryptoKit je jen na Apple; swift-crypto má stejné API na Linuxu (obsahuje HPKE a v `_CryptoExtras` PBKDF2).
+        // CryptoKit je jen na Apple; swift-crypto má stejné API na Linuxu (obsahuje HPKE).
         .package(url: "https://github.com/apple/swift-crypto.git", "4.0.0"..<"5.0.0")
     ],
     targets: [
@@ -28,7 +28,6 @@ let package = Package(
             dependencies: [
                 "CArgon2",
                 .product(name: "Crypto", package: "swift-crypto"),
-                .product(name: "_CryptoExtras", package: "swift-crypto"),
             ]
         ),
         .testTarget(name: "LockKitTests", dependencies: ["LockKit"]),

@@ -63,7 +63,7 @@ import Testing
         var changed = made.header
         try changed.setPassword(
             "another password", for: made.key, nonce: Data(repeating: 7, count: 12),
-            kdf: .init(alg: VaultHeader.PasswordKDF.pbkdf2, iterations: 2000, salt: Data(repeating: 9, count: 16)),
+            kdf: fastEncryption.passwordKDF(salt: Data(repeating: 9, count: 16)),
             policy: fastEncryption.policy)
         let accepted = try cipher.acceptedReplacement(try changed.encoded())
         #expect(accepted.vaultID == made.header.vaultID)
@@ -83,8 +83,39 @@ import Testing
         }
         var unknown = made.header
         unknown.kdf.alg = "scrypt"
-        #expect(throws: VaultEncryptionError.unsupportedKDF) {
+        #expect(throws: VaultEncryptionError.unsupportedKDF("scrypt")) {
             _ = try cipher.acceptedReplacement(try unknown.encoded())
+        }
+        var pbkdf2 = made.header
+        pbkdf2.kdf = .init(alg: "PBKDF2-HMAC-SHA256", iterations: 600_000, salt: Data(repeating: 9, count: 16))
+        #expect(throws: VaultEncryptionError.unsupportedKDF("PBKDF2-HMAC-SHA256")) {
+            _ = try cipher.acceptedReplacement(try pbkdf2.encoded())
+        }
+        // The server must neither weaken nor inflate the Argon2id costs, nor drop the fields.
+        let standard = try VaultTransportCipher(key: made.key, header: made.header, policy: .standard)
+        let hostileEdits: [(String, (inout VaultHeader) -> Void)] = [
+            ("too little memory", { $0.kdf.memoryKiB = 8 }),
+            ("too much memory", { $0.kdf.memoryKiB = 1 << 30 }),
+            ("one pass", { $0.kdf.iterations = 1 }),
+            ("a thousand passes", { $0.kdf.iterations = 1000 }),
+            ("too many lanes", { $0.kdf.parallelism = 64 }),
+            ("no lanes", { $0.kdf.parallelism = 0 }),
+            ("no memory field", { $0.kdf.memoryKiB = nil }),
+            ("no lanes field", { $0.kdf.parallelism = nil }),
+            ("a short salt", { $0.kdf.salt = Data(repeating: 1, count: 8) }),
+        ]
+        for (label, edit) in hostileEdits {
+            var hostile = made.header
+            edit(&hostile)
+            // The standard policy refuses every one of them (the test header itself is below its minimum memory).
+            #expect(throws: VaultEncryptionError.kdfParametersOutOfRange, "\(label), standard policy") {
+                _ = try standard.acceptedReplacement(try hostile.encoded())
+            }
+        }
+        var inflated = made.header
+        inflated.kdf.memoryKiB = 1 << 30
+        #expect(throws: VaultEncryptionError.kdfParametersOutOfRange) {
+            _ = try cipher.acceptedReplacement(try inflated.encoded())
         }
         #expect(throws: VaultEncryptionError.self) { _ = try cipher.acceptedReplacement(Data("{}".utf8)) }
     }

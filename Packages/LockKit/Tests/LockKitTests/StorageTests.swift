@@ -33,7 +33,7 @@ import Testing
         let text = text(try LockKeyStorage.encode(created.file))
         #expect(!text.contains("supersecret-password"))
         #expect(!text.contains(created.unlocked.rawPrivateKey.base64EncodedString()))
-        #expect(text.contains("PBKDF2-HMAC-SHA256"))
+        #expect(text.contains("Argon2id"))
     }
 
     @Test func overwritingAKeyFileKeepsOtherPairs() throws {

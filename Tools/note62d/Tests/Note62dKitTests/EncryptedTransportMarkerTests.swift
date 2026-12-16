@@ -245,6 +245,15 @@ struct EncryptedTransportMarkerTests {
         #expect(!FileManager.default.fileExists(atPath: setup.files.probe.path))
     }
 
+    @Test func statusShowsTheArgon2idHeader() async throws {
+        let setup = try await EncryptedEnv()
+        let status = try EncryptionCommands.status(
+            configuration: setup.env.server.configuration, encryption: cheapEncryption)
+        #expect(status.contains("Key derivation: Argon2id, 2 pass(es), 64 KiB, 1 lane(s)"))
+        let old = VaultHeader.PasswordKDF(alg: "PBKDF2-HMAC-SHA256", iterations: 600_000, salt: Data(count: 16))
+        #expect(EncryptionCommands.describe(old).contains("unsupported"))
+    }
+
     @Test func theStatusDoesNotWalkTheFoldersTheConfigurationExcludes() async throws {
         let setup = try await EncryptedEnv(adjust: { $0.vaults[0].excludedFolders = ["Skryté"] })
         let longName = String(repeating: "y", count: 200) + ".md"

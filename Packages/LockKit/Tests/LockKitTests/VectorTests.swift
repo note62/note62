@@ -52,7 +52,8 @@ import Testing
     }
 
     @Test func passwordWrapWithFixedInputs() throws {
-        let kdf = KDFParameters(iterations: 5, salt: Data((0x10..<0x20).map { UInt8($0) }))
+        let kdf = KDFParameters.argon2id(
+            timeCost: 5, memoryKiB: 8, parallelism: 1, salt: Data((0x10..<0x20).map { UInt8($0) }))
         let nonce = (0..<12).map { UInt8(0xB0 + $0) }
         let wrap = try LockKeyFile.makePasswordWrap(
             secret: Self.privateKey, identity: Self.identity,
@@ -61,11 +62,12 @@ import Testing
         #expect(wrap.wrap.nonce == Data(nonce))
         #expect(
             wrap.wrap.ciphertext.base64EncodedString()
-                == "3DkQm16nuG3H8F9qypvcEB6fpc7uZJDbRENYu3gqYPvFMZAC8yNBIDfBNL/NXNAu")
+                == "slg/1ZcLzK0vxsdCa/+m+Gqn+uC9jldXKYTIhkRXTSjc/Rmon/6Qzne6/zUGHhv5")
+        // Argon2id t = 5, m = 8 KiB, p = 1, password pw, salt 10 ... 1f: the same tag from `openssl kdf ... ARGON2ID`.
         let derived = try kdf.deriveKey(password: "pw", policy: Fixtures.policy)
         #expect(
             derived.withUnsafeBytes { Data($0) }.hexString
-                == "90b33197c17cc0a6f5b6555ecb65c88de2498fc3dadedf0c291ab0c6e8c9df82")
+                == "e9cd84cab5cfc7941c351d01aec7cbf48a01b5aa21f9d11b217cc1c51ec0ad30")
     }
 
     @Test func recoveryWrapWithFixedInputs() throws {
@@ -76,19 +78,6 @@ import Testing
         #expect(
             wrap.ciphertext.base64EncodedString()
                 == "Z+0xnWBhGcB6r48JA+LinknDQFCc7EG+wxJyEHeXphqWwkASf1XH29eUXVwAuR7M")
-    }
-
-    @Test func pbkdf2KnownAnswers() throws {
-        // hashlib.pbkdf2_hmac("sha256", b"password", b"saltsaltsaltsalt", 1, 32)
-        let short = KDFParameters(iterations: 1, salt: Data("saltsaltsaltsalt".utf8))
-        let first = try short.deriveKey(password: "password", policy: Fixtures.policy).withUnsafeBytes { Data($0) }
-        #expect(first.hexString == "b13d6697e99cd6d1745da097ee03e4be501341e76fe9161a788de3d4cd0be219")
-        // hashlib.pbkdf2_hmac("sha256", b"correct horse battery staple", b"NaCl" * 4, 210000, 32), with the production policy
-        let standard = KDFParameters(iterations: 210_000, salt: Data("NaClNaClNaClNaCl".utf8))
-        let derived = try standard.deriveKey(password: "correct horse battery staple", policy: .standard)
-        #expect(
-            derived.withUnsafeBytes { Data($0) }.hexString
-                == "4c8b361c0bb36f0f297dea21a741ec574d0f655415ae8c870d422645da91dcea")
     }
 }
 

@@ -109,6 +109,19 @@ struct EncryptedTransportServerTests {
                 client, .put, VaultHeader.fileName, headers: [.ifMatch: etag], body: try weak.encoded())
             #expect(weakAnswer.status == .badRequest)
 
+            // Argon2id costs the server must not accept (inflated, missing), and a PBKDF2 header of an older version.
+            for edit in [
+                { (header: inout VaultHeader) in header.kdf.memoryKiB = 1 << 30 },
+                { $0.kdf.memoryKiB = nil },
+                { $0.kdf = .init(alg: "PBKDF2-HMAC-SHA256", iterations: 600_000, salt: $0.kdf.salt) },
+            ] as [(inout VaultHeader) -> Void] {
+                var hostile = try VaultHeader.parse(stored)
+                edit(&hostile)
+                let answer = try await rawRequest(
+                    client, .put, VaultHeader.fileName, headers: [.ifMatch: etag], body: try hostile.encoded())
+                #expect(answer.status == .badRequest)
+            }
+
             // Garbage, and a header over no version at all.
             let garbage = try await rawRequest(
                 client, .put, VaultHeader.fileName, headers: [.ifMatch: etag], body: Data("not json".utf8))

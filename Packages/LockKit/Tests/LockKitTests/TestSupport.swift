@@ -31,7 +31,8 @@ struct BrokenRandom: LockRandom {
 
 enum Fixtures {
     static let policy = LockPolicy.testing
-    static let kdf = KDFParameters(iterations: 3, salt: Data(repeating: 7, count: 16))
+    static let kdf = KDFParameters.argon2id(
+        timeCost: 3, memoryKiB: 8, parallelism: 1, salt: Data(repeating: 7, count: 16))
 
     /// A new key pair; classical unless a test asks for the hybrid suite (which needs macOS / iOS 26 and a CryptoKit with X-Wing).
     static func newKey(

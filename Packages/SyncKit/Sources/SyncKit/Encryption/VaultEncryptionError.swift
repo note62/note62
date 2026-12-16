@@ -23,7 +23,8 @@ public enum VaultEncryptionError: Error, Equatable, Sendable, CustomStringConver
     case invalidHeader(String)
     /// The header or a file was written by a newer version of the format.
     case unsupportedVersion(Int)
-    case unsupportedKDF
+    /// The header names a password KDF other than Argon2id (a vault made by an older version used PBKDF2: set it up again).
+    case unsupportedKDF(String)
     /// KDF parameters outside the accepted range: too weak (a hostile server lowering them) or so strong that they
     /// would stall the app.
     case kdfParametersOutOfRange
@@ -57,7 +58,9 @@ public enum VaultEncryptionError: Error, Equatable, Sendable, CustomStringConver
         case .alreadyEncrypted: return "The remote store is already an encrypted vault."
         case .invalidHeader(let reason): return "The vault header is invalid: \(reason)."
         case .unsupportedVersion(let version): return "Unsupported encryption format version \(version)."
-        case .unsupportedKDF: return "Unsupported key derivation."
+        case .unsupportedKDF(let alg):
+            let hint = "only Argon2id is supported, a vault made by an older version has to be set up again"
+            return "Unsupported key derivation \"\(alg)\": \(hint)."
         case .kdfParametersOutOfRange: return "The key derivation parameters are outside the accepted range."
         case .keyDoesNotMatch: return "The stored key does not belong to this remote vault."
         case .headerMissing: return "The encryption header is missing from the remote store."
@@ -79,36 +82,85 @@ public enum SyncEncryptionLimits {
     public static let maximumNameBytes = 175
 }
 
-/// Which KDF parameters a client accepts when it opens a header (the server controls the header, so it must not be
-/// able to weaken the password protection or to stall the app). Tests inject small values; the app uses ``standard``.
+/// Which Argon2id parameters a client accepts when it opens a header (the server controls the header, so it must not be
+/// able to weaken the password protection or to stall the app). The bounds of the app are those of the locked notes
+/// (`LockPolicy.standard`); tests inject small values.
 public struct VaultEncryptionPolicy: Sendable, Equatable {
-    public var minimumIterations: Int
-    public var maximumIterations: Int
+    public var minimumTimeCost: Int
+    public var maximumTimeCost: Int
+    public var minimumMemoryKiB: Int
+    public var maximumMemoryKiB: Int
+    public var maximumParallelism: Int
 
-    public init(minimumIterations: Int, maximumIterations: Int) {
-        self.minimumIterations = minimumIterations
-        self.maximumIterations = maximumIterations
+    public init(
+        minimumTimeCost: Int, maximumTimeCost: Int, minimumMemoryKiB: Int, maximumMemoryKiB: Int,
+        maximumParallelism: Int
+    ) {
+        self.minimumTimeCost = minimumTimeCost
+        self.maximumTimeCost = maximumTimeCost
+        self.minimumMemoryKiB = minimumMemoryKiB
+        self.maximumMemoryKiB = maximumMemoryKiB
+        self.maximumParallelism = maximumParallelism
+    }
+
+    /// The bounds of a ``LockPolicy``.
+    public init(_ policy: LockPolicy) {
+        self.init(
+            minimumTimeCost: policy.minimumTimeCost, maximumTimeCost: policy.maximumTimeCost,
+            minimumMemoryKiB: policy.minimumMemoryKiB, maximumMemoryKiB: policy.maximumMemoryKiB,
+            maximumParallelism: policy.maximumParallelism)
     }
 
     /// The same bounds as the locked notes (`docs/16-zamcene-poznamky.md`).
-    public static let standard = VaultEncryptionPolicy(minimumIterations: 210_000, maximumIterations: 10_000_000)
+    public static let standard = VaultEncryptionPolicy(.standard)
+
+    var lockPolicy: LockPolicy {
+        LockPolicy(
+            minimumTimeCost: minimumTimeCost, maximumTimeCost: maximumTimeCost, minimumMemoryKiB: minimumMemoryKiB,
+            maximumMemoryKiB: maximumMemoryKiB, maximumParallelism: maximumParallelism)
+    }
+
+    /// Throws for a KDF that is not Argon2id (``VaultEncryptionError/unsupportedKDF(_:)``) or whose parameters are
+    /// outside the bounds (``VaultEncryptionError/kdfParametersOutOfRange``); nothing is derived.
+    func validate(_ kdf: VaultHeader.PasswordKDF) throws {
+        guard kdf.alg == VaultHeader.PasswordKDF.argon2id else {
+            throw VaultEncryptionError.unsupportedKDF(String(kdf.alg.prefix(32)))
+        }
+        guard (16...64).contains(kdf.salt.count), let memoryKiB = kdf.memoryKiB, let parallelism = kdf.parallelism,
+            lockPolicy.accepts(timeCost: kdf.iterations, memoryKiB: memoryKiB, parallelism: parallelism)
+        else { throw VaultEncryptionError.kdfParametersOutOfRange }
+    }
 }
 
-/// Injectable settings of the encryption: KDF cost, accepted bounds and the random source.
+/// Injectable settings of the encryption: Argon2id cost, accepted bounds and the random source.
 public struct VaultEncryptionConfiguration: Sendable {
-    /// PBKDF2-HMAC-SHA256 iterations of a new header.
-    public var kdfIterations: Int
+    /// Argon2id passes `t` of a new header.
+    public var timeCost: Int
+    /// Argon2id memory `m` in KiB of a new header.
+    public var memoryKiB: Int
+    /// Argon2id lanes `p` of a new header.
+    public var parallelism: Int
     public var policy: VaultEncryptionPolicy
     public var random: any LockRandom
 
+    /// The defaults are those of the locked notes (`KDFParameters.standard`): 64 MiB, 3 passes, 1 lane.
     public init(
-        kdfIterations: Int = 600_000, policy: VaultEncryptionPolicy = .standard,
-        random: any LockRandom = SystemLockRandom()
+        timeCost: Int = 3, memoryKiB: Int = 65_536, parallelism: Int = 1,
+        policy: VaultEncryptionPolicy = .standard, random: any LockRandom = SystemLockRandom()
     ) {
-        self.kdfIterations = kdfIterations
+        self.timeCost = timeCost
+        self.memoryKiB = memoryKiB
+        self.parallelism = parallelism
         self.policy = policy
         self.random = random
     }
 
     public static var standard: VaultEncryptionConfiguration { VaultEncryptionConfiguration() }
+
+    /// A new password KDF with these costs and `salt`.
+    func passwordKDF(salt: Data) -> VaultHeader.PasswordKDF {
+        VaultHeader.PasswordKDF(
+            alg: VaultHeader.PasswordKDF.argon2id, iterations: timeCost, salt: salt, memoryKiB: memoryKiB,
+            parallelism: parallelism)
+    }
 }

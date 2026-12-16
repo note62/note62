@@ -46,7 +46,7 @@ Do tohoto PR nepatří a zůstává samostatná práce: UI (nabídka přechodu, 
 
 ### 5. Argon2id místo PBKDF2
 
-Původně nezměněno (nová nativní závislost, rozhodnutí F1-8). Nahrazeno [ADR 0012](0012-argon2id.md): Argon2id je od #600 výchozí KDF zamčených poznámek, starší PBKDF2 se čte dál. Postkvantové zabalení klíče tím není ovlivněno: heslo chrání jen soukromý klíč, a to symetricky.
+Původně nezměněno (nová nativní závislost, rozhodnutí F1-8). Nahrazeno [ADR 0012](0012-argon2id.md): Argon2id je od #600 výchozí KDF zamčených poznámek, PBKDF2 se od #621 nečte. Postkvantové zabalení klíče tím není ovlivněno: heslo chrání jen soukromý klíč, a to symetricky.
 
 ## Zvažované alternativy
 

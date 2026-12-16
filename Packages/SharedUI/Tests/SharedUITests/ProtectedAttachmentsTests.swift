@@ -563,7 +563,8 @@ extension VaultSession {
     /// The public key of the vault after its keys were set up with the password `pw`.
     static func makeTestKey(_ folder: TempFolder) throws -> LockPublicKey {
         let created = try LockKeyFile.create(
-            password: "pw", withRecovery: false, kdf: KDFParameters(iterations: 1, salt: Data(repeating: 7, count: 16)),
+            password: "pw", withRecovery: false,
+            kdf: KDFParameters.argon2id(timeCost: 1, memoryKiB: 8, parallelism: 1, salt: Data(repeating: 7, count: 16)),
             policy: .testing, random: SystemLockRandom())
         let storage = LockKeyStorage(vaultRoot: folder.url)
         try storage.save(created.file)

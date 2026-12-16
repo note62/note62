@@ -46,7 +46,8 @@ import VaultKit
         // `n62 lock` sets the keys up after the window was opened.
         let storage = LockKeyStorage(vaultRoot: folder.url)
         let pair = try LockKeyFile.create(
-            password: "cli", suite: .classical, kdf: KDFParameters(iterations: 1, salt: Data(repeating: 1, count: 16)),
+            password: "cli", suite: .classical,
+            kdf: KDFParameters.argon2id(timeCost: 1, memoryKiB: 8, parallelism: 1, salt: Data(repeating: 1, count: 16)),
             policy: .testing)
         try storage.save(pair.file)
         try storage.save(try LockedIndex(primaryKid: pair.file.kid))
@@ -77,7 +78,8 @@ import VaultKit
                     let storage = LockKeyStorage(vaultRoot: root)
                     let pair = try LockKeyFile.create(
                         password: "cli", suite: .classical,
-                        kdf: KDFParameters(iterations: 1, salt: Data(repeating: 1, count: 16)),
+                        kdf: KDFParameters.argon2id(
+                            timeCost: 1, memoryKiB: 8, parallelism: 1, salt: Data(repeating: 1, count: 16)),
                         policy: .testing)
                     try storage.save(pair.file)
                     try storage.save(try LockedIndex(primaryKid: pair.file.kid))

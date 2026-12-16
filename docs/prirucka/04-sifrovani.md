@@ -8,7 +8,7 @@ Note62 má tři na sobě nezávislé mechanismy:
 | **Šifrování vaultu** (ADR 0007) | názvy i obsah všech souborů na synchronizačním serveru | symetrický klíč vaultu, zabalený heslem v hlavičce `n62-vault.json`; v Keychainu zařízení | Hotovo: jádro v SyncKit, nastavení na Macu. iOS rozpracované (#315, #304). |
 | **Šifrovaný přenos `note62d`** (ADR 0008) | synchronizaci mezi aplikací a `note62d` přes nedůvěryhodnou cestu (TLS inspekce, cizí proxy) | klíč vaultu drží server | Hotovo: server (#310) i aplikace (#314). Ověření v provozu zbývá (#311). |
 
-Všechny tři používají CryptoKit na Applu a swift-crypto (`Crypto`, `_CryptoExtras`, `4.0.0..<5.0.0`) na Linuxu. Hybridní sada X-Wing je v CryptoKitu od macOS / iOS 26 a ve swift-crypto od 4.0, takže jde na Macu i na Linuxu (ADR 0009, #603). Vlastní kryptografické primitivy kód nemá, jen skládá standardní (AES-GCM, AES-GCM-SIV, HPKE, HKDF, PBKDF2, HMAC) a referenční implementaci Argon2id (RFC 9106; v CryptoKitu ani swift-crypto není).
+Všechny tři používají CryptoKit na Applu a swift-crypto (`Crypto`, `_CryptoExtras`, `4.0.0..<5.0.0`) na Linuxu. Hybridní sada X-Wing je v CryptoKitu od macOS / iOS 26 a ve swift-crypto od 4.0, takže jde na Macu i na Linuxu (ADR 0009, #603). Vlastní kryptografické primitivy kód nemá, jen skládá standardní (AES-GCM, AES-GCM-SIV, HPKE, HKDF, HMAC) a referenční implementaci Argon2id (RFC 9106; v CryptoKitu ani swift-crypto není). PBKDF2 se nepoužívá.
 
 ## Zamčené poznámky
 
@@ -80,7 +80,7 @@ Další soubory: `.note62/locked.json` = `{"version":1,"primaryKid":"<kid>"}`, `
 
 ### Heslo, KDF a klíč pro obnovení
 
-- **KDF zamčených poznámek:** Argon2id (RFC 9106, verze 1.3, vendorovaná referenční implementace `CArgon2`, `Argon2id.swift`), výchozí 64 MiB, 3 průchody (`iterations`), 1 lane, sůl 16 B, výstup 32 B; parametry jsou v souboru páru (`memoryKiB`, `parallelism`) a v AAD. Přijímá se paměť 19 až 256 MiB, 2 až 6 průchodů, 1 až 4 lane a sůl 16 až 64 B, jinak `kdfParametersOutOfRange` dřív, než se cokoli spočítá (`LockPolicy.standard`). Starší soubory s PBKDF2-HMAC-SHA256 (`KDF.Insecure.PBKDF2` z `_CryptoExtras`, 210 000 až 10 000 000 iterací) se čtou dál; nové se jím nezapisují. Heslo se před odvozením normalizuje na NFC. **Šifrování vaultu** (`n62-vault.json`) dál používá PBKDF2.
+- **KDF zamčených poznámek:** Argon2id (RFC 9106, verze 1.3, vendorovaná referenční implementace `CArgon2`, `Argon2id.swift`), výchozí 64 MiB, 3 průchody (`iterations`), 1 lane, sůl 16 B, výstup 32 B; parametry jsou v souboru páru (`memoryKiB`, `parallelism`) a v AAD. Přijímá se paměť 19 až 256 MiB, 2 až 6 průchodů, 1 až 4 lane a sůl 16 až 64 B, jinak `kdfParametersOutOfRange` dřív, než se cokoli spočítá (`LockPolicy.standard`). Soubor s jiným `alg` (včetně dřívějšího PBKDF2-HMAC-SHA256) se odmítne chybou `unsupportedKDF`. Heslo se před odvozením normalizuje na NFC. **Šifrování vaultu** (`n62-vault.json`) používá tentýž Argon2id (`LockKit.Argon2id`) se stejnými výchozími parametry a mezemi (`VaultEncryptionPolicy`).
 - **Heslo k zamčeným poznámkám:** aplikace kontroluje jen, že není prázdné a je dvakrát stejné (`LockViews.swift`). Minimální délku nemá.
 - **Klíč pro obnovení** (`RecoveryKey.swift`): 32 B entropie jako 24 anglických slov BIP-39 (kontrolní součet = první bajt SHA-256, 264 bitů = 24 × 11). Při čtení se ignoruje velikost písmen a druh mezer, kontrolní součet se porovnává v konstantním čase. Klíč zabalení = HKDF-SHA256(entropie, salt = `kid`, info = `"N62LOCK-KEY 1 recovery"`). Do vaultu se nikdy nezapíše. Aplikace ho po zobrazení nabídne zkopírovat a schránku po 120 s vymaže, pokud se nezměnila.
 
@@ -129,8 +129,8 @@ V kořeni vzdáleného úložiště, čitelný JSON (odsazený, seřazené klí�
 | `vaultID` | 16 náhodných bajtů, Base64URL bez zarovnání |
 | `cipher` | `"AES-256-GCM"` |
 | `keyCheck` | 32 B: HMAC-SHA256(klíč = HKDF(kořenový klíč, info `"N62 key check v1"`), zpráva = `vaultID`) |
-| `kdf` | `{alg: "PBKDF2-HMAC-SHA256", iterations, salt}`; při vytvoření 600 000 iterací a sůl 16 B, přijímá sůl 16–64 B |
-| `passwordWrap` | `{nonce (12 B), sealed (32 + 16 B)}`, AES-256-GCM, AAD `"N62VAULT 1\npassword\n<vaultID>\n<cipher>\n<alg>\n<iterations>\n<salt b64>"` |
+| `kdf` | `{alg: "Argon2id", iterations (= t), memoryKiB, parallelism, salt}`; při vytvoření t = 3, 64 MiB, 1 lane, sůl 16 B; přijímá 2–6 průchodů, 19–256 MiB, 1–4 lane, sůl 16–64 B; jiný `alg` = `unsupportedKDF`, mimo meze nebo chybějící pole = `kdfParametersOutOfRange` |
+| `passwordWrap` | `{nonce (12 B), sealed (32 + 16 B)}`, AES-256-GCM, AAD `"N62VAULT 1\npassword\n<vaultID>\n<cipher>\n<alg>\n<iterations>\n<salt b64>\n<memoryKiB>\n<parallelism>"` |
 | `recoveryWrap` | nepovinné, stejný tvar; klíč = HKDF-SHA256(entropie klíče pro obnovení, salt = `vaultID`, info `"N62VAULT 1 recovery wrap"`), AAD `"N62VAULT 1\nrecovery\n<vaultID>\n<cipher>"` |
 
 Po rozbalení se klíč ještě ověří proti `keyCheck`.
@@ -201,7 +201,7 @@ sequenceDiagram
     Note over D,V: MCP, index a iCal pracují s čitelným vaultem
 ```
 
-- **Nastavení na serveru:** `note62d encryption init` (heslo ze stdin nebo `--password-file`, aspoň 12 znaků) vytvoří klíč vaultu a hlavičku (PBKDF2 600 000 iterací, klíč pro obnovení 24 slov vypíše jen na konzoli) a zapíše značku `.note62/encryption-required`. Dále `password`, `status`, `disable`. Příkazy běží jen pod vlastníkem stavové složky.
+- **Nastavení na serveru:** `note62d encryption init` (heslo ze stdin nebo `--password-file`, aspoň 12 znaků) vytvoří klíč vaultu a hlavičku (Argon2id 64 MiB, klíč pro obnovení 24 slov vypíše jen na konzoli) a zapíše značku `.note62/encryption-required`. Dále `password`, `status`, `disable`. Příkazy běží jen pod vlastníkem stavové složky.
 - **Soubory:** `<state>/encryption/vault.key` (Base64 + LF, `0600`; přesunutelný přes `[encryption] key_file`, absolutní cesta mimo vaulty), `n62-vault.json`, `n62-vault.json.original` (nikdy se nepřepíše), `headers/` (posledních 20 nahrazených hlaviček), `headers.seen` (otisky všech, jen připisování), `header.lock`, `probe/`.
 - **Povinnost:** `[encryption] required` nebo zadaný `key_file` nebo značka ve vaultu. Chybí-li pak hlavička, klíč nebo stavová složka, server je **zamčený** (`503`), nikdy tiše nešifrovaný.
 - **Omezení protokolu:** `MOVE` vrací `405` a `Allow` ho nenabízí; náhrada hlavičky vyžaduje `If-Match` (jinak `428`) a má nejvýš 64 KiB (`DAVEndpoint+Encrypted.swift`); klientům se nevypisují `.git` a `.trash`. Šifrování a nahrávání nejvýš 4 souběžně (`TransportLimits.swift`), pak `503` s `Retry-After`.
@@ -216,8 +216,8 @@ sequenceDiagram
 | Obsah zamčené poznámky | AES-256-GCM, klíč 32 B na soubor, nonce 12 B náhodně, tag 16 B | `LockKit/LockFormat.swift` |
 | Zabalení datového klíče | HPKE base: DHKEM(X25519, HKDF-SHA256) nebo X-Wing (ML-KEM-768 + X25519), HKDF-SHA256, AES-256-GCM | `LockKit/LockFormat.swift`, `LockSuite.swift` |
 | Asymetrický klíč vaultu (zámky) | X25519, nebo X-Wing (seed 32 B, veřejný klíč 1216 B) od macOS / iOS 26 | `LockKit/LockKeys.swift`, `LockSuite.swift` |
-| KDF hesla, zamčené poznámky | Argon2id, 64 MiB, 3 průchody, 1 lane, sůl 16 B; přijímá 19–256 MiB, 2–6 průchodů, 1–4 lane (starší PBKDF2 se čte); NFC | `LockKit/LockKeys.swift`, `LockSupport.swift`, `Argon2id.swift`, `CArgon2` |
-| KDF hesla, šifrování vaultu | PBKDF2-HMAC-SHA256, 600 000 iterací, sůl 16 B; přijímá 210 000–10 000 000, sůl 16–64 B; NFC | `SyncKit/Encryption/VaultHeader.swift` |
+| KDF hesla, zamčené poznámky | Argon2id, 64 MiB, 3 průchody, 1 lane, sůl 16 B; přijímá 19–256 MiB, 2–6 průchodů, 1–4 lane; NFC | `LockKit/LockKeys.swift`, `LockSupport.swift`, `Argon2id.swift`, `CArgon2` |
+| KDF hesla, šifrování vaultu | Argon2id, 64 MiB, 3 průchody, 1 lane, sůl 16 B; přijímá 19–256 MiB, 2–6 průchodů, 1–4 lane, sůl 16–64 B; NFC | `SyncKit/Encryption/VaultHeader.swift` |
 | Zabalení soukromého klíče | AES-256-GCM, nonce 12 B, AAD `N62LOCK-KEY 1\n…` | `LockKit/LockKeys.swift` |
 | Klíč pro obnovení | 256 bitů, 24 slov BIP-39, 8bitový kontrolní součet SHA-256 | `LockKit/RecoveryKey.swift` |
 | KEK z klíče pro obnovení | HKDF-SHA256 (salt `kid`, resp. `vaultID`) | `LockKeys.swift`, `VaultHeader.swift` |
@@ -242,7 +242,7 @@ sequenceDiagram
 - Útočníka na odemčeném zařízení během odemčené relace (malware, přístup k Macu); paměť procesu (bez `mlock`, mazání jen nejlepší snahou).
 - Metadata: názvy zamčených souborů, velikosti, časy, strukturu; u šifrování vaultu délky názvů a vzorce změn.
 - Vrácení starší verze nebo smazání souborů serverem (ochrana podepsaným čítačem je plánovaná pro verzi 2 formátu, ADR 0007).
-- Slabé heslo: hlavička a soubory klíčů umožňují hádání offline (zamčené poznámky: paměťově náročný Argon2id; šifrování vaultu zatím PBKDF2).
+- Slabé heslo: hlavička a soubory klíčů umožňují hádání offline (paměťově náročný Argon2id u zamčených poznámek i šifrování vaultu).
 - Kopie mimo vault: smazaný otevřený text po zamčení (není přepsán), snímky APFS, Time Machine, odkládací soubor. Skutečnou ochranu disku dává FileVault.
 - Schránku: text zkopírovaný z odemčené poznámky se ze schránky nemaže (maže se jen zkopírovaný klíč pro obnovení po 120 s).
 - Místní historii verzí synchronizace (`Application Support/…/history/`): verze poznámky z doby před zamčením zůstávají čitelně; aplikace je při zamčení nemaže ani nešifruje.
@@ -253,7 +253,7 @@ sequenceDiagram
 
 - **Postkvantová odolnost (ADR 0009, #322, #307):** nové páry jsou hybridní (X-Wing) na Macu vždy (minimum macOS 26, #601) a na iOS 26 a novějších i na Linuxu (`n62`, `note62d`). Na iOS 18–25 vzniká klasický pár X25519, zranitelný strategií „sesbírej teď, rozšifruj později“; aplikace to v nastavení řekne. Vault s hybridním párem toto zařízení ani starší verze aplikace neotevřou. Převod stávajících klasických párů a souborů v aplikaci a v `n62` chybí. Staré kopie na serveru, v zálohách a v historii zůstávají se starým zabalením i po převodu. Šifrování vaultu je čistě symetrické (AES-256), tohoto se netýká.
 - **iCloud Keychain (#306):** klíč vaultu je na `main` jen v Keychainu zařízení; volba „sdílet klíč mezi mými zařízeními“ (výchozí vypnuto) je rozpracovaná v PR #320.
-- **KDF:** zamčené poznámky Argon2id (ADR 0012), šifrování vaultu zatím PBKDF2-HMAC-SHA256 (přechod by byl samostatná práce).
+- **KDF:** Argon2id pro zamčené poznámky i šifrování vaultu (ADR 0012, #621); PBKDF2 se nečte ani nezapisuje.
 - **Synchronizace klíčů zamčených poznámek a žurnál zámků** chybí (#230, #235, #260); šifrování příloh zamčených poznámek rozpracované (#235, #261).
 - **Změna hesla k zamčeným poznámkám** v aplikaci není, jen obnova klíčem pro obnovení. Souběžné první nastavení na dvou zařízeních (dva páry) se neřeší migrací.
 - **iOS:** zamčené poznámky neotevře, nastavení šifrování vaultu chybí (#304, #315).

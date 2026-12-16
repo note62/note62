@@ -29,7 +29,7 @@ Záznamy rozhodnutí jsou v [`docs/adr/`](../adr/). Tabulka shrnuje jejich stav,
 Oddíl „Rozhodnutí k potvrzení vlastníkem“ v ADR uvádí 17 bodů; do potvrzení platí konzervativní varianta, která je v kódu:
 
 1. AES-GCM-SIV místo AES-SIV pro názvy cest.
-2. PBKDF2-HMAC-SHA256 místo Argon2id/scrypt.
+2. (nahrazeno #621) Argon2id místo PBKDF2-HMAC-SHA256.
 3. Vlastní formát souboru (`N62E`) místo `.n62lock` a oddělené klíče od zamčených poznámek.
 4. Vrácení starší verze a smazání serverem se nepozná (ochrana až ve verzi 2 formátu).
 5. Název hlavičky `n62-vault.json` místo `vault.json`.

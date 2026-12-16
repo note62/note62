@@ -3,9 +3,11 @@ import LockKit
 
 @testable import SyncKit
 
-/// KDF with a handful of iterations and bounds that accept them: a test must not wait for 600 000 rounds.
+/// Argon2id with 64 KiB and bounds that accept it: a test must not wait for 64 MiB.
 let fastEncryption = VaultEncryptionConfiguration(
-    kdfIterations: 1000, policy: VaultEncryptionPolicy(minimumIterations: 1, maximumIterations: 10_000_000))
+    timeCost: 2, memoryKiB: 64, parallelism: 1,
+    policy: VaultEncryptionPolicy(
+        minimumTimeCost: 1, maximumTimeCost: 6, minimumMemoryKiB: 8, maximumMemoryKiB: 262_144, maximumParallelism: 4))
 
 /// A password with characters outside ASCII, so that every test also covers the NFC handling.
 let testPassword = "correct horse Příliš"
