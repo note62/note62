@@ -14,6 +14,11 @@ struct ItemActions {
     var rename: (String) -> Void = { _ in }
     var move: (String) -> Void = { _ in }
     var archive: (String) -> Void = { _ in }
+    /// The same for a selection of several items (docs/09, "Soubory").
+    var trashMany: ([String]) -> Void = { _ in }
+    var moveMany: ([String]) -> Void = { _ in }
+    /// Tells the user what could not be done (the alert of the window).
+    var fail: (String) -> Void = { _ in }
 }
 
 extension EnvironmentValues {
@@ -35,6 +40,10 @@ final class ItemTrashing {
     }
 
     var folder: Folder?
+    /// A selection that includes a folder asks once before it goes to the trash.
+    var selection: BulkTrashPlan?
+    /// The dialog of a move of a selection into a folder.
+    var bulkMove: BulkMoveModel?
     var failure: String?
     /// No folder has the role Archive: the window says how to get one.
     var explainsArchive = false
@@ -45,6 +54,25 @@ final class ItemTrashing {
         case .confirmFolder(let name, let notes, let attachments):
             folder = Folder(path: path, name: name, notes: notes, attachments: attachments)
         case .go: move(path, in: session)
+        }
+    }
+
+    /// Several items: a folder among them asks once, otherwise they go at once; what cannot go is told afterwards.
+    func requestMany(_ paths: [String], in session: VaultSession) {
+        let plan = session.bulkTrashPlan(for: paths)
+        if plan.targets.isEmpty {
+            failure = BulkText.notTrashed(plan.refused)
+        } else if plan.needsConfirmation {
+            selection = plan
+        } else {
+            moveMany(paths, in: session)
+        }
+    }
+
+    func moveMany(_ paths: [String], in session: VaultSession) {
+        Task {
+            let outcome = await session.moveItemsToTrash(paths)
+            if !outcome.failures.isEmpty { failure = BulkText.notTrashed(outcome.failures) }
         }
     }
 
@@ -70,9 +98,11 @@ final class ItemTrashing {
     /// Takes back the last trashed item (⌘Z in the tree, the bar, the palette).
     func undo(in session: VaultSession) {
         Task {
+            let before = session.lastTrashed
             do { try await session.restoreLastTrashed() } catch {
                 failure = ItemText.message((error as? ItemError) ?? .other(error.localizedDescription))
-                session.dismissLastTrashed()
+                // Items of a selection that did not come back stay on offer; the offer of a single one goes.
+                if session.lastTrashed == before { session.dismissLastTrashed() }
             }
         }
     }
@@ -107,7 +137,10 @@ struct ItemManagement: ViewModifier {
             },
             archive: { path in
                 if let archiving = model.archive(path, in: session) { refactor = archiving }
-            })
+            },
+            trashMany: { model.requestMany($0, in: session) },
+            moveMany: { model.bulkMove = session.bulkMoveModel(for: $0) },
+            fail: { model.failure = $0 })
     }
 
     func body(content: Content) -> some View {
@@ -135,6 +168,22 @@ struct ItemManagement: ViewModifier {
                     )
                 } else {
                     Text("The folder and its notes (\(folder.notes)) go to the trash of the vault.")
+                }
+            }
+            .confirmationDialog(
+                Text(verbatim: BulkText.trashQuestion(model.selection?.targets.count ?? 0)),
+                isPresented: Binding(get: { model.selection != nil }, set: { if !$0 { model.selection = nil } }),
+                titleVisibility: .visible, presenting: model.selection
+            ) { plan in
+                Button("Move to Trash", role: .destructive) { model.moveMany(plan.paths, in: session) }
+                Button("Cancel", role: .cancel) {}
+            } message: { plan in
+                Text(verbatim: BulkText.trashMessage(notes: plan.notes, attachments: plan.attachments))
+            }
+            .sheet(item: Binding(get: { model.bulkMove }, set: { model.bulkMove = $0 })) { move in
+                BulkMoveSheet(model: move, session: session) { failures in
+                    model.bulkMove = nil
+                    if !failures.isEmpty { model.failure = BulkText.notMoved(failures) }
                 }
             }
             .alert(
@@ -179,7 +228,7 @@ struct TrashUndoBar: View {
         if let trashed = session.lastTrashed, session.latestUndo == .trash {
             HStack(spacing: 10) {
                 AppIconView(.trash).foregroundStyle(chrome.muted)
-                Text("“\(trashed.name)” moved to the trash").lineLimit(1).truncationMode(.middle)
+                Text(verbatim: label(trashed)).lineLimit(1).truncationMode(.middle)
                     .padding(.trailing, 8)
                 Button("Undo", action: undo)
                     .buttonStyle(AppButtonStyle(.secondary, palette: chrome))
@@ -195,8 +244,13 @@ struct TrashUndoBar: View {
             .undoToast()
             .transition(.move(edge: .bottom).combined(with: .opacity))
             .task(id: trashed) {
-                AccessibilityNotification.Announcement(String(localized: "“\(trashed.name)” moved to the trash")).post()
+                AccessibilityNotification.Announcement(label(trashed)).post()
             }
         }
+    }
+
+    private func label(_ trashed: TrashedItem) -> String {
+        trashed.itemCount > 1
+            ? BulkText.trashed(trashed.itemCount) : String(localized: "“\(trashed.name)” moved to the trash")
     }
 }

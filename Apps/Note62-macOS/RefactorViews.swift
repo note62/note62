@@ -173,8 +173,13 @@ struct RefactorUndoBar: View {
             HStack(spacing: 10) {
                 AppIconView(.checkCircle).foregroundStyle(.green)
                 VStack(alignment: .leading, spacing: 1) {
-                    Text(RefactorText.done(outcome)).lineLimit(1)
-                    Text(detail(outcome)).font(.caption).foregroundStyle(.secondary).lineLimit(1)
+                    if session.earlierRefactors.isEmpty {
+                        Text(RefactorText.done(outcome)).lineLimit(1)
+                        Text(detail(outcome)).font(.caption).foregroundStyle(.secondary).lineLimit(1)
+                    } else {
+                        Text(BulkText.moved(session.earlierRefactors.count + 1)).lineLimit(1)
+                        Text(batchDetail(outcome)).font(.caption).foregroundStyle(.secondary).lineLimit(1)
+                    }
                 }
                 .padding(.trailing, 8)
                 Button("Undo") { undo() }
@@ -205,6 +210,15 @@ struct RefactorUndoBar: View {
     private func detail(_ outcome: RefactorOutcome) -> String {
         if outcome.changedNoteCount == 0 { return String(localized: "No other note changed.") }
         return String(localized: "Links fixed: \(outcome.rewrittenLinkCount), in notes: \(outcome.changedNoteCount).")
+    }
+
+    /// The links of the whole step, and the notes they are in (a note that several moves changed counts once).
+    private func batchDetail(_ last: RefactorOutcome) -> String {
+        let all = session.earlierRefactors + [last]
+        let notes = Set(all.flatMap(\.receipt.editedPaths)).count
+        if notes == 0 { return String(localized: "No other note changed.") }
+        let links = all.reduce(0) { $0 + $1.rewrittenLinkCount }
+        return String(localized: "Links fixed: \(links), in notes: \(notes).")
     }
 
     private func undo() {

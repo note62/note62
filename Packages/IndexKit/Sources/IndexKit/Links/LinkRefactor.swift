@@ -126,7 +126,11 @@ public struct LinkRefactor: Sendable {
     }
 
     /// The plan for moving (or renaming) a note, an attachment or a folder to `to`, the new path of the item itself.
-    public func planMove(from source: String, to destination: String) async throws -> LinkChangePlan {
+    /// `keepingInPlace` are items (and folders) that are moved on their own as well, in the same step: a moved note
+    /// does not take along the attachments that are, or lie in, one of them.
+    public func planMove(
+        from source: String, to destination: String, keepingInPlace: Set<String> = []
+    ) async throws -> LinkChangePlan {
         let from = VaultPath.components(source).joined(separator: "/")
         let to = VaultPath.components(destination).joined(separator: "/")
         do {
@@ -150,7 +154,8 @@ public struct LinkRefactor: Sendable {
 
         // An attachment that only the moved note uses goes with it into `attachments/` of the new folder.
         if kind == .note, Keys.path(VaultPath.parent(of: from)) != Keys.path(VaultPath.parent(of: to)) {
-            let relocation = try await exclusiveAttachments(of: from, to: to, in: before)
+            let relocation = try await exclusiveAttachments(
+                of: from, to: to, in: before, keepingInPlace: keepingInPlace)
             moves += relocation.moves
             warnings += relocation.warnings
         }
@@ -280,7 +285,7 @@ public struct LinkRefactor: Sendable {
     // MARK: Attachments of a moved note
 
     private func exclusiveAttachments(
-        of note: String, to destination: String, in snapshot: LinkSnapshot
+        of note: String, to destination: String, in snapshot: LinkSnapshot, keepingInPlace: Set<String>
     ) async throws -> (moves: [PlannedMove], warnings: [LinkWarning]) {
         let text = try vault.readNote(at: note)
         var used: [String] = []
@@ -296,6 +301,7 @@ public struct LinkRefactor: Sendable {
         var warnings: [LinkWarning] = []
         var taken: Set<String> = []
         for path in used {
+            if keepingInPlace.contains(where: { VaultPath.isDescendant(path, of: $0) }) { continue }
             let others = try await index.notesLinking(toAttachment: path).filter { Keys.path($0) != Keys.path(note) }
             guard others.isEmpty else { continue }
             if Keys.path(VaultPath.parent(of: path)) == Keys.path(folder) { continue }

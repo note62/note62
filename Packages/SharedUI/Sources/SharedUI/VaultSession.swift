@@ -88,8 +88,10 @@ public final class VaultSession {
     /// Visible rows of the tree, derived from ``root`` and ``expanded``.
     public private(set) var rows: [TreeRow] = []
     public internal(set) var expanded: Set<String> = []
-    /// Selected sidebar item (a folder or a note).
-    public internal(set) var selection: String?
+    /// Selected sidebar item (a folder or a note); set from elsewhere (a tab, a link) it is the only one selected.
+    public internal(set) var selection: String? {
+        didSet { if items.treeSelection.cursor != selection { items.treeSelection = TreeSelection(single: selection) } }
+    }
     /// The attachment (an image or a PDF) shown in the middle column instead of the note; `nil` shows the note.
     public internal(set) var openAttachmentPath: String? {
         didSet { if openAttachmentPath != nil { taskView = nil } }
@@ -244,6 +246,8 @@ public final class VaultSession {
     @ObservationIgnored public var viewBlockTexts = ViewBlockTexts()
     /// Opens an attachment that a link points to (the app knows how: preview or the system).
     @ObservationIgnored public var attachmentOpener: (@MainActor (String) -> Void)?
+    /// The moves of the same step that came before ``lastRefactor`` (a move of several items); ⌘Z takes them back after it.
+    public internal(set) var earlierRefactors: [RefactorOutcome] = []
     /// The last rename or move, which ⌘Z takes back as long as nothing was edited after it.
     public internal(set) var lastRefactor: RefactorOutcome? {
         // One way back at a time: a rename or a move replaces the offer to take the last trash back.
@@ -466,6 +470,7 @@ public final class VaultSession {
     /// note; selecting a folder keeps what is open.
     public func select(_ path: String?) {
         selection = path
+        items.treeSelection = TreeSelection(single: path)
         guard let path, let item = root.item(at: path) else { return }
         switch item.kind {
         case .note: navigate(to: path)
@@ -588,6 +593,7 @@ public final class VaultSession {
                 loadNote(open)
             }
         }
+        changeSelection { $0.prune { [root] in root.item(at: $0) != nil } }
         if let selected = selection, root.item(at: selected) == nil { selection = nil }
         refreshOpenAttachment(after: outcome)
     }

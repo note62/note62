@@ -75,11 +75,21 @@ public struct RefactorOutcome: Sendable, Equatable {
     public let destination: String
 }
 
+/// What the window showed before a refactor wrote files: the selection and the attachment, put back when the tree is
+/// scanned again (a scan of the watcher may have come first and shown a tree without the moved items).
+struct ShownState {
+    let selection: String?
+    let attachment: String?
+    let tree: TreeSelection
+}
+
 extension VaultSession {
     // MARK: - Plan
 
     /// Saves what is open, makes the index current and plans the operation. Nothing is written.
-    public func planRefactor(_ request: RefactorRequest) async throws -> RefactorPreview {
+    public func planRefactor(
+        _ request: RefactorRequest, keepingInPlace: Set<String> = []
+    ) async throws -> RefactorPreview {
         guard !isLockedPath(request.path) else { throw RefactorError.lockedNote }
         if let item = root.item(at: request.path), Self.holdsProtectedAttachment(item) {
             throw RefactorError.protectedAttachment
@@ -102,7 +112,7 @@ extension VaultSession {
             case .move(_, let folder):
                 let target = VaultPath.join(folder, VaultPath.name(of: source))
                 try refuseLockedSibling(target, of: source)
-                plan = try await refactor.planMove(from: source, to: target)
+                plan = try await refactor.planMove(from: source, to: target, keepingInPlace: keepingInPlace)
             }
         } catch let error as RefactorError {
             throw error
@@ -215,7 +225,7 @@ extension VaultSession {
         let moving = plan.moves.map(\.from)
         pathsInRefactor += moving
         defer { endRefactor(of: moving) }
-        let shown = (selection: selection, attachment: openAttachmentPath)
+        let shown = ShownState(selection: selection, attachment: openAttachmentPath, tree: treeSelection)
         let receipt: LinkChangeReceipt
         do {
             receipt = try await OffMain.job { try refactor.apply(plan) }.value
@@ -231,19 +241,28 @@ extension VaultSession {
             request: preview.request, receipt: receipt, changedNoteCount: preview.changedNoteCount,
             rewrittenLinkCount: preview.rewrittenLinkCount, destination: preview.destination)
         // A note that was locked on arrival is no longer the file the receipt describes: no undo is offered.
+        earlierRefactors = []
         lastRefactor = autoLocked > 0 ? nil : outcome
         return outcome
     }
 
     /// The bar that offers the undo is closed; the operation stays as it is.
     public func dismissLastRefactor() {
+        earlierRefactors = []
         lastRefactor = nil
     }
 
     /// ⌘Z of a rename or a move: the notes get their old text and the files move back. Refuses when a note was
-    /// edited since.
+    /// edited since. After a move of several items (one step) it takes them all back, the last one first; when one
+    /// cannot be taken back, those that were are done and the rest stays on offer.
     public func undoLastRefactor() async throws {
-        guard let outcome = lastRefactor else { return }
+        while let outcome = lastRefactor {
+            try await undoOne(outcome)
+            lastRefactor = earlierRefactors.popLast()
+        }
+    }
+
+    private func undoOne(_ outcome: RefactorOutcome) async throws {
         try flushForRefactor()
         let (refactor, indexer) = try await refactorTools()
         let receipt = outcome.receipt
@@ -251,7 +270,7 @@ extension VaultSession {
         let moving = receipt.moves.map(\.to)
         pathsInRefactor += moving
         defer { endRefactor(of: moving) }
-        let shown = (selection: selection, attachment: openAttachmentPath)
+        let shown = ShownState(selection: selection, attachment: openAttachmentPath, tree: treeSelection)
         let undone: LinkChangeReceipt
         do {
             undone = try await OffMain.job { try refactor.undo(receipt) }.value
@@ -265,7 +284,6 @@ extension VaultSession {
         await didChangeFiles(
             moves: undone.moves.map { ($0.from, $0.to) }, edited: undone.editedPaths, indexer: indexer,
             rewrites: undone, shown: shown)
-        lastRefactor = nil
     }
 
     /// The refactor is over: its old paths no longer shield the tabs of vanished notes.
@@ -280,7 +298,7 @@ extension VaultSession {
     @discardableResult
     private func didChangeFiles(
         moves: [(from: String, to: String)], edited: [String], indexer: VaultIndexer, rewrites: LinkChangeReceipt?,
-        shown: (selection: String?, attachment: String?)
+        shown: ShownState
     ) async -> Int {
         if let rewrites { try? await indexer.recordRewrites(rewrites) }
         for move in moves { _ = try? await indexer.recordMove(from: move.from, to: move.to) }
@@ -291,6 +309,7 @@ extension VaultSession {
         let scanned = await OffMain.job { Self.scanAll(vault) }.value
         if case .success(let tree) = scanned { setRoot(tree) }
         // The watcher may have shown a tree without the moved items before this: the selection is what it was.
+        items.treeSelection = shown.tree
         selection = shown.selection
         openAttachmentPath = shown.attachment
         remapPaths(moves)
@@ -329,6 +348,7 @@ extension VaultSession {
         recentPaths = recentPaths.map(map)
         recentsStore?.save(recentPaths, vault: vault.id)
         expanded = Set(expanded.map(map))
+        changeSelection { $0.remap(map) }
         selection = selection.map(map)
         openAttachmentPath = openAttachmentPath.map(map)
         items.pinned = items.pinned.map(map)
