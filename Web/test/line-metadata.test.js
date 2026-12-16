@@ -22,6 +22,11 @@ const DOCUMENTS = {
   blockComment: "before\n\n%% a hidden\ncomment %%\n\nafter comment\n",
   inlineComment: "%% hidden %% shown text\n\nnext paragraph\n",
   commentOverLines: "%% a hidden\nmultiline comment %% shown text\nsecond shown line\n\nnext paragraph\n",
+  commentInMiddle: "before %% hidden\nhidden %% after\nlast\n\nnext paragraph\n",
+  commentAtEnd: "first line\nsecond line %% trailing\ncomment %%\n\nnext paragraph\n",
+  commentsInARow: "alpha %% a\nb %% beta %% c\nd\ne %% gamma\ndelta\n\nnext paragraph\n",
+  commentInList: "- item %% x\ny %% tail\n  continued\n- second item\n",
+  hardBreaks: "line one  \nline two\\\nline three\n",
   toc: "# Chapter\n\n${toc}\n\n## Section\n\ntext\n",
   list: "- item one\n\n  second paragraph of one\n- item two\n",
   frontmatter: "---\ntitle: x\ntags: [a]\n---\n\nBody after frontmatter\n",
@@ -50,7 +55,7 @@ function ownFirstWord(el) {
 describe("data-line of every block", () => {
   for (const [name, text] of Object.entries(DOCUMENTS)) {
     it(`points at the source line where the shown text starts: ${name}`, () => {
-      document.body.innerHTML = `<main>${render(text)}</main>`;
+      document.body.innerHTML = `<main>${render(text, { lineMarks: true })}</main>`;
       const lines = text.split("\n");
       const blocks = [...document.querySelectorAll("[data-line]")];
       expect(blocks.length).toBeGreaterThan(0);
@@ -74,4 +79,39 @@ describe("data-line of every block", () => {
       }
     });
   }
+});
+
+describe("the marks of the lines inside a block", () => {
+  /** The first word after `mark` inside `block`, or null when the block ends first. */
+  function wordAfter(mark, block) {
+    const walker = document.createTreeWalker(block, 0x4);
+    walker.currentNode = mark;
+    for (let n = walker.nextNode(); n; n = walker.nextNode()) {
+      const m = /[\p{L}\p{N}]+/u.exec(n.data);
+      if (m) return m[0];
+    }
+    return null;
+  }
+
+  for (const [name, text] of Object.entries(DOCUMENTS)) {
+    it(`puts the text after every mark on the line the mark says: ${name}`, () => {
+      document.body.innerHTML = `<main>${render(text, { lineMarks: true })}</main>`;
+      const lines = text.split("\n");
+      for (const mark of document.querySelectorAll("[data-nl]")) {
+        const block = mark.closest("[data-line]");
+        expect(block, "a mark is inside a block with a line").not.toBeNull();
+        const line = Number(block.dataset.line) + Number(mark.dataset.nl);
+        const word = wordAfter(mark, block);
+        if (word !== null) expect(lines[line].includes(word), `"${word}" after a mark for line ${line}: ${lines[line]}`).toBe(true);
+      }
+    });
+  }
+
+  it("has a mark for every line of a paragraph, and none in an embedded note or in code", () => {
+    document.body.innerHTML = `<main>${render("a\nb\nc\n\n```\nx\ny\n```\n", { lineMarks: true })}</main>`;
+    expect([...document.querySelectorAll("p [data-nl]")].map((m) => m.dataset.nl)).toEqual(["1", "2"]);
+    expect(document.querySelectorAll("pre [data-nl]")).toHaveLength(0);
+    const nested = render("![[Inner]]\n", { lineMarks: true, links: { Inner: "Inner.md" }, notes: { "Inner.md": "x\ny\n" } });
+    expect(nested).not.toContain("data-nl");
+  });
 });

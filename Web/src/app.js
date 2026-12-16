@@ -183,7 +183,7 @@ async function update(payload) {
   const theme = payload.theme || document.documentElement.dataset.theme || systemTheme();
   setDiagramTheme(theme, labels);
 
-  if (envChanged) current.renderEnv = { notePath: note, ...current.env, labels };
+  if (envChanged) current.renderEnv = { notePath: note, ...current.env, labels, lineMarks: true };
   const t1 = performance.now();
   const result = doc.update(text, current.renderEnv, {
     envChanged,

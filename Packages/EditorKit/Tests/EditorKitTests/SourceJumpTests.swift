@@ -180,6 +180,22 @@ import Testing
         #expect(SourceJump.caret(line: 0, word: "hello", occurrence: occurrence, offset: 0, in: text) == expected)
     }
 
+    @Test(arguments: [
+        // an embedded picture, with and without an alias or a size, a note, a diagram, a PDF, one that is not there
+        ("![[hello.png]] hello", 15),
+        ("![[x.png|hello]] hello", 17),
+        ("![[hello.png|300]] hello", 19),
+        ("![[hello]] hello", 11),
+        ("![[hello.puml]] hello", 16),
+        ("![[hello.pdf#page=2]] hello", 22),
+        ("![[nothere.png]] hello", 17),
+        ("before ![[hello.png]] hello", 22),
+    ])
+    func anEmbedShowsNoTextOfTheLine(line: String, expected: Int) {
+        let text = (line + "\n") as NSString
+        #expect(SourceJump.caret(line: 0, word: "hello", occurrence: 0, offset: 0, in: text) == expected)
+    }
+
     @Test func aWordWithAccentsIsFoundWhole() {
         let line = "žluťoučký kůň úpěl\n" as NSString
         #expect(SourceJump.caret(line: 0, word: "kůň", occurrence: 0, offset: 1, in: line) == 11)

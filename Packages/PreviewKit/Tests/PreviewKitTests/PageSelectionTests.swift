@@ -49,4 +49,24 @@ import Testing
         await harness.sleep(0.3)
         #expect(harness.controller.selectedLines == nil)
     }
+
+    @Test func theLinesOfAParagraphWithACommentOverLinesAreTheLinesOfTheSource() async throws {
+        let harness = try await PageHarness.make()
+        defer { harness.cleanup() }
+        try await harness.render("before %% hidden\nhidden %% after\nlast\n", note: "C.md")
+        _ = await harness.js(
+            """
+            const p = document.querySelector('p');
+            const node = [...p.childNodes].filter((n) => n.nodeType === 3 && n.data.includes('last'))[0];
+            const range = document.createRange();
+            range.setStart(node, 0);
+            range.setEnd(node, 4);
+            const selection = window.getSelection();
+            selection.removeAllRanges();
+            selection.addRange(range);
+            return 1
+            """)
+        await harness.sleep(0.3)
+        #expect(harness.controller.selectedLines == 2...2, "\(String(describing: harness.controller.selectedLines))")
+    }
 }

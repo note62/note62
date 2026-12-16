@@ -17,7 +17,8 @@ import Testing
     @Test func singleLineBreakIsABreakUnlessStrict() async throws {
         let harness = try await PageHarness.make()
         defer { harness.cleanup() }
-        let query = "return document.querySelector('p').innerHTML"
+        // the empty marks of the lines (`plugins/linemarks.js`) are not what is asked about
+        let query = "return document.querySelector('p').innerHTML.replace(/<span class=\"nl\"[^>]*><\\/span>/g, '')"
         harness.controller.environment = PreviewEnvironment(
             links: ["Vlozena": PreviewLinkTarget(path: "Vlozena.md")], embeddedNotes: ["Vlozena.md": "x\ny\n"])
         try await harness.render("a\nb\n", note: "L.md")

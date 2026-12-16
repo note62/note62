@@ -57,15 +57,16 @@ struct VisibleLine {
                 continue
             }
             switch token.kind {
-            case .image:
-                // a picture: its alt text is not text of the page
+            case .image, .embed:
+                // a picture has no text of the page, and an embedded note brings content of its own that belongs to no
+                // line of this one (a file or an unresolved embed shows its name, which the line cannot tell apart)
                 hide(token.range)
             case .link:
                 // only the label of a link is shown: everything else of it, the address too, is not
                 let label = inside(token, tokens, kind: .linkText)
                 hide(token.range.lowerBound..<(label?.lowerBound ?? token.range.upperBound))
                 if let label { hide(label.upperBound..<token.range.upperBound) }
-            case .wikilink, .embed:
+            case .wikilink:
                 // the target is not shown when the link has an alias (`[[target|alias]]`)
                 let alias = inside(token, tokens, kind: .linkText)
                 if alias != nil, let target = inside(token, tokens, kind: .linkTarget) { hide(target) }

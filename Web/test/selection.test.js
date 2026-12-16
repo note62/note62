@@ -24,7 +24,7 @@ const NOTE = [
 ].join("\n");
 
 function page(text = NOTE, env = {}) {
-  document.body.innerHTML = `<main id="content">${render(text, env)}</main>`;
+  document.body.innerHTML = `<main id="content">${render(text, { lineMarks: true, ...env })}</main>`;
   return document.getElementById("content");
 }
 
@@ -261,5 +261,19 @@ describe("selectionLines", () => {
     const body = textOf(root, "body text");
     expect(sourcePoint(body, 2).line).toBe(1);
     expect(selectionLines(select(body, 0, body, 4), root)).toEqual({ start: 1, end: 1 });
+  });
+
+  it("tells the lines of a paragraph by the marks of the renderer, also when a comment takes line breaks away", () => {
+    const root = page("before %% hidden\nhidden %% after\nlast\n");
+    const last = textOf(root, "last");
+    expect(sourcePoint(last, 0).line).toBe(2);
+    expect(selectionLines(select(last, 0, last, 4), root)).toEqual({ start: 2, end: 2 });
+    const after = textOf(root, "after");
+    expect(sourcePoint(after, 2).line).toBe(1);
+    // comments at the end and several in a row
+    const rows = page("alpha %% a\nb %% beta %% c\nd\ne %% gamma\ndelta\n");
+    expect(sourcePoint(textOf(rows, "gamma"), 2).line).toBe(3);
+    expect(sourcePoint(textOf(rows, "delta"), 1).line).toBe(4);
+    expect(sourcePoint(textOf(rows, "beta"), 2).line).toBe(1);
   });
 });

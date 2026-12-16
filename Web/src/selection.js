@@ -56,11 +56,12 @@ export function lastLine(el) {
  * falls in `text` (the end when it is not inside the block).
  */
 function flatten(el, node, offset) {
+  const code = el.tagName === "PRE";
   const walker = el.ownerDocument.createTreeWalker(el, 0x1 | 0x4, {
     acceptNode(n) {
       if (n === el) return 3; // FILTER_SKIP: look inside
       if (n.nodeType === 3) return 1;
-      if (n.nodeName === "BR") return 1;
+      if (n.hasAttribute("data-nl")) return 1; // where the text goes on a later source line (`linemarks.js`)
       if (n.hasAttribute("data-line") || n.matches(FOREIGN)) return 2; // FILTER_REJECT: another block
       return 3;
     },
@@ -70,19 +71,28 @@ function flatten(el, node, offset) {
   if (probe) probe.setStart(node, offset);
   let text = "";
   let caret = -1;
+  // where a source line begins: the index in `text` after the line break, and the lines since the first one
+  const breaks = [];
   for (let n = walker.nextNode(); n; n = walker.nextNode()) {
     if (probe && caret < 0 && probe.comparePoint(n, 0) >= 0) caret = text.length;
-    if (n.nodeName === "BR") {
+    if (n.nodeType === 1) {
       text += "\n";
+      breaks.push({ at: text.length, rel: Number(n.getAttribute("data-nl")) || 0 });
       continue;
     }
-    // `<br>` is followed by the `\n` the renderer wrote after it: one line break, not two
-    const afterBreak = n.previousSibling && n.previousSibling.nodeName === "BR" && n.data.startsWith("\n");
-    const data = afterBreak ? n.data.slice(1) : n.data;
-    if (n === node) caret = text.length + Math.max(0, Math.min(offset - (afterBreak ? 1 : 0), data.length));
+    // The lines of a paragraph are told by the marks the renderer wrote, not by the line breaks it drew (a comment takes
+    // its own away); only in a block of code every line break is a line of the source.
+    let data = n.data;
+    if (code) {
+      let seen = breaks.length;
+      for (let k = data.indexOf("\n"); k >= 0; k = data.indexOf("\n", k + 1)) {
+        breaks.push({ at: text.length + k + 1, rel: ++seen });
+      }
+    } else data = data.replace(/\n/g, " ");
+    if (n === node) caret = text.length + Math.max(0, Math.min(offset, data.length));
     text += data;
   }
-  return { text, caret: caret < 0 ? text.length : caret };
+  return { text, caret: caret < 0 ? text.length : caret, breaks };
 }
 
 /**
@@ -95,11 +105,14 @@ function locate(node, offset) {
   const el = lineElement(node);
   if (!el) return null;
   const first = sourceLine(el);
-  const { text, caret } = flatten(el, node, offset);
+  const { text, caret, breaks } = flatten(el, node, offset);
   // a fenced code block starts with its fence line
   const base = isFenced(el) ? first + 1 : first;
   const before = text.slice(0, caret);
-  const line = Math.min(base + (before.match(/\n/g) || []).length, Math.max(lastLine(el), first));
+  // the lines since the first one at the last line break before the caret
+  let rel = 0;
+  for (const b of breaks) if (b.at <= caret) rel = b.rel;
+  const line = Math.min(base + rel, Math.max(lastLine(el), first));
   const start = before.lastIndexOf("\n") + 1;
   const endBreak = text.indexOf("\n", caret);
   const segment = text.slice(start, endBreak < 0 ? text.length : endBreak);
