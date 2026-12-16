@@ -1,28 +1,34 @@
 #if canImport(AppKit)
 import AppKit
 
-extension EditorTextView {
-    /// A double click selects the word and a triple click the paragraph, like in every text field. AppKit does it
-    /// itself; when it left nothing selected, the selection is made here.
-    func selectClickedWordIfNeeded(_ event: NSEvent, at index: Int) {
-        let flags = event.modifierFlags.intersection(.deviceIndependentFlagsMask)
-        guard event.clickCount >= 2, flags.isDisjoint(with: [.command, .shift, .option, .control]),
-            selectedRange().length == 0, let range = clickSelection(clickCount: event.clickCount, at: index)
-        else { return }
-        setSelectedRange(range)
-    }
-
-    /// What the click number `clickCount` selects at the insertion point `index`: the word (2) or the paragraph (3 and
-    /// more), `nil` for a single click or when there is nothing to select there (an empty line).
-    func clickSelection(clickCount: Int, at index: Int) -> NSRange? {
-        guard clickCount >= 2 else { return nil }
-        let granularity: NSSelectionGranularity = clickCount == 2 ? .selectByWord : .selectByParagraph
-        let range = selectionRange(forProposedRange: NSRange(location: index, length: 0), granularity: granularity)
-        return range.length > 0 ? range : nil
-    }
-}
-
 extension EditorController {
+    /// The line of the cursor changed (its marks are shown or hidden), so its layout is made again. Not while a click
+    /// is tracked: a line that has no layout under the pointer makes TextKit 2 answer a point there with the end of
+    /// the document, and a double click then selects from the click to the end of the text. The line is laid out
+    /// again at once, so that the next click of a double click finds it.
+    func invalidateLine(_ line: NSRange) {
+        guard !textView.isTrackingMouse else {
+            invalidatedLines.append(line)
+            return
+        }
+        relayout(line)
+    }
+
+    func flushInvalidatedLines() {
+        let lines = invalidatedLines
+        invalidatedLines = []
+        for line in lines { relayout(line) }
+    }
+
+    private func relayout(_ line: NSRange) {
+        guard let manager = textView.textLayoutManager, let content = manager.textContentManager,
+            let start = content.location(content.documentRange.location, offsetBy: line.location),
+            let end = content.location(start, offsetBy: line.length),
+            let range = NSTextRange(location: start, end: end)
+        else { return }
+        manager.invalidateLayout(for: range)
+        manager.ensureLayout(for: range)
+    }
     func placeCaret(at location: Int) {
         let range = NSRange(location: min(max(location, 0), (textView.string as NSString).length), length: 0)
         textView.setSelectedRange(range)
