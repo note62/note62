@@ -14,7 +14,7 @@ struct AboutWindowView: View {
 
     private let info = AboutInfo(infoDictionary: Bundle.main.infoDictionary)
     /// The window is always dark (the background is the dark one of the website), whatever the system look is.
-    private var chrome: ChromePalette { ChromePalette(appearance.active(.dark, contrast)) }
+    private var chrome: ChromePalette { ChromePalette(appearance.activeDark(contrast)) }
 
     var body: some View {
         VStack(spacing: 14) {
@@ -54,7 +54,7 @@ struct AboutWindowView: View {
         .windowMinimizeBehavior(.disabled)
         .environment(\.chrome, chrome)
         .environment(\.colorScheme, .dark)
-        .tint(appearance.active(.dark, contrast).tint)
+        .tint(appearance.activeDark(contrast).tint)
         .ignoresSafeArea()
     }
 

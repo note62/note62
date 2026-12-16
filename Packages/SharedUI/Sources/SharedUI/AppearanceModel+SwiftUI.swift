@@ -7,6 +7,11 @@ extension AppearanceModel {
         active(system: scheme == .dark ? .dark : .light, increaseContrast: contrast == .increased)
     }
 
+    /// The theme of a window that is always dark, with the contrast SwiftUI reports (a forced light mode is ignored).
+    public func activeDark(_ contrast: ColorSchemeContrast) -> ActiveTheme {
+        activeDark(increaseContrast: contrast == .increased)
+    }
+
     /// The theme of the note surface (the editor and the preview) in a window with this scheme and contrast.
     public func surface(_ scheme: ColorScheme, _ contrast: ColorSchemeContrast) -> ActiveTheme {
         surface(system: scheme == .dark ? .dark : .light, increaseContrast: contrast == .increased)
