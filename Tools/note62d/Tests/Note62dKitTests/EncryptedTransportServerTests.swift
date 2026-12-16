@@ -109,10 +109,9 @@ struct EncryptedTransportServerTests {
                 client, .put, VaultHeader.fileName, headers: [.ifMatch: etag], body: try weak.encoded())
             #expect(weakAnswer.status == .badRequest)
 
-            // Argon2id costs the server must neither accept low nor high, and a PBKDF2 header of an older version.
+            // Argon2id costs the server must not accept (inflated, missing), and a PBKDF2 header of an older version.
             for edit in [
                 { (header: inout VaultHeader) in header.kdf.memoryKiB = 1 << 30 },
-                { $0.kdf.memoryKiB = 8 },
                 { $0.kdf.memoryKiB = nil },
                 { $0.kdf = .init(alg: "PBKDF2-HMAC-SHA256", iterations: 600_000, salt: $0.kdf.salt) },
             ] as [(inout VaultHeader) -> Void] {

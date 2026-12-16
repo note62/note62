@@ -59,8 +59,8 @@ public enum VaultEncryptionError: Error, Equatable, Sendable, CustomStringConver
         case .invalidHeader(let reason): return "The vault header is invalid: \(reason)."
         case .unsupportedVersion(let version): return "Unsupported encryption format version \(version)."
         case .unsupportedKDF(let alg):
-            return
-                "Unsupported key derivation \"\(alg)\": only Argon2id is supported, a vault made by an older version has to be set up again."
+            let hint = "only Argon2id is supported, a vault made by an older version has to be set up again"
+            return "Unsupported key derivation \"\(alg)\": \(hint)."
         case .kdfParametersOutOfRange: return "The key derivation parameters are outside the accepted range."
         case .keyDoesNotMatch: return "The stored key does not belong to this remote vault."
         case .headerMissing: return "The encryption header is missing from the remote store."
