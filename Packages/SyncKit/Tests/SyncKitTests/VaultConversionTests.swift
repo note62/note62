@@ -371,6 +371,31 @@ import Testing
         #expect(await server.paths().isEmpty)
     }
 
+    @Test func anObjectOfAnotherSizeAfterALostAnswerIsNotTakenForOurs() async throws {
+        let server = InMemoryRemoteServer()
+        let hooks = AdapterHooks()
+        let place = ConversionPlace(FaultInjectingAdapter(InMemorySyncAdapter(server: server), hooks: hooks))
+        let writes = ConversionCounter()
+        hooks.setFault { operation, _ in operation == "write" && writes.next() == 1 ? .networkAfter : nil }
+        await #expect(throws: SyncAdapterError.self) {
+            try await VaultConversion.transfer(
+                local: await vault(TestClock()), destination: PlaintextGuardAdapter(place.adapter), options: options,
+                storage: InMemoryStateStorage())
+        }
+        hooks.setFault(nil)
+        let path = try #require(await server.paths().first)
+        await server.put(path, "somebody else wrote a file of another size here\n")
+
+        #expect(await place.clean().isEmpty)
+        #expect(await server.text(path) == "somebody else wrote a file of another size here\n")
+    }
+
+    @Test func filesThatWaitAreReportedAsNotSettledNotAsAChangedPlace() {
+        var report = SyncReport()
+        report.deferred = ["a.md"]
+        #expect(throws: VaultConversion.Failure.notSettled) { try VaultConversion.check(report) }
+    }
+
     @Test func filesOverTheLimitAreLeftOutAndReported() async throws {
         let local = await vault(TestClock())
         await local.put("velký.bin", Data(count: 2_000))

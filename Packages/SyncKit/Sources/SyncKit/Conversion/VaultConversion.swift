@@ -52,6 +52,8 @@ public enum VaultConversion {
         case namesTooLong([String])
         /// Files that failed one by one (with the reason).
         case transferFailed([SyncReport.Failure])
+        /// Files that could not be settled in this run (they change on the server, or wait for a lock): try again later.
+        case notSettled
         /// The run found something it must not do (the new place changed meanwhile, a file is waiting).
         case unexpectedChanges
         /// What the new place holds is not what was uploaded (a path, or a word for what is wrong).
@@ -122,11 +124,12 @@ public enum VaultConversion {
         guard listing.entries.isEmpty, problems.isEmpty else { throw Failure.destinationNotEmpty }
     }
 
-    private static func check(_ report: SyncReport) throws {
+    static func check(_ report: SyncReport) throws {
         if !report.failed.isEmpty { throw Failure.transferFailed(report.failed) }
         if !report.lockJournalFailures.isEmpty { throw Failure.transferFailed(report.lockJournalFailures) }
+        if !report.deferred.isEmpty || !report.lockDeferred.isEmpty { throw Failure.notSettled }
         let untouched =
-            report.deferred.isEmpty && report.lockDeferred.isEmpty && report.conflicts.isEmpty
+            report.conflicts.isEmpty
             && report.downloaded.isEmpty && report.deletedLocal.isEmpty && report.deletedRemote.isEmpty
             && report.moved.isEmpty && report.merged.isEmpty && report.lockErased.isEmpty
             && report.collisions.isEmpty

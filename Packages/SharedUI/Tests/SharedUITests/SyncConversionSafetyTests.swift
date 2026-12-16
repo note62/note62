@@ -69,7 +69,7 @@ import VaultKit
                 _ = try await mac.service.runConversion(prepared)
                 Issue.record("the conversion should be stopped")
             } catch let error as SyncConversionError {
-                #expect(error.problem == .samePlace || error.problem == .targetNotEmpty)
+                #expect(error.problem == .samePlace)
                 #expect(error.leftovers == 0)
             }
             #expect(await old.snapshot == before)
@@ -95,6 +95,39 @@ import VaultKit
             .encrypt, to: base.newTarget(elsewhere, secret: typed), password: testVaultPassword, acknowledged: true)
         _ = try await mac.service.runConversion(prepared)
         #expect(mac.service.account.webDAVURL == elsewhere && mac.service.account.customHeaderNames.isEmpty)
+    }
+
+    @Test func credentialsMeantForHttpsAreNotSentOverHttp() async throws {
+        let old = InMemoryRemoteServer()
+        let new = InMemoryRemoteServer()
+        let mac = try await base.plainMac(old, newPlace: new)
+        mac.backend.place(new, at: "http://example.test/new/")
+
+        await #expect(throws: SyncConversionProblem.credentialsRequired) {
+            _ = try await mac.service.prepareConversion(
+                .encrypt, to: base.newTarget("http://example.test/new/"), password: testVaultPassword,
+                acknowledged: true)
+        }
+    }
+
+    @Test func settingsThatChangedSinceThePreparationRefuseTheRun() async throws {
+        let old = InMemoryRemoteServer()
+        let new = InMemoryRemoteServer()
+        let mac = try await base.plainMac(old, newPlace: new)
+        let prepared = try await mac.service.prepareConversion(
+            .encrypt, to: base.newTarget(), password: testVaultPassword, acknowledged: true)
+        var changed = mac.service.account
+        changed.customHeaderNames = ["X-Test"]
+        try await mac.service.save(changed, secret: nil, headerValues: ["X-Test": "value"])
+
+        do {
+            _ = try await mac.service.runConversion(prepared)
+            Issue.record("the run should be refused")
+        } catch let error as SyncConversionError {
+            #expect(error.problem == .accountChanged)
+        }
+        #expect(await new.paths().isEmpty)
+        #expect(!mac.service.account.isEncrypted)
     }
 
     // MARK: A conversion that the app did not survive

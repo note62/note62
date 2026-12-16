@@ -48,6 +48,8 @@ public final class SyncConversionModel {
     /// Encrypting: a lost password cannot be recovered. Decrypting: the data become readable on the new place.
     public var acknowledged = false
     @ObservationIgnored private var prepared: PreparedConversion?
+    /// The dialog was closed while the preparation ran: nothing may be converted then.
+    @ObservationIgnored private var cancelledWhilePreparing = false
 
     public init(service: SyncService, direction: EncryptionConversion) {
         self.service = service
@@ -97,6 +99,7 @@ public final class SyncConversionModel {
     public func submit() async {
         guard !isWorking, case .form = step else { return }
         clearErrors()
+        cancelledWhilePreparing = false
         isWorking = true
         defer { isWorking = false }
         do {
@@ -106,6 +109,12 @@ public final class SyncConversionModel {
             let target = ConversionTarget(account: draft, secret: try typedSecret())
             let ready = try await service.prepareConversion(
                 direction, to: target, password: vaultPassword, acknowledged: acknowledged)
+            // Closed (Cancel, Esc) while the preparation ran: the window is gone, so nothing may be written.
+            guard !cancelledWhilePreparing else {
+                prepared = nil
+                problem = .cancelled
+                return
+            }
             prepared = ready
             if let recovery = ready.recoveryKey {
                 step = .recoveryKey(recovery)
@@ -133,7 +142,8 @@ public final class SyncConversionModel {
         case .recoveryKey:
             prepared = nil
             step = .form
-        case .form, .done: break
+        case .form: if isWorking { cancelledWhilePreparing = true }
+        case .done: break
         }
     }
 

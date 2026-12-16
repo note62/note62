@@ -121,8 +121,9 @@ public struct SyncAccount: Codable, Equatable, Sendable {
     }
 
     private static func hostKey(_ url: URL) -> String? {
-        guard let host = url.host?.lowercased() else { return nil }
-        return "\(host):\(url.port ?? (url.scheme?.lowercased() == "https" ? 443 : 80))"
+        guard let host = url.host?.lowercased(), let scheme = url.scheme?.lowercased() else { return nil }
+        // The scheme is part of it: what was meant for https must not go over http.
+        return "\(scheme)://\(host):\(url.port ?? (scheme == "https" ? 443 : 80))"
     }
 
     /// Whether the two accounts are, or contain one another, the same place: the same folder, or one inside the other

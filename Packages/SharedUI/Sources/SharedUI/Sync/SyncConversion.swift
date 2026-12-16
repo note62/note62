@@ -86,6 +86,10 @@ public enum SyncConversionProblem: Error, Equatable, Sendable {
     case verificationFailed
     /// The new place changed while the vault was uploaded to it.
     case targetChanged
+    /// Files that change on the server or wait for a lock could not be uploaded now: try again in a moment.
+    case notSettled
+    /// The synchronization settings of this vault changed between the preparation and the run.
+    case accountChanged
     /// The user did not confirm that the data will be readable on the new place.
     case disclosureNotAcknowledged
     case alreadyRunning
@@ -128,6 +132,8 @@ public struct PreparedConversion: Sendable {
     let newVault: VaultEncryption.NewVault?
     /// Decrypting: the ID of the vault that is left, for the copy of its key in iCloud Keychain.
     let previousVaultID: String?
+    /// The account the conversion was prepared for: a run on another one is refused.
+    let base: SyncAccount
 }
 
 extension SyncService {
@@ -183,7 +189,7 @@ extension SyncService {
             let made = try VaultEncryption.makeVault(password: password, configuration: encryption)
             return PreparedConversion(
                 direction: direction, recoveryKey: made.recoveryKey, target: tested, secret: secret, headers: headers,
-                newVault: made, previousVaultID: nil)
+                newVault: made, previousVaultID: nil, base: account)
         case .decrypt:
             // The right password is the proof that the user may publish the data.
             let current = try await rawAdapter()
@@ -194,7 +200,7 @@ extension SyncService {
             }
             return PreparedConversion(
                 direction: direction, recoveryKey: nil, target: tested, secret: secret, headers: headers,
-                newVault: nil, previousVaultID: header.vaultID)
+                newVault: nil, previousVaultID: header.vaultID, base: account)
         }
     }
 
@@ -249,6 +255,10 @@ extension SyncService {
     }
 
     private func convertVault(_ prepared: PreparedConversion) async throws -> ConversionResult {
+        // The settings may have been changed (another window) between the preparation and now.
+        guard account.sameConnection(as: prepared.base), account.isEncrypted == prepared.base.isEncrypted else {
+            throw SyncConversionError(problem: .accountChanged, leftovers: 0)
+        }
         let raw: any SyncAdapter
         let old: any SyncAdapter
         do {
@@ -267,6 +277,7 @@ extension SyncService {
         defer { backend.clearConversionNotice(vault: vault.id) }
         var uploaded: ConvertedVault?
         do {
+            try await requireNotInside(old, writing: place)
             let destination: any SyncAdapter
             switch prepared.direction {
             case .encrypt:
@@ -293,6 +304,8 @@ extension SyncService {
             let previous = account
             try await switchAccount(to: prepared, previous: previous)
             uploaded?.adopt()
+            // The account is switched: nothing is interrupted any more, whatever happens next.
+            backend.clearConversionNotice(vault: vault.id)
             var keysRemoved = true
             if prepared.direction == .decrypt { keysRemoved = await forgetKeysOfLeftVault(prepared) }
             return ConversionResult(
@@ -311,6 +324,24 @@ extension SyncService {
         uploaded?.discard()
         guard place.hasWritten else { return [] }
         return await place.clean()
+    }
+
+    /// A marker with a name nobody else has is written to the new place and looked for in the listing of the old one, by
+    /// its name wherever it lies: a new place that is the old folder under another path (a Nextcloud `webdav` and
+    /// `dav/files`), nested in it or reached by another name shows up there. The marker is removed again at once, before
+    /// anything else is written.
+    private func requireNotInside(_ old: any SyncAdapter, writing place: ConversionPlace) async throws {
+        let name = "n62-conversion-\(UUID().uuidString.lowercased()).tmp"
+        let info = try await place.adapter.write(name, data: Data("marker".utf8), condition: .createOnly)
+        var seen = false
+        do {
+            seen = try await old.list(since: nil).entries.contains { $0.path == name || $0.path.hasSuffix("/" + name) }
+        } catch {
+            try? await place.adapter.delete(name, ifVersion: info.version)
+            throw error
+        }
+        try await place.adapter.delete(name, ifVersion: info.version)
+        if seen { throw SyncConversionProblem.samePlace }
     }
 
     /// The objects the conversion wrote do not exist in the old place: a new address that leads to the old folder (another
@@ -453,6 +484,7 @@ extension SyncService {
             case .namesTooLong(let names): return .namesTooLong(names)
             case .transferFailed(let failed): return .transferFailed(failed.map(\.path))
             case .unexpectedChanges: return .targetChanged
+            case .notSettled: return .notSettled
             case .verificationFailed: return .verificationFailed
             }
         case let error as VaultEncryptionError:
@@ -499,4 +531,20 @@ extension SyncService {
 
     /// Whether a conversion runs in any vault of the app (quitting would cancel it).
     public static var isAnyConversionRunning: Bool { sharedServices.contains { $0.isConverting } }
+
+    /// Whether a running conversion is switching the account (it cannot be cancelled any more, and ends in a moment).
+    public static var isAnyConversionSwitching: Bool { sharedServices.contains { $0.conversion?.phase == .switching } }
+
+    /// Cancels the conversions that can still be cancelled (quitting the app).
+    public static func cancelAllConversions() {
+        for service in sharedServices where service.isConverting && service.conversion?.phase != .switching {
+            service.cancelConversion()
+        }
+    }
+
+    /// Waits until no conversion runs (they clean up the new place when cancelled), at most `seconds`.
+    public static func waitForConversionsToEnd(seconds: Double) async {
+        let deadline = Date().addingTimeInterval(seconds)
+        while isAnyConversionRunning, Date() < deadline { try? await Task.sleep(for: .milliseconds(100)) }
+    }
 }

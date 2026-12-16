@@ -43,7 +43,12 @@ public final class ConversionPlace: @unchecked Sendable {
             do {
                 let current = try await raw.stat(entry.path)
                 guard let current else { continue }
-                if let version = entry.version, !RemoteVersion.same(current.version, version) { continue }
+                if let version = entry.version {
+                    if !RemoteVersion.same(current.version, version) { continue }
+                } else if current.size != entry.size {
+                    // A write whose answer was lost: only an object of the size that was sent is taken for ours.
+                    continue
+                }
                 try await raw.delete(entry.path, ifVersion: entry.version ?? current.version)
             } catch {
                 remaining.append(entry.path)
@@ -56,16 +61,22 @@ public final class ConversionPlace: @unchecked Sendable {
         var path: String
         /// `nil`: the write failed in a way that may have applied it (a lost answer).
         var version: String?
+        /// The size of what was sent.
+        var size: Int64
     }
 
     final class Log: @unchecked Sendable {
         private let lock = NSLock()
-        private var written: [String: String?] = [:]
+        private var written: [String: Entry] = [:]
 
-        var entries: [Entry] { lock.withLock { written.map { Entry(path: $0.key, version: $0.value) } } }
+        var entries: [Entry] { lock.withLock { Array(written.values) } }
         var paths: [String] { lock.withLock { Array(written.keys) } }
-        func wrote(_ path: String, version: String) { lock.withLock { written[path] = .some(version) } }
-        func maybeWrote(_ path: String) { lock.withLock { if written[path] == nil { written[path] = .some(nil) } } }
+        func wrote(_ path: String, version: String, size: Int64) {
+            lock.withLock { written[path] = Entry(path: path, version: version, size: size) }
+        }
+        func maybeWrote(_ path: String, size: Int64) {
+            lock.withLock { if written[path] == nil { written[path] = Entry(path: path, version: nil, size: size) } }
+        }
         func removed(_ path: String) { lock.withLock { written[path] = nil } }
     }
 }
@@ -89,12 +100,12 @@ private struct RecordingAdapter: SyncAdapter {
     func write(_ path: String, data: Data, condition: WriteCondition) async throws -> RemoteFileInfo {
         do {
             let info = try await base.write(path, data: data, condition: condition)
-            log.wrote(path, version: info.version)
+            log.wrote(path, version: info.version, size: Int64(data.count))
             return info
         } catch let error as SyncAdapterError {
             // A refused condition or a refused request wrote nothing; a lost answer may have.
             switch error {
-            case .network, .server: log.maybeWrote(path)
+            case .network, .server: log.maybeWrote(path, size: Int64(data.count))
             default: break
             }
             throw error
@@ -104,7 +115,7 @@ private struct RecordingAdapter: SyncAdapter {
     func move(from source: String, to destination: String) async throws -> RemoteFileInfo {
         let info = try await base.move(from: source, to: destination)
         log.removed(source)
-        log.wrote(destination, version: info.version)
+        log.wrote(destination, version: info.version, size: info.size)
         return info
     }
 

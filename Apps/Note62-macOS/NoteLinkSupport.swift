@@ -13,33 +13,49 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     /// Typed text that could not be kept anywhere (a note locked on another device while the vault has no key: no
     /// readable file may be written) is lost when the app quits: the user is asked first (docs/16).
     func applicationShouldTerminate(_ sender: NSApplication) -> NSApplication.TerminateReply {
-        if SyncService.isAnyConversionRunning {
+        let names = NoteLinkOpener.shared.openModels.flatMap { $0.notesAtRiskOnQuit() }
+        if !names.isEmpty {
+            let alert = NSAlert()
+            alert.alertStyle = .warning
+            alert.messageText = String(localized: "Unsaved text would be lost")
+            let list = ListFormatter.localizedString(byJoining: names)
+            alert.informativeText = String(
+                localized: """
+                    These notes were locked on another device and cannot be saved without the key of the vault: \(list). \
+                    Keep Note62 open, copy the text or unlock the vault first.
+                    """)
+            alert.addButton(withTitle: String(localized: "Don't Quit"))
+            alert.addButton(withTitle: String(localized: "Quit and Discard"))
+            if alert.runModal() == .alertFirstButtonReturn { return .terminateCancel }
+        }
+        return endConversionsThenTerminate()
+    }
+
+    /// A vault that is being converted to a new place is not left half way: the user is asked, the conversion is
+    /// cancelled (it removes what it wrote to the new place) and the app ends only after that. A conversion that is
+    /// switching the account cannot be cancelled and ends in a moment, so the app waits for it without asking.
+    private func endConversionsThenTerminate() -> NSApplication.TerminateReply {
+        guard SyncService.isAnyConversionRunning else { return .terminateNow }
+        if !SyncService.isAnyConversionSwitching {
             let alert = NSAlert()
             alert.alertStyle = .warning
             alert.messageText = String(localized: "A conversion is running")
             alert.informativeText = String(
                 localized: """
-                    The vault is being converted to a new place. If you quit now, the conversion is cancelled, \
-                    nothing changes and you have to start it again.
+                    The vault is being converted to a new place. If you quit now, the conversion is cancelled and \
+                    what it wrote to the new place is removed before the app quits. The old place and this Mac stay \
+                    as they are, and you have to start the conversion again.
                     """)
             alert.addButton(withTitle: String(localized: "Don't Quit"))
             alert.addButton(withTitle: String(localized: "Quit and Cancel the Conversion"))
             if alert.runModal() == .alertFirstButtonReturn { return .terminateCancel }
+            SyncService.cancelAllConversions()
         }
-        let names = NoteLinkOpener.shared.openModels.flatMap { $0.notesAtRiskOnQuit() }
-        guard !names.isEmpty else { return .terminateNow }
-        let alert = NSAlert()
-        alert.alertStyle = .warning
-        alert.messageText = String(localized: "Unsaved text would be lost")
-        let list = ListFormatter.localizedString(byJoining: names)
-        alert.informativeText = String(
-            localized: """
-                These notes were locked on another device and cannot be saved without the key of the vault: \(list). \
-                Keep Note62 open, copy the text or unlock the vault first.
-                """)
-        alert.addButton(withTitle: String(localized: "Don't Quit"))
-        alert.addButton(withTitle: String(localized: "Quit and Discard"))
-        return alert.runModal() == .alertFirstButtonReturn ? .terminateCancel : .terminateNow
+        Task { @MainActor in
+            await SyncService.waitForConversionsToEnd(seconds: 30)
+            NSApp.reply(toApplicationShouldTerminate: true)
+        }
+        return .terminateLater
     }
 
     func application(_ application: NSApplication, open urls: [URL]) {

@@ -158,4 +158,25 @@ private final class WriteCounter: @unchecked Sendable {
         let model = encryptModel(client)
         #expect(model.blocker == .syncOff)
     }
+
+    @Test func closingTheDialogWhileTurningEncryptionOffIsPreparedConvertsNothing() async throws {
+        let new = InMemoryRemoteServer()
+        let client = try await mac(encrypted: true, old: InMemoryRemoteServer(), new: new)
+        let model = SyncConversionModel(service: client.service, direction: .decrypt)
+        model.webDAVURL = newAddress
+        model.vaultPassword = testVaultPassword
+        model.acknowledged = true
+        let closed = WriteCounter()
+        // The user presses Cancel while the preparation reads the server.
+        client.backend.adapterHooks.setInterleave { operation, _ in
+            if operation == "list", closed.next() == 1 { await MainActor.run { model.cancel() } }
+        }
+
+        await model.submit()
+        client.backend.adapterHooks.setInterleave(nil)
+        #expect(model.step == .form && model.problem == .cancelled)
+        #expect(await new.paths().isEmpty)
+        #expect(client.service.account.isEncrypted && client.service.account.webDAVURL != newAddress)
+        #expect(await client.keyIsStored())
+    }
 }

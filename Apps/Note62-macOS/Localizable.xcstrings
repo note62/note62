@@ -1105,6 +1105,22 @@
         }
       }
     },
+    "Some files change on the server or wait for a lock and could not be uploaded now. Try again in a moment. Nothing was changed.": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Některé soubory se na serveru mění nebo čekají na zámek a teď se nedaly nahrát. Zkuste to za chvíli. Nic se nezměnilo."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Some files change on the server or wait for a lock and could not be uploaded now. Try again in a moment. Nothing was changed."
+          }
+        }
+      }
+    },
     "Some files could not be synchronized. Fix that first: the vault on this Mac must be a complete copy.": {
       "localizations": {
         "cs": {
@@ -1841,6 +1857,22 @@
         }
       }
     },
+    "The synchronization settings changed while the conversion was prepared. Nothing was changed.": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Nastavení synchronizace se změnilo, zatímco se převod připravoval. Nic se nezměnilo."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The synchronization settings changed while the conversion was prepared. Nothing was changed."
+          }
+        }
+      }
+    },
     "The vault is already in that state.": {
       "localizations": {
         "cs": {
@@ -1857,18 +1889,18 @@
         }
       }
     },
-    "The vault is being converted to a new place. If you quit now, the conversion is cancelled, nothing changes and you have to start it again.": {
+    "The vault is being converted to a new place. If you quit now, the conversion is cancelled and what it wrote to the new place is removed before the app quits. The old place and this Mac stay as they are, and you have to start the conversion again.": {
       "localizations": {
         "cs": {
           "stringUnit": {
             "state": "translated",
-            "value": "Vault se převádí na nové místo. Když teď skončíte, převod se zruší, nic se nezmění a budete ho muset spustit znovu."
+            "value": "Vault se převádí na nové místo. Když teď skončíte, převod se zruší a před ukončením aplikace se z nového místa odstraní, co tam převod zapsal. Původní místo i tento Mac zůstanou, jak jsou, a převod budete muset spustit znovu."
           }
         },
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "The vault is being converted to a new place. If you quit now, the conversion is cancelled, nothing changes and you have to start it again."
+            "value": "The vault is being converted to a new place. If you quit now, the conversion is cancelled and what it wrote to the new place is removed before the app quits. The old place and this Mac stay as they are, and you have to start the conversion again."
           }
         }
       }

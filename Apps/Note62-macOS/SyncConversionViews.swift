@@ -24,7 +24,10 @@ struct SyncConversionSheet: View {
         .padding(20)
         .frame(width: 480)
         .interactiveDismissDisabled(model.step != .form)
-        .onDisappear { model.finish() }
+        .onDisappear {
+            model.cancel()
+            model.finish()
+        }
     }
 
     private var title: LocalizedStringKey {
@@ -123,9 +126,13 @@ struct SyncConversionSheet: View {
             .fixedSize(horizontal: false, vertical: true)
         errors
         HStack {
-            Button("Cancel", role: .cancel) { close() }
-                .keyboardShortcut(.cancelAction)
-                .buttonStyle(AppButtonStyle(.secondary, palette: chrome))
+            Button("Cancel", role: .cancel) {
+                // Also while the preparation runs: a conversion that was closed must not go on.
+                model.cancel()
+                close()
+            }
+            .keyboardShortcut(.cancelAction)
+            .buttonStyle(AppButtonStyle(.secondary, palette: chrome))
             Spacer()
             Button(submitTitle) { Task { await model.submit() } }
                 .keyboardShortcut(.defaultAction)
@@ -373,6 +380,10 @@ struct SyncConversionProblemText: View {
         case .credentialsRequired:
             "The new place is on another server. Enter its user name and password: the stored credentials are not sent there."
         case .cancelled: "The conversion was cancelled. Nothing was changed."
+        case .notSettled:
+            "Some files change on the server or wait for a lock and could not be uploaded now. Try again in a moment. Nothing was changed."
+        case .accountChanged:
+            "The synchronization settings changed while the conversion was prepared. Nothing was changed."
         case .connection, .namesTooLong, .transferFailed: ""
         }
     }
