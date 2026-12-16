@@ -278,4 +278,135 @@ import VaultKit
         #expect(left == ["Notes/Secret 2.md", "Secret.md"])
         #expect(try await store.forgetTrashed("Notes/Secret.md") == 0)
     }
+
+    // MARK: Retries
+
+    @Test func aTrashCopyIsRemovedEvenWhenTheHistoryHoldsNoVersion() async throws {
+        let phone = device("Phone")
+        await phone.local.put("Secret.md", "readable text\n")
+        try await phone.sync()
+        await phone.local.put("Secret.md", "trashed copy\n")
+        try await phone.local.trash("Secret.md")
+        await phone.local.put("Secret.md", "readable text\n")
+
+        try await lock(phone, "Secret.md", plain: "readable text\n", as: "phone")
+        try await phone.sync()
+        #expect(await phone.local.trashed.allSatisfy { $0.path != "Secret.md" })
+    }
+
+    @Test func aFailedCleaningOfTheTrashIsRepeatedAndTheRecordWaits() async throws {
+        let phone = device("Phone")
+        let mac = device("Mac")
+        await phone.local.put("Secret.md", "readable text\n")
+        try await phone.sync()
+        try await mac.sync()
+        // The trash of the Mac holds a copy; its history holds nothing.
+        await mac.local.put("Secret.md", "trashed copy\n")
+        try await mac.local.trash("Secret.md")
+        await mac.local.put("Secret.md", "readable text\n")
+        await mac.local.setForgetFailing(true)
+        try await lock(phone, "Secret.md", plain: "readable text\n", as: "phone")
+        try await phone.sync()
+
+        let failed = try await mac.sync()
+        #expect(failed.lockErased.isEmpty && failed.lockJournalFailures.contains { $0.path == "Secret.md" })
+        #expect(await mac.local.trashed.contains { $0.path == "Secret.md" })
+
+        await mac.local.setForgetFailing(false)
+        let later = try await mac.sync()
+        #expect(later.lockErased == ["Secret.md"])
+        #expect(await mac.local.trashed.allSatisfy { $0.path != "Secret.md" })
+    }
+
+    @Test func aTrashOnlyCopyKeepsTheRecordUntilTheKeyArrives() async throws {
+        let phone = device("Phone")
+        let mac = device("Mac")
+        await phone.local.put("Secret.md", "readable text\n")
+        try await phone.sync()
+        try await mac.sync()
+        await mac.local.put("Secret.md", "trashed copy\n")
+        try await mac.local.trash("Secret.md")
+        await mac.local.remove("Secret.md")
+        try await mac.sync()  // the deletion is uploaded; the note is gone from the server too
+        await phone.local.put("Secret.md", "readable text\n")
+        key.setHeld(false)
+        try await lock(phone, "Secret.md", plain: "readable text\n", as: "phone")
+        try await phone.sync()
+
+        try await mac.sync()
+        #expect(await mac.local.trashed.contains { $0.path == "Secret.md" })
+        key.setHeld(true)
+        try await mac.sync()
+        #expect(await mac.local.trashed.allSatisfy { $0.path != "Secret.md" })
+    }
+
+    @Test func leftoverReadableBlobsAreDeletedByTheNextSealing() async throws {
+        let storage = InMemoryVersionHistoryStorage()
+        let history = StoredVersionHistory(storage: storage, deviceName: "Mac")
+        try await history.preserve(path: "a.md", data: Data("one".utf8), reason: .saved)
+        try await history.sealVersions(of: "a.md", as: "a.md.n62lock") { Data("E:".utf8) + $0 }
+        // As if the process stopped after the index was saved and before the readable blob was deleted.
+        await storage.saveBlob(Data("one".utf8), hash: ContentHash.sha256Hex(Data("one".utf8)))
+        #expect(await storage.blobHashes().count == 2)
+
+        let count = try await history.sealVersions(of: "a.md", as: "a.md.n62lock") { Data("E:".utf8) + $0 }
+        #expect(count == 0)
+        #expect(await storage.blobHashes().count == 1)
+    }
+
+    @Test func anUnreadableBlobDefersTheSealingAndLosesNoVersion() async throws {
+        let storage = UnreadableBlobStorage()
+        let history = StoredVersionHistory(storage: storage, deviceName: "Mac")
+        try await history.preserve(path: "a.md", data: Data("one".utf8), reason: .saved)
+        try await history.preserve(path: "a.md", data: Data("two".utf8), reason: .replacedByRemote)
+        storage.unreadable = true
+
+        await #expect(throws: (any Error).self) {
+            try await history.sealVersions(of: "a.md", as: "a.md.n62lock") { $0 }
+        }
+        #expect(try await history.versions(of: "a.md").count == 2)
+        storage.unreadable = false
+        #expect(await storage.base.blobHashes().count == 2)
+        #expect(try await history.sealVersions(of: "a.md", as: "a.md.n62lock") { Data("E:".utf8) + $0 } == 2)
+    }
+
+    @Test func theFileStorageReportsAnUnreadableBlobAsAnErrorAndAMissingOneAsNil() async throws {
+        let directory = FileManager.default.temporaryDirectory.appendingPathComponent("blob-\(UUID().uuidString)")
+        defer {
+            try? FileManager.default.setAttributes(
+                [.posixPermissions: 0o644], ofItemAtPath: directory.appendingPathComponent("blobs").path)
+            try? FileManager.default.removeItem(at: directory)
+        }
+        let storage = FileVersionHistoryStorage(directory: directory)
+        let hash = ContentHash.sha256Hex(Data("one".utf8))
+        try await storage.saveBlob(Data("one".utf8), hash: hash)
+        #expect(try await storage.blob(hash: String(repeating: "a", count: 64)) == nil)
+        let file = directory.appendingPathComponent("blobs").appendingPathComponent(hash)
+        try FileManager.default.setAttributes([.posixPermissions: 0], ofItemAtPath: file.path)
+        if FileManager.default.isReadableFile(atPath: file.path) { return }  // running with rights that ignore modes
+        await #expect(throws: (any Error).self) { _ = try await storage.blob(hash: hash) }
+        try FileManager.default.setAttributes([.posixPermissions: 0o644], ofItemAtPath: file.path)
+    }
+}
+
+/// A history storage whose blobs can be made unreadable (an I/O or permission error), not missing.
+final class UnreadableBlobStorage: VersionHistoryStorage, @unchecked Sendable {
+    let base = InMemoryVersionHistoryStorage()
+    private let lock = NSLock()
+    private var flag = false
+    var unreadable: Bool {
+        get { lock.withLock { flag } }
+        set { lock.withLock { flag = newValue } }
+    }
+
+    func loadIndex() async throws -> HistoryIndex? { await base.loadIndex() }
+    func saveIndex(_ index: HistoryIndex) async throws { await base.saveIndex(index) }
+    func blob(hash: String) async throws -> Data? {
+        if unreadable { throw InMemoryStoreError.refused(hash) }
+        return await base.blob(hash: hash)
+    }
+    func saveBlob(_ data: Data, hash: String) async throws { await base.saveBlob(data, hash: hash) }
+    func deleteBlob(hash: String) async throws { await base.deleteBlob(hash: hash) }
+    func blobHashes() async throws -> Set<String> { await base.blobHashes() }
+    func deleteEverything() async throws { await base.deleteEverything() }
 }

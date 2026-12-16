@@ -10,7 +10,7 @@ extension SyncEngine {
         let from = VaultPath.normalized(item.from)
         let to = VaultPath.normalized(item.to)
         guard to == from + "." + LockedFile.pathExtension, localInfos[from] == nil, localInfos[to] != nil,
-            await history.hasVersions(of: from),
+            await hasKeptCopies(of: from),
             let twin = try? await local.read(localName(to)), LockedFile.looksLocked(twin),
             let kid = try? LockedFile.keyID(of: twin), support.hasKey(kid)
         else { return }
@@ -22,11 +22,17 @@ extension SyncEngine {
     /// `false` when that has to wait (no key yet and the history holds versions, or a failure).
     func sealKeptCopies(of from: String, as to: String, support: SyncLockSupport) async throws -> Bool {
         guard case .present = initialRemote(to), inScope(to), !skippedPaths.contains(to) else { return true }
-        let pending = await history.hasVersions(of: from)
+        let pending = await hasKeptCopies(of: from)
         guard let twin = try await fetchedLocalCopy(of: to) else { return !pending }
         guard LockedFile.looksLocked(twin), let kid = try? LockedFile.keyID(of: twin) else { return true }
         guard support.hasKey(kid) else { return !pending }
         return await sealNow(from, as: to, support: support)
+    }
+
+    /// Whether the history or the trash of this device still holds a readable copy of `path`.
+    private func hasKeptCopies(of path: String) async -> Bool {
+        if await history.hasVersions(of: path) { return true }
+        return await local.hasTrashed(path)
     }
 
     /// The readable versions of `from` in the history become the encrypted versions of `to`, and its readable copies in

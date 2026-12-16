@@ -46,7 +46,10 @@ public struct FileVersionHistoryStorage: VersionHistoryStorage {
 
     public func blob(hash: String) async throws -> Data? {
         guard Self.isHash(hash) else { return nil }
-        return try? Data(contentsOf: blobsURL.appendingPathComponent(hash))
+        let url = blobsURL.appendingPathComponent(hash)
+        // Only a file that is not there is missing content; a file that cannot be read is an error (never "gone").
+        guard FileManager.default.fileExists(atPath: url.path) else { return nil }
+        return try Data(contentsOf: url)
     }
 
     public func saveBlob(_ data: Data, hash: String) async throws {

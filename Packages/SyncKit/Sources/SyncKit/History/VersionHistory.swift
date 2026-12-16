@@ -244,7 +244,12 @@ public actor StoredVersionHistory: VersionHistory {
         try await exclusively {
             var current = try await loadedIndex()
             let targets = current.versions.indices.filter { current.versions[$0].path == path }
-            guard !targets.isEmpty else { return 0 }
+            // An earlier run may have stopped after the index was rewritten and before the readable blobs were
+            // deleted: nothing is left to seal then, but the leftovers are still removed.
+            guard !targets.isEmpty else {
+                try await deleteUnusedBlobs(of: current)
+                return 0
+            }
             var sealed: [String: SealedContent] = [:]  // by the hash of the readable content
             var dropped: Set<String> = []
             for position in targets {

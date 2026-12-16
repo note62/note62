@@ -92,6 +92,7 @@ public actor InMemoryLocalStore: SyncLocalStore {
     public private(set) var files: [String: Item] = [:]
     /// Everything the engine moved to the trash, in order.
     public private(set) var trashed: [(path: String, data: Data)] = []
+    private var forgetFails = false
     private let clock: TestClock
     /// Called before every store operation (the fuzz test uses it to change files in the middle of a run).
     private var beforeOperation: (@Sendable (InMemoryLocalStore, String) async -> Void)?
@@ -218,7 +219,13 @@ public actor InMemoryLocalStore: SyncLocalStore {
         trashed.append((path, item.data))
     }
 
+    public func hasTrashed(_ path: String) async -> Bool { trashed.contains { $0.path == path } }
+
+    /// Makes ``forgetTrashed(_:)`` fail (the cleaning of the trash must then be repeated).
+    public func setForgetFailing(_ failing: Bool) { forgetFails = failing }
+
     public func forgetTrashed(_ path: String) async throws -> Int {
+        if forgetFails { throw InMemoryStoreError.refused(path) }
         let before = trashed.count
         trashed.removeAll { $0.path == path }
         return before - trashed.count
