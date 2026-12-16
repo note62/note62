@@ -261,6 +261,28 @@ import VaultKit
         #expect(dav("https://example.test/a%20b/").sharesPlace(with: dav("https://example.test/a b/x/")))
     }
 
+    @Test(arguments: [
+        // (old, new, the same place)
+        ("https://example.test/Notes%2520/", "https://example.test/Notes%20/", false),  // `%20` text and a space
+        ("https://example.test/Notes%2520/", "https://example.test/Notes%2520/", true),
+        ("https://example.test/Notes%20/", "https://example.test/Notes /", true),  // a written space is `%20`
+        ("https://example.test/a%2Fb/", "https://example.test/a/b/", false),  // one name with a slash, two folders
+        ("https://example.test/a%2Fb/", "https://example.test/a%2fb/", true),
+        ("https://example.test/a%2Fb/", "https://example.test/a/", false),
+        ("https://example.test/Notes", "https://example.test/Notes/", true),  // the trailing slash
+        ("https://example.test/Notes/", "https://example.test/Notes/sub/", true),
+        ("https://example.test/Notes/", "https://example.test/Notes2/", false),
+        ("https://example.test/%C3%A1/", "https://example.test/á/", true),  // unicode, written and encoded
+        ("https://example.test/%C3%A1/", "https://example.test/a%CC%81/", true),  // composed and decomposed
+        ("https://example.test/%C3%A1/", "https://example.test/%C3%81/", false),
+        ("https://EXAMPLE.test:443/x/", "https://example.test/x/", true),  // host and port as before
+        ("https://example.test/x/", "https://example.test:8443/x/", false),
+    ])
+    func webDAVPlacesAreComparedByTheirDecodedFolders(old: String, new: String, same: Bool) {
+        #expect(dav(old).sharesPlace(with: dav(new)) == same)
+        #expect(dav(new).sharesPlace(with: dav(old)) == same)
+    }
+
     // MARK: A conversion that the app did not survive
 
     @Test func anInterruptedConversionIsToldAtTheNextStartAndTheNoticeGoesWhenItEndsWell() async throws {

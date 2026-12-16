@@ -134,8 +134,7 @@ public struct SyncAccount: Codable, Equatable, Sendable {
         switch kind {
         case .webDAV:
             guard let a = webDAVBaseURL, let b = other.webDAVBaseURL else { return address == other.address }
-            return Self.sameHost(a, b)
-                && Self.nested(Self.components(a.path, decoding: true), Self.components(b.path, decoding: true))
+            return Self.sameHost(a, b) && Self.nested(Self.webDAVFolders(of: a), Self.webDAVFolders(of: b))
         case .s3:
             guard let a = httpHost(s3Endpoint), let b = httpHost(other.s3Endpoint) else {
                 return address == other.address
@@ -143,8 +142,7 @@ public struct SyncAccount: Codable, Equatable, Sendable {
             return a == b
                 && s3Bucket.trimmingCharacters(in: .whitespaces).lowercased()
                     == other.s3Bucket.trimmingCharacters(in: .whitespaces).lowercased()
-                && Self.nested(
-                    Self.components(s3Prefix, decoding: false), Self.components(other.s3Prefix, decoding: false))
+                && Self.nested(Self.s3Folders(s3Prefix), Self.s3Folders(other.s3Prefix))
         }
     }
 
@@ -160,13 +158,23 @@ public struct SyncAccount: Codable, Equatable, Sendable {
         return key(a) == key(b)
     }
 
-    /// The folders of a path. They are compared as they are written, with their case: `Notes` and `notes` are two places
-    /// on an S3 store (the keys are bytes) and on the WebDAV servers that matter (a Linux file system, `note62d`); the
-    /// host and the bucket are the names that are not case sensitive. A server that does tell them apart not (macOS,
-    /// Windows) is caught by the marker the conversion writes to the new place. The path of a URL is percent-encoded, the
-    /// key prefix of S3 is not.
-    private static func components(_ path: String, decoding: Bool) -> [String] {
-        path.split(separator: "/").map { decoding ? ($0.removingPercentEncoding ?? String($0)) : String($0) }
+    /// The folders of a WebDAV place, the one way to read them for every comparison: they are taken from the path as it is
+    /// written in the URL (percent-encoded), split at its slashes, and each folder is decoded exactly once (so `%2F`
+    /// stays a part of one name, and `%2520` is the name `%20`, not a space), then put in the same Unicode form. They are
+    /// compared with their case: `Notes` and `notes` are two places on the WebDAV servers that matter (a Linux file
+    /// system, `note62d`); a server that does not tell them apart (macOS, Windows) is caught by the marker the conversion
+    /// writes to the new place. The trailing slash, the host, the port and the scheme are not part of it.
+    static func webDAVFolders(of url: URL) -> [String] {
+        let encoded = URLComponents(url: url, resolvingAgainstBaseURL: false)?.percentEncodedPath ?? url.path
+        return encoded.split(separator: "/").map { folder in
+            (folder.removingPercentEncoding ?? String(folder)).precomposedStringWithCanonicalMapping
+        }
+    }
+
+    /// The folders of an S3 key prefix: the keys are bytes and the prefix is not percent-encoded, so it is compared as it
+    /// is written, with its case.
+    private static func s3Folders(_ prefix: String) -> [String] {
+        prefix.split(separator: "/").map(String.init)
     }
 
     /// One is the beginning of the other (also when they are equal; an empty path is the beginning of every path).
