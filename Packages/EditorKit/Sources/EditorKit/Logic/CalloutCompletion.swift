@@ -6,9 +6,9 @@ import MarkdownKit
 /// the list and the keys of the other suggestions; this is the part that needs no UI.
 public enum CalloutCompletion {
     /// The caret behind the `.` of a class in the braces of the first line of a callout (the quote markers and list
-    /// markers before `[!` do not matter): `> [!tip]{.bl‸`.
+    /// markers before `[!` do not matter, but there must be a `>`): `> [!tip]{.bl‸`.
     private static let pattern = try? NSRegularExpression(
-        pattern: #"^[ \t>*+\-0-9.)]*\[![^\]\n]+\]\{([^{}\n]*)\.([a-z0-9-]*)$"#)
+        pattern: #"^[ \t>*+\-0-9.)]*>[ \t]*\[![^\]\n]+\]\{([^{}\n]*)\.([a-z0-9-]*)$"#)
 
     /// The completion of a class the caret is in, `nil` anywhere else. The caller does not ask in code or
     /// frontmatter.
@@ -47,18 +47,21 @@ public enum CalloutCompletion {
         let hasIcon = !used.isDisjoint(with: CalloutVocabulary.icons)
         var candidates: [LinkSuggestion] = []
         if !hasColor {
+            // The colors are those of a badge, drawn as its chip in the list.
             candidates += CalloutVocabulary.colors.map {
-                LinkSuggestion(kind: .calloutClass, title: $0, symbol: .circleFilled)
+                LinkSuggestion(
+                    kind: .badgeColor,
+                    title: Bundle.module.localizedString(forKey: "badge.\($0)", value: nil, table: nil),
+                    insertText: $0)
             }
         }
         if !hasIcon {
-            candidates += CalloutVocabulary.icons.map {
-                LinkSuggestion(kind: .calloutClass, title: $0, symbol: .favorite)
-            }
+            // The names of the icons are shown as they are written (the preview has the drawings, the list has none).
+            candidates += CalloutVocabulary.icons.map { LinkSuggestion(kind: .calloutClass, title: $0) }
         }
         guard !query.isEmpty else { return Array(candidates.prefix(TokenCompletion.limit)) }
-        let starts = candidates.filter { $0.title.hasPrefix(query) }
-        let contains = candidates.filter { !$0.title.hasPrefix(query) && $0.title.contains(query) }
+        let starts = candidates.filter { $0.insertText.hasPrefix(query) }
+        let contains = candidates.filter { !$0.insertText.hasPrefix(query) && $0.insertText.contains(query) }
         return Array((starts + contains).prefix(TokenCompletion.limit))
     }
 

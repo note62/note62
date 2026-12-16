@@ -61,10 +61,14 @@ private struct CompletionList: View {
 
     private func row(_ suggestion: LinkSuggestion, isSelected: Bool) -> some View {
         HStack(spacing: 6) {
-            AppIconView(suggestion.symbol ?? Self.symbol(for: suggestion.kind))
-                .frame(width: 16)
-                .foregroundStyle(isSelected ? Color.white : Color.secondary)
-                .accessibilityHidden(true)
+            if let symbol = suggestion.symbol ?? Self.symbol(for: suggestion.kind) {
+                AppIconView(symbol)
+                    .frame(width: 16)
+                    .foregroundStyle(isSelected ? Color.white : Color.secondary)
+                    .accessibilityHidden(true)
+            } else {
+                Color.clear.frame(width: 16, height: 1).accessibilityHidden(true)
+            }
             if suggestion.kind == .badgeColor, let color = BadgeColor(rawValue: suggestion.insertText) {
                 // the color as the badge will look like
                 Text(suggestion.title)
@@ -95,7 +99,7 @@ private struct CompletionList: View {
         .accessibilityAddTraits(isSelected ? .isSelected : [])
     }
 
-    private static func symbol(for kind: LinkSuggestion.Kind) -> AppIcon {
+    private static func symbol(for kind: LinkSuggestion.Kind) -> AppIcon? {
         switch kind {
         case .note: .note
         case .attachment: .attachment
@@ -107,7 +111,7 @@ private struct CompletionList: View {
         case .command: .slash
         case .badgeColor: .circleFilled
         case .badgeRemove: .trash
-        case .calloutClass: .circleFilled
+        case .calloutClass: nil
         }
     }
 }

@@ -145,11 +145,11 @@ public struct Callout: Sendable, Hashable {
 
     /// The color and the icon named by the classes of `{.red.home}`: a word that is no color and no icon is ignored,
     /// the first color and the first icon win.
-    struct Attributes {
-        var color: String?
-        var icon: String?
+    public struct Attributes {
+        public var color: String?
+        public var icon: String?
 
-        init(_ text: String) {
+        public init(_ text: String) {
             for word in text.split(whereSeparator: { $0 == " " || $0 == "\t" }) where word.hasPrefix(".") {
                 for name in word.split(separator: ".").map(String.init) {
                     if color == nil, CalloutVocabulary.colorSet.contains(name) {
@@ -164,7 +164,9 @@ public struct Callout: Sendable, Hashable {
 
     /// The color and the icon of a callout (docs/02): the attributes give the color, otherwise the default of the
     /// type; with attributes the icon is only the one they name, without them a built-in type has its default icon.
-    static func style(canonical: String, isKnown: Bool, attributes: Attributes?) -> (color: String, icon: String?) {
+    public static func style(canonical: String, isKnown: Bool, attributes: Attributes?) -> (
+        color: String, icon: String?
+    ) {
         let fallback = CalloutVocabulary.defaults[canonical] ?? ("blue", "pencil")
         let color = attributes?.color ?? fallback.color
         if let attributes { return (color, attributes.icon) }
@@ -172,7 +174,7 @@ public struct Callout: Sendable, Hashable {
     }
 
     /// The canonical type for a type as written, and whether it was known.
-    static func resolve(_ type: String) -> (canonical: String, isKnown: Bool) {
+    public static func resolve(_ type: String) -> (canonical: String, isKnown: Bool) {
         let key = type.lowercased()
         if canonicalTypes.contains(key) { return (key, true) }
         if let canonical = aliases[key] { return (canonical, true) }

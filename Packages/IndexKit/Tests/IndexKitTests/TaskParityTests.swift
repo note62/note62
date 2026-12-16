@@ -114,7 +114,7 @@ private func specExamples() -> [(String, String)] {
 
 @Test func specExamplesHaveTheSameTasksInEditorAndList() {
     let examples = specExamples()
-    #expect(examples.count == 705)
+    #expect(examples.count == 714)
     for (name, text) in examples {
         expectSame(text, name)
         // The same after a frontmatter (closed with `---` or `...`), and as the content of one that is never closed.

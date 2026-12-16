@@ -79,7 +79,8 @@ private func callout(_ marker: String, title: String = "") -> Callout? {
 
 @Test func notACalloutWhenTheMarkerIsBroken() {
     for text in [
-        "> [!tip]x", "> [!]", "> [! ]", "> [!tip]{.red}x", "> [!tip]{.red", "> [!tip]{.a{b}", "> [!tip",
+        "> [!tip]x", "> [!]", "> [! ]", "> [!\u{00A0}]", "> [!\t]", "> [!tip]{.red}x", "> [!tip]{.red",
+        "> [!tip]{.a{b}", "> [!tip",
     ] {
         #expect(MarkdownDocument(text + "\n> body").callouts.isEmpty, "\(text)")
     }

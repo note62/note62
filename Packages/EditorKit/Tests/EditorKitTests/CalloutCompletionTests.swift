@@ -32,6 +32,7 @@ import Testing
     @Test func staysClosedElsewhere() {
         for marked in [
             "> [!tip]{‸", "> [!tip]{.blue}‸", "> [!tip] {.‸", "[!tip]x{.‸", "text {.‸", "> [!tip]{.blue}\n> {.‸",
+            "- [!tip]{.‸", "[!tip]{.‸",
             "> [!tip]‸",
         ] {
             #expect(context(marked) == nil, "\(marked)")
@@ -40,20 +41,20 @@ import Testing
 
     @Test func offersColorsBeforeIconsAndFilters() {
         let all = CalloutCompletion.suggestions(query: "")
-        #expect(all.prefix(7).map(\.title) == CalloutVocabulary.colors)
+        #expect(all.prefix(7).map(\.insertText) == CalloutVocabulary.colors)
         #expect(all.count == TokenCompletion.limit)
-        let bl = CalloutCompletion.suggestions(query: "bl").map(\.title)
+        let bl = CalloutCompletion.suggestions(query: "bl").map(\.insertText)
         #expect(bl.first == "blue" && bl.contains("banknote") == false)
         // Starts first, then contains.
-        let ho = CalloutCompletion.suggestions(query: "ho").map(\.title)
+        let ho = CalloutCompletion.suggestions(query: "ho").map(\.insertText)
         #expect(ho.first == "home")
         #expect(CalloutCompletion.suggestions(query: "zzz").isEmpty)
     }
 
     @Test func leavesOutWhatTheBracesHoldAlready() {
-        let withColor = CalloutCompletion.suggestions(query: "", written: ".blue").map(\.title)
+        let withColor = CalloutCompletion.suggestions(query: "", written: ".blue").map(\.insertText)
         #expect(Set(withColor).isDisjoint(with: CalloutVocabulary.colors))
-        let withIcon = CalloutCompletion.suggestions(query: "", written: ".home").map(\.title)
+        let withIcon = CalloutCompletion.suggestions(query: "", written: ".home").map(\.insertText)
         #expect(Set(withIcon).isDisjoint(with: CalloutVocabulary.icons) && withIcon.contains("red"))
         #expect(CalloutCompletion.suggestions(query: "", written: ".blue .home").isEmpty)
     }

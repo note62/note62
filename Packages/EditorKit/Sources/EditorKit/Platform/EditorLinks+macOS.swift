@@ -1,5 +1,6 @@
 #if canImport(AppKit)
 import AppKit
+import MarkdownKit
 
 // Suggestions for `[[` and the underline of links that point nowhere (docs/03).
 
@@ -52,6 +53,16 @@ extension EditorController {
     /// The caret moved: the list stays only while it is in the same `[[`.
     func validateCompletion() {
         let selection = textView.selectedRange()
+        // The colors and icons of a callout stay while the caret is in its marker.
+        if let span = calloutSpan {
+            let now = selection.length == 0 ? core.session.calloutSpan(at: selection.location) : nil
+            if let now, now.nameRange.location == span.nameRange.location {
+                calloutSpan = now
+            } else {
+                hideCompletion()
+            }
+            return
+        }
         // The colors of a badge stay while the caret is in that badge.
         if let span = badgeSpan {
             let now = selection.length == 0 ? core.session.badgeSpan(at: selection.location) : nil
@@ -78,7 +89,9 @@ extension EditorController {
             textView.addSubview(view)
             popup = view
         }
-        let keepSelection = view.model.suggestions.first == suggestions.first && badgeSpan == nil
+        let keepSelection =
+            view.model.suggestions.first == suggestions.first && badgeSpan == nil
+            && calloutSpan == nil
         view.model.suggestions = suggestions
         if !keepSelection || view.model.selected >= suggestions.count { view.model.selected = 0 }
         let height = view.height
@@ -103,11 +116,16 @@ extension EditorController {
         popup = nil
         completion = nil
         badgeSpan = nil
+        calloutSpan = nil
     }
 
     private func acceptSuggestion(at index: Int) {
         if let span = badgeSpan {
             acceptBadge(at: index, span: span)
+            return
+        }
+        if let span = calloutSpan {
+            acceptCalloutChoice(at: index, span: span)
             return
         }
         guard let view = popup, let context = completion, view.model.suggestions.indices.contains(index) else { return }
@@ -157,6 +175,53 @@ extension EditorController {
             core.session.removeBadge(span)
         } else if let color = BadgeColor(rawValue: suggestion.insertText) {
             core.session.recolorBadge(span, to: color)
+        }
+        textView.window?.makeFirstResponder(textView)
+    }
+
+    // MARK: Callouts
+
+    /// A click left the caret at `index`: in the marker of a callout the list of colors and icons opens.
+    func showCalloutMenu(forClickAt index: Int) {
+        guard !textView.hasMarkedText(), !isPlainText, core.highlight.lineKind(at: index) == .plain,
+            core.session.calloutSpan(at: index) != nil
+        else { return }
+        showCalloutMenu(at: index)
+    }
+
+    /// The colors (as the chips of badges), then "no icon" and the icons of the callout at `location`; the color
+    /// and the icon it has now are marked by the selection of the first row of each part.
+    func showCalloutMenu(at location: Int) {
+        guard let span = core.session.calloutSpan(at: location) else { return }
+        hideDate()
+        hideCompletion()
+        var rows = CalloutVocabulary.colors.map { color in
+            LinkSuggestion(
+                kind: .badgeColor,
+                title: Bundle.module.localizedString(forKey: "badge.\(color)", value: nil, table: nil),
+                insertText: "color:" + color)
+        }
+        rows.append(
+            LinkSuggestion(
+                kind: .calloutClass, title: String(localized: "callout.noIcon", bundle: .module), insertText: "icon:"))
+        rows += CalloutVocabulary.icons.map {
+            LinkSuggestion(kind: .calloutClass, title: $0, insertText: "icon:" + $0)
+        }
+        calloutSpan = span
+        show(rows, at: span.range.location)
+        popup?.model.selected = CalloutVocabulary.colors.firstIndex(of: span.color) ?? 0
+    }
+
+    private func acceptCalloutChoice(at index: Int, span: CalloutSpan) {
+        guard let view = popup, view.model.suggestions.indices.contains(index) else { return }
+        let choice = view.model.suggestions[index].insertText
+        hideCompletion()
+        suppressCompletion = true
+        if choice.hasPrefix("color:") {
+            core.session.setCalloutColor(span, to: String(choice.dropFirst("color:".count)))
+        } else if choice.hasPrefix("icon:") {
+            let icon = String(choice.dropFirst("icon:".count))
+            core.session.setCalloutIcon(span, to: icon.isEmpty ? nil : icon)
         }
         textView.window?.makeFirstResponder(textView)
     }

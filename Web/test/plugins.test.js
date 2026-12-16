@@ -486,7 +486,7 @@ describe("callout name, color and icon", () => {
     expect(title(render("> [!MůjTyp]\n> x"))).toBe("MůjTyp");
   });
   it("is not a callout without a space or the end of the line behind the marker, or with an empty name", () => {
-    for (const src of ["> [!tip]x\n> y", "> [!]\n> y", "> [! ]\n> y", "> [!tip]{.red}x\n> y", "> [!tip]{.red\n> y"]) {
+    for (const src of ["> [!tip]x\n> y", "> [!]\n> y", "> [! ]\n> y", "> [!\u00a0]\n> y", "> [!\t]\n> y", "> [!tip]{.red}x\n> y", "> [!tip]{.red\n> y"]) {
       expect(render(src)).not.toContain("callout");
     }
   });

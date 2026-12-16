@@ -184,7 +184,7 @@ struct LineScanner {
         var i = from + 2
         var hasName = false
         while i < s.count, s[i] != "]" {
-            if !isSpace(s[i]) { hasName = true }
+            if !s[i].properties.isWhitespace, s[i] != "\u{FEFF}" { hasName = true }
             i += 1
         }
         guard hasName, i < s.count else { return nil }
