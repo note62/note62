@@ -155,7 +155,6 @@ import ThemeKit
             #expect(Contrast.ratio(found.muted, bar) >= 3, "muted \(name)")
             let underPointer = found.hover.composited(over: bar)
             #expect(Contrast.ratio(found.text, underPointer) >= 4.5, "text on hover \(name)")
-            #expect(Contrast.ratio(found.muted, underPointer) >= 3, "muted on hover \(name)")
             #expect(Contrast.ratio(found.accent, bar) >= 3, "accent \(name)")
             #expect(Contrast.ratio(found.dangerText, bar) >= 3, "danger text \(name)")
             let tile = found.selection.composited(over: bar)

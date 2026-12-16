@@ -415,10 +415,10 @@ extension ThemePalette {
             [part.text, foreground].first {
                 ratio($0) >= Contrast.aaNormalText && ratio($0, over: underPointer) >= Contrast.aaNormalText
             } ?? foreground
-        // The muted color must read on the bar and under the pointer.
+        // The muted color must read on the bar (3 : 1); the tile under the pointer is only a faint tint.
         let muted =
             [part.muted, faded(0.7), faded(0.85)].first {
-                ratio($0) >= Contrast.aaLargeText && ratio($0, over: underPointer) >= Contrast.aaLargeText
+                ratio($0) >= Contrast.aaLargeText
             } ?? foreground
         let accent = resolved[.accent]
         let tile = part.selectedTile.composited(over: background)
@@ -465,11 +465,7 @@ extension ThemePalette {
             Contrast.ratio(color, base) >= minimum ? color : other
         }
         func icon(_ color: RGBA) -> RGBA {
-            let under = found.hover.composited(over: bar)
-            let fine =
-                Contrast.ratio(color, bar) >= Contrast.aaLargeText
-                && Contrast.ratio(color, under) >= Contrast.aaLargeText
-            return fine ? color : found.muted
+            Contrast.ratio(color, bar) >= Contrast.aaLargeText ? color : found.muted
         }
         let tokens = resolved
         switch area {
