@@ -442,6 +442,18 @@ extension LockHistorySealTests {
         }
     }
 
+    @Test func aTrashedNoteThatDiffersOnlyInLetterCaseIsKept() async throws {
+        try await withVault { vault, _ in
+            try vault.writeNote("other\n", to: "Notes/secret.md")
+            try vault.moveToTrash("Notes/secret.md")
+
+            let store = VaultLocalStore(vault: vault)
+            #expect(await store.hasTrashed("Notes/Secret.md") == false)
+            #expect(try await store.forgetTrashed("Notes/Secret.md") == 0)
+            #expect(try VaultTrash(vault: vault).items().compactMap { $0.recordedOrigin } == ["Notes/secret.md"])
+        }
+    }
+
     @Test func aCopyInATrashedFolderIsFoundByItsRealPath() async throws {
         try await withVault { vault, _ in
             try vault.writeNote("old\n", to: "Work/Secret.md")

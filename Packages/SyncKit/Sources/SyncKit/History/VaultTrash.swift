@@ -22,10 +22,11 @@ public struct TrashItem: Sendable, Equatable {
     public var isFile: Bool { entry.kind == .file }
 
     /// Whether the item is a copy of the note at `path`: by the path it had when it was trashed, or, when that was
-    /// not noted, by its name in the trash (nothing is guessed from a numeric suffix).
+    /// not noted, by its name in the trash (nothing is guessed from a numeric suffix). Letter case counts: on a
+    /// case-sensitive volume `Secret.md` and `secret.md` are different notes, and a lock of one must not delete the
+    /// other.
     public func isCopy(of path: String) -> Bool {
-        VaultPath.folded(VaultPath.normalized(recordedOrigin ?? originalPath))
-            == VaultPath.folded(VaultPath.normalized(path))
+        VaultPath.normalized(recordedOrigin ?? originalPath) == VaultPath.normalized(path)
     }
 
     init(entry: TrashEntry) {
