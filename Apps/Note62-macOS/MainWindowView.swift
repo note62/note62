@@ -78,16 +78,14 @@ struct MainWindowView: View {
                     session: session, shownSection: sidebarLayout.shownSection,
                     tapSection: { section in changeSidebar { $0.tapSection(section) } }, overlay: $overlay,
                     lockFlow: $lockFlow
-                )
-                .chromeArea(.rail)
+                ).chromeArea(.rail)
                 if sidebarVisible {
                     SidebarView(
                         session: session, model: model, section: sidebarSection, width: clampedSidebarWidth,
                         lockFlow: $lockFlow, refactor: $refactor, unpin: { changeSidebar { $0.unpin() } },
                         openTag: showTag
                     )
-                    .chromeArea(.sidebar)
-                    .marksPanel(for: activity)
+                    .chromeArea(.sidebar).marksPanel(for: activity)
                     PanelDivider(
                         width: $sidebarWidth, side: .leading, range: PanelWidth.sidebarRange,
                         defaultWidth: PanelWidth.sidebarDefault, label: "Resize Sidebar")
@@ -108,8 +106,7 @@ struct MainWindowView: View {
                         session: session, agent: agent, tab: $inspectorTab, mode: viewMode, host: host,
                         hide: { agentPanelVisible = false }
                     )
-                    .chromeArea(.inspector)
-                    .frame(width: clampedAgentWidth)
+                    .chromeArea(.inspector).frame(width: clampedAgentWidth)
                 }
             }
             WindowStatusBar(
