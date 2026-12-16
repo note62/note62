@@ -74,7 +74,7 @@ Editor ukazuje Markdown tak, jak je v souboru, se zvýrazněním syntaxe. Tagy (
 | `#` | existující tagy |
 | `@` | výběr data: „Dnes“, „Zítra“, „Za týden“, „Příští pondělí“, čas a opakování; rozumí i slovům jako `zítra` nebo `pá` |
 | `every ` (v úkolu) | opakování |
-| `/` na začátku řádku nebo po mezeře | menu bloků: „Nadpis 1“ až „Nadpis 3“, „Úkol“, „Seznam“, „Číslovaný seznam“, „Citace“, callouty, „Tabulka“, „Kódový blok“, „Diagram Mermaid“, „Matematika“, „Oddělovač“, „Obsah“, „Dnešní datum“, „Štítek“, „Odkaz na poznámku“ a šablony |
+| `/` na začátku řádku nebo po mezeře | menu bloků: „Nadpis 1“ až „Nadpis 3“, „Úkol“, „Seznam“, „Číslovaný seznam“, „Citace“, callouty (včetně „Ty“, „Agent“ a vlastního názvu), „Tabulka“, „Kódový blok“, „Diagram Mermaid“, „Matematika“, „Oddělovač“, „Obsah“, „Dnešní datum“, „Štítek“, „Odkaz na poznámku“ a šablony |
 
 **Odkazy:** ⌘-klik odkaz otevře. Odkaz, který nikam nevede, má přerušované podtržení, nejednoznačný je oranžový.
 

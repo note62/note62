@@ -144,4 +144,12 @@ import ThemeKit
         model.resetAll()
         #expect(model.settings.noteSurface == .followApp)
     }
+
+    @Test func alwaysDarkWindowIgnoresForcedLightMode() {
+        for mode in AppearanceMode.allCases {
+            let theme = model(mode: mode).activeDark()
+            #expect(theme.appearance == .dark)
+        }
+        #expect(model(mode: .light).activeDark(increaseContrast: false).appearance == .dark)
+    }
 }

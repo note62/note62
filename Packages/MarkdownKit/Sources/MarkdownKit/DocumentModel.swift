@@ -103,7 +103,7 @@ public struct MathBlock: Sendable, Hashable {
     public var isClosed: Bool
 }
 
-/// A callout, a blockquote starting with `[!type]`.
+/// A callout, a blockquote starting with `[!name]`, optionally `[!name]{.red.home}` (docs/02).
 public struct Callout: Sendable, Hashable {
     public enum Fold: Sendable, Hashable {
         case notFoldable
@@ -113,12 +113,21 @@ public struct Callout: Sendable, Hashable {
         case expanded
     }
 
-    /// The type as written, without `!` and the fold sign: `Warning`.
+    /// The name as written, without `!`, the attributes and the fold sign (trimmed): `Warning`, `Trhni si`.
     public var type: String
-    /// One of `note`, `info`, `tip`, `success`, `question`, `warning`, `danger`, `bug`, `example`, `quote`:
-    /// aliases are mapped and an unknown type is `note` (docs/02).
+    /// One of `note`, `info`, `tip`, `success`, `question`, `warning`, `danger`, `bug`, `example`, `quote`, `you`,
+    /// `agent`: aliases are mapped and any other name (a callout with its own name) is `note` (docs/02).
     public var canonicalType: String
+    /// The name is a built-in type or an alias (in any case); `false` for a callout with its own name.
     public var isKnownType: Bool
+    /// The color: the one the attributes name, otherwise the default of the type (`note`'s for its own name). One of
+    /// `CalloutVocabulary.colors`.
+    public var color: String
+    /// The icon (a name from `CalloutVocabulary.icons`): the default one of a built-in type without attributes, the
+    /// one named in the attributes, otherwise `nil` (`{}`, `{.blue}`, an own name without attributes).
+    public var icon: String?
+    /// There are attributes `{…}` behind the name, even an empty one.
+    public var hasAttributes: Bool
     public var fold: Fold
     /// The rest of the first line after the marker, trimmed; empty when there is none.
     public var title: String
@@ -126,7 +135,7 @@ public struct Callout: Sendable, Hashable {
     public var location: SourceSpan
 
     static let canonicalTypes: Set<String> = [
-        "note", "info", "tip", "success", "question", "warning", "danger", "bug", "example", "quote",
+        "note", "info", "tip", "success", "question", "warning", "danger", "bug", "example", "quote", "you", "agent",
     ]
     static let aliases: [String: String] = [
         "abstract": "info", "summary": "info", "tldr": "info", "todo": "info", "hint": "tip", "check": "success",
@@ -134,8 +143,38 @@ public struct Callout: Sendable, Hashable {
         "error": "danger", "fail": "danger", "failure": "danger", "missing": "danger", "cite": "quote",
     ]
 
+    /// The color and the icon named by the classes of `{.red.home}`: a word that is no color and no icon is ignored,
+    /// the first color and the first icon win.
+    public struct Attributes {
+        public var color: String?
+        public var icon: String?
+
+        public init(_ text: String) {
+            for word in text.split(whereSeparator: { $0 == " " || $0 == "\t" }) where word.hasPrefix(".") {
+                for name in word.split(separator: ".").map(String.init) {
+                    if color == nil, CalloutVocabulary.colorSet.contains(name) {
+                        color = name
+                    } else if icon == nil, CalloutVocabulary.iconSet.contains(name) {
+                        icon = name
+                    }
+                }
+            }
+        }
+    }
+
+    /// The color and the icon of a callout (docs/02): the attributes give the color, otherwise the default of the
+    /// type; with attributes the icon is only the one they name, without them a built-in type has its default icon.
+    public static func style(canonical: String, isKnown: Bool, attributes: Attributes?) -> (
+        color: String, icon: String?
+    ) {
+        let fallback = CalloutVocabulary.defaults[canonical] ?? ("blue", "pencil")
+        let color = attributes?.color ?? fallback.color
+        if let attributes { return (color, attributes.icon) }
+        return (color, isKnown ? fallback.icon : nil)
+    }
+
     /// The canonical type for a type as written, and whether it was known.
-    static func resolve(_ type: String) -> (canonical: String, isKnown: Bool) {
+    public static func resolve(_ type: String) -> (canonical: String, isKnown: Bool) {
         let key = type.lowercased()
         if canonicalTypes.contains(key) { return (key, true) }
         if let canonical = aliases[key] { return (canonical, true) }

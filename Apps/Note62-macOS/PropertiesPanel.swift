@@ -5,9 +5,9 @@ import SharedUI
 import SwiftUI
 import TasksKit
 
-/// The Properties tab (docs/09): the frontmatter of the open note as fields, each with the editor of its type. A
-/// change is an edit of the open editor (`OpenNote.editProperties`), so it is saved like typing, ⌘Z takes it back,
-/// and nothing writes the file behind the editor.
+/// The Properties section of the Note tab (docs/09): the frontmatter of the open note as fields, each with the editor
+/// of its type. A change is an edit of the open editor (`OpenNote.editProperties`), so it is saved like typing, ⌘Z
+/// takes it back, and nothing writes the file behind the editor.
 struct PropertiesPanel: View {
     let session: VaultSession
     @State private var state = PropertiesState.none
@@ -15,20 +15,22 @@ struct PropertiesPanel: View {
     @State private var adding: AddKind?
     /// The last change was refused (it would have damaged the text), so it was not applied.
     @State private var refused = false
+    /// The folding of the section (the key of `PanelSection`): adding a property unfolds it.
+    @AppStorage("N62PanelSectionFolded.note.properties") private var folded = false
     @Environment(\.chrome) private var chrome
 
     var body: some View {
-        VStack(spacing: 0) {
-            PanelHeader(title: "Properties") {
+        PanelSection(
+            id: "note.properties", title: "Properties", count: session.openNote == nil ? nil : state.properties.count,
+            trailing: {
                 if session.openNote != nil, !session.showsNonNote, !isInvalid, !state.isReadOnly { addMenu }
+            },
+            content: {
+                if let note = session.openNote, !session.showsNonNote {
+                    content(note)
+                }
             }
-            if let note = session.openNote, !session.showsNonNote {
-                content(note)
-            } else {
-                PanelNoNote(session: session)
-            }
-        }
-        .frame(maxWidth: .infinity, maxHeight: .infinity)
+        )
         .task(id: session.openNote?.text) {
             guard let note = session.openNote else {
                 state = .none
@@ -55,41 +57,36 @@ struct PropertiesPanel: View {
     @ViewBuilder private func content(_ note: OpenNote) -> some View {
         switch state {
         case .invalid(let message, let line):
-            PanelEmpty(
-                symbol: .alert, title: "The properties cannot be read",
-                text: "The frontmatter is not valid YAML (line \(line)): \(message). Fix it in the editor.")
+            notice("The frontmatter is not valid YAML (line \(line)): \(message). Fix it in the editor.")
         default:
-            ScrollView {
-                VStack(alignment: .leading, spacing: 0) {
-                    if state.isReadOnly {
-                        notice(
-                            "The frontmatter is written as a flow mapping ({…}), so it is shown here but not edited. Edit it in the editor."
-                        )
-                    } else if refused {
-                        notice(
-                            "The change was not saved: it would have damaged other properties. Edit the frontmatter in the editor."
-                        )
-                    }
-                    if state.properties.isEmpty && adding == nil {
-                        Text("This note has no properties. Add one with +.")
-                            .chromeFont(12).foregroundStyle(chrome.muted)
-                            .padding(.horizontal, 14).padding(.vertical, 8)
-                    }
-                    ForEach(state.properties) { property in
-                        PropertyRow(property: property, session: session) { change in apply(change, to: note) }
-                            .disabled(state.isReadOnly)
-                    }
-                    if let kind = adding {
-                        NewPropertyRow(
-                            kind: kind, existing: Set(state.properties.map(\.key)),
-                            add: { key in
-                                apply({ FrontmatterEditing.setting(kind.defaultValue, for: key, in: $0) }, to: note)
-                                adding = nil
-                            },
-                            cancel: { adding = nil })
-                    }
+            VStack(alignment: .leading, spacing: 0) {
+                if state.isReadOnly {
+                    notice(
+                        "The frontmatter is written as a flow mapping ({…}), so it is shown here but not edited. Edit it in the editor."
+                    )
+                } else if refused {
+                    notice(
+                        "The change was not saved: it would have damaged other properties. Edit the frontmatter in the editor."
+                    )
                 }
-                .padding(.vertical, 4)
+                if state.properties.isEmpty && adding == nil {
+                    Text("This note has no properties. Add one with +.")
+                        .chromeFont(12).foregroundStyle(chrome.muted)
+                        .padding(.horizontal, 14).padding(.vertical, 8)
+                }
+                ForEach(state.properties) { property in
+                    PropertyRow(property: property, session: session) { change in apply(change, to: note) }
+                        .disabled(state.isReadOnly)
+                }
+                if let kind = adding {
+                    NewPropertyRow(
+                        kind: kind, existing: Set(state.properties.map(\.key)),
+                        add: { key in
+                            apply({ FrontmatterEditing.setting(kind.defaultValue, for: key, in: $0) }, to: note)
+                            adding = nil
+                        },
+                        cancel: { adding = nil })
+                }
             }
         }
     }
@@ -113,6 +110,7 @@ struct PropertiesPanel: View {
         Menu {
             ForEach(AddKind.allCases) { kind in
                 Button {
+                    folded = false
                     adding = kind
                 } label: {
                     Label(kind.title, icon: kind.symbol)

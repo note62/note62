@@ -41,6 +41,28 @@ extension EditorSession {
         return BadgeCommands.span(in: buffer.text as NSString, at: location)
     }
 
+    // MARK: Callouts
+
+    /// The marker of the callout with the caret (or `location`) in it.
+    public func calloutSpan(at location: Int) -> CalloutSpan? {
+        guard let buffer else { return nil }
+        return CalloutCommands.span(in: buffer.text as NSString, at: location)
+    }
+
+    /// The callout gets another color (one step of undo); the braces are written when they are missing.
+    public func setCalloutColor(_ span: CalloutSpan, to color: String) {
+        guard let buffer else { return }
+        guard let edit = CalloutCommands.setColor(span, to: color) else { return }
+        buffer.applyCommand(edit)
+    }
+
+    /// The callout gets another icon, or none (`nil`).
+    public func setCalloutIcon(_ span: CalloutSpan, to icon: String?) {
+        guard let buffer else { return }
+        guard let edit = CalloutCommands.setIcon(span, to: icon) else { return }
+        buffer.applyCommand(edit)
+    }
+
     /// Inserts a badge at the selection (the selected text becomes its text) and asks for its color.
     public func insertBadge() {
         guard let buffer else { return }

@@ -85,7 +85,7 @@ targets:
         INFOPLIST_FILE: Config/Note62-macOS-Info.plist
         GENERATE_INFOPLIST_FILE: YES
         INFOPLIST_KEY_CFBundleDisplayName: Note62
-        INFOPLIST_KEY_NSHumanReadableCopyright: "© 2026 Note62"
+        INFOPLIST_KEY_NSHumanReadableCopyright: "Copyright © 2026 Jiří Václavovič"
         ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon
         ENABLE_APP_SANDBOX: YES
         ENABLE_HARDENED_RUNTIME: YES
@@ -127,7 +127,7 @@ targets:
         PRODUCT_NAME: Note62
         GENERATE_INFOPLIST_FILE: YES
         INFOPLIST_KEY_CFBundleDisplayName: Note62
-        INFOPLIST_KEY_NSHumanReadableCopyright: "© 2026 Note62"
+        INFOPLIST_KEY_NSHumanReadableCopyright: "Copyright © 2026 Jiří Václavovič"
         ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon
         ENABLE_APP_SANDBOX: NO
         ENABLE_HARDENED_RUNTIME: YES
@@ -163,7 +163,7 @@ targets:
         PRODUCT_NAME: Note62
         GENERATE_INFOPLIST_FILE: YES
         INFOPLIST_KEY_CFBundleDisplayName: Note62
-        INFOPLIST_KEY_NSHumanReadableCopyright: "© 2026 Note62"
+        INFOPLIST_KEY_NSHumanReadableCopyright: "Copyright © 2026 Jiří Václavovič"
         ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon
         TARGETED_DEVICE_FAMILY: "1,2"
         INFOPLIST_KEY_NSFaceIDUsageDescription: Unlock your protected notes with Face ID.

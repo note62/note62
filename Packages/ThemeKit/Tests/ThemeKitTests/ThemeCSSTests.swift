@@ -85,7 +85,7 @@ func builtInThemeCSSMatchesSnapshot(id: String, appearance: Appearance) throws {
         "note62": ["tinted-chrome: 0", "chrome-amount: 0.1"],
         "paper": [],
         "high-contrast": [],
-        "studio": [],
+        "studio": ["callout-stripe: 1"],
     ]
     for theme in Theme.builtIn {
         for appearance in Appearance.allCases {
@@ -95,6 +95,18 @@ func builtInThemeCSSMatchesSnapshot(id: String, appearance: Appearance) throws {
             #expect(found.map(String.init) == expected[theme.id], "\(theme.id) \(appearance)")
         }
     }
+}
+
+@Test func aUserThemeChoosesTheCalloutLookByTheOptionCalloutStripe() throws {
+    let theme = try Theme(
+        json: themeJSON(
+            extra: """
+                "options": [{"id": "calloutStripe", "label": "S", "type": "toggle", "default": true}]
+                """))
+    let stripe = try #require(ThemeCSS.render(theme, appearance: .light))
+    #expect(stripe.contains("  --n62-opt-callout-stripe: 1;\n"))
+    let frame = try #require(ThemeCSS.render(theme, appearance: .dark, options: ["calloutStripe": .bool(false)]))
+    #expect(frame.contains("  --n62-opt-callout-stripe: 0;\n"))
 }
 
 @Test func aUserThemeNamedLikeABuiltInOneFixesNothing() throws {
