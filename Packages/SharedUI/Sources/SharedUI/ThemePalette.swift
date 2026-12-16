@@ -22,6 +22,10 @@ public struct ThemePalette: Equatable, Sendable {
     /// Markers and chevrons.
     public var faint: Color
     public var accent: Color
+    /// The fill of a primary button, and the color of its label on it. Not the accent as a foreground: on a surface
+    /// of the accent's own color the fill has to stay visible and the label readable.
+    public var accentFill: Color
+    public var onAccentFill: Color
     /// Background of the selected row and of chips.
     public var accentSoft: Color
     /// Text on ``accentSoft``.
@@ -120,6 +124,8 @@ public struct ThemePalette: Equatable, Sendable {
         muted = tokens[.textMuted].color
         faint = tokens[.syntaxMarker].color
         accent = tokens[.accent].color
+        accentFill = tokens[.accent].color
+        onAccentFill = .white
         accentSoft = tokens[.dateBG].color
         accentText = tokens[.dateFG].color
         uiFont = active.theme.fonts.ui
@@ -312,6 +318,9 @@ extension ThemePalette {
         var border: RGBA
         var hairline: RGBA
         var accent: RGBA
+        /// The fill of a primary button and its label (3 : 1 on the background, 4.5 : 1 on the fill).
+        var accentFill: RGBA
+        var onAccentFill: RGBA
         var accentText: RGBA
         /// The selected state: the tile (translucent) and its text.
         var selection: RGBA
@@ -422,8 +431,14 @@ extension ThemePalette {
             } ?? foreground
         let accent = resolved[.accent]
         let tile = part.selectedTile.composited(over: background)
-        let selectionHolds = Contrast.ratio(part.selectedText, tile) >= part.selectedMinimum
+        let selectionHolds = ratio(part.selectedText, over: tile) >= part.selectedMinimum
         let ownSelection = part.alwaysOwnHover || !selectionHolds
+        let fill = [accent, foreground].first { ratio($0) >= Contrast.aaLargeText } ?? foreground
+        let fillBase = fill.composited(over: background)
+        let labels = [RGBA.white, RGBA.black]
+        let onFill =
+            labels.first { Contrast.ratio($0, fillBase) >= Contrast.aaNormalText }
+            ?? labels.max { Contrast.ratio($0, fillBase) < Contrast.ratio($1, fillBase) } ?? .white
         let danger = Self.readableDanger(
             dark: isDark, minimum: Contrast.aaLargeText, over: background, text: false, else: foreground)
         let dangerText = Self.readableDanger(
@@ -436,7 +451,7 @@ extension ThemePalette {
             background: background, text: text, muted: muted, hover: hover,
             faint: ratio(resolved[.syntaxMarker]) >= Contrast.aaLargeText ? resolved[.syntaxMarker] : muted,
             border: visible(resolved[.border]), hairline: visible(hairlineOriginal),
-            accent: ratio(accent) >= Contrast.aaLargeText ? accent : foreground,
+            accent: ratio(accent) >= Contrast.aaLargeText ? accent : foreground, accentFill: fill, onAccentFill: onFill,
             accentText: ownSelection ? foreground : part.selectedText,
             selection: ownSelection ? foreground.withAlpha(0.12) : part.selectedTile, danger: danger,
             dangerText: dangerText)
@@ -508,11 +523,15 @@ extension ThemePalette {
 
     func adjustedParts(for area: Area, _ found: Foregrounds) -> [PartKey: RGBA] {
         let bar = found.background
+        // A translucent color is measured as it is drawn: over the background it lies on.
+        func ratio(_ color: RGBA, over base: RGBA) -> Double {
+            Contrast.ratio(foreground: color, background: base, over: base)
+        }
         func holding(_ color: RGBA, _ minimum: Double, over base: RGBA, else other: RGBA) -> RGBA {
-            Contrast.ratio(color, base) >= minimum ? color : other
+            ratio(color, over: base) >= minimum ? color : other
         }
         func icon(_ color: RGBA) -> RGBA {
-            Contrast.ratio(color, bar) >= Contrast.aaLargeText ? color : found.muted
+            ratio(color, over: bar) >= Contrast.aaLargeText ? color : found.muted
         }
         let tokens = resolved
         switch area {
@@ -557,6 +576,8 @@ extension ThemePalette {
         muted = foregrounds.muted.color
         hover = foregrounds.hover.color
         accent = foregrounds.accent.color
+        accentFill = foregrounds.accentFill.color
+        onAccentFill = foregrounds.onAccentFill.color
         accentText = foregrounds.accentText.color
         accentSoft = foregrounds.selection.color
         danger = foregrounds.danger.color

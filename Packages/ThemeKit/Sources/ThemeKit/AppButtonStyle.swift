@@ -6,6 +6,9 @@ public struct AppButtonColors: Sendable {
     public var text: Color
     public var muted: Color
     public var accent: Color
+    /// The fill of the primary button and its label (the accent and white unless the surface needs others).
+    public var accentFill: Color
+    public var onAccentFill: Color
     /// Text on `accentSoft`.
     public var accentText: Color
     public var accentSoft: Color
@@ -16,11 +19,14 @@ public struct AppButtonColors: Sendable {
 
     public init(
         text: Color, muted: Color, accent: Color, accentText: Color, accentSoft: Color, border: Color, hover: Color,
+        accentFill: Color? = nil, onAccentFill: Color = .white,
         font: @escaping @Sendable (CGFloat, Font.Weight) -> Font = { .system(size: $0, weight: $1) }
     ) {
         self.text = text
         self.muted = muted
         self.accent = accent
+        self.accentFill = accentFill ?? accent
+        self.onAccentFill = onAccentFill
         self.accentText = accentText
         self.accentSoft = accentSoft
         self.border = border
@@ -93,7 +99,7 @@ public struct AppButtonStyle: ButtonStyle {
             switch kind {
             case .secondary: colors.text
             case .selected: colors.accentText
-            case .primary: .white
+            case .primary: colors.onAccentFill
             case .text: colors.muted
             }
         }
@@ -102,7 +108,7 @@ public struct AppButtonStyle: ButtonStyle {
             switch kind {
             case .secondary, .text: hovering ? colors.hover : .clear
             case .selected: colors.accentSoft
-            case .primary: colors.accent.opacity(hovering ? 0.88 : 1)
+            case .primary: colors.accentFill.opacity(hovering ? 0.88 : 1)
             }
         }
 

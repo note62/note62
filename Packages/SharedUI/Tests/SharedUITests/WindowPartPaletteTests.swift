@@ -160,7 +160,7 @@ import ThemeKit
             for (key, color) in base.adjustedParts(for: area, found) {
                 let tileBase = key == .inspectorTabIconActive ? found.selection.composited(over: bar) : bar
                 let minimum: Double = key.group == .text ? 4.5 : 3
-                #expect(Contrast.ratio(color, tileBase) >= minimum, "\(key) \(name)")
+                #expect(Self.drawnRatio(color, tileBase) >= minimum, "\(key) \(name)")
             }
             // The palette of the part has these colors.
             let scoped = base.scoped(to: area)
@@ -197,6 +197,11 @@ import ThemeKit
         }
     }
 
+    /// The contrast of a color as it is drawn: a translucent one over the background it lies on.
+    static func drawnRatio(_ color: RGBA, _ base: RGBA) -> Double {
+        Contrast.ratio(color.composited(over: base), base)
+    }
+
     private struct Check {
         var color: RGBA
         var base: RGBA
@@ -218,20 +223,24 @@ import ThemeKit
             "danger": Check(color: found.danger, base: bar, minimum: 3),
             "dangerText": Check(color: found.dangerText, base: bar, minimum: 4.5),
             "accentText": Check(color: found.accentText, base: tile, minimum: 3),
+            "accentFill": Check(color: found.accentFill, base: bar, minimum: 3),
+            "onAccentFill": Check(
+                color: found.onAccentFill, base: found.accentFill.composited(over: bar), minimum: 4.5),
             "border": Check(color: found.border, base: bar, minimum: ThemePalette.lineContrast),
             "hairline": Check(color: found.hairline, base: bar, minimum: ThemePalette.lineContrast),
             "hover": Check(color: found.text, base: underPointer, minimum: 4.5),
             "accentSoft": Check(color: found.accentText, base: tile, minimum: 3),
         ]
         for (member, check) in checks {
-            #expect(Contrast.ratio(check.color, check.base) >= check.minimum, "\(member) \(name)")
+            #expect(Self.drawnRatio(check.color, check.base) >= check.minimum, "\(member) \(name)")
         }
         #expect(Set(checks.keys).isSubset(of: Self.checkedMembers), "unknown member")
     }
 
     /// The members of the palette the rule above checks (a contrast each), and the ones it does not and why.
     static let checkedMembers: Set<String> = [
-        "text", "muted", "faint", "accent", "accentText", "accentSoft", "danger", "dangerText", "border", "hairline",
+        "text", "muted", "faint", "accent", "accentFill", "onAccentFill", "accentText", "accentSoft", "danger",
+        "dangerText", "border", "hairline",
         "hover",
     ]
     static let exemptMembers: Set<String> = [
@@ -325,6 +334,43 @@ import ThemeKit
             // The other parts stay as they were.
             #expect(Self.areas.filter { base.isColored($0) }.count == 1, "only \(area)")
         }
+    }
+
+    /// A translucent foreground is measured as drawn: white at 12 % on black is not 21 : 1.
+    @Test func aTranslucentForegroundIsMeasuredOverItsBackground() throws {
+        let json = """
+            {"id": "parts", "name": "Parts", "version": "1.0.0", "appearances": ["light"],
+             "tokens": {"light": {"sidebar": {"bg": "#000000", "fg": "#FFFFFF", "muted": "#FFFFFF20"},
+                                  "tree": {"file": "#FFFFFF20", "icon": "#FFFFFF20"}}}}
+            """
+        let base = palette(try Theme(json: Data(json.utf8)), .light)
+        let found = try #require(base.foregrounds(for: .sidebar))
+        // The translucent colors do not pass as they are: the muted text and the parts are replaced.
+        expectReadable(found, "translucent")
+        #expect(Self.drawnRatio(found.muted, found.background) >= 3)
+        for (key, color) in base.adjustedParts(for: .sidebar, found) {
+            let minimum: Double = key.group == .text ? 4.5 : 3
+            #expect(Self.drawnRatio(color, found.background) >= minimum, "\(key)")
+        }
+        let scoped = base.scoped(to: .sidebar)
+        #expect(scoped.parts.treeFile != base.parts.treeFile)
+        #expect(scoped.parts.treeIcon != base.parts.treeIcon)
+    }
+
+    /// The fill of the primary button stays visible and its label readable on a surface of the accent's own color.
+    @Test func thePrimaryButtonFillSurvivesASurfaceOfTheAccentColor() throws {
+        let json = """
+            {"id": "parts", "name": "Parts", "version": "1.0.0", "appearances": ["light"],
+             "tokens": {"light": {"accent": "#1F6FEB", "agent": {"composerBg": "#1F6FEB"}}}}
+            """
+        let base = palette(try Theme(json: Data(json.utf8)), .light)
+        let found = try #require(base.scoped(to: .page).surfaceForegrounds(.agentComposerBG))
+        #expect(Self.drawnRatio(found.accentFill, found.background) >= 3)
+        #expect(Self.drawnRatio(found.onAccentFill, found.accentFill.composited(over: found.background)) >= 4.5)
+        // Everywhere else the fill is the accent with a white label, as before.
+        let plain = palette(.note62, .light)
+        #expect(plain.accentFill == plain.accent && plain.onAccentFill == .white)
+        #expect(base.onSurface(.agentComposerBG).accentFill != base.accentFill)
     }
 
     /// A translucent surface color is composed with the page once: the foregrounds are worked out for, and the

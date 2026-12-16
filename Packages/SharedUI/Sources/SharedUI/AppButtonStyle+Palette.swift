@@ -7,6 +7,7 @@ extension AppButtonColors {
         self.init(
             text: palette.text, muted: palette.muted, accent: palette.accent, accentText: palette.accentText,
             accentSoft: palette.accentSoft, border: palette.border, hover: palette.hover,
+            accentFill: palette.accentFill, onAccentFill: palette.onAccentFill,
             font: { palette.font($0, $1) })
     }
 }
