@@ -374,6 +374,14 @@ public final class AppearanceModel {
         return ActiveTheme(theme: theme, appearance: appearance, accent: accent, options: options(of: theme))
     }
 
+    /// The theme of a window that is always dark (the About window), whatever the system appearance and the forced
+    /// mode are. The High Contrast rule is the same as in ``active(system:increaseContrast:)``.
+    public func activeDark(increaseContrast: Bool = false) -> ActiveTheme {
+        let theme =
+            increaseContrast && settings.highContrastAutomatic ? Theme.highContrast : selectedTheme(for: .dark)
+        return ActiveTheme(theme: theme, appearance: .dark, accent: accent, options: options(of: theme))
+    }
+
     /// The appearance of the note surface while the app shows `app` (the appearance SwiftUI reports, which already
     /// includes a forced mode).
     public func surfaceAppearance(app: Appearance) -> Appearance { settings.noteSurface.appearance(app: app) }
