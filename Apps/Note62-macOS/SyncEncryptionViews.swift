@@ -14,6 +14,7 @@ struct SyncEncryptionSection: View {
     @State private var sheet: PasswordSheet.Mode?
     @State private var confirmsRenewal = false
     @State private var confirmsRemoval = false
+    @State private var conversion: EncryptionConversion?
     @Environment(\.chrome) private var chrome
 
     var body: some View {
@@ -24,11 +25,15 @@ struct SyncEncryptionSection: View {
                 Toggle("Encrypt the data on the server", isOn: $model.encryptServer)
                     .disabled(service.isEnabled)
                 if service.isEnabled {
-                    Text("To encrypt, turn the synchronization off first and use an empty server.")
+                    Text("To encrypt a new setup, turn the synchronization off first and use an empty server.")
                         .font(.callout)
                         .foregroundStyle(.secondary)
                 }
                 if model.encryptServer && !service.isEnabled { newPasswordFields }
+                if service.isEnabled {
+                    Button("Encrypt the Existing Vault…") { conversion = .encrypt }
+                        .buttonStyle(AppButtonStyle(.secondary, palette: chrome))
+                }
             }
             if model.encryptionStep == .needsNewVault { newVaultPrompt }
             if service.failure?.kind == .serverNotEncrypted { serverNotEncryptedNotice }
@@ -37,6 +42,12 @@ struct SyncEncryptionSection: View {
             Text("Encryption")
         } footer: {
             footer
+        }
+        .sheet(item: $conversion) { direction in
+            SyncConversionSheet(model: SyncConversionModel(service: service, direction: direction)) {
+                conversion = nil
+                Task { await model.load() }
+            }
         }
         .sheet(item: $sheet) { mode in
             PasswordSheet(model: model, mode: mode) {
@@ -121,6 +132,8 @@ struct SyncEncryptionSection: View {
                 .font(.callout)
                 .foregroundStyle(.secondary)
         }
+        Button("Turn Off Encryption…") { conversion = .decrypt }
+            .buttonStyle(AppButtonStyle(.secondary, palette: chrome))
         SyncKeySharingRow(model: model)
     }
 
@@ -209,13 +222,13 @@ struct SyncEncryptionSection: View {
                 )
                 Text(
                     // swiftlint:disable:next line_length
-                    "Encryption cannot be turned off for this account. To stop, remove the credentials and set the synchronization up again."
+                    "Encryption is turned off by converting the vault to a new empty place. The old encrypted data stay where they are, unchanged."
                 )
             }
         } else {
             Text(
                 // swiftlint:disable:next line_length
-                "Names and contents are encrypted on this Mac before they are sent, so the server cannot read them. It works only on an empty server and cannot be turned off later. Update Note62 on all your devices first, and set it up from one device only. Use at least 12 characters, for example a sentence of several words."
+                "Names and contents are encrypted on this Mac before they are sent, so the server cannot read them. A new vault is set up on an empty server. A vault that is already on a server is converted to a new empty place (Encrypt the Existing Vault…); the old data stay where they are, unchanged. Update Note62 on all your devices first, and set it up from one device only. Use at least 12 characters, for example a sentence of several words."
             )
         }
     }
@@ -290,19 +303,7 @@ private struct RecoveryKeySheet: View {
             Text("Your recovery key").font(.headline)
             Text("Write these 24 words down in this order and keep them safe. They are not shown again.")
                 .fixedSize(horizontal: false, vertical: true)
-            if case .recoveryKey(let key) = model.encryptionStep {
-                LazyVGrid(
-                    columns: Array(repeating: GridItem(.flexible(), alignment: .leading), count: 3), spacing: 6
-                ) {
-                    ForEach(Array(key.words.enumerated()), id: \.offset) { index, word in
-                        Text(verbatim: "\(index + 1). \(word)").font(.body.monospaced()).textSelection(.enabled)
-                    }
-                }
-                .padding(10)
-                .background(.quaternary, in: RoundedRectangle(cornerRadius: 8))
-                Button("Copy") { Self.copy(key.phrase) }
-                    .buttonStyle(AppButtonStyle(.secondary, palette: chrome))
-            }
+            if case .recoveryKey(let key) = model.encryptionStep { RecoveryKeyWordsView(key: key) }
             Text("Without the password and this key, the encrypted data on the server are lost.")
                 .font(.callout)
                 .foregroundStyle(.secondary)
@@ -319,6 +320,28 @@ private struct RecoveryKeySheet: View {
         .padding(20)
         .frame(width: 460)
         .interactiveDismissDisabled()
+    }
+}
+
+/// The 24 words of a recovery key with a button that copies them (the clipboard is emptied after two minutes).
+struct RecoveryKeyWordsView: View {
+    let key: RecoveryKey
+    @Environment(\.chrome) private var chrome
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 12) {
+            LazyVGrid(
+                columns: Array(repeating: GridItem(.flexible(), alignment: .leading), count: 3), spacing: 6
+            ) {
+                ForEach(Array(key.words.enumerated()), id: \.offset) { index, word in
+                    Text(verbatim: "\(index + 1). \(word)").font(.body.monospaced()).textSelection(.enabled)
+                }
+            }
+            .padding(10)
+            .background(.quaternary, in: RoundedRectangle(cornerRadius: 8))
+            Button("Copy") { Self.copy(key.phrase) }
+                .buttonStyle(AppButtonStyle(.secondary, palette: chrome))
+        }
     }
 
     /// The pasteboard is emptied after two minutes (when nothing else was copied meanwhile).

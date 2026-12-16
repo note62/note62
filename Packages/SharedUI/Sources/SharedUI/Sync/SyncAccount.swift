@@ -106,7 +106,8 @@ public struct SyncAccount: Codable, Equatable, Sendable {
     public var address: String {
         switch kind {
         case .webDAV: webDAVURL.trimmingCharacters(in: .whitespacesAndNewlines)
-        case .s3: [s3Endpoint, s3Bucket, s3Prefix].map { $0.trimmingCharacters(in: .whitespaces) }.joined(separator: "|")
+        case .s3:
+            [s3Endpoint, s3Bucket, s3Prefix].map { $0.trimmingCharacters(in: .whitespaces) }.joined(separator: "|")
         }
     }
 
@@ -120,9 +121,12 @@ public struct SyncAccount: Codable, Equatable, Sendable {
             guard let a = webDAVBaseURL, let b = other.webDAVBaseURL else { return address == other.address }
             return Self.sameHost(a, b) && Self.nested(Self.components(a.path), Self.components(b.path))
         case .s3:
-            guard let a = httpHost(s3Endpoint), let b = httpHost(other.s3Endpoint) else { return address == other.address }
-            return a == b && s3Bucket.trimmingCharacters(in: .whitespaces).lowercased()
-                == other.s3Bucket.trimmingCharacters(in: .whitespaces).lowercased()
+            guard let a = httpHost(s3Endpoint), let b = httpHost(other.s3Endpoint) else {
+                return address == other.address
+            }
+            return a == b
+                && s3Bucket.trimmingCharacters(in: .whitespaces).lowercased()
+                    == other.s3Bucket.trimmingCharacters(in: .whitespaces).lowercased()
                 && Self.nested(Self.components(s3Prefix), Self.components(other.s3Prefix))
         }
     }

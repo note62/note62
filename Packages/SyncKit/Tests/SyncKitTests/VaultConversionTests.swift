@@ -48,7 +48,7 @@ import Testing
         #expect(stored.count == 4)
         for (path, data) in await server.snapshot {
             #expect(!path.contains("plán"))
-            #expect(!String(decoding: data, as: UTF8.self).contains(secret))
+            #expect(data.range(of: Data(secret.utf8)) == nil)
         }
         #expect(await snapshot(local) == before)
     }
@@ -148,7 +148,11 @@ import Testing
     private final class Counter: @unchecked Sendable {
         private let lock = NSLock()
         private var value = 0
-        func next() -> Int { lock.withLock { value += 1; return value } }
+        func next() -> Int {
+            lock.withLock {
+                value += 1; return value
+            }
+        }
     }
 
     @Test func aFailureInTheMiddleOfTheUploadLeavesTheLocalVaultAndCanBeCleanedUp() async throws {
@@ -289,7 +293,7 @@ import Testing
         let hooks = AdapterHooks()
         let target = FaultInjectingAdapter(InMemorySyncAdapter(server: server), hooks: hooks)
         // The server acknowledges the writes of one file and drops it.
-        hooks.setInterleave { operation, path in
+        hooks.setInterleave { operation, _ in
             if operation == "list", await server.paths().contains("Úvod.md") { await server.remove("Úvod.md") }
         }
 

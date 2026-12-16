@@ -9,7 +9,11 @@ import VaultKit
 private final class ConversionCounter: @unchecked Sendable {
     private let lock = NSLock()
     private var value = 0
-    func next() -> Int { lock.withLock { value += 1; return value } }
+    func next() -> Int {
+        lock.withLock {
+            value += 1; return value
+        }
+    }
 }
 
 /// An account store whose saves can be made to fail (the disk refuses the new account).
@@ -40,9 +44,9 @@ private final class FailingAccounts: SyncAccountStore, @unchecked Sendable {
     }
 
     /// A Mac whose vault is synchronized readable with the server `server`.
-    private func plainMac(_ server: InMemoryRemoteServer, newPlace: InMemoryRemoteServer) async throws
-        -> EncryptionClient
-    {
+    private func plainMac(
+        _ server: InMemoryRemoteServer, newPlace: InMemoryRemoteServer
+    ) async throws -> EncryptionClient {
         let mac = try EncryptionClient(
             server: server, files: ["Projects/Secret plan.md": plan, "Ideas.md": "# Ideas\nmarmalade\n"])
         mac.backend.place(newPlace, at: newAddress)
@@ -55,9 +59,9 @@ private final class FailingAccounts: SyncAccountStore, @unchecked Sendable {
     }
 
     /// A Mac whose vault is synchronized encrypted with the server `server`.
-    private func encryptedMac(_ server: InMemoryRemoteServer, newPlace: InMemoryRemoteServer) async throws
-        -> EncryptionClient
-    {
+    private func encryptedMac(
+        _ server: InMemoryRemoteServer, newPlace: InMemoryRemoteServer
+    ) async throws -> EncryptionClient {
         let mac = try EncryptionClient(
             server: server, files: ["Projects/Secret plan.md": plan, "Ideas.md": "# Ideas\nmarmalade\n"])
         mac.backend.place(newPlace, at: newAddress)
@@ -123,7 +127,8 @@ private final class FailingAccounts: SyncAccountStore, @unchecked Sendable {
         let mac = try await plainMac(old, newPlace: new)
 
         await #expect(throws: SyncSetupError.encryption(.weakPassword)) {
-            _ = try await mac.service.prepareConversion(.encrypt, to: newTarget(), password: "short", acknowledged: true)
+            _ = try await mac.service.prepareConversion(
+                .encrypt, to: newTarget(), password: "short", acknowledged: true)
         }
         await #expect(throws: SyncSetupError.encryption(.lossNotAcknowledged)) {
             _ = try await mac.service.prepareConversion(

@@ -8,12 +8,14 @@ import SyncKit
 /// the account is switched to it. The old place is never read, changed or deleted.
 
 /// Which way a vault is converted.
-public enum EncryptionConversion: Sendable, Equatable {
+public enum EncryptionConversion: Sendable, Equatable, Identifiable {
     /// A readable place to a new encrypted vault.
     case encrypt
     /// An encrypted vault to a new readable place. It makes the data readable for whoever holds the place, so the
     /// password and an explicit confirmation are needed.
     case decrypt
+
+    public var id: Self { self }
 }
 
 /// Where a running conversion is.
@@ -152,16 +154,7 @@ extension SyncService {
         _ direction: EncryptionConversion, to target: ConversionTarget, password: String, acknowledged: Bool
     ) async throws -> PreparedConversion {
         guard conversion == nil else { throw SyncConversionProblem.alreadyRunning }
-        switch direction {
-        case .encrypt:
-            guard !account.isEncrypted else { throw SyncConversionProblem.wrongDirection }
-            guard SyncEncryptionPassword.isAcceptable(password) else { throw SyncSetupError.encryption(.weakPassword) }
-            guard acknowledged else { throw SyncSetupError.encryption(.lossNotAcknowledged) }
-        case .decrypt:
-            guard account.isEncrypted else { throw SyncConversionProblem.wrongDirection }
-            guard !password.isEmpty else { throw SyncSetupError.encryption(.wrongPassword) }
-            guard acknowledged else { throw SyncConversionProblem.disclosureNotAcknowledged }
-        }
+        try validate(direction, password: password, acknowledged: acknowledged)
         var place = target.account
         place.customHeaderNames = place.kind == .webDAV ? account.customHeaderNames : []
         guard !place.sharesPlace(with: account) else { throw SyncConversionProblem.samePlace }
@@ -223,6 +216,20 @@ extension SyncService {
 
     // MARK: Internals
 
+    /// The direction fits the account and the user typed what it needs, before anything is looked at.
+    private func validate(_ direction: EncryptionConversion, password: String, acknowledged: Bool) throws {
+        switch direction {
+        case .encrypt:
+            guard !account.isEncrypted else { throw SyncConversionProblem.wrongDirection }
+            guard SyncEncryptionPassword.isAcceptable(password) else { throw SyncSetupError.encryption(.weakPassword) }
+            guard acknowledged else { throw SyncSetupError.encryption(.lossNotAcknowledged) }
+        case .decrypt:
+            guard account.isEncrypted else { throw SyncConversionProblem.wrongDirection }
+            guard !password.isEmpty else { throw SyncSetupError.encryption(.wrongPassword) }
+            guard acknowledged else { throw SyncConversionProblem.disclosureNotAcknowledged }
+        }
+    }
+
     private func performConversion(_ prepared: PreparedConversion) async throws -> ConversionResult {
         // Brought up to date once more: what other devices wrote since the preparation is in the copy.
         await syncNow()
@@ -240,7 +247,8 @@ extension SyncService {
     private func convertVault(_ prepared: PreparedConversion) async throws -> ConversionResult {
         let raw: any SyncAdapter
         do {
-            raw = try await backend.makeAdapter(account: prepared.target, secret: prepared.secret, headers: prepared.headers)
+            raw = try await backend.makeAdapter(
+                account: prepared.target, secret: prepared.secret, headers: prepared.headers)
         } catch {
             throw SyncConversionError(problem: Self.problem(for: error), leftovers: 0)
         }

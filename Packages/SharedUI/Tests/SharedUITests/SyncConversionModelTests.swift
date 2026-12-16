@@ -9,7 +9,11 @@ import VaultKit
 private final class WriteCounter: @unchecked Sendable {
     private let lock = NSLock()
     private var value = 0
-    func next() -> Int { lock.withLock { value += 1; return value } }
+    func next() -> Int {
+        lock.withLock {
+            value += 1; return value
+        }
+    }
 }
 
 /// The dialog of the conversion (issue #631): its steps, and that nothing is written before the recovery key is
@@ -18,9 +22,9 @@ private final class WriteCounter: @unchecked Sendable {
 @Suite struct SyncConversionModelTests {
     private let newAddress = "https://example.test/new/"
 
-    private func mac(encrypted: Bool, old: InMemoryRemoteServer, new: InMemoryRemoteServer) async throws
-        -> EncryptionClient
-    {
+    private func mac(
+        encrypted: Bool, old: InMemoryRemoteServer, new: InMemoryRemoteServer
+    ) async throws -> EncryptionClient {
         let client = try EncryptionClient(server: old, files: ["Plan.md": "# Plan\nthe codeword is pelican\n"])
         client.backend.place(new, at: newAddress)
         client.service.start()
