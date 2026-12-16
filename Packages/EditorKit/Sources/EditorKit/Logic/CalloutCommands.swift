@@ -33,7 +33,11 @@ public enum CalloutCommands {
     /// line before has fewer `>` (or none). `> text` and then `> [!tip]` is one quote, not a callout.
     static func startsQuote(in text: NSString, line: NSRange, markerAt offset: Int) -> Bool {
         guard line.location > 0 else { return true }
-        let depth = text.substring(with: NSRange(location: line.location, length: offset)).filter { $0 == ">" }.count
+        let prefix = text.substring(with: NSRange(location: line.location, length: offset))
+        // A list marker of this line opens a new item, so a quote after it is new whatever the line before says
+        // (`1. > [!note]` and `2. > [!tip]` are two callouts).
+        if opensItemBeforeQuote(prefix) { return true }
+        let depth = prefix.filter { $0 == ">" }.count
         let previous = text.lineParts(at: line.location - 1).content
         var previousDepth = 0
         var index = previous.location
@@ -42,6 +46,32 @@ public enum CalloutCommands {
             index += 1
         }
         return previousDepth < depth
+    }
+
+    /// The prefix has a list marker (`-`, `*`, `+`, `1.`, `1)` followed by a space) and a `>` behind the last one.
+    private static func opensItemBeforeQuote(_ prefix: String) -> Bool {
+        let units = Array(prefix.utf16)
+        var markerEnd = -1
+        var index = 0
+        while index < units.count {
+            let unit = units[index]
+            if [0x2A, 0x2B, 0x2D].contains(unit), index + 1 < units.count, units[index + 1] == 0x20 {
+                markerEnd = index + 1
+                index += 2
+            } else if (0x30...0x39).contains(unit) {
+                var end = index
+                while end < units.count, (0x30...0x39).contains(units[end]) { end += 1 }
+                if end + 1 < units.count, units[end] == 0x2E || units[end] == 0x29, units[end + 1] == 0x20 {
+                    markerEnd = end + 1
+                    index = end + 2
+                } else {
+                    index = end
+                }
+            } else {
+                index += 1
+            }
+        }
+        return markerEnd >= 0 && units[(markerEnd + 1)...].contains(0x3E)
     }
 
     /// What can stand before the text of a line in a quote or a list: spaces, `>`, bullets, numbers (`- > text`).

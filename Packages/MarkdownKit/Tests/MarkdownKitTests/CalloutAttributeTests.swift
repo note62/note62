@@ -107,3 +107,22 @@ private func callout(_ marker: String, title: String = "") -> Callout? {
     let own = try #require(callout("[!\u{85}]"))
     #expect(own.type == "\u{85}" && !own.isKnownType)
 }
+
+@Test func theBracesOfTheMarkerAreNoInlineTextAndNoComment() {
+    // a link and a tag in the braces are nothing (the preview drops the braces)
+    let link = MarkdownDocument("> [!tip]{.red [[Secret]]}\n> body")
+    #expect(link.links.isEmpty && link.callouts.count == 1)
+    let tag = MarkdownDocument("> [!tip]{.red #secret}\n> body")
+    #expect(tag.tags.isEmpty && tag.callouts.count == 1)
+    // `%%` in the braces opens no comment: the body stays visible text
+    let comment = MarkdownDocument("> [!tip]{.red %%}\n> #visible and [[Note]]\n")
+    #expect(comment.comments.isEmpty)
+    #expect(comment.tags.map(\.name) == ["visible"])
+    #expect(comment.links.count == 1)
+    #expect(texts("> [!tip]{.red %%}\n> body\n", .comment).isEmpty)
+    // the title and the body are scanned as before
+    let title = MarkdownDocument("> [!tip]{.red}- See [[Title]] #t\n> body [[Body]]")
+    #expect(title.links.count == 2 && title.tags.count == 1)
+    // a comment in the title still works, after the marker
+    #expect(texts("> [!tip]{.red} T %%c%% d\n", .comment) == ["%%c%%"])
+}

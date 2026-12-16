@@ -146,7 +146,13 @@ import Testing
         // the line before may be a list item with a quote
         #expect(span("- > text\n  > [!tip]", at: 16) == nil)
         #expect(span("1. > text\n   > [!tip]", at: 18) == nil)
-        #expect(span("- > text\n- > [!tip]", at: 16) == nil)
+        // a new list item starts a new quote, a callout, however it looks before
+        #expect(span("- > [!note]\n- > [!tip]", at: 16) != nil)
+        #expect(span("1. > [!note]\n2. > [!tip]", at: 19) != nil)
+        #expect(span("1) > text\n2) > [!tip]", at: 17) != nil)
+        #expect(span("- > [!note]\n  - > [!tip]", at: 19) != nil)
+        #expect(span("- > [!note]\n  > [!tip]", at: 19) == nil)
+        #expect(span("> - > [!a]\n> - > [!b]", at: 17) != nil)
         // and two quotes of the same depth in a row are one quote
         #expect(span("> [!note]\n> [!tip]", at: 14) == nil)
     }

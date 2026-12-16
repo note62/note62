@@ -402,13 +402,22 @@ struct LineScanner {
         from start: Int, isTask: Bool, allowBlockID: Bool = false, separators: Bool = false
     ) {
         let spans = CodeSpans(s)
+        // The marker of a callout `[!name]{…}±` is no text: its braces hold classes, so a `[[link]]`, a `#tag` or a `%%`
+        // in them is nothing (the preview drops the braces). The text of the line starts behind it.
+        let calloutMarker = out.tokens.last { $0.kind == .calloutMarker && $0.lo >= start }
+        var start = start
+        if let calloutMarker { start = max(start, calloutMarker.hi) }
+        let protected = calloutMarker.map { $0.lo..<$0.hi }
         var segments: [Range<Int>] = []
         var current = start
         var inComment = state.comment
         var commentStart = start
         var opener: Int?
-        for marker in commentMarkers(s, spans)
-        where overrides.ignoredMarkers.isEmpty || !overrides.ignoredMarkers.contains([number, marker]) {
+        let markers = commentMarkers(s, spans).filter { marker in
+            !(protected?.contains(marker) ?? false)
+                && (overrides.ignoredMarkers.isEmpty || !overrides.ignoredMarkers.contains([number, marker]))
+        }
+        for marker in markers {
             if inComment {
                 out.tokens.append(RawToken(kind: .comment, lo: commentStart, hi: marker + 2))
                 inComment = false
