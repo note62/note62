@@ -35,7 +35,7 @@ Soubor `.mermaid`, `.mmd`, `.puml` nebo `.plantuml` ([05](05-prilohy.md)) se ote
 | `@2026-12-11 09:30` | chip (modrý text na světle modrém pozadí), po termínu červený (i dnes, když čas termínu už nastal), dnes oranžový |
 | `!`, `!!`, `!!!` | oranžová až červená |
 | `- [ ]`, `- [@]`, `- [x]`, `- [-]`, `- [~]` | značka zůstává viditelným textem: `[ ]` a `[~]` šedě tlumeně, `[@]` modře tučně, `[x]` a `[-]` šedě přeškrtnutě, text hotového a zrušeného úkolu stejně; klikací čtverečky jsou jen v [náhledu](04-nahled.md) |
-| callout `> [!warning]` | značka `[!warning]` a `>` v akcentové barvě, text běžný |
+| callout `> [!warning]` | značka `[!název]{…}` (i s `+` / `-`) a `>` v akcentové barvě (barva z `{…}` se v editoru nepoužije), text běžný |
 | kód | monospace, blok bez pozadí; inline kód s jemným pozadím |
 | frontmatter | bez pozadí, šedé hodnoty, klíče fialově |
 | `%% komentář %%` | šedě kurzívou |
@@ -110,9 +110,11 @@ Příkazy jsou ve skupinách, mezi kterými seznam kreslí tenkou čáru (bez na
 
 1. **Nadpisy** (jen když před `/` na řádku nic není): Nadpis 1 až 3.
 2. **Seznamy:** Úkol, Seznam, Číslovaný seznam.
-3. **Bloky:** Citace, Callout (poznámka, tip, varování, nebezpečí), Tabulka (2 sloupce, kurzor v hlavičce), Kódový blok, Diagram Mermaid, Diagram PlantUML (vloží blok ` ```plantuml ` s `@startuml` / `@enduml` a kurzorem mezi nimi; klíčová slova `uml`, `diagram`, `graf`), Matematika, Oddělovač, `${toc}`.
+3. **Bloky:** Citace, Callout (poznámka, tip, varování, nebezpečí, „Ty“, „Agent“ a „Vlastní název…“, který vloží `> [!]` s kurzorem v názvu), Tabulka (2 sloupce, kurzor v hlavičce), Kódový blok, Diagram Mermaid, Diagram PlantUML (vloží blok ` ```plantuml ` s `@startuml` / `@enduml` a kurzorem mezi nimi; klíčová slova `uml`, `diagram`, `graf`), Matematika, Oddělovač, `${toc}`.
 4. **Vkládání** (i za textem): Dnešní datum (vloží `@` a otevře se výběr data), Štítek (vloží `[]{.badge .gray}` s kurzorem v závorkách a nabídne barvu), Odkaz na poznámku (vloží `[[]]` a otevře se našeptávání odkazů).
 5. **Šablony:** Šablona: název (jeden příkaz na každou šablonu ze složky šablon vaultu, bez frontmatteru, s doplněnými proměnnými).
+
+**Třídy calloutu.** Po napsání `.` ve složených závorkách za názvem calloutu (`> [!tip]{.`) se nabídne našeptávání: nejdřív sedm barev palety štítků, pak ikony z pevné sady ([02](02-format.md)). Filtruje se podle začátku, pak podle obsahu; co už závorka obsahuje (jedna barva, jedna ikona), se nenabízí znovu. Vybraná třída nahradí napsanou část. Barvu a ikonu tedy jde zvolit stejným seznamem jako při psaní, výběr kliknutím na značku jako u štítku zatím není.
 
 Skupiny 1 až 3 a 5 se nabízejí jen na začátku řádku; uprostřed řádku zbývá jediná skupina Vkládání, bez čáry. Čára není řádek: šipky, myš ani Return ji nevidí, výběr ji přeskakuje a výška seznamu i posun k vybranému příkazu s ní počítají. Prázdná skupina se nekreslí. Při psaní dotazu se pořadí řídí shodou (začátek názvu před klíčovým slovem); čáry zůstanou jen mezi sousedními příkazy různých skupin, a pokud shoda pořadí podle skupin rozbila, nekreslí se žádné (`SlashMenu.separators`).
 - Logika (kdy se menu otevře, filtr, vložený text a poloha kurzoru) jsou čisté funkce `SlashMenu` v EditorKit s testy. Seznam kreslí stejné okno jako našeptávání odkazů (`CompletionPopup`), takže je zatím jen na Macu; iOS našeptávání vůbec nemá.

@@ -125,7 +125,8 @@ private func separators(_ query: String, lineStart: Bool = true, templates: [Sla
     @Test func everyRequiredCommandExists() {
         let all = Set(ids(""))
         for id in [
-            "h1", "h2", "h3", "task", "bullets", "numbers", "quote", "callout-note", "table", "code", "mermaid",
+            "h1", "h2", "h3", "task", "bullets", "numbers", "quote", "callout-note", "callout-you", "callout-agent",
+            "callout-custom", "table", "code", "mermaid",
             "plantuml", "math", "divider", "toc", "date", "badge", "link",
         ] {
             #expect(all.contains(id), "\(id)")
@@ -213,6 +214,10 @@ private func separators(_ query: String, lineStart: Bool = true, templates: [Sla
         #expect(try apply("task", in: "text\n/uk‸") == "text\n- [ ] ‸")
         #expect(try apply("quote", in: "/‸") == "> ‸")
         #expect(try apply("callout-tip", in: "/‸") == "> [!tip]\n> ‸")
+        #expect(try apply("callout-you", in: "/‸") == "> [!you]\n> ‸")
+        #expect(try apply("callout-agent", in: "/‸") == "> [!agent]\n> ‸")
+        // an own name: the caret is in the name
+        #expect(try apply("callout-custom", in: "/vlas‸") == "> [!‸]\n> ")
         #expect(try apply("toc", in: "/‸") == "${toc}\n‸")
     }
 

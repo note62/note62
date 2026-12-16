@@ -181,7 +181,9 @@ import Testing
     func canonical(_ type: String) -> (String, Bool)? {
         MarkdownDocument("> [!\(type)] x").callouts.first.map { ($0.canonicalType, $0.isKnownType) }
     }
-    for type in ["note", "info", "tip", "success", "question", "warning", "danger", "bug", "example", "quote", "you", "agent"] {
+    for type in [
+        "note", "info", "tip", "success", "question", "warning", "danger", "bug", "example", "quote", "you", "agent",
+    ] {
         #expect(canonical(type)?.0 == type && canonical(type)?.1 == true, "\(type)")
     }
     let aliases: [String: String] = [

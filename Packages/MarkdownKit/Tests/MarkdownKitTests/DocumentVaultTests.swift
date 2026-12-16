@@ -64,7 +64,9 @@ private func document(_ name: String) throws -> MarkdownDocument {
     let note = try document("format/Callouty.md")
     #expect(note.callouts.count == 37)
     let types = note.callouts.map(\.type)
-    for type in ["note", "info", "tip", "success", "question", "warning", "danger", "bug", "example", "quote", "you", "agent"] {
+    for type in [
+        "note", "info", "tip", "success", "question", "warning", "danger", "bug", "example", "quote", "you", "agent",
+    ] {
         #expect(types.contains(type), "\(type)")
     }
     let hint = try #require(note.callouts.first { $0.type == "hint" })

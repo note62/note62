@@ -107,6 +107,7 @@ private struct CompletionList: View {
         case .command: .slash
         case .badgeColor: .circleFilled
         case .badgeRemove: .trash
+        case .calloutClass: .circleFilled
         }
     }
 }

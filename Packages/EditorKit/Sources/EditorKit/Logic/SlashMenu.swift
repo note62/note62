@@ -157,6 +157,12 @@ public enum SlashMenu {
             keywords: ["callout", "caution", "varovani"]),
         item(
             "callout-danger", "Callout: danger", "Callout: nebezpečí", .danger, keywords: ["callout", "error"]),
+        item(
+            "callout-you", "Callout: you", "Callout: ty", .user, keywords: ["callout", "you", "ty", "user", "uzivatel"]),
+        item("callout-agent", "Callout: agent", "Callout: agent", .agent, keywords: ["callout", "agent", "ai", "bot"]),
+        item(
+            "callout-custom", "Callout: custom name…", "Callout: vlastní název…", .edit,
+            keywords: ["callout", "custom", "vlastni", "nazev", "name"]),
         item("table", "Table", "Tabulka", .table, keywords: ["grid"]),
         item(
             "code", "Code block", "Kódový blok", .codeBlock, keywords: ["fence", "kod"]),
@@ -248,6 +254,9 @@ public enum SlashMenu {
         "task": ("- [ ] ", ""), "bullets": ("- ", ""), "numbers": ("1. ", ""), "quote": ("> ", ""),
         "callout-note": ("> [!note]\n> ", ""), "callout-tip": ("> [!tip]\n> ", ""),
         "callout-warning": ("> [!warning]\n> ", ""), "callout-danger": ("> [!danger]\n> ", ""),
+        "callout-you": ("> [!you]\n> ", ""), "callout-agent": ("> [!agent]\n> ", ""),
+        // the caret goes into the name: `> [!‸]`
+        "callout-custom": ("> [!", "]\n> "),
         "table": ("| ", " |  |\n| --- | --- |\n|  |  |"),
         "code": ("```\n", "\n```"), "mermaid": ("```mermaid\n", "\n```"),
         "plantuml": ("```plantuml\n@startuml\n", "\n@enduml\n```"), "math": ("$$\n", "\n$$"),

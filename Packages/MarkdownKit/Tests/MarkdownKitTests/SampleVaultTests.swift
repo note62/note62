@@ -85,7 +85,8 @@ private func note(_ name: String) throws -> String {
     #expect(!badges.contains { $0.contains("jina-trida") })
     let callouts = texts(try note("format/Callouty.md"), .calloutMarker)
     #expect(callouts.contains("[!warning]+") && callouts.contains("[!tip]-") && callouts.contains("[!WARNING]"))
-    #expect(callouts.contains("[!Něco]{.red.home}-") && callouts.contains("[!Trhni si]") && callouts.contains("[!tip]{}"))
+    #expect(
+        callouts.contains("[!Něco]{.red.home}-") && callouts.contains("[!Trhni si]") && callouts.contains("[!tip]{}"))
     #expect(callouts.contains("[!you]") && callouts.contains("[!agent]"))
 }
 
