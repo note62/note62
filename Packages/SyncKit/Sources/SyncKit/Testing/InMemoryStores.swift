@@ -40,6 +40,8 @@ public actor InMemorySyncHistory: SyncHistory {
 
     public func hasVersions(of path: String) -> Bool { records.contains { $0.path == path } }
 
+    public func hasLeftovers() -> Bool { false }
+
     public func sealVersions(
         of path: String, as lockedPath: String, using encrypt: @Sendable (Data) -> Data?
     ) throws -> Int {
@@ -268,6 +270,11 @@ public struct CompositeSyncHistory: SyncHistory {
 
     public func preserve(path: String, data: Data, reason: SyncHistoryReason) async throws {
         for part in parts { try await part.preserve(path: path, data: data, reason: reason) }
+    }
+
+    public func hasLeftovers() async -> Bool {
+        for part in parts where await part.hasLeftovers() { return true }
+        return false
     }
 
     public func hasVersions(of path: String) async -> Bool {

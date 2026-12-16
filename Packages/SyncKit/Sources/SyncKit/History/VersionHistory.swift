@@ -130,6 +130,9 @@ public actor StoredVersionHistory: VersionHistory {
     private let calendar: Calendar
     private var index: HistoryIndex?
     private var lastPrune: Date?
+    /// Set once the storage was seen to hold no content that no version refers to (and after a cleaning that
+    /// finished); cleared when a cleaning fails, so that ``hasLeftovers()`` asks the storage again.
+    private var leftoversKnownClean = false
     /// Actor isolation does not hold across `await`: two mutations would each read the index, suspend in the
     /// storage and the later `saveIndex` would drop the version of the earlier one. Every mutation therefore runs
     /// inside ``exclusively(_:)``, one at a time in the order of arrival.
@@ -232,6 +235,14 @@ public actor StoredVersionHistory: VersionHistory {
         return current.versions.contains { $0.path == path }
     }
 
+    public func hasLeftovers() async -> Bool {
+        if leftoversKnownClean { return false }
+        guard let current = try? await loadedIndex(), let stored = try? await storage.blobHashes() else { return true }
+        let leftovers = !stored.subtracting(Set(current.versions.map(\.hash))).isEmpty
+        if !leftovers { leftoversKnownClean = true }
+        return leftovers
+    }
+
     /// Replaces every version of `path` by its encrypted content under `lockedPath` (a note that was locked: the
     /// readable text must not stay in the history, docs/16). The encrypted blobs and the index are written first;
     /// the readable blobs nothing else uses are deleted last, so an interruption leaves readable content at worst,
@@ -332,10 +343,12 @@ public actor StoredVersionHistory: VersionHistory {
     }
 
     private func deleteUnusedBlobs(of current: HistoryIndex) async throws {
+        leftoversKnownClean = false
         let used = Set(current.versions.map(\.hash))
         for hash in try await storage.blobHashes() where !used.contains(hash) {
             try await storage.deleteBlob(hash: hash)
         }
+        leftoversKnownClean = true
     }
 
     public func deleteAll() async throws {

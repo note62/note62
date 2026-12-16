@@ -32,6 +32,7 @@ extension SyncEngine {
     /// Whether the history or the trash of this device still holds a readable copy of `path`.
     private func hasKeptCopies(of path: String) async -> Bool {
         if await history.hasVersions(of: path) { return true }
+        if await history.hasLeftovers() { return true }
         return await local.hasTrashed(path)
     }
 

@@ -415,6 +415,56 @@ extension LockHistorySealTests {
     }
 }
 
+extension LockHistorySealTests {
+    @Test func aCleaningThatFailedAfterTheIndexWasSavedIsRepeatedByTheNextSynchronization() async throws {
+        let storage = FlakyDeleteStorage()
+        let key = key
+        let support = SyncLockSupport(
+            deviceID: "phone", encrypt: { key.encrypt($0) }, hasKey: { $0 == key.kid })
+        let hooks = AdapterHooks()
+        let phone = TestDevice(
+            "Phone", clock: clock, adapter: InMemorySyncAdapter(server: server, capabilities: .full, hooks: hooks),
+            hooks: hooks, lock: support, versionStorage: storage)
+        await phone.local.put("Secret.md", "readable text\n")
+        try await phone.sync()
+        try await phone.versions.preserve(path: "Secret.md", data: Data("readable text\n".utf8), reason: .saved)
+        storage.failing = true
+        try await lock(phone, "Secret.md", plain: "readable text\n", as: "phone")
+
+        let failed = try await phone.sync()
+        #expect(failed.lockJournalFailures.contains { $0.path == "Secret.md" })
+        // The index is sealed already, the readable blob is still on the disk.
+        #expect(try await phone.versions.versions(of: "Secret.md").isEmpty)
+        #expect(await storage.base.blobHashes().count == 2)
+
+        storage.failing = false
+        try await phone.sync()
+        #expect(await storage.base.blobHashes().count == 1)
+    }
+}
+
+/// Deletion of blobs that can be made to fail.
+final class FlakyDeleteStorage: VersionHistoryStorage, @unchecked Sendable {
+    let base = InMemoryVersionHistoryStorage()
+    private let lock = NSLock()
+    private var flag = false
+    var failing: Bool {
+        get { lock.withLock { flag } }
+        set { lock.withLock { flag = newValue } }
+    }
+
+    func loadIndex() async throws -> HistoryIndex? { await base.loadIndex() }
+    func saveIndex(_ index: HistoryIndex) async throws { await base.saveIndex(index) }
+    func blob(hash: String) async throws -> Data? { await base.blob(hash: hash) }
+    func saveBlob(_ data: Data, hash: String) async throws { await base.saveBlob(data, hash: hash) }
+    func deleteBlob(hash: String) async throws {
+        if failing { throw InMemoryStoreError.refused(hash) }
+        await base.deleteBlob(hash: hash)
+    }
+    func blobHashes() async throws -> Set<String> { await base.blobHashes() }
+    func deleteEverything() async throws { await base.deleteEverything() }
+}
+
 /// A history storage whose blobs can be made unreadable (an I/O or permission error), not missing.
 final class UnreadableBlobStorage: VersionHistoryStorage, @unchecked Sendable {
     let base = InMemoryVersionHistoryStorage()
