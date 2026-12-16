@@ -29,7 +29,10 @@ import ThemeKit
         #expect(!NoteWorkspace.visibleConfiguration(editable, shown: .preview).isEditable)
         #expect(NoteWorkspace.visibleConfiguration(editable, shown: .editor).isEditable)
         #expect(NoteWorkspace.visibleConfiguration(editable, shown: .split).isEditable)
+        #expect(NoteWorkspace.visibleConfiguration(editable, shown: .preview).isHidden)
+        #expect(!NoteWorkspace.visibleConfiguration(editable, shown: .split).isHidden)
         let readOnly = EditorConfiguration(isEditable: false)
+        #expect(!NoteWorkspace.visibleConfiguration(readOnly, shown: .preview).isHidden)
         #expect(!NoteWorkspace.visibleConfiguration(readOnly, shown: .editor).isEditable)
     }
 }
