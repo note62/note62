@@ -17,18 +17,47 @@ public struct SystemLockRandom: LockRandom {
     }
 }
 
-/// Policy for KDF parameters accepted when creating and opening key files.
+/// Policy for KDF parameters accepted when creating and opening key files. The upper bounds protect against a hostile key
+/// file (synced from a server, for example) that would otherwise make the app allocate gigabytes or compute for minutes.
 public struct LockPolicy: Sendable, Equatable {
-    /// Lowest accepted PBKDF2 iteration count.
+    /// Accepted PBKDF2 iteration counts (old files only).
     public let minimumIterations: Int
-    /// Highest accepted iteration count (protects against a hostile key file that would stall the app).
     public let maximumIterations: Int
+    /// Accepted Argon2id pass counts.
+    public let minimumTimeCost: Int
+    public let maximumTimeCost: Int
+    /// Accepted Argon2id memory in KiB.
+    public let minimumMemoryKiB: Int
+    public let maximumMemoryKiB: Int
+    /// Highest accepted Argon2id lane count.
+    public let maximumParallelism: Int
 
-    /// Production policy: at least 210 000 iterations (the swift-crypto floor; OWASP asks for 600 000 for PBKDF2-SHA256).
-    public static let standard = LockPolicy(minimumIterations: 210_000, maximumIterations: 10_000_000)
+    public init(
+        minimumIterations: Int, maximumIterations: Int, minimumTimeCost: Int, maximumTimeCost: Int,
+        minimumMemoryKiB: Int, maximumMemoryKiB: Int, maximumParallelism: Int
+    ) {
+        self.minimumIterations = minimumIterations
+        self.maximumIterations = maximumIterations
+        self.minimumTimeCost = minimumTimeCost
+        self.maximumTimeCost = maximumTimeCost
+        self.minimumMemoryKiB = minimumMemoryKiB
+        self.maximumMemoryKiB = maximumMemoryKiB
+        self.maximumParallelism = maximumParallelism
+    }
+
+    /// Production policy.
+    ///
+    /// - PBKDF2: at least 210 000 iterations (the swift-crypto floor), at most 10 000 000.
+    /// - Argon2id: memory 19 MiB (the OWASP minimum configuration, 19 MiB with t = 2) up to 256 MiB, 2 to 6 passes, up to 4
+    ///   lanes. The worst accepted file costs 256 MiB x 6 passes, a few seconds, not minutes.
+    public static let standard = LockPolicy(
+        minimumIterations: 210_000, maximumIterations: 10_000_000, minimumTimeCost: 2, maximumTimeCost: 6,
+        minimumMemoryKiB: 19_456, maximumMemoryKiB: 262_144, maximumParallelism: 4)
 
     /// Weak policy for fast unit tests. Not part of the public API surface.
-    @_spi(Testing) public static let testing = LockPolicy(minimumIterations: 1, maximumIterations: 10_000_000)
+    @_spi(Testing) public static let testing = LockPolicy(
+        minimumIterations: 1, maximumIterations: 10_000_000, minimumTimeCost: 1, maximumTimeCost: 6,
+        minimumMemoryKiB: 8, maximumMemoryKiB: 262_144, maximumParallelism: 4)
 }
 
 /// Runs a crypto operation and converts any error that is not already a ``LockError`` (typically `CryptoKitError`).

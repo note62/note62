@@ -84,3 +84,11 @@ LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
 OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 ```
+
+## Argon2
+
+The Argon2 reference implementation (`Packages/LockKit/Sources/CArgon2/`), unchanged, commit `f57e61e` of
+<https://github.com/P-H-C/phc-winner-argon2>, used for the password key derivation of locked notes (Argon2id,
+RFC 9106). Copyright 2015 Daniel Dinu, Dmitry Khovratovich, Jean-Philippe Aumasson and Samuel Neves. It is dual-licensed
+under CC0 1.0 Universal or the Apache License 2.0, at the user's option; Note62 uses it under CC0 1.0, which has no
+conditions. The full text of both licenses is in `Packages/LockKit/Sources/CArgon2/LICENSE`.

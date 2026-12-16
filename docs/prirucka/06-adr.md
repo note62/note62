@@ -69,7 +69,7 @@ Oddíl „K potvrzení vlastníkem“ v ADR:
 2. **Klasické páry na starších systémech:** zda je později (až bude UI převodu) zakázat a nechat jen hybridní pár s minimem macOS / iOS 26. Na Macu rozhodnuto: minimum macOS 26 (#601), Mac aplikace zakládá jen hybridní pár. Na iOS 18–25 dál vzniká klasický pár s upozorněním v nastavení.
 3. **Oznámení nekompatibility:** starší verze aplikace vault s hybridním párem neotevřou; je potřeba to oznámit uživatelům.
 
-Mimo potvrzovací body ADR výslovně ponechává PBKDF2 (Argon2id odložen) a jako samostatnou práci UI převodu, průchod všemi zamčenými soubory včetně příloh a příkaz `n62` pro převod.
+Bod 5 ADR (Argon2id odložen) přebírá [ADR 0012](../adr/0012-argon2id.md): Argon2id je od #600 hotové. ADR 0009 dál výslovně ponechává jako samostatnou práci UI převodu, průchod všemi zamčenými soubory včetně příloh a příkaz `n62` pro převod.
 
 ### Otevřené otázky mimo ADR
 

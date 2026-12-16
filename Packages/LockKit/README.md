@@ -73,18 +73,20 @@ N62LOCK 1
 ## Soubor páru klíčů `.note62/lock-keys/<kid>.json`
 
 JSON s `version`, `kid` (`[A-Za-z0-9_-]{1,64}`, generuje se 32 hex znaků), `createdAt`, `publicKey` (X25519, Base64),
-`passwordWrap` (`kdf` {`alg`, `iterations`, `salt`} + AES-256-GCM obal soukromého klíče), volitelně `recoveryWrap`
+`passwordWrap` (`kdf` {`alg`, `iterations`, `memoryKiB`, `parallelism`, `salt`} + AES-256-GCM obal soukromého klíče), volitelně `recoveryWrap`
 a u vyřazeného páru `retired` {`at`, `successor`, `sealedPrivateKey` (HPKE na veřejný klíč nástupce)}.
 AAD obalů váže `kid`, veřejný klíč, účel a u hesla parametry KDF; podvržený veřejný klíč nebo změna parametrů = selhání otevření.
 `.note62/locked.json` = `{"version":1,"primaryKid":"<kid>"}`.
 
 ## Volba KDF
 
-PBKDF2-HMAC-SHA256, výchozí 600 000 iterací (OWASP), sůl 16 B, nejméně 210 000 (spodní mez swift-crypto) a nejvýše 10 M iterací
-při otevírání (nepřátelský soubor nezablokuje aplikaci). Zdůvodnění: Argon2id není v CryptoKit ani swift-crypto a ověřená knihovna
-(libsodium) by přidala nativní závislost, kterou nelze ověřit na všech cílech (macOS, iOS, Linux CI) bez dalšího sestavování.
-PBKDF2 je v swift-crypto (`_CryptoExtras`: CommonCrypto na Apple, BoringSSL na Linuxu), tedy bez nové závislosti mimo swift-crypto.
-Pole `kdf.alg` umožní později přidat Argon2id nebo scrypt bez změny formátu. Heslo se před použitím normalizuje do NFC.
+Argon2id (RFC 9106, verze 1.3) přes vendorovanou referenční implementaci v C (`Sources/CArgon2`, CC0 / Apache 2.0, bez vláken a bez SSE,
+takže se sestaví stejně na macOS, iOS i Linuxu). Výchozí 64 MiB, 3 průchody, 1 lane, sůl 16 B, výstup 32 B (RFC 9106 oddíl 4, druhá
+doporučená volba, s jednou lane, protože naše sestavení lane počítá postupně). `kdf` v souboru páru nese `alg` (`Argon2id`), `iterations`
+(počet průchodů), `memoryKiB`, `parallelism` a `salt`; všechno je v AAD obalu. Při otevření se odmítne paměť mimo 19 až 256 MiB, počet průchodů
+mimo 2 až 6, lane mimo 1 až 4 a sůl mimo 16 až 64 B (nepřátelský soubor nezablokuje ani nevyčerpá aplikaci). Starší soubory
+s `alg` = `PBKDF2-HMAC-SHA256` (210 000 až 10 M iterací) se čtou dál, nové se tak nezapisují. Heslo se před použitím normalizuje do NFC.
+Zdůvodnění a ověření: `docs/adr/0012-argon2id.md`.
 
 ## Klíč pro obnovení
 

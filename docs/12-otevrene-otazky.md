@@ -25,7 +25,7 @@
 | 19 | Témata: galerie komunitních témat? | později; zatím import souboru `.note62theme` |
 | 20 | Zamčené poznámky: skrývat i název souboru? | ne, název zůstává viditelný (odkazy fungují); volitelně později |
 | 21 | Zamčené poznámky: odemknutí pro všechny najednou, nebo každou zvlášť? | všechny na dobu relace, volba „každou zvlášť“ |
-| 22 | Zamčené poznámky: KDF Argon2id (knihovna) nebo PBKDF2 (systém)? | Argon2id, pokud knihovna projde kontrolou |
+| 22 | Zamčené poznámky: KDF Argon2id (knihovna) nebo PBKDF2 (systém)? | **rozhodnuto:** Argon2id (vendorovaná referenční implementace v C, [ADR 0012](adr/0012-argon2id.md)) |
 | 23 | Nezávislá kontrola kryptografie před vydáním – kdo? | otevřené |
 | 24 | Kanban: ruční pořadí karet (ukládat mimo Markdown)? | ne, řazení podle termínu a priority |
 
