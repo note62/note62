@@ -31,39 +31,42 @@ import Testing
         #expect(SettingsSection(stored: "vault") == .folders)
     }
 
-    private func defaults(_ values: [String: String]) -> UserDefaults {
+    /// A throwaway suite of defaults with the given values; its domain is removed after the check.
+    private func withDefaults(_ values: [String: String], _ check: (UserDefaults) -> Void) {
         let name = "SettingsSectionTests-\(UUID().uuidString)"
         let defaults = UserDefaults(suiteName: name)!
-        defaults.removePersistentDomain(forName: name)
+        defer { defaults.removePersistentDomain(forName: name) }
         for (key, value) in values { defaults.set(value, forKey: key) }
-        return defaults
+        check(defaults)
     }
 
     @Test func theOldVaultTabBecomesTheSectionItShowedLastAndTheOldKeyGoes() {
-        let search = defaults(["settingsTab": "vault", "vaultSettingsSection": "search"])
-        SettingsSection.migrateLegacyStorage(in: search)
-        #expect(search.string(forKey: "settingsTab") == "search")
-        #expect(search.object(forKey: "vaultSettingsSection") == nil)
-
-        let roles = defaults(["settingsTab": "vault", "vaultSettingsSection": "roles"])
-        SettingsSection.migrateLegacyStorage(in: roles)
-        #expect(roles.string(forKey: "settingsTab") == "folders")
-        #expect(roles.object(forKey: "vaultSettingsSection") == nil)
-
-        let none = defaults(["settingsTab": "vault"])
-        SettingsSection.migrateLegacyStorage(in: none)
-        #expect(none.string(forKey: "settingsTab") == "folders")
+        withDefaults(["settingsTab": "vault", "vaultSettingsSection": "search"]) { search in
+            SettingsSection.migrateLegacyStorage(in: search)
+            #expect(search.string(forKey: "settingsTab") == "search")
+            #expect(search.object(forKey: "vaultSettingsSection") == nil)
+        }
+        withDefaults(["settingsTab": "vault", "vaultSettingsSection": "roles"]) { roles in
+            SettingsSection.migrateLegacyStorage(in: roles)
+            #expect(roles.string(forKey: "settingsTab") == "folders")
+            #expect(roles.object(forKey: "vaultSettingsSection") == nil)
+        }
+        withDefaults(["settingsTab": "vault"]) { none in
+            SettingsSection.migrateLegacyStorage(in: none)
+            #expect(none.string(forKey: "settingsTab") == "folders")
+        }
     }
 
     @Test func otherSectionsAreLeftAloneAndALaterVaultIsNotFollowingTheOldPart() {
-        let sync = defaults(["settingsTab": "sync", "vaultSettingsSection": "search"])
-        SettingsSection.migrateLegacyStorage(in: sync)
-        #expect(sync.string(forKey: "settingsTab") == "sync")
-        #expect(sync.object(forKey: "vaultSettingsSection") == nil)
-        // The key is gone, so `vault` stored later (a debug argument) opens the folders.
-        sync.set("vault", forKey: "settingsTab")
-        SettingsSection.migrateLegacyStorage(in: sync)
-        #expect(sync.string(forKey: "settingsTab") == "folders")
+        withDefaults(["settingsTab": "sync", "vaultSettingsSection": "search"]) { sync in
+            SettingsSection.migrateLegacyStorage(in: sync)
+            #expect(sync.string(forKey: "settingsTab") == "sync")
+            #expect(sync.object(forKey: "vaultSettingsSection") == nil)
+            // The key is gone, so `vault` stored later (a debug argument) opens the folders.
+            sync.set("vault", forKey: "settingsTab")
+            SettingsSection.migrateLegacyStorage(in: sync)
+            #expect(sync.string(forKey: "settingsTab") == "folders")
+        }
     }
 
     @Test func nothingOrSomethingUnknownIsGeneral() {
