@@ -1,0 +1,85 @@
+import Foundation
+import Testing
+
+@testable import SharedUI
+
+/// Tables in the answer of the agent (docs/08): a header and a delimiter row make a table, a prefix of one stays sensible.
+@Suite struct AgentMarkdownTableTests {
+    private func table(_ block: AgentMarkdownBlock?) -> AgentMarkdownTable? {
+        if case .table(let table) = block { return table }
+        return nil
+    }
+
+    @Test func aTableHasHeaderAlignmentsAndRows() throws {
+        let text = "| | Částka |\n|---|---:|\n| Nájem | 12 000 |\n| Energie | 3 400 |"
+        let blocks = AgentMarkdown.blocks(text)
+        #expect(blocks.count == 1)
+        let result = try #require(table(blocks.first))
+        #expect(result.header == ["", "Částka"])
+        #expect(result.alignments == [.leading, .trailing])
+        #expect(result.rows == [["Nájem", "12 000"], ["Energie", "3 400"]])
+    }
+
+    @Test func alignmentsComeFromTheDelimiterRow() throws {
+        let result = try #require(table(AgentMarkdown.blocks("a|b|c|d\n:--|:-:|--:|---\n1|2|3|4").first))
+        #expect(result.alignments == [.leading, .center, .trailing, .leading])
+    }
+
+    @Test func cellsKeepInlineMarkdownAndEscapedPipes() throws {
+        let result = try #require(
+            table(AgentMarkdown.blocks("| **A** | B |\n|--|--|\n| `x` [l](u) | a \\| b |").first))
+        #expect(result.header == ["**A**", "B"])
+        #expect(result.rows == [["`x` [l](u)", "a | b"]])
+    }
+
+    @Test func shortAndLongRowsAreFittedToTheHeader() throws {
+        let result = try #require(table(AgentMarkdown.blocks("| A | B |\n|---|---|\n| 1 |\n| 1 | 2 | 3 |").first))
+        #expect(result.rows == [["1", ""], ["1", "2"]])
+    }
+
+    @Test func withoutADelimiterRowItIsAParagraph() {
+        #expect(AgentMarkdown.blocks("| A | B |") == [.paragraph("| A | B |")])
+        #expect(AgentMarkdown.blocks("| A | B |\n| 1 | 2 |") == [.paragraph("| A | B |\n| 1 | 2 |")])
+    }
+
+    @Test func everyPrefixOfAStreamingTableGivesSensibleBlocks() throws {
+        let full = "Text\n\n| A | B |\n|---|:-:|\n| 1 | 2 |\n| 3 | 4 |\n\nKonec"
+        var tables = 0
+        for count in 0...full.count {
+            let blocks = AgentMarkdown.blocks(String(full.prefix(count)))
+            if blocks.contains(where: { table($0) != nil }) { tables += 1 }
+        }
+        #expect(tables > 0)
+        // The delimiter row being written (fewer cells) is already a table with an empty body.
+        let partial = try #require(table(AgentMarkdown.blocks("| A | B |\n|---|").first))
+        #expect(partial.header == ["A", "B"])
+        #expect(partial.rows.isEmpty)
+        // A half-written row is padded.
+        let row = try #require(table(AgentMarkdown.blocks("| A | B |\n|---|---|\n| 1 |").first))
+        #expect(row.rows == [["1", ""]])
+    }
+
+    @Test func aTableAfterAParagraphLineEndsTheParagraph() {
+        let blocks = AgentMarkdown.blocks("Přehled:\n| A |\n|---|\n| 1 |\nDál")
+        #expect(blocks.count == 3)
+        #expect(blocks[0] == .paragraph("Přehled:"))
+        #expect(table(blocks[1])?.rows == [["1"]])
+        #expect(blocks[2] == .paragraph("Dál"))
+    }
+
+    @Test func aTableUnderAnItemBelongsToTheItem() {
+        let blocks = AgentMarkdown.blocks("- Položka\n  | A |\n  |---|\n  | 1 |\n- Další")
+        guard case .list(let list) = blocks.first else {
+            Issue.record("expected a list")
+            return
+        }
+        #expect(blocks.count == 1)
+        #expect(list.items.count == 2)
+        #expect(table(list.items[0].children.first)?.rows == [["1"]])
+    }
+
+    @Test func aTableInACodeFenceStaysCode() {
+        let blocks = AgentMarkdown.blocks("```\n| A |\n|---|\n```")
+        #expect(blocks == [.code(language: nil, text: "| A |\n|---|", isClosed: true)])
+    }
+}

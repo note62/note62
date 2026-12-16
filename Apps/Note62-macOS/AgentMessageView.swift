@@ -2,7 +2,7 @@ import SharedUI
 import SwiftUI
 
 // The answer of the agent drawn as blocks (docs/09): paragraphs, headings, bullet and numbered lists (nested) and
-// code. The blocks come from `AgentMarkdown.blocks`; the text inside a block is inline Markdown.
+// code and tables. The blocks come from `AgentMarkdown.blocks`; the text inside a block is inline Markdown.
 
 struct AgentMessageView: View {
     let text: String
@@ -49,6 +49,8 @@ private struct AgentMarkdownBlocksView: View {
         case .list(let list):
             // A nested list is the same view: the type is erased to keep the opaque type from depending on itself.
             AnyView(AgentMarkdownListView(list: list))
+        case .table(let table):
+            AgentMarkdownTableView(table: table)
         case .rule:
             Divider()
         }
@@ -93,5 +95,47 @@ private struct AgentMarkdownListView: View {
                 }
             }
         }
+    }
+}
+
+/// A table as a grid with thin lines and a highlighted header; a wide one scrolls sideways inside the message.
+private struct AgentMarkdownTableView: View {
+    let table: AgentMarkdownTable
+    @Environment(\.chrome) private var chrome
+
+    var body: some View {
+        ScrollView(.horizontal, showsIndicators: false) {
+            Grid(alignment: .leading, horizontalSpacing: 0, verticalSpacing: 0) {
+                GridRow {
+                    ForEach(Array(table.header.enumerated()), id: \.offset) { column, text in
+                        cell(text, column: column, isHeader: true)
+                    }
+                }
+                ForEach(Array(table.rows.enumerated()), id: \.offset) { _, row in
+                    GridRow {
+                        ForEach(Array(row.enumerated()), id: \.offset) { column, text in
+                            cell(text, column: column, isHeader: false)
+                        }
+                    }
+                }
+            }
+            .overlay(Rectangle().strokeBorder(chrome.border, lineWidth: 1))
+        }
+    }
+
+    private func cell(_ text: String, column: Int, isHeader: Bool) -> some View {
+        let alignment = column < table.alignments.count ? table.alignments[column] : .leading
+        let frame: Alignment = alignment == .trailing ? .trailing : alignment == .center ? .center : .leading
+        return Text(AgentMarkdown.inline(text))
+            .chromeFont(12.5, isHeader ? .semibold : .regular)
+            .foregroundStyle(chrome.text)
+            .textSelection(.enabled)
+            .multilineTextAlignment(alignment == .trailing ? .trailing : alignment == .center ? .center : .leading)
+            .padding(.horizontal, 8)
+            .padding(.vertical, 4)
+            .frame(maxWidth: 280, alignment: frame)
+            .frame(maxWidth: .infinity, alignment: frame)
+            .background(isHeader ? chrome.border.opacity(0.35) : Color.clear)
+            .overlay(Rectangle().strokeBorder(chrome.border.opacity(0.7), lineWidth: 0.5))
     }
 }

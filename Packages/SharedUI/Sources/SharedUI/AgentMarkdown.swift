@@ -1,7 +1,7 @@
 import Foundation
 
 // The answer of the agent as blocks (docs/08, docs/09): paragraphs, headings, bullet and numbered lists (nested), fenced
-// code. `AttributedString(markdown:)` with the inline-only syntax shows bold, links and code but leaves the block
+// code, tables. `AttributedString(markdown:)` with the inline-only syntax shows bold, links and code but leaves the block
 // markers (`- `, `1. `) as text, so the panel draws the blocks itself and only the text inside a block goes through
 // the inline parser. The parser is tolerant on purpose: an answer streams in piece by piece, so every prefix of an
 // answer must give sensible blocks (an open code fence is code, a lone `-` is an empty item).
@@ -13,7 +13,21 @@ public enum AgentMarkdownBlock: Equatable, Sendable {
     /// `isClosed` is false for a fence that has not been closed yet (the answer is still streaming).
     case code(language: String?, text: String, isClosed: Bool)
     case list(AgentMarkdownList)
+    case table(AgentMarkdownTable)
     case rule
+}
+
+/// A table: the header, the alignment of the columns (from the delimiter row) and the rows. Every row has as many
+/// cells as the header (a short row, as one still streaming, is padded, a long one is cut). The cells are inline
+/// Markdown.
+public struct AgentMarkdownTable: Equatable, Sendable {
+    public enum Alignment: Equatable, Sendable {
+        case leading, center, trailing
+    }
+
+    public var alignments: [Alignment]
+    public var header: [String]
+    public var rows: [[String]]
 }
 
 /// A bullet or numbered list; the items may hold nested lists and code.
@@ -115,6 +129,10 @@ public enum AgentMarkdown {
                         body.append(Self.dropIndent(next, up: fence.indent))
                     }
                     addCode(fence, body: body.joined(separator: "\n"), closed: closed)
+                } else if let table = Self.table(at: index - 1, in: lines) {
+                    // A table can start right after a paragraph line; under an item it belongs to the item.
+                    addBlock(.table(table.table), to: activeOwner(forIndent: Self.indent(of: line)))
+                    index = table.end
                 } else {
                     add(line)
                 }
@@ -300,6 +318,77 @@ public enum AgentMarkdown {
                 index = end
             }
             if let list = current { result.append(.list(list)) }
+            return result
+        }
+
+        // MARK: Tables
+
+        /// A table starting at `start`: a header row and a delimiter row (`|---|:-:|--:|`) with as many cells, then the
+        /// rows up to a blank line or a line without `|`. While the answer streams, the delimiter row that is still
+        /// being written (the last line, fewer cells) already makes the table; without a delimiter row it is a paragraph.
+        static func table(at start: Int, in lines: [String]) -> (table: AgentMarkdownTable, end: Int)? {
+            guard start + 1 < lines.count, lines[start].contains("|"), lines[start + 1].contains("|")
+            else { return nil }
+            let header = cells(of: lines[start])
+            let delimiter = cells(of: lines[start + 1])
+            guard !header.isEmpty, !delimiter.isEmpty, delimiter.allSatisfy(isDelimiterCell) else { return nil }
+            let isLast = start + 2 == lines.count
+            guard delimiter.count == header.count || (isLast && delimiter.count < header.count) else { return nil }
+            var alignments = delimiter.map { cell -> AgentMarkdownTable.Alignment in
+                let starts = cell.hasPrefix(":")
+                let ends = cell.hasSuffix(":")
+                return starts && ends ? .center : ends ? .trailing : .leading
+            }
+            alignments += Array(repeating: .leading, count: header.count - alignments.count)
+            var rows: [[String]] = []
+            var end = start + 2
+            while end < lines.count, lines[end].contains("|"), fence(of: lines[end]) == nil {
+                var row = cells(of: lines[end])
+                if row.count > header.count { row = Array(row.prefix(header.count)) }
+                row += Array(repeating: "", count: header.count - row.count)
+                rows.append(row)
+                end += 1
+            }
+            return (AgentMarkdownTable(alignments: alignments, header: header, rows: rows), end)
+        }
+
+        /// `---`, `:--`, `--:`, `:-:` (any number of dashes).
+        private static func isDelimiterCell(_ cell: String) -> Bool {
+            var rest = Substring(cell)
+            if rest.first == ":" { rest = rest.dropFirst() }
+            if rest.last == ":" { rest = rest.dropLast() }
+            return !rest.isEmpty && rest.allSatisfy { $0 == "-" }
+        }
+
+        /// The cells of a row: split at `|` that is not escaped (`\|` is a pipe in the text), without the pipes at the
+        /// edges, trimmed.
+        static func cells(of line: String) -> [String] {
+            var text = Substring(line.trimmingCharacters(in: .whitespaces))
+            if text.first == "|" { text = text.dropFirst() }
+            var result: [String] = []
+            var current = ""
+            var endedWithPipe = false
+            var iterator = text.makeIterator()
+            while let character = iterator.next() {
+                endedWithPipe = false
+                if character == "\\" {
+                    // Only `\|` is an escape here; other backslashes stay for the inline parser.
+                    var lookahead = iterator
+                    if lookahead.next() == "|" {
+                        iterator = lookahead
+                        current.append("|")
+                    } else {
+                        current.append(character)
+                    }
+                } else if character == "|" {
+                    result.append(current.trimmingCharacters(in: .whitespaces))
+                    current = ""
+                    endedWithPipe = true
+                } else {
+                    current.append(character)
+                }
+            }
+            if !endedWithPipe { result.append(current.trimmingCharacters(in: .whitespaces)) }
             return result
         }
 
