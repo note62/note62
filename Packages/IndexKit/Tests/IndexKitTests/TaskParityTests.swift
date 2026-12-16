@@ -323,6 +323,31 @@ private let definitionLineTexts = [
     }
 }
 
+/// The marker of a callout, `[!name]{…}`, is no text. Both scanners must read a `%%` or a backtick in its braces the
+/// same way, and only on the line that opens the callout: on the line of a quote that goes on it is text.
+@Test func calloutMarkersHaveTheSameCommentsInEditorAndList() {
+    // text and the last task that stays visible
+    let cases: [(String, String)] = [
+        ("> [!tip]{.red %%}\n> - [ ] Visible\n> %%\n", "Visible"),
+        ("> text\n> [!tip]{.red %%}\n> - [ ] hidden\n> %%\n> - [ ] shown\n", "shown"),
+        ("> [!tip]{`} %% hidden`\n> - [ ] hidden\n> %%\n> - [ ] shown\n", "shown"),
+        ("> [!tip]{.red} T %%\n> - [ ] hidden\n> %%\n> - [ ] shown\n", "shown"),
+        ("> [!tip]{.red %%}x\n> - [ ] hidden\n> %%\n> - [ ] shown\n", "shown"),
+        ("> > [!tip]{%%}\n> > - [ ] Nested\n", "Nested"),
+        ("> [!a]\n> > [!tip]{%%}\n> > - [ ] Nested\n", "Nested"),
+        ("> a\n> > [!tip]{%%}\n> > - [ ] Nested\n> > %%\n> > - [ ] shown\n", "shown"),
+        ("- > [!tip]{.red %%}\n  > - [ ] In item\n", "In item"),
+        ("1. > [!a]{%%}\n2. > [!b]{%%}\n   > - [ ] Two\n", "Two"),
+        ("- > a\n  > [!tip]{%%}\n  > - [ ] hidden\n  > %%\n  > - [ ] shown\n", "shown"),
+        ("> [!tip]{.red `}\n> - [ ] Visible `code`\n", "Visible `code`"),
+        ("> [!tip]{.red}+ title `a`\n> - [ ] Visible\n", "Visible"),
+    ]
+    for (text, visible) in cases {
+        expectSame(text, text)
+        #expect(TaskItem.parseAll(in: text).map(\.text).last == visible, "\(text.debugDescription)")
+    }
+}
+
 @Test func referenceLabelsAreTheSameInEditorAndList() {
     let texts = [
         "[Foo  Bar]: /u\n[ÉCOLE]: /u\n[straße]: /u \"t\"\n[e\u{301}]: /u\n",

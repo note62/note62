@@ -300,6 +300,14 @@ private func due(_ s: String, _ h: Int? = nil, _ m: Int = 0) -> TaskDue {
     #expect(
         TaskItem.parseAll(in: "> [!tip]{.red} T %%\n> - [ ] hidden\n> %%\n> - [ ] shown\n").map(\.text) == ["shown"])
     #expect(TaskItem.parseAll(in: "> text %%\n> - [ ] hidden\n> %%\n> - [ ] shown\n").map(\.text) == ["shown"])
+    // only the line that opens the callout: on the line of a quote that goes on, `%%` in braces is a comment
+    #expect(
+        TaskItem.parseAll(in: "> text\n> [!tip]{.red %%}\n> - [ ] hidden\n> %%\n> - [ ] shown\n").map(\.text) == [
+            "shown"
+        ])
+    // a backtick in the braces pairs with none in the title
+    #expect(
+        TaskItem.parseAll(in: "> [!tip]{`} %% hidden`\n> - [ ] hidden\n> %%\n> - [ ] shown\n").map(\.text) == ["shown"])
     // not a callout marker (no space behind it): the `%%` is a comment as before
     #expect(TaskItem.parseAll(in: "> [!tip]{.red %%}x\n> - [ ] hidden\n> %%\n").isEmpty)
 }

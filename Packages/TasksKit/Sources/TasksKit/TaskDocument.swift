@@ -185,7 +185,8 @@ struct DocumentScan {
     }
 
     let lines: [SourceLine]
-    let markers: [[Int]]
+    /// The `%%` of every line; a line that opens a callout gets its own (without its marker), see `process`.
+    var markers: [[Int]]
     let ignored: Set<[Int]>
     let ignoredMath: Set<Int>
     var tasks: [TaskItem] = []
@@ -280,6 +281,11 @@ struct DocumentScan {
                 previousParagraph = false
                 cursor = step(s, next)
                 if cursor.index < s.count, isSpace(s[cursor.index]) { cursor = step(s, cursor) }
+                // A quote that opens here and starts with `[!name]{…}` is a callout: its marker is no text, so the
+                // comments and the code spans of the line are looked for without it.
+                if let end = calloutMarkerEnd(s, from: cursor.index) {
+                    markers[number] = commentMarkers(s, skipping: cursor.index..<end)
+                }
             } else if let end = scanBulletEnd(s, from: next.index), end == s.count || isSpace(s[end]) {
                 let bulletEnd = next.column + end - next.index
                 let gap = skipSpaces(s, Cursor(index: end, column: bulletEnd))

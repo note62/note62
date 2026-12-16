@@ -123,6 +123,11 @@ private func callout(_ marker: String, title: String = "") -> Callout? {
     // the title and the body are scanned as before
     let title = MarkdownDocument("> [!tip]{.red}- See [[Title]] #t\n> body [[Body]]")
     #expect(title.links.count == 2 && title.tags.count == 1)
+    // a backtick in the braces pairs with none in the title: the `%%` behind the marker is a comment
+    #expect(!texts("> [!tip]{`} %% hidden`\n> - [ ] a\n> %%\n", .comment).isEmpty)
+    #expect(texts("> [!tip]{`} %% hidden`\n> - [ ] a\n> %%\n", .taskCheckbox(.open)).isEmpty)
+    // a `%%` in the braces of a line that only continues a quote is text, as before
+    #expect(!texts("> text\n> [!tip]{.red %%}\n> - [ ] a\n> %%\n", .comment).isEmpty)
     // a comment in the title still works, after the marker
     #expect(texts("> [!tip]{.red} T %%c%% d\n", .comment) == ["%%c%%"])
 }

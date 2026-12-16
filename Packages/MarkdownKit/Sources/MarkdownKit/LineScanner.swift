@@ -401,21 +401,23 @@ struct LineScanner {
     mutating func emitText(
         from start: Int, isTask: Bool, allowBlockID: Bool = false, separators: Bool = false
     ) {
-        let spans = CodeSpans(s)
-        // The marker of a callout `[!name]{…}±` is no text: its braces hold classes, so a `[[link]]`, a `#tag` or a `%%`
-        // in them is nothing (the preview drops the braces). The text of the line starts behind it.
+        // The marker of a callout `[!name]{…}±` is no text: its braces hold classes, so a `[[link]]`, a `#tag`, a `%%` or a
+        // backtick in them is nothing (the preview drops the braces). The text of the line starts behind it, and the
+        // comments and code spans are looked for in the line with the marker blanked out (so a backtick in the braces
+        // pairs with none in the title).
         let calloutMarker = out.tokens.last { $0.kind == .calloutMarker && $0.lo >= start }
+        var scanned = s
+        if let calloutMarker { for index in calloutMarker.lo..<calloutMarker.hi { scanned[index] = " " } }
+        let spans = CodeSpans(scanned)
         var start = start
         if let calloutMarker { start = max(start, calloutMarker.hi) }
-        let protected = calloutMarker.map { $0.lo..<$0.hi }
         var segments: [Range<Int>] = []
         var current = start
         var inComment = state.comment
         var commentStart = start
         var opener: Int?
-        let markers = commentMarkers(s, spans).filter { marker in
-            !(protected?.contains(marker) ?? false)
-                && (overrides.ignoredMarkers.isEmpty || !overrides.ignoredMarkers.contains([number, marker]))
+        let markers = commentMarkers(scanned, spans).filter { marker in
+            overrides.ignoredMarkers.isEmpty || !overrides.ignoredMarkers.contains([number, marker])
         }
         for marker in markers {
             if inComment {
