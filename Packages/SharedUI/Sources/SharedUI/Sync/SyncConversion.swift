@@ -357,21 +357,21 @@ extension SyncService {
         // (`note62d` hides `.note62`) gets a plain name instead.
         let unique = "n62-conversion-\(UUID().uuidString.lowercased()).tmp"
         var name = ".note62/" + unique
-        let info: RemoteFileInfo
         do {
-            info = try await place.adapter.write(name, data: Data("marker".utf8), condition: .createOnly)
+            _ = try await place.adapter.write(name, data: Data("marker".utf8), condition: .createOnly)
         } catch SyncAdapterError.rejected {
             name = unique
-            info = try await place.adapter.write(name, data: Data("marker".utf8), condition: .createOnly)
+            _ = try await place.adapter.write(name, data: Data("marker".utf8), condition: .createOnly)
         }
         var seen = false
         do {
             seen = try await old.list(since: nil).entries.contains { $0.path == name || $0.path.hasSuffix("/" + name) }
         } catch {
-            try? await place.adapter.delete(name, ifVersion: info.version)
+            _ = await place.removeIfOurs(name)
             throw error
         }
-        try await place.adapter.delete(name, ifVersion: info.version)
+        // By the rule of every cleaning: a marker that cannot be proved ours stays, and the place is not what it was.
+        guard await place.removeIfOurs(name) else { throw SyncConversionProblem.targetChanged }
         if seen { throw SyncConversionProblem.samePlace }
     }
 
