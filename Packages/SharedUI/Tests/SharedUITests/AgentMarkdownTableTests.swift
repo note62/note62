@@ -104,6 +104,38 @@ import Testing
         #expect(children.contains(.heading(level: 1, text: "Heading | suffix")))
     }
 
+    @Test func aTableOfAnItemDoesNotTakeTheLinesThatLeaveTheItem() {
+        let blocks = AgentMarkdown.blocks("- Item\n  | A |\n  |---|\n  | 1 |\nOutside | suffix")
+        guard case .list(let list) = blocks.first else {
+            Issue.record("expected a list")
+            return
+        }
+        #expect(table(list.items[0].children.first)?.rows == [["1"]])
+        #expect(blocks.count == 2)
+        #expect(blocks[1] == .paragraph("Outside | suffix"))
+        // Also a nested one: a line of the outer item ends the table of the inner one.
+        let nested = AgentMarkdown.blocks("- A\n  - B\n    | X |\n    |---|\n    | 1 |\n  | two | rows |")
+        guard case .list(let outer) = nested.first, case .list(let inner)? = outer.items.first?.children.first else {
+            Issue.record("expected nested lists")
+            return
+        }
+        #expect(table(inner.items[0].children.first)?.rows == [["1"]])
+    }
+
+    @Test func aPairOfBackslashesDoesNotEscapeThePipeAfterIt() throws {
+        // `\\|` is a backslash and a cell border, `\|` is a pipe in the text.
+        let body = try #require(table(AgentMarkdown.blocks("| A | B |\n|---|---|\n| path\\\\| value |").first))
+        #expect(body.rows == [["path\\\\", "value"]])
+        let header = try #require(table(AgentMarkdown.blocks("| path\\\\| value |\n|---|---|\n| 1 | 2 |").first))
+        #expect(header.header == ["path\\\\", "value"])
+        #expect(header.rows == [["1", "2"]])
+        let escaped = try #require(table(AgentMarkdown.blocks("| A | B |\n|---|---|\n| a \\| b | c |").first))
+        #expect(escaped.rows == [["a | b", "c"]])
+        // Three backslashes: a pair, then an escaped pipe.
+        let three = try #require(table(AgentMarkdown.blocks("| A | B |\n|---|---|\n| x\\\\\\| y | z |").first))
+        #expect(three.rows == [["x\\\\| y", "z"]])
+    }
+
     @Test func aTableInACodeFenceStaysCode() {
         let blocks = AgentMarkdown.blocks("```\n| A |\n|---|\n```")
         #expect(blocks == [.code(language: nil, text: "| A |\n|---|", isClosed: true)])

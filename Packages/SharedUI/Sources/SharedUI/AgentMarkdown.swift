@@ -144,7 +144,10 @@ public enum AgentMarkdown {
         private mutating func addTable(at start: Int, in lines: [String]) -> Int? {
             let owner = activeOwner(forIndent: Self.indent(of: lines[start]))
             let extra = owner.map { items[$0].indent } ?? 0
-            guard let found = Tables.table(at: start, in: lines, extraIndent: extra) else { return nil }
+            guard
+                let found = Tables.table(
+                    at: start, in: lines, extraIndent: extra, containerIndent: owner.map { items[$0].indent })
+            else { return nil }
             addBlock(.table(found.table), to: owner)
             return found.end
         }
@@ -459,7 +462,7 @@ extension AgentMarkdown {
         /// rows up to a blank line or a line without `|`. While the answer streams, the delimiter row that is still
         /// being written (the last line, fewer cells) already makes the table; without a delimiter row it is a paragraph.
         fileprivate static func table(
-            at start: Int, in lines: [String], extraIndent: Int = 0
+            at start: Int, in lines: [String], extraIndent: Int = 0, containerIndent: Int? = nil
         ) -> (table: AgentMarkdownTable, end: Int)? {
             guard start + 1 < lines.count, lines[start].contains("|"), lines[start + 1].contains("|"),
                 !startsOtherBlock(lines[start], extraIndent: extraIndent)
@@ -481,7 +484,7 @@ extension AgentMarkdown {
             alignments += Array(repeating: .leading, count: header.count - alignments.count)
             var rows: [[String]] = []
             var end = start + 2
-            while end < lines.count, isRow(lines[end], extraIndent: extraIndent) {
+            while end < lines.count, isRow(lines[end], extraIndent: extraIndent, containerIndent: containerIndent) {
                 var row = cells(of: lines[end])
                 if row.count > header.count { row = Array(row.prefix(header.count)) }
                 row += Array(repeating: "", count: header.count - row.count)
@@ -491,8 +494,12 @@ extension AgentMarkdown {
             return (AgentMarkdownTable(alignments: alignments, header: header, rows: rows), end)
         }
 
-        fileprivate static func isRow(_ line: String, extraIndent: Int) -> Bool {
-            line.contains("|") && Parser.fence(of: line) == nil && !startsOtherBlock(line, extraIndent: extraIndent)
+        /// A row of the table: it has a `|`, is not another block and does not leave the item the table is under (a line
+        /// indented as the item or less is outside it, as for the code of an item).
+        fileprivate static func isRow(_ line: String, extraIndent: Int, containerIndent: Int?) -> Bool {
+            if let containerIndent, Parser.indent(of: line) <= containerIndent { return false }
+            return line.contains("|") && Parser.fence(of: line) == nil
+                && !startsOtherBlock(line, extraIndent: extraIndent)
         }
 
         /// A line that is an item of a list or a heading is not a row of a table (`- a | b`, `# Title | x`).
@@ -522,12 +529,18 @@ extension AgentMarkdown {
             while let character = iterator.next() {
                 endedWithPipe = false
                 if character == "\\" {
-                    // Only `\|` is an escape here; other backslashes stay for the inline parser.
+                    // A pair of backslashes is one (escaped) backslash and takes no part in escaping the next `|`, as in
+                    // `unescapedPipes` of MarkdownKit; `\|` is a pipe in the text. Other backslashes stay for the inline
+                    // parser.
                     var lookahead = iterator
-                    if lookahead.next() == "|" {
+                    switch lookahead.next() {
+                    case "|":
                         iterator = lookahead
                         current.append("|")
-                    } else {
+                    case "\\":
+                        iterator = lookahead
+                        current.append("\\\\")
+                    default:
                         current.append(character)
                     }
                 } else if character == "|" {
