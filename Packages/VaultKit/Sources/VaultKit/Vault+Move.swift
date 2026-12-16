@@ -113,7 +113,9 @@ extension Vault {
             // The lock is only tried for a moment: behind a long listing or emptying the move goes on without it
             // (what is not noted is first seen later, which only delays its emptying).
             let target = try withTrashLock(briefly: true) { held in
-                try performMoveToTrash(path) { noteTrashed($0, at: moment, identity: $1, locked: held) }
+                try performMoveToTrash(path) {
+                    noteTrashed($0, at: moment, identity: $1, origin: actualPath, locked: held)
+                }
             }
             followFolderRoles(from: actualPath, to: nil, locked: locked)
             return target
@@ -136,7 +138,9 @@ extension Vault {
         try serializingFolderRoles(requireLock: false) { locked in
             let actualPath = actualSpelling(of: path)
             let target = try withTrashLock(briefly: true) { held in
-                try performMoveToTrash(path) { noteTrashed($0, at: moment, identity: $1, locked: held) }
+                try performMoveToTrash(path) {
+                    noteTrashed($0, at: moment, identity: $1, origin: actualPath, locked: held)
+                }
             }
             let wantedBytes = Array(NoteText.normalized(expected).utf8)
             let trashed = rootURL.path + "/" + target

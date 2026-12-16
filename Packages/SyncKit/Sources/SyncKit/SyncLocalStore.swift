@@ -394,14 +394,14 @@ public struct VaultLocalStore: SyncLocalStore {
 
     public func hasTrashed(_ path: String) async -> Bool {
         let items = (try? VaultTrash(vault: vault).items()) ?? []
-        return items.contains { $0.isFile && VaultPath.normalized($0.originalPath) == VaultPath.normalized(path) }
+        return items.contains { $0.isFile && $0.isCopy(of: path) }
     }
 
     public func forgetTrashed(_ path: String) async throws -> Int {
         let trash = VaultTrash(vault: vault)
         var removed = 0
         for item in try trash.items()
-        where item.isFile && VaultPath.normalized(item.originalPath) == VaultPath.normalized(path) {
+        where item.isFile && item.isCopy(of: path) {
             if try trash.deletePermanently(item) { removed += 1 }
         }
         return removed

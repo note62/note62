@@ -416,6 +416,61 @@ extension LockHistorySealTests {
 }
 
 extension LockHistorySealTests {
+    private func withVault(_ body: (Vault, URL) async throws -> Void) async throws {
+        let url = FileManager.default.temporaryDirectory.appendingPathComponent("seal-\(UUID().uuidString)")
+        try FileManager.default.createDirectory(at: url, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: url) }
+        try await body(try Vault.open(at: url), url)
+    }
+
+    @Test func aCopyRenamedInTheTrashBecauseOfACollisionIsRemovedToo() async throws {
+        try await withVault { vault, _ in
+            try vault.writeNote("one\n", to: "Notes/Secret.md")
+            try vault.moveToTrash("Notes/Secret.md")
+            try vault.writeNote("two\n", to: "Notes/Secret.md")
+            let renamed = try vault.moveToTrash("Notes/Secret.md")
+            #expect(renamed != ".trash/Notes/Secret.md")
+            try vault.writeNote("x\n", to: "Notes/Secret 9.md")
+            try vault.moveToTrash("Notes/Secret 9.md")
+
+            let store = VaultLocalStore(vault: vault)
+            #expect(await store.hasTrashed("Notes/Secret.md"))
+            #expect(try await store.forgetTrashed("Notes/Secret.md") == 2)
+            let left = try VaultTrash(vault: vault).items().compactMap { $0.recordedOrigin }
+            #expect(left == ["Notes/Secret 9.md"])
+            #expect(await store.hasTrashed("Notes/Secret.md") == false)
+        }
+    }
+
+    @Test func aCopyInATrashedFolderIsFoundByItsRealPath() async throws {
+        try await withVault { vault, _ in
+            try vault.writeNote("old\n", to: "Work/Secret.md")
+            try vault.moveToTrash("Work")
+            try vault.writeNote("new\n", to: "Work/Secret.md")
+            try vault.moveToTrash("Work")  // the folder gets another name in the trash
+
+            let store = VaultLocalStore(vault: vault)
+            #expect(try await store.forgetTrashed("Work/Secret.md") == 2)
+            #expect(try VaultTrash(vault: vault).items().isEmpty)
+        }
+    }
+
+    @Test func anItemTrashedBeforeThePathWasNotedIsMatchedByItsNameOnly() async throws {
+        try await withVault { vault, url in
+            try vault.writeNote("one\n", to: "Secret.md")
+            try vault.moveToTrash("Secret.md")
+            try vault.writeNote("two\n", to: "Secret.md")
+            try vault.moveToTrash("Secret.md")
+            // As if both were trashed by a version that noted no path.
+            for name in [".trash-times.json", ".trash-times.log"] {
+                try? FileManager.default.removeItem(at: url.appendingPathComponent(".trash/" + name))
+            }
+            let store = VaultLocalStore(vault: vault)
+            #expect(try await store.forgetTrashed("Secret.md") == 1)
+            #expect(try VaultTrash(vault: vault).items().count == 1)
+        }
+    }
+
     @Test func aCleaningThatFailedAfterTheIndexWasSavedIsRepeatedByTheNextSynchronization() async throws {
         let storage = FlakyDeleteStorage()
         let key = key

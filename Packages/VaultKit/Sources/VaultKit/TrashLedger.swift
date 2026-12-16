@@ -68,6 +68,10 @@ struct TrashLedger: Equatable {
     struct Record: Equatable, Codable {
         var time: Double
         var identity: Identity
+        /// The path the item had before it was trashed (below the vault root), when it went to the trash through
+        /// ``Vault/moveToTrash(_:at:)``. The name in the trash can differ from it (a numeric suffix added because
+        /// the name was taken); items trashed by older versions have none.
+        var origin: String?
     }
 
     private struct Stored: Codable {
@@ -80,6 +84,7 @@ struct TrashLedger: Equatable {
         var path: String
         var time: Double?
         var identity: Identity?
+        var origin: String?
         /// The item is gone (deleted or restored): forget the path and everything below it.
         var forget: Bool?
 
@@ -87,6 +92,7 @@ struct TrashLedger: Equatable {
             case path = "p"
             case time = "t"
             case identity = "i"
+            case origin = "o"
             case forget = "x"
         }
     }
@@ -125,7 +131,7 @@ struct TrashLedger: Equatable {
             if entry.forget == true {
                 forget(entry.path, below: &below)
             } else if let time = entry.time, let identity = entry.identity {
-                note(entry.path, at: time, identity: identity)
+                note(entry.path, at: time, identity: identity, origin: entry.origin)
                 Self.index(entry.path, in: &below)
             }
         }
@@ -175,8 +181,8 @@ struct TrashLedger: Equatable {
 
     /// A record for the log. It starts with a newline (not ends with one): a line cut short before it cannot take
     /// this one along.
-    static func logLine(for path: String, at time: Double, identity: Identity) -> Data {
-        line(LogLine(path: path, time: time, identity: identity))
+    static func logLine(for path: String, at time: Double, identity: Identity, origin: String? = nil) -> Data {
+        line(LogLine(path: path, time: time, identity: identity, origin: origin))
     }
 
     static func forgetLine(for path: String) -> Data {
@@ -219,8 +225,8 @@ struct TrashLedger: Equatable {
     }
 
     /// An item went to the trash at `time`. A later note of the same item wins; an earlier one never replaces it.
-    mutating func note(_ path: String, at time: Double, identity: Identity) {
-        let record = Record(time: time, identity: identity)
+    mutating func note(_ path: String, at time: Double, identity: Identity, origin: String? = nil) {
+        let record = Record(time: time, identity: identity, origin: origin)
         moved[path] = Self.newer(moved[path], record)
         seen[path] = Self.newer(seen[path], record)
     }
@@ -234,6 +240,22 @@ struct TrashLedger: Equatable {
     mutating func forget(_ path: String) {
         for key in moved.keys where key == path || Self.key(key, isBelow: path) { moved[key] = nil }
         for key in seen.keys where key == path || Self.key(key, isBelow: path) { seen[key] = nil }
+    }
+
+    /// The path an item had before it was trashed, from the note of the item itself or of the nearest folder above it
+    /// (the rest of the path is the same inside a folder). `parts` are the components of the path in the trash
+    /// without `.trash`; `live` is what lies in the trash now. `nil` when nothing is noted (an older item).
+    func origin(ofTrashed parts: [String], live: [String: Identity]) -> String? {
+        var count = parts.count
+        while count > 0 {
+            let key = VaultPath.folded((([Vault.trashFolderName]) + parts.prefix(count)).joined(separator: "/"))
+            if let record = moved[key], live[key] == record.identity, let origin = record.origin {
+                return ([origin] + parts.dropFirst(count)).joined(separator: "/")
+            }
+            if moved[key] != nil { return nil }
+            count -= 1
+        }
+        return nil
     }
 
     /// Gives a listed path the moment it was first seen, unless it has a moment of its own already.
@@ -351,11 +373,11 @@ extension Vault {
     /// Best effort and never an error of the move: without a note the item is first seen later, which only delays
     /// its emptying. With the lock (`locked`) a log that grew past ``logLimit`` is folded into the snapshot.
     func noteTrashed(
-        _ trashPath: String, at moment: Date, identity: TrashLedger.Identity, locked: Bool,
+        _ trashPath: String, at moment: Date, identity: TrashLedger.Identity, origin: String? = nil, locked: Bool,
         limit: Int64 = Vault.logLimit
     ) {
         let line = TrashLedger.logLine(
-            for: VaultPath.folded(trashPath), at: moment.timeIntervalSince1970, identity: identity)
+            for: VaultPath.folded(trashPath), at: moment.timeIntervalSince1970, identity: identity, origin: origin)
         guard let size = appendToTrashLog(line), locked, size > limit else { return }
         try? storeTrashLedger(loadTrashLedger())
     }

@@ -24,6 +24,9 @@ public struct TrashEntry: Sendable, Equatable {
     public var inode: UInt64
     /// When it got into the trash (see ``Vault/listTrash(now:)``).
     public var trashedAt: Date
+    /// The path the item had before it was trashed, when the trash noted it (a move through `moveToTrash`); `nil` for an
+    /// item that went there another way or before this was noted. The name in the trash can differ from it.
+    public var origin: String?
 }
 
 /// Listing and deleting what is in `.trash/`. Everything walks the folders by descriptors opened with
@@ -87,7 +90,9 @@ extension Vault {
         return zip(raw, keys).map { item, key in
             TrashEntry(
                 path: item.path, kind: item.kind, size: item.size, device: item.device, inode: item.inode,
-                trashedAt: Date(timeIntervalSince1970: times[key] ?? moment))
+                trashedAt: Date(timeIntervalSince1970: times[key] ?? moment),
+                origin: ledger.isForeign
+                    ? nil : ledger.origin(ofTrashed: Array(VaultPath.components(item.path).dropFirst()), live: live))
         }.sorted { ($0.trashedAt, $1.path) > ($1.trashedAt, $0.path) }
     }
 
