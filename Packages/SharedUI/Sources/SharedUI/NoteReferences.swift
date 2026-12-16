@@ -226,7 +226,14 @@ public struct NoteReferences: Equatable, Sendable {
                 ))
         }
 
-        mutating func addWeb(url: String, label markdown: String?, line: Int) {
+        /// A bare e-mail address (`me@example.com`) is a `mailto:` link, the same as one written with the scheme.
+        private static func withScheme(_ address: String) -> String {
+            let bare = !address.contains(":") && !address.contains("/")
+            return bare && address.contains("@") ? "mailto:" + address : address
+        }
+
+        mutating func addWeb(url written: String, label markdown: String?, line: Int) {
+            let url = Self.withScheme(written)
             let label = markdown.flatMap { Self.plainText($0) }
             if let at = webIndex[url] {
                 let old = web[at]

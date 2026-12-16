@@ -35,7 +35,8 @@ enum InspectorTab: String, CaseIterable, Identifiable {
 }
 
 extension InspectorTab {
-    /// ⇧⌘A, ⌥⌘O, ⌥⌘B, ⌥⌘A and ⌥⌘I: shows the panel on this tab, or hides it when it shows this tab already.
+    /// ⇧⌘A, ⌥⌘O, ⌥⌘B, ⌥⌘A and ⌥⌘I: shows the panel on this tab, or hides it when it shows this tab
+    /// already.
     func toggle(visible: Binding<Bool>, current: Binding<InspectorTab>) {
         if visible.wrappedValue && current.wrappedValue == self {
             visible.wrappedValue = false

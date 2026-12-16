@@ -85,8 +85,10 @@ extension VaultSession {
                 aliases[VaultPath.folded(alias), default: []].append(note.path)
             }
         }
-        linkAliases = aliases
-        linkRevision += 1
+        if aliases != linkAliases {
+            linkAliases = aliases
+            linkRevision += 1
+        }
         editorTags = ((try? await index.tags()) ?? []).map { EditorTag(name: $0.name, count: $0.noteCount) }
         linkCandidatesCache = nil
         openNote?.editor.linkStatesDidChange()

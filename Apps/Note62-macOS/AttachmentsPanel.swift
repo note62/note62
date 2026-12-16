@@ -77,8 +77,8 @@ extension AttachmentGroup {
     }
 }
 
-/// A row of an attachment. A click opens it (a diagram of the text: goes to its block), ⌥-click and the menu go to the
-/// place in the note, a missing file is marked.
+/// A row of an attachment. A click opens it (a diagram of the text: goes to its block), ⌥-click and the menu go to
+/// the place in the note, a missing file is marked.
 private struct AttachmentRow: View {
     let item: NoteAttachment
     let session: VaultSession
@@ -111,7 +111,10 @@ private struct AttachmentRow: View {
                 icon: item.group.icon, title: title, detail: detail, count: item.count, isBroken: item.isMissing)
         }
         .buttonStyle(.plain)
-        .help(item.isMissing ? String(localized: "The file does not exist. ⌥-click goes to the link in the note.") : "")
+        .help(
+            item.isMissing
+                ? String(localized: "The file does not exist. ⌥-click goes to the link in the note.") : ""
+        )
         .accessibilityLabel(
             Text(verbatim: item.isMissing ? String(localized: "\(title), the file does not exist") : title)
         )
@@ -178,16 +181,22 @@ private struct AttachmentThumbnail: View {
         let isPDF = isPDF
         let picture = await Task.detached(priority: .utility) { Self.picture(of: url, isPDF: isPDF) }.value
         guard !Task.isCancelled else { return }
-        image = picture.map { NSImage(cgImage: $0, size: NSSize(width: $0.width / 2, height: $0.height / 2)) }
+        image = picture.map {
+            NSImage(
+                cgImage: $0.image,
+                size: NSSize(width: $0.image.width / $0.divisor, height: $0.image.height / $0.divisor))
+        }
         failed = image == nil
     }
 
     /// Reads the file off the main thread: the first page of a PDF, or a thumbnail of an image.
-    private nonisolated static func picture(of url: URL, isPDF: Bool) -> CGImage? {
+    /// `divisor` 2: a thumbnail of 640 px is drawn at retina scale; a vector image (SVG) is drawn at its own size.
+    private nonisolated static func picture(of url: URL, isPDF: Bool) -> (image: CGImage, divisor: Int)? {
         if isPDF {
             let page = PDFDocument(url: url)?.page(at: 0)
-            return page?.thumbnail(of: CGSize(width: 640, height: 640), for: .cropBox)
+            let found = page?.thumbnail(of: CGSize(width: 640, height: 640), for: .cropBox)
                 .cgImage(forProposedRect: nil, context: nil, hints: nil)
+            return found.map { ($0, 2) }
         }
         if let source = CGImageSourceCreateWithURL(url as CFURL, nil) {
             let options: [CFString: Any] = [
@@ -195,9 +204,10 @@ private struct AttachmentThumbnail: View {
                 kCGImageSourceCreateThumbnailWithTransform: true,
                 kCGImageSourceThumbnailMaxPixelSize: 640,
             ]
-            if let found = CGImageSourceCreateThumbnailAtIndex(source, 0, options as CFDictionary) { return found }
+            if let found = CGImageSourceCreateThumbnailAtIndex(source, 0, options as CFDictionary) { return (found, 2) }
         }
         // What ImageIO cannot read (an SVG).
-        return NSImage(contentsOf: url)?.cgImage(forProposedRect: nil, context: nil, hints: nil)
+        let drawn = NSImage(contentsOf: url)?.cgImage(forProposedRect: nil, context: nil, hints: nil)
+        return drawn.map { ($0, 1) }
     }
 }

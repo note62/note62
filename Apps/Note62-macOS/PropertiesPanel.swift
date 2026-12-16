@@ -6,8 +6,8 @@ import SwiftUI
 import TasksKit
 
 /// The Properties section of the Note tab (docs/09): the frontmatter of the open note as fields, each with the editor
-/// of its type. A change is an edit of the open editor (`OpenNote.editProperties`), so it is saved like typing, ⌘Z takes it back,
-/// and nothing writes the file behind the editor.
+/// of its type. A change is an edit of the open editor (`OpenNote.editProperties`), so it is saved like typing, ⌘Z
+/// takes it back, and nothing writes the file behind the editor.
 struct PropertiesPanel: View {
     let session: VaultSession
     @State private var state = PropertiesState.none

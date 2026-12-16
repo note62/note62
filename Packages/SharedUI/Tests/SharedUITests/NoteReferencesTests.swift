@@ -221,6 +221,19 @@ import VaultKit
         #expect(found.web.map(\.line) == [0, 0, 0])
     }
 
+    @Test func bareEmailIsTheSameAsAMailtoLink() async throws {
+        let folder = try TempFolder()
+        let session = try await session(folder)
+        defer { session.stop() }
+        let text = "Write me@example.com or <me@example.com> or [mail](mailto:me@example.com)."
+        let found = await references(text, in: session)
+        #expect(found.web.count == 1)
+        #expect(found.web[0].url == "mailto:me@example.com")
+        #expect(found.web[0].domain == "me@example.com")
+        #expect(found.web[0].count == 3)
+        #expect(found.web[0].openableURL?.absoluteString == "mailto:me@example.com")
+    }
+
     @Test func labelOfAWebLinkIsPlainText() async throws {
         let folder = try TempFolder()
         let session = try await session(folder)
