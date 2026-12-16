@@ -162,6 +162,7 @@ extension VaultSession {
             let name = root.item(at: path)?.displayName ?? VaultPath.name(of: path)
             if VaultPath.normalized(VaultPath.parent(of: path)) == VaultPath.normalized(folder) {
                 outcome.unchanged.append(original)
+                placed.append(path)
                 continue
             }
             do {
