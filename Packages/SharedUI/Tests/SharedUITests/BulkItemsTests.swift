@@ -305,4 +305,62 @@ import VaultKit
         #expect(folder.exists("N.md") && folder.exists("attachments/z.png") && !folder.exists("Work/z.png"))
         #expect(try read(folder, "N.md") == "# N\n\n![z](attachments/z.png)\n")
     }
+
+    // MARK: Review, second round
+
+    /// An older selection of several must not come back when something else (a tab) moves the selection away and
+    /// back to one of its items.
+    @Test func aSelectionOfSeveralDoesNotComeBackThroughTheTabs() async throws {
+        let folder = try vaultFolder()
+        let session = try await makeIndexedSession(folder)
+        defer { session.stop() }
+        session.open("A.md", inNewTab: true)
+        session.open("B.md", inNewTab: true)
+        session.open("C.md", inNewTab: true)
+        let ids = Dictionary(uniqueKeysWithValues: session.tabs.compactMap { tab in tab.path.map { ($0, tab.id) } })
+        session.select("A.md")
+        session.toggleSelection("B.md")
+        #expect(Set(session.selectedPaths) == ["A.md", "B.md"])
+        session.activateTab(try #require(ids["C.md"]))
+        #expect(session.selectedPaths == ["C.md"])
+        session.activateTab(try #require(ids["B.md"]))
+        #expect(session.selectedPaths == ["B.md"])
+    }
+
+    @Test func anExternalChangeOfTheSelectionLeavesOneItem() async throws {
+        let folder = try vaultFolder()
+        let session = try await makeIndexedSession(folder)
+        defer { session.stop() }
+        session.select("A.md")
+        session.toggleSelection("B.md")
+        session.selection = "C.md"
+        session.selection = "B.md"
+        #expect(session.selectedPaths == ["B.md"])
+    }
+
+    /// The attachment that was chosen too is not taken along by the note that is the only one to use it, in either
+    /// order of the two.
+    /// The items go in the order of the rows: with the folder of the attachment collapsed the note is first, expanded
+    /// the attachment is.
+    @Test(arguments: [false, true])
+    func aChosenAttachmentIsNotTakenAlongWhateverTheOrder(attachmentFirst: Bool) async throws {
+        let folder = try TempFolder()
+        try folder.write("N.md", "# N\n\n![a](Files/a.png)\n")
+        try folder.write("Files/a.png", "png bytes")
+        try folder.write("Work/W.md", "# W\n")
+        let session = try await makeIndexedSession(folder)
+        defer { session.stop() }
+        if attachmentFirst { session.setExpanded("Files", true) }
+        let order = ["N.md", "Files/a.png"]
+        let outcome = await session.moveItems(order, into: "Work")
+        #expect(outcome.done.first == (attachmentFirst ? "Files/a.png" : "N.md"))
+        #expect(outcome.failures.isEmpty && Set(outcome.done) == Set(order))
+        #expect(folder.exists("Work/N.md") && folder.exists("Work/a.png"))
+        #expect(!folder.exists("Work/Files/a.png") && !folder.exists("Files/a.png"))
+        let note = try read(folder, "Work/N.md")
+        #expect(note.contains("(a.png)") || note.contains("(Work/a.png)"))
+        try await session.undoLastRefactor()
+        #expect(folder.exists("N.md") && folder.exists("Files/a.png") && !folder.exists("Work/a.png"))
+        #expect(try read(folder, "N.md") == "# N\n\n![a](Files/a.png)\n")
+    }
 }

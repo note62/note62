@@ -154,6 +154,9 @@ extension VaultSession {
         var outcome = BulkOutcome()
         var outcomes: [RefactorOutcome] = []
         var undoable = true
+        // Where the items that were moved in this step are now: they are chosen by the user, so no note takes them
+        // along into `attachments/` (whatever the order of the items).
+        var placed: [String] = []
         while !pending.isEmpty {
             let (original, path) = pending.removeFirst()
             let name = root.item(at: path)?.displayName ?? VaultPath.name(of: path)
@@ -162,7 +165,8 @@ extension VaultSession {
                 continue
             }
             do {
-                let preview = try await planRefactor(.move(path: path, folder: folder))
+                let keeping = Set(pending.map(\.current) + placed)
+                let preview = try await planRefactor(.move(path: path, folder: folder), keepingInPlace: keeping)
                 let result = try await applyRefactor(preview)
                 outcomes.append(result)
                 if lastRefactor == nil { undoable = false }
@@ -174,6 +178,7 @@ extension VaultSession {
                 // folder the user chose.
                 let moves = result.receipt.moves.map { (from: $0.from, to: $0.to) }
                 pending = pending.map { ($0.original, Self.moved($0.current, by: moves)) }
+                placed = placed.map { Self.moved($0, by: moves) } + [result.destination]
             } catch {
                 let reason = (error as? RefactorError) ?? .other((error as NSError).localizedDescription)
                 outcome.failures.append(BulkFailure(path: path, name: name, reason: .refactor(reason)))

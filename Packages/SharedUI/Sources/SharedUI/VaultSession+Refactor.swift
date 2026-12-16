@@ -87,7 +87,9 @@ extension VaultSession {
     // MARK: - Plan
 
     /// Saves what is open, makes the index current and plans the operation. Nothing is written.
-    public func planRefactor(_ request: RefactorRequest) async throws -> RefactorPreview {
+    public func planRefactor(
+        _ request: RefactorRequest, keepingInPlace: Set<String> = []
+    ) async throws -> RefactorPreview {
         guard !isLockedPath(request.path) else { throw RefactorError.lockedNote }
         if let item = root.item(at: request.path), Self.holdsProtectedAttachment(item) {
             throw RefactorError.protectedAttachment
@@ -110,7 +112,7 @@ extension VaultSession {
             case .move(_, let folder):
                 let target = VaultPath.join(folder, VaultPath.name(of: source))
                 try refuseLockedSibling(target, of: source)
-                plan = try await refactor.planMove(from: source, to: target)
+                plan = try await refactor.planMove(from: source, to: target, keepingInPlace: keepingInPlace)
             }
         } catch let error as RefactorError {
             throw error
