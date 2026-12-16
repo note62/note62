@@ -21,6 +21,10 @@ public enum CalloutCompletion {
         guard
             let match = pattern.firstMatch(in: before, range: NSRange(location: 0, length: (before as NSString).length))
         else { return nil }
+        // `> text` and then `> [!tip]{.` is no callout (the quote started on the line before).
+        guard CalloutCommands.startsQuote(in: text, line: parts.content, markerAt: markerOffset(in: before)) else {
+            return nil
+        }
         let query = (before as NSString).substring(with: match.range(at: 2))
         let queryLength = (query as NSString).length
         // The rest of the class behind the caret is replaced too.
@@ -31,6 +35,11 @@ public enum CalloutCompletion {
         return LinkCompletionContext(
             stage: .calloutClass, isEmbed: false, query: query,
             range: NSRange(location: caret - queryLength, length: queryLength + end - caret), trailing: .open)
+    }
+
+    /// Where `[!` starts in the text of the line before the caret.
+    private static func markerOffset(in before: String) -> Int {
+        (before as NSString).range(of: "[!").location
     }
 
     private static func isClassCharacter(_ scalar: Unicode.Scalar) -> Bool {

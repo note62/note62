@@ -220,8 +220,7 @@ struct DocumentBuilder {
             // `[!name]`, the attributes `{.red.home}` and an optional `+` or `-`.
             let marker = Array(string(token.range).unicodeScalars)
             guard let close = marker.firstIndex(of: "]"), close >= 2 else { continue }
-            let type = String(String.UnicodeScalarView(marker[2..<close])).trimmingCharacters(
-                in: .whitespacesAndNewlines)
+            let type = CalloutVocabulary.trimmed(String(String.UnicodeScalarView(marker[2..<close])))
             var next = close + 1
             var attributes: Callout.Attributes?
             if next < marker.count, marker[next] == "{", let end = marker[next...].firstIndex(of: "}") {

@@ -8,8 +8,10 @@ import Testing
         CalloutCommands.span(in: text as NSString, at: location)
     }
 
-    private func apply(_ edit: TextEdit, to text: String) -> String {
-        (text as NSString).replacingCharacters(in: edit.range, with: edit.replacement)
+    /// The text after the edit; the text itself when there is no edit.
+    private func apply(_ edit: TextEdit?, to text: String) -> String {
+        guard let edit else { return text }
+        return (text as NSString).replacingCharacters(in: edit.range, with: edit.replacement)
     }
 
     @Test func findsTheMarkerAndWhatItSays() throws {
@@ -103,7 +105,51 @@ import Testing
 
     @Test func theCaretEndsBehindTheBraces() throws {
         let text = "> [!tip] T\n> x"
-        let edit = CalloutCommands.setColor(try #require(span(text)), to: "red")
+        let found = try #require(span(text))
+        let edit = try #require(CalloutCommands.setColor(found, to: "red"))
         #expect(edit.selection == NSRange(location: ("> [!tip]{.red.lightbulb}" as NSString).length, length: 0))
+    }
+
+    @Test func choosingWhatTheCalloutHasWritesNothing() throws {
+        let tip = try #require(span("> [!tip]\n> x"))
+        #expect(CalloutCommands.setColor(tip, to: "green") == nil)
+        #expect(CalloutCommands.setIcon(tip, to: "lightbulb") == nil)
+        let none = try #require(span("> [!tip]{}\n> x"))
+        #expect(CalloutCommands.setIcon(none, to: nil) == nil)
+        #expect(CalloutCommands.setColor(none, to: "red") != nil)
+    }
+
+    @Test func aSecondColorOrIconIsDroppedByTheChange() throws {
+        let text = "> [!tip]{.blue.red.home.star}\n> x"
+        let found = try #require(span(text))
+        #expect(found.color == "blue" && found.icon == "home")
+        #expect(apply(CalloutCommands.setIcon(found, to: nil), to: text) == "> [!tip]{.blue}\n> x")
+        #expect(apply(CalloutCommands.setColor(found, to: "red"), to: text) == "> [!tip]{.red.home}\n> x")
+    }
+
+    @Test func wordsWithoutADotStay() throws {
+        let text = "> [!tip]{.red foo #id .mine}\n> x"
+        let found = try #require(span(text))
+        #expect(
+            apply(CalloutCommands.setColor(found, to: "blue"), to: text)
+                == "> [!tip]{.blue.mine foo #id}\n> x")
+    }
+
+    @Test func isNoCalloutWhenTheQuoteStartedOnTheLineBefore() throws {
+        #expect(span("> text\n> [!tip]", at: 12) == nil)
+        #expect(span("> text\n> [!tip]\n> x", at: 12) == nil)
+        #expect(span("text\n> [!tip]", at: 9) != nil)
+        #expect(span("> a\n\n> [!tip]", at: 9) != nil)
+        // a callout nested in a quote starts a quote of its own
+        #expect(span("> text\n> > [!tip]", at: 14) != nil)
+        #expect(span("> [!note]\n> > [!tip]", at: 16) != nil)
+        // and two quotes of the same depth in a row are one quote
+        #expect(span("> [!note]\n> [!tip]", at: 14) == nil)
+    }
+
+    @Test func theNameIsTrimmedLikeThePreviewDoes() {
+        // U+FEFF and the no-break space are white space for the preview, U+0085 is not
+        #expect(
+            span("> [!\u{FEFF}]\n> x") == nil && span("> [!\u{00A0}]\n> x") == nil && span("> [!\u{2028}]\n> x") == nil)
     }
 }

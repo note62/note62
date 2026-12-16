@@ -46,6 +46,9 @@ extension EditorController {
             hideCompletion()
             return
         }
+        // The list of a callout or a badge is gone: Return and Tab belong to these suggestions now.
+        badgeSpan = nil
+        calloutSpan = nil
         completion = found.context
         show(found.suggestions, at: selection.location)
     }
@@ -183,14 +186,15 @@ extension EditorController {
 
     /// A click left the caret at `index`: in the marker of a callout the list of colors and icons opens.
     func showCalloutMenu(forClickAt index: Int) {
+        // The caret at the end of the marker (a click behind the text of the line) opens nothing.
         guard !textView.hasMarkedText(), !isPlainText, core.highlight.lineKind(at: index) == .plain,
-            core.session.calloutSpan(at: index) != nil
+            let span = core.session.calloutSpan(at: index), index < NSMaxRange(span.range)
         else { return }
         showCalloutMenu(at: index)
     }
 
-    /// The colors (as the chips of badges), then "no icon" and the icons of the callout at `location`; the color
-    /// and the icon it has now are marked by the selection of the first row of each part.
+    /// The colors (as the chips of badges), then "no icon" and the icons of the callout at `location`; the list
+    /// opens on the color it has now.
     func showCalloutMenu(at location: Int) {
         guard let span = core.session.calloutSpan(at: location) else { return }
         hideDate()
@@ -199,14 +203,12 @@ extension EditorController {
             LinkSuggestion(
                 kind: .badgeColor,
                 title: Bundle.module.localizedString(forKey: "badge.\(color)", value: nil, table: nil),
-                insertText: "color:" + color)
+                insertText: color)
         }
         rows.append(
             LinkSuggestion(
-                kind: .calloutClass, title: String(localized: "callout.noIcon", bundle: .module), insertText: "icon:"))
-        rows += CalloutVocabulary.icons.map {
-            LinkSuggestion(kind: .calloutClass, title: $0, insertText: "icon:" + $0)
-        }
+                kind: .badgeRemove, title: String(localized: "callout.noIcon", bundle: .module), insertText: "none"))
+        rows += CalloutVocabulary.icons.map { LinkSuggestion(kind: .calloutClass, title: $0) }
         calloutSpan = span
         show(rows, at: span.range.location)
         popup?.model.selected = CalloutVocabulary.colors.firstIndex(of: span.color) ?? 0
@@ -214,14 +216,14 @@ extension EditorController {
 
     private func acceptCalloutChoice(at index: Int, span: CalloutSpan) {
         guard let view = popup, view.model.suggestions.indices.contains(index) else { return }
-        let choice = view.model.suggestions[index].insertText
+        let choice = view.model.suggestions[index]
         hideCompletion()
         suppressCompletion = true
-        if choice.hasPrefix("color:") {
-            core.session.setCalloutColor(span, to: String(choice.dropFirst("color:".count)))
-        } else if choice.hasPrefix("icon:") {
-            let icon = String(choice.dropFirst("icon:".count))
-            core.session.setCalloutIcon(span, to: icon.isEmpty ? nil : icon)
+        // Choosing what the callout has already writes nothing (the session leaves the text alone).
+        switch choice.kind {
+        case .badgeColor: core.session.setCalloutColor(span, to: choice.insertText)
+        case .badgeRemove: core.session.setCalloutIcon(span, to: nil)
+        default: core.session.setCalloutIcon(span, to: choice.insertText)
         }
         textView.window?.makeFirstResponder(textView)
     }

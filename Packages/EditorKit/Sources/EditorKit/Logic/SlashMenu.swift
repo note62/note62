@@ -150,7 +150,7 @@ public enum SlashMenu {
         item("bullets", "List", "Seznam", .bulletList, .lists, keywords: ["bullet", "odrazky", "list"]),
         item("numbers", "Numbered list", "Číslovaný seznam", .numberedList, .lists, keywords: ["ordered", "cisla"]),
         item("quote", "Quote", "Citace", .quote, keywords: ["blockquote"]),
-        item("callout-note", "Callout: note", "Callout: poznámka", .info, keywords: ["callout", "note"]),
+        item("callout-note", "Callout: note", "Callout: poznámka", .edit, keywords: ["callout", "note"]),
         item("callout-info", "Callout: info", "Callout: informace", .info, keywords: ["callout", "info", "informace"]),
         item("callout-tip", "Callout: tip", "Callout: tip", .tip, keywords: ["callout", "hint"]),
         item(
@@ -173,7 +173,7 @@ public enum SlashMenu {
             "callout-you", "Callout: you", "Callout: ty", .user, keywords: ["callout", "you", "ty", "user", "uzivatel"]),
         item("callout-agent", "Callout: agent", "Callout: agent", .agent, keywords: ["callout", "agent", "ai", "bot"]),
         item(
-            "callout-custom", "Callout: custom name…", "Callout: vlastní název…", .edit,
+            "callout-custom", "Callout: custom name…", "Callout: vlastní název…", .editLine,
             keywords: ["callout", "custom", "vlastni", "nazev", "name"]),
         item("table", "Table", "Tabulka", .table, keywords: ["grid"]),
         item(

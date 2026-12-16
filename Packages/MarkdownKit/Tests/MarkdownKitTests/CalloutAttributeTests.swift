@@ -79,7 +79,8 @@ private func callout(_ marker: String, title: String = "") -> Callout? {
 
 @Test func notACalloutWhenTheMarkerIsBroken() {
     for text in [
-        "> [!tip]x", "> [!]", "> [! ]", "> [!\u{00A0}]", "> [!\t]", "> [!tip]{.red}x", "> [!tip]{.red",
+        "> [!tip]x", "> [!]", "> [! ]", "> [!\u{00A0}]", "> [!\t]", "> [!\u{FEFF}]", "> [!\u{2028}]", "> [!tip]{.red}x",
+        "> [!tip]{.red",
         "> [!tip]{.a{b}", "> [!tip",
     ] {
         #expect(MarkdownDocument(text + "\n> body").callouts.isEmpty, "\(text)")
@@ -97,4 +98,12 @@ private func callout(_ marker: String, title: String = "") -> Callout? {
     }
     #expect(Set(CalloutVocabulary.defaults.keys) == Callout.canonicalTypes)
     #expect(Set(CalloutVocabulary.colors).isDisjoint(with: CalloutVocabulary.icons))
+}
+
+@Test func trimmingIsTheOneOfTheEcmaScriptString() throws {
+    #expect(CalloutVocabulary.trimmed("\u{FEFF} a b\u{00A0}\t") == "a b")
+    // U+0085 is no white space for `String.prototype.trim`: the name stays
+    #expect(CalloutVocabulary.trimmed("\u{85}") == "\u{85}")
+    let own = try #require(callout("[!\u{85}]"))
+    #expect(own.type == "\u{85}" && !own.isKnownType)
 }

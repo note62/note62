@@ -52,13 +52,15 @@ extension EditorSession {
     /// The callout gets another color (one step of undo); the braces are written when they are missing.
     public func setCalloutColor(_ span: CalloutSpan, to color: String) {
         guard let buffer else { return }
-        buffer.applyCommand(CalloutCommands.setColor(span, to: color))
+        guard let edit = CalloutCommands.setColor(span, to: color) else { return }
+        buffer.applyCommand(edit)
     }
 
     /// The callout gets another icon, or none (`nil`).
     public func setCalloutIcon(_ span: CalloutSpan, to icon: String?) {
         guard let buffer else { return }
-        buffer.applyCommand(CalloutCommands.setIcon(span, to: icon))
+        guard let edit = CalloutCommands.setIcon(span, to: icon) else { return }
+        buffer.applyCommand(edit)
     }
 
     /// Inserts a badge at the selection (the selected text becomes its text) and asks for its color.

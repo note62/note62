@@ -19,6 +19,8 @@ public struct CalloutSpan: Equatable, Sendable {
     var explicitColor: String?
     /// The classes of the braces that are neither a color nor an icon (kept by every change).
     var otherClasses: [String]
+    /// The words of the braces that are no classes (no leading dot), kept as they are.
+    var otherWords: [String]
     /// The name is a built-in type or an alias.
     var canonicalType: String
     var isKnownType: Bool
@@ -27,10 +29,27 @@ public struct CalloutSpan: Equatable, Sendable {
 /// Choosing the color and the icon of a callout: rewrites the braces after the name and nothing else (docs/03).
 /// Pure functions over the text, like ``BadgeCommands``.
 public enum CalloutCommands {
+    /// A `>` line is the first line of a callout only when the line before it does not continue the same quote: the
+    /// line before has fewer `>` (or none). `> text` and then `> [!tip]` is one quote, not a callout.
+    static func startsQuote(in text: NSString, line: NSRange, markerAt offset: Int) -> Bool {
+        guard line.location > 0 else { return true }
+        let depth = text.substring(with: NSRange(location: line.location, length: offset)).filter { $0 == ">" }.count
+        let previous = text.lineParts(at: line.location - 1).content
+        var previousDepth = 0
+        var index = previous.location
+        while index < NSMaxRange(previous), [0x20, 0x09, 0x3E].contains(text.character(at: index)) {
+            if text.character(at: index) == 0x3E { previousDepth += 1 }
+            index += 1
+        }
+        return previousDepth < depth
+    }
+
     private struct ParsedClasses {
         var color: String?
         var icon: String?
         var others: [String]
+        /// the words of the braces that are no classes
+        var words: [String]
     }
 
     /// A `>` (after any quote and list markers) and then `[!name]`, the braces and the fold sign; a space or the
@@ -47,9 +66,10 @@ public enum CalloutCommands {
             let match = pattern.firstMatch(
                 in: content, range: NSRange(location: 0, length: (content as NSString).length))
         else { return nil }
-        let name = (content as NSString).substring(with: match.range(at: 2)).trimmingCharacters(
-            in: .whitespacesAndNewlines)
-        guard !name.isEmpty else { return nil }
+        let name = CalloutVocabulary.trimmed((content as NSString).substring(with: match.range(at: 2)))
+        guard !name.isEmpty, startsQuote(in: text, line: line, markerAt: match.range(at: 1).location) else {
+            return nil
+        }
         let nameRange = shifted(match.range(at: 1), by: line.location)
         let attributes =
             match.range(at: 3).location == NSNotFound ? nil : shifted(match.range(at: 3), by: line.location)
@@ -67,7 +87,8 @@ public enum CalloutCommands {
             attributes: written.map { Callout.Attributes($0) })
         return CalloutSpan(
             nameRange: nameRange, attributesRange: attributes, range: range, name: name, color: style.color,
-            icon: style.icon, explicitColor: parsed.color, otherClasses: parsed.others, canonicalType: canonical,
+            icon: style.icon, explicitColor: parsed.color, otherClasses: parsed.others, otherWords: parsed.words,
+            canonicalType: canonical,
             isKnownType: isKnown)
     }
 
@@ -80,23 +101,31 @@ public enum CalloutCommands {
         var color: String?
         var icon: String?
         var others: [String] = []
-        for word in written.split(whereSeparator: { $0 == " " || $0 == "\t" }) where word.hasPrefix(".") {
+        var words: [String] = []
+        for word in written.split(whereSeparator: { $0 == " " || $0 == "\t" }) {
+            // A word without the leading dot is no class (`#id`, `foo`): it stays as it is.
+            guard word.hasPrefix(".") else {
+                words.append(String(word))
+                continue
+            }
             for name in word.split(separator: ".").map(String.init) {
                 if color == nil, CalloutVocabulary.colors.contains(name) {
                     color = name
                 } else if icon == nil, CalloutVocabulary.icons.contains(name) {
                     icon = name
-                } else {
+                } else if !CalloutVocabulary.colors.contains(name), !CalloutVocabulary.icons.contains(name) {
+                    // a second color or icon is ignored (the first of each wins) and goes away with the change
                     others.append(name)
                 }
             }
         }
-        return ParsedClasses(color: color, icon: icon, others: others)
+        return ParsedClasses(color: color, icon: icon, others: others, words: words)
     }
 
     /// The braces for a color and an icon: `{.red.home}`; other classes stay behind them.
-    private static func braces(color: String?, icon: String?, others: [String]) -> String {
-        "{" + ((color.map { [$0] } ?? []) + (icon.map { [$0] } ?? []) + others).map { "." + $0 }.joined() + "}"
+    private static func braces(color: String?, icon: String?, for span: CalloutSpan) -> String {
+        let classes = ((color.map { [$0] } ?? []) + (icon.map { [$0] } ?? []) + span.otherClasses).map { "." + $0 }
+        return "{" + ([classes.joined()].filter { !$0.isEmpty } + span.otherWords).joined(separator: " ") + "}"
     }
 
     private static func edit(_ span: CalloutSpan, replacing replacement: String) -> TextEdit {
@@ -108,12 +137,16 @@ public enum CalloutCommands {
 
     /// The callout in another color. A built-in type without braces keeps its default icon, now written in the
     /// braces (with braces the icon is only the one they name).
-    public static func setColor(_ span: CalloutSpan, to color: String) -> TextEdit {
-        edit(span, replacing: braces(color: color, icon: span.icon, others: span.otherClasses))
+    /// `nil` when it already has that color: nothing is written then.
+    public static func setColor(_ span: CalloutSpan, to color: String) -> TextEdit? {
+        guard color != span.color else { return nil }
+        return edit(span, replacing: braces(color: color, icon: span.icon, for: span))
     }
 
     /// The callout with another icon, or with none (`nil`). A color that is not written stays the default one.
-    public static func setIcon(_ span: CalloutSpan, to icon: String?) -> TextEdit {
-        edit(span, replacing: braces(color: span.explicitColor, icon: icon, others: span.otherClasses))
+    /// `nil` when it has that icon already.
+    public static func setIcon(_ span: CalloutSpan, to icon: String?) -> TextEdit? {
+        guard icon != span.icon else { return nil }
+        return edit(span, replacing: braces(color: span.explicitColor, icon: icon, for: span))
     }
 }

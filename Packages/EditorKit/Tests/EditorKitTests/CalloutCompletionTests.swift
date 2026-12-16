@@ -32,6 +32,7 @@ import Testing
     @Test func staysClosedElsewhere() {
         for marked in [
             "> [!tip]{‸", "> [!tip]{.blue}‸", "> [!tip] {.‸", "[!tip]x{.‸", "text {.‸", "> [!tip]{.blue}\n> {.‸",
+            "> text\n> [!tip]{.‸",
             "- [!tip]{.‸", "[!tip]{.‸",
             "> [!tip]‸",
         ] {

@@ -29,6 +29,20 @@ public enum CalloutVocabulary {
         // END ICONS
     ]
 
+    /// White space as `String.prototype.trim` of the preview knows it (Unicode White_Space without U+0085, and the byte
+    /// order mark U+FEFF): the name of a callout is trimmed with it, so both sides agree on an empty name.
+    public static func isTrimmedSpace(_ scalar: Unicode.Scalar) -> Bool {
+        (scalar.properties.isWhitespace && scalar != "\u{85}") || scalar == "\u{FEFF}"
+    }
+
+    /// `text` without the white space (``isTrimmedSpace(_:)``) at both ends.
+    public static func trimmed(_ text: String) -> String {
+        var scalars = Substring(text).unicodeScalars
+        while let first = scalars.first, isTrimmedSpace(first) { scalars.removeFirst() }
+        while let last = scalars.last, isTrimmedSpace(last) { scalars.removeLast() }
+        return String(scalars)
+    }
+
     static let iconSet = Set(icons)
     static let colorSet = Set(colors)
 }

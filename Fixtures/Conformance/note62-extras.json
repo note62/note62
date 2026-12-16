@@ -32,5 +32,7 @@
  {"example": 31, "section": "Callouts", "markdown": "> [!Něco]{.red.home}- N\n> y\n", "expected": {"callout": 1}},
  {"example": 32, "section": "Callouts", "markdown": "> [! ]\n> y\n", "expected": {"quote": 1}},
  {"example": 33, "section": "Callouts", "markdown": "> [!\u00a0]\n> y\n", "expected": {"quote": 1}},
- {"example": 34, "section": "Callouts", "markdown": "> [!tip]{.red.home}\n> y\n", "expected": {"callout": 1}}
+ {"example": 34, "section": "Callouts", "markdown": "> [!tip]{.red.home}\n> y\n", "expected": {"callout": 1}},
+ {"example": 35, "section": "Callouts", "markdown": "> [!\u0085]\n> y\n", "expected": {"callout": 1}},
+ {"example": 36, "section": "Callouts", "markdown": "> [!\ufeff]\n> y\n", "expected": {"quote": 1}}
 ]
