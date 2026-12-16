@@ -90,16 +90,15 @@ extension LinkRefactor {
     /// when that cannot be told (a note cannot be read, the host cannot decide): nothing goes along then.
     func includedByAnyone(in snapshot: LinkSnapshot, overlay: LockedOverlay) -> Set<String>? {
         var included: Set<String> = []
-        var sources =
-            snapshot.notes.map(\.path) + snapshot.files.filter { DiagramFile(fileName: VaultPath.name(of: $0)) != nil }
-        sources = sources.filter { !overlay.isStoredLocked($0) || overlay.isLockedNote($0) }
+        let sources =
+            snapshot.notes.map(\.path) + snapshot.files.filter { DiagramFile.isDiagram(VaultPath.name(of: $0)) }
         for path in sources {
             let text: String
-            if overlay.isLockedNote(path) {
+            if overlay.isStoredLocked(path) {
+                // A locked note or a protected diagram file: read in memory by the host.
                 guard let read = try? readLocked(path).text else { return nil }
                 text = read
             } else {
-                // Notes and diagram files are plain files here (a protected diagram is not read: nobody can include it).
                 guard let read = try? vault.readNote(at: path) else { continue }
                 text = read
             }

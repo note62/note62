@@ -339,10 +339,15 @@ enum AttachmentProtection {
     /// The attachments of `paths` that a readable note outside `locking` links to now: what the plan took for used
     /// only by the notes being protected may have got another user since. A note that cannot be read may link to
     /// anything, so then all of them count as shared (the attachment stays readable, never the other way round).
-    static func sharedNow(paths: [String], vault: Vault, tree: TreeItem, locking: [String]) -> Set<String> {
+    ///
+    /// With the unlocked `session` the protected files that diagrams include are read too, through any depth (a
+    /// readable note that includes a protected `wrapper.puml`, which includes a protected `common.puml`, uses both).
+    static func sharedNow(
+        paths: [String], vault: Vault, tree: TreeItem, locking: [String], session: LockSession? = nil
+    ) -> Set<String> {
         guard !paths.isEmpty else { return [] }
         let index = NoteLinkIndex(root: tree)
-        let used = UsageContext(index: index, tree: tree, vault: vault, session: nil)
+        let used = UsageContext(index: index, tree: tree, vault: vault, session: session)
         let own = Set(locking.map(VaultPath.normalized))
         let wanted = Set(paths)
         var shared = Set<String>()
@@ -367,6 +372,38 @@ enum AttachmentProtection {
             linked.formUnion(filesUsed(by: text, of: other.id, in: used))
         }
         return linked
+    }
+
+    /// The files of `wanted` that a diagram file of the vault (`flow.puml`, also a protected one) includes, through any
+    /// depth, or `nil` when such a file cannot be read (it may include anything). A diagram file is no note and no one
+    /// links to its includes, yet its diagram depends on them. The same rules as for notes (``filesUsed(by:of:in:)``).
+    static func diagramFilesUsing(
+        _ wanted: Set<String>, vault: Vault, tree: TreeItem, session: LockSession
+    ) -> Set<String>? {
+        var found = Set<String>()
+        func walk(_ folder: TreeItem) -> Bool {
+            for item in folder.children {
+                if item.isFolder {
+                    if !walk(item) { return false }
+                    continue
+                }
+                guard item.kind == .attachment,
+                    DiagramFile.isDiagram(LockedAttachment.plainName(of: item.name) ?? item.name)
+                else { continue }
+                let text =
+                    LockedAttachment.isProtected(item.name)
+                    ? lockedText(vault, item.id, session: session) : plainText(vault, item.id)
+                guard let text else { return false }
+                let plainPath =
+                    LockedAttachment.isProtected(item.name)
+                    ? String(item.id.dropLast(Vault.lockedSuffix.count)) : item.id
+                found.formUnion(
+                    includedFiles(in: text, of: plainPath, tree: tree, vault: vault, session: session)
+                        .filter(wanted.contains))
+            }
+            return true
+        }
+        return walk(tree) ? found : nil
     }
 
     static func size(of path: String, in vault: Vault) -> Int? {

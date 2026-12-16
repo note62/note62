@@ -46,14 +46,24 @@ final class FakeLocks: LockedNoteAccess, @unchecked Sendable {
         return (text, plain.starts(with: [0xEF, 0xBB, 0xBF]))
     }
 
-    /// Files a note includes with `!include <path>` lines (relative to the note), as stored.
+    /// Files a note includes with `!include <path>` lines (relative to the file that has them), at any depth, as stored.
     func includedFiles(in text: String, of note: String) throws -> [String] {
-        let folder = VaultPath.parent(of: note)
-        return text.split(separator: "\n").compactMap { line -> String? in
-            guard line.hasPrefix("!include ") else { return nil }
-            let path = VaultPath.join(folder, String(line.dropFirst(9)))
-            return FileManager.default.fileExists(atPath: url(path).path) ? path + ".n62lock" : path
+        var result: [String] = []
+        func walk(_ text: String, of note: String) {
+            for line in text.split(separator: "\n") where line.hasPrefix("!include ") {
+                let path = VaultPath.join(VaultPath.parent(of: note), String(line.dropFirst(9)))
+                let isLocked = FileManager.default.fileExists(atPath: url(path).path)
+                let stored = isLocked ? path + ".n62lock" : path
+                // Each file is visited once: a cycle of includes ends here.
+                guard !result.contains(stored) else { continue }
+                result.append(stored)
+                let data = try? Data(contentsOf: isLocked ? url(path) : root.appendingPathComponent(path))
+                let plain = isLocked ? data.flatMap(Self.unscramble) : data
+                if let plain, let content = String(bytes: plain, encoding: .utf8) { walk(content, of: path) }
+            }
         }
+        walk(text, of: note)
+        return result
     }
 
     func replace(_ path: String, with text: String, bom: Bool, ifUnchangedFrom expected: String) throws {
@@ -370,6 +380,32 @@ struct LockedNoteRefactorTests {
             locked: ["Inbox/Secret.md": "![c](attachments/common.puml)\n"],
             protected: ["Inbox/attachments/common.puml": "@startuml"])
         try await fx.sync()
+        let plan = try await refactor.planMove(from: "Inbox/Secret.md.n62lock", to: "Archive/Secret.md.n62lock")
+        #expect(plan.moves.map(\.to) == ["Archive/Secret.md.n62lock"])
+    }
+    @Test func aFileAProtectedDiagramIncludesStaysWhereItIs() async throws {
+        let (fx, _, refactor) = try fixture(
+            locked: ["Inbox/Secret.md": "![c](attachments/common.puml)\n"],
+            protected: [
+                "Inbox/attachments/common.puml": "@startuml",
+                "Inbox/attachments/wrapper.puml": "!include common.puml\n",
+            ])
+        try await fx.sync()
+        let plan = try await refactor.planMove(from: "Inbox/Secret.md.n62lock", to: "Archive/Secret.md.n62lock")
+        // Nobody links the protected wrapper and no note includes it, but its diagram depends on the file.
+        #expect(plan.moves.map(\.to) == ["Archive/Secret.md.n62lock"])
+    }
+
+    @Test func includesThroughProtectedFilesAreFollowedAndACycleEnds() async throws {
+        let (fx, _, refactor) = try fixture(
+            files: ["Inbox/Plain.md": "!include attachments/wrapper.puml\n"],
+            locked: ["Inbox/Secret.md": "![c](attachments/common.puml)\n"],
+            protected: [
+                "Inbox/attachments/common.puml": "!include wrapper.puml\n",
+                "Inbox/attachments/wrapper.puml": "!include common.puml\n",
+            ])
+        try await fx.sync()
+        // The readable note includes the wrapper, which includes the file, which includes the wrapper again.
         let plan = try await refactor.planMove(from: "Inbox/Secret.md.n62lock", to: "Archive/Secret.md.n62lock")
         #expect(plan.moves.map(\.to) == ["Archive/Secret.md.n62lock"])
     }

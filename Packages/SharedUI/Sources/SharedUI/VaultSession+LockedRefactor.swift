@@ -157,12 +157,17 @@ extension VaultSession {
             }
             guard !wanted.isEmpty else { return [] }
             let own = leaving.map(\.id)
-            let plain = AttachmentProtection.sharedNow(paths: Array(wanted), vault: vault, tree: tree, locking: own)
+            // Every kind of user is looked at with the key: readable notes (their includes of protected files too, at
+            // any depth), locked notes and diagram files. When one cannot be read, the attachments stay.
+            let plain = AttachmentProtection.sharedNow(
+                paths: Array(wanted), vault: vault, tree: tree, locking: own, session: unlocked)
             guard
                 let locked = AttachmentProtection.stillReferenced(
-                    vault: vault, tree: tree, releasing: own, session: unlocked)
+                    vault: vault, tree: tree, releasing: own, session: unlocked),
+                let diagrams = AttachmentProtection.diagramFilesUsing(
+                    wanted, vault: vault, tree: tree, session: unlocked)
             else { return [] }
-            return wanted.subtracting(plain).subtracting(locked).sorted()
+            return wanted.subtracting(plain).subtracting(locked).subtracting(diagrams).sorted()
         }.value
     }
 }
