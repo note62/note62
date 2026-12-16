@@ -18,11 +18,15 @@ struct NoteReferencesLoader: ViewModifier {
         let path: String?
         let text: String?
         let links: Int
+        /// An attachment is shown instead of the note: the references are empty then, and come back with the note.
+        let showsNonNote: Bool
     }
 
     func body(content: Content) -> some View {
         content.task(
-            id: Key(path: session.openNote?.path, text: session.openNote?.text, links: session.linkRevision)
+            id: Key(
+                path: session.openNote?.path, text: session.openNote?.text, links: session.linkRevision,
+                showsNonNote: session.showsNonNote)
         ) {
             guard let note = session.openNote, !session.showsNonNote else {
                 references = NoteReferences()

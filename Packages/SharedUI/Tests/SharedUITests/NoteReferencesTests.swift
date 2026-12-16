@@ -234,6 +234,23 @@ import VaultKit
         #expect(found.web[0].openableURL?.absoluteString == "mailto:me@example.com")
     }
 
+    @Test func targetsThatDifferInCaseOnlyStaySeparateEntries() {
+        func leaf(_ path: String, _ kind: TreeItem.Kind) -> TreeItem {
+            TreeItem(id: path, name: (path as NSString).lastPathComponent, kind: kind)
+        }
+        let root = TreeItem(
+            id: "", name: "", kind: .folder,
+            children: [
+                leaf("Inbox.md", .note), leaf("A.md", .note), leaf("a.md", .note), leaf("x/P.png", .attachment),
+                leaf("x/p.png", .attachment),
+            ])
+        let resolver = LinkResolver(index: NoteLinkIndex(root: root), aliases: [:])
+        let found = NoteReferences.make(
+            text: "[[A]] [[a]] ![[x/P.png]] ![[x/p.png]]", note: "Inbox.md", resolver: resolver)
+        #expect(Set(found.notes.compactMap(\.path)) == ["A.md", "a.md"])
+        #expect(Set(found.attachments.compactMap(\.path)) == ["x/P.png", "x/p.png"])
+    }
+
     @Test func labelOfAWebLinkIsPlainText() async throws {
         let folder = try TempFolder()
         let session = try await session(folder)

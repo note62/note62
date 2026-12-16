@@ -207,7 +207,7 @@ public struct NoteReferences: Equatable, Sendable {
             let block = link.blockID.flatMap { $0.isEmpty ? nil : $0 }
             let isMarkdown = link.kind == .markdown
             let written = isMarkdown ? link.target : link.noteReference
-            let target = item.map { VaultPath.folded($0.id) } ?? "?\(isMarkdown)|" + written.lowercased()
+            let target = item.map { VaultPath.normalized($0.id) } ?? "?\(isMarkdown)|" + written.lowercased()
             let key = "note|\(target)|\(heading?.lowercased() ?? "")|\(block ?? "")"
             if let at = noteIndex[key] {
                 let old = notes[at]
@@ -263,7 +263,7 @@ public struct NoteReferences: Equatable, Sendable {
         }
 
         mutating func addAttachment(_ link: Link, item: TreeItem?) {
-            let key = "file|" + (item.map { VaultPath.folded($0.id) } ?? "?" + link.target.lowercased())
+            let key = "file|" + (item.map { VaultPath.normalized($0.id) } ?? "?" + link.target.lowercased())
             if let at = attachmentIndex[key] {
                 let old = attachments[at]
                 attachments[at] = NoteAttachment(
