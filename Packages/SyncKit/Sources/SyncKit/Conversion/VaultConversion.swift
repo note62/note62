@@ -84,8 +84,12 @@ public enum VaultConversion {
         }
         try Task.checkCancellation()
 
+        // The lock state and the journal are copied as they are: what other devices did is already in them, and replaying
+        // it against an empty place would hold or refuse paths for no reason.
+        var copying = options
+        copying.replaysLockTransitions = false
         let engine = SyncEngine(
-            local: UploadOnlyLocalStore(base: local), adapter: destination, storage: storage, options: options,
+            local: UploadOnlyLocalStore(base: local), adapter: destination, storage: storage, options: copying,
             lock: lock,
             progress: { handled, total in progress?(Progress(phase: .uploading, handled: handled, total: total)) })
         let report = try await engine.sync()

@@ -239,6 +239,28 @@ import VaultKit
         #expect(await new.paths().isEmpty)
     }
 
+    private func s3(_ bucket: String, _ prefix: String, host: String = "s3.example.test") -> SyncAccount {
+        SyncAccount(
+            kind: .s3, s3Endpoint: "https://\(host)", s3Region: "eu", s3Bucket: bucket, s3Prefix: prefix)
+    }
+
+    private func dav(_ url: String) -> SyncAccount { SyncAccount(kind: .webDAV, webDAVURL: url) }
+
+    @Test func placesAreComparedTheWayTheirStoresTellThemApart() {
+        // The keys of S3 and the folders of a WebDAV server are case sensitive; the host and the bucket are not.
+        #expect(!s3("data", "Notes").sharesPlace(with: s3("data", "notes")))
+        #expect(!s3("data", "Notes/a").sharesPlace(with: s3("data", "notes")))
+        #expect(s3("data", "Notes").sharesPlace(with: s3("DATA", "Notes")))
+        #expect(s3("data", "Notes").sharesPlace(with: s3("data", "Notes/sub")))
+        #expect(s3("data", "").sharesPlace(with: s3("data", "Notes")))
+        #expect(!s3("data", "Notes").sharesPlace(with: s3("other", "Notes")))
+        #expect(s3("data", "Notes").sharesPlace(with: s3("data", "Notes", host: "S3.EXAMPLE.test")))
+        #expect(!dav("https://example.test/Notes/").sharesPlace(with: dav("https://example.test/notes/")))
+        #expect(dav("https://EXAMPLE.test/Notes/").sharesPlace(with: dav("https://example.test/Notes/sub/")))
+        #expect(!dav("https://example.test/a%20b/").sharesPlace(with: dav("https://example.test/a%20c/")))
+        #expect(dav("https://example.test/a%20b/").sharesPlace(with: dav("https://example.test/a b/x/")))
+    }
+
     // MARK: A conversion that the app did not survive
 
     @Test func anInterruptedConversionIsToldAtTheNextStartAndTheNoticeGoesWhenItEndsWell() async throws {

@@ -134,7 +134,8 @@ public struct SyncAccount: Codable, Equatable, Sendable {
         switch kind {
         case .webDAV:
             guard let a = webDAVBaseURL, let b = other.webDAVBaseURL else { return address == other.address }
-            return Self.sameHost(a, b) && Self.nested(Self.components(a.path), Self.components(b.path))
+            return Self.sameHost(a, b)
+                && Self.nested(Self.components(a.path, decoding: true), Self.components(b.path, decoding: true))
         case .s3:
             guard let a = httpHost(s3Endpoint), let b = httpHost(other.s3Endpoint) else {
                 return address == other.address
@@ -142,7 +143,8 @@ public struct SyncAccount: Codable, Equatable, Sendable {
             return a == b
                 && s3Bucket.trimmingCharacters(in: .whitespaces).lowercased()
                     == other.s3Bucket.trimmingCharacters(in: .whitespaces).lowercased()
-                && Self.nested(Self.components(s3Prefix), Self.components(other.s3Prefix))
+                && Self.nested(
+                    Self.components(s3Prefix, decoding: false), Self.components(other.s3Prefix, decoding: false))
         }
     }
 
@@ -158,8 +160,13 @@ public struct SyncAccount: Codable, Equatable, Sendable {
         return key(a) == key(b)
     }
 
-    private static func components(_ path: String) -> [String] {
-        path.split(separator: "/").map { $0.removingPercentEncoding?.lowercased() ?? $0.lowercased() }
+    /// The folders of a path. They are compared as they are written, with their case: `Notes` and `notes` are two places
+    /// on an S3 store (the keys are bytes) and on the WebDAV servers that matter (a Linux file system, `note62d`); the
+    /// host and the bucket are the names that are not case sensitive. A server that does tell them apart not (macOS,
+    /// Windows) is caught by the marker the conversion writes to the new place. The path of a URL is percent-encoded, the
+    /// key prefix of S3 is not.
+    private static func components(_ path: String, decoding: Bool) -> [String] {
+        path.split(separator: "/").map { decoding ? ($0.removingPercentEncoding ?? String($0)) : String($0) }
     }
 
     /// One is the beginning of the other (also when they are equal; an empty path is the beginning of every path).
