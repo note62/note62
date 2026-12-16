@@ -1,7 +1,7 @@
 import SharedUI
 import SwiftUI
 
-/// The Info tab (docs/09): where the note is, when it was made and changed, how big it is and whether it is
+/// The Info section of the Note tab (docs/09): where the note is, when it was made and changed, how big it is and whether it is
 /// encrypted.
 struct InfoPanel: View {
     let session: VaultSession
@@ -10,33 +10,26 @@ struct InfoPanel: View {
     @Environment(\.chrome) private var chrome
 
     var body: some View {
-        VStack(spacing: 0) {
-            PanelHeader(title: "Info")
-            if let note = session.openNote, !session.showsNonNote, let info {
-                ScrollView {
-                    VStack(alignment: .leading, spacing: 0) {
-                        row("Path", Text(verbatim: info.path))
-                        row("Created", date(info.created))
-                        row("Modified", date(info.modified))
-                        row("Size", size(info.size))
-                        row("Words", Text(verbatim: counts.words.formatted()))
-                        row("Characters", Text(verbatim: counts.characters.formatted()))
-                        row("Lines", Text(verbatim: counts.lines.formatted()))
-                        row("Encryption", encryption(info))
-                    }
-                    .padding(.vertical, 4)
+        PanelSection(id: "note.info", title: "Info") {
+            if let info {
+                VStack(alignment: .leading, spacing: 0) {
+                    row("Path", Text(verbatim: info.path))
+                    row("Created", date(info.created))
+                    row("Modified", date(info.modified))
+                    row("Size", size(info.size))
+                    row("Words", Text(verbatim: counts.words.formatted()))
+                    row("Characters", Text(verbatim: counts.characters.formatted()))
+                    row("Lines", Text(verbatim: counts.lines.formatted()))
+                    row("Encryption", encryption(info))
                 }
-                .task(id: note.text) {
-                    let text = note.text
-                    try? await Task.sleep(for: .milliseconds(200))
-                    guard !Task.isCancelled else { return }
-                    counts = await Task.detached(priority: .utility) { Self.counts(of: text) }.value
-                }
-            } else {
-                PanelNoNote(session: session)
             }
         }
-        .frame(maxWidth: .infinity, maxHeight: .infinity)
+        .task(id: session.openNote?.text) {
+            guard let text = session.openNote?.text else { return }
+            try? await Task.sleep(for: .milliseconds(200))
+            guard !Task.isCancelled else { return }
+            counts = await Task.detached(priority: .utility) { Self.counts(of: text) }.value
+        }
         // The dates and the size are read again when the note was saved.
         .task(id: "\(session.openNote?.path ?? "")|\(String(describing: session.openNote?.status))") {
             info = session.openNote.map { session.noteInfo(for: $0.path) }

@@ -420,9 +420,19 @@ extension MainWindowView {
                 InspectorTab.outline.toggle(visible: $agentPanelVisible, current: $inspectorTab)
             },
             PaletteCommand(
-                id: "backlinks", title: String(localized: "Show Backlinks"), shortcut: "⌥⌘B", isEnabled: hasNote
+                id: "backlinks", title: String(localized: "Show Links"), shortcut: "⌥⌘B", isEnabled: hasNote
             ) {
-                InspectorTab.backlinks.toggle(visible: $agentPanelVisible, current: $inspectorTab)
+                InspectorTab.links.toggle(visible: $agentPanelVisible, current: $inspectorTab)
+            },
+            PaletteCommand(
+                id: "attachments", title: String(localized: "Show Attachments"), shortcut: "⌥⌘A", isEnabled: hasNote
+            ) {
+                InspectorTab.attachments.toggle(visible: $agentPanelVisible, current: $inspectorTab)
+            },
+            PaletteCommand(
+                id: "noteDetails", title: String(localized: "Show Note Details"), shortcut: "⌥⌘I", isEnabled: hasNote
+            ) {
+                InspectorTab.note.toggle(visible: $agentPanelVisible, current: $inspectorTab)
             },
             PaletteCommand(
                 id: "undoRefactor", title: String(localized: "Undo Rename or Move"),

@@ -249,11 +249,11 @@ struct Note62Commands: Commands {
             .keyboardShortcut("a", modifiers: [.command, .shift])
             .disabled(agentPanelVisible == nil || inspectorTab == nil)
             Button(
-                agentPanelVisible?.wrappedValue == true && inspectorTab?.wrappedValue == .backlinks
-                    ? "Hide Backlinks" : "Show Backlinks"
+                agentPanelVisible?.wrappedValue == true && inspectorTab?.wrappedValue == .links
+                    ? "Hide Links" : "Show Links"
             ) {
                 if let agentPanelVisible, let inspectorTab {
-                    InspectorTab.backlinks.toggle(visible: agentPanelVisible, current: inspectorTab)
+                    InspectorTab.links.toggle(visible: agentPanelVisible, current: inspectorTab)
                 }
             }
             .keyboardShortcut("b", modifiers: [.command, .option])
@@ -267,6 +267,26 @@ struct Note62Commands: Commands {
                 }
             }
             .keyboardShortcut("o", modifiers: [.command, .option])
+            .disabled(agentPanelVisible == nil || inspectorTab == nil || model?.session?.openNote == nil)
+            Button(
+                agentPanelVisible?.wrappedValue == true && inspectorTab?.wrappedValue == .attachments
+                    ? "Hide Attachments" : "Show Attachments"
+            ) {
+                if let agentPanelVisible, let inspectorTab {
+                    InspectorTab.attachments.toggle(visible: agentPanelVisible, current: inspectorTab)
+                }
+            }
+            .keyboardShortcut("a", modifiers: [.command, .option])
+            .disabled(agentPanelVisible == nil || inspectorTab == nil || model?.session?.openNote == nil)
+            Button(
+                agentPanelVisible?.wrappedValue == true && inspectorTab?.wrappedValue == .note
+                    ? "Hide Note Details" : "Show Note Details"
+            ) {
+                if let agentPanelVisible, let inspectorTab {
+                    InspectorTab.note.toggle(visible: agentPanelVisible, current: inspectorTab)
+                }
+            }
+            .keyboardShortcut("i", modifiers: [.command, .option])
             .disabled(agentPanelVisible == nil || inspectorTab == nil || model?.session?.openNote == nil)
         }
         CommandMenu("Go") {

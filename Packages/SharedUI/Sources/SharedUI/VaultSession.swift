@@ -83,8 +83,9 @@ public enum IndexLocation: Sendable, Equatable {
 @Observable
 public final class VaultSession {
     public let vault: Vault
-    /// The whole tree (root is `""`); the root itself is not shown.
+    /// The whole tree (root is `""`); the root itself is not shown. `treeRevision` counts its changes.
     public private(set) var root: TreeItem
+    public private(set) var treeRevision = 0
     /// Visible rows of the tree, derived from ``root`` and ``expanded``.
     public private(set) var rows: [TreeRow] = []
     public internal(set) var expanded: Set<String> = []
@@ -96,17 +97,15 @@ public final class VaultSession {
     public internal(set) var openAttachmentPath: String? {
         didSet { if openAttachmentPath != nil { taskView = nil } }
     }
-    /// Counts the changes of the file of ``openAttachmentPath``: a view that holds its content loads it again.
+    /// Counts the changes of the file of ``openAttachmentPath`` (a view that holds its content loads it again).
     public internal(set) var attachmentGeneration = 0
     /// The view (table, kanban, calendar; docs/18) shown in the middle column instead of the note.
     public internal(set) var openView: ViewPanelModel?
     /// The saved views of the vault (`.note62/views`), by name.
     public internal(set) var savedViews: [SavedViewItem] = []
-    /// Counts the reads of `.note62/views` that finished; it grows also when a view changed without changing the
-    /// list (the blocks of the preview that refer to it are evaluated again).
+    /// Counts the reads of `.note62/views` that finished (also when a view changed but not the list).
     public internal(set) var savedViewsRevision = 0
-    /// Counts the batches of changes of the vault that touched a diagram file (or may have): a note that embeds one
-    /// reads it again.
+    /// Counts the batches of changes that touched (or may have) a diagram file: a note that embeds one reads it again.
     public internal(set) var diagramRevision = 0
     /// Why an attachment could not be stored (the app shows it once and clears it).
     public var attachmentFailure: AttachmentFailure?
@@ -401,6 +400,7 @@ public final class VaultSession {
     func setRoot(_ newRoot: TreeItem) {
         guard newRoot != root else { return }
         root = newRoot
+        treeRevision += 1
         linkIndexCache = nil
         linkCandidatesCache = nil
         rebuildRows()
