@@ -47,10 +47,13 @@ extension EditorController {
             return
         }
         // The list of a callout or a badge is gone: Return and Tab belong to these suggestions now.
+        let wasMenu = badgeSpan != nil || calloutSpan != nil
         badgeSpan = nil
         calloutSpan = nil
         completion = found.context
         show(found.suggestions, at: selection.location)
+        // The menu had the current color selected; the suggestions start at the first row.
+        if wasMenu { popup?.model.selected = 0 }
     }
 
     /// The caret moved: the list stays only while it is in the same `[[`.
@@ -186,9 +189,12 @@ extension EditorController {
 
     /// A click left the caret at `index`: in the marker of a callout the list of colors and icons opens.
     func showCalloutMenu(forClickAt index: Int) {
-        // The caret at the end of the marker (a click behind the text of the line) opens nothing.
+        // A click behind the end of the line (the caret at the end of the marker) opens nothing; one on the right half
+        // of the last character of the marker does, when text follows it.
+        let line = (textView.string as NSString).lineParts(at: index).content
         guard !textView.hasMarkedText(), !isPlainText, core.highlight.lineKind(at: index) == .plain,
-            let span = core.session.calloutSpan(at: index), index < NSMaxRange(span.range)
+            let span = core.session.calloutSpan(at: index),
+            index < NSMaxRange(span.range) || index < NSMaxRange(line)
         else { return }
         showCalloutMenu(at: index)
     }
@@ -207,7 +213,8 @@ extension EditorController {
         }
         rows.append(
             LinkSuggestion(
-                kind: .badgeRemove, title: String(localized: "callout.noIcon", bundle: .module), insertText: "none"))
+                kind: .badgeRemove, title: String(localized: "callout.noIcon", bundle: .module), insertText: "none",
+                symbol: .closeCircle))
         rows += CalloutVocabulary.icons.map { LinkSuggestion(kind: .calloutClass, title: $0) }
         calloutSpan = span
         show(rows, at: span.range.location)

@@ -37,11 +37,16 @@ public enum CalloutCommands {
         let previous = text.lineParts(at: line.location - 1).content
         var previousDepth = 0
         var index = previous.location
-        while index < NSMaxRange(previous), [0x20, 0x09, 0x3E].contains(text.character(at: index)) {
+        while index < NSMaxRange(previous), isPrefixCharacter(text.character(at: index)) {
             if text.character(at: index) == 0x3E { previousDepth += 1 }
             index += 1
         }
         return previousDepth < depth
+    }
+
+    /// What can stand before the text of a line in a quote or a list: spaces, `>`, bullets, numbers (`- > text`).
+    private static func isPrefixCharacter(_ unit: unichar) -> Bool {
+        [0x20, 0x09, 0x3E, 0x2A, 0x2B, 0x2D, 0x2E, 0x29].contains(unit) || (0x30...0x39).contains(unit)
     }
 
     private struct ParsedClasses {

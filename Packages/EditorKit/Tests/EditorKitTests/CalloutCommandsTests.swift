@@ -143,6 +143,10 @@ import Testing
         // a callout nested in a quote starts a quote of its own
         #expect(span("> text\n> > [!tip]", at: 14) != nil)
         #expect(span("> [!note]\n> > [!tip]", at: 16) != nil)
+        // the line before may be a list item with a quote
+        #expect(span("- > text\n  > [!tip]", at: 16) == nil)
+        #expect(span("1. > text\n   > [!tip]", at: 18) == nil)
+        #expect(span("- > text\n- > [!tip]", at: 16) == nil)
         // and two quotes of the same depth in a row are one quote
         #expect(span("> [!note]\n> [!tip]", at: 14) == nil)
     }
