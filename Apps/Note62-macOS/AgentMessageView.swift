@@ -131,11 +131,15 @@ private struct AgentMarkdownTableView: View {
             .foregroundStyle(chrome.text)
             .textSelection(.enabled)
             .multilineTextAlignment(alignment == .trailing ? .trailing : alignment == .center ? .center : .leading)
+            .fixedSize(horizontal: false, vertical: true)
             .padding(.horizontal, 8)
             .padding(.vertical, 4)
-            .frame(maxWidth: 280, alignment: frame)
+            // A long text wraps at a fixed width (a horizontal scroll view offers an unlimited one).
+            .frame(width: text.count > 40 ? 280 : nil, alignment: frame)
             .frame(maxWidth: .infinity, alignment: frame)
             .background(isHeader ? chrome.border.opacity(0.35) : Color.clear)
-            .overlay(Rectangle().strokeBorder(chrome.border.opacity(0.7), lineWidth: 0.5))
+            // Only the lines below and right of a cell: the neighbours draw the rest, so no line is doubled.
+            .overlay(alignment: .bottom) { Rectangle().fill(chrome.border.opacity(0.7)).frame(height: 0.5) }
+            .overlay(alignment: .trailing) { Rectangle().fill(chrome.border.opacity(0.7)).frame(width: 0.5) }
     }
 }

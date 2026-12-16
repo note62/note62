@@ -327,22 +327,27 @@ public enum AgentMarkdown {
         /// rows up to a blank line or a line without `|`. While the answer streams, the delimiter row that is still
         /// being written (the last line, fewer cells) already makes the table; without a delimiter row it is a paragraph.
         static func table(at start: Int, in lines: [String]) -> (table: AgentMarkdownTable, end: Int)? {
-            guard start + 1 < lines.count, lines[start].contains("|"), lines[start + 1].contains("|")
+            guard start + 1 < lines.count, lines[start].contains("|"), lines[start + 1].contains("|"),
+                !startsOtherBlock(lines[start])
             else { return nil }
             let header = cells(of: lines[start])
             let delimiter = cells(of: lines[start + 1])
-            guard !header.isEmpty, !delimiter.isEmpty, delimiter.allSatisfy(isDelimiterCell) else { return nil }
             let isLast = start + 2 == lines.count
+            // The delimiter row that is still being written ends with a lone `:` (`|---|:` on the way to `|---|:-:|`).
+            let cellsAreValid = delimiter.enumerated().allSatisfy { index, cell in
+                isDelimiterCell(cell) || (isLast && index == delimiter.count - 1 && cell == ":")
+            }
+            guard !header.isEmpty, !delimiter.isEmpty, cellsAreValid else { return nil }
             guard delimiter.count == header.count || (isLast && delimiter.count < header.count) else { return nil }
             var alignments = delimiter.map { cell -> AgentMarkdownTable.Alignment in
                 let starts = cell.hasPrefix(":")
-                let ends = cell.hasSuffix(":")
+                let ends = cell.hasSuffix(":") && cell != ":"
                 return starts && ends ? .center : ends ? .trailing : .leading
             }
             alignments += Array(repeating: .leading, count: header.count - alignments.count)
             var rows: [[String]] = []
             var end = start + 2
-            while end < lines.count, lines[end].contains("|"), fence(of: lines[end]) == nil {
+            while end < lines.count, isRow(lines[end]) {
                 var row = cells(of: lines[end])
                 if row.count > header.count { row = Array(row.prefix(header.count)) }
                 row += Array(repeating: "", count: header.count - row.count)
@@ -350,6 +355,16 @@ public enum AgentMarkdown {
                 end += 1
             }
             return (AgentMarkdownTable(alignments: alignments, header: header, rows: rows), end)
+        }
+
+        private static func isRow(_ line: String) -> Bool {
+            line.contains("|") && fence(of: line) == nil && !startsOtherBlock(line)
+        }
+
+        /// A line that is an item of a list or a heading is not a row of a table (`- a | b`, `# Title | x`).
+        private static func startsOtherBlock(_ line: String) -> Bool {
+            let trimmed = line.trimmingCharacters(in: .whitespaces)
+            return marker(of: line) != nil || heading(trimmed, line) != nil
         }
 
         /// `---`, `:--`, `--:`, `:-:` (any number of dashes).

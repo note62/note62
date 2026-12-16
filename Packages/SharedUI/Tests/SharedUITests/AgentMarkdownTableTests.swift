@@ -43,13 +43,19 @@ import Testing
     }
 
     @Test func everyPrefixOfAStreamingTableGivesSensibleBlocks() throws {
-        let full = "Text\n\n| A | B |\n|---|:-:|\n| 1 | 2 |\n| 3 | 4 |\n\nKonec"
-        var tables = 0
+        let full = "Text\n\n| A | B | C |\n|---|:-:|:--|\n| 1 | 2 | 3 |\n| 3 | 4 | 5 |\n\nKonec"
+        var seen = false
         for count in 0...full.count {
-            let blocks = AgentMarkdown.blocks(String(full.prefix(count)))
-            if blocks.contains(where: { table($0) != nil }) { tables += 1 }
+            let hasTable = AgentMarkdown.blocks(String(full.prefix(count))).contains { table($0) != nil }
+            if hasTable { seen = true }
+            // From the first prefix that has the table on, every longer one keeps it (the text does not jump back).
+            if seen { #expect(hasTable, "prefix \(count) lost the table") }
         }
-        #expect(tables > 0)
+        #expect(seen)
+        // The delimiter row on its way, also with a lone colon at its end.
+        for text in ["| A | B |\n|---|:", "| A | B | C |\n|---|:-:|:", "| A | B | C |\n|---|:-"] {
+            #expect(table(AgentMarkdown.blocks(text).first) != nil, "\(text)")
+        }
         // The delimiter row being written (fewer cells) is already a table with an empty body.
         let partial = try #require(table(AgentMarkdown.blocks("| A | B |\n|---|").first))
         #expect(partial.header == ["A", "B"])
@@ -76,6 +82,13 @@ import Testing
         #expect(blocks.count == 1)
         #expect(list.items.count == 2)
         #expect(table(list.items[0].children.first)?.rows == [["1"]])
+    }
+
+    @Test func anItemOrAHeadingIsNeitherAHeaderNorARowOfATable() {
+        #expect(AgentMarkdown.blocks("- a | b\n|---|---|").allSatisfy { table($0) == nil })
+        #expect(AgentMarkdown.blocks("# Title | x\n|---|---|").allSatisfy { table($0) == nil })
+        let blocks = AgentMarkdown.blocks("| A |\n|---|\n| 1 |\n- a | b\n# H | x")
+        #expect(table(blocks.first)?.rows == [["1"]])
     }
 
     @Test func aTableInACodeFenceStaysCode() {
