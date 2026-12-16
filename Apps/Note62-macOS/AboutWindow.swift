@@ -3,30 +3,26 @@ import SharedUI
 import SwiftUI
 import ThemeKit
 
-/// The "About Note62" window (docs/09): logo, name, slogan, version, copyright, links and, in the direct version,
-/// the update check. A single fixed-size window in the look of the app (solid background, `AppButtonStyle`).
+/// The "About Note62" window (docs/09): logo, version, copyright, links and, in the direct version, the update check.
+/// A single fixed-size window without a title bar, always in the dark look on the glow background of the website.
 struct AboutWindowView: View {
     let updater: AppUpdater
     @Environment(AppearanceModel.self) private var appearance
-    @Environment(\.colorScheme) private var colorScheme
     @Environment(\.colorSchemeContrast) private var contrast
     @Environment(\.openWindow) private var openWindow
     @State private var copied = false
 
     private let info = AboutInfo(infoDictionary: Bundle.main.infoDictionary)
-    private var chrome: ChromePalette { ChromePalette(appearance.active(colorScheme, contrast)) }
+    /// The window is always dark (the background is the dark one of the website), whatever the system look is.
+    private var chrome: ChromePalette { ChromePalette(appearance.active(.dark, contrast)) }
 
     var body: some View {
         VStack(spacing: 14) {
             Image("Logo")
                 .resizable()
                 .scaledToFit()
-                .frame(height: 48)
-                .accessibilityHidden(true)
-            VStack(spacing: 4) {
-                Text(verbatim: "Note62").font(chrome.font(22, .semibold)).foregroundStyle(chrome.text)
-                Text("A diamond among note-taking apps").font(chrome.font(12, .regular)).foregroundStyle(chrome.muted)
-            }
+                .frame(height: 56)
+                .accessibilityLabel(Text(verbatim: "Note62"))
             Text(info.versionLine)
                 .font(chrome.font(12, .medium))
                 .foregroundStyle(chrome.text)
@@ -49,13 +45,17 @@ struct AboutWindowView: View {
             .buttonStyle(AppButtonStyle(.secondary, palette: chrome))
         }
         .padding(.horizontal, 28)
-        .padding(.vertical, 24)
+        .padding(.top, 40)
+        .padding(.bottom, 24)
         .frame(width: 400)
         .fixedSize()
-        .background(chrome.background)
+        .background(AboutBackground())
+        .background(AboutWindowConfigurator())
         .environment(\.chrome, chrome)
-        .preferredColorScheme(appearance.preferredColorScheme)
-        .tint(appearance.active(colorScheme, contrast).tint)
+        .environment(\.colorScheme, .dark)
+        .preferredColorScheme(.dark)
+        .tint(appearance.active(.dark, contrast).tint)
+        .ignoresSafeArea()
     }
 
     private func copyVersion() {
@@ -67,6 +67,47 @@ struct AboutWindowView: View {
             copied = false
         }
     }
+}
+
+/// The background of the website: an almost black base with a blue glow (radial gradient) in the lower part.
+private struct AboutBackground: View {
+    var body: some View {
+        ZStack {
+            Color(red: 0x0B / 255, green: 0x0B / 255, blue: 0x0D / 255)
+            GeometryReader { proxy in
+                RadialGradient(
+                    stops: [
+                        .init(color: Color(red: 0x1D / 255, green: 0x3D / 255, blue: 0x77 / 255), location: 0),
+                        .init(color: Color(red: 0x15 / 255, green: 0x2B / 255, blue: 0x55 / 255), location: 0.3),
+                        .init(color: Color(red: 0x12 / 255, green: 0x25 / 255, blue: 0x48 / 255), location: 0.5),
+                        .init(color: Color(red: 0x0F / 255, green: 0x19 / 255, blue: 0x2F / 255), location: 0.7),
+                        .init(color: Color(red: 0x0D / 255, green: 0x14 / 255, blue: 0x21 / 255), location: 0.85),
+                        .init(color: Color(red: 0x0B / 255, green: 0x0B / 255, blue: 0x0D / 255), location: 1),
+                    ],
+                    center: UnitPoint(x: 0.5, y: 1.0),
+                    startRadius: 0,
+                    endRadius: max(proxy.size.width, proxy.size.height) * 0.9)
+            }
+        }
+    }
+}
+
+/// Leaves only the close button of the window (no minimize, no zoom) and lets the window be dragged by its background.
+private struct AboutWindowConfigurator: NSViewRepresentable {
+    func makeNSView(context: Context) -> NSView {
+        let view = NSView()
+        DispatchQueue.main.async { [weak view] in
+            guard let window = view?.window else { return }
+            window.titlebarAppearsTransparent = true
+            window.titleVisibility = .hidden
+            window.isMovableByWindowBackground = true
+            window.standardWindowButton(.miniaturizeButton)?.isHidden = true
+            window.standardWindowButton(.zoomButton)?.isHidden = true
+        }
+        return view
+    }
+
+    func updateNSView(_ nsView: NSView, context: Context) {}
 }
 
 /// Replaces the system "About Note62" panel with the window above (one window: a second call only shows it).

@@ -117,22 +117,6 @@
         }
       }
     },
-    "A diamond among note-taking apps": {
-      "localizations": {
-        "cs": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Diamant mezi poznámkovými aplikacemi"
-          }
-        },
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "A diamond among note-taking apps"
-          }
-        }
-      }
-    },
     "A message can hold up to %lld images.": {
       "localizations": {
         "cs": {
