@@ -46,7 +46,7 @@ public struct S3Configuration: Sendable, Equatable, Codable {
     }
 
     /// `key` is the full object key (with the prefix), `nil` for the bucket itself. `query` is already encoded.
-    func target(key: String?, query: String) -> Target? {
+    func target(key: String?, query: String, normalizingKey: Bool = true) -> Target? {
         guard let scheme = endpoint.scheme?.lowercased(), scheme == "http" || scheme == "https",
             let endpointHost = endpoint.host
         else { return nil }
@@ -57,7 +57,9 @@ public struct S3Configuration: Sendable, Equatable, Codable {
         for part in endpoint.path.split(separator: "/") { path += "/" + S3Encoding.encode(String(part)) }
         if addressing == .pathStyle { path += "/" + S3Encoding.encode(bucket) }
         if let key {
-            path += "/" + S3Encoding.encode(key.precomposedStringWithCanonicalMapping, keepSlash: true)
+            path +=
+                "/"
+                + S3Encoding.encode(normalizingKey ? key.precomposedStringWithCanonicalMapping : key, keepSlash: true)
         } else if addressing == .virtualHost {
             path += "/"  // the bucket itself: `/` on its own host, `/bucket` (no slash) in the path
         }

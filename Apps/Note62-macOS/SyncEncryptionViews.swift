@@ -13,6 +13,7 @@ struct SyncEncryptionSection: View {
     let service: SyncService
     @State private var sheet: PasswordSheet.Mode?
     @State private var confirmsRenewal = false
+    @State private var confirmsRemoval = false
     @Environment(\.chrome) private var chrome
 
     var body: some View {
@@ -49,6 +50,18 @@ struct SyncEncryptionSection: View {
         } message: {
             Text("The current recovery key stops working.")
         }
+        .confirmationDialog(
+            "Remove the recovery key without a replacement?", isPresented: $confirmsRemoval, titleVisibility: .visible
+        ) {
+            Button("Remove the Recovery Key", role: .destructive) { Task { await model.removeRecoveryKey() } }
+            Button("Cancel", role: .cancel) {}
+        } message: {
+            Text(
+                // swiftlint:disable:next line_length
+                "Only the password opens the vault from now on, and a forgotten password cannot be reset. The old words stop working, except on a copy of the server made before (a backup)."
+            )
+        }
+        .task(id: service.isEncrypted) { await model.loadRecoveryKeyState() }
         .sheet(isPresented: showsRecoveryKey) {
             RecoveryKeySheet(model: model)
         }
@@ -98,6 +111,15 @@ struct SyncEncryptionSection: View {
                 .buttonStyle(AppButtonStyle(.secondary, palette: chrome))
             Button("Forgot the password?") { sheet = .recover }
                 .buttonStyle(AppButtonStyle(.secondary, palette: chrome))
+                .disabled(model.hasRecoveryKey == false)
+        }
+        if model.hasRecoveryKey == true {
+            Button("Remove the Recovery Key…") { confirmsRemoval = true }
+                .buttonStyle(AppButtonStyle(.secondary, palette: chrome))
+        } else if model.hasRecoveryKey == false {
+            Text("This vault has no recovery key. A forgotten password cannot be reset.")
+                .font(.callout)
+                .foregroundStyle(.secondary)
         }
         SyncKeySharingRow(model: model)
     }

@@ -14,13 +14,22 @@ struct S3Session: Sendable {
         return configuration.prefix.isEmpty ? name : configuration.prefix + "/" + name
     }
 
+    /// The object key of a name as the server spells it (not normalized): only for what addresses a name that is not
+    /// in NFC (``S3Adapter/removeUnaddressableName(_:)``).
+    func rawKey(_ name: String) -> String {
+        configuration.prefix.isEmpty ? name : configuration.prefix + "/" + name
+    }
+
     /// Sends a request signed with the current credential (unsigned for an anonymous account). `key` is the full
     /// object key, `nil` for the bucket. 401 and 403 are an authentication failure (``SyncAdapterError/unauthorized``).
     func send(
         _ method: String, key: String? = nil, query: [(name: String, value: String)] = [],
-        headers: [String: String] = [:], body: Data? = nil
+        headers: [String: String] = [:], body: Data? = nil, normalizingKey: Bool = true
     ) async throws -> WebDAVResponse {
-        guard let target = configuration.target(key: key, query: S3Encoding.query(query)) else {
+        guard
+            let target = configuration.target(
+                key: key, query: S3Encoding.query(query), normalizingKey: normalizingKey)
+        else {
             throw SyncAdapterError.server("invalid S3 endpoint")
         }
         var allHeaders = headers

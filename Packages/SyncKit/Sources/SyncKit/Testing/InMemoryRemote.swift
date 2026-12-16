@@ -18,6 +18,12 @@ public actor InMemoryRemoteServer {
 
     public init() {}
 
+    /// The raw names a client asked to remove (``InMemorySyncAdapter/removeUnaddressableName(_:)``); the in-memory
+    /// store cannot hold two names that are the same after normalization, so it only remembers them.
+    public private(set) var removedRawNames: [String] = []
+
+    func recordRemoval(of name: String) { removedRawNames.append(name) }
+
     // MARK: Inspection and actions of "another client"
 
     public func paths() -> [String] { files.keys.sorted() }
@@ -189,7 +195,17 @@ public struct InMemorySyncAdapter: SyncAdapter {
         self.hooks = hooks
     }
 
-    public func listingProblems() async -> [ListingIssue] { issues }
+    public func listingProblems() async -> [ListingIssue] {
+        let removed = Set(await server.removedRawNames)
+        return issues.filter { !removed.contains($0.name) }
+    }
+
+    public func removeUnaddressableName(_ issue: ListingIssue) async throws {
+        try await run("removeUnaddressableName", issue.name) {
+            guard issue.kind == .nameNotNFC else { throw SyncAdapterError.rejected("not a name in another form") }
+            await server.recordRemoval(of: issue.name)
+        }
+    }
 
     private var enforce: Bool { capabilities.contains(.conditionalWrite) }
     private var withHash: Bool { capabilities.contains(.contentHash) }

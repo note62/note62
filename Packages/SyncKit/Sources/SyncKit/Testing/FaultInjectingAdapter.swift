@@ -16,6 +16,10 @@ public struct FaultInjectingAdapter: SyncAdapter {
 
     public func listingProblems() async -> [ListingIssue] { await base.listingProblems() }
 
+    public func removeUnaddressableName(_ issue: ListingIssue) async throws {
+        try await run("removeUnaddressableName", issue.name) { try await base.removeUnaddressableName(issue) }
+    }
+
     private func run<T: Sendable>(
         _ operation: String, _ path: String, _ body: @Sendable () async throws -> T
     ) async throws -> T {

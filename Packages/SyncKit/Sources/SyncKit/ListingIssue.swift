@@ -85,4 +85,9 @@ public struct ListingIssue: Sendable, Equatable, Hashable, Codable {
 extension SyncAdapter {
     /// Adapters that leave names out of a listing say which; the default is none.
     public func listingProblems() async -> [ListingIssue] { [] }
+
+    /// Adapters that cannot address a name by the way the server spells it refuse to repair it.
+    public func removeUnaddressableName(_ issue: ListingIssue) async throws {
+        throw SyncAdapterError.rejected("the adapter cannot remove this name")
+    }
 }

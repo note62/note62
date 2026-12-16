@@ -87,7 +87,7 @@ extension SyncSettingsModel {
         await finishRecoveryDecision()
     }
 
-    private func finishRecoveryDecision() async {
+    func finishRecoveryDecision() async {
         encryptionStep = .idle
         let enable = enablesAfterRecoveryKey
         enablesAfterRecoveryKey = false
@@ -255,6 +255,7 @@ extension SyncSettingsModel {
 
     private func showRenewedRecoveryKey(thenEnable: Bool) async throws {
         let recovery = try await service.renewRecoveryKey()
+        hasRecoveryKey = true
         enablesAfterRecoveryKey = thenEnable
         encryptionStep = .recoveryKey(recovery)
     }
@@ -279,7 +280,7 @@ extension SyncSettingsModel {
         understandsPasswordLoss = false
     }
 
-    private func fail(_ error: any Error) {
+    func fail(_ error: any Error) {
         setupError = (error as? SyncSetupError) ?? .keychain((error as NSError).localizedDescription)
         askAboutRecoveryKeyIfNeeded()
     }

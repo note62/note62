@@ -62,6 +62,8 @@ public final class SyncSettingsModel {
     /// The user confirmed that a lost password cannot be recovered without the recovery key.
     public var understandsPasswordLoss = false
     public internal(set) var encryptionStep: EncryptionStep = .idle
+    /// Whether the vault on the server has a recovery key; `nil` while that is not known (SyncSettingsModel+RecoveryKey.swift).
+    public internal(set) var hasRecoveryKey: Bool?
     /// Whether the vault key is shared through iCloud Keychain (SyncSettingsModel+KeySharing.swift).
     public internal(set) var keySharing: KeySharingState = .unavailable
     /// Whether the confirmation of the recovery key turns the synchronization on (it was set up just now).

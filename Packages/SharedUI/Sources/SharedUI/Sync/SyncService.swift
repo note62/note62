@@ -99,7 +99,7 @@ public final class SyncService {
     public private(set) var collisions: [[String]] = []
     /// Names on the server that the listings left out (not in NFC, colliding, not ours, not opening): they are not
     /// synchronized. See ``listingIssueGroups``.
-    public private(set) var listingIssues: [ListingIssue] = []
+    public internal(set) var listingIssues: [ListingIssue] = []
     /// When the next run starts by itself (after a failure: when the retry comes), `nil` when none is planned.
     public private(set) var nextRun: Date?
     /// How many conflicts wait for the user (``SyncEngine/conflicts(includeResolved:)``).

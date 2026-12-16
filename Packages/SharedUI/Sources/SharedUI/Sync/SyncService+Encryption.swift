@@ -164,7 +164,7 @@ extension SyncService {
         }
     }
 
-    private func setRecoveryKeyPending(_ pending: Bool) throws {
+    func setRecoveryKeyPending(_ pending: Bool) throws {
         guard account.recoveryKeyPending != pending else { return }
         var updated = account
         updated.recoveryKeyPending = pending

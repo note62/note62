@@ -169,7 +169,7 @@ Po rozbalení se klíč ještě ověří proti `keyCheck`.
 
 - `create` jen na prázdném úložišti; hlavička se zapíše `createOnly`.
 - `changePassword` a `resetPassword` (klíčem pro obnovení) zapíší novou sůl a nonce a přebalí **týž** klíč, podmíněně podle verze hlavičky. Změna hesla tedy neodvolá staré hlavičky (kdo má starou hlavičku a staré heslo, klíč dál otevře).
-- `setRecoveryKey` nahradí klíč pro obnovení.
+- `setRecoveryKey` nahradí klíč pro obnovení, `removeRecoveryKey` ho zruší bez náhrady (z hlavičky zmizí `recoveryWrap`, data se nemění).
 - Vypnout šifrování nejde; konec = odebrat přihlašovací údaje a nastavit účet znovu.
 - **Síla hesla** (aplikace): aspoň 12 znaků a 5 různých po NFC (`SyncEncryptionPassword`, `SyncEncryption.swift`).
 - **Keychain:** služba `com.note62.sync.key`, účet = UUID vaultu malými písmeny, `kSecAttrAccessibleAfterFirstUnlockThisDeviceOnly`, bez biometrie, nesynchronizuje se. Nové zařízení vždy chce heslo nebo klíč pro obnovení.

@@ -141,6 +141,10 @@ public protocol SyncAdapter: Sendable {
     /// What the latest listings left out (names the store cannot address, collisions); the engine reports it in
     /// ``SyncReport/listingIssues``. Adapters that leave nothing out keep the default (none).
     func listingProblems() async -> [ListingIssue]
+    /// Deletes the object a ``ListingIssue/Kind/nameNotNFC`` issue names, by the name the server reports (not
+    /// normalized), so that the local file of the same name in NFC can take its place on the next run. Only the user
+    /// asks for it, and only for a file that exists locally. A missing object is not an error. The default refuses.
+    func removeUnaddressableName(_ issue: ListingIssue) async throws
 }
 
 enum RemoteVersion {

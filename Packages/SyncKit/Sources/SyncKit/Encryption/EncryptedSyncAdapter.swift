@@ -310,6 +310,9 @@ public struct PlaintextGuardAdapter: SyncAdapter {
 
     public func stat(_ path: String) async throws -> RemoteFileInfo? { try await inner.stat(path) }
     public func listingProblems() async -> [ListingIssue] { await inner.listingProblems() }
+    public func removeUnaddressableName(_ issue: ListingIssue) async throws {
+        try await inner.removeUnaddressableName(issue)
+    }
     public func read(_ path: String) async throws -> RemoteFile { try await inner.read(path) }
 
     public func write(_ path: String, data: Data, condition: WriteCondition) async throws -> RemoteFileInfo {

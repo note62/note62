@@ -228,7 +228,7 @@ Volba **„Šifrovat data na serveru“** zašifruje názvy i obsah všech soubo
 - Jde zapnout jen na **prázdném** serveru a při vypnuté synchronizaci („Pro šifrování nejdřív vypněte synchronizaci a použijte prázdný server.“). Vypnout ho později nejde.
 - Zadáte „Heslo k šifrování“ (aspoň 12 znaků, ne jen několik různých), potvrdíte „Rozumím, že ztracené heslo nejde obnovit“ a „Založit šifrovaný vault“. Pak si uložíte klíč pro obnovení (24 slov) a potvrdíte „Klíč pro obnovení jsem uložil(a) na bezpečné místo“; teprve potom se začne synchronizovat.
 - Na dalším Macu stačí nastavit stejný server a zadat heslo („Odemknout“). Klíč se ukládá jen do Klíčenky daného Macu, nesdílí se přes iCloud.
-- Později: „Změnit heslo…“, „Nový klíč pro obnovení…“, „Zapomněli jste heslo?“. Změna hesla neodvolá staré heslo – kdo ho zná, data dál otevře; při úniku hesla založte nový šifrovaný vault.
+- Později: „Změnit heslo…“, „Nový klíč pro obnovení…“, „Odebrat klíč pro obnovení…“ (bez náhrady; vault pak otevře jen heslo), „Zapomněli jste heslo?“. Změna hesla neodvolá staré heslo – kdo ho zná, data dál otevře; při úniku hesla založte nový šifrovaný vault.
 - Bez hesla i klíče pro obnovení jsou šifrovaná data na serveru ztracená (poznámky na vašich Macích zůstanou).
 
 Se serverem `note62d` v režimu šifrovaného přenosu se aplikace připojí stejně (zadá heslo, které nastavil správce serveru). Když správce zapne šifrovaný přenos na serveru, se kterým se už synchronizujete, aplikace přestane synchronizovat a v nastavení ukáže „Server teď vyžaduje šifrování“; po zadání hesla pokračuje se stejným účtem a přenese jen změny. Pokud server šifrování později vypne, aplikace nic nenahraje; zpět na nešifrovaný přenos přejdete odebráním přihlašovacích údajů a novým nastavením.

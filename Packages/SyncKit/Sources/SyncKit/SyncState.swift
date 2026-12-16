@@ -200,6 +200,9 @@ public enum SyncError: Error, Equatable, Sendable {
     /// folder), not a deletion by the user. Nothing was changed. Repeat with
     /// ``SyncOptions/allowMassLocalDeletion`` after the user confirms.
     case suspiciousLocalDeletion(missing: Int, known: Int)
+    /// ``SyncEngine/replaceRemoteName(_:)`` was asked for something it does not do: the issue is not a name in another
+    /// Unicode form, or the vault has no file that could take its place (the remote copy would be the only one).
+    case cannotReplaceRemoteName(String)
 }
 
 /// Storage of the sync state and of the content of base versions (needed for the three-way merge of text).
