@@ -125,6 +125,10 @@ private struct AttachmentRow: View {
             Button(item.isDiagramBlock ? "Go to Diagram in Note" : "Go to Link in Note") { reveal(item.line) }
         }
         .onHover(perform: hover)
+        .onDisappear {
+            hoverTask?.cancel()
+            previewing = false
+        }
         .popover(isPresented: $previewing, arrowEdge: .leading) {
             if let url = previewURL {
                 AttachmentThumbnail(url: url, isPDF: item.group == .pdf).solidPopover()
@@ -171,25 +175,29 @@ private struct AttachmentThumbnail: View {
     }
 
     private func load() async {
-        if isPDF {
-            let page = PDFDocument(url: url)?.page(at: 0)
-            image = page?.thumbnail(of: CGSize(width: 640, height: 640), for: .cropBox)
-        } else {
-            let cg = await Task.detached(priority: .utility) { Self.thumbnail(of: url) }.value
-            image =
-                cg.map { NSImage(cgImage: $0, size: NSSize(width: $0.width / 2, height: $0.height / 2)) }
-                ?? NSImage(contentsOf: url)
-        }
+        let isPDF = isPDF
+        let picture = await Task.detached(priority: .utility) { Self.picture(of: url, isPDF: isPDF) }.value
+        guard !Task.isCancelled else { return }
+        image = picture.map { NSImage(cgImage: $0, size: NSSize(width: $0.width / 2, height: $0.height / 2)) }
         failed = image == nil
     }
 
-    private nonisolated static func thumbnail(of url: URL) -> CGImage? {
-        guard let source = CGImageSourceCreateWithURL(url as CFURL, nil) else { return nil }
-        let options: [CFString: Any] = [
-            kCGImageSourceCreateThumbnailFromImageAlways: true,
-            kCGImageSourceCreateThumbnailWithTransform: true,
-            kCGImageSourceThumbnailMaxPixelSize: 640,
-        ]
-        return CGImageSourceCreateThumbnailAtIndex(source, 0, options as CFDictionary)
+    /// Reads the file off the main thread: the first page of a PDF, or a thumbnail of an image.
+    private nonisolated static func picture(of url: URL, isPDF: Bool) -> CGImage? {
+        if isPDF {
+            let page = PDFDocument(url: url)?.page(at: 0)
+            return page?.thumbnail(of: CGSize(width: 640, height: 640), for: .cropBox)
+                .cgImage(forProposedRect: nil, context: nil, hints: nil)
+        }
+        if let source = CGImageSourceCreateWithURL(url as CFURL, nil) {
+            let options: [CFString: Any] = [
+                kCGImageSourceCreateThumbnailFromImageAlways: true,
+                kCGImageSourceCreateThumbnailWithTransform: true,
+                kCGImageSourceThumbnailMaxPixelSize: 640,
+            ]
+            if let found = CGImageSourceCreateThumbnailAtIndex(source, 0, options as CFDictionary) { return found }
+        }
+        // What ImageIO cannot read (an SVG).
+        return NSImage(contentsOf: url)?.cgImage(forProposedRect: nil, context: nil, hints: nil)
     }
 }

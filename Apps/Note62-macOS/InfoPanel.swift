@@ -1,8 +1,8 @@
 import SharedUI
 import SwiftUI
 
-/// The Info section of the Note tab (docs/09): where the note is, when it was made and changed, how big it is and whether it is
-/// encrypted.
+/// The Info section of the Note tab (docs/09): where the note is, when it was made and changed, how big it is and
+/// whether it is encrypted.
 struct InfoPanel: View {
     let session: VaultSession
     @State private var info: NoteInfo?

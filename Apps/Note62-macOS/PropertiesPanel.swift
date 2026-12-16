@@ -5,8 +5,8 @@ import SharedUI
 import SwiftUI
 import TasksKit
 
-/// The Properties section of the Note tab (docs/09): the frontmatter of the open note as fields, each with the editor of its type. A
-/// change is an edit of the open editor (`OpenNote.editProperties`), so it is saved like typing, ⌘Z takes it back,
+/// The Properties section of the Note tab (docs/09): the frontmatter of the open note as fields, each with the editor
+/// of its type. A change is an edit of the open editor (`OpenNote.editProperties`), so it is saved like typing, ⌘Z takes it back,
 /// and nothing writes the file behind the editor.
 struct PropertiesPanel: View {
     let session: VaultSession
@@ -15,6 +15,8 @@ struct PropertiesPanel: View {
     @State private var adding: AddKind?
     /// The last change was refused (it would have damaged the text), so it was not applied.
     @State private var refused = false
+    /// The folding of the section (the key of `PanelSection`): adding a property unfolds it.
+    @AppStorage("N62PanelSectionFolded.note.properties") private var folded = false
     @Environment(\.chrome) private var chrome
 
     var body: some View {
@@ -108,6 +110,7 @@ struct PropertiesPanel: View {
         Menu {
             ForEach(AddKind.allCases) { kind in
                 Button {
+                    folded = false
                     adding = kind
                 } label: {
                     Label(kind.title, icon: kind.symbol)

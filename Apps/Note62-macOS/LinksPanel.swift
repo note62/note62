@@ -6,31 +6,38 @@ import TasksKit
 import VaultKit
 
 /// What the open note links to, read from its text (not from the index), so it follows the changes that are not saved
-/// yet. The first reading is at once, typing in the editor is followed after a short pause.
+/// yet. It is computed off the main thread, and again when the tree of the vault or the aliases change. A change of
+/// the text is followed after a short pause; the first reading of a note and a change of the vault are at once.
 struct NoteReferencesLoader: ViewModifier {
     let session: VaultSession
     @Binding var references: NoteReferences
     @State private var loadedPath: String?
+    @State private var loadedText: String?
 
     private struct Key: Equatable {
         let path: String?
         let text: String?
-        let tree: Int
+        let links: Int
     }
 
     func body(content: Content) -> some View {
         content.task(
-            id: Key(path: session.openNote?.path, text: session.openNote?.text, tree: session.treeRevision)
+            id: Key(path: session.openNote?.path, text: session.openNote?.text, links: session.linkRevision)
         ) {
             guard let note = session.openNote, !session.showsNonNote else {
                 references = NoteReferences()
                 loadedPath = nil
+                loadedText = nil
                 return
             }
-            if loadedPath == note.path { try? await Task.sleep(for: .milliseconds(200)) }
+            let text = note.text
+            if loadedPath == note.path, loadedText != text { try? await Task.sleep(for: .milliseconds(200)) }
             guard !Task.isCancelled else { return }
-            references = session.noteReferences(forText: note.text, note: note.path)
+            let found = await session.noteReferences(forText: text, note: note.path)
+            guard !Task.isCancelled else { return }
+            references = found
             loadedPath = note.path
+            loadedText = text
         }
     }
 }
@@ -146,7 +153,7 @@ struct LinksPanel: View {
                             ? String(localized: "\(link.title), the note does not exist") : link.title)
                 )
                 .contextMenu { menu(for: link) }
-                if link.isBroken {
+                if link.isBroken, canCreate(link) {
                     Button {
                         create(link)
                     } label: {
@@ -178,12 +185,17 @@ struct LinksPanel: View {
 
     @ViewBuilder private func menu(for link: OutgoingNoteLink) -> some View {
         if link.isBroken {
-            Button("Create Note") { create(link) }
+            if canCreate(link) { Button("Create Note") { create(link) } }
         } else {
             Button("Open") { session.open(link) }
             Button("Open in New Tab") { session.open(link, inNewTab: true) }
         }
         Button("Go to Link in Note") { reveal(line: link.line) }
+    }
+
+    /// A link that names a place outside the vault has nothing to create.
+    private func canCreate(_ link: OutgoingNoteLink) -> Bool {
+        notePath.map { link.newNoteSpot(from: $0) != nil } ?? false
     }
 
     private func create(_ link: OutgoingNoteLink) {
