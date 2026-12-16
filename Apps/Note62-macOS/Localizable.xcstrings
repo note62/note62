@@ -26004,6 +26004,54 @@
           }
         }
       }
+    },
+    "The details are hidden: they could hold what the agent may not see.": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Podrobnosti jsou skryté: mohly by obsahovat to, co agent nesmí vidět."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The details are hidden: they could hold what the agent may not see."
+          }
+        }
+      }
+    },
+    "The agent sent neither the command nor the reason for the error.": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Agent neposlal příkaz ani důvod chyby."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The agent sent neither the command nor the reason for the error."
+          }
+        }
+      }
+    },
+    "The agent did not say why the call failed.": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Agent neřekl, proč volání selhalo."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The agent did not say why the call failed."
+          }
+        }
+      }
     }
   },
   "version": "1.0"

@@ -1,0 +1,69 @@
+import AgentKit
+import Foundation
+
+#if DEBUG
+import os
+#endif
+
+extension AgentPanelModel {
+    /// DEBUG builds only: what an update of a tool call (`tool_call`, `tool_call_update`) carries and what the panel made
+    /// of it, to see why the detail of a step shows no command or no reason of an error (#635). Only the shape is
+    /// logged (which fields came, their types and lengths, the decisions of the panel), never a value: not the command,
+    /// not a path, not a text of the agent. Release builds do not log anything.
+    func debugLog(_ call: ACPToolCall, card: AgentToolCard) {
+        #if DEBUG
+        Logger(subsystem: "app.note62", category: "agent-tool-calls").debug(
+            """
+            tool call kind=\(String(describing: call.kind), privacy: .public) \
+            status=\(String(describing: call.status), privacy: .public) \
+            title=\(Self.shape(of: call.title), privacy: .public) name=\(Self.shape(of: call.name), privacy: .public) \
+            locations=\(call.locations?.count ?? -1, privacy: .public) \
+            content=\(Self.shape(of: call.content), privacy: .public) \
+            rawInput=\(Self.shape(of: call.rawInput), privacy: .public) \
+            rawOutput=\(Self.shape(of: call.rawOutput), privacy: .public) | card status=\(card.status.rawValue, privacy: .public) \
+            hasCommand=\(AgentStepDescriber.commandString(card.rawInput) != nil, privacy: .public) \
+            rawUnsafe=\(card.rawUnsafe, privacy: .public) \
+            showsInput=\(card.step?.showsInput ?? false, privacy: .public) \
+            protected=\(card.step?.isProtected ?? false, privacy: .public) \
+            input=\(card.input != nil, privacy: .public) failure=\(card.failure?.rawValue ?? "-", privacy: .public) \
+            errorText=\(card.errorText != nil, privacy: .public) \
+            errorWithheld=\(card.errorWithheld, privacy: .public) exitCode=\(card.exitCode != nil, privacy: .public)
+            """)
+        #endif
+    }
+
+    #if DEBUG
+    private static func shape(of text: String?) -> String { text.map { "string(\($0.count))" } ?? "-" }
+
+    private static func shape(of content: [ACPToolContent]?) -> String {
+        guard let content else { return "-" }
+        let types = content.map { item -> String in
+            switch item {
+            case .text(let text): "text(\(text.count))"
+            case .diff: "diff"
+            case .terminal: "terminal"
+            case .other(let type): "other:\(type)"
+            }
+        }
+        return "[" + types.joined(separator: ",") + "]"
+    }
+
+    /// The type of a JSON value and the names of the fields of an object (the names are fixed words of the protocol or
+    /// of the tool, such as `command`).
+    private static func shape(of value: JSONValue?) -> String {
+        switch value {
+        case nil: return "-"
+        case .null?: return "null"
+        case .bool?: return "bool"
+        case .int?, .double?: return "number"
+        case .string(let text)?: return "string(\(text.count))"
+        case .array(let items)?: return "array(\(items.count))"
+        case .object(let fields)?:
+            let parts = fields.keys.sorted().map { key in
+                "\(key.prefix(24)):\(fields[key].map { shape(of: $0) } ?? "-")"
+            }
+            return "{" + parts.joined(separator: ",") + "}"
+        }
+    }
+    #endif
+}

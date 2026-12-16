@@ -75,6 +75,38 @@ extension AgentPanelModel {
         }
     }
 
+    /// What the agent said about the error of a failed call, for the detail of the line. It is shown (and kept in the
+    /// history) only when the call itself is open (`showsInput`: nothing in it touches what the agent may not see) and
+    /// the text passes `isSafeErrorText`; otherwise the line says that the detail is hidden. The text is shortened and
+    /// the paths in it are relative to the vault. As the category, it may come while the call is still "in progress".
+    static func recordError(
+        of call: ACPToolCall, on card: inout AgentToolCard, step: AgentStep, visibility: AgentStepVisibility, root: URL
+    ) {
+        if let raw = AgentStepFailure.errorText(content: call.content, rawOutput: call.rawOutput) {
+            let shown = AgentStepText.shortened(display(raw, root: root), limit: AgentStepFailure.errorTextLimit)
+            if step.showsInput, !card.rawUnsafe, AgentStepDescriber.isSafeErrorText(shown, visibility: visibility) {
+                card.reportedError = shown
+                card.reportedErrorWithheld = false
+            } else {
+                card.reportedError = nil
+                card.reportedErrorWithheld = true
+            }
+        }
+        guard card.status == .failed else {
+            card.errorText = nil
+            card.errorWithheld = false
+            return
+        }
+        // What a step may show only ever narrows: a call that turned out to touch something hidden keeps no text.
+        if step.showsInput, !card.rawUnsafe {
+            card.errorText = card.reportedError
+            card.errorWithheld = card.reportedErrorWithheld
+        } else {
+            card.errorText = nil
+            card.errorWithheld = true
+        }
+    }
+
     /// The command of a shell call, the arguments of a tool of Note62, or the words of the agent for the other calls
     /// that have no file to name (the detail of the line).
     static func inputDetail(of card: AgentToolCard, root: URL) -> String? {
@@ -82,7 +114,7 @@ extension AgentPanelModel {
             return AgentSteps.inputText(tool: tool, input: card.rawInput)
         }
         switch card.kind {
-        case .execute:
+        case .other where AgentStepDescriber.commandString(card.rawInput) != nil, .execute:
             guard let command = AgentStepDescriber.commandString(card.rawInput) else {
                 // The agent sent no command: what it sent (its title) is shown, not nothing.
                 return card.title.isEmpty ? nil : AgentStepText.shortened(card.title, limit: 400)

@@ -66,6 +66,18 @@ public struct AgentToolCard: Equatable, Sendable, Identifiable {
     var reportedFailure: AgentStepFailure?
     /// The exit code of a shell call, when the agent reported it.
     public var exitCode: Int?
+    /// What the agent said about the error of a failed call: shortened, with the paths relative to the vault, and only
+    /// when nothing in the call or in the text names what the agent may not see (docs/08).
+    public var errorText: String?
+    /// The call failed, but its error is not shown: the call or the text touches what the agent may not see.
+    public var errorWithheld = false
+    /// The last error text the agent sent while the call was not failed yet (the update that ends the call may carry
+    /// nothing), and whether it was left out.
+    var reportedError: String?
+    var reportedErrorWithheld = false
+    /// Whether the panel looked for the text of the error (false for a call restored from a record that is older than
+    /// the text of the error: it cannot say that the agent sent nothing).
+    var isErrorRecorded = true
     /// The call may have read notes it does not name (a search, a command): a note protected later may be in the
     /// conversation (docs/16).
     var evidenceUnknown = false

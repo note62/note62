@@ -302,6 +302,10 @@ enum AgentStepDescriber {
     static func isSafeInput(_ input: JSONValue?, visibility: AgentStepVisibility) -> Bool {
         guard let fields = input?.objectValue else { return true }
         let queryKeys: Set<String> = ["pattern", "query", "q", "tag", "heading", "view"]
+        // The words of the agent about the call (`description` of a shell call: "Count the notes (all of them)?") are a
+        // sentence, not a command: read as a shell command, a bracket or a question mark would close the whole input.
+        // They are only checked for protected names, and they are never shown.
+        let proseKeys: Set<String> = ["description", "reason", "explanation", "justification"]
         let pathKeys: Set<String> = [
             "path", "file_path", "filePath", "notebook_path", "source", "from", "folder", "directory", "dir",
         ]
@@ -313,7 +317,9 @@ enum AgentStepDescriber {
                 // A string the step could not keep whole is not classified from a part of it.
                 if text.count > keptLimit { return false }
                 if ["command", "cmd"].contains(key) { return true }
-                if queryKeys.contains(key) { return !namesProtected(text, visibility: visibility) }
+                if queryKeys.contains(key) || proseKeys.contains(key) {
+                    return !namesProtected(text, visibility: visibility)
+                }
                 if pathKeys.contains(key) {
                     if namesProtected(text, visibility: visibility) { return false }
                     if case .protected = target(path: text, folder: true, visibility) { return false }
@@ -338,6 +344,14 @@ enum AgentStepDescriber {
     static let keptLimit = 2000
     /// The most items of an array of the arguments that are kept; a longer array is not classified (never cut).
     static let keptItems = 40
+
+    /// The arguments of a call after an update: what the update brings on top of what is known. An update with
+    /// other fields (or none) does not take back the command the agent sent before.
+    static func merged(_ known: JSONValue?, with update: JSONValue?) -> JSONValue? {
+        guard let fresh = trimmed(update) else { return known }
+        guard case .object(let old)? = known, case .object(let new) = fresh else { return fresh }
+        return .object(old.merging(new) { _, new in new })
+    }
 
     static func trimmed(_ input: JSONValue?) -> JSONValue? {
         let keys: Set<String> = [
@@ -413,6 +427,9 @@ enum AgentStepDescriber {
             }
             // The agent sent no command: what it sent (its title) is what the detail shows.
             return finalize(AgentStep(.runCommand), inputSafe: safe && titleIsSafe(call.title, visibility))
+        case .other where commandString(call.input) != nil:
+            // An agent that does not say `execute` but sends a command is running one.
+            return describe(command: commandString(call.input) ?? "", visibility: visibility, safe: safe)
         case .fetch, .think, .other:
             let action: AgentStep.Action = call.kind == .fetch ? .fetch : call.kind == .think ? .think : .other
             let titleSafe = titleIsSafe(call.title, visibility)
@@ -453,6 +470,23 @@ enum AgentStepDescriber {
         }
         let titleSafe = titleIsSafe(call.title, visibility)
         return finalize(AgentStep(.searchNotes, targets), inputSafe: safe && titleSafe)
+    }
+
+    /// Whether the text of an error names nothing the agent may not see: no protected name in any spelling (as in
+    /// `namesProtected`) and no word that is a path to a protected note, folder or the index. The text of a failed
+    /// command can hold what the command printed (`cat Private.md` that failed half way), so this is the filter between
+    /// that and the panel and the history. It is not a proof: a text that holds the content of a note without naming it
+    /// cannot be told, which is why the text is short and why it is shown only when the call itself is open.
+    static func isSafeErrorText(_ text: String, visibility: AgentStepVisibility) -> Bool {
+        guard text.count <= textLimit, !namesProtected(text, visibility: visibility) else { return false }
+        let separators = CharacterSet.whitespacesAndNewlines.union(CharacterSet(charactersIn: "\"'`()[]<>,;:=|&"))
+        let words = text.components(separatedBy: separators).filter { !$0.isEmpty }.prefix(200)
+        for word in words where word.contains("/") || word.contains(".") {
+            let path = word.trimmingCharacters(in: CharacterSet(charactersIn: ".!?"))
+            guard !path.isEmpty else { continue }
+            if case .protected = target(path: path, folder: false, visibility) { return false }
+        }
+        return true
     }
 
     /// The title the agent gave a call is a sentence, not a command: it is only checked for protected names.

@@ -46,6 +46,32 @@ public enum AgentStepFailure: String, Equatable, Sendable, Codable {
         return joined.isEmpty ? nil : String(joined.prefix(2000))
     }
 
+    /// The most characters of an error text that the panel keeps.
+    static let errorTextLimit = 300
+
+    /// What the agent said about the error, in its own words: the text of its content and the `error`, `message` and
+    /// `stderr` of `rawOutput`. Not `output`, `stdout` or `formatted_output`: what a command printed is never shown.
+    /// Lines that are only the fence of a code block are dropped; the result is one line (not shortened yet).
+    static func errorText(content: [ACPToolContent]?, rawOutput: JSONValue?) -> String? {
+        var parts: [String] = []
+        for item in content ?? [] {
+            if case .text(let text) = item { parts.append(text) }
+        }
+        if let text = rawOutput?.stringValue {
+            parts.append(text)
+        } else if let fields = rawOutput?.objectValue {
+            for key in ["error", "message", "stderr"] {
+                if let text = fields[key]?.stringValue { parts.append(text) }
+            }
+        }
+        let lines = parts.joined(separator: "\n").prefix(2000)
+            .split(whereSeparator: \.isNewline)
+            .map { $0.trimmingCharacters(in: .whitespaces) }
+            .filter { !$0.isEmpty && !$0.allSatisfy { $0 == "`" || $0 == "~" } }
+        let joined = lines.joined(separator: " ")
+        return joined.isEmpty ? nil : joined
+    }
+
     /// The exit code a shell tool reported in `rawOutput` (`exit_code`, `exitCode`), when it did.
     static func exitCode(of output: JSONValue?) -> Int? {
         guard let fields = output?.objectValue else { return nil }

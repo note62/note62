@@ -1,0 +1,284 @@
+import AgentKit
+import Foundation
+import Testing
+import VaultKit
+
+@testable import SharedUI
+
+/// The command and the reason of the error of a failed call (docs/08, #635): what is shown, what is left out and what
+/// the line says when the agent sent nothing.
+@Suite struct AgentStepErrorTests {
+    private let visibility = AgentStepTests.visibility()
+
+    // MARK: The text of the error
+
+    @Test func theTextComesFromTheContentAndTheErrorFieldsButNotFromThePrintedOutput() {
+        #expect(
+            AgentStepFailure.errorText(content: [.text("```\nsh: x: not found\n```")], rawOutput: nil)
+                == "sh: x: not found")
+        #expect(
+            AgentStepFailure.errorText(content: nil, rawOutput: ["error": "denied", "stderr": "no"]) == "denied no")
+        #expect(
+            AgentStepFailure.errorText(content: nil, rawOutput: ["stdout": "a note", "output": "b", "exit_code": 1])
+                == nil)
+        #expect(AgentStepFailure.errorText(content: [.terminal(id: "t")], rawOutput: nil) == nil)
+        #expect(AgentStepFailure.errorText(content: [.text("  \n\n")], rawOutput: nil) == nil)
+    }
+
+    @Test func aTextThatNamesWhatTheAgentMayNotSeeIsNotSafe() {
+        #expect(AgentStepDescriber.isSafeErrorText("cat: Garden.md: No such file or directory", visibility: visibility))
+        #expect(!AgentStepDescriber.isSafeErrorText("cat: Private/a.md: Permission denied", visibility: visibility))
+        // Another spelling of the same name.
+        #expect(!AgentStepDescriber.isSafeErrorText("cannot open 'PRIVATE/a.md'", visibility: visibility))
+        #expect(!AgentStepDescriber.isSafeErrorText("line 3 of /x/secret/Diary/day.md", visibility: visibility))
+        #expect(!AgentStepDescriber.isSafeErrorText("bad .note62/index.sqlite", visibility: visibility))
+        #expect(!AgentStepDescriber.isSafeErrorText(String(repeating: "x ", count: 3000), visibility: visibility))
+    }
+
+    // MARK: The command from a later update
+
+    @Test func aLaterUpdateWithOtherFieldsDoesNotTakeBackTheCommand() {
+        let first: JSONValue = ["command": "git status"]
+        let later: JSONValue = ["description": "Show the state"]
+        let merged = AgentStepDescriber.merged(first, with: later)
+        #expect(AgentStepDescriber.commandString(merged) == "git status")
+        #expect(AgentStepDescriber.merged(first, with: [:]) == first)
+        #expect(AgentStepDescriber.commandString(AgentStepDescriber.merged(nil, with: first)) == "git status")
+        // The newer value of a field wins.
+        #expect(
+            AgentStepDescriber.commandString(AgentStepDescriber.merged(first, with: ["command": "git log"]))
+                == "git log")
+    }
+
+    @Test func theSentenceOfTheDescriptionDoesNotCloseTheCommand() {
+        let input: JSONValue = ["command": "git status", "description": "Show (and count) the changed notes?"]
+        #expect(AgentStepDescriber.isSafeInput(input, visibility: visibility))
+        let step = AgentStepDescriber.describe(
+            AgentStepCall(kind: .execute, name: nil, title: "Terminal", paths: [], input: input), visibility: visibility
+        )
+        #expect(step.showsInput)
+        // A description that names a protected note still closes it.
+        let named: JSONValue = ["command": "git status", "description": "Open Private/a.md"]
+        #expect(!AgentStepDescriber.isSafeInput(named, visibility: visibility))
+        // A command with an expansion stays closed, as before.
+        #expect(!AgentStepDescriber.describe(command: "ls *.md", visibility: visibility).showsInput)
+    }
+
+    @MainActor @Test func aCallOfKindOtherThatSendsACommandIsRunningIt() {
+        let step = AgentStepDescriber.describe(
+            AgentStepCall(kind: .other, name: nil, title: "Bash", paths: [], input: ["command": "git status"]),
+            visibility: visibility)
+        #expect(step.action == .runCommand)
+        #expect(step.showsInput)
+        let card = AgentToolCard(
+            id: "t", title: "Bash", kind: .other, status: .failed, detail: nil, paths: [],
+            rawInput: ["command": "git status"])
+        #expect(AgentPanelModel.inputDetail(of: card, root: AgentStepTests.root) == "git status")
+    }
+
+    // MARK: The line
+
+    private func item(_ configure: (inout AgentToolCard) -> Void) -> AgentStepItem? {
+        var step = AgentStep(.runCommand, [.program("git")])
+        step.showsInput = true
+        var card = AgentToolCard(id: "t", title: "Terminal", kind: .execute, status: .failed, detail: nil, paths: [])
+        card.step = step
+        configure(&card)
+        return AgentSteps.stepItem(AgentChatEntry(id: 1, kind: .toolCall(card)))
+    }
+
+    @Test func theLineOfAFailedCallShowsTheTextOfTheError() throws {
+        let line = try #require(
+            item {
+                $0.errorText = "fatal: not a git repository"; $0.input = "git status"
+            })
+        #expect(line.errorText == "fatal: not a git repository")
+        #expect(line.note == nil)
+        #expect(line.input == "git status")
+        #expect(AgentStepRow(id: 1, items: [line]).hasDetail)
+    }
+
+    @Test func aFailedCallWithNothingFromTheAgentSaysSo() throws {
+        let bare = try #require(item { _ in })
+        #expect(bare.note == .nothingSent)
+        #expect(bare.noteText == "The agent sent neither the command nor the reason for the error.")
+        let withCommand = try #require(item { $0.input = "git status" })
+        #expect(withCommand.noteText == "The agent did not say why the call failed.")
+        #expect(AgentStepRow(id: 1, items: [bare]).hasDetail)
+    }
+
+    @Test func aCallThatTouchesWhatIsHiddenSaysThatTheDetailIsHidden() throws {
+        let withheld = try #require(item { $0.errorWithheld = true })
+        #expect(withheld.note == .hidden)
+        #expect(withheld.errorText == nil)
+        #expect(withheld.noteText == "The details are hidden: they could hold what the agent may not see.")
+        var step = AgentStep(.readNote, [.protected])
+        step.showsInput = false
+        let closed = try #require(
+            item {
+                $0.step = step; $0.errorText = "text that must not be shown"
+            })
+        #expect(closed.errorText == nil)
+        #expect(closed.note == .hidden)
+    }
+
+    @Test func aCallThatDidNotFailShowsNoTextAndNoNote() throws {
+        let done = try #require(
+            item {
+                $0.status = .completed; $0.errorText = "old"
+            })
+        #expect(done.errorText == nil && done.note == nil)
+    }
+
+    // MARK: The history
+
+    private func roundTrip(_ card: AgentToolCard) throws -> AgentToolCard {
+        let data = try JSONEncoder().encode(StoredEntry(AgentChatEntry(id: 1, kind: .toolCall(card))))
+        let back = try JSONDecoder().decode(StoredEntry.self, from: data)
+        guard case .toolCall(let restored) = AgentChatEntry.Kind.restored(back).kind else {
+            Issue.record("expected a tool call")
+            return card
+        }
+        return restored
+    }
+
+    @Test func theTextOfTheErrorComesBackWithTheCardOnlyWhenTheCallIsOpen() throws {
+        var step = AgentStep(.runCommand, [.program("git")])
+        step.showsInput = true
+        var card = AgentToolCard(id: "t", title: "", kind: .execute, status: .failed, detail: nil, paths: [])
+        card.step = step
+        card.errorText = "fatal: not a git repository"
+        #expect(try roundTrip(card).errorText == "fatal: not a git repository")
+        card.step?.showsInput = false
+        let closed = try roundTrip(card)
+        #expect(closed.errorText == nil)
+        // A call that did not fail keeps no text.
+        card.step?.showsInput = true
+        card.status = .completed
+        #expect(try roundTrip(card).errorText == nil)
+    }
+
+    @Test func aRecordFromBeforeTheTextOfTheErrorDoesNotClaimThatTheAgentSentNothing() throws {
+        let json = """
+            {"toolCall":{"_0":{"id":"t","kind":"execute","status":"failed","paths":[],
+            "step":{"action":"runCommand","targets":[],"showsInput":true,"showsOutput":false}}}}
+            """
+        let stored = try JSONDecoder().decode(StoredEntry.self, from: Data(json.utf8))
+        guard case .toolCall(let card) = AgentChatEntry.Kind.restored(stored).kind else {
+            Issue.record("expected a tool call")
+            return
+        }
+        #expect(!card.isErrorRecorded)
+        #expect(AgentSteps.stepItem(AgentChatEntry(id: 1, kind: .toolCall(card)))?.note != .nothingSent)
+    }
+}
+
+/// The same through the panel with a scripted agent (no real agent is started).
+extension AgentPanelACPTests {
+    private func errorCard(_ panel: AgentPanelModel) -> AgentToolCard? {
+        for entry in panel.entries { if case .toolCall(let card) = entry.kind { return card } }
+        return nil
+    }
+
+    @Test func theCommandFromALaterUpdateAndTheTextOfTheErrorAreShown() async throws {
+        let setup = try await setup([
+            [
+                .toolCall(id: "t1", title: "Terminal", kind: "execute", status: "pending", rawInput: [:]),
+                .toolUpdate(
+                    id: "t1", status: "in_progress", text: nil,
+                    rawInput: ["command": "git status", "description": "Show it?"]),
+                // An update with other fields keeps the command.
+                .toolUpdate(id: "t1", status: "in_progress", text: nil, rawInput: ["description": "Show it?"]),
+                .toolUpdate(id: "t1", status: "failed", text: "fatal: not a git repository"),
+                .text("Done."),
+            ]
+        ])
+        defer { finish(setup) }
+        #expect(await ask(setup, "Status"))
+        let card = try #require(errorCard(setup.panel))
+        #expect(card.status == .failed)
+        #expect(card.input == "git status")
+        #expect(card.errorText == "fatal: not a git repository")
+        let item = try #require(AgentSteps.stepItem(AgentChatEntry(id: 1, kind: .toolCall(card))))
+        #expect(item.errorText == "fatal: not a git repository")
+        #expect(item.note == nil)
+    }
+
+    @Test func theTextOfTheErrorSentEarlierIsKeptWhenTheCallFailsWithNothingElse() async throws {
+        let setup = try await setup([
+            [
+                .toolCall(
+                    id: "t1", title: "Run ls", kind: "execute", status: "in_progress", rawInput: ["command": "ls"]),
+                .toolUpdate(
+                    id: "t1", status: "in_progress", text: nil,
+                    rawOutput: ["error": "ls: x: No such file", "exit_code": 1]),
+                .toolUpdate(id: "t1", status: "failed", text: nil),
+                .text("Done."),
+            ]
+        ])
+        defer { finish(setup) }
+        #expect(await ask(setup, "Run"))
+        let card = try #require(errorCard(setup.panel))
+        #expect(card.errorText == "ls: x: No such file")
+        #expect(card.exitCode == 1)
+    }
+
+    @Test func aFailedCallThatSentNothingSaysSo() async throws {
+        let setup = try await setup([
+            [
+                .toolCall(id: "t1", title: "Terminal", kind: "execute", status: "in_progress"),
+                .toolUpdate(id: "t1", status: "failed", text: nil),
+                .text("Done."),
+            ]
+        ])
+        defer { finish(setup) }
+        #expect(await ask(setup, "Run"))
+        let card = try #require(errorCard(setup.panel))
+        let item = try #require(AgentSteps.stepItem(AgentChatEntry(id: 1, kind: .toolCall(card))))
+        #expect(item.errorText == nil)
+        #expect(item.note == .nothingSent || item.note == .hidden)
+    }
+
+    @Test func anErrorThatNamesAnExcludedFolderIsLeftOut() async throws {
+        let setup = try await setup([
+            [
+                .toolCall(
+                    id: "t1", title: "Terminal", kind: "execute", status: "in_progress",
+                    rawInput: ["command": "python3 check.py"]),
+                .toolUpdate(id: "t1", status: "failed", text: "KeyError reading Personal/Diary.md"),
+                .text("Done."),
+            ]
+        ])
+        defer { finish(setup) }
+        setup.settings.addExcludedFolder("Personal")
+        #expect(await ask(setup, "Run"))
+        let card = try #require(errorCard(setup.panel))
+        #expect(card.errorText == nil)
+        #expect(card.errorWithheld)
+        let item = try #require(AgentSteps.stepItem(AgentChatEntry(id: 1, kind: .toolCall(card))))
+        #expect(item.note == .hidden)
+        // The command itself is still open: it names nothing protected.
+        #expect(item.input == "python3 check.py")
+    }
+
+    @Test func aFailedCommandInAnExcludedFolderShowsNeitherTheCommandNorTheError() async throws {
+        let setup = try await setup([
+            [
+                .toolCall(
+                    id: "t1", title: "cat Personal/Diary.md", kind: "execute", status: "in_progress",
+                    rawInput: ["command": "cat Personal/Diary.md"]),
+                .toolUpdate(id: "t1", status: "failed", text: "Dear diary, the text of the note"),
+                .text("Done."),
+            ]
+        ])
+        defer { finish(setup) }
+        setup.settings.addExcludedFolder("Personal")
+        #expect(await ask(setup, "Read"))
+        let card = try #require(errorCard(setup.panel))
+        #expect(card.input == nil)
+        #expect(card.errorText == nil)
+        let item = try #require(AgentSteps.stepItem(AgentChatEntry(id: 1, kind: .toolCall(card))))
+        #expect(item.input == nil && item.errorText == nil)
+        #expect(item.note == .hidden)
+    }
+}

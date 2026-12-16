@@ -155,6 +155,14 @@ public enum AgentStepText {
     }
 }
 
+/// Why the detail of a failed call has no text of the error.
+public enum AgentStepNote: Equatable, Sendable {
+    /// The call or the text of the error could name what the agent may not see.
+    case hidden
+    /// The agent sent no reason of the failure (and no command, when it is a command that has none).
+    case nothingSent
+}
+
 /// One tool call of the agent in the list of steps.
 public struct AgentStepItem: Identifiable, Equatable, Sendable {
     public let id: Int
@@ -167,12 +175,16 @@ public struct AgentStepItem: Identifiable, Equatable, Sendable {
 
     /// Why the call failed, when it is known.
     public var failure: AgentStepFailure?
+    /// What the agent said about the error, shortened (only of a failed call, and only when it may be shown).
+    public var errorText: String?
+    /// What to say in the detail of a failed call that has no text of the error.
+    public var note: AgentStepNote?
 
     public let title: String
 
     public init(
         id: Int, step: AgentStep, state: AgentStepState, input: String?, output: String?,
-        failure: AgentStepFailure? = nil
+        failure: AgentStepFailure? = nil, errorText: String? = nil, note: AgentStepNote? = nil
     ) {
         self.id = id
         self.step = step
@@ -180,7 +192,24 @@ public struct AgentStepItem: Identifiable, Equatable, Sendable {
         self.input = input
         self.output = output
         self.failure = failure
+        self.errorText = errorText
+        self.note = note
         title = AgentStepText.title(step, state: state, failure: failure)
+    }
+
+    /// The sentence for `note`.
+    public var noteText: String? {
+        switch note {
+        case .hidden?:
+            return String(localized: "The details are hidden: they could hold what the agent may not see.")
+        case .nothingSent?:
+            if step.action == .runCommand && input == nil {
+                return String(localized: "The agent sent neither the command nor the reason for the error.")
+            }
+            return String(localized: "The agent did not say why the call failed.")
+        case nil:
+            return nil
+        }
     }
 
     /// What the call touched, one text per thing (shown when the call touched more than one).
@@ -233,7 +262,10 @@ public struct AgentStepRow: Identifiable, Equatable, Sendable {
 
     /// There is something to show when the line is opened.
     public var hasDetail: Bool {
-        items.count > 1 || items.contains { $0.input != nil || $0.output != nil || !$0.objects.isEmpty }
+        items.count > 1
+            || items.contains {
+                $0.input != nil || $0.output != nil || $0.errorText != nil || $0.note != nil || !$0.objects.isEmpty
+            }
     }
 }
 
@@ -298,9 +330,18 @@ public enum AgentSteps {
             var output = step.showsOutput ? card.detail : nil
             // A command (also one recognised as a read or a search) shows how it ended, never what it printed.
             if !step.showsOutput, card.kind == .execute, let code = card.exitCode { output = exitCodeText(code) }
+            var note: AgentStepNote?
+            let errorText = state == .failed && step.showsInput ? card.errorText : nil
+            if state == .failed, errorText == nil {
+                if card.errorWithheld || !step.showsInput {
+                    note = .hidden
+                } else if card.isErrorRecorded {
+                    note = .nothingSent
+                }
+            }
             return AgentStepItem(
                 id: entry.id, step: step, state: state, input: step.showsInput ? card.input : nil, output: output,
-                failure: state == .failed ? card.failure : nil)
+                failure: state == .failed ? card.failure : nil, errorText: errorText, note: note)
         default:
             return nil
         }
