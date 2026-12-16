@@ -1,0 +1,272 @@
+import Foundation
+import Testing
+import VaultKit
+
+@testable import IndexKit
+
+/// Moving and renaming locked notes in an unlocked session (docs/16, "Přejmenování a přesun jiných poznámek"): their
+/// text is read in memory, the links in them and to them are fixed, and what is written back is encrypted.
+///
+/// The "encryption" of the tests is a reversible scrambling of the bytes (`FakeLocks`), enough to see that no readable
+/// text is on the disk; the real one is tested in SharedUI, with LockKit.
+final class FakeLocks: LockedNoteAccess, @unchecked Sendable {
+    let root: URL
+    private let lock = NSLock()
+    private(set) var reads = 0
+    private(set) var writes = 0
+
+    init(root: URL) { self.root = root }
+
+    static func scramble(_ data: Data) -> Data {
+        Data("N62FAKE\n".utf8) + Data(data.map { $0 ^ 0x5A }.reversed())
+    }
+
+    static func unscramble(_ data: Data) -> Data? {
+        let head = Data("N62FAKE\n".utf8)
+        guard data.starts(with: head) else { return nil }
+        return Data(data.dropFirst(head.count).reversed().map { $0 ^ 0x5A })
+    }
+
+    private func url(_ path: String) -> URL { root.appendingPathComponent(path + ".n62lock") }
+
+    /// Stores a note locked, as the app would after "Chránit heslem".
+    func seed(_ path: String, _ text: String) throws {
+        try FileManager.default.createDirectory(
+            at: url(path).deletingLastPathComponent(), withIntermediateDirectories: true)
+        try Self.scramble(Data(text.utf8)).write(to: url(path))
+    }
+
+    func read(_ path: String) throws -> (text: String, hasBOM: Bool) {
+        lock.withLock { reads += 1 }
+        guard let data = try? Data(contentsOf: url(path)) else { throw VaultError.notFound(path) }
+        guard let plain = Self.unscramble(data) else { throw VaultError.notUTF8(path) }
+        guard let text = NoteText.decode(plain) else { throw VaultError.notUTF8(path) }
+        return (text, plain.starts(with: [0xEF, 0xBB, 0xBF]))
+    }
+
+    func replace(_ path: String, with text: String, bom: Bool, ifUnchangedFrom expected: String) throws {
+        guard try NoteText.normalized(read(path).text) == NoteText.normalized(expected) else {
+            throw VaultError.conflict(path)
+        }
+        lock.withLock { writes += 1 }
+        try Self.scramble(Data((bom ? [0xEF, 0xBB, 0xBF] : []) + Array(text.utf8))).write(
+            to: url(path), options: .atomic)
+    }
+}
+
+// swiftlint:disable large_tuple
+struct LockedNoteRefactorTests {
+    /// A vault with `files`, the locked notes `locked` and protected attachments `protected` (their bytes are
+    /// scrambled), and a refactor that reads the locked notes through ``FakeLocks``.
+    private func fixture(
+        files: [String: String] = [:], locked: [String: String] = [:], protected: [String: String] = [:]
+    ) throws -> (fx: LinkFixture, locks: FakeLocks, refactor: LinkRefactor) {
+        let fx = try LinkFixture(files: files)
+        let locks = FakeLocks(root: fx.env.root)
+        for (path, text) in locked { try locks.seed(path, text) }
+        for (path, text) in protected {
+            try FileManager.default.createDirectory(
+                at: URL(fileURLWithPath: fx.env.path(path)).deletingLastPathComponent(),
+                withIntermediateDirectories: true)
+            try FakeLocks.scramble(Data(text.utf8)).write(to: URL(fileURLWithPath: fx.env.path(path + ".n62lock")))
+        }
+        return (fx, locks, LinkRefactor(vault: fx.env.vault, index: fx.index, locked: locks))
+    }
+
+    private func lockedText(_ locks: FakeLocks, _ path: String) throws -> String { try locks.read(path).text }
+
+    @Test func movingALockedNoteFixesTheRelativeLinksInsideIt() async throws {
+        let (fx, locks, refactor) = try fixture(
+            files: ["Work/Plan.md": "Plan\n", "Inbox/Other.md": "Other\n"],
+            locked: ["Inbox/Secret.md": "See [plan](../Work/Plan.md), [[Other]] and [o](Other.md).\n"])
+        try await fx.sync()
+        let plan = try await refactor.planMove(from: "Inbox/Secret.md.n62lock", to: "Archive/Secret.md.n62lock")
+        #expect(plan.moves.map(\.from) == ["Inbox/Secret.md.n62lock"])
+        #expect(plan.moves.map(\.to) == ["Archive/Secret.md.n62lock"])
+        #expect(plan.edits.map(\.path) == ["Inbox/Secret.md"])
+        #expect(plan.edits.first?.isLocked == true)
+
+        let receipt = try refactor.apply(plan)
+        #expect(receipt.lockedEditedPaths == ["Archive/Secret.md.n62lock"])
+        #expect(receipt.editedPaths.isEmpty, "The index is not told about a locked note")
+        #expect(
+            try lockedText(locks, "Archive/Secret.md")
+                == "See [plan](../Work/Plan.md), [[Other]] and [o](../Inbox/Other.md).\n")
+        #expect(!fx.env.exists("Inbox/Secret.md.n62lock"))
+        #expect(!fx.env.exists("Inbox/Secret.md") && !fx.env.exists("Archive/Secret.md"))
+    }
+
+    @Test func movedTextIsNeverReadableOnTheDisk() async throws {
+        let (fx, _, refactor) = try fixture(
+            files: ["Work/Plan.md": "Plan\n"],
+            locked: ["Inbox/Secret.md": "MARKER-TEXT-777 [plan](../Work/Plan.md)\n"])
+        try await fx.sync()
+        let plan = try await refactor.planMove(from: "Inbox/Secret.md.n62lock", to: "Archive/Secret.md.n62lock")
+        try refactor.apply(plan)
+        try await fx.indexer.sync()
+        for (path, data) in try fx.contents() where path.hasSuffix(".n62lock") {
+            #expect((String(bytes: data, encoding: .utf8) ?? "").contains("MARKER-TEXT-777") == false, "\(path)")
+        }
+        let hits = try await fx.index.search("MARKER-TEXT-777", limit: 5)
+        #expect(hits.isEmpty)
+    }
+
+    @Test func linksToALockedNoteAreFixedInPlainAndLockedNotes() async throws {
+        let (fx, locks, refactor) = try fixture(
+            files: [
+                "Plain.md": "By path [x](Inbox/Secret.md), by name [[Secret]].\n",
+                "Inbox/Beside.md": "[b](Secret.md)\n",
+            ],
+            locked: [
+                "Other/Locked.md": "To it: [s](../Inbox/Secret.md) and [[Secret]].\n", "Inbox/Secret.md": "Body\n",
+            ])
+        try await fx.sync()
+        let plan = try await refactor.planMove(from: "Inbox/Secret.md.n62lock", to: "Archive/Secret.md.n62lock")
+        let receipt = try refactor.apply(plan)
+        #expect(try fx.text("Plain.md") == "By path [x](Archive/Secret.md), by name [[Secret]].\n")
+        #expect(try fx.text("Inbox/Beside.md") == "[b](../Archive/Secret.md)\n")
+        #expect(try lockedText(locks, "Other/Locked.md") == "To it: [s](../Archive/Secret.md) and [[Secret]].\n")
+        #expect(receipt.lockedEditedPaths == ["Other/Locked.md.n62lock"])
+        #expect(Set(receipt.editedPaths) == ["Plain.md", "Inbox/Beside.md"])
+    }
+
+    @Test func renamingALockedNoteRewritesTheLinksToItsName() async throws {
+        let (fx, locks, refactor) = try fixture(
+            files: ["Plain.md": "[[Secret]] and [[Secret|alias]] and [t](Secret.md).\n"],
+            locked: ["Secret.md": "Self [[Secret]].\n", "Friend.md": "Hi [[Secret]].\n"])
+        try await fx.sync()
+        let plan = try await refactor.planRename("Secret.md.n62lock", to: "Renamed.md.n62lock")
+        #expect(plan.moves.map(\.to) == ["Renamed.md.n62lock"])
+        try refactor.apply(plan)
+        #expect(try fx.text("Plain.md") == "[[Renamed]] and [[Renamed|alias]] and [t](Renamed.md).\n")
+        #expect(try lockedText(locks, "Renamed.md") == "Self [[Renamed]].\n")
+        #expect(try lockedText(locks, "Friend.md") == "Hi [[Renamed]].\n")
+        #expect(!fx.env.exists("Secret.md.n62lock"))
+    }
+
+    @Test func anAttachmentOnlyTheLockedNoteUsesGoesWithIt() async throws {
+        let (fx, locks, refactor) = try fixture(
+            files: ["Inbox/Plain.md": "No images\n"],
+            locked: [
+                "Inbox/Secret.md": "![a](attachments/mine.png) and ![b](attachments/shared.png) and ![[mine.png]]\n",
+                "Inbox/Friend.md": "![b](attachments/shared.png)\n",
+            ],
+            protected: ["Inbox/attachments/mine.png": "PNG-ONE", "Inbox/attachments/shared.png": "PNG-TWO"])
+        try await fx.sync()
+        let plan = try await refactor.planMove(from: "Inbox/Secret.md.n62lock", to: "Archive/Secret.md.n62lock")
+        #expect(
+            plan.moves.map(\.to).sorted() == ["Archive/Secret.md.n62lock", "Archive/attachments/mine.png.n62lock"])
+        try refactor.apply(plan)
+        #expect(fx.env.exists("Archive/attachments/mine.png.n62lock"))
+        #expect(!fx.env.exists("Inbox/attachments/mine.png.n62lock"))
+        #expect(fx.env.exists("Inbox/attachments/shared.png.n62lock"), "Another locked note uses it")
+        // The links still reach the files from the new place: the relative path is the same.
+        let text = try lockedText(locks, "Archive/Secret.md")
+        #expect(text.contains("![a](attachments/mine.png)"))
+        #expect(text.contains("![b](../Inbox/attachments/shared.png)"))
+        #expect(text.contains("![[mine.png]]"))
+    }
+
+    @Test func aPlainNoteThatLinksTheSameFileNameKeepsTheAttachmentInPlace() async throws {
+        let (fx, _, refactor) = try fixture(
+            files: ["Inbox/Plain.md": "![x](attachments/mine.png)\n"],
+            locked: ["Inbox/Secret.md": "![a](attachments/mine.png)\n"],
+            protected: ["Inbox/attachments/mine.png": "PNG"])
+        try await fx.sync()
+        let plan = try await refactor.planMove(from: "Inbox/Secret.md.n62lock", to: "Archive/Secret.md.n62lock")
+        #expect(plan.moves.map(\.to) == ["Archive/Secret.md.n62lock"])
+    }
+
+    @Test func movingAFolderWithLockedNotesFixesLinksInAndToThem() async throws {
+        let (fx, locks, refactor) = try fixture(
+            files: ["Plain.md": "[[Inner]] [i](Box/Inner.md) [s](Box/Secret.md)\n", "Box/Inner.md": "In\n"],
+            locked: ["Box/Secret.md": "[p](../Plain.md) [i](Inner.md)\n"],
+            protected: ["Box/attachments/pic.png": "PNG"])
+        try await fx.sync()
+        let plan = try await refactor.planMove(from: "Box", to: "Deep/Box")
+        #expect(plan.moves.map(\.to) == ["Deep/Box"])
+        try refactor.apply(plan)
+        #expect(try fx.text("Plain.md") == "[[Inner]] [i](Deep/Box/Inner.md) [s](Deep/Box/Secret.md)\n")
+        #expect(try lockedText(locks, "Deep/Box/Secret.md") == "[p](../../Plain.md) [i](Inner.md)\n")
+        #expect(fx.env.exists("Deep/Box/attachments/pic.png.n62lock"))
+    }
+
+    @Test func aLockedNoteMovedWithoutLinkChangesStillMoves() async throws {
+        let (fx, locks, refactor) = try fixture(locked: ["Secret.md": "No links at all.\n"])
+        try await fx.sync()
+        let plan = try await refactor.planMove(from: "Secret.md.n62lock", to: "Folder/Secret.md.n62lock")
+        #expect(plan.edits.isEmpty)
+        #expect(plan.lockedNotes == ["Secret.md"])
+        try refactor.apply(plan)
+        #expect(try lockedText(locks, "Folder/Secret.md") == "No links at all.\n")
+    }
+
+    @Test func aLockedNoteEditedSincePlanningIsNotMoved() async throws {
+        let (fx, locks, refactor) = try fixture(locked: ["Secret.md": "Old\n"])
+        try await fx.sync()
+        let plan = try await refactor.planMove(from: "Secret.md.n62lock", to: "Folder/Secret.md.n62lock")
+        try locks.replace("Secret.md", with: "Edited meanwhile\n", bom: false, ifUnchangedFrom: "Old\n")
+        #expect(throws: LinkRefactorError.planChanged("Secret.md")) { try refactor.apply(plan) }
+        #expect(fx.env.exists("Secret.md.n62lock") && !fx.env.exists("Folder/Secret.md.n62lock"))
+    }
+
+    @Test func aLockedNoteRewrittenSincePlanningIsNotOverwritten() async throws {
+        let (fx, locks, refactor) = try fixture(
+            files: ["Work/Plan.md": "Plan\n"], locked: ["Inbox/Secret.md": "[p](../Work/Plan.md)\n"])
+        try await fx.sync()
+        let plan = try await refactor.planMove(from: "Inbox/Secret.md.n62lock", to: "Archive/Secret.md.n62lock")
+        try locks.replace("Inbox/Secret.md", with: "Edited\n", bom: false, ifUnchangedFrom: "[p](../Work/Plan.md)\n")
+        #expect(throws: LinkRefactorError.planChanged("Inbox/Secret.md")) { try refactor.apply(plan) }
+        #expect(try lockedText(locks, "Inbox/Secret.md") == "Edited\n")
+    }
+
+    @Test func aLockedNoteIsNotMovedOntoAnExistingName() async throws {
+        let (fx, _, refactor) = try fixture(files: ["Folder/Secret.md": "Plain twin\n"], locked: ["Secret.md": "x\n"])
+        try await fx.sync()
+        await #expect(throws: LinkRefactorError.destinationExists("Folder/Secret.md")) {
+            try await refactor.planMove(from: "Secret.md.n62lock", to: "Folder/Secret.md.n62lock")
+        }
+        let (fy, _, other) = try fixture(locked: ["Secret.md": "x\n", "Folder/Secret.md": "y\n"])
+        try await fy.sync()
+        await #expect(throws: LinkRefactorError.destinationExists("Folder/Secret.md")) {
+            try await other.planMove(from: "Secret.md.n62lock", to: "Folder/Secret.md.n62lock")
+        }
+    }
+
+    @Test func theUndoPutsALockedNoteAndItsLinksBack() async throws {
+        let (fx, locks, refactor) = try fixture(
+            files: ["Work/Plan.md": "Plan\n", "Plain.md": "[s](Inbox/Secret.md)\n"],
+            locked: ["Inbox/Secret.md": "[p](../Work/Plan.md)\n"])
+        try await fx.sync()
+        let plan = try await refactor.planMove(from: "Inbox/Secret.md.n62lock", to: "Archive/Deep/Secret.md.n62lock")
+        let receipt = try refactor.apply(plan)
+        #expect(receipt.holdsLockedText)
+        let undone = try refactor.undo(receipt)
+        #expect(undone.lockedEditedPaths == ["Inbox/Secret.md.n62lock"])
+        #expect(try lockedText(locks, "Inbox/Secret.md") == "[p](../Work/Plan.md)\n")
+        #expect(try fx.text("Plain.md") == "[s](Inbox/Secret.md)\n")
+        #expect(fx.env.exists("Inbox/Secret.md.n62lock") && !fx.env.exists("Archive/Deep/Secret.md.n62lock"))
+    }
+
+    @Test func withoutAccessToLockedNotesTheyAreLeftAlone() async throws {
+        let fx = try LinkFixture(files: ["Plain.md": "[[Old]]\n", "Old.md": "x\n"])
+        let locks = FakeLocks(root: fx.env.root)
+        try locks.seed("Locked.md", "[[Old]]\n")
+        try await fx.sync()
+        let plan = try await fx.refactor.planRename("Old.md", to: "New.md")
+        #expect(plan.edits.map(\.path) == ["Plain.md"])
+        try fx.refactor.apply(plan)
+        #expect(try locks.read("Locked.md").text == "[[Old]]\n", "A locked session never reads the locked notes")
+        #expect(locks.reads == 1)
+    }
+
+    @Test func aLockedNoteThatCannotBeReadIsReportedAndOthersStillMove() async throws {
+        let (fx, _, refactor) = try fixture(files: ["Old.md": "x\n", "Plain.md": "[[Old]]\n"])
+        try Data("garbage".utf8).write(to: URL(fileURLWithPath: fx.env.path("Broken.md.n62lock")))
+        try await fx.sync()
+        let plan = try await refactor.planRename("Old.md", to: "New.md")
+        #expect(plan.warnings.contains { $0.kind == .unreadableNote && $0.path == "Broken.md" })
+        #expect(plan.edits.map(\.path) == ["Plain.md"])
+    }
+}
+// swiftlint:enable large_tuple

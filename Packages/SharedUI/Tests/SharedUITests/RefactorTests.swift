@@ -218,15 +218,20 @@ import VaultKit
         #expect(try read(folder, "Inbox.md").contains("Typed [[Orchard]]"))
     }
 
-    @Test func lockedNotesCannotBeRenamedOrMovedFromHere() async throws {
+    @Test func lockedNotesWaitForTheUnlockingBeforeTheyAreRenamedOrMoved() async throws {
         let folder = try vaultFolder()
         let session = try await session(folder)
         defer {
             session.stop()
             withExtendedLifetime(folder) {}
         }
-        #expect(session.renameModel(for: "Secret.md.n62lock") == nil)
-        #expect(session.moveModel(for: "Secret.md.n62lock", into: "Work") == nil)
+        #expect(session.needsUnlock(toChange: "Secret.md.n62lock"))
+        await #expect(throws: RefactorError.lockedNote) {
+            _ = try await session.planRefactor(.rename(path: "Secret.md.n62lock", name: "Other"))
+        }
+        await #expect(throws: RefactorError.lockedNote) {
+            _ = try await session.planRefactor(.move(path: "Secret.md.n62lock", folder: "Work"))
+        }
     }
 
     @Test func aNameThatIsTakenIsReported() async throws {

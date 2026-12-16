@@ -23,6 +23,7 @@ struct RefactorSheet: View {
     let model: RefactorModel
     let onClose: () -> Void
     @FocusState private var nameFocused: Bool
+    @Environment(\.lockFlowBinding) private var lockFlow
 
     var body: some View {
         VStack(alignment: .leading, spacing: 14) {
@@ -156,6 +157,17 @@ struct RefactorSheet: View {
             HStack {
                 Spacer()
                 Button("Close", role: .cancel, action: onClose).keyboardShortcut(.cancelAction)
+                // The notes locked meanwhile (the key left the memory): the unlocking is offered.
+                if error == .lockedNote, let lockFlow {
+                    Button("Unlock…") {
+                        onClose()
+                        // The sheet of this dialog has to be gone before the next one is shown.
+                        Task {
+                            try? await Task.sleep(for: .milliseconds(300))
+                            lockFlow.wrappedValue = .unlockAll
+                        }
+                    }
+                }
                 if model.hasInputStep { Button("Back") { model.back() }.keyboardShortcut(.defaultAction) }
             }
         }

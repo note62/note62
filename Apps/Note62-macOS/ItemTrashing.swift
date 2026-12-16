@@ -45,12 +45,19 @@ final class ItemTrashing {
     /// The dialog of a move of a selection into a folder.
     var bulkMove: BulkMoveModel?
     var failure: String?
+    /// The failure is that the password protected notes are locked: the alert offers to unlock them (docs/16).
+    var offersUnlock = false
     /// No folder has the role Archive: the window says how to get one.
     var explainsArchive = false
 
+    func fail(_ text: String, unlock: Bool = false) {
+        failure = text
+        offersUnlock = unlock
+    }
+
     func request(_ path: String, in session: VaultSession) {
         switch session.trashRequest(for: path) {
-        case .refused(let error): failure = ItemText.message(error)
+        case .refused(let error): fail(ItemText.message(error), unlock: error == .lockedNote)
         case .confirmFolder(let name, let notes, let attachments):
             folder = Folder(path: path, name: name, notes: notes, attachments: attachments)
         case .go: move(path, in: session)
@@ -61,7 +68,7 @@ final class ItemTrashing {
     func requestMany(_ paths: [String], in session: VaultSession) {
         let plan = session.bulkTrashPlan(for: paths)
         if plan.targets.isEmpty {
-            failure = BulkText.notTrashed(plan.refused)
+            fail(BulkText.notTrashed(plan.refused), unlock: plan.refused.contains(where: \.needsUnlock))
         } else if plan.needsConfirmation {
             selection = plan
         } else {
@@ -72,7 +79,9 @@ final class ItemTrashing {
     func moveMany(_ paths: [String], in session: VaultSession) {
         Task {
             let outcome = await session.moveItemsToTrash(paths)
-            if !outcome.failures.isEmpty { failure = BulkText.notTrashed(outcome.failures) }
+            if !outcome.failures.isEmpty {
+                fail(BulkText.notTrashed(outcome.failures), unlock: outcome.failures.contains(where: \.needsUnlock))
+            }
         }
     }
 
@@ -90,7 +99,8 @@ final class ItemTrashing {
     func move(_ path: String, in session: VaultSession) {
         Task {
             do { try await session.moveToTrash(path) } catch {
-                failure = ItemText.message((error as? ItemError) ?? .other(error.localizedDescription))
+                let error = (error as? ItemError) ?? .other(error.localizedDescription)
+                fail(ItemText.message(error), unlock: error == .lockedNote)
             }
         }
     }
@@ -121,18 +131,18 @@ struct ItemManagement: ViewModifier {
             trash: { model.request($0, in: session) },
             undoTrash: { model.undo(in: session) },
             rename: { path in
-                // A locked note has no dialog: the user is told why.
-                if let renaming = session.renameModel(for: path) {
+                // A locked note (or a folder that holds one) needs the unlocked notes: the user is offered that.
+                if session.needsUnlock(toChange: path) {
+                    model.fail(RefactorText.message(.lockedNote), unlock: true)
+                } else if let renaming = session.renameModel(for: path) {
                     refactor = renaming
-                } else {
-                    model.failure = RefactorText.message(.lockedNote)
                 }
             },
             move: { path in
-                if let moving = session.moveChooser(for: path) {
+                if session.needsUnlock(toChange: path) {
+                    model.fail(RefactorText.message(.lockedNote), unlock: true)
+                } else if let moving = session.moveChooser(for: path) {
                     refactor = moving
-                } else {
-                    model.failure = RefactorText.message(.lockedNote)
                 }
             },
             archive: { path in
@@ -183,7 +193,9 @@ struct ItemManagement: ViewModifier {
             .sheet(item: Binding(get: { model.bulkMove }, set: { model.bulkMove = $0 })) { move in
                 BulkMoveSheet(model: move, session: session) { failures in
                     model.bulkMove = nil
-                    if !failures.isEmpty { model.failure = BulkText.notMoved(failures) }
+                    if !failures.isEmpty {
+                        model.fail(BulkText.notMoved(failures), unlock: failures.contains(where: \.needsUnlock))
+                    }
                 }
             }
             .alert(
@@ -200,9 +212,21 @@ struct ItemManagement: ViewModifier {
             }
             .alert(
                 "The change could not be made",
-                isPresented: Binding(get: { model.failure != nil }, set: { if !$0 { model.failure = nil } })
+                isPresented: Binding(
+                    get: { model.failure != nil },
+                    set: {
+                        if !$0 {
+                            model.failure = nil
+                            model.offersUnlock = false
+                        }
+                    })
             ) {
-                Button("OK", role: .cancel) {}
+                if model.offersUnlock {
+                    Button("Unlock…") { lockFlow.wrappedValue = .unlockAll }
+                    Button("Cancel", role: .cancel) {}
+                } else {
+                    Button("OK", role: .cancel) {}
+                }
             } message: {
                 Text(model.failure ?? "")
             }

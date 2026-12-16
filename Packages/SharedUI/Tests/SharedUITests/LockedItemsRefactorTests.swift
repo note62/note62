@@ -1,0 +1,185 @@
+import Foundation
+@_spi(Testing) import LockKit
+import Testing
+import VaultKit
+
+@testable import SharedUI
+
+/// Renaming, moving and trashing locked notes in an unlocked session (docs/16, docs/09): links in them and to them
+/// are fixed, the result stays encrypted, and a locked session refuses with an offer to unlock.
+@MainActor
+@Suite(.serialized) struct LockedItemsRefactorTests {
+    private static let marker = "MARKER-ZAMCENY-TEXT-4711"
+
+    /// A vault with a locked `Inbox/Secret.md` (links to a plain note, an attachment and a name), a plain note that
+    /// links to it, and the session unlocked.
+    private func fixture(indexed: Bool = true) async throws -> (TempFolder, VaultSession) {
+        let folder = try TempFolder()
+        try folder.write("Work/Plan.md", "# Plan\n")
+        try folder.write(
+            "Inbox/Secret.md",
+            "# Secret \(Self.marker)\n\nSee [plan](../Work/Plan.md) and [[Plan]].\n\n![pic](attachments/pic.png)\n")
+        try folder.writeBytes("Inbox/attachments/pic.png", [0x89, 0x50, 0x4E, 0x47])
+        try folder.write("Other.md", "By path [s](Inbox/Secret.md) and by name [[Secret]].\n")
+        let session = try await makeLockSession(folder, services: lockServices(), indexed: indexed)
+        _ = try await session.locks.setUp(password: "pw", withRecovery: false)
+        try await session.lockNote("Inbox/Secret.md")
+        try await session.locks.unlock(password: "pw")
+        await session.reload()
+        await session.waitForIndex()
+        return (folder, session)
+    }
+
+    private func text(_ session: VaultSession, _ folder: TempFolder, _ path: String) throws -> String {
+        let plain = try #require(session.locks.currentSession).decrypt(try fileBytes(folder, path))
+        return String(bytes: plain, encoding: .utf8) ?? ""
+    }
+
+    @Test(.timeLimit(.minutes(1)))
+    func aLockedSessionRefusesAndOffersToUnlock() async throws {
+        let (folder, session) = try await fixture()
+        defer { session.stop() }
+        session.lockNotes()
+        #expect(session.needsUnlock(toChange: "Inbox/Secret.md.n62lock"))
+        #expect(session.needsUnlock(toChange: "Inbox"))
+        #expect(!session.needsUnlock(toChange: "Work/Plan.md"))
+        await #expect(throws: RefactorError.lockedNote) {
+            _ = try await session.planRefactor(.move(path: "Inbox/Secret.md.n62lock", folder: "Work"))
+        }
+        await #expect(throws: RefactorError.lockedNote) {
+            _ = try await session.planRefactor(.rename(path: "Inbox", name: "Mailbox"))
+        }
+        await #expect(throws: ItemError.lockedNote) { try await session.moveToTrash("Inbox/Secret.md.n62lock") }
+        await #expect(throws: ItemError.lockedNote) { try await session.moveToTrash("Inbox") }
+        #expect(session.trashRequest(for: "Inbox/Secret.md.n62lock") == .refused(.lockedNote))
+        #expect(folder.exists("Inbox/Secret.md.n62lock"))
+    }
+
+    @Test(.timeLimit(.minutes(1)))
+    func aLockedNoteMovesWithItsLinksAndStaysEncrypted() async throws {
+        let (folder, session) = try await fixture()
+        defer { session.stop() }
+        let preview = try await session.planRefactor(.move(path: "Inbox/Secret.md.n62lock", folder: "Archive/Deep"))
+        #expect(preview.lockedNoteCount == 0, "The locked notes were read, there is nothing left unfixed")
+        let outcome = try await session.applyRefactor(preview)
+        #expect(outcome.destination == "Archive/Deep/Secret.md.n62lock")
+        #expect(folder.exists("Archive/Deep/Secret.md.n62lock") && !folder.exists("Inbox/Secret.md.n62lock"))
+        // The attachment only the note uses goes with it; the link is the same relative one.
+        #expect(folder.exists("Archive/Deep/attachments/pic.png.n62lock"))
+        let moved = try text(session, folder, "Archive/Deep/Secret.md.n62lock")
+        #expect(moved.contains("[plan](../../Work/Plan.md)"))
+        #expect(moved.contains("![pic](attachments/pic.png)"))
+        #expect(
+            try String(contentsOf: folder.url.appendingPathComponent("Other.md"), encoding: .utf8)
+                == "By path [s](Archive/Deep/Secret.md) and by name [[Secret]].\n")
+        // Nothing readable on the disk (the vault, the index) or in the undo.
+        #expect(filesContaining(Self.marker, below: folder.url).isEmpty)
+        #expect(session.lastRefactor == nil, "The receipt would keep the text of the locked note")
+        // After the lock the note is still there and can be unlocked again.
+        session.lockNotes()
+        try await session.locks.unlock(password: "pw")
+        #expect(try text(session, folder, "Archive/Deep/Secret.md.n62lock").contains(Self.marker))
+    }
+
+    @Test(.timeLimit(.minutes(1)))
+    func aLockedNoteIsRenamedAndTheLinksToItsNameFollow() async throws {
+        let (folder, session) = try await fixture()
+        defer { session.stop() }
+        let preview = try await session.planRefactor(.rename(path: "Inbox/Secret.md.n62lock", name: "Hidden"))
+        let outcome = try await session.applyRefactor(preview)
+        #expect(outcome.destination == "Inbox/Hidden.md.n62lock")
+        #expect(folder.exists("Inbox/Hidden.md.n62lock"))
+        #expect(
+            try String(contentsOf: folder.url.appendingPathComponent("Other.md"), encoding: .utf8)
+                == "By path [s](Inbox/Hidden.md) and by name [[Hidden]].\n")
+        #expect(filesContaining(Self.marker, below: folder.url).isEmpty)
+    }
+
+    @Test(.timeLimit(.minutes(1)))
+    func aFolderWithLockedNotesMoves() async throws {
+        let (folder, session) = try await fixture()
+        defer { session.stop() }
+        let preview = try await session.planRefactor(.rename(path: "Inbox", name: "Mailbox"))
+        try await session.applyRefactor(preview)
+        #expect(folder.exists("Mailbox/Secret.md.n62lock") && folder.exists("Mailbox/attachments/pic.png.n62lock"))
+        let moved = try text(session, folder, "Mailbox/Secret.md.n62lock")
+        #expect(moved.contains("[plan](../Work/Plan.md)"))
+        #expect(
+            try String(contentsOf: folder.url.appendingPathComponent("Other.md"), encoding: .utf8)
+                == "By path [s](Mailbox/Secret.md) and by name [[Secret]].\n")
+    }
+
+    @Test(.timeLimit(.minutes(1)))
+    func aLockedNoteGoesToTheTrashWithItsOwnAttachmentsAndComesBack() async throws {
+        let (folder, session) = try await fixture()
+        defer { session.stop() }
+        let trashed = try await session.moveToTrash("Inbox/Secret.md.n62lock")
+        #expect(!folder.exists("Inbox/Secret.md.n62lock") && !folder.exists("Inbox/attachments/pic.png.n62lock"))
+        #expect(folder.exists(trashed.trashPath))
+        #expect(trashed.others.map(\.path) == ["Inbox/attachments/pic.png.n62lock"])
+        #expect(filesContaining(Self.marker, below: folder.url).isEmpty)
+        try await session.restoreLastTrashed()
+        #expect(folder.exists("Inbox/Secret.md.n62lock") && folder.exists("Inbox/attachments/pic.png.n62lock"))
+        #expect(try text(session, folder, "Inbox/Secret.md.n62lock").contains(Self.marker))
+    }
+
+    @Test(.timeLimit(.minutes(1)))
+    func anAttachmentAnotherLockedNoteUsesStaysWhenTheNoteIsTrashed() async throws {
+        let (folder, session) = try await fixture()
+        defer { session.stop() }
+        try folder.write("Inbox/Friend.md", "![pic](attachments/pic.png)\n")
+        await session.reload()
+        try await session.lockNote("Inbox/Friend.md", sharedAttachments: .copy)
+        try await session.locks.unlock(password: "pw")
+        await session.reload()
+        let trashed = try await session.moveToTrash("Inbox/Secret.md.n62lock")
+        #expect(trashed.others.isEmpty)
+        #expect(folder.exists("Inbox/attachments/pic.png.n62lock"))
+    }
+
+    @Test(.timeLimit(.minutes(1)))
+    func aSelectionStopsWhenTheSessionLocksInTheMiddle() async throws {
+        let (folder, session) = try await fixture()
+        defer { session.stop() }
+        try folder.write("Inbox/Second.md", "Second note\n")
+        await session.reload()
+        try await session.lockNote("Inbox/Second.md")
+        try await session.locks.unlock(password: "pw")
+        await session.reload()
+        // The window of the first move locks the notes (the idle timer would).
+        let stop = session.observeMoves { _ in session.lockNotes() }
+        defer { stop() }
+        let outcome = await session.moveItems(["Inbox/Secret.md.n62lock", "Inbox/Second.md.n62lock"], into: "Archive")
+        #expect(outcome.done.count == 1)
+        #expect(outcome.failures.map(\.reason) == [.refactor(.lockedNote)])
+        #expect(outcome.failures.allSatisfy { $0.needsUnlock })
+        #expect(folder.exists("Archive/Secret.md.n62lock") || folder.exists("Archive/Second.md.n62lock"))
+        #expect(folder.exists("Inbox/Secret.md.n62lock") || folder.exists("Inbox/Second.md.n62lock"))
+    }
+
+    @Test(.timeLimit(.minutes(1)))
+    func aSelectionOfLockedNotesGoesToTheTrash() async throws {
+        let (folder, session) = try await fixture()
+        defer { session.stop() }
+        try folder.write("Inbox/Second.md", "Second note\n")
+        await session.reload()
+        try await session.lockNote("Inbox/Second.md")
+        try await session.locks.unlock(password: "pw")
+        await session.reload()
+        let outcome = await session.moveItemsToTrash(["Inbox/Secret.md.n62lock", "Inbox/Second.md.n62lock"])
+        #expect(outcome.failures.isEmpty && outcome.done.count == 2)
+        // Two notes and the attachment of one of them: one step for the undo.
+        #expect(session.lastTrashed?.itemCount == 3)
+        try await session.restoreLastTrashed()
+        #expect(folder.exists("Inbox/Secret.md.n62lock") && folder.exists("Inbox/Second.md.n62lock"))
+    }
+
+    @Test func theEvidenceOfAConversationFollowsAMovedLockedNote() {
+        var evidence = ConversationEvidence()
+        evidence.add("Inbox/Secret.md")
+        evidence.follow([(from: "Inbox/Secret.md.n62lock", to: "Archive/Hidden.md.n62lock")])
+        #expect(evidence.paths == ["Archive/Hidden.md"])
+        evidence.follow([(from: "Archive", to: "Done")])
+        #expect(evidence.paths == ["Done/Hidden.md"])
+    }
+}

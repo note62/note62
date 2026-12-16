@@ -69,7 +69,7 @@ public struct TrashedItem: Sendable, Equatable {
 /// Why a note or a folder could not be pinned, trashed or taken back from the trash.
 public enum ItemError: Error, Equatable, Sendable {
     case notFound(String)
-    /// Locked notes (and folders that hold them) are not trashed from here.
+    /// The item is, or holds, a locked note (or a locked folder) and the session is locked: unlock it first.
     case lockedNote
     /// The note is being encrypted right now (in this window or another one).
     case beingLocked
@@ -209,6 +209,8 @@ extension VaultSession {
         // The editors go first: a late autosave must not write the note back to where it was.
         let detached = windows.map { (window: $0, shown: $0.detachEditor(under: path)) }
         let vault = vault
+        // What only the locked notes of the item use goes with them (read before they are gone).
+        let attachments = await exclusiveProtectedAttachments(under: path)
         let moment = now()
         let rolesBelow = Dictionary(
             vault.folderRoles.assigned.filter { VaultPath.isDescendant($0.path, of: path) }.map {
@@ -223,9 +225,20 @@ extension VaultSession {
             if let failure = error as? VaultError, case .notFound = failure { throw ItemError.notFound(path) }
             throw ItemError.other((error as NSError).localizedDescription)
         }
-        let trashed = TrashedItem(
+        var trashed = TrashedItem(
             path: path, trashPath: trashPath, isFolder: item.isFolder, name: item.displayName,
             pinned: items.pinned.filter { VaultPath.isDescendant($0, of: path) }, roles: rolesBelow)
+        // The protected attachments follow the notes; one that cannot be moved stays where it is.
+        for attachment in attachments {
+            guard let moved = try? await OffMain.job({ try vault.moveToTrash(attachment, at: moment) }).value else {
+                continue
+            }
+            trashed.others.append(
+                TrashedItem(
+                    path: attachment, trashPath: moved, isFolder: false, name: VaultPath.name(of: attachment),
+                    pinned: [], roles: [:]))
+            forget(attachment)
+        }
         if item.isFolder {
             // The notes inside count from now: they are listed once so that each is first seen at this moment.
             Task { _ = try? await OffMain.job { try vault.listTrash(now: moment) }.value }
@@ -233,9 +246,9 @@ extension VaultSession {
         for window in windows.dropFirst() { await window.itemWasTrashed(path) }
         forget(path)
         await reload()
-        await handle([
-            item.isFolder ? .subtreeChanged(path) : .changed(path), .subtreeChanged(VaultPath.parent(of: path)),
-        ])
+        await handle(
+            [item.isFolder ? .subtreeChanged(path) : .changed(path), .subtreeChanged(VaultPath.parent(of: path))]
+                + attachments.map { .changed($0) })
         return trashed
     }
 
@@ -378,15 +391,17 @@ extension VaultSession {
         return pathsBeingLocked.contains(where: held) || items.beingTrashed.contains(where: held)
     }
 
-    /// Locked notes are encrypted files that the trash would keep as they are, but their folders carry marks and
-    /// keys that this move does not follow: they stay where they are for now.
+    /// Locked notes (and folders that hold them) go to the trash in an unlocked session only (docs/16).
     func refuseLocked(_ path: String) throws {
         if let busy = busyError(for: path) { throw busy }
         refreshLockedFolders()
         let holdsLockedFolder = lockedFolders.contains { VaultPath.isDescendant($0, of: path) }
-        if isLockedPath(path) || isInLockedFolder(path) || holdsLockedFolder || containsLockedNote(path) {
-            throw ItemError.lockedNote
+        guard isLockedPath(path) || isInLockedFolder(path) || holdsLockedFolder || containsLockedNote(path) else {
+            return
         }
+        // Locked notes are encrypted files that the trash keeps as they are, but what only they use goes with them,
+        // which is read from their text: in an unlocked session only.
+        if lockedNotesAccess() == nil { throw ItemError.lockedNote }
     }
 
     /// A note that is being encrypted still has its plain name, and a window that does not run the locking does not
@@ -403,7 +418,7 @@ extension VaultSession {
         return nil
     }
 
-    private func containsLockedNote(_ path: String) -> Bool {
+    func containsLockedNote(_ path: String) -> Bool {
         func any(_ item: TreeItem) -> Bool { item.children.contains { $0.isLocked || ($0.isFolder && any($0)) } }
         guard let item = root.item(at: path) else { return false }
         return item.isLocked || any(item)

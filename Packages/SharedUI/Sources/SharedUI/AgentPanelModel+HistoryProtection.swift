@@ -227,22 +227,43 @@ extension AgentPanelModel {
         return historyQueue.sync { (try? store.writeLocked(snapshot.record, key: key)) != nil }
     }
 
-    /// The paths of the evidence follow the notes that were moved or renamed in the app.
+    /// The paths of the evidence follow the notes that were moved or renamed in the app. A locked note moves as
+    /// `Note.md.n62lock`, the evidence names it `Note.md`; what was protected when a conversation began follows it too,
+    /// so that a moved locked note is not taken for a newly protected one.
     func followMoves(_ moves: [(from: String, to: String)]) {
         guard let store = historyStore, !moves.isEmpty else { return }
+        let plainMoves = moves.map {
+            (from: ConversationEvidence.plain($0.from), to: ConversationEvidence.plain($0.to))
+        }
+        let lockedMoves = moves.filter { $0.from.lowercased().hasSuffix(Vault.lockedSuffix) }
+        let followed = { (started: Set<String>) -> Set<String> in
+            var result = started
+            for move in lockedMoves where started.contains(ProtectionDigest.of(move.from)) {
+                result.insert(ProtectionDigest.of(move.to))
+            }
+            return result
+        }
         for state in [conversation, viewed].compactMap({ $0 }) {
             state.evidence.follow(moves)
+            state.started = followed(state.started)
             state.isDirty = true
         }
         let openID = conversation?.id
         historyQueue.sync {
             for item in store.list() {
-                guard case .plain(let id, let header?, _) = item, id != openID, var evidence = header.evidence,
-                    evidence.paths.contains(where: { VaultSession.moved($0, by: moves) != $0 })
+                guard case .plain(let id, let header?, _) = item, id != openID, var evidence = header.evidence else {
+                    continue
+                }
+                let started = Set(header.started ?? [])
+                let movedStarted = followed(started)
+                guard
+                    movedStarted != started
+                        || evidence.paths.contains(where: { VaultSession.moved($0, by: plainMoves) != $0 })
                 else { continue }
                 evidence.follow(moves)
                 var moved = header
                 moved.evidence = evidence
+                if movedStarted != started { moved.started = movedStarted.sorted() }
                 try? store.writeHeader(moved)
             }
         }
