@@ -133,12 +133,10 @@ public struct ThemePalette: Equatable, Sendable {
             agentUserBackground: tokens[.agentUserBG].color, agentUserText: tokens[.agentUserFG].color,
             agentComposerBackground: tokens[.agentComposerBG].color,
             agentComposerBorder: tokens[.agentComposerBorder].color, statusBarIcon: tokens[.statusBarIcon].color)
-        areas = Areas(
-            tokens,
-            statusBarStyled: active.theme.defines(.statusBarBG, in: active.appearance)
-                || active.theme.defines(.statusBarFG, in: active.appearance),
-            activeTabStyled: active.theme.defines(.tabActiveBG, in: active.appearance)
-                || active.theme.defines(.tabActiveFG, in: active.appearance))
+        areas = Areas(tokens)
+        resolved = tokens
+        defined = Set(ColorToken.allCases.filter { active.theme.defines($0, in: active.appearance) })
+        isDark = dark
     }
 
     /// The palette of a part of the window: the general colors replaced by the tokens of the part (docs/14). A theme
@@ -164,8 +162,6 @@ public struct ThemePalette: Equatable, Sendable {
         case .activeTab:
             palette.background = colors.tabActiveBackground
             palette.text = colors.tabActiveText
-            // A tab the theme colors itself: the close button is the text of the tab, a little fainter.
-            if colors.activeTabStyled { palette.muted = colors.tabActiveMuted }
         case .noteBar:
             palette.background = colors.noteBarBackground
             palette.muted = colors.noteBarIcon
@@ -177,19 +173,158 @@ public struct ThemePalette: Equatable, Sendable {
             palette.chrome = colors.statusBarBackground
             palette.muted = colors.statusBarText
             palette.hairline = colors.statusBarBorder
-            // A bar the theme colors itself: the chips on it (the indexing badge, the syncing button) take its text
-            // color, not the accent pair made for the page.
-            if colors.statusBarStyled {
-                palette.accentText = colors.statusBarText
-                palette.accentSoft = colors.statusBarText.opacity(0.12)
-                // The gray hover tile does not belong on a colored bar, and the red of danger needs its light shade.
-                palette.hover = colors.statusBarText.opacity(0.10)
-                // The hover of a button must not fall back to the text of the page (black on a black bar).
-                palette.text = colors.statusBarText
-                palette.danger = palette.dangerText
-            }
         }
+        if let foregrounds = foregrounds(for: area) { palette.apply(foregrounds) }
         return palette
+    }
+
+    // MARK: - Foregrounds of a part the theme colors itself
+
+    /// The rule of the parts of the window (docs/14): when a theme sets the background or the foreground of a part,
+    /// every foreground the views of the part draw (text, muted text and icons, the hover tile, the accent, the
+    /// selected state, danger) must be readable on that background. A color the palette already has is kept when it
+    /// holds the contrast; otherwise it is derived from the foreground of the part. A part the theme leaves alone
+    /// has no foregrounds to fix (`nil`), its palette is the general one.
+    struct Foregrounds: Equatable {
+        /// The background of the part, over the window background.
+        var background: RGBA
+        var text: RGBA
+        var muted: RGBA
+        /// The tile under the pointer, translucent.
+        var hover: RGBA
+        var accent: RGBA
+        var accentText: RGBA
+        /// The selected state: the tile (translucent) and its text.
+        var selection: RGBA
+        var danger: RGBA
+        var dangerText: RGBA
+    }
+
+    private struct AreaSpec {
+        var background: RGBA
+        var foreground: RGBA
+        var text: RGBA
+        var muted: RGBA
+        /// The tokens that make the part "colored by the theme".
+        var own: [ColorToken]
+        /// The pair of the selected state the part draws, and the contrast it needs.
+        var selectedText: RGBA
+        var selectedTile: RGBA
+        var selectedMinimum: Double
+        /// A part whose own background is no longer the frame always gets its own hover tile.
+        var alwaysOwnHover = false
+    }
+
+    private func spec(for area: Area) -> AreaSpec {
+        let tokens = resolved
+        switch area {
+        case .rail:
+            return AreaSpec(
+                background: tokens[.railBG], foreground: tokens[.railIcon], text: tokens[.text],
+                muted: tokens[.railIcon],
+                own: [.railBG, .railIcon, .railIconActive, .railActiveBG], selectedText: tokens[.railIconActive],
+                selectedTile: tokens[.railActiveBG], selectedMinimum: Contrast.aaLargeText)
+        case .sidebar:
+            return AreaSpec(
+                background: tokens[.sidebarBG], foreground: tokens[.sidebarFG], text: tokens[.sidebarFG],
+                muted: tokens[.sidebarMuted],
+                own: [.sidebarBG, .sidebarFG, .sidebarMuted], selectedText: tokens[.treeSelectionFG],
+                selectedTile: tokens[.treeSelectionBG], selectedMinimum: Contrast.aaNormalText)
+        case .tabBar:
+            return AreaSpec(
+                background: tokens[.tabBarBG], foreground: tokens[.tabBarFG], text: tokens[.text],
+                muted: tokens[.tabBarFG],
+                own: [.tabBarBG, .tabBarFG], selectedText: tokens[.dateFG], selectedTile: tokens[.dateBG],
+                selectedMinimum: Contrast.aaNormalText)
+        case .activeTab:
+            return AreaSpec(
+                background: tokens[.tabActiveBG], foreground: tokens[.tabActiveFG], text: tokens[.tabActiveFG],
+                muted: tokens[.textMuted], own: [.tabActiveBG, .tabActiveFG], selectedText: tokens[.dateFG],
+                selectedTile: tokens[.dateBG], selectedMinimum: Contrast.aaNormalText)
+        case .noteBar:
+            return AreaSpec(
+                background: tokens[.noteBarBG], foreground: tokens[.noteBarFG], text: tokens[.text],
+                muted: tokens[.noteBarIcon],
+                own: [.noteBarBG, .noteBarFG, .noteBarIcon], selectedText: tokens[.dateFG],
+                selectedTile: tokens[.dateBG],
+                selectedMinimum: Contrast.aaNormalText)
+        case .inspector:
+            return AreaSpec(
+                background: tokens[.inspectorBG], foreground: tokens[.inspectorFG], text: tokens[.inspectorFG],
+                muted: tokens[.textMuted], own: [.inspectorBG, .inspectorFG], selectedText: tokens[.treeSelectionFG],
+                selectedTile: tokens[.treeSelectionBG], selectedMinimum: Contrast.aaNormalText)
+        case .statusBar:
+            return AreaSpec(
+                background: tokens[.statusBarBG], foreground: tokens[.statusBarFG], text: tokens[.text],
+                muted: tokens[.statusBarFG],
+                own: [.statusBarBG, .statusBarFG], selectedText: tokens[.dateFG], selectedTile: tokens[.dateBG],
+                selectedMinimum: Contrast.aaNormalText, alwaysOwnHover: true)
+        }
+    }
+
+    /// The foregrounds of a part, or `nil` when the theme sets neither its background nor its foreground.
+    func foregrounds(for area: Area) -> Foregrounds? {
+        let part = spec(for: area)
+        guard part.own.contains(where: { defined.contains($0) }) else { return nil }
+        let page = resolved[.background].withAlpha(1)
+        let background = part.background.composited(over: page)
+        let foreground = part.foreground
+        func ratio(_ color: RGBA, over base: RGBA = background) -> Double {
+            Contrast.ratio(foreground: color, background: base, over: base)
+        }
+        func faded(_ amount: Double) -> RGBA { foreground.withAlpha(amount).composited(over: background) }
+        let hover = defined.contains(.hoverBG) && !part.alwaysOwnHover ? resolved[.hoverBG] : foreground.withAlpha(0.10)
+        let underPointer = hover.composited(over: background)
+        let text =
+            [part.text, foreground].first {
+                ratio($0) >= Contrast.aaNormalText && ratio($0, over: underPointer) >= Contrast.aaNormalText
+            } ?? foreground
+        // The muted color must read on the bar and under the pointer.
+        let muted =
+            [part.muted, faded(0.7), faded(0.85)].first {
+                ratio($0) >= Contrast.aaLargeText && ratio($0, over: underPointer) >= Contrast.aaLargeText
+            } ?? foreground
+        let accent = resolved[.accent]
+        let tile = part.selectedTile.composited(over: background)
+        let selectionHolds = Contrast.ratio(part.selectedText, tile) >= part.selectedMinimum
+        let ownSelection = area == .statusBar || !selectionHolds
+        let danger = Self.readableDanger(dark: isDark, minimum: Contrast.aaLargeText, over: background, text: false)
+        let dangerText = Self.readableDanger(dark: isDark, minimum: Contrast.aaNormalText, over: background, text: true)
+        return Foregrounds(
+            background: background, text: text, muted: muted, hover: hover,
+            accent: ratio(accent) >= Contrast.aaLargeText ? accent : foreground,
+            accentText: ownSelection ? foreground : part.selectedText,
+            selection: ownSelection ? foreground.withAlpha(0.12) : part.selectedTile, danger: danger,
+            dangerText: dangerText)
+    }
+
+    private static func dangerRGBA(dark: Bool, text: Bool) -> RGBA {
+        switch (dark, text) {
+        case (true, false): RGBA(red8: 0xF0, green8: 0x6A, blue8: 0x5C)
+        case (false, false): RGBA(red8: 0xD9, green8: 0x4A, blue8: 0x38)
+        case (true, true): RGBA(red8: 0xFF, green8: 0x8A, blue8: 0x7A)
+        case (false, true): RGBA(red8: 0xB2, green8: 0x38, blue8: 0x2A)
+        }
+    }
+
+    /// The red of the appearance when it reads on the background, otherwise the red of the other appearance, or
+    /// the better of the two.
+    private static func readableDanger(dark: Bool, minimum: Double, over background: RGBA, text: Bool) -> RGBA {
+        let own = dangerRGBA(dark: dark, text: text)
+        let other = dangerRGBA(dark: !dark, text: text)
+        if Contrast.ratio(own, background) >= minimum { return own }
+        return Contrast.ratio(other, background) > Contrast.ratio(own, background) ? other : own
+    }
+
+    private mutating func apply(_ foregrounds: Foregrounds) {
+        text = foregrounds.text.color
+        muted = foregrounds.muted.color
+        hover = foregrounds.hover.color
+        accent = foregrounds.accent.color
+        accentText = foregrounds.accentText.color
+        accentSoft = foregrounds.selection.color
+        danger = foregrounds.danger.color
+        dangerText = foregrounds.dangerText.color
     }
 
     /// The colors the areas replace (see ``scoped(to:)``), kept apart from the public fields.
@@ -214,18 +349,7 @@ public struct ThemePalette: Equatable, Sendable {
         var statusBarText: Color
         var statusBarBorder: Color
 
-        var statusBarStyled: Bool
-        var activeTabStyled: Bool
-        /// The text of the active tab at 70 %, or the whole text when that would lose the 3 : 1 of an icon.
-        var tabActiveMuted: Color
-
-        init(_ tokens: ResolvedTokens, statusBarStyled: Bool, activeTabStyled: Bool) {
-            self.statusBarStyled = statusBarStyled
-            self.activeTabStyled = activeTabStyled
-            let tabBackground = tokens[.tabActiveBG].withAlpha(1)
-            let faint = tokens[.tabActiveFG].withAlpha(0.7).composited(over: tabBackground)
-            let enough = Contrast.ratio(faint, tabBackground) >= Contrast.aaLargeText
-            tabActiveMuted = (enough ? faint : tokens[.tabActiveFG]).color
+        init(_ tokens: ResolvedTokens) {
             railBackground = tokens[.railBG].color
             railIcon = tokens[.railIcon].color
             railIconActive = tokens[.railIconActive].color
@@ -248,6 +372,9 @@ public struct ThemePalette: Equatable, Sendable {
         }
     }
     private var areas: Areas
+    private var resolved: ResolvedTokens
+    private var defined: Set<ColorToken>
+    private var isDark: Bool
 
     /// The color of the bars and the sidebar: the token, with the accent mixed in when the option is on.
     private static func chromeColor(_ tokens: ResolvedTokens, options: [String: OptionValue]) -> RGBA {

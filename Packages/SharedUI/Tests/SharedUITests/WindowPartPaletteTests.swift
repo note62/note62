@@ -82,7 +82,6 @@ import ThemeKit
         #expect(bar.accentText == bar.muted)
         #expect(bar.accentSoft != base.accentSoft)
         #expect(bar.hover != base.hover)
-        #expect(bar.danger == base.dangerText)
         #expect(palette(.note62, .dark).scoped(to: .statusBar).hover == palette(.note62, .dark).hover)
         #expect(palette(.note62, .dark).scoped(to: .statusBar).danger == palette(.note62, .dark).danger)
         // A theme that leaves the bar alone keeps the pair.
@@ -114,5 +113,68 @@ import ThemeKit
         #expect(tab.muted != base.muted)
         #expect(tab.muted != tab.background)
         #expect(palette(.note62, .light).scoped(to: .activeTab).muted == palette(.note62, .light).muted)
+    }
+
+    // MARK: - The rule of the parts the theme colors itself (docs/14)
+
+    private static let coloredAreas: [(area: ThemePalette.Area, tokens: String)] = [
+        (.rail, ##""rail": {"bg": "BG", "icon": "FG"}"##),
+        (.sidebar, ##""sidebar": {"bg": "BG", "fg": "FG"}"##),
+        (.tabBar, ##""tabBar": {"bg": "BG", "fg": "FG"}"##),
+        (.activeTab, ##""tab": {"active": {"bg": "BG", "fg": "FG"}}"##),
+        (.noteBar, ##""noteBar": {"bg": "BG", "fg": "FG"}"##),
+        (.inspector, ##""inspector": {"bg": "BG", "fg": "FG"}"##),
+        (.statusBar, ##""statusBar": {"bg": "BG", "fg": "FG"}"##),
+    ]
+
+    private func coloredTheme(
+        _ tokens: String, background: String, foreground: String, _ appearance: Appearance
+    ) throws -> Theme {
+        let body = tokens.replacingOccurrences(of: "BG", with: background).replacingOccurrences(
+            of: "FG", with: foreground)
+        let json = """
+            {"id": "parts", "name": "Parts", "version": "1.0.0", "appearances": ["\(appearance.rawValue)"],
+             "tokens": {"\(appearance.rawValue)": {\(body)}}}
+            """
+        return try Theme(json: Data(json.utf8))
+    }
+
+    /// Black bar with white text in a light theme, white bar with black text in a dark one: whatever the theme
+    /// leaves to the page (dark text, light text), every foreground of the part holds its contrast on the bar.
+    @Test(arguments: [(Appearance.light, "#000000", "#FFFFFF"), (Appearance.dark, "#FFFFFF", "#000000")])
+    func everyForegroundOfAColoredPartIsReadableOnIt(
+        appearance: Appearance, background: String, foreground: String
+    ) throws {
+        for (area, tokens) in Self.coloredAreas {
+            let theme = try coloredTheme(tokens, background: background, foreground: foreground, appearance)
+            let base = palette(theme, appearance)
+            let found = try #require(base.foregrounds(for: area), "\(area)")
+            let bar = found.background
+            let name = "\(appearance) \(area)"
+            #expect(Contrast.ratio(found.text, bar) >= 4.5, "text \(name)")
+            #expect(Contrast.ratio(found.muted, bar) >= 3, "muted \(name)")
+            let underPointer = found.hover.composited(over: bar)
+            #expect(Contrast.ratio(found.text, underPointer) >= 4.5, "text on hover \(name)")
+            #expect(Contrast.ratio(found.muted, underPointer) >= 3, "muted on hover \(name)")
+            #expect(Contrast.ratio(found.accent, bar) >= 3, "accent \(name)")
+            #expect(Contrast.ratio(found.dangerText, bar) >= 3, "danger text \(name)")
+            let tile = found.selection.composited(over: bar)
+            #expect(Contrast.ratio(found.accentText, tile) >= 3, "selected \(name)")
+            // The palette of the part has these colors.
+            let scoped = base.scoped(to: area)
+            #expect(scoped.text == found.text.color, "palette text \(name)")
+            #expect(scoped.muted == found.muted.color, "palette muted \(name)")
+            #expect(scoped.hover == found.hover.color, "palette hover \(name)")
+        }
+    }
+
+    @Test(arguments: Theme.builtIn.map(\.id), Appearance.allCases)
+    func aPartTheThemeLeavesAloneHasNoForegroundsToFix(id: String, appearance: Appearance) throws {
+        let theme = try #require(Theme.builtIn.first { $0.id == id })
+        let base = palette(theme, appearance)
+        for area in Self.areas where theme.defines(.sidebarBG, in: appearance) == false {
+            let own = ColorToken.allCases.filter { $0.isWindowPart && theme.defines($0, in: appearance) }
+            if own.isEmpty { #expect(base.foregrounds(for: area) == nil, "\(id) \(appearance) \(area)") }
+        }
     }
 }
