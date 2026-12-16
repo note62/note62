@@ -75,6 +75,8 @@ public struct AgentToolCard: Equatable, Sendable, Identifiable {
     /// nothing), and whether it was left out.
     var reportedError: String?
     var reportedErrorWithheld = false
+    /// The kept text may come from the result of the call (the call could show its result when it came).
+    var reportedErrorFromResult = false
     /// Whether the panel looked for the text of the error (false for a call restored from a record that is older than
     /// the text of the error: it cannot say that the agent sent nothing).
     var isErrorRecorded = true

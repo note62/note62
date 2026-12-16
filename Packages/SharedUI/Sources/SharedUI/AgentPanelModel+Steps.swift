@@ -82,6 +82,13 @@ extension AgentPanelModel {
     static func recordError(
         of call: ACPToolCall, on card: inout AgentToolCard, step: AgentStep, visibility: AgentStepVisibility, root: URL
     ) {
+        // A text taken from the result while the step could show it is not kept once the step cannot (the call turned
+        // into a command or a search): it may be what a command printed.
+        if !step.showsOutput, card.reportedErrorFromResult {
+            card.reportedError = nil
+            card.reportedErrorWithheld = true
+            card.reportedErrorFromResult = false
+        }
         let text = AgentStepFailure.errorText(
             content: call.content, rawOutput: call.rawOutput, includesResult: step.showsOutput)
         if let raw = text {
@@ -91,6 +98,7 @@ extension AgentPanelModel {
             if step.showsInput, !card.rawUnsafe, AgentStepDescriber.isSafeErrorText(full, visibility: visibility) {
                 card.reportedError = AgentStepText.shortened(full, limit: AgentStepFailure.errorTextLimit)
                 card.reportedErrorWithheld = false
+                card.reportedErrorFromResult = step.showsOutput
             } else {
                 card.reportedError = nil
                 card.reportedErrorWithheld = true

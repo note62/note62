@@ -14,8 +14,8 @@ extension AgentPanelModel {
         #if DEBUG
         Logger(subsystem: "app.note62", category: "agent-tool-calls").debug(
             """
-            tool call kind=\(String(describing: call.kind), privacy: .public) \
-            status=\(String(describing: call.status), privacy: .public) \
+            tool call kind=\(Self.label(String(describing: call.kind)), privacy: .public) \
+            status=\(Self.label(String(describing: call.status)), privacy: .public) \
             title=\(Self.shape(of: call.title), privacy: .public) name=\(Self.shape(of: call.name), privacy: .public) \
             locations=\(call.locations?.count ?? -1, privacy: .public) \
             content=\(Self.shape(of: call.content), privacy: .public) \
@@ -33,6 +33,11 @@ extension AgentPanelModel {
     }
 
     #if DEBUG
+    /// A kind or a status the agent sent that the app does not know is only counted.
+    private static func label(_ text: String) -> String {
+        text.contains("unknown(") ? "unknown(\(text.count))" : text
+    }
+
     private static func shape(of text: String?) -> String { text.map { "string(\($0.count))" } ?? "-" }
 
     private static func shape(of content: [ACPToolContent]?) -> String {

@@ -15,6 +15,8 @@ import VaultKit
     @Test func theTextComesFromTheErrorFieldsAndFromTheContentOnlyWhenTheResultMayBeShown() {
         let fenced: [ACPToolContent] = [.text("```console\nsh: x: not found\n```\n~~~\n")]
         #expect(AgentStepFailure.errorText(content: fenced, rawOutput: nil, includesResult: true) == "sh: x: not found")
+        let long: [ACPToolContent] = [.text("````c++\nboom\n````")]
+        #expect(AgentStepFailure.errorText(content: long, rawOutput: nil, includesResult: true) == "boom")
         // What a command printed is in the content: it is not the text of the error.
         #expect(AgentStepFailure.errorText(content: fenced, rawOutput: nil, includesResult: false) == nil)
         #expect(AgentStepFailure.errorText(content: nil, rawOutput: "printed", includesResult: false) == nil)
@@ -316,6 +318,30 @@ extension AgentPanelACPTests {
             guard case .toolCall(let call) = stored else { continue }
             #expect(call.errorText == nil)
         }
+    }
+
+    @Test func aTextFromTheResultOfAReadIsNotKeptWhenTheCallTurnsIntoACommand() async throws {
+        let setup = try await setup([
+            [
+                .toolCall(
+                    id: "t1", title: "Read Garden.md", kind: "read", status: "in_progress",
+                    rawInput: ["file_path": "Garden.md"]),
+                .toolUpdate(id: "t1", status: "in_progress", text: "heslo: tajne"),
+                .update([
+                    "sessionUpdate": "tool_call_update", "toolCallId": "t1", "kind": "execute", "status": "failed",
+                    "rawInput": ["command": "grep -rh heslo ."],
+                ]),
+                .text("Done."),
+            ]
+        ])
+        defer { finish(setup) }
+        #expect(await ask(setup, "Run"))
+        let card = try #require(errorCard(setup.panel))
+        #expect(card.status == .failed)
+        #expect(card.errorText == nil)
+        let stored = try #require(StoredEntry(AgentChatEntry(id: 1, kind: .toolCall(card))))
+        guard case .toolCall(let call) = stored else { return }
+        #expect(call.errorText == nil)
     }
 
     @Test func aProtectedPathAfterTheCutOfTheTextIsStillFound() async throws {

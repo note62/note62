@@ -72,7 +72,7 @@ public enum AgentStepFailure: String, Equatable, Sendable, Codable {
         let lines = parts.joined(separator: "\n").prefix(2000)
             .split(whereSeparator: \.isNewline)
             .map { $0.trimmingCharacters(in: .whitespaces) }
-            .filter { !$0.isEmpty && $0.range(of: #"^(```|~~~)[\w-]*$"#, options: .regularExpression) == nil }
+            .filter { !$0.isEmpty && $0.range(of: #"^(`{3,}|~{3,})[^\s`]*$"#, options: .regularExpression) == nil }
         let joined = lines.joined(separator: " ")
         return joined.isEmpty ? nil : joined
     }
