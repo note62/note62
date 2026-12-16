@@ -112,6 +112,9 @@ public final class SyncService {
     public private(set) var lastCompletedRun = 0
     /// Tells who listens how each successful run ended (the panel of a remote agent learns what the server changed).
     public nonisolated let reports = SyncReportFeed()
+    /// Where a running conversion to a new place is (`SyncConversion.swift`); `nil` when none is going on.
+    public internal(set) var conversion: SyncConversionProgress?
+    @ObservationIgnored var conversionTask: Task<ConversionResult, any Error>?
 
     @ObservationIgnored let accounts: any SyncAccountStore
     @ObservationIgnored let credentials: any SyncCredentialStore
