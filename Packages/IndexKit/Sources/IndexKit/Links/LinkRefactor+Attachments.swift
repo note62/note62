@@ -11,24 +11,6 @@ extension LinkRefactor {
 
     // MARK: Attachments of a moved note
 
-    /// The files that stay where they are because a diagram includes them (the include is relative to the note that
-    /// has it and is not rewritten), and the warning for the moved note when it includes a file itself. `nil` when
-    /// that cannot be told (a note cannot be read, the host cannot decide): nothing goes along then.
-    func includeConstraints(
-        of note: String, text: String, in snapshot: LinkSnapshot, overlay: LockedOverlay
-    ) -> (Set<String>, [LinkWarning])? {
-        guard let included = includedByAnyone(in: snapshot, overlay: overlay) else { return nil }
-        guard let own = try? includedFiles(by: text, of: note, in: snapshot, overlay: overlay) else { return nil }
-        var warnings: [LinkWarning] = []
-        if let first = own.first {
-            warnings.append(
-                LinkWarning(
-                    kind: .cannotKeepLink, path: note,
-                    message: "A diagram includes \(first): after the move the include may not find the file."))
-        }
-        return (included, warnings)
-    }
-
     func exclusiveAttachments(
         of note: String, to destination: String, in snapshot: LinkSnapshot, keepingInPlace: Set<String>,
         overlay: LockedOverlay?
@@ -37,56 +19,43 @@ extension LinkRefactor {
         // A folder that cannot be read may hold a note that uses the attachment: nothing goes along (the Trash does
         // the same, with the inventory of the vault).
         guard vaultIsReadable(overlay: overlay) else {
-            return (
-                [],
-                [LinkWarning(kind: .attachmentNotMoved, path: note, message: "Part of the vault could not be read.")]
-            )
+            return ([], [unknownUse(note, "Part of the vault could not be read.")])
         }
-        // The links in locked notes are not in the index: what they use is read from the notes.
-        let lockedUsers = try lockedFileUsers(in: snapshot, overlay: overlay)
         var used: [String] = []
-        var seen: Set<String> = []
-        // What diagrams include with `!include` is not in the links: such a file stays where it is.
         var warnings: [LinkWarning] = []
-        var included: Set<String> = []
+        var usage: AttachmentUsage?
         if let overlay {
-            guard let found = includeConstraints(of: note, text: text, in: snapshot, overlay: overlay) else {
-                return (
-                    [],
-                    [
-                        LinkWarning(
-                            kind: .attachmentNotMoved, path: note, message: "Which files diagrams include is not known."
-                        )
-                    ]
-                )
+            // With locked notes in view the host tells the links and includes of every note, readable or locked.
+            usage = attachmentUsage(in: snapshot, overlay: overlay)
+            guard usage != nil,
+                let linked = try? hostLinkedFiles(by: text, of: note, in: snapshot, overlay: overlay),
+                let own = try? includedFiles(by: text, of: note, in: snapshot, overlay: overlay)
+            else { return ([], [unknownUse(note, "Which files the notes and diagrams use is not known.")]) }
+            used = linked
+            if let first = own.first {
+                warnings.append(
+                    LinkWarning(
+                        kind: .cannotKeepLink, path: note,
+                        message: "A diagram includes \(first): after the move the include may not find the file."))
             }
-            (included, warnings) = found
+        } else {
+            used = linkedFiles(by: text, of: note, in: snapshot)
         }
-        for path in linkedFiles(by: text, of: note, in: snapshot) where seen.insert(Keys.path(path)).inserted {
-            used.append(path)
-        }
-        // A locked note that cannot be read may link to any of them: none is taken for used by this note alone.
-        if overlay != nil, lockedUsers == nil {
-            let warnings = used.map {
-                LinkWarning(
-                    kind: .attachmentNotMoved, path: $0,
-                    message: "A locked note cannot be read, so it is not known who uses the attachment.")
-            }
-            return ([], warnings)
-        }
+        var seen: Set<String> = []
+        used = used.filter { seen.insert(Keys.path($0)).inserted }
         let folder = VaultPath.join(VaultPath.parent(of: destination), "attachments")
         var moves: [PlannedMove] = []
         var taken: Set<String> = []
         for path in used {
             if keepingInPlace.contains(where: { VaultPath.isDescendant(path, of: $0) }) { continue }
-            if included.contains(Keys.path(path)) {
+            if usage?.included.contains(Keys.path(path)) == true {
                 warnings.append(
                     LinkWarning(
                         kind: .attachmentNotMoved, path: path,
                         message: "A diagram includes the file with !include; it stays where it is."))
                 continue
             }
-            let users = try await otherUsers(of: path, besides: note, lockedUsers: lockedUsers, overlay: overlay)
+            let users = try await otherUsers(of: path, besides: note, usage: usage)
             guard !users else { continue }
             if Keys.path(VaultPath.parent(of: path)) == Keys.path(folder) { continue }
             let target = VaultPath.join(folder, VaultPath.name(of: path))
@@ -100,19 +69,17 @@ extension LinkRefactor {
         return (moves, warnings)
     }
 
-    /// Whether a note other than `note` uses the attachment (the index knows the links of readable notes; protected
-    /// attachments are known there only by their name, and the links of locked notes were read in memory).
-    func otherUsers(
-        of path: String, besides note: String, lockedUsers: [String: [String]]?, overlay: LockedOverlay?
-    ) async throws -> Bool {
-        var others = try await index.notesLinking(toAttachment: path).filter { Keys.path($0) != Keys.path(note) }
-        if overlay?.isStoredLocked(path) == true {
-            others += try await index.notesLinking(toNames: [Keys.fileName(of: path)]).filter {
-                Keys.path($0) != Keys.path(note)
-            }
+    private func unknownUse(_ note: String, _ message: String) -> LinkWarning {
+        LinkWarning(kind: .attachmentNotMoved, path: note, message: message)
+    }
+
+    /// Whether a note other than `note` uses the attachment. With `usage` (locked notes in view) every note was read by
+    /// the host; without, the index knows the links of the readable notes.
+    func otherUsers(of path: String, besides note: String, usage: AttachmentUsage?) async throws -> Bool {
+        if let usage {
+            return !(usage.users[Keys.path(path)] ?? []).subtracting([Keys.path(note)]).isEmpty
         }
-        others += (lockedUsers?[Keys.path(path)] ?? []).filter { $0 != Keys.path(note) }
-        return !others.isEmpty
+        return try await !index.notesLinking(toAttachment: path).filter { Keys.path($0) != Keys.path(note) }.isEmpty
     }
 
     /// Why the attachment cannot go to `target` (it stays where it is), or `nil`.

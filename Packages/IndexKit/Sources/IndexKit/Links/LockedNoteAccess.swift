@@ -11,6 +11,10 @@ import VaultKit
 public protocol LockedNoteAccess: Sendable {
     /// The text of the locked note, decrypted in memory (BOM dropped), and whether the plain text started with a BOM.
     func read(_ path: String) throws -> (text: String, hasBOM: Bool)
+    /// The files (as stored: a protected one has the suffix) that a note with this text links to: every kind of link
+    /// the preview and the protection of attachments know (inline and reference links, also over several lines,
+    /// wikilinks, embeds, HTML), resolved as the preview does. The one complete reading of links.
+    func linkedFiles(in text: String, of note: String) throws -> [String]
     /// The files (as stored: a protected one has the suffix) that a note, or a diagram file, with this text includes
     /// with `!include`: in its PlantUML diagrams and in the diagrams it embeds (the rules of the preview). Locked
     /// notes are read in memory, so only the host can tell. Not the files the links point to.

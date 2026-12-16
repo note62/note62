@@ -55,6 +55,16 @@ struct LockedNotesDisk: LockedNoteAccess {
         return (note.text, note.plain.starts(with: Self.bom))
     }
 
+    /// The files a note links to, read as the preview and the protection of attachments read links (the one complete
+    /// reading: ``AttachmentProtection/attachments(in:of:index:tree:)``). It throws when the vault cannot be read as a
+    /// whole.
+    func linkedFiles(in text: String, of note: String) throws -> [String] {
+        guard let tree = inventory.tree(of: vault) else {
+            throw VaultError.io(path: note, message: "The vault cannot be read as a whole.")
+        }
+        return AttachmentProtection.attachments(in: text, of: note, index: NoteLinkIndex(root: tree), tree: tree)
+    }
+
     /// The files the diagrams of a note include: the same rules as the preview and as "who uses a file" of the trash
     /// (``AttachmentProtection/split(usedBy:of:in:)``). It throws when the vault cannot be read as a whole.
     func includedFiles(in text: String, of note: String) throws -> [String] {

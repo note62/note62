@@ -97,43 +97,56 @@ extension LinkRefactor {
         return stored.map { overlay.plain($0) }.filter { snapshot.containsFile(at: $0) }
     }
 
-    /// The files (by `Keys.path`) that any note, or any diagram file, includes with `!include`: such a file never goes
-    /// along with a moved note, because the include is relative to the note that has it and is not rewritten. `nil`
-    /// when that cannot be told (any note or diagram file, readable or protected, cannot be read, or the host cannot
-    /// decide): nothing goes along then.
-    func includedByAnyone(in snapshot: LinkSnapshot, overlay: LockedOverlay) -> Set<String>? {
+    /// The files a note links to, by their plain names, as the host reads links: the complete list the preview and the
+    /// protection of attachments use (multi-line destinations, reference definitions, HTML, wikilinks, embeds).
+    /// ``linkedFiles(by:of:in:)`` knows only what the line-based model reports.
+    func hostLinkedFiles(
+        by text: String, of note: String, in snapshot: LinkSnapshot, overlay: LockedOverlay
+    ) throws -> [String] {
+        guard let locked else { return [] }
+        return try locked.linkedFiles(in: text, of: note).map { overlay.plain($0) }.filter {
+            snapshot.containsFile(at: $0)
+        }
+    }
+
+    /// Who uses which file, for the attachments that go with a moved note (in a plan with locked notes in view).
+    struct AttachmentUsage {
+        /// The files (by `Keys.path`) that a diagram includes with `!include`: they never go along, because the
+        /// include is relative to the note that has it and is not rewritten.
         var included: Set<String> = []
-        let sources =
-            snapshot.notes.map(\.path) + snapshot.files.filter { DiagramFile.isDiagram(VaultPath.name(of: $0)) }
-        for path in sources {
+        /// The notes (by `Keys.path`) that link to each file (by `Keys.path`).
+        var users: [String: Set<String>] = [:]
+    }
+
+    /// The use of every file by every note and diagram file of the vault, readable or locked: the one place that
+    /// tells who uses an attachment, with the host's complete reading of links and includes. `nil` when that cannot be
+    /// told: any source (note or diagram file, readable or protected) that cannot be read now, or that the host cannot
+    /// decide, means nothing goes along.
+    func attachmentUsage(in snapshot: LinkSnapshot, overlay: LockedOverlay) -> AttachmentUsage? {
+        var usage = AttachmentUsage()
+        let diagrams = snapshot.files.filter { DiagramFile.isDiagram(VaultPath.name(of: $0)) }
+        for path in snapshot.notes.map(\.path) + diagrams {
             let text: String
             if overlay.isStoredLocked(path) {
                 // A locked note or a protected diagram file: read in memory by the host.
                 guard let read = try? readLocked(path).text else { return nil }
                 text = read
             } else {
-                // One rule for every source that may include a file, readable by nature or not: when one cannot be
-                // read now, what it includes is unknown and nothing goes along (it would break when it can be read).
+                // Readable or not by nature, this one counts the same: when it cannot be read now, what it uses is
+                // unknown and nothing goes along (it would break when it can be read).
                 guard let read = try? vault.readNote(at: path) else { return nil }
                 text = read
             }
-            guard let files = try? includedFiles(by: text, of: path, in: snapshot, overlay: overlay) else { return nil }
-            included.formUnion(files.map(Keys.path))
-        }
-        return included
-    }
-
-    /// The files each locked note links to (by `Keys.path`), read in memory; `nil` without locked notes in view or when
-    /// one of them cannot be read (it may link to anything, so no attachment is taken for used by one note alone).
-    func lockedFileUsers(in snapshot: LinkSnapshot, overlay: LockedOverlay?) throws -> [String: [String]]? {
-        guard let overlay else { return [:] }
-        var users: [String: [String]] = [:]
-        for note in overlay.notes {
-            guard let text = try? readLocked(note).text else { return nil }
-            for path in linkedFiles(by: text, of: note, in: snapshot) {
-                users[Keys.path(path), default: []].append(Keys.path(note))
+            guard let included = try? includedFiles(by: text, of: path, in: snapshot, overlay: overlay) else {
+                return nil
             }
+            usage.included.formUnion(included.map(Keys.path))
+            guard !DiagramFile.isDiagram(VaultPath.name(of: path)) else { continue }
+            guard let linked = try? hostLinkedFiles(by: text, of: path, in: snapshot, overlay: overlay) else {
+                return nil
+            }
+            for file in linked { usage.users[Keys.path(file), default: []].insert(Keys.path(path)) }
         }
-        return users
+        return usage
     }
 }

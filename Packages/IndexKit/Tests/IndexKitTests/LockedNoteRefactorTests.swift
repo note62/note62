@@ -46,6 +46,20 @@ final class FakeLocks: LockedNoteAccess, @unchecked Sendable {
         return (text, plain.starts(with: [0xEF, 0xBB, 0xBF]))
     }
 
+    /// Files a note links to as the host reads them: every `(destination)`, also over several lines, as stored.
+    func linkedFiles(in text: String, of note: String) throws -> [String] {
+        var result: [String] = []
+        var rest = Substring(text)
+        while let open = rest.firstIndex(of: "("), let close = rest[open...].firstIndex(of: ")") {
+            let target = rest[rest.index(after: open)..<close].trimmingCharacters(in: .whitespacesAndNewlines)
+            rest = rest[rest.index(after: close)...]
+            guard !target.isEmpty, !target.contains(" ") else { continue }
+            let path = VaultPath.join(VaultPath.parent(of: note), target)
+            result.append(FileManager.default.fileExists(atPath: url(path).path) ? path + ".n62lock" : path)
+        }
+        return result
+    }
+
     /// Files a note includes with `!include <path>` lines (relative to the file that has them), at any depth, as stored.
     func includedFiles(in text: String, of note: String) throws -> [String] {
         var result: [String] = []
@@ -401,6 +415,19 @@ struct LockedNoteRefactorTests {
         try await fx.sync()
         let plan = try await refactor.planMove(from: "Inbox/Secret.md.n62lock", to: "Archive/Secret.md.n62lock")
         // Nobody links the protected wrapper and no note includes it, but its diagram depends on the file.
+        #expect(plan.moves.map(\.to) == ["Archive/Secret.md.n62lock"])
+    }
+
+    @Test func aLinkOverSeveralLinesCountsAsAUseOfTheAttachment() async throws {
+        let (fx, _, refactor) = try fixture(
+            locked: [
+                "Inbox/Secret.md": "![a](attachments/shared.png)\n",
+                "Inbox/Friend.md": "![shared](\nattachments/shared.png)\n",
+            ],
+            protected: ["Inbox/attachments/shared.png": "PNG"])
+        try await fx.sync()
+        let plan = try await refactor.planMove(from: "Inbox/Secret.md.n62lock", to: "Archive/Secret.md.n62lock")
+        // The line-based model of the index does not list the destination of Friend, the host does.
         #expect(plan.moves.map(\.to) == ["Archive/Secret.md.n62lock"])
     }
 
