@@ -191,7 +191,7 @@ struct ItemManagement: ViewModifier {
                 isPresented: Binding(get: { model.explainsArchive }, set: { model.explainsArchive = $0 })
             ) {
                 Button("Open Settings") {
-                    UserDefaults.standard.set(SettingsTab.vault, forKey: SettingsTab.storageKey)
+                    UserDefaults.standard.set(SettingsSection.folders.rawValue, forKey: SettingsSection.storageKey)
                     openSettings()
                 }
                 Button("Cancel", role: .cancel) {}

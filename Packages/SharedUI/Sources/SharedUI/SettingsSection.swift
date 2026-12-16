@@ -1,3 +1,5 @@
+import Foundation
+
 /// The sections of the Settings window of the Mac app (docs/09): the list on the left shows them in groups and the
 /// right side shows one of them at a time.
 public enum SettingsSection: String, CaseIterable, Identifiable, Sendable {
@@ -61,13 +63,24 @@ public enum SettingsSection: String, CaseIterable, Identifiable, Sendable {
     /// The section shown when nothing (or something unknown) was stored.
     public static let `default`: SettingsSection = .general
 
-    /// The section in a stored value. The tab of the old window named `vault` was split: it is the folders, or the
-    /// search when the part of that tab shown last (`legacyVaultPart`) was the search. Anything unknown is General.
-    public init(stored: String?, legacyVaultPart: String? = nil) {
+    /// The section in a stored value. The tab of the old window named `vault` was split: it is the folders.
+    /// Anything unknown is General.
+    public init(stored: String?) {
         if stored == "vault" {
-            self = legacyVaultPart == "search" ? .search : .folders
+            self = .folders
         } else {
             self = stored.flatMap(SettingsSection.init(rawValue:)) ?? .default
         }
+    }
+
+    /// Once, when the window opens: the old tab `vault` stored by the previous version becomes the section it
+    /// showed last (the folders, or the search), and the key of that part is removed, so that a later `vault` (a
+    /// debug argument, an old link) does not follow a stale value.
+    public static func migrateLegacyStorage(in defaults: UserDefaults = .standard) {
+        if defaults.string(forKey: storageKey) == "vault" {
+            let part = defaults.string(forKey: legacyVaultPartKey)
+            defaults.set((part == "search" ? SettingsSection.search : .folders).rawValue, forKey: storageKey)
+        }
+        defaults.removeObject(forKey: legacyVaultPartKey)
     }
 }

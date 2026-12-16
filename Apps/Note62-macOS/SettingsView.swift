@@ -7,8 +7,7 @@ import ThemeKit
 /// The Settings window (⌘,): a list of the sections on the left in groups (Application, Vault, Agent, Advanced; docs/09)
 /// and the pane of the selected one on the right.
 struct SettingsView: View {
-    @AppStorage(SettingsTab.storageKey) private var stored = SettingsSection.default.rawValue
-    @AppStorage(SettingsSection.legacyVaultPartKey) private var legacyVaultPart = ""
+    @AppStorage(SettingsSection.storageKey) private var stored = SettingsSection.default.rawValue
     @Environment(AppearanceModel.self) private var appearance
     @Environment(ActiveSync.self) private var activeSync
     @Environment(\.colorScheme) private var colorScheme
@@ -17,14 +16,16 @@ struct SettingsView: View {
     private var chrome: ChromePalette { ChromePalette(appearance.active(colorScheme, contrast)) }
 
     /// The selected section; a stored name of the old tabs or an unknown one is mapped by `SettingsSection(stored:)`.
-    private var section: SettingsSection { SettingsSection(stored: stored, legacyVaultPart: legacyVaultPart) }
+    private var section: SettingsSection { SettingsSection(stored: stored) }
 
-    /// The list on the left and the pane next to it must both fit; the window can be made larger.
+    init() { SettingsSection.migrateLegacyStorage() }
+
+    /// The list on the left (225 pt) and the pane next to it must both fit; the window can be made larger.
     static let minWidth: CGFloat = 780
     static let defaultWidth: CGFloat = 900
     static let minHeight: CGFloat = 480
     static let defaultHeight: CGFloat = 760
-    static let sidebarWidth: CGFloat = 210
+    static let sidebarWidth: CGFloat = 225
 
     /// The list is a column of the buttons of the app on a solid background (no system sidebar, which is translucent).
     var body: some View {
@@ -93,7 +94,7 @@ struct SettingsView: View {
 
     /// The panes that belong to a vault say which one it is: the vault of the window the user was in last.
     @ViewBuilder private var vaultBanner: some View {
-        if section.appliesToVault, let vault = activeSync.service?.vault {
+        if section.appliesToVault, let vault = activeSync.service?.vault ?? activeSync.session?.vault {
             Label {
                 Text("These settings apply to the vault “\(vault.name)”.")
             } icon: {

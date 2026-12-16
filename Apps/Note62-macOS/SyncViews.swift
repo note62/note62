@@ -17,21 +17,6 @@ final class ActiveSync {
     var conflictsSession: VaultSession?
 }
 
-/// Where the Settings window opens: the section (`SettingsSection`) is remembered, and the top bar sets it to
-/// Synchronization before it opens the window from the popover.
-enum SettingsTab {
-    static let storageKey = SettingsSection.storageKey
-    static let general = "general"
-    static let appearance = "appearance"
-    static let sync = "sync"
-    static let tasks = "tasks"
-    static let agent = "agent"
-    static let editor = "editor"
-    static let vault = SettingsSection.folders.rawValue
-    static let security = "security"
-    static let diagnostics = "diagnostics"
-}
-
 // MARK: - Sync status
 
 /// The state of synchronization (docs/09): the last item at the right end of the status bar, an icon followed by the
@@ -181,7 +166,7 @@ struct SyncPopover: View {
             }
             HStack {
                 Button("Settings…") {
-                    UserDefaults.standard.set(SettingsTab.sync, forKey: SettingsTab.storageKey)
+                    UserDefaults.standard.set(SettingsSection.sync.rawValue, forKey: SettingsSection.storageKey)
                     openSettings()
                     dismiss()
                 }
