@@ -51,6 +51,10 @@ public struct EditorConfiguration {
     /// Replaces the user's accent color of the theme.
     public var accent: RGBA?
     public var isEditable: Bool
+    /// The editor is mounted but covered (the preview mode), so `isEditable` is `false` only to keep the keyboard
+    /// out of it. The app's own task edits (a click on a task circle in the preview) still go through, see
+    /// ``EditorBuffer/applyAppEdit(_:)``; a note that is read-only for real has `isEditable == false` without this.
+    public var isHidden = false
     /// Overrides what a click on the checkbox of a task (and ⌘Enter) does, for example with `TasksKit`, which
     /// also creates the next occurrence of a recurring task. Gets the text and the offset of the checkbox
     /// `[`; `nil` means the default edit.

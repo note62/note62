@@ -86,15 +86,15 @@ Téma je složka se souborem `theme.json` (a volitelně `preview.css` a náhledo
 
 | Téma | Popis |
 | --- | --- |
-| **Note62** | výchozí, podle loga (akcent `#1F6FEB`, tmavý `#3B82F6`) |
+| **Výchozí** (`note62`) | výchozí téma, podle loga (akcent `#1F6FEB`, tmavý `#3B82F6`) |
 | **Papír** | teplé krémové pozadí, patkové písmo v náhledu, pro dlouhé čtení |
 | **Vysoký kontrast** | pro přístupnost, automaticky při zapnutém „Zvýšit kontrast“ v systému |
-| **Studio** | noční studio: tmavě námořnické pozadí, bílé nadpisy, světle modré odkazy a tagy bez podbarvení |
+| **Moderní** (`studio`) | tmavě námořnické pozadí, bílé nadpisy, světle modré odkazy a tagy bez podbarvení |
 | Komunitní palety | např. Nord, Gruvbox, Solarized, Catppuccin – jen pokud to licence palet dovolí (ověřit; většinou MIT) |
 
 ## Výběr a světlý / tmavý režim
 
-- Téma se volí zvlášť pro světlý a tmavý režim (např. světlý Note62 a tmavý Papír), přepíná se podle systému. Nebo pevně jedno téma a jeden režim.
+- Téma se volí zvlášť pro světlý a tmavý režim (např. světlé Výchozí a tmavý Papír), přepíná se podle systému. Nebo pevně jedno téma a jeden režim.
 - Témata, která mají jen jeden vzhled (`"appearances": ["dark"]`), jdou vybrat jen pro daný režim.
 - Volba tématu je **na zařízení** (Mac může mít jiné než iPhone). „Použít stejné téma na všech zařízeních“ přes synchronizaci nastavení vaultu zatím není (návrh).
 - Téma pro konkrétní vault (např. pracovní vault jiný akcent, aby se nepletly) zatím není (návrh).

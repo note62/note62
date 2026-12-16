@@ -196,7 +196,7 @@ jobs:
     if: ${{ !cancelled() && (needs.changes.result != 'success' || needs.changes.outputs.run_linux == 'true') }}
     runs-on: ubuntu-24.04-arm
     timeout-minutes: 45
-    container: swift:6.2-noble
+    container: mirror.gcr.io/library/swift:6.2-noble
     steps:
       - name: Fail when the plan failed
         if: needs.changes.result != 'success'
@@ -301,9 +301,9 @@ jobs:
           set -e
           docker run -d --name apache -p 8082:80 \
             -v "$PWD/Prototypes/WebDAV/conf/httpd.conf:/usr/local/apache2/conf/httpd.conf:ro" \
-            docker.io/library/httpd:2.4 \
+            mirror.gcr.io/library/httpd:2.4 \
             sh -c "mkdir -p /usr/local/apache2/dav/data && chown -R daemon:daemon /usr/local/apache2/dav && exec httpd-foreground"
-          docker run -d --name rclone -p 8084:80 docker.io/rclone/rclone:latest \
+          docker run -d --name rclone -p 8084:80 mirror.gcr.io/rclone/rclone:latest \
             serve webdav /data --addr :80 --user test --pass test-rclone-pw-62
           for url in http://localhost:8082/ http://localhost:8084/; do
             for i in $(seq 1 30); do
@@ -321,7 +321,7 @@ jobs:
             docker run --rm --network host -v "$PWD:/work" -w /work \
               -e SYNCKIT_WEBDAV_URL="$1" -e SYNCKIT_WEBDAV_USER="$2" -e SYNCKIT_WEBDAV_PASSWORD="$3" \
               -e SYNCKIT_WEBDAV_FUZZ_SEEDS=4 -e SYNCKIT_WEBDAV_FUZZ_STEPS=40 \
-              docker.io/library/swift:6.0-noble \
+              mirror.gcr.io/library/swift:6.0-noble \
               swift test --package-path Packages/SyncKit --filter WebDAVIntegrationTests
           }
           echo "== Apache"
@@ -379,7 +379,7 @@ jobs:
           TOML
           docker run -d --name garage --network host \
             -v "$RUNNER_TEMP/garage.toml:/etc/garage.toml:ro" \
-            docker.io/dxflrs/garage@sha256:4b5a318fc9fe2fbec5d3af590eeafe05d83492e6411266fa0b9e215c20264013
+            mirror.gcr.io/dxflrs/garage@sha256:4b5a318fc9fe2fbec5d3af590eeafe05d83492e6411266fa0b9e215c20264013
           for i in $(seq 1 30); do
             docker exec garage /garage status >/dev/null 2>&1 && break
             sleep 1
@@ -403,7 +403,7 @@ jobs:
             -e SYNCKIT_S3_ENDPOINT=http://localhost:3900 -e SYNCKIT_S3_BUCKET=note62-it \
             -e SYNCKIT_S3_REGION=garage -e SYNCKIT_S3_ACCESS_KEY -e SYNCKIT_S3_SECRET_KEY \
             -e SYNCKIT_S3_FUZZ_SEEDS=4 -e SYNCKIT_S3_FUZZ_STEPS=40 \
-            docker.io/library/swift:6.0-noble \
+            mirror.gcr.io/library/swift:6.0-noble \
             swift test --package-path Packages/SyncKit --filter S3IntegrationTests
 
       - name: Server log

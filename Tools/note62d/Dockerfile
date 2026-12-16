@@ -11,8 +11,8 @@
 #
 # No secrets in the image: the tokens come from the environment or from a mounted note62d.toml at run time.
 
-ARG SWIFT_IMAGE=docker.io/library/swift:6.2-noble
-ARG RUNTIME_IMAGE=docker.io/library/ubuntu:24.04
+ARG SWIFT_IMAGE=mirror.gcr.io/library/swift:6.2-noble
+ARG RUNTIME_IMAGE=mirror.gcr.io/library/ubuntu:24.04
 
 # Stage 1: the SQLite of the image. Its own layer, so it is rebuilt only when sqlite.env or build.sh change.
 FROM ${SWIFT_IMAGE} AS sqlite
