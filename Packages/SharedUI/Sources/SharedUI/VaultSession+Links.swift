@@ -85,7 +85,10 @@ extension VaultSession {
                 aliases[VaultPath.folded(alias), default: []].append(note.path)
             }
         }
-        linkAliases = aliases
+        if aliases != linkAliases {
+            linkAliases = aliases
+            linkRevision += 1
+        }
         editorTags = ((try? await index.tags()) ?? []).map { EditorTag(name: $0.name, count: $0.noteCount) }
         linkCandidatesCache = nil
         openNote?.editor.linkStatesDidChange()
@@ -103,30 +106,11 @@ extension VaultSession {
     /// What a link in the note `note` points to: a path (with `isAmbiguous` when several notes are as near), or
     /// `nil` when it points nowhere.
     func resolve(_ link: EditorLink, from note: String) -> NoteLinkTarget? {
-        switch link.kind {
-        case .wikilink, .embed:
-            let name = link.target
-            if name.isEmpty { return NoteLinkTarget(path: note) }  // `[[#Heading]]`: this note
-            let index = linkIndex
-            let hasExtension = !(name as NSString).pathExtension.isEmpty && !name.lowercased().hasSuffix(".md")
-            if link.kind == .embed || hasExtension, let file = index.resolveAttachment(name, from: note) {
-                return file
-            }
-            if let found = index.resolve(name, from: note) { return found }
-            let aliased = linkAliases[VaultPath.folded(name)] ?? []
-            if aliased.count == 1 { return NoteLinkTarget(path: aliased[0]) }
-            if let nearest = aliased.first { return NoteLinkTarget(path: nearest, isAmbiguous: true) }
-            return nil
-        case .markdown, .image:
-            guard let path = Self.relativePath(link.target, from: note) else { return nil }
-            // `.n62lock`: the same file when it is a protected attachment (docs/16).
-            for candidate in [path, path + ".md", LockedAttachment.protectedName(for: path)]
-            where root.item(at: candidate) != nil {
-                return NoteLinkTarget(path: root.item(at: candidate)?.id ?? candidate)
-            }
-            return nil
-        }
+        linkResolver.resolve(link, from: note)
     }
+
+    /// What resolves links: a copy that can be used off the main thread (the tree and the aliases as they are now).
+    var linkResolver: LinkResolver { LinkResolver(index: linkIndex, aliases: linkAliases) }
 
     /// `../x/a.md` written in `note`, as a path of the vault; `nil` when it leaves the vault.
     nonisolated static func relativePath(_ target: String, from note: String) -> String? {
