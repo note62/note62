@@ -36,21 +36,23 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     /// switching the account cannot be cancelled and ends in a moment, so the app waits for it without asking.
     private func endConversionsThenTerminate() -> NSApplication.TerminateReply {
         guard SyncService.isAnyConversionRunning else { return .terminateNow }
-        if !SyncService.isAnyConversionSwitching {
+        if SyncService.isAnyConversionCancellable {
             let alert = NSAlert()
             alert.alertStyle = .warning
             alert.messageText = String(localized: "A conversion is running")
             alert.informativeText = String(
                 localized: """
                     The vault is being converted to a new place. If you quit now, the conversion is cancelled and \
-                    what it wrote to the new place is removed before the app quits. The old place and this Mac stay \
-                    as they are, and you have to start the conversion again.
+                    the app tries to remove what it wrote to the new place before it quits; something may remain, and \
+                    the next start tells you. The old place and this Mac stay as they are, and you have to start the \
+                    conversion again.
                     """)
             alert.addButton(withTitle: String(localized: "Don't Quit"))
             alert.addButton(withTitle: String(localized: "Quit and Cancel the Conversion"))
             if alert.runModal() == .alertFirstButtonReturn { return .terminateCancel }
-            SyncService.cancelAllConversions()
         }
+        // Always: it also stops a new conversion from starting while the app waits.
+        SyncService.cancelAllConversions()
         Task { @MainActor in
             await SyncService.waitForConversionsToEnd(seconds: 30)
             NSApp.reply(toApplicationShouldTerminate: true)

@@ -46,7 +46,9 @@ public final class ConversionPlace: @unchecked Sendable {
                 if let version = entry.version {
                     if !RemoteVersion.same(current.version, version) { continue }
                 } else if current.size != entry.size {
-                    // A write whose answer was lost: only an object of the size that was sent is taken for ours.
+                    // A write whose answer was lost: only an object of the size that was sent is taken for ours. Another
+                    // one is not removed, but it is reported: it may be ours after all.
+                    remaining.append(entry.path)
                     continue
                 }
                 try await raw.delete(entry.path, ifVersion: entry.version ?? current.version)

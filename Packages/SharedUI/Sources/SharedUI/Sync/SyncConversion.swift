@@ -210,6 +210,8 @@ extension SyncService {
     /// stops for the time of the conversion and goes on with the new place after it.
     public func runConversion(_ prepared: PreparedConversion) async throws -> ConversionResult {
         guard conversion == nil else { throw SyncConversionProblem.alreadyRunning }
+        // The app is quitting: no new conversion starts while the running ones are being cancelled.
+        guard !Self.isTerminating else { throw SyncConversionError(problem: .cancelled, leftovers: 0) }
         conversion = SyncConversionProgress(phase: .checking)
         let task = Task { try await self.performConversion(prepared) }
         conversionTask = task
@@ -274,7 +276,9 @@ extension SyncService {
         backend.saveConversionNotice(
             InterruptedConversion(direction: prepared.direction, address: prepared.target.address, date: clock()),
             vault: vault.id)
-        defer { backend.clearConversionNotice(vault: vault.id) }
+        // The notice stays when something could not be removed from the new place: the next start tells the user.
+        var leftoverCount = 0
+        defer { if leftoverCount == 0 { backend.clearConversionNotice(vault: vault.id) } }
         var uploaded: ConvertedVault?
         do {
             try await requireNotInside(old, writing: place)
@@ -315,6 +319,7 @@ extension SyncService {
             // Only what this conversion wrote goes: when the new place turned out not to be empty (another Mac was
             // first), nothing was written and whatever is there stays.
             let leftovers = await abandon(place, uploaded)
+            leftoverCount = leftovers.count
             throw SyncConversionError(problem: Self.problem(for: error), leftovers: leftovers.count)
         }
     }
@@ -331,8 +336,18 @@ extension SyncService {
     /// `dav/files`), nested in it or reached by another name shows up there. The marker is removed again at once, before
     /// anything else is written.
     private func requireNotInside(_ old: any SyncAdapter, writing place: ConversionPlace) async throws {
-        let name = "n62-conversion-\(UUID().uuidString.lowercased()).tmp"
-        let info = try await place.adapter.write(name, data: Data("marker".utf8), condition: .createOnly)
+        // The name the synchronization ignores (`.note62/*.tmp`), so that a marker that lies in the old vault for a
+        // moment (or for good after a crash) is not taken to the other devices; a server that refuses a write there
+        // (`note62d` hides `.note62`) gets a plain name instead.
+        let unique = "n62-conversion-\(UUID().uuidString.lowercased()).tmp"
+        var name = ".note62/" + unique
+        let info: RemoteFileInfo
+        do {
+            info = try await place.adapter.write(name, data: Data("marker".utf8), condition: .createOnly)
+        } catch SyncAdapterError.rejected {
+            name = unique
+            info = try await place.adapter.write(name, data: Data("marker".utf8), condition: .createOnly)
+        }
         var seen = false
         do {
             seen = try await old.list(since: nil).entries.contains { $0.path == name || $0.path.hasSuffix("/" + name) }
@@ -535,8 +550,17 @@ extension SyncService {
     /// Whether a running conversion is switching the account (it cannot be cancelled any more, and ends in a moment).
     public static var isAnyConversionSwitching: Bool { sharedServices.contains { $0.conversion?.phase == .switching } }
 
-    /// Cancels the conversions that can still be cancelled (quitting the app).
+    /// Whether a conversion runs that can still be cancelled (it is not switching the account).
+    public static var isAnyConversionCancellable: Bool {
+        sharedServices.contains { $0.isConverting && $0.conversion?.phase != .switching }
+    }
+
+    /// The app is quitting (``cancelAllConversions()`` was called): no conversion starts any more.
+    static var isTerminating = false
+
+    /// Cancels the conversions that can still be cancelled (quitting the app) and lets no new one start.
     public static func cancelAllConversions() {
+        isTerminating = true
         for service in sharedServices where service.isConverting && service.conversion?.phase != .switching {
             service.cancelConversion()
         }

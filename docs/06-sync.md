@@ -166,6 +166,7 @@ Pro uživatele, kteří nechtějí žádný vlastní server. Implementuje se až
 - **Průběh** (počet nahraných souborů) a **zrušení**; chyby se ukážou srozumitelně (jména delší než 175 B, soubory, které se nenahrály). Po dobu převodu je synchronizace zastavená.
 - **Na konci** aplikace řekne, že původní data na starém místě zůstala a uživatel je smaže sám, a že ostatní zařízení je třeba přepnout na novou adresu (s heslem) a do té doby nesmějí synchronizovat se starým místem, jinak se jejich změny na nový server nedostanou.
 - **Uložená přihlašovací údaje a vlastní hlavičky** starého místa se použijí jen pro týž server; pro jiný server se zadávají znovu. Nové místo nesmí být jen jiné jméno téže složky (kontrola po zápisu a varování ve formuláři).
+- **Značka proti aliasu:** před prvním zápisem se na nové místo zapíše krátká značka `.note62/n62-conversion-<náhodné>.tmp` (jméno, které synchronizace ignoruje; server, který tam zápis odmítne, třeba `note62d`, dostane značku s prostým jménem) a hned se smaže. Leží-li nové místo uvnitř starého, značka tam krátce (po pádu aplikace i trvale) leží: s ignorovaným jménem ji ostatní zařízení nestahují, s prostým jménem ano.
 - **`note62d`:** nové prázdné místo je jiný vault téhož serveru (adresa `/v/<jméno>/dav/`), který správce serveru založí v konfiguraci; změna serveru není potřeba.
 
 ### Tři režimy šifrování

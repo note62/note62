@@ -1889,18 +1889,18 @@
         }
       }
     },
-    "The vault is being converted to a new place. If you quit now, the conversion is cancelled and what it wrote to the new place is removed before the app quits. The old place and this Mac stay as they are, and you have to start the conversion again.": {
+    "The vault is being converted to a new place. If you quit now, the conversion is cancelled and the app tries to remove what it wrote to the new place before it quits; something may remain, and the next start tells you. The old place and this Mac stay as they are, and you have to start the conversion again.": {
       "localizations": {
         "cs": {
           "stringUnit": {
             "state": "translated",
-            "value": "Vault se převádí na nové místo. Když teď skončíte, převod se zruší a před ukončením aplikace se z nového místa odstraní, co tam převod zapsal. Původní místo i tento Mac zůstanou, jak jsou, a převod budete muset spustit znovu."
+            "value": "Vault se převádí na nové místo. Když teď skončíte, převod se zruší a aplikace se před ukončením pokusí odstranit z nového místa, co tam zapsal; něco může zůstat a další start vás na to upozorní. Původní místo i tento Mac zůstanou, jak jsou, a převod budete muset spustit znovu."
           }
         },
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "The vault is being converted to a new place. If you quit now, the conversion is cancelled and what it wrote to the new place is removed before the app quits. The old place and this Mac stay as they are, and you have to start the conversion again."
+            "value": "The vault is being converted to a new place. If you quit now, the conversion is cancelled and the app tries to remove what it wrote to the new place before it quits; something may remain, and the next start tells you. The old place and this Mac stay as they are, and you have to start the conversion again."
           }
         }
       }

@@ -130,6 +130,42 @@ import VaultKit
         #expect(!mac.service.account.isEncrypted)
     }
 
+    private final class FaultSwitch: @unchecked Sendable {
+        private let lock = NSLock()
+        private var writes = 0
+        func write() -> Int {
+            lock.withLock {
+                writes += 1; return writes
+            }
+        }
+        var failedAlready: Bool { lock.withLock { writes >= 3 } }
+    }
+
+    @Test func aNoticeStaysWhenSomethingCouldNotBeRemovedFromTheNewPlace() async throws {
+        let old = InMemoryRemoteServer()
+        let new = InMemoryRemoteServer()
+        let mac = try await base.plainMac(old, newPlace: new)
+        let prepared = try await mac.service.prepareConversion(
+            .encrypt, to: base.newTarget(), password: testVaultPassword, acknowledged: true)
+        let faults = FaultSwitch()
+        // The third write fails, and then the new place refuses to delete what was written.
+        mac.backend.adapterHooks.setFault { operation, _ in
+            if operation == "write", faults.write() == 3 { return .networkBefore }
+            if operation == "delete", faults.failedAlready { return .networkBefore }
+            return nil
+        }
+
+        do {
+            _ = try await mac.service.runConversion(prepared)
+            Issue.record("the conversion should fail")
+        } catch let error as SyncConversionError {
+            #expect(error.leftovers > 0)
+        }
+        mac.backend.adapterHooks.setFault(nil)
+        #expect(mac.backend.interruptedConversion(vault: mac.vault.id) != nil)
+        #expect(!mac.service.account.isEncrypted)
+    }
+
     // MARK: A conversion that the app did not survive
 
     @Test func anInterruptedConversionIsToldAtTheNextStartAndTheNoticeGoesWhenItEndsWell() async throws {

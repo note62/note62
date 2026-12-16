@@ -386,7 +386,8 @@ import Testing
         let path = try #require(await server.paths().first)
         await server.put(path, "somebody else wrote a file of another size here\n")
 
-        #expect(await place.clean().isEmpty)
+        // Not removed, but reported: it may be ours after all.
+        #expect(await place.clean() == [path])
         #expect(await server.text(path) == "somebody else wrote a file of another size here\n")
     }
 
