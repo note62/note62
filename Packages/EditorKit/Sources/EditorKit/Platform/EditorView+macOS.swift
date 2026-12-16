@@ -190,6 +190,8 @@ final class EditorController: NSObject, NSTextViewDelegate, EditorBuffer {
     var completion: LinkCompletionContext?
     /// The badge whose list of colors is shown (instead of the suggestions of a link).
     var badgeSpan: BadgeSpan?
+    /// The callout whose list of colors and icons is shown.
+    var calloutSpan: CalloutSpan?
     var completionCheck: Task<Void, Never>?
     var datePopup: DatePopupView?
     var dateContext: DatePickContext?
@@ -265,6 +267,7 @@ final class EditorController: NSObject, NSTextViewDelegate, EditorBuffer {
         textView.plainClickHandler = { [weak self] index in
             self?.showDatePopup(forClickAt: index)
             self?.showBadgeMenu(forClickAt: index)
+            self?.showCalloutMenu(forClickAt: index)
         }
         textView.contextMenuProvider = { [weak self] in self?.core.configuration.contextMenu?() }
         textView.registerForDraggedTypes([.fileURL, .png, .tiff])

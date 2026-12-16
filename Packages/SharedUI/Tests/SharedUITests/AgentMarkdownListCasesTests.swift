@@ -17,6 +17,7 @@ import Testing
         case .paragraph(let text): "P(\(text))"
         case .heading(let level, let text): "H\(level)(\(text))"
         case .code(let language, let text, let closed): "C(\(language ?? "")|\(text)\(closed ? "" : "…"))"
+        case .table(let table): "T(\(table.header.joined(separator: ",")); \(table.rows.count))"
         case .rule: "R"
         case .list(let list):
             (list.isOrdered ? "OL\(list.start)[" : "UL[")

@@ -29,6 +29,10 @@ import Testing
         #expect(info.copyright == AboutInfo.fallbackCopyright)
     }
 
+    @Test func fallbackCopyrightNamesTheAuthor() {
+        #expect(AboutInfo.fallbackCopyright == "Copyright © 2026 Jiří Václavovič")
+    }
+
     @Test func readsInfoDictionary() {
         let info = AboutInfo(infoDictionary: [
             "CFBundleShortVersionString": "0.1.0", "CFBundleVersion": "42", "NSHumanReadableCopyright": "© 2026 Test",

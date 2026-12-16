@@ -1,5 +1,12 @@
 import { describe, expect, it } from "vitest";
+import fs from "node:fs";
+import path from "node:path";
+import { fileURLToPath } from "node:url";
+import { CALLOUT_COLORS, CALLOUT_DEFAULTS } from "../src/plugins/callouts.js";
+import { CALLOUT_ICONS } from "../src/plugins/callout-icons.js";
 import { render, renderNote } from "./helpers.js";
+
+const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "../..");
 
 const count = (html, re) => (html.match(re) || []).length;
 
@@ -18,13 +25,18 @@ describe("callouts", () => {
     expect(html).toMatch(/callout-info" data-callout="todo"/); // docs/02: todo -> info
   });
   it("folds with - and + using <details>", () => {
-    expect(html).toMatch(/<details class="callout callout-tip" data-callout="tip"[^>]*>\s*<summary class="callout-title">Sbalený callout/);
-    expect(html).toMatch(/<details class="callout callout-warning" data-callout="warning" open/);
+    expect(html).toMatch(/<details class="callout callout-tip" data-callout="tip"[^>]*>\s*<summary class="callout-title">(?:<svg[^>]*>.*?<\/svg>)?Sbalený callout/);
+    expect(html).toMatch(/<details class="callout callout-warning" data-callout="warning" data-callout-color="orange" open/);
   });
   it("derives a title from the type, unknown type renders as note with its name", () => {
-    expect(html).toMatch(/callout-note" data-callout="note"[^>]*>\s*<summary class="callout-title">Note</); // [!note]- without title
+    expect(html).toMatch(/callout-note" data-callout="note"[^>]*>\s*<summary class="callout-title">(?:<svg[^>]*>.*?<\/svg>)?Note</); // [!note]- without title
     expect(html).toMatch(/callout-note" data-callout="neznamy"[^>]*>\s*<div class="callout-title">Neznámý typ/);
-    expect(render("> [!foo]\n> x")).toMatch(/callout-note" data-callout="foo"[\s\S]*callout-title">Foo</);
+    expect(render("> [!foo]\n> x")).toMatch(/callout-note" data-callout="foo"[\s\S]*callout-title">foo</);
+  });
+  it("has the types you and agent for a conversation with the agent", () => {
+    expect(render("> [!you]\n> a")).toMatch(/callout-you" data-callout="you" data-callout-color="blue"[\s\S]*callout-icon[\s\S]*You</);
+    expect(render("> [!agent]\n> a")).toMatch(/callout-agent" data-callout="agent" data-callout-color="purple"[\s\S]*callout-icon[\s\S]*Agent</);
+    expect(render("> [!YOU]\n> a")).toContain("callout-you");
   });
   it("type is case-insensitive", () => {
     expect(html).toContain('callout callout-warning" data-callout="warning"');
@@ -412,5 +424,89 @@ describe("what the editor reads the same way, part two (#181 second review)", ()
     expect(render("[x]: #projekt\n\n[x]\n")).toContain('href="#projekt"');
     expect(render("[a]: /u %%x%%\n\n[a]\n")).not.toContain('data-path="u"');
     expect(render("[a]: /u\n\n[a]\n")).toContain('data-path="u"');
+  });
+});
+
+describe("callout name, color and icon", () => {
+  const icon = (h) => (h.match(/<svg class="callout-icon"/g) || []).length;
+  const color = (h) => /data-callout-color="(\w+)"/.exec(h)[1];
+  const title = (h) => />([^<>]*)<\/(?:div|summary)>\s*<div class="callout-content"/.exec(h)[1];
+
+  it("a built-in type has its color and icon without attributes", () => {
+    const h = render("> [!tip]\n> x");
+    expect(color(h)).toBe("green");
+    expect(icon(h)).toBe(1);
+    expect(h).toContain("callout-tip");
+  });
+  it("{} and a color alone mean no icon", () => {
+    for (const note of ["> [!tip]{}\n> x", "> [!tip]{.blue}\n> x"]) expect(icon(render(note))).toBe(0);
+    expect(color(render("> [!tip]{}\n> x"))).toBe("green");
+    expect(color(render("> [!tip]{.blue}\n> x"))).toBe("blue");
+  });
+  it("an icon in {} is the only icon and keeps the default color", () => {
+    const h = render("> [!tip]{.home}\n> x");
+    expect(icon(h)).toBe(1);
+    expect(h).toContain("M15 21v-8"); // the shape of Lucide `home`
+    expect(h).not.toContain("M15 14c.2-1"); // not the lightbulb of tip
+    expect(color(h)).toBe("green");
+  });
+  it("the order of the classes does not matter, and a space instead of the dot between them is fine", () => {
+    for (const attrs of ["{.blue.home}", "{.home.blue}", "{.blue .home}", "{ .home  .blue }", "{.blue.home.red.star}"]) {
+      const h = render(`> [!tip]${attrs}\n> x`);
+      expect(color(h)).toBe("blue");
+      expect(h).toContain("M15 21v-8");
+      expect(h).not.toContain("M11.525 2.295"); // the star
+    }
+  });
+  it("an unknown class is ignored and the braces are never shown", () => {
+    const h = render("> [!note]{.nesmysl.red.neznama}\n> x");
+    expect(color(h)).toBe("red");
+    expect(icon(h)).toBe(0);
+    expect(h).not.toContain("{");
+    expect(h).not.toContain("nesmysl");
+  });
+  it("a custom name with spaces and diacritics is a callout: note color, no icon, title as written", () => {
+    const h = render("> [!Trhni si]\n> x");
+    expect(h).toContain("callout-note");
+    expect(color(h)).toBe("blue");
+    expect(icon(h)).toBe(0);
+    expect(title(h)).toBe("Trhni si");
+    expect(title(render("> [!Něco]{.red.home}\n> x"))).toBe("Něco");
+  });
+  it("a custom name with attributes, fold sign and title in this order", () => {
+    const h = render("> [!Něco]{.red.home}- Nadpis\n> x");
+    expect(h).toMatch(/<details class="callout callout-note" data-callout="něco" data-callout-color="red"/);
+    expect(h).not.toContain(" open");
+    expect(title(h)).toBe("Nadpis");
+    expect(icon(h)).toBe(1);
+    expect(render("> [!Něco]{.red}+ T\n> x")).toContain(" open");
+  });
+  it("built-in names are found regardless of case, a custom name keeps its case in the title", () => {
+    expect(render("> [!TIP]\n> x")).toContain("callout-tip");
+    expect(title(render("> [!MůjTyp]\n> x"))).toBe("MůjTyp");
+  });
+  it("is not a callout without a space or the end of the line behind the marker, or with an empty name", () => {
+    for (const src of ["> [!tip]x\n> y", "> [!]\n> y", "> [! ]\n> y", "> [!\u00a0]\n> y", "> [!\t]\n> y", "> [!tip]{.red}x\n> y", "> [!tip]{.red\n> y"]) {
+      expect(render(src)).not.toContain("callout");
+    }
+  });
+  it("a body after the marker line stays when attributes follow the name", () => {
+    expect(render("> [!tip]{.blue} Titulek\n> tělo")).toMatch(/Titulek[\s\S]*<p[^>]*>tělo<\/p>/);
+  });
+  it("every icon of the list in MarkdownKit has its shapes in the bundle and the other way round", () => {
+    const swift = fs.readFileSync(path.join(root, "Packages/MarkdownKit/Sources/MarkdownKit/CalloutVocabulary.swift"), "utf8");
+    const listed = [...swift.split("// BEGIN ICONS")[1].split("// END ICONS")[0].matchAll(/"([a-z0-9-]+)"/g)].map((m) => m[1]);
+    expect(Object.keys(CALLOUT_ICONS).sort()).toEqual([...listed].sort());
+  });
+  it("the palette and the defaults are those of MarkdownKit", () => {
+    const swift = fs.readFileSync(path.join(root, "Packages/MarkdownKit/Sources/MarkdownKit/CalloutVocabulary.swift"), "utf8");
+    const colors = /colors: \[String\] = \[([^\]]*)\]/.exec(swift)[1].match(/"(\w+)"/g).map((c) => c.slice(1, -1));
+    expect(colors).toEqual(CALLOUT_COLORS);
+    const defaults = Object.fromEntries([...swift.matchAll(/"(\w+)": \("(\w+)", "([\w-]+)"\)/g)].map((m) => [m[1], [m[2], m[3]]]));
+    expect(defaults).toEqual(CALLOUT_DEFAULTS);
+    for (const [c, i] of Object.values(CALLOUT_DEFAULTS)) {
+      expect(CALLOUT_COLORS).toContain(c);
+      expect(CALLOUT_ICONS).toHaveProperty(i);
+    }
   });
 });

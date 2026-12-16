@@ -4,7 +4,7 @@ import Foundation
 /// texts, so it is tested without a GUI; the window only shows the result.
 public struct AboutInfo: Sendable, Equatable {
     /// The copyright line used when the `Info.plist` has none.
-    public static let fallbackCopyright = "© 2026 Note62"
+    public static let fallbackCopyright = "Copyright © 2026 Jiří Václavovič"
     /// The address of the source repository shown in the window.
     public static let repositoryURL = URL(string: "https://github.com/note62/note62")!
     /// The address of the website of the project shown in the window.

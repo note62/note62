@@ -238,7 +238,8 @@ public final class EditorSession {
     func completionContext(at caret: Int) -> LinkCompletionContext? {
         guard let buffer else { return nil }
         let text = buffer.text as NSString
-        return LinkCompletion.context(in: text, caret: caret) ?? TokenCompletion.context(in: text, caret: caret)
+        return LinkCompletion.context(in: text, caret: caret) ?? CalloutCompletion.context(in: text, caret: caret)
+            ?? TokenCompletion.context(in: text, caret: caret)
             ?? slashContext(in: text, caret: caret).map {
                 LinkCompletionContext(stage: .slash, isEmbed: false, query: $0.query, range: $0.range, trailing: .open)
             }
@@ -258,6 +259,10 @@ public final class EditorSession {
             found = TokenCompletion.recurrenceSuggestions(query: context.query)
         case .tag:
             found = tagIndex().suggestions(query: context.query)
+        case .calloutClass:
+            guard let buffer else { return nil }
+            found = CalloutCompletion.suggestions(
+                query: context.query, written: CalloutCompletion.written(in: buffer.text as NSString, caret: caret))
         case .note, .heading, .block:
             guard let provider = suggestionProvider else { return nil }
             found = provider(context)
@@ -270,7 +275,7 @@ public final class EditorSession {
                     kind: .command, title: $0.title(), insertText: $0.id, symbol: $0.symbol, group: $0.group)
             }
         }
-        if context.stage == .recurrence || context.stage == .tag {
+        if context.stage == .recurrence || context.stage == .tag || context.stage == .calloutClass {
             found.removeAll { $0.insertText == context.query }
         }
         return found.isEmpty ? nil : (context, found)

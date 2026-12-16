@@ -8,6 +8,8 @@
 "callout.bug" = "Chyba";
 "callout.example" = "Příklad";
 "callout.quote" = "Citát";
+"callout.you" = "Ty";
+"callout.agent" = "Agent";
 "task.open" = "Otevřený úkol";
 "task.progress" = "Rozpracovaný úkol";
 "task.done" = "Hotový úkol";
