@@ -64,8 +64,13 @@ import Testing
         let opened = try await openVault(on: server)
         let phone = TestDevice("Phone", clock: clock, encrypted: opened.adapter)
         let report = try await phone.sync()
-        #expect(Set(report.downloaded) == Set(await local.paths()))
-        for path in await local.paths() { #expect(await phone.local.data(path) == (await local.data(path))) }
+        let paths = await local.paths()
+        #expect(Set(report.downloaded) == Set(paths))
+        for path in paths {
+            let expected = await local.data(path)
+            let received = await phone.local.data(path)
+            #expect(received == expected)
+        }
     }
 
     @Test func theStateOfTheConversionIsWhatTheSynchronizationOfTheNewPlaceGoesOnWith() async throws {
