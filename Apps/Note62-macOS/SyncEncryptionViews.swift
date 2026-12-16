@@ -14,11 +14,14 @@ struct SyncEncryptionSection: View {
     @State private var sheet: PasswordSheet.Mode?
     @State private var confirmsRenewal = false
     @State private var confirmsRemoval = false
-    @State private var conversion: EncryptionConversion?
+    /// Kept here, not made in the sheet's content: the parent is drawn again whenever the service changes, and a model
+    /// made then would lose the recovery key, the progress and the final notes.
+    @State private var conversionModel: SyncConversionModel?
     @Environment(\.chrome) private var chrome
 
     var body: some View {
         Section {
+            if let notice = service.interruptedConversion { interruptedNotice(notice) }
             if service.isEncrypted {
                 encrypted
             } else {
@@ -31,8 +34,11 @@ struct SyncEncryptionSection: View {
                 }
                 if model.encryptServer && !service.isEnabled { newPasswordFields }
                 if service.isEnabled {
-                    Button("Encrypt the Existing Vault…") { conversion = .encrypt }
-                        .buttonStyle(AppButtonStyle(.secondary, palette: chrome))
+                    Button("Encrypt the Existing Vault…") {
+                        conversionModel = SyncConversionModel(service: service, direction: .encrypt)
+                    }
+                    .buttonStyle(AppButtonStyle(.secondary, palette: chrome))
+                    .disabled(service.isConverting)
                 }
             }
             if model.encryptionStep == .needsNewVault { newVaultPrompt }
@@ -43,10 +49,12 @@ struct SyncEncryptionSection: View {
         } footer: {
             footer
         }
-        .sheet(item: $conversion) { direction in
-            SyncConversionSheet(model: SyncConversionModel(service: service, direction: direction)) {
-                conversion = nil
-                Task { await model.load() }
+        .sheet(isPresented: Binding(get: { conversionModel != nil }, set: { if !$0 { conversionModel = nil } })) {
+            if let conversionModel {
+                SyncConversionSheet(model: conversionModel) {
+                    self.conversionModel = nil
+                    Task { await model.load() }
+                }
             }
         }
         .sheet(item: $sheet) { mode in
@@ -104,6 +112,24 @@ struct SyncEncryptionSection: View {
             set: { _ in })
     }
 
+    /// The app ended while a conversion was writing to its new place: the account was not switched, but something may be
+    /// left at the new place, and it is not known what (it is not removed without knowing).
+    @ViewBuilder private func interruptedNotice(_ notice: InterruptedConversion) -> some View {
+        Label {
+            VStack(alignment: .leading, spacing: 4) {
+                Text(
+                    // swiftlint:disable:next line_length
+                    "A conversion to a new place was interrupted when the app ended. This Mac still uses the old place, which was not changed. Something may be left at the new place: delete it there before you try again."
+                )
+                Text(verbatim: notice.address).font(.caption.monospaced()).textSelection(.enabled)
+                Button("Dismiss") { service.dismissInterruptedConversion() }
+                    .buttonStyle(AppButtonStyle(.secondary, palette: chrome))
+            }
+        } icon: {
+            AppIconView(.alert).foregroundStyle(.orange)
+        }
+    }
+
     @ViewBuilder private var encrypted: some View {
         Label("The data on the server are encrypted.", icon: .lock)
         if service.account.recoveryKeyPending {
@@ -132,8 +158,11 @@ struct SyncEncryptionSection: View {
                 .font(.callout)
                 .foregroundStyle(.secondary)
         }
-        Button("Turn Off Encryption…") { conversion = .decrypt }
-            .buttonStyle(AppButtonStyle(.secondary, palette: chrome))
+        Button("Turn Off Encryption…") {
+            conversionModel = SyncConversionModel(service: service, direction: .decrypt)
+        }
+        .buttonStyle(AppButtonStyle(.secondary, palette: chrome))
+        .disabled(service.isConverting)
         SyncKeySharingRow(model: model)
     }
 

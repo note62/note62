@@ -92,7 +92,7 @@ struct SyncConversionSheet: View {
                 switch model.kind {
                 case .webDAV:
                     TextField("Address", text: $model.webDAVURL, prompt: Text(verbatim: ""))
-                    TextField("User", text: $model.user, prompt: Text("Same as the old place"))
+                    TextField("User", text: $model.user, prompt: Text("Same as the old place (same server only)"))
                     SecureField("Password", text: $model.password, prompt: Text("Same as the old place"))
                 case .s3:
                     TextField("Endpoint", text: $model.s3Endpoint, prompt: Text(verbatim: ""))
@@ -114,6 +114,10 @@ struct SyncConversionSheet: View {
         .formStyle(.grouped)
         .scrollContentBackground(.hidden)
         Text(hint)
+            .font(.callout)
+            .foregroundStyle(.secondary)
+            .fixedSize(horizontal: false, vertical: true)
+        Text("The new place must be another folder, bucket or vault, not another address of the old one.")
             .font(.callout)
             .foregroundStyle(.secondary)
             .fixedSize(horizontal: false, vertical: true)
@@ -366,6 +370,8 @@ struct SyncConversionProblemText: View {
         case .targetChanged: "Somebody changed the new place during the conversion. Nothing was changed."
         case .disclosureNotAcknowledged: "Confirm that you understand the data become readable on the new place."
         case .alreadyRunning: "A conversion is already running."
+        case .credentialsRequired:
+            "The new place is on another server. Enter its user name and password: the stored credentials are not sent there."
         case .cancelled: "The conversion was cancelled. Nothing was changed."
         case .connection, .namesTooLong, .transferFailed: ""
         }

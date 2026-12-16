@@ -7,7 +7,7 @@ import VaultKit
 /// Nothing is ever converted in place. The local vault (a complete copy, the caller made sure the synchronization
 /// was up to date) is uploaded to the new place through `destination`, which is the encryption layer for a new
 /// encrypted vault and the plain store for a new readable one, and then checked. The old place is not an argument
-/// of anything here: it is never read, written or deleted. The local vault is only read (``UploadOnlyLocalStore``).
+/// of anything here: it is never changed or deleted. The local vault is only read (``UploadOnlyLocalStore``).
 ///
 /// The upload is a run of the synchronization engine with an empty state against an empty remote, so what is
 /// uploaded, and which files are left out, is what the first synchronization of that place would do; the state it
@@ -68,7 +68,7 @@ public enum VaultConversion {
     ///   - destination: the empty place, already prepared (the header of an encrypted vault is written).
     ///   - storage: where the state of the run goes; hand it to the synchronization of the new place afterwards.
     /// - Throws: ``Failure``, an adapter error that ends the run (network, authentication) or `CancellationError`.
-    ///   The caller cleans the new place up (``clean(_:)``) and keeps the old account.
+    ///   The caller cleans the new place up (``ConversionPlace/clean()``) and keeps the old account.
     public static func transfer(
         local: any SyncLocalStore, destination: any SyncAdapter, options: SyncOptions, lock: SyncLockSupport? = nil,
         storage: any SyncStateStorage, progress: (@Sendable (Progress) -> Void)? = nil
@@ -90,30 +90,8 @@ public enum VaultConversion {
         try check(report)
 
         progress?(Progress(phase: .verifying, handled: 0, total: expected.count))
-        let sampled = try await verify(expected: expected, destination: destination, storage: storage)
-        return Outcome(fileCount: expected.count, sampleCount: sampled, skipped: report.skipped.sorted())
-    }
-
-    /// Removes what is in the raw store of a place that a conversion filled (or began to fill) and did not finish.
-    /// Every object is removed only when it still has the version that was listed, so what somebody else wrote
-    /// meanwhile stays. Returns the names it could not remove (empty when the place is clean again); it never
-    /// throws and is not cancelled with the task that calls it.
-    public static func clean(_ raw: any SyncAdapter) async -> [String] {
-        await Task { await removeEverything(raw) }.value
-    }
-
-    private static func removeEverything(_ raw: any SyncAdapter) async -> [String] {
-        let listing: RemoteListing
-        do { listing = try await raw.list(since: nil) } catch { return ["?"] }
-        // The header goes last: a place that is half clean is still recognized as the vault that is being removed.
-        let ordered =
-            listing.entries.filter { $0.path != VaultHeader.fileName }
-            + listing.entries.filter { $0.path == VaultHeader.fileName }
-        var remaining: [String] = []
-        for entry in ordered {
-            do { try await raw.delete(entry.path, ifVersion: entry.version) } catch { remaining.append(entry.path) }
-        }
-        return remaining
+        let verified = try await verify(destination: destination, storage: storage)
+        return Outcome(fileCount: verified.files, sampleCount: verified.sampled, skipped: report.skipped.sorted())
     }
 
     // MARK: Steps
@@ -135,7 +113,11 @@ public enum VaultConversion {
     }
 
     private static func requireEmpty(_ destination: any SyncAdapter) async throws {
-        let listing = try await destination.list(since: nil)
+        let listing: RemoteListing
+        do { listing = try await destination.list(since: nil) } catch VaultEncryptionError.remoteIsEncrypted {
+            // A vault of somebody else is there: not empty, and never joined.
+            throw Failure.destinationNotEmpty
+        }
         let problems = await destination.listingProblems()
         guard listing.entries.isEmpty, problems.isEmpty else { throw Failure.destinationNotEmpty }
     }
@@ -152,13 +134,14 @@ public enum VaultConversion {
     }
 
     /// The new place holds exactly the files the engine recorded, with their sizes, and a spread sample of them
-    /// downloads (and decrypts) to the content that was uploaded. Returns the size of the sample.
+    /// downloads (and decrypts) to the content that was uploaded. What the engine recorded is what counts: a file that was
+    /// deleted or renamed on this Mac during the upload is not in it and is no failure (the next run takes the change).
+    /// Returns the number of files and the size of the sample.
     private static func verify(
-        expected: Set<String>, destination: any SyncAdapter, storage: any SyncStateStorage
-    ) async throws -> Int {
+        destination: any SyncAdapter, storage: any SyncStateStorage
+    ) async throws -> (files: Int, sampled: Int) {
         guard let state = try await storage.loadState() else { throw Failure.verificationFailed("state") }
         let recorded = state.entries
-        if let missing = expected.first(where: { recorded[$0] == nil }) { throw Failure.verificationFailed(missing) }
         let listing = try await destination.list(since: nil)
         guard listing.isComplete, await destination.listingProblems().isEmpty else {
             throw Failure.verificationFailed("listing")
@@ -183,7 +166,7 @@ public enum VaultConversion {
                 throw Failure.verificationFailed(path)
             }
         }
-        return sample.count
+        return (recorded.count, sample.count)
     }
 
     /// `count` items spread evenly over `sorted`, the first and the last among them (all of them when there are fewer).

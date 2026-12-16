@@ -13,6 +13,19 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     /// Typed text that could not be kept anywhere (a note locked on another device while the vault has no key: no
     /// readable file may be written) is lost when the app quits: the user is asked first (docs/16).
     func applicationShouldTerminate(_ sender: NSApplication) -> NSApplication.TerminateReply {
+        if SyncService.isAnyConversionRunning {
+            let alert = NSAlert()
+            alert.alertStyle = .warning
+            alert.messageText = String(localized: "A conversion is running")
+            alert.informativeText = String(
+                localized: """
+                    The vault is being converted to a new place. If you quit now, the conversion is cancelled, \
+                    nothing changes and you have to start it again.
+                    """)
+            alert.addButton(withTitle: String(localized: "Don't Quit"))
+            alert.addButton(withTitle: String(localized: "Quit and Cancel the Conversion"))
+            if alert.runModal() == .alertFirstButtonReturn { return .terminateCancel }
+        }
         let names = NoteLinkOpener.shared.openModels.flatMap { $0.notesAtRiskOnQuit() }
         guard !names.isEmpty else { return .terminateNow }
         let alert = NSAlert()

@@ -145,7 +145,7 @@ import Testing
 
     // MARK: Failures and cancellation leave the old state and a clean new place
 
-    private final class Counter: @unchecked Sendable {
+    private final class ConversionCounter: @unchecked Sendable {
         private let lock = NSLock()
         private var value = 0
         func next() -> Int {
@@ -160,9 +160,9 @@ import Testing
         let before = await snapshot(local)
         let server = InMemoryRemoteServer()
         let hooks = AdapterHooks()
-        let raw = FaultInjectingAdapter(InMemorySyncAdapter(server: server), hooks: hooks)
-        let created = try await newEncryptedVault(on: raw)
-        let writes = Counter()
+        let place = ConversionPlace(FaultInjectingAdapter(InMemorySyncAdapter(server: server), hooks: hooks))
+        let created = try await newEncryptedVault(on: place.adapter)
+        let writes = ConversionCounter()
         hooks.setFault { operation, _ in operation == "write" && writes.next() == 3 ? .networkBefore : nil }
 
         await #expect(throws: SyncAdapterError.self) {
@@ -171,7 +171,7 @@ import Testing
         }
         #expect(await storedFiles(server).count == 2)  // something was uploaded
         hooks.setFault(nil)
-        let left = await VaultConversion.clean(raw)
+        let left = await place.clean()
         #expect(left.isEmpty)
         #expect(await server.paths().isEmpty)  // the header too
         #expect(await snapshot(local) == before)
@@ -201,8 +201,8 @@ import Testing
         let local = await vault(TestClock())
         let before = await snapshot(local)
         let server = InMemoryRemoteServer()
-        let raw = InMemorySyncAdapter(server: server)
-        let created = try await newEncryptedVault(on: raw)
+        let place = ConversionPlace(InMemorySyncAdapter(server: server))
+        let created = try await newEncryptedVault(on: place.adapter)
         let box = TaskBox()
 
         let task = Task {
@@ -214,7 +214,7 @@ import Testing
         await #expect(throws: CancellationError.self) { try await task.value }
         #expect(await storedFiles(server).count < 4)
 
-        #expect(await VaultConversion.clean(raw).isEmpty)
+        #expect(await place.clean().isEmpty)
         #expect(await server.paths().isEmpty)
         #expect(await snapshot(local) == before)
     }
@@ -232,7 +232,7 @@ import Testing
         let server = InMemoryRemoteServer()
         let hooks = AdapterHooks()
         let target = PlaintextGuardAdapter(FaultInjectingAdapter(InMemorySyncAdapter(server: server), hooks: hooks))
-        let once = Counter()
+        let once = ConversionCounter()
         hooks.setInterleave { operation, path in
             // Somebody else writes the same file just before this one does.
             if operation == "write", path == "Úvod.md", once.next() == 1 { await server.put("Úvod.md", "někdo jiný\n") }
@@ -308,6 +308,67 @@ import Testing
         let sample = VaultConversion.spread(paths, count: 25)
         #expect(sample.count == 25 && sample.first == "000" && sample.last == "099")
         #expect(VaultConversion.spread(["a", "b"], count: 25) == ["a", "b"])
+    }
+
+    // MARK: Cleaning up removes only what the conversion wrote
+
+    @Test func aPlaceThatWasNotEmptyIsNotCleanedBecauseNothingWasWritten() async throws {
+        let server = InMemoryRemoteServer()
+        let place = ConversionPlace(InMemorySyncAdapter(server: server))
+        // Another Mac converted to the same place first.
+        _ = try await newEncryptedVault(on: InMemorySyncAdapter(server: server))
+        await server.put("n62-x", "foreign\n")
+        let before = await server.snapshot
+
+        await #expect(throws: VaultEncryptionError.self) { _ = try await newEncryptedVault(on: place.adapter) }
+        await #expect(throws: VaultConversion.Failure.destinationNotEmpty) {
+            try await VaultConversion.transfer(
+                local: await vault(TestClock()), destination: PlaintextGuardAdapter(place.adapter), options: options,
+                storage: InMemoryStateStorage())
+        }
+        #expect(!place.hasWritten)
+        #expect(await place.clean().isEmpty)
+        #expect(await server.snapshot == before)
+    }
+
+    @Test func whatSomebodyElseWroteMeanwhileOrChangedStaysWhenCleaning() async throws {
+        let server = InMemoryRemoteServer()
+        let hooks = AdapterHooks()
+        let place = ConversionPlace(FaultInjectingAdapter(InMemorySyncAdapter(server: server), hooks: hooks))
+        let created = try await newEncryptedVault(on: place.adapter)
+        let writes = ConversionCounter()
+        hooks.setFault { operation, _ in operation == "write" && writes.next() == 3 ? .networkBefore : nil }
+        await #expect(throws: SyncAdapterError.self) {
+            try await VaultConversion.transfer(
+                local: await vault(TestClock()), destination: created.adapter, options: options,
+                storage: InMemoryStateStorage())
+        }
+        hooks.setFault(nil)
+        await server.put("foreign-file", "not ours\n")
+        let ours = try #require(await server.paths().first { $0 != "foreign-file" && $0 != VaultHeader.fileName })
+        await server.put(ours, "changed by somebody\n")
+
+        #expect(await place.clean().isEmpty)
+        #expect(await server.text("foreign-file") == "not ours\n")
+        #expect(await server.text(ours) == "changed by somebody\n")
+        #expect(await server.data(VaultHeader.fileName) == nil)
+    }
+
+    @Test func aWriteWhoseAnswerWasLostIsCleanedToo() async throws {
+        let server = InMemoryRemoteServer()
+        let hooks = AdapterHooks()
+        let place = ConversionPlace(FaultInjectingAdapter(InMemorySyncAdapter(server: server), hooks: hooks))
+        let writes = ConversionCounter()
+        hooks.setFault { operation, _ in operation == "write" && writes.next() == 2 ? .networkAfter : nil }
+
+        await #expect(throws: SyncAdapterError.self) {
+            try await VaultConversion.transfer(
+                local: await vault(TestClock()), destination: PlaintextGuardAdapter(place.adapter), options: options,
+                storage: InMemoryStateStorage())
+        }
+        hooks.setFault(nil)
+        #expect(await place.clean().isEmpty)
+        #expect(await server.paths().isEmpty)
     }
 
     @Test func filesOverTheLimitAreLeftOutAndReported() async throws {

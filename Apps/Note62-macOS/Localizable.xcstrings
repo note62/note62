@@ -149,6 +149,38 @@
         }
       }
     },
+    "A conversion is running": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Probíhá převod"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "A conversion is running"
+          }
+        }
+      }
+    },
+    "A conversion to a new place was interrupted when the app ended. This Mac still uses the old place, which was not changed. Something may be left at the new place: delete it there before you try again.": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Převod na nové místo se přerušil, když aplikace skončila. Tento Mac dál používá původní místo, které se nezměnilo. Na novém místě mohlo něco zůstat: před dalším pokusem to tam smažte."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "A conversion to a new place was interrupted when the app ended. This Mac still uses the old place, which was not changed. Something may be left at the new place: delete it there before you try again."
+          }
+        }
+      }
+    },
     "A file with this name already exists in this location.": {
       "localizations": {
         "cs": {
@@ -929,6 +961,22 @@
         }
       }
     },
+    "Quit and Cancel the Conversion": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ukončit a zrušit převod"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Quit and Cancel the Conversion"
+          }
+        }
+      }
+    },
     "Remove Attachment Protection": {
       "localizations": {
         "cs": {
@@ -1041,18 +1089,18 @@
         }
       }
     },
-    "Same as the old place": {
+    "Same as the old place (same server only)": {
       "localizations": {
         "cs": {
           "stringUnit": {
             "state": "translated",
-            "value": "Stejné jako u původního místa"
+            "value": "Stejné jako u původního místa (jen týž server)"
           }
         },
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Same as the old place"
+            "value": "Same as the old place (same server only)"
           }
         }
       }
@@ -1601,6 +1649,38 @@
         }
       }
     },
+    "The new place is on another server. Enter its user name and password: the stored credentials are not sent there.": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Nové místo je na jiném serveru. Zadejte jeho uživatelské jméno a heslo: uložené přihlašovací údaje se tam neposílají."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The new place is on another server. Enter its user name and password: the stored credentials are not sent there."
+          }
+        }
+      }
+    },
+    "The new place must be another folder, bucket or vault, not another address of the old one.": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Nové místo musí být jiná složka, bucket nebo vault, ne jiná adresa původního."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The new place must be another folder, bucket or vault, not another address of the old one."
+          }
+        }
+      }
+    },
     "The new place must be another folder, not the old one and not inside or around it.": {
       "localizations": {
         "cs": {
@@ -1773,6 +1853,22 @@
           "stringUnit": {
             "state": "translated",
             "value": "The vault is already in that state."
+          }
+        }
+      }
+    },
+    "The vault is being converted to a new place. If you quit now, the conversion is cancelled, nothing changes and you have to start it again.": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Vault se převádí na nové místo. Když teď skončíte, převod se zruší, nic se nezmění a budete ho muset spustit znovu."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The vault is being converted to a new place. If you quit now, the conversion is cancelled, nothing changes and you have to start it again."
           }
         }
       }

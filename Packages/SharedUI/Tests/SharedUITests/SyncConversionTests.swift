@@ -37,14 +37,14 @@ private final class FailingAccounts: SyncAccountStore, @unchecked Sendable {
 @MainActor
 @Suite struct SyncConversionTests {
     private let plan = "# Plan\nthe codeword is pelican\n"
-    private let newAddress = "https://example.test/new/"
+    let newAddress = "https://example.test/new/"
 
-    private func newTarget(_ address: String? = nil, secret: SyncSecret? = nil) -> ConversionTarget {
+    func newTarget(_ address: String? = nil, secret: SyncSecret? = nil) -> ConversionTarget {
         ConversionTarget(account: SyncAccount(kind: .webDAV, webDAVURL: address ?? newAddress), secret: secret)
     }
 
     /// A Mac whose vault is synchronized readable with the server `server`.
-    private func plainMac(
+    func plainMac(
         _ server: InMemoryRemoteServer, newPlace: InMemoryRemoteServer
     ) async throws -> EncryptionClient {
         let mac = try EncryptionClient(
@@ -59,7 +59,7 @@ private final class FailingAccounts: SyncAccountStore, @unchecked Sendable {
     }
 
     /// A Mac whose vault is synchronized encrypted with the server `server`.
-    private func encryptedMac(
+    func encryptedMac(
         _ server: InMemoryRemoteServer, newPlace: InMemoryRemoteServer
     ) async throws -> EncryptionClient {
         let mac = try EncryptionClient(

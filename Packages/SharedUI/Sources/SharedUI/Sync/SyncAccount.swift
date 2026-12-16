@@ -111,6 +111,20 @@ public struct SyncAccount: Codable, Equatable, Sendable {
         }
     }
 
+    /// The server of the account (host and port), `nil` for an address that is not valid. Credentials and extra headers
+    /// of this account are sent only to the same server.
+    var hostKey: String? {
+        switch kind {
+        case .webDAV: webDAVBaseURL.flatMap(Self.hostKey)
+        case .s3: Self.httpURL(s3Endpoint).flatMap(Self.hostKey)
+        }
+    }
+
+    private static func hostKey(_ url: URL) -> String? {
+        guard let host = url.host?.lowercased() else { return nil }
+        return "\(host):\(url.port ?? (url.scheme?.lowercased() == "https" ? 443 : 80))"
+    }
+
     /// Whether the two accounts are, or contain one another, the same place: the same folder, or one inside the other
     /// (the same bucket with a prefix inside the other prefix). A conversion never goes there: a place inside the old one
     /// would show up in the old one's listing, and an old one inside the new would not be empty.

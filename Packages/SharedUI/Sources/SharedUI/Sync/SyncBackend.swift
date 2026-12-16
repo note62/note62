@@ -143,6 +143,12 @@ public protocol SyncBackend: Sendable {
         vault: Vault, to destination: any SyncAdapter, target: SyncAccount, principal: String,
         progress: (@Sendable (VaultConversion.Progress) -> Void)?
     ) async throws -> ConvertedVault
+    /// Notes that a conversion is about to write to its new place, so that the next start can tell the user if the app
+    /// ended meanwhile (no secret in it). The same backend removes it again (``clearConversionNotice(vault:)``).
+    func saveConversionNotice(_ notice: InterruptedConversion, vault: UUID)
+    /// The notice of a conversion that was interrupted, or `nil`. Also drops what such a conversion left of its state.
+    func interruptedConversion(vault: UUID) -> InterruptedConversion?
+    func clearConversionNotice(vault: UUID)
 }
 
 /// A vault that was uploaded to a new place and verified: what it did, and the state it left for the synchronization
@@ -183,6 +189,10 @@ extension SyncBackend {
     ) async throws -> ConvertedVault {
         throw SyncSetupError.notConfigured
     }
+
+    public func saveConversionNotice(_ notice: InterruptedConversion, vault: UUID) {}
+    public func interruptedConversion(vault: UUID) -> InterruptedConversion? { nil }
+    public func clearConversionNotice(vault: UUID) {}
 }
 
 extension SyncBackend {
@@ -364,6 +374,33 @@ public struct LiveSyncBackend: SyncBackend {
         }
     }
 
+    private func noticeURL(_ vault: UUID) -> URL {
+        VaultSupportFolders.sync(applicationSupport: applicationSupport, vaultID: vault)
+            .appendingPathComponent("conversion-interrupted.json")
+    }
+
+    public func saveConversionNotice(_ notice: InterruptedConversion, vault: UUID) {
+        let url = noticeURL(vault)
+        try? FileManager.default.createDirectory(
+            at: url.deletingLastPathComponent(), withIntermediateDirectories: true)
+        if let data = try? JSONEncoder().encode(notice) { try? data.write(to: url, options: .atomic) }
+    }
+
+    public func interruptedConversion(vault: UUID) -> InterruptedConversion? {
+        // The state a conversion staged beside the real one is useless after the app ended in the middle of it.
+        let folder = VaultSupportFolders.sync(applicationSupport: applicationSupport, vaultID: vault)
+        let names = (try? FileManager.default.contentsOfDirectory(atPath: folder.path)) ?? []
+        for name in names where name.hasPrefix("conversion-") && name != "conversion-interrupted.json" {
+            try? FileManager.default.removeItem(at: folder.appendingPathComponent(name))
+        }
+        guard let data = try? Data(contentsOf: noticeURL(vault)) else { return nil }
+        return try? JSONDecoder().decode(InterruptedConversion.self, from: data)
+    }
+
+    public func clearConversionNotice(vault: UUID) {
+        try? FileManager.default.removeItem(at: noticeURL(vault))
+    }
+
     public func makeEngine(
         account: SyncAccount, vault: Vault, principal: String, allowMassDeletion: Bool,
         preparation: AdapterPreparation
@@ -493,6 +530,10 @@ public struct MemorySyncBackend: SyncBackend {
             issues: listingIssues)
     }
 
+    public func saveConversionNotice(_ notice: InterruptedConversion, vault: UUID) { places.setNotice(notice, vault) }
+    public func interruptedConversion(vault: UUID) -> InterruptedConversion? { places.notice(vault) }
+    public func clearConversionNotice(vault: UUID) { places.setNotice(nil, vault) }
+
     /// Makes `place` the server of the accounts with this address (see ``SyncAccount/address``); the others keep
     /// ``server``.
     public func place(_ place: InMemoryRemoteServer, at address: String) { places.set(place, at: address) }
@@ -531,41 +572,5 @@ public struct MemorySyncBackend: SyncBackend {
             local: VaultLocalStore(vault: vault),
             adapter: adapter,
             storage: states.storage(for: "\(account.kind.rawValue)\n\(principal)"), history: history, options: options)
-    }
-}
-
-/// The servers of a ``MemorySyncBackend`` by address.
-private final class MemoryPlaces: @unchecked Sendable {
-    private let lock = NSLock()
-    private var servers: [String: InMemoryRemoteServer] = [:]
-
-    func set(_ server: InMemoryRemoteServer, at address: String) { lock.withLock { servers[address] = server } }
-    func server(at address: String) -> InMemoryRemoteServer? { lock.withLock { servers[address] } }
-}
-
-/// The headers a backend was last asked to probe with.
-final class RecordedHeaders: @unchecked Sendable {
-    private let lock = NSLock()
-    private var headers: [String: String] = [:]
-    var value: [String: String] { lock.withLock { headers } }
-    func set(_ new: [String: String]) { lock.withLock { headers = new } }
-}
-
-/// The states of ``MemorySyncBackend``, one per principal like the folders of ``LiveSyncBackend``.
-private final class StatesByPrincipal: @unchecked Sendable {
-    private let lock = NSLock()
-    private var states: [String: InMemoryStateStorage] = [:]
-
-    func set(_ storage: InMemoryStateStorage, for key: String) {
-        lock.withLock { states[key] = storage }
-    }
-
-    func storage(for key: String) -> InMemoryStateStorage {
-        lock.withLock {
-            if let existing = states[key] { return existing }
-            let created = InMemoryStateStorage()
-            states[key] = created
-            return created
-        }
     }
 }
