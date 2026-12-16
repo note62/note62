@@ -26,6 +26,20 @@ import VaultKit
         #expect(root.filePaths == ["a.md", "image.png", "Sub/b.md", "Sub/data.json"])
     }
 
+    @Test func dotFoldersStayInTheTreeForLinksButAreMarkedHidden() throws {
+        let folder = try TempFolder()
+        try folder.write("a.md")
+        try folder.write(".references/Reference.md")
+        try folder.write("Sub/.github/workflow.md")
+        let root = try tree(folder)
+        // Links, the attachment inventory and lookups use the whole tree; only the sidebar leaves these out.
+        #expect(root.item(at: ".references/Reference.md")?.kind == .note)
+        #expect(root.item(at: ".references")?.isHiddenFolder == true)
+        #expect(root.item(at: "Sub/.github")?.isHiddenFolder == true)
+        #expect(root.item(at: "Sub")?.isHiddenFolder == false)
+        #expect(root.item(at: "a.md")?.isHiddenFolder == false)
+    }
+
     @Test func foldersFirstThenNaturalOrder() throws {
         let folder = try TempFolder()
         for name in ["10.md", "2.md", "b.md", "A.md", "Ž.md"] { try folder.write(name) }

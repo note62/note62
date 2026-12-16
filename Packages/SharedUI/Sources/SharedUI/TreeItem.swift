@@ -61,6 +61,11 @@ public struct TreeItem: Identifiable, Hashable, Sendable {
     /// A locked note (`Note.md.n62lock`, docs/16): its name is visible, its content is not.
     public var isLocked: Bool { kind == .note && LockedNoteName.isLocked(name) }
 
+    /// A folder whose name starts with a dot (`.obsidian`, `.github`): it stays in the tree, so links, the index of
+    /// attachments and every lookup still see what is inside, but the sidebar and the choice of a folder do not show
+    /// it (#613).
+    public var isHiddenFolder: Bool { kind == .folder && name.hasPrefix(".") }
+
     /// Name for display: notes without the `.md` extension (and without `.n62lock`).
     public var displayName: String {
         kind == .note ? LockedNoteName.stem(name) : name

@@ -48,6 +48,16 @@ import VaultKit
         #expect(shown.map(\.id) == ["attachments", "Notes", "Notes/attachments"])
     }
 
+    @Test func dotFoldersAreNotListed() throws {
+        let root = try tree { folder in
+            try folder.write("Notes/a.md")
+            try folder.write(".obsidian/app.json")
+            try folder.write("Notes/.github/x.md")
+        }
+        #expect(root.folderRows(expanded: ["Notes"]).map(\.id) == ["Notes"])
+        #expect(root.folderRows(expanded: ["Notes"]).first?.isExpandable == false)
+    }
+
     @Test func childNotesAreTheNotesOfOneFolder() throws {
         let root = try tree { folder in
             try folder.write("a.md")

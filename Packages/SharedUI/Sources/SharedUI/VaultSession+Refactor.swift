@@ -375,11 +375,12 @@ extension VaultSession {
         return model
     }
 
-    /// Every folder of the vault, for the choice of a destination (the attachment folders are not offered).
+    /// Every folder of the vault, for the choice of a destination (the attachment folders are not offered, nor
+    /// folders whose name starts with a dot and what is inside them, #613).
     public var allFolders: [String] {
         var result: [String] = []
         func walk(_ item: TreeItem) {
-            for child in item.children where child.isFolder {
+            for child in item.children where child.isFolder && !child.isHiddenFolder {
                 result.append(child.id)
                 walk(child)
             }
