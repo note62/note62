@@ -280,6 +280,14 @@ func theModernThemeKeepsTheContrastOfTheStatusBarAndTheCard(appearance: Appearan
     }
 }
 
+@Test(arguments: Appearance.allCases)
+func theBadgesOnTheModernStatusBarAreReadable(appearance: Appearance) throws {
+    // The indexing badge and the syncing button on the bar: its text at 12 % over its background (ThemePalette).
+    let colors = try #require(Theme.studio.resolved(appearance))
+    let chip = colors[.statusBarFG].withAlpha(0.12).composited(over: colors[.statusBarBG])
+    #expect(Contrast.ratio(colors[.statusBarFG], chip) >= Contrast.aaNormalText, "\(appearance)")
+}
+
 @Test func aLowContrastWindowPairIsReported() throws {
     let result = try theme(light: ##""statusBar": {"bg": "#FFFFFF", "fg": "#EEEEEE"}"##)
     let colors = try #require(result.resolved(.light))
