@@ -18,6 +18,8 @@ struct LockedNotesDisk: LockedNoteAccess {
 
     private struct Decrypted {
         let url: URL
+        /// The encrypted bytes the text was read from: a write is made only while the file still has them.
+        let stored: Data
         let plain: Data
         let text: String
     }
@@ -27,9 +29,10 @@ struct LockedNotesDisk: LockedNoteAccess {
         // A regular file only, never a link or a folder (as the editor reads a locked note).
         var info = stat()
         guard lstat(url.path, &info) == 0, info.st_mode & S_IFMT == S_IFREG else { throw VaultError.invalidPath(path) }
-        let plain = try session.decrypt(try Data(contentsOf: url))
+        let stored = try Data(contentsOf: url)
+        let plain = try session.decrypt(stored)
         guard let text = NoteText.decode(plain) else { throw VaultError.notUTF8(path) }
-        return Decrypted(url: url, plain: plain, text: text)
+        return Decrypted(url: url, stored: stored, plain: plain, text: text)
     }
 
     func read(_ path: String) throws -> (text: String, hasBOM: Bool) {
@@ -42,8 +45,9 @@ struct LockedNotesDisk: LockedNoteAccess {
         guard NoteText.normalized(note.text) == NoteText.normalized(expected) else { throw VaultError.conflict(path) }
         let plain = Data((bom ? Self.bom : []) + Array(text.utf8))
         let encrypted = try LockedFile.encrypt(plain, to: key)
-        // Refused while this note is being locked, or restored from the journal of the transitions (the gate of the vault).
-        try vault.lockGate.write(to: path) { try encrypted.write(to: note.url, options: .atomic) }
+        // Only while the file still holds the bytes that were read (a synchronization may have replaced it meanwhile);
+        // refused while this note is being locked, or restored from the journal of the transitions (the gate).
+        try vault.replaceFile(encrypted, at: path + Vault.lockedSuffix, ifBytesUnchangedFrom: note.stored)
     }
 }
 
@@ -91,12 +95,19 @@ extension VaultSession {
     /// trash then, or the attachments would be left without an owner.
     func exclusiveProtectedAttachments(under path: String, session unlocked: LockSession?) async -> [String]? {
         guard let item = root.item(at: path) else { return [] }
-        let (tree, vault) = (root, vault)
-        let leaving = item.isFolder ? AttachmentProtection.notes(in: item) { _ in true } : [item]
-        let lockedLeaving = leaving.filter(\.isLocked)
-        guard !lockedLeaving.isEmpty else { return [] }
+        let vault = vault
+        let leaving = (item.isFolder ? AttachmentProtection.notes(in: item) { _ in true } : [item])
+        guard !leaving.filter(\.isLocked).isEmpty else { return [] }
         guard let unlocked else { return nil }
         return await OffMain.job {
+            // Who else uses an attachment is decided from the whole vault, read now: the tree of the window leaves out
+            // what could not be listed, and a note there might link to the attachment. When the vault cannot be read
+            // as a whole, the attachments stay where they are.
+            guard case .success(let tree) = Self.scanInventory(vault), let current = tree.item(at: path) else {
+                return []
+            }
+            let leaving = current.isFolder ? AttachmentProtection.notes(in: current) { _ in true } : [current]
+            let lockedLeaving = leaving.filter(\.isLocked)
             let used = AttachmentProtection.UsageContext(
                 index: NoteLinkIndex(root: tree), tree: tree, vault: vault, session: unlocked)
             var wanted = Set<String>()

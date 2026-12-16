@@ -252,6 +252,23 @@ import VaultKit
         #expect(!session.isHeldByMove("Inbox/Secret.md.n62lock"))
     }
 
+    @Test(.timeLimit(.minutes(1)))
+    func anAttachmentIsNotTrashedWhenTheVaultCannotBeReadAsAWhole() async throws {
+        let (folder, session) = try await fixture()
+        defer {
+            session.stop()
+            withExtendedLifetime(folder) {}
+        }
+        // A folder that cannot be listed may hold a note that links to the attachment.
+        let hidden = folder.url.appendingPathComponent("Hidden")
+        try FileManager.default.createDirectory(at: hidden, withIntermediateDirectories: true)
+        try FileManager.default.setAttributes([.posixPermissions: 0o000], ofItemAtPath: hidden.path)
+        defer { try? FileManager.default.setAttributes([.posixPermissions: 0o755], ofItemAtPath: hidden.path) }
+        let trashed = try await session.moveToTrash("Inbox/Secret.md.n62lock")
+        #expect(trashed.others.isEmpty)
+        #expect(folder.exists("Inbox/attachments/pic.png.n62lock"))
+    }
+
     @Test func theEvidenceOfAConversationFollowsAMovedLockedNote() {
         var evidence = ConversationEvidence()
         evidence.add("Inbox/Secret.md")
