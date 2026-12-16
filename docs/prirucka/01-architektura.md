@@ -78,7 +78,7 @@ flowchart BT
 | `VaultKit` | – | – | macOS 26, iOS 18 | ano |
 | `TasksKit` | – | – | macOS 26, iOS 18 | ano |
 | `MarkdownKit` | – | Yams `from: 6.0.0` | macOS 26, iOS 18 | ano |
-| `LockKit` | – | swift-crypto `4.0.0..<5.0.0` (`Crypto`, `_CryptoExtras`) | macOS 26, iOS 18 | ano |
+| `LockKit` | – | swift-crypto `4.0.0..<5.0.0` (`Crypto`, `_CryptoExtras`), vendorovaný C target `CArgon2` | macOS 26, iOS 18 | ano |
 | `ThemeKit` | – | ZIPFoundation `upToNextMinor(0.9.21)` | macOS 26, iOS 18 | ne (`// ci: apple-only`) |
 | `PreviewKit` | – | – (JS bundle z `Web/`) | macOS 26, iOS 18 | ne (`apple-only`) |
 | `IndexKit` | VaultKit, MarkdownKit, TasksKit | GRDB `7.0.0..<8.0.0`, swift-crypto | macOS 26, iOS 18 | ano |

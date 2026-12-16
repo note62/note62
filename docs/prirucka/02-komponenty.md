@@ -93,7 +93,7 @@ Gramatika je v [03 – Data](03-data.md#úkoly).
 | `LockedFile` | Formát `.n62lock`: `encrypt`, `decrypt`, přebalení klíče bez přešifrování obsahu (`LockFormat.swift`). |
 | `LockKeyFile`, `LockKeyStorage`, `LockedIndex` | Soubor klíče `.note62/lock-keys/<kid>.json` a `.note62/locked.json` (`LockKeys.swift`, `LockStorage.swift`). |
 | `LockSession`, `UnlockedKey` | Odemčená relace: soukromý klíč v paměti, dešifrování a šifrování souborů (`LockSession.swift`). |
-| `KDFParameters`, `LockPolicy` | PBKDF2-HMAC-SHA256, výchozí 600 000 iterací (`LockKeys.swift`, `LockSupport.swift`). |
+| `KDFParameters`, `LockPolicy` | Argon2id (64 MiB, 3 průchody, 1 lane; vendorovaný C target `CArgon2`, `Argon2id.swift`), starší PBKDF2-HMAC-SHA256 se čte dál; meze v `LockPolicy` (`LockKeys.swift`, `LockSupport.swift`, ADR 0012). |
 | `RecoveryKey` | Klíč pro obnovení: 24 slov BIP-39 (`RecoveryKey.swift`, `BIP39WordList.swift`). Používá ho i šifrování vaultu v SyncKit. |
 | `LockKeySuite`, `HybridBackend`, `LockKeyWrap` | Sada zabalení klíčů: klasická X25519 nebo hybridní X-Wing (ML-KEM-768 + X25519, jen CryptoKit od macOS / iOS 26), `preferredForNewPairs` (`LockSuite.swift`, ADR 0009). |
 | `LockKeyFile.Upgrade` | Převod klasického páru na hybridní v pořadí bezpečném proti přerušení (`LockKeyUpgrade.swift`); zatím ho nic nevolá. |
