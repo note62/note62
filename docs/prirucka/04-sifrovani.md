@@ -8,7 +8,7 @@ Note62 má tři na sobě nezávislé mechanismy:
 | **Šifrování vaultu** (ADR 0007) | názvy i obsah všech souborů na synchronizačním serveru | symetrický klíč vaultu, zabalený heslem v hlavičce `n62-vault.json`; v Keychainu zařízení | Hotovo: jádro v SyncKit, nastavení na Macu. iOS rozpracované (#315, #304). |
 | **Šifrovaný přenos `note62d`** (ADR 0008) | synchronizaci mezi aplikací a `note62d` přes nedůvěryhodnou cestu (TLS inspekce, cizí proxy) | klíč vaultu drží server | Hotovo: server (#310) i aplikace (#314). Ověření v provozu zbývá (#311). |
 
-Všechny tři používají CryptoKit na Applu a swift-crypto (`Crypto`, `_CryptoExtras`, `3.10.0..<4.0.0`) na Linuxu. Hybridní sada X-Wing je jen v CryptoKitu od macOS / iOS 26; swift-crypto 3.x ji nemá (ADR 0009). Vlastní kryptografické primitivy kód nemá, jen skládá standardní (AES-GCM, AES-GCM-SIV, HPKE, HKDF, PBKDF2, HMAC).
+Všechny tři používají CryptoKit na Applu a swift-crypto (`Crypto`, `_CryptoExtras`, `4.0.0..<5.0.0`) na Linuxu. Hybridní sada X-Wing je v CryptoKitu od macOS / iOS 26 a ve swift-crypto od 4.0, takže jde na Macu i na Linuxu (ADR 0009, #603). Vlastní kryptografické primitivy kód nemá, jen skládá standardní (AES-GCM, AES-GCM-SIV, HPKE, HKDF, PBKDF2, HMAC).
 
 ## Zamčené poznámky
 
@@ -28,7 +28,7 @@ flowchart TB
     dk -->|"AES-256-GCM"| file["Obsah Note.md.n62lock"]
 ```
 
-- **Sady** (`LockKeySuite`, `LockSuite.swift`, ADR 0009): **klasická** X25519 (HPKE DHKEM(X25519, HKDF-SHA256)) a **hybridní** X-Wing (ML-KEM-768 + X25519, HPKE sada `XWingMLKEM768X25519_SHA256_AES_GCM_256` z CryptoKitu). Hybridní zabalení drží, i kdyby padl X25519 (kvantový počítač) nebo ML-KEM. Pár má jednu sadu po celou dobu života. Hybridní sadu umí jen zařízení s macOS / iOS 26 (`HybridBackend.isAvailable`); Linux (`n62`, `note62d`) se swift-crypto 3.x ji nemá.
+- **Sady** (`LockKeySuite`, `LockSuite.swift`, ADR 0009): **klasická** X25519 (HPKE DHKEM(X25519, HKDF-SHA256)) a **hybridní** X-Wing (ML-KEM-768 + X25519, HPKE sada `XWingMLKEM768X25519_SHA256_AES_GCM_256` z CryptoKitu). Hybridní zabalení drží, i kdyby padl X25519 (kvantový počítač) nebo ML-KEM. Pár má jednu sadu po celou dobu života. Hybridní sadu umí zařízení s macOS / iOS 26 a Linux (`n62`, `note62d`) se swift-crypto 4 (`HybridBackend.isAvailable`); formát je bajtově shodný, testy čtou soubory vytvořené oběma implementacemi.
 - **Volba sady:** `LockKeyFile.create` má výchozí sadu hybridní a na zařízení bez ní selže. Aplikace (`VaultLockModel.setUp`) a `n62 lock` při prvním nastavení volí `LockKeySuite.preferredForNewPairs`: hybridní, kde to systém umí, jinak klasickou. Nastavení › Zabezpečení › „Ochrana klíčů“ ukáže, kterou (`Apps/Note62-macOS/SecuritySettingsView.swift`).
 - **Bez tiché degradace:** hybridní pár nikdy nezapíše klasický soubor; přebalení nebo vyřazení hybridního páru na klasický vrací `downgradeRefused`. Zařízení bez X-Wing hybridní pár neodemkne, nezašifruje do něj a nezaloží ho (`hybridUnsupported`, v aplikaci „Tento vault používá novější ochranu klíčů, kterou tento systém neumí…“); strukturu souboru i soubor páru ale přečte.
 - **Převod** klasického páru na hybridní připravuje `LockKeyFile.upgradingToHybrid` (`LockKeyUpgrade.swift`): uloží hybridní pár, přepne `locked.json`, vyřadí starý pár (soukromý klíč zapečetěný na nástupce) a přebalí soubory (`LockSession.migrate` mění jen `kid`, `wrap`, `encKey`). Aplikace ani `n62` převod zatím nenabízejí (#307). Kopie souborů mimo zařízení (server, záloha, historie verzí) zůstávají se starým zabalením.
@@ -250,7 +250,7 @@ sequenceDiagram
 
 ## Známá omezení a otevřené body
 
-- **Postkvantová odolnost (ADR 0009, #322, #307):** nové páry jsou hybridní (X-Wing) na Macu vždy (minimum macOS 26, #601) a na iOS 26 a novějších. Na iOS 18–25 a na Linuxu (`n62`, `note62d`, swift-crypto 3.x) vzniká klasický pár X25519, zranitelný strategií „sesbírej teď, rozšifruj později“; aplikace to v nastavení řekne. Vault s hybridním párem tato zařízení ani starší verze aplikace neotevřou. Převod stávajících klasických párů a souborů v aplikaci a v `n62` chybí. Staré kopie na serveru, v zálohách a v historii zůstávají se starým zabalením i po převodu. Šifrování vaultu je čistě symetrické (AES-256), tohoto se netýká.
+- **Postkvantová odolnost (ADR 0009, #322, #307):** nové páry jsou hybridní (X-Wing) na Macu vždy (minimum macOS 26, #601) a na iOS 26 a novějších i na Linuxu (`n62`, `note62d`). Na iOS 18–25 vzniká klasický pár X25519, zranitelný strategií „sesbírej teď, rozšifruj později“; aplikace to v nastavení řekne. Vault s hybridním párem toto zařízení ani starší verze aplikace neotevřou. Převod stávajících klasických párů a souborů v aplikaci a v `n62` chybí. Staré kopie na serveru, v zálohách a v historii zůstávají se starým zabalením i po převodu. Šifrování vaultu je čistě symetrické (AES-256), tohoto se netýká.
 - **iCloud Keychain (#306):** klíč vaultu je na `main` jen v Keychainu zařízení; volba „sdílet klíč mezi mými zařízeními“ (výchozí vypnuto) je rozpracovaná v PR #320.
 - **KDF:** jen PBKDF2-HMAC-SHA256. Argon2id ADR 0009 odložilo (není v CryptoKitu ani swift-crypto, znamenal by novou závislost).
 - **Synchronizace klíčů zamčených poznámek a žurnál zámků** chybí (#230, #235, #260); šifrování příloh zamčených poznámek rozpracované (#235, #261).

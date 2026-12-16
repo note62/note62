@@ -54,8 +54,8 @@ public enum LockKeySuite: String, Sendable, Equatable, CaseIterable {
     }
 
     /// Whether this device and build can use the suite. The classical suite always works. The hybrid suite needs
-    /// macOS / iOS 26 (CryptoKit has X-Wing from then on); on Linux it needs swift-crypto 4, which this package does not
-    /// use yet (it is pinned below 4.0, see `docs/adr/0009-postkvantove-baleni-klice.md`).
+    /// macOS / iOS 26 (CryptoKit has X-Wing from then on); on Linux swift-crypto 4 always has it (this package requires
+    /// 4.0 or newer, see `docs/adr/0009-postkvantove-baleni-klice.md`).
     public var isSupportedHere: Bool {
         switch self {
         case .classical: true
@@ -79,43 +79,36 @@ public enum LockKeySuite: String, Sendable, Equatable, CaseIterable {
     }
 }
 
-/// The X-Wing backend. Compiled only where the crypto library has it (CryptoKit); everything else reports
-/// ``LockError/hybridUnsupported``, so reading classical files works everywhere and nothing is ever written with a weaker suite.
+/// The X-Wing backend: CryptoKit on macOS / iOS 26 and newer, swift-crypto 4 on Linux. Where the library lacks X-Wing (older
+/// Apple systems) everything reports ``LockError/hybridUnsupported``, so reading classical files works everywhere and nothing
+/// is ever written with a weaker suite.
 enum HybridBackend {
     static var isAvailable: Bool {
         if LockTesting.hybridUnavailable { return false }
-        #if canImport(CryptoKit)
+        // `#available` is always true on Linux, where swift-crypto 4 has X-Wing in every version.
         if #available(macOS 26.0, iOS 26.0, *) { return true }
-        #endif
         return false
     }
 
     /// Public key (1216 bytes) of the key pair with this 32-byte seed.
     static func publicKey(seed: Data) throws -> Data {
-        #if canImport(CryptoKit)
         guard !LockTesting.hybridUnavailable, #available(macOS 26.0, iOS 26.0, *) else {
             throw LockError.hybridUnsupported
         }
         guard seed.count == 32 else { throw LockError.cryptoFailure("hybrid private key length") }
         let key = try XWingMLKEM768X25519.PrivateKey(seedRepresentation: seed, publicKey: nil)
         return Data(Array(key.publicKey.rawRepresentation))
-        #else
-        throw LockError.hybridUnsupported
-        #endif
     }
 
     /// Parses the public key where the library can; on a device without X-Wing only the length was checked.
     static func validate(publicKey: Data) throws {
-        #if canImport(CryptoKit)
         if !LockTesting.hybridUnavailable, #available(macOS 26.0, iOS 26.0, *) {
             _ = try XWingMLKEM768X25519.PublicKey(rawRepresentation: publicKey)
         }
-        #endif
     }
 
     /// HPKE seal of `secret` to the hybrid public key: `enc (1120 B) || ciphertext || tag`.
     static func seal(_ secret: Data, to publicKey: Data, info: Data, aad: Data) throws -> Data {
-        #if canImport(CryptoKit)
         guard !LockTesting.hybridUnavailable, #available(macOS 26.0, iOS 26.0, *) else {
             throw LockError.hybridUnsupported
         }
@@ -123,14 +116,10 @@ enum HybridBackend {
         var sender = try HPKE.Sender(
             recipientKey: key, ciphersuite: .XWingMLKEM768X25519_SHA256_AES_GCM_256, info: info)
         return sender.encapsulatedKey + (try sender.seal(secret, authenticating: aad))
-        #else
-        throw LockError.hybridUnsupported
-        #endif
     }
 
     /// Opens a seal made by ``seal(_:to:info:aad:)``. Any failure of the key schedule or the AEAD is an authentication failure.
     static func open(_ sealed: Data, seed: Data, info: Data, aad: Data) throws -> Data {
-        #if canImport(CryptoKit)
         guard !LockTesting.hybridUnavailable, #available(macOS 26.0, iOS 26.0, *) else {
             throw LockError.hybridUnsupported
         }
@@ -145,9 +134,6 @@ enum HybridBackend {
         } catch {
             throw LockError.authenticationFailed
         }
-        #else
-        throw LockError.hybridUnsupported
-        #endif
     }
 }
 

@@ -31,6 +31,13 @@ import Testing
         #expect(plain == HybridFixtures.plaintext)
     }
 
+    @Test func fileWrittenBySwiftCryptoDecryptsToTheKnownPlaintext() throws {
+        let key = try UnlockedKey(kid: HybridFixtures.kid, suite: .hybrid, secret: HybridFixtures.seed)
+        let stored = Data((HybridFixtures.swiftCryptoLockedFile + "\n").utf8)
+        #expect(try LockedFile.suite(of: stored) == .hybrid)
+        #expect(try key.decrypt(stored) == HybridFixtures.swiftCryptoPlaintext)
+    }
+
     @Test func keyFileIsReproducedByteForByteFromTheFixedInputs() throws {
         let ids = (0..<16).map { UInt8($0 + 0x40) }
         let nonce = (0..<12).map { UInt8(0xB0 + $0) }

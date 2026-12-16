@@ -54,7 +54,7 @@ Na `main` existuje základ aplikace (`Apps/Note62-iOS/`): úvodní obrazovka (ot
 | --- | --- |
 | #311 | Šifrovaný přenos: zbývá ověření v provozu (aplikační část sloučená v #314) |
 | #302 | Vzdálení ACP agenti v panelu agenta (výběr, stavy spojení); server je sloučený v #303 |
-| #307 | Zamčené poznámky: hybridní postkvantové zabalení – jádro a výchozí sada sloučené v #322 (ADR 0009); zbývá UI převodu stávajících klíčů a souborů, `n62`, Linux (swift-crypto 4) |
+| #307 | Zamčené poznámky: hybridní postkvantové zabalení – jádro a výchozí sada sloučené v #322 (ADR 0009); Linux přes swift-crypto 4 hotový (#603); zbývá UI převodu stávajících klíčů a souborů, `n62` |
 | #304 | Šifrování vaultu: iOS, potíže výpisu (`listingIssues`), převod existujících dat |
 | #230, #231, #260, #261, #268, #258 | navazující práce na zamčených poznámkách (synchronizace zámků, odložené přepisy odkazů, okrajové případy) |
 | #327 | konverzace agenta se při selhání zašifrování mažou bez dotazu |
