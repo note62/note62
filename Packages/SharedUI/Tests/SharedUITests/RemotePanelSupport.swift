@@ -31,11 +31,7 @@ final class PanelServerSocket: ACPRemoteSocket, @unchecked Sendable {
 
     // The server.
     func push(_ text: String) { continuation.yield(.text(text)) }
-    func hello(permissions: Bool = true, excludedFolders: Bool = true) {
-        push(
-            "{\"event\":\"hello\",\"protocol\":1,\"permissions\":\(permissions),\"excludedFolders\":\(excludedFolders)}"
-        )
-    }
+    func hello() { push("{\"event\":\"hello\",\"protocol\":1}") }
     func serverClose(code: Int?) { continuation.finish(throwing: ACPRemoteSocketError.closed(code: code)) }
     func serverDrop() { continuation.finish(throwing: ACPRemoteSocketError.failed) }
     func reject(status: Int) { continuation.finish(throwing: ACPRemoteSocketError.handshakeRejected(status: status)) }
@@ -110,10 +106,10 @@ final class PanelConnector: ACPRemoteSocketConnector, @unchecked Sendable {
 
     /// The next connection reaches a server that runs this agent.
     @discardableResult
-    func serve(_ agent: ScriptedACPAgent, permissions: Bool = true, excludedFolders: Bool = true) -> PanelServerSocket {
+    func serve(_ agent: ScriptedACPAgent) -> PanelServerSocket {
         let socket = PanelServerSocket()
         socket.serve(agent)
-        socket.hello(permissions: permissions, excludedFolders: excludedFolders)
+        socket.hello()
         lock.withLock { scripts.append { socket } }
         return socket
     }

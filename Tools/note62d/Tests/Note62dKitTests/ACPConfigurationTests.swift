@@ -37,6 +37,17 @@ struct ACPConfigurationTests {
         #expect(configuration.tokens.first?.scopes == [.acp])
     }
 
+    @Test func theOldIsolatedKeyStillLoadsAndChangesNothing() throws {
+        let configuration = try parse(
+            """
+            [[acp.agents]]
+            name = "a"
+            command = "agent"
+            isolated = true
+            """)
+        #expect(configuration.acp.agents.map(\.name) == ["a"])
+    }
+
     @Test func readsTheAgentsAndTheLimits() throws {
         let configuration = try parse(
             """

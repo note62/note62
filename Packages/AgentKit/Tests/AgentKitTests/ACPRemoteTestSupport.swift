@@ -87,10 +87,8 @@ final class FakeSocket: ACPRemoteSocket, @unchecked Sendable {
     func serverClose(code: Int?) { continuation.finish(throwing: ACPRemoteSocketError.closed(code: code)) }
     func serverDrop() { continuation.finish(throwing: ACPRemoteSocketError.failed) }
     func reject(status: Int) { continuation.finish(throwing: ACPRemoteSocketError.handshakeRejected(status: status)) }
-    func hello(version: Int = 1, permissions: Bool = true, excludedFolders: Bool = true) {
-        push(
-            "{\"event\":\"hello\",\"protocol\":\(version),\"permissions\":\(permissions),"
-                + "\"excludedFolders\":\(excludedFolders)}")
+    func hello(version: Int = 1) {
+        push("{\"event\":\"hello\",\"protocol\":\(version)}")
     }
 
     /// The `configure` message the client sent after the hello, as a value.
@@ -238,13 +236,12 @@ struct LinkRig {
 
     static func make(
         token: String? = remoteToken, options: ACPRemoteOptions = LinkRig.defaultOptions, agent: String? = nil,
-        policy: ACPRemotePolicy = ACPRemotePolicy(),
         now: @escaping @Sendable () -> Date = { Date(timeIntervalSince1970: 0) }
     ) throws -> LinkRig {
         let connector = FakeConnector()
         let sleeper = ManualSleeper()
         let link = ACPRemoteLink(
-            endpoint: try makeEndpoint(agent: agent), token: { token }, policy: { policy }, connector: connector,
+            endpoint: try makeEndpoint(agent: agent), token: { token }, connector: connector,
             options: options,
             sleep: sleeper.sleeper(), random: { 0 }, now: now)
         return LinkRig(link: link, connector: connector, sleeper: sleeper, states: StateReader(link.states))

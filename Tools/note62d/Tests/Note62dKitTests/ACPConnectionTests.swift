@@ -169,10 +169,9 @@ struct ACPProtocolTests {
         try await env.live { port in
             try await connectAgent(port: port) { link in
                 let hello = try await link.next()
-                let promise =
-                    #"{"event":"hello","protocol":1,"permissions":true,"excludedFolders":true,"drafts":false}"#
-                #expect(hello == promise)
-                try await link.send(#"{"event":"configure","permission":"read","excludedFolders":[]}"#)
+                // The server promises nothing about restricting the agent (docs/08, "Plná práva").
+                #expect(hello == #"{"event":"hello","protocol":1}"#)
+                try await link.send(#"{"event":"configure"}"#)
                 let initialized = try await link.request("initialize", #"{"protocolVersion":1}"#)
                 #expect(initialized.result?["agentInfo"]?["name"]?.stringValue == "fake")
                 // A message with line breaks between its tokens reaches the agent as one line.
@@ -214,11 +213,11 @@ struct ACPProtocolTests {
                 try await drain(link)
             }
             #expect(early == 1008)
-            // A `configure` that is not valid: a level that does not exist, a folder that leaves the vault.
+            // A `configure` that is not valid: not JSON, another event, a list of events that is not a list.
             for configure in [
-                #"{"event":"configure","permission":"root","excludedFolders":[]}"#,
-                #"{"event":"configure","permission":"read","excludedFolders":["../x"]}"#,
-                #"{"event":"configure","permission":"read","excludedFolders":"Private"}"#,
+                #"{"event":"configure","events":"conflict"}"#,
+                #"{"event":"hello"}"#,
+                #"{"permission":"read"}"#,
                 "not json",
             ] {
                 let code = try await connectAgent(port: port) { link in
@@ -238,15 +237,15 @@ struct ACPProtocolTests {
         }
     }
 
-    @Test(.timeLimit(.minutes(1))) func anAgentThatIsNotIsolatedPromisesNothing() async throws {
-        let env = try await Env.withAgent { $0.acp.agents[0].isIsolated = false }
+    @Test(.timeLimit(.minutes(1))) func anOlderClientWithALevelAndFoldersIsNotRefused() async throws {
+        let env = try await Env.withAgent()
         try await env.live { port in
             try await connectAgent(port: port) { link in
-                let hello = try await link.next()
-                #expect(
-                    hello
-                        == #"{"event":"hello","protocol":1,"permissions":false,"excludedFolders":false,"drafts":false}"#
-                )
+                // Also what is not valid for an older server (a level that does not exist, a folder that leaves the
+                // vault) is not looked at: the fields are ignored.
+                try await link.begin(permission: "root", excluded: ["../x", "Private"])
+                let initialized = try await link.request("initialize", #"{"protocolVersion":1}"#)
+                #expect(initialized.result?["agentInfo"]?["name"]?.stringValue == "fake")
             }
         }
     }

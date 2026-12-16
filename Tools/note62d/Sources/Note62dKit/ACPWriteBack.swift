@@ -398,7 +398,7 @@ struct ACPWriteBack: Sendable {
     // MARK: Helpers
 
     /// Why a path may not be applied, or nil. The rules of the write tools (a note a tool may write) and the view of
-    /// this session (the folders the client excluded).
+    /// this session.
     func refusal(_ path: String, in copy: ACPWorkingCopy) -> String? {
         if copy.policy.isHidden(path, isDirectory: false) { return "the path is not available to agents" }
         do {

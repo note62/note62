@@ -131,35 +131,19 @@ import VaultKit
 
     // MARK: The rules change
 
-    @Test func aChangeOfTheExcludedFoldersEndsTheConnectionBecauseTheServerWouldNotLearnOfIt() async throws {
+    @Test func aChangeOfTheExcludedFoldersStartsANewConversationButTheServerIsToldNothingOfIt() async throws {
         let setup = try await RemoteSetup.make()
         defer { setup.finish() }
-        let socket = try await started(setup, ScriptedACPAgent([[.text("First answer.")]]))
+        _ = try await started(setup, ScriptedACPAgent([[.text("First answer.")]]))
         _ = setup.settings.addExcludedFolder("Secret")
         setup.panel.applySettings()
         #expect(setup.panel.entries.contains { if case .notice(.foldersChanged) = $0.kind { true } else { false } })
-        #expect(await eventually { socket.closedWith.contains(ACPRemoteCloseCode.normal) })
         let second = ScriptedACPAgent([[.text("Second answer.")]])
         let next = setup.connector.serve(second)
         #expect(await setup.ask("Again"))
-        #expect(next.configuration?["excludedFolders"] == ["Secret"])
-    }
-
-    @Test func aChangeOfTheExcludedFoldersWhileTheAgentStartsMakesTheConnectionAgain() async throws {
-        let setup = try await RemoteSetup.make()
-        defer { setup.finish() }
-        let stale = ScriptedACPAgent([[.text("Old rules.")]])
-        let fresh = ScriptedACPAgent([[.text("New rules.")]])
-        let settings = setup.settings
-        setup.connector.serve(stale)
-        let next = setup.connector.serve(fresh)
-        setup.connector.onFirstConnect { await MainActor.run { _ = settings.addExcludedFolder("Secret") } }
-        setup.panel.selectBackend(.remote(setup.agentID))
-        #expect(await setup.ask("Hi"))
         #expect(setup.connector.requests.count == 2)
-        #expect(setup.answers == ["New rules."])
-        #expect(next.configuration?["excludedFolders"] == ["Secret"])
-        #expect(!promptTexts(stale).contains("Hi"))
+        // The folder is only left out of what Note62 sends as context; the server gets no such rule.
+        #expect(next.configuration?["excludedFolders"] == nil)
     }
 
     // MARK: What the agent changed on the server

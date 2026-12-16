@@ -265,7 +265,7 @@ extension AgentPanelModel {
             await client.useOpenMode(session: session)
             guard turn == generation, !isShutDown else { throw CancellationError() }
             guard excluded == effective.excludedFolders,
-                !(launched.isRemote && remoteTargetDiffers), !(launched.isRemote && remoteCopyOutdated && attempt < 2)
+                !(launched.isRemote && remoteEndpointDiffers), !(launched.isRemote && remoteCopyOutdated && attempt < 2)
             else {
                 // The excluded folders (or the rules of a remote agent) changed while the agent was starting.
                 // `applySettings()` cannot see a run that is not published yet, so this one (with the old

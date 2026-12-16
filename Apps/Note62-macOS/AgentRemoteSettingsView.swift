@@ -59,9 +59,8 @@ struct RemoteAgentsSection: View {
             Text(
                 """
                 A remote agent runs on your own server over the copy of the vault there. Note62 connects over an \
-                encrypted WebSocket (wss://) with a token that stays in the Keychain of this Mac. The permission \
-                level and the folders excluded from agents are passed to the server, which has to enforce them; a server \
-                that cannot is not used.
+                encrypted WebSocket (wss://) with a token that stays in the Keychain of this Mac. \
+                Folders excluded from agents are not sent to it as context.
                 """)
         }
         .task { if tester == nil { tester = RemoteAgentTester(settings: settings) } }

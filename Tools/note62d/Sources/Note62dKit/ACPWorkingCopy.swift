@@ -9,7 +9,7 @@ import Darwin
 import Glibc
 #endif
 
-/// What an agent may see of a vault: the vault without what the owner and the client excluded, without the metadata
+/// What an agent may see of a vault: the vault without what the owner excluded in the configuration, without the metadata
 /// of the server and the vault, the trash, protected folders and locked notes. One place decides it for the working
 /// copy that is made at the start and for the paths that are applied back to the vault.
 struct ACPViewPolicy: Sendable {
@@ -19,11 +19,10 @@ struct ACPViewPolicy: Sendable {
 
     /// - Parameters:
     ///   - serverExclusions: the exclusions of the vault in the configuration.
-    ///   - clientExclusions: the folders the client asked to leave out (`configure`), already checked for form.
     /// - Throws: when the protected folders of the vault cannot be read (no agent is given a vault it cannot judge).
-    init(vault: Vault, serverExclusions: [String], clientExclusions: [String]) throws {
+    init(vault: Vault, serverExclusions: [String]) throws {
         self.vault = vault
-        excluded = (serverExclusions + clientExclusions).map {
+        excluded = serverExclusions.map {
             NoteAccess.key(VaultPath.components($0).joined(separator: "/"))
         }.filter { !$0.isEmpty }
         protectedFolders = try ProtectedFolders(vault: vault)

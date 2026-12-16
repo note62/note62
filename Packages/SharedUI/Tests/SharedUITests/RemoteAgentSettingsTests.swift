@@ -69,7 +69,7 @@ private final class ScriptedConnector: ACPRemoteSocketConnector, @unchecked Send
 /// A server that says hello and answers `initialize` with the given version of ACP.
 private func workingServer(version: Int = 1) -> ScriptedSocket {
     let socket = ScriptedSocket()
-    socket.push("{\"event\":\"hello\",\"protocol\":1,\"permissions\":true,\"excludedFolders\":true}")
+    socket.push("{\"event\":\"hello\",\"protocol\":1}")
     socket.answer { text in
         guard let message = JSONValue.parse(Data(text.utf8)), message["method"]?.stringValue == "initialize",
             let id = message["id"]
@@ -276,27 +276,6 @@ private func workingServer(version: Int = 1) -> ScriptedSocket {
         #expect(model.hasRemoteToken(agent: id))
     }
 
-    @Test func theExcludedFoldersAreReadAtEveryConnectionNotWhenTheLinkIsMade() async throws {
-        let model = model()
-        let id = try await model.addRemoteAgent(name: "Home", address: address)
-        _ = await model.saveRemoteToken(token, agent: id)
-        model.update { $0.excludedFolders = ["Old"] }
-        let first = workingServer()
-        let second = workingServer()
-        let connector = ScriptedConnector([first, second])
-        let link = try #require(model.remoteLink(for: id, connector: connector))
-        let one = try await link.open()
-        model.update { $0.excludedFolders = ["Private"] }
-        await one.close()
-        let two = try await link.open()
-        let before = try #require(first.sentMessages.first.flatMap { JSONValue.parse(Data($0.utf8)) })
-        let after = try #require(second.sentMessages.first.flatMap { JSONValue.parse(Data($0.utf8)) })
-        #expect(before["excludedFolders"] == ["Old"])
-        #expect(after["excludedFolders"] == ["Private"])
-        await two.close()
-        await link.close()
-    }
-
     @Test func anAgentWhoseTokenCannotBeDeletedIsNotRemoved() async throws {
         let secrets = FailingRemovalStore()
         let model = model(secrets: secrets)
@@ -407,7 +386,7 @@ private func workingServer(version: Int = 1) -> ScriptedSocket {
         #expect(tolerant.remoteAgents.isEmpty)
     }
 
-    @Test func theLinkOfAnAgentUsesItsAddressItsTokenAndThePolicyOfTheSettings() async throws {
+    @Test func theLinkOfAnAgentUsesItsAddressItsTokenAndNoFoldersOfTheSettings() async throws {
         let model = model()
         let id = try await model.addRemoteAgent(name: "Home", address: address, agentID: "claude")
         _ = await model.saveRemoteToken(token, agent: id)
@@ -422,8 +401,8 @@ private func workingServer(version: Int = 1) -> ScriptedSocket {
         #expect(request.headers["X-Note62-Agent"] == "claude")
         let configuration = try #require(server.sentMessages.first.flatMap { JSONValue.parse(Data($0.utf8)) })
         #expect(configuration["event"]?.stringValue == "configure")
-        #expect(configuration["permission"]?.stringValue == "drafts")
-        #expect(configuration["excludedFolders"] == ["Personal"])
+        // Full rights: the excluded folders stay on this Mac (the agent is told in AGENTS.md), none goes to the server.
+        #expect(configuration["excludedFolders"] == nil)
         await transport.close()
         await link.close()
         #expect(model.remoteLink(for: "nobody") == nil)

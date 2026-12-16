@@ -16,16 +16,10 @@ public struct ACPAgentConfiguration: Sendable, Equatable {
     public var vaults: [String]?
     /// The agent for a client that names none (the first one when none is marked).
     public var isDefault: Bool
-    /// The administrator vouches that the agent cannot reach the vault, the configuration and the state of the server
-    /// by any other way than its working copy (a wrapper in `command` that restricts its file system, or a process or
-    /// container of its own). Only then does the server announce that it enforces the permission level and the excluded
-    /// folders (`hello`); for any other agent the client refuses to connect.
-    public var isIsolated: Bool
 
     public init(
         name: String, command: String, arguments: [String] = [], environment: [String: String] = [:],
-        passEnvironment: [String] = [], vaults: [String]? = nil, isDefault: Bool = false,
-        isIsolated: Bool = false
+        passEnvironment: [String] = [], vaults: [String]? = nil, isDefault: Bool = false
     ) {
         self.name = name
         self.command = command
@@ -34,7 +28,6 @@ public struct ACPAgentConfiguration: Sendable, Equatable {
         self.passEnvironment = passEnvironment
         self.vaults = vaults
         self.isDefault = isDefault
-        self.isIsolated = isIsolated
     }
 
     static func isValidName(_ name: String) -> Bool {
@@ -100,7 +93,9 @@ extension ServerConfiguration {
         "work_dir", "agents",
     ]
     static let agentKeys: Set<String> = [
-        "name", "command", "args", "env", "pass_env", "vaults", "default", "isolated",
+        "name", "command", "args", "env", "pass_env", "vaults", "default",
+        // No effect since the agents run with full rights (docs/13); accepted so that an older file still loads.
+        "isolated",
     ]
 
     /// `[acp]` and `[[acp.agents]]`.
@@ -171,8 +166,7 @@ extension ServerConfiguration {
             name: name, command: command, arguments: try strings("args", in: item, "[[acp.agents]]") ?? [],
             environment: environment, passEnvironment: passed,
             vaults: try strings("vaults", in: item, "[[acp.agents]]"),
-            isDefault: try bool("default", in: item, "[[acp.agents]]") ?? false,
-            isIsolated: try bool("isolated", in: item, "[[acp.agents]]") ?? false)
+            isDefault: try bool("default", in: item, "[[acp.agents]]") ?? false)
     }
 
     private static func validate(_ agents: [ACPAgentConfiguration]) throws {

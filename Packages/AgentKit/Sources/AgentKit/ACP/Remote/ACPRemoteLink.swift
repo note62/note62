@@ -24,7 +24,6 @@ public actor ACPRemoteLink {
 
     private let endpoint: ACPRemoteEndpoint
     private let token: @Sendable () async throws -> String?
-    private let policy: @Sendable () async -> ACPRemotePolicy
     private let connector: any ACPRemoteSocketConnector
     private let options: ACPRemoteOptions
     private let sleep: @Sendable (TimeInterval) async -> Void
@@ -42,11 +41,9 @@ public actor ACPRemoteLink {
 
     /// - Parameters:
     ///   - token: asked for before every try (it may have changed in the settings); `nil` means there is none.
-    ///   - policy: the permission level and the excluded folders, asked for before every try (they may have changed).
     ///   - sleep: waits the given seconds and returns early when its task is cancelled.
     public init(
         endpoint: ACPRemoteEndpoint, token: @escaping @Sendable () async throws -> String?,
-        policy: @escaping @Sendable () async -> ACPRemotePolicy = { ACPRemotePolicy() },
         connector: any ACPRemoteSocketConnector, options: ACPRemoteOptions = ACPRemoteOptions(),
         sleep: @escaping @Sendable (TimeInterval) async -> Void = { try? await Task.sleep(for: .seconds($0)) },
         random: @escaping @Sendable () -> Double = { Double.random(in: 0..<1) },
@@ -54,7 +51,6 @@ public actor ACPRemoteLink {
     ) {
         self.endpoint = endpoint
         self.token = token
-        self.policy = policy
         self.connector = connector
         self.options = options
         self.sleep = sleep
@@ -238,7 +234,7 @@ public actor ACPRemoteLink {
             do {
                 let secret = try? await token()
                 let transport = try await ACPRemoteDialer.dial(
-                    endpoint: endpoint, token: secret, policy: await policy(),
+                    endpoint: endpoint, token: secret,
                     environment: .init(connector: connector, options: options, sleep: sleep))
                 if Task.isCancelled || mine != generation || closedForGood || !deliver(transport) {
                     // Nobody wants it any more: no agent is left running on the server for nobody.

@@ -315,15 +315,6 @@ extension AgentSettingsModel {
         }
     }
 
-    /// What the server is told about the agent: the permission level (always "drafts") and the excluded folders of the settings that
-    /// apply to the vault, at the moment of the call (the link asks again at every connection).
-    public func remotePolicy(for vault: UUID? = nil) -> ACPRemotePolicy {
-        let current = settings(for: vault)
-        return ACPRemotePolicy(
-            permission: .drafts,
-            excludedFolders: current.excludedFolders)
-    }
-
     /// The link to a remote agent of the settings, for the panel (`open()` gives the transport of an `ACPClient`
     /// with `ACPClientConfiguration.isRemote`). `nil` when the agent does not exist or its address is not valid.
     public func remoteLink(
@@ -331,11 +322,10 @@ extension AgentSettingsModel {
         options: ACPRemoteOptions = ACPRemoteOptions()
     ) -> ACPRemoteLink? {
         guard let endpoint = remoteAgent(id, for: vault)?.endpoint else { return nil }
-        // Asked for at every connection, so that a new connection after a drop carries the rules of now.
+        // The token is asked for at every connection, so that a new connection after a drop carries the one of now.
         return ACPRemoteLink(
             endpoint: endpoint, token: remoteTokenProvider(agent: id, for: vault, endpoint: endpoint),
-            policy: { [weak self] in await self?.remotePolicy(for: vault) ?? ACPRemotePolicy() }, connector: connector,
-            options: options)
+            connector: connector, options: options)
     }
 }
 

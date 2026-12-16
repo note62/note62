@@ -96,8 +96,7 @@ extension Env {
                     AccessToken(name: "agent-reader", secret: acpReadSecret, permission: .read, scopes: [.acp]))
                 configuration.acp.agents = [
                     ACPAgentConfiguration(
-                        name: "fake", command: "/bin/sh", arguments: [script] + (mode.map { [$0] } ?? []),
-                        isIsolated: true)
+                        name: "fake", command: "/bin/sh", arguments: [script] + (mode.map { [$0] } ?? []))
                 ]
                 let base = URL(fileURLWithPath: configuration.vaultPath).deletingLastPathComponent()
                 configuration.acp.workDirectory = base.appendingPathComponent("work", isDirectory: true).path
@@ -163,11 +162,17 @@ final class AgentLink: @unchecked Sendable {
         return JSONValue.parse(Data(text.utf8))
     }
 
-    /// The hello and the `configure`, as a client that follows the protocol sends it.
-    func begin(permission: String = "write", excluded: [String] = []) async throws {
+    /// The hello and the `configure`. A current client sends neither a level nor folders; `permission` and `excluded`
+    /// are what an older client still sends, which the server has to ignore.
+    func begin(permission: String? = nil, excluded: [String]? = nil) async throws {
         _ = try await next()
-        let list = excluded.map { "\"\($0)\"" }.joined(separator: ",")
-        try await send(#"{"event":"configure","permission":"\#(permission)","excludedFolders":[\#(list)]}"#)
+        var fields = [#""event":"configure""#]
+        if let permission { fields.append(#""permission":"\#(permission)""#) }
+        if let excluded {
+            let list = excluded.map { "\"\($0)\"" }.joined(separator: ",")
+            fields.append(#""excludedFolders":[\#(list)]"#)
+        }
+        try await send("{" + fields.joined(separator: ",") + "}")
     }
 
     /// Sends a request and reads until its response; the `session/update` texts that came before are returned too.

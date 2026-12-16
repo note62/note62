@@ -37,7 +37,7 @@ struct ACPSpecialFilesTests {
             throw CocoaError(.fileWriteUnknown)
         }
         let service = env.server.services[0]
-        let policy = try ACPViewPolicy(vault: service.vault, serverExclusions: [], clientExclusions: [])
+        let policy = try ACPViewPolicy(vault: service.vault, serverExclusions: [])
         let limits = env.server.configuration.acp
         let work = env.workFolder
 

@@ -1,14 +1,13 @@
 import AgentKit
 import Foundation
 
-/// What a connection to a remote agent was made to: the agent of the settings and the rules the server was given.
+/// What a connection to a remote agent was made to: the agent of the settings.
 struct RemoteTarget: Equatable {
     var id: String
     var address: String
     var agentID: String?
-    var policy: ACPRemotePolicy?
 
-    /// The same agent at the same address (the rules aside).
+    /// The same agent at the same address.
     func sameEndpoint(as other: RemoteTarget) -> Bool {
         id == other.id && address == other.address && agentID == other.agentID
     }

@@ -51,13 +51,9 @@ struct ACPSession: Sendable {
     private var host: ACPHost { request.host }
     private var configuration: ACPConfiguration { host.configuration }
 
-    /// What the server promises the client. `permissions` and `excludedFolders` are true only for an agent the
-    /// administrator declared isolated (``ACPAgentConfiguration/isIsolated``): the working copy is a view of the files,
-    /// not a boundary, so for any other agent the server does not claim to enforce them. `drafts` is false: the server
-    /// has no level that lets an agent write drafts only (the level is treated as `read`).
-    static func hello(isolated: Bool) -> String {
-        #"{"event":"hello","protocol":1,"permissions":\#(isolated),"excludedFolders":\#(isolated),"drafts":false}"#
-    }
+    /// What the server says first. It promises nothing about restricting the agent: the agent runs with full rights
+    /// (docs/08, "Plná práva"), and the working copy is a view of the files, not a boundary.
+    static let hello = #"{"event":"hello","protocol":1}"#
 
     private enum Ending {
         case clientGone, agentEnded, revoked, violation(String), tooLarge
@@ -112,10 +108,10 @@ struct ACPSession: Sendable {
         _ inbound: WebSocketInboundStream, _ outbound: WebSocketOutboundWriter, _ resources: Resources
     ) async throws {
         var iterator = inbound.messages(maxSize: ACPConfiguration.maxMessageBytes).makeAsyncIterator()
-        try await outbound.write(.text(Self.hello(isolated: request.agent.isIsolated)))
+        try await outbound.write(.text(Self.hello))
         guard let configure = try await readConfigure(&iterator, outbound) else { return }
-        // What the client asked for, and no more than the token allows.
-        let permission = Self.effective(configure.level, token: request.token)
+        // What the token allows; the client does not ask for a level.
+        let permission = Self.effective(token: request.token)
         guard let relay = await start(configure, permission, outbound, resources), let process = resources.process
         else { return }
         let interval = request.recheckInterval
@@ -189,10 +185,10 @@ struct ACPSession: Sendable {
         return configure
     }
 
-    /// What the agent may do: what the client asked for, and no more than the token allows. `drafts` is `read`: the
-    /// server has no notion of a draft that an agent could be limited to (docs/13).
-    static func effective(_ asked: ACPConfigure.Level, token: AccessToken) -> ACPConfigure.Level {
-        asked == .write && token.permission == .write && token.writeMode == .direct ? .write : .read
+    /// Whether the changes of the agent reach the vault: only with a token that may write directly (the access of the
+    /// client to the server, not a restriction of the agent).
+    static func effective(token: AccessToken) -> ACPConfigure.Level {
+        token.permission == .write && token.writeMode == .direct ? .write : .read
     }
 
     // MARK: Starting
@@ -210,10 +206,9 @@ struct ACPSession: Sendable {
         let copy: ACPWorkingCopy
         do {
             let vault = service.vault
-            let clientExclusions = configure.excludedFolders
             copy = try await blockingThrowing {
                 let policy = try ACPViewPolicy(
-                    vault: vault, serverExclusions: excluded, clientExclusions: clientExclusions)
+                    vault: vault, serverExclusions: excluded)
                 return try ACPWorkingCopy(policy: policy, limits: limits, workDirectory: work)
             }
         } catch {
@@ -256,7 +251,7 @@ struct ACPSession: Sendable {
         }
         host.log(
             "agent session started: vault \(service.name), agent \(agent.name), token \(request.token.name), "
-                + "permission \(configure.level.rawValue)\(configure.level == permission ? "" : " (\(permission.rawValue) applies)")"
+                + "changes reach the vault: \(permission == .write)"
         )
         return ACPRelay(workspace: workspace)
     }

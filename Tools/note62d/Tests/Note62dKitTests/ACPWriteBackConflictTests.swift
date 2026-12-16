@@ -18,7 +18,7 @@ private struct Harness {
         var limits = env.server.configuration.acp
         adjust(&limits)
         let service = env.server.services[0]
-        let policy = try ACPViewPolicy(vault: service.vault, serverExclusions: [], clientExclusions: [])
+        let policy = try ACPViewPolicy(vault: service.vault, serverExclusions: [])
         copy = try ACPWorkingCopy(policy: policy, limits: limits, workDirectory: env.workFolder)
         writeBack = ACPWriteBack(
             service: service, tokenName: "agent-writer", agentName: "agent", limits: limits, log: { _ in })

@@ -23,8 +23,7 @@ extension AgentPanelModel {
     /// What the settings say the connection should go to now; `nil` when the agent is gone.
     func currentRemoteTarget() -> RemoteTarget? {
         guard case .remote(let id) = backend, let agent = remoteAgent(id) else { return nil }
-        return RemoteTarget(
-            id: id, address: agent.address, agentID: agent.agentID, policy: settings.remotePolicy(for: vault.id))
+        return RemoteTarget(id: id, address: agent.address, agentID: agent.agentID)
     }
 
     /// The agent or its address differ from what the connection was made to.
@@ -33,15 +32,6 @@ extension AgentPanelModel {
         guard let now = currentRemoteTarget() else { return true }
         return !told.sameEndpoint(as: now)
     }
-
-    /// The rules differ from what the server was told (it does not learn of a change).
-    var remoteRulesDiffer: Bool {
-        guard let told = acp.remote.target, let now = currentRemoteTarget() else { return false }
-        return told.policy != now.policy
-    }
-
-    /// The connection that is being made, or the open one, is not to what the settings say.
-    var remoteTargetDiffers: Bool { remoteEndpointDiffers || remoteRulesDiffer }
 
     /// The server's copy lacks a change of the vault that came after it was made.
     var remoteCopyOutdated: Bool {
