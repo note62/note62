@@ -216,8 +216,10 @@ struct ViewPanel: View {
                 Hairline()
             }
             if let failure = model.actionFailure {
+                // The banner is the "danger" tint over the page: its colors are worked out for that composed color.
+                let tinted = chrome.onTint(.danger, alpha: 0.12)
                 HStack(spacing: 8) {
-                    AppIconView(.alert).foregroundStyle(chrome.dangerText)
+                    AppIconView(.alert).foregroundStyle(tinted.dangerText)
                     Text(ViewText.message(failure)).lineLimit(2)
                     Spacer(minLength: 0)
                     Button("Dismiss") { model.dismissFailure() }.buttonStyle(.borderless)
@@ -225,7 +227,7 @@ struct ViewPanel: View {
                 .chromeFont(12)
                 .padding(.horizontal, 16)
                 .padding(.vertical, 8)
-                .background(chrome.danger.opacity(0.12))
+                .tintedSurface(in: Rectangle(), .danger, alpha: 0.12)
                 Hairline()
             }
             content

@@ -270,11 +270,19 @@ struct TaskDueChip: View {
     var body: some View {
         Text(verbatim: TaskDueText.text(due))
             .chromeFont(11.5, .medium)
-            .foregroundStyle(isOverdue ? chrome.dangerText : chrome.accentText)
+            .foregroundStyle(isOverdue ? chrome.onTint(.danger).dangerText : chrome.accentText)
             .padding(.horizontal, 6)
             .padding(.vertical, 1)
-            .background(
-                RoundedRectangle(cornerRadius: 4).fill(isOverdue ? chrome.danger.opacity(0.14) : chrome.accentSoft))
+            .background { chip }
+    }
+
+    /// Overdue is the "danger" tint, composed over the background it lies on; otherwise the soft accent pair.
+    @ViewBuilder private var chip: some View {
+        if isOverdue {
+            Color.clear.tintedSurface(in: RoundedRectangle(cornerRadius: 4), .danger)
+        } else {
+            RoundedRectangle(cornerRadius: 4).fill(chrome.accentSoft)
+        }
     }
 }
 

@@ -1,0 +1,362 @@
+import SwiftUI
+import ThemeKit
+
+// The rule of the parts of the window that the theme colors, and of the surfaces and tints (docs/14).
+
+extension ThemePalette {
+    // MARK: - Foregrounds of a part the theme colors itself
+
+    /// The rule of the parts of the window (docs/14): when a theme sets the background or the foreground of a part,
+    /// every foreground the views of the part draw (text, muted text and icons, the hover tile, the accent, the
+    /// selected state, danger) must be readable on that background. A color the palette already has is kept when it
+    /// holds the contrast; otherwise it is derived from the foreground of the part. A part the theme leaves alone
+    /// has no foregrounds to fix (`nil`), its palette is the general one.
+    struct Foregrounds: Equatable {
+        /// The background of the part, over the window background.
+        var background: RGBA
+        var text: RGBA
+        var muted: RGBA
+        /// The tile under the pointer, translucent.
+        var hover: RGBA
+        /// Chevrons and the marks next to a name: quiet, but an icon all the same.
+        var faint: RGBA
+        /// The edges of controls and the hairlines between the parts: visible, not loud.
+        var border: RGBA
+        var hairline: RGBA
+        var accent: RGBA
+        /// The fill of a primary button and its label (3 : 1 on the background, 4.5 : 1 on the fill).
+        var accentFill: RGBA
+        var onAccentFill: RGBA
+        var accentText: RGBA
+        /// The selected state: the tile (translucent) and its text.
+        var selection: RGBA
+        var danger: RGBA
+        var dangerText: RGBA
+    }
+
+    struct AreaSpec {
+        var background: RGBA
+        var foreground: RGBA
+        var text: RGBA
+        var muted: RGBA
+        /// The tokens that make the part "colored by the theme".
+        var own: [ColorToken]
+        /// The pair of the selected state the part draws, and the contrast it needs.
+        var selectedText: RGBA
+        var selectedTile: RGBA
+        var selectedMinimum: Double
+        /// A part whose own background is no longer the frame always gets its own hover tile.
+        var alwaysOwnHover = false
+        /// The hairline of the part when it is not the general `divider`.
+        var hairline: RGBA?
+        /// The contrast of the muted color: 3 : 1 for a part (icons), 4.5 : 1 on a surface that carries text.
+        var mutedMinimum = Contrast.aaLargeText
+    }
+
+    func spec(for area: Area) -> AreaSpec? {
+        let tokens = resolved
+        switch area {
+        case .rail:
+            return AreaSpec(
+                background: tokens[.railBG], foreground: tokens[.railIcon], text: tokens[.text],
+                muted: tokens[.railIcon],
+                own: [.railBG, .railIcon, .railIconActive, .railActiveBG], selectedText: tokens[.railIconActive],
+                selectedTile: tokens[.railActiveBG], selectedMinimum: Contrast.aaLargeText)
+        case .sidebar:
+            return AreaSpec(
+                background: tokens[.sidebarBG], foreground: tokens[.sidebarFG], text: tokens[.sidebarFG],
+                muted: tokens[.sidebarMuted],
+                own: [.sidebarBG, .sidebarFG, .sidebarMuted], selectedText: tokens[.treeSelectionFG],
+                selectedTile: tokens[.treeSelectionBG], selectedMinimum: Contrast.aaNormalText)
+        case .tabBar:
+            return AreaSpec(
+                background: tokens[.tabBarBG], foreground: tokens[.tabBarFG], text: tokens[.text],
+                muted: tokens[.tabBarFG],
+                own: [.tabBarBG, .tabBarFG], selectedText: tokens[.dateFG], selectedTile: tokens[.dateBG],
+                selectedMinimum: Contrast.aaNormalText)
+        case .activeTab:
+            return AreaSpec(
+                background: tokens[.tabActiveBG], foreground: tokens[.tabActiveFG], text: tokens[.tabActiveFG],
+                muted: tokens[.textMuted], own: [.tabActiveBG, .tabActiveFG], selectedText: tokens[.dateFG],
+                selectedTile: tokens[.dateBG], selectedMinimum: Contrast.aaNormalText)
+        case .noteBar:
+            return AreaSpec(
+                background: tokens[.noteBarBG], foreground: tokens[.noteBarFG], text: tokens[.text],
+                muted: tokens[.noteBarIcon],
+                own: [.noteBarBG, .noteBarFG, .noteBarIcon], selectedText: tokens[.dateFG],
+                selectedTile: tokens[.dateBG],
+                selectedMinimum: Contrast.aaNormalText)
+        case .inspector:
+            return AreaSpec(
+                background: tokens[.inspectorBG], foreground: tokens[.inspectorFG], text: tokens[.inspectorFG],
+                muted: tokens[.textMuted], own: [.inspectorBG, .inspectorFG], selectedText: tokens[.treeSelectionFG],
+                selectedTile: tokens[.treeSelectionBG], selectedMinimum: Contrast.aaNormalText)
+        case .statusBar:
+            return AreaSpec(
+                background: tokens[.statusBarBG], foreground: tokens[.statusBarFG], text: tokens[.text],
+                muted: tokens[.statusBarFG],
+                own: [.statusBarBG, .statusBarFG], selectedText: tokens[.dateFG], selectedTile: tokens[.dateBG],
+                selectedMinimum: Contrast.aaNormalText, alwaysOwnHover: true,
+                hairline: tokens[.statusBarBorder])
+        case .page:
+            return nil
+        }
+    }
+
+    /// The foregrounds of a part, or `nil` when the theme sets neither its background nor its foreground.
+    func foregrounds(for area: Area) -> Foregrounds? {
+        guard let part = spec(for: area) else { return nil }
+        guard part.own.contains(where: { defined.contains($0) }) else { return nil }
+        return derive(part)
+    }
+
+    /// The foregrounds that hold their contrast on the background of `part`, the colors the palette already has
+    /// kept when they hold.
+    private func derive(_ part: AreaSpec) -> Foregrounds {
+        let page = resolved[.background].withAlpha(1)
+        let background = part.background.composited(over: page)
+        let foreground = part.foreground
+        func ratio(_ color: RGBA, over base: RGBA = background) -> Double {
+            Contrast.ratio(foreground: color, background: base, over: base)
+        }
+        func faded(_ amount: Double) -> RGBA { foreground.withAlpha(amount).composited(over: background) }
+        // The tile of the part itself: 10 % of the foreground, less when that would take the text below its contrast
+        // (a mid-gray background, where the text has only a little to spare).
+        let ownTiles = [0.10, 0.06, 0.03].map { foreground.withAlpha($0) }
+        let ownHover =
+            ownTiles.first { ratio(foreground, over: $0.composited(over: background)) >= Contrast.aaNormalText }
+            ?? ownTiles[2]
+        let hover = defined.contains(.hoverBG) && !part.alwaysOwnHover ? resolved[.hoverBG] : ownHover
+        let underPointer = hover.composited(over: background)
+        let text =
+            [part.text, foreground].first {
+                ratio($0) >= Contrast.aaNormalText && ratio($0, over: underPointer) >= Contrast.aaNormalText
+            } ?? foreground
+        // The muted color must read on the bar (3 : 1); the tile under the pointer is only a faint tint.
+        let muted =
+            [part.muted, faded(0.7), faded(0.85)].first {
+                ratio($0) >= part.mutedMinimum
+            } ?? foreground
+        let accent = resolved[.accent]
+        let tile = part.selectedTile.composited(over: background)
+        let selectionHolds = ratio(part.selectedText, over: tile) >= part.selectedMinimum
+        let ownSelection = part.alwaysOwnHover || !selectionHolds
+        let fill = [accent, foreground].first { ratio($0) >= Contrast.aaLargeText } ?? foreground
+        let fillBase = fill.composited(over: background)
+        let labels = [RGBA.white, RGBA.black]
+        let onFill =
+            labels.first { Contrast.ratio($0, fillBase) >= Contrast.aaNormalText }
+            ?? labels.max { Contrast.ratio($0, fillBase) < Contrast.ratio($1, fillBase) } ?? .white
+        let danger = Self.readableDanger(
+            dark: isDark, minimum: Contrast.aaLargeText, over: background, text: false, else: foreground)
+        let dangerText = Self.readableDanger(
+            dark: isDark, minimum: Contrast.aaNormalText, over: background, text: true, else: foreground)
+        let hairlineOriginal = part.hairline ?? resolved[.divider]
+        func visible(_ line: RGBA) -> RGBA {
+            ratio(line) >= Self.lineContrast ? line : foreground.withAlpha(0.25).composited(over: background)
+        }
+        return Foregrounds(
+            background: background, text: text, muted: muted, hover: hover,
+            faint: ratio(resolved[.syntaxMarker]) >= Contrast.aaLargeText ? resolved[.syntaxMarker] : muted,
+            border: visible(resolved[.border]), hairline: visible(hairlineOriginal),
+            accent: ratio(accent) >= Contrast.aaLargeText ? accent : foreground, accentFill: fill, onAccentFill: onFill,
+            accentText: ownSelection ? foreground : part.selectedText,
+            selection: ownSelection ? foreground.withAlpha(0.12) : part.selectedTile, danger: danger,
+            dangerText: dangerText)
+    }
+
+    /// The palette of a surface that draws its own opaque background `token` (`agent.composerBg`, `diff.removedBg`):
+    /// the original palette of the theme with the foregrounds that hold their contrast on that color, by the same
+    /// rule as the parts. Over the page background itself it is the page palette.
+    public func onSurface(_ token: ColorToken) -> ThemePalette {
+        let page = scoped(to: .page)
+        guard let found = page.surfaceForegrounds(token) else { return page }
+        var palette = page
+        palette.apply(found)
+        palette.background = found.background.color
+        palette.base = found.background
+        // A surface is derived from the page like a part is: the page palette inside it is the original one.
+        palette.origin = .palette(page)
+        return palette
+    }
+
+    /// Whether the theme colors the part (sets its background or foreground), so that the palette of the part differs
+    /// from the general one.
+    public func isColored(_ area: Area) -> Bool { foregrounds(for: area) != nil }
+
+    /// The foregrounds on the surface `token`, or `nil` over the page background itself. Call on the page palette.
+    func surfaceForegrounds(_ token: ColorToken) -> Foregrounds? {
+        let pageBackground = resolved[.background].withAlpha(1)
+        let color = resolved[token].composited(over: pageBackground)
+        if color == pageBackground { return nil }
+        return foregrounds(onOpaque: color, ownHover: true)
+    }
+
+    /// The foregrounds that hold on an opaque color: the text of the theme when it holds, otherwise the best of the
+    /// text, black and white.
+    func foregrounds(onOpaque color: RGBA, ownHover: Bool) -> Foregrounds {
+        let candidates = [resolved[.text], RGBA.black, RGBA.white]
+        let foreground = candidates.max { Contrast.ratio($0, color) < Contrast.ratio($1, color) } ?? resolved[.text]
+        return derive(
+            AreaSpec(
+                background: color, foreground: foreground, text: resolved[.text], muted: resolved[.textMuted],
+                own: [], selectedText: resolved[.dateFG], selectedTile: resolved[.dateBG],
+                selectedMinimum: Contrast.aaNormalText, alwaysOwnHover: ownHover, mutedMinimum: Contrast.aaNormalText))
+    }
+
+    /// A tinted surface: a card, a badge or a banner filled with a translucent color over what it lies on.
+    public enum Tint: Sendable, CaseIterable {
+        case removed, added, danger, accent, warning, success, border
+
+        /// The alpha the app paints the tint with.
+        public var alpha: Double {
+            switch self {
+            case .removed: 0.5
+            case .added: 0.5
+            case .danger: 0.14
+            case .accent: 0.12
+            case .warning, .success: 0.16
+            case .border: 0.35
+            }
+        }
+    }
+
+    /// The palette of a tinted surface: the tint (``Tint``) composed over the background of the place the surface
+    /// lies in (the part, the page), and the foregrounds worked out for that one color by the rule of the parts. The
+    /// surface draws that color itself (`tintedSurface`), no card puts the colors together by hand.
+    public func onTint(_ tint: Tint, alpha: Double? = nil) -> ThemePalette {
+        guard let found = tintForegrounds(tint, alpha: alpha) else { return self }
+        let page = scoped(to: .page)
+        var palette = page
+        palette.apply(found)
+        palette.background = found.background.color
+        palette.base = found.background
+        palette.origin = .palette(page)
+        return palette
+    }
+
+    /// The foregrounds on a tint composed over the background of this palette, or `nil` when the tint changes
+    /// nothing there.
+    func tintForegrounds(_ tint: Tint, alpha: Double? = nil) -> Foregrounds? {
+        let page = scoped(to: .page)
+        let opacity = alpha ?? tint.alpha
+        let source: RGBA
+        switch tint {
+        case .removed: source = page.resolved[.diffRemovedBG]
+        case .added: source = page.resolved[.diffAddedBG]
+        case .danger: source = Self.dangerRGBA(dark: page.isDark, text: false)
+        case .accent: source = page.resolved[.accent]
+        case .warning:
+            source =
+                page.isDark ? RGBA(red8: 0xF0, green8: 0xA1, blue8: 0x3A) : RGBA(red8: 0xE8, green8: 0x92, blue8: 0x0E)
+        case .success:
+            source =
+                page.isDark ? RGBA(red8: 0x3D, green8: 0xC8, blue8: 0x78) : RGBA(red8: 0x22, green8: 0xA3, blue8: 0x55)
+        case .border: source = page.resolved[.border]
+        }
+        let color = source.withAlpha(source.alpha * opacity).composited(over: base)
+        if color == base { return nil }
+        return page.foregrounds(onOpaque: color, ownHover: false)
+    }
+
+    /// The tint as a color over `base`, the way the app paints it (for the tests of the old, hand made mixes).
+    func tintColor(_ tint: Tint, alpha: Double? = nil) -> RGBA? { tintForegrounds(tint, alpha: alpha)?.background }
+
+    /// The least contrast of a border or a hairline on its background (not a text, just to be seen).
+    static let lineContrast = 1.5
+
+    static func dangerRGBA(dark: Bool, text: Bool) -> RGBA {
+        switch (dark, text) {
+        case (true, false): RGBA(red8: 0xF0, green8: 0x6A, blue8: 0x5C)
+        case (false, false): RGBA(red8: 0xD9, green8: 0x4A, blue8: 0x38)
+        case (true, true): RGBA(red8: 0xFF, green8: 0x8A, blue8: 0x7A)
+        case (false, true): RGBA(red8: 0xB2, green8: 0x38, blue8: 0x2A)
+        }
+    }
+
+    /// The red of the appearance when it reads on the background, otherwise the red of the other appearance, or
+    /// the foreground of the part when neither reads.
+    private static func readableDanger(
+        dark: Bool, minimum: Double, over background: RGBA, text: Bool, else fallback: RGBA
+    ) -> RGBA {
+        let own = dangerRGBA(dark: dark, text: text)
+        let other = dangerRGBA(dark: !dark, text: text)
+        if Contrast.ratio(own, background) >= minimum { return own }
+        if Contrast.ratio(other, background) >= minimum { return other }
+        // Neither red reads on this bar (a mid-gray one): the foreground of the part does.
+        return fallback
+    }
+
+    /// The colors of the tokens the views read directly (`parts`), after the rule: the ones the theme did not set
+    /// fall back to general tokens that know nothing of the background of the part, so they are checked too. A color
+    /// that holds is kept, whether the theme set it or not.
+    enum PartKey: String, CaseIterable {
+        case treeFolder, treeFile, treeIcon, noteBarText, inspectorTabIcon, inspectorTabIconActive, statusBarIcon
+    }
+
+    func adjustedParts(for area: Area, _ found: Foregrounds) -> [PartKey: RGBA] {
+        let bar = found.background
+        // A translucent color is measured as it is drawn: over the background it lies on.
+        func ratio(_ color: RGBA, over base: RGBA) -> Double {
+            Contrast.ratio(foreground: color, background: base, over: base)
+        }
+        func holding(_ color: RGBA, _ minimum: Double, over base: RGBA, else other: RGBA) -> RGBA {
+            ratio(color, over: base) >= minimum ? color : other
+        }
+        func icon(_ color: RGBA) -> RGBA {
+            ratio(color, over: bar) >= Contrast.aaLargeText ? color : found.muted
+        }
+        let tokens = resolved
+        switch area {
+        case .sidebar:
+            return [
+                .treeFolder: holding(tokens[.treeFolder], Contrast.aaNormalText, over: bar, else: found.text),
+                .treeFile: holding(tokens[.treeFile], Contrast.aaNormalText, over: bar, else: found.text),
+                .treeIcon: icon(tokens[.treeIcon]),
+            ]
+        case .noteBar:
+            return [.noteBarText: holding(tokens[.noteBarFG], Contrast.aaNormalText, over: bar, else: found.text)]
+        case .inspector:
+            let tile = found.selection.composited(over: bar)
+            return [
+                .inspectorTabIcon: icon(tokens[.inspectorTabIcon]),
+                .inspectorTabIconActive: holding(
+                    tokens[.inspectorTabIconActive], Contrast.aaLargeText, over: tile, else: found.accentText),
+            ]
+        case .statusBar:
+            return [.statusBarIcon: icon(tokens[.statusBarIcon])]
+        case .rail, .tabBar, .activeTab, .page:
+            return [:]
+        }
+    }
+
+    mutating func applyParts(_ adjusted: [PartKey: RGBA]) {
+        for (key, color) in adjusted {
+            switch key {
+            case .treeFolder: parts.treeFolder = color.color
+            case .treeFile: parts.treeFile = color.color
+            case .treeIcon: parts.treeIcon = color.color
+            case .noteBarText: parts.noteBarText = color.color
+            case .inspectorTabIcon: parts.inspectorTabIcon = color.color
+            case .inspectorTabIconActive: parts.inspectorTabIconActive = color.color
+            case .statusBarIcon: parts.statusBarIcon = color.color
+            }
+        }
+    }
+
+    mutating func apply(_ foregrounds: Foregrounds) {
+        text = foregrounds.text.color
+        muted = foregrounds.muted.color
+        hover = foregrounds.hover.color
+        accent = foregrounds.accent.color
+        accentFill = foregrounds.accentFill.color
+        onAccentFill = foregrounds.onAccentFill.color
+        accentText = foregrounds.accentText.color
+        accentSoft = foregrounds.selection.color
+        danger = foregrounds.danger.color
+        dangerText = foregrounds.dangerText.color
+        faint = foregrounds.faint.color
+        border = foregrounds.border.color
+        hairline = foregrounds.hairline.color
+    }
+}

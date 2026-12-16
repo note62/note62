@@ -5,6 +5,8 @@ import ThemeKit
 
 @testable import SharedUI
 
+// One suite on purpose: the tests of the rule share the themes and the table of the members of the palette.
+// swiftlint:disable:next type_body_length
 @Suite struct WindowPartPaletteTests {
     private static let areas: [ThemePalette.Area] = [
         .rail, .sidebar, .tabBar, .activeTab, .noteBar, .inspector, .statusBar,
@@ -252,7 +254,7 @@ import ThemeKit
         // The tokens the views read directly: `adjustedParts`, checked below.
         "parts",
         // The inner state of the palette.
-        "areas", "resolved", "defined", "isDark", "origin",
+        "areas", "resolved", "defined", "isDark", "origin", "baseColor",
     ]
 
     /// Fails when somebody adds a member to `ThemePalette` and puts it in neither list: it would be drawn in the
@@ -371,6 +373,60 @@ import ThemeKit
         let plain = palette(.note62, .light)
         #expect(plain.accentFill == plain.accent && plain.onAccentFill == .white)
         #expect(base.onSurface(.agentComposerBG).accentFill != base.accentFill)
+    }
+
+    // MARK: - Tinted surfaces
+
+    /// The places a tinted surface lies in: the page, and every part of a hostile theme (a mid-gray bar with white
+    /// text, the example of the review) that colors it.
+    private func tintBases(_ theme: Theme, _ appearance: Appearance) throws -> [(String, ThemePalette)] {
+        var bases = [("page", palette(theme, appearance).scoped(to: .page))]
+        if theme.id == "parts" {
+            for (area, tokens) in Self.coloredAreas {
+                let hostile = try coloredTheme(tokens, background: "#5B6270", foreground: "#FFFFFF", appearance)
+                bases.append(("\(area)", palette(hostile, appearance).scoped(to: area)))
+            }
+        }
+        return bases
+    }
+
+    /// Every kind of tinted surface (removed, added, danger, accent, warning, success, border), in every built-in
+    /// theme and in the hostile one, in the page and in every colored part: the text and the secondary text read on
+    /// the color the surface really has (the tint composed over what it lies on).
+    @Test(arguments: Appearance.allCases)
+    func everyTintedSurfaceHasReadableTextOnItsComposedColor(appearance: Appearance) throws {
+        let hostile = try coloredTheme(
+            Self.coloredAreas[0].tokens, background: "#5B6270", foreground: "#FFFFFF", appearance)
+        for theme in Theme.builtIn + [hostile] where theme.supports(appearance) {
+            for (place, base) in try tintBases(theme, appearance) {
+                for tint in ThemePalette.Tint.allCases {
+                    guard let found = base.tintForegrounds(tint) else { continue }
+                    let name = "\(theme.id) \(appearance) \(place) \(tint)"
+                    expectReadable(found, name)
+                    #expect(Self.drawnRatio(found.text, found.background) >= 4.5, "text \(name)")
+                    #expect(Self.drawnRatio(found.muted, found.background) >= 4.5, "secondary text \(name)")
+                    #expect(Self.drawnRatio(found.dangerText, found.background) >= 4.5, "danger text \(name)")
+                }
+            }
+        }
+    }
+
+    /// What the card of the external changes drew before: the text of the panel (white) on "removed" at 50 % over the
+    /// panel. On the hostile theme it did not read: the test of the kinds above would fail for it.
+    @Test func theHandMadeMixOfTheCardDidNotRead() throws {
+        let hostile = try coloredTheme(
+            Self.coloredAreas[5].tokens, background: "#5B6270", foreground: "#FFFFFF", .light)
+        let base = palette(hostile, .light)
+        let panel = try #require(base.foregrounds(for: .inspector))
+        let removed = try #require(RGBA(hex: "#FDECEC"))
+        let old = removed.withAlpha(0.5).composited(over: panel.background)
+        #expect(Self.drawnRatio(panel.text, old) < 4.5)
+        #expect(Self.drawnRatio(panel.muted, old) < 4.5)
+        // Now: the palette of the card is worked out for that color.
+        let card = try #require(base.scoped(to: .inspector).tintForegrounds(.removed))
+        #expect(abs(card.background.red - old.red) < 0.01)
+        #expect(Self.drawnRatio(card.text, card.background) >= 4.5)
+        #expect(Self.drawnRatio(card.muted, card.background) >= 4.5)
     }
 
     /// A translucent surface color is composed with the page once: the foregrounds are worked out for, and the

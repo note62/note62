@@ -54,6 +54,30 @@ extension View {
     }
 }
 
+extension View {
+    /// A tinted surface (a card, a badge, a banner): the tint is composed over the background it lies in, drawn once
+    /// here, and the content gets the palette worked out for that color. No view mixes such a color by hand.
+    func tintedSurface<S: Shape>(in shape: S, _ tint: ChromePalette.Tint, alpha: Double? = nil) -> some View {
+        modifier(TintedSurface(shape: shape, tint: tint, alpha: alpha))
+    }
+}
+
+private struct TintedSurface<S: Shape>: ViewModifier {
+    let shape: S
+    let tint: ChromePalette.Tint
+    let alpha: Double?
+    @Environment(\.chrome) private var chrome
+
+    func body(content: Content) -> some View {
+        let palette = chrome.onTint(tint, alpha: alpha)
+        return
+            content
+            .environment(\.chrome, palette)
+            .systemControlColors(of: palette)
+            .background(palette.background, in: shape)
+    }
+}
+
 private struct PageSurface<S: Shape>: ViewModifier {
     let shape: S
     let surface: ColorToken?

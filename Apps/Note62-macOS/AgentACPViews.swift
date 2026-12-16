@@ -209,7 +209,10 @@ struct AgentExternalChangesCard: View {
     let paths: [String]
     let rescan: Bool
     let session: VaultSession
-    @Environment(\.chrome) private var chrome
+    @Environment(\.chrome) private var frameChrome
+
+    /// A card tinted with the "removed" color over the panel: the colors are worked out for that composed color.
+    private var chrome: ChromePalette { frameChrome.onTint(.removed) }
 
     var body: some View {
         VStack(alignment: .leading, spacing: 8) {
@@ -238,7 +241,7 @@ struct AgentExternalChangesCard: View {
         .padding(.horizontal, 12)
         .padding(.vertical, 10)
         .frame(maxWidth: .infinity, alignment: .leading)
-        .background(chrome.removedBackground.opacity(0.5))
+        .tintedSurface(in: Rectangle(), .removed)
         .clipShape(RoundedRectangle(cornerRadius: 12))
         .overlay(RoundedRectangle(cornerRadius: 12).strokeBorder(chrome.border))
         .accessibilityElement(children: .contain)
@@ -254,7 +257,10 @@ struct AgentExternalChangesCard: View {
 struct AgentRemoteConflictsCard: View {
     let conflicts: [AgentRemoteConflict]
     let session: VaultSession
-    @Environment(\.chrome) private var chrome
+    @Environment(\.chrome) private var frameChrome
+
+    /// A card tinted with the "removed" color over the panel: the colors are worked out for that composed color.
+    private var chrome: ChromePalette { frameChrome.onTint(.removed) }
 
     var body: some View {
         VStack(alignment: .leading, spacing: 8) {
@@ -292,7 +298,7 @@ struct AgentRemoteConflictsCard: View {
         .padding(.horizontal, 12)
         .padding(.vertical, 10)
         .frame(maxWidth: .infinity, alignment: .leading)
-        .background(chrome.removedBackground.opacity(0.5))
+        .tintedSurface(in: Rectangle(), .removed)
         .clipShape(RoundedRectangle(cornerRadius: 12))
         .overlay(RoundedRectangle(cornerRadius: 12).strokeBorder(chrome.border))
         .accessibilityElement(children: .contain)

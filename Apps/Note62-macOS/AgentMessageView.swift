@@ -37,14 +37,16 @@ private struct AgentMarkdownBlocksView: View {
                 .textSelection(.enabled)
                 .frame(maxWidth: .infinity, alignment: .leading)
         case .code(_, let text, _):
+            // The block is the "border" tint over the panel: its text has the color worked out for that.
+            let tinted = chrome.onTint(.border)
             ScrollView(.horizontal, showsIndicators: false) {
                 Text(text)
                     .font(.system(size: 11, design: .monospaced))
-                    .foregroundStyle(chrome.text)
+                    .foregroundStyle(tinted.text)
                     .textSelection(.enabled)
                     .padding(8)
             }
-            .background(chrome.border.opacity(0.35))
+            .tintedSurface(in: Rectangle(), .border)
             .clipShape(RoundedRectangle(cornerRadius: 6))
         case .list(let list):
             // A nested list is the same view: the type is erased to keep the opaque type from depending on itself.
