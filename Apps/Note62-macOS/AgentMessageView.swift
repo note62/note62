@@ -119,6 +119,7 @@ private struct AgentMarkdownTableView: View {
                     }
                 }
             }
+            .fixedSize(horizontal: false, vertical: true)
             .overlay(Rectangle().strokeBorder(chrome.border, lineWidth: 1))
         }
     }
@@ -126,7 +127,8 @@ private struct AgentMarkdownTableView: View {
     private func cell(_ text: String, column: Int, isHeader: Bool) -> some View {
         let alignment = column < table.alignments.count ? table.alignments[column] : .leading
         let frame: Alignment = alignment == .trailing ? .trailing : alignment == .center ? .center : .leading
-        return Text(AgentMarkdown.inline(text))
+        let rendered = AgentMarkdown.inline(text)
+        return Text(rendered)
             .chromeFont(12.5, isHeader ? .semibold : .regular)
             .foregroundStyle(chrome.text)
             .textSelection(.enabled)
@@ -135,8 +137,9 @@ private struct AgentMarkdownTableView: View {
             .padding(.horizontal, 8)
             .padding(.vertical, 4)
             // A long text wraps at a fixed width (a horizontal scroll view offers an unlimited one).
-            .frame(width: text.count > 40 ? 280 : nil, alignment: frame)
-            .frame(maxWidth: .infinity, alignment: frame)
+            .frame(width: rendered.characters.count > 40 ? 280 : nil, alignment: frame)
+            // Every cell fills the height of its row, so the lines and the header background reach the whole row.
+            .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: frame)
             .background(isHeader ? chrome.border.opacity(0.35) : Color.clear)
             // Only the lines below and right of a cell: the neighbours draw the rest, so no line is doubled.
             .overlay(alignment: .bottom) { Rectangle().fill(chrome.border.opacity(0.7)).frame(height: 0.5) }
