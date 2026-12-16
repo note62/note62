@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # Builds the direct Mac version (Note62-macOS-Direct) as a notarized DMG plus a Sparkle appcast (docs/11-distribuce.md).
 #
-#   scripts/release-direct.sh [--dry-run] [--skip-notarize] [--adhoc] [--allow-no-keychain]
+#   scripts/release-direct.sh [--dry-run] [--skip-notarize] [--adhoc] [--allow-no-keychain] [--legacy-feed]
 #   make release-direct [RELEASE_ARGS=--dry-run]
 #
 #   --dry-run        print every step (secrets masked) and report missing configuration; builds and signs nothing
@@ -11,6 +11,8 @@
 #                    signing order and the DMG on a machine without credentials
 #   --allow-no-keychain  allow a real release without RELEASE_ENTITLEMENTS and RELEASE_PROVISIONING_PROFILE; the app
 #                    then cannot use the data protection Keychain (API keys, MCP token and lock key cannot be saved)
+#   --legacy-feed   transition: also print the commands that publish the same release and appcast to the original repo
+#                   (LEGACY_REPO_SLUG), whose appcast older installations still read (docs/11-distribuce.md)
 #
 # Nothing is uploaded and no tag or release is created: the files land in .build/release/ and the script prints
 # what to upload. Private values (identity, notarytool profile, entitlements, provisioning profile, public key) come
@@ -28,13 +30,14 @@ cd "$ROOT"
 # shellcheck source=release-lib.sh
 source scripts/release-lib.sh
 
-DRY=0 SKIP_NOTARIZE=0 ADHOC=0 ALLOW_NO_KEYCHAIN=0
+DRY=0 SKIP_NOTARIZE=0 ADHOC=0 ALLOW_NO_KEYCHAIN=0 LEGACY_FEED=0
 for arg in "$@"; do
   case $arg in
     --dry-run) DRY=1 ;;
     --skip-notarize) SKIP_NOTARIZE=1 ;;
     --adhoc) ADHOC=1 SKIP_NOTARIZE=1 ;;
     --allow-no-keychain) ALLOW_NO_KEYCHAIN=1 ;;
+    --legacy-feed) LEGACY_FEED=1 ;;
     -h | --help)
       sed -n '2,/^set -euo/p' "$0" | sed '$d' | sed 's/^# \{0,1\}//'
       exit 0
@@ -50,7 +53,11 @@ export DEVELOPER_DIR=${DEVELOPER_DIR:-/Applications/Xcode.app/Contents/Developer
 LOCAL_XCCONFIG=Config/Local.xcconfig
 OUT=.build/release
 DERIVED=$OUT/derived
-REPO_SLUG=note62/note62
+# The single place that names the repositories. Releases (DMG + appcast) live in REPO_SLUG, which has no source code;
+# SUFeedURL in Apps/Note62-macOS-Direct/Info.plist must point to the same repository. LEGACY_REPO_SLUG is the source
+# repository whose appcast the first test installations still read (transition, see --legacy-feed).
+REPO_SLUG=note62/releases
+LEGACY_REPO_SLUG=note62/note62
 PROBLEMS=0
 
 # ---- configuration (values are never printed) ---------------------------------------------------------------------
@@ -307,10 +314,21 @@ if ((DRY || LOCAL)); then
 fi
 cat <<EOF
 
-Nothing was uploaded. The tag $TAG exists locally. To publish (as the owner), push it, create the release and attach the files:
+Nothing was uploaded. The tag $TAG exists locally. To publish (as the owner), push the tag of the source and create
+the release in $REPO_SLUG (it holds no source, so its own tag is created on its main branch) with the files:
   git push origin $TAG
-  gh release create $TAG --repo $REPO_SLUG --title "Note62 $VERSION" --notes "..." \\
+  gh release create $TAG --repo $REPO_SLUG --target main --title "Note62 $VERSION" --notes "..." \\
     $DMG $APPCAST
 The appcast must be an asset of the LATEST release: the app reads
   https://github.com/$REPO_SLUG/releases/latest/download/appcast.xml
 EOF
+if ((LEGACY_FEED)); then
+  cat <<EOF
+
+Transition (--legacy-feed): older installations still read the appcast in $LEGACY_REPO_SLUG. Publish the same release
+there too, so that their update leads to this version (its appcast points to the DMG in $REPO_SLUG):
+  gh release create $TAG --repo $LEGACY_REPO_SLUG --title "Note62 $VERSION" --notes "..." \\
+    $DMG $APPCAST
+Keep that release as the latest one of $LEGACY_REPO_SLUG until every test installation has updated.
+EOF
+fi
