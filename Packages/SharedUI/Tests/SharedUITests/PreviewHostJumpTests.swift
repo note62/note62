@@ -1,3 +1,5 @@
+import EditorKit
+import Foundation
 import Testing
 
 @testable import SharedUI
@@ -26,6 +28,18 @@ import AppKit
         #expect(!host.takeExplicitJump())
     }
 
+    @Test func editNoteIsNotOverriddenByTheModeChangeItCauses() async throws {
+        let host = PreviewHost()
+        host.showEditor = {}
+        let editor = EditorSession(text: "a\nb\n")
+        let buffer = JumpRecordingBuffer()
+        editor.attach(buffer)
+        host.preview(host.controller, editLine: 1)
+        host.land(from: .preview, to: .editor, editor: editor)
+        try await Task.sleep(for: PreviewHost.landingDelay * 8)
+        #expect(buffer.carets.isEmpty && buffer.scrolls.isEmpty)
+    }
+
     #if canImport(AppKit)
     @Test func theSelectionOfThePreviewIsCopiedOnlyWhileItHasTheKeyboard() {
         let web = NSView()
@@ -52,4 +66,16 @@ import AppKit
         #expect(!PreviewHost.previewHasKeyboard(in: web))
     }
     #endif
+}
+
+@MainActor
+private final class JumpRecordingBuffer: EditorBuffer {
+    var text = "a\nb\n"
+    var carets: [Int] = []
+    var scrolls: [Double] = []
+
+    func replace(_ range: NSRange, with replacement: String) {}
+    func load(_ text: String) {}
+    func placeCaret(at location: Int) { carets.append(location) }
+    func scroll(toTopLine line: Double) { scrolls.append(line) }
 }

@@ -93,7 +93,7 @@ Pravé tlačítko v náhledu otevře vlastní menu aplikace (standardní `NSMenu
 - **Nad odkazem:** Otevřít odkaz, Kopírovat odkaz (u webového odkazu adresa, u odkazu na poznámku nebo přílohu `[[cíl#oddíl]]`).
 - **Nad obrázkem:** Kopírovat obrázek (soubor z vaultu se čte stejnými pravidly jako požadavek stránky, vzdálený obrázek jen když jsou vzdálené obrázky povolené).
 - **Nad výběrem textu:** Kopírovat, Kopírovat jako Markdown (⇧⌘C, viz výše) a **Upravit výběr** místo Upravit poznámku: přepne do editoru a označí zdroj výběru. Hledat ve vaultu a Zeptat se agenta se zatím nenabízejí (čekají na rozhodnutí vlastníka v #588).
-- **Jinak vždy:** Upravit poznámku. Přepne do editoru a vybere řádek bloku pod kurzorem (mimo blok řádek, kde je náhled posunutý).
+- **Jinak vždy:** Upravit poznámku. Přepne do editoru, dá kurzor na začátek řádku bloku pod ukazatelem (mimo blok řádku, kde je náhled posunutý) a dá editoru klávesnici, stejně jako ⌘E bez výběru.
 - Položky systémového menu (Znovu načíst, Zpět, Vpřed, Prozkoumat prvek, otevření v novém okně, stažení) se nenabízejí. Rámec uvnitř stránky, který stránka nevidí, dostane systémové menu bez nich (`PreviewWebView`).
 - Texty menu jsou v `Localizable.strings` PreviewKitu (cs, en). Na iOS zůstává systémové menu, stránka o vlastní menu nežádá (hostitel nastaví `window.note62NativeMenu` jen na Macu).
 

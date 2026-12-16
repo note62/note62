@@ -62,6 +62,16 @@ import Testing
         #expect(SourceJump.caret(line: 0, word: "md", occurrence: 0, offset: 0, in: line) == 0)
     }
 
+    @Test func theTargetOfAnAliasedWikiLinkIsNotCounted() {
+        let line = "[[Target note|shown]] and Target\n" as NSString
+        // the preview shows `shown`, then `Target`: the target before the bar is not there
+        #expect(SourceJump.caret(line: 0, word: "Target", occurrence: 0, offset: 0, in: line) == 26)
+        // a link without an alias shows its target
+        let plain = "[[Target]] and Target\n" as NSString
+        #expect(SourceJump.caret(line: 0, word: "Target", occurrence: 1, offset: 0, in: plain) == 15)
+        #expect(SourceJump.caret(line: 0, word: "shown", occurrence: 0, offset: 0, in: line) == 14)
+    }
+
     @Test func aWordWithAccentsIsFoundWhole() {
         let line = "žluťoučký kůň úpěl\n" as NSString
         #expect(SourceJump.caret(line: 0, word: "kůň", occurrence: 0, offset: 1, in: line) == 11)

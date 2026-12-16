@@ -310,7 +310,7 @@ public final class PreviewHost: PreviewControllerDelegate {
 
     public func preview(_ preview: PreviewController, editLine line: Int) {
         // The mode change that follows must not land by the rule of ⌘E over this jump.
-        jumpToEditor { $0.reveal(line: line) }
+        jumpToEditor { $0.place(line: line, word: nil) }
     }
 
     public func preview(_ preview: PreviewController, editAt point: PreviewEditPoint) {

@@ -79,6 +79,21 @@ enum SourceJump {
             result.append(NSRange(location: tail, length: close.location - tail))
             from = NSMaxRange(close)
         }
+        // the target of `[[target|alias]]` is not shown either
+        var scan = range.location
+        while scan < NSMaxRange(range) {
+            let open = text.range(
+                of: "[[", options: [.literal], range: NSRange(location: scan, length: NSMaxRange(range) - scan))
+            if open.location == NSNotFound { break }
+            let tail = NSMaxRange(open)
+            let close = text.range(
+                of: "]]", options: [.literal], range: NSRange(location: tail, length: NSMaxRange(range) - tail))
+            if close.location == NSNotFound { break }
+            let bar = text.range(
+                of: "|", options: [.literal], range: NSRange(location: tail, length: close.location - tail))
+            if bar.location != NSNotFound { result.append(NSRange(location: tail, length: bar.location - tail)) }
+            scan = NSMaxRange(close)
+        }
         return result
     }
 
