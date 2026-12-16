@@ -24,6 +24,9 @@ struct LockedNotesDisk: LockedNoteAccess {
 
     private func decrypted(_ path: String) throws -> Decrypted {
         let url = try vault.url(for: path + Vault.lockedSuffix)
+        // A regular file only, never a link or a folder (as the editor reads a locked note).
+        var info = stat()
+        guard lstat(url.path, &info) == 0, info.st_mode & S_IFMT == S_IFREG else { throw VaultError.invalidPath(path) }
         let plain = try session.decrypt(try Data(contentsOf: url))
         guard let text = NoteText.decode(plain) else { throw VaultError.notUTF8(path) }
         return Decrypted(url: url, plain: plain, text: text)
@@ -38,7 +41,9 @@ struct LockedNotesDisk: LockedNoteAccess {
         let note = try decrypted(path)
         guard NoteText.normalized(note.text) == NoteText.normalized(expected) else { throw VaultError.conflict(path) }
         let plain = Data((bom ? Self.bom : []) + Array(text.utf8))
-        try LockedFile.encrypt(plain, to: key).write(to: note.url, options: .atomic)
+        let encrypted = try LockedFile.encrypt(plain, to: key)
+        // Like every write of a note: refused while the note is being locked or unlocked elsewhere.
+        try vault.lockGate.write(to: path) { try encrypted.write(to: note.url, options: .atomic) }
     }
 }
 
@@ -81,14 +86,17 @@ extension VaultSession {
     /// The protected attachments that only the locked notes at or under `path` use, and that lie outside it: they
     /// go to the trash with the notes, because nothing would ever offer them for deletion once the notes are gone (an
     /// encrypted attachment is never listed as unused). One that another note links to (read in memory, plain or
-    /// locked), or whose users cannot all be read, stays. Empty while the session is locked.
-    func exclusiveProtectedAttachments(under path: String) async -> [String] {
-        guard let unlocked = locks.currentSession, let item = root.item(at: path) else { return [] }
+    /// locked), or whose users cannot all be read, stays. `nil` when the item holds locked notes and the session is
+    /// locked (`session` is the one the caller checked before; the lock may have come since): nothing may go to the
+    /// trash then, or the attachments would be left without an owner.
+    func exclusiveProtectedAttachments(under path: String, session unlocked: LockSession?) async -> [String]? {
+        guard let item = root.item(at: path) else { return [] }
         let (tree, vault) = (root, vault)
+        let leaving = item.isFolder ? AttachmentProtection.notes(in: item) { _ in true } : [item]
+        let lockedLeaving = leaving.filter(\.isLocked)
+        guard !lockedLeaving.isEmpty else { return [] }
+        guard let unlocked else { return nil }
         return await OffMain.job {
-            let leaving = item.isFolder ? AttachmentProtection.notes(in: item) { _ in true } : [item]
-            let lockedLeaving = leaving.filter(\.isLocked)
-            guard !lockedLeaving.isEmpty else { return [] }
             let used = AttachmentProtection.UsageContext(
                 index: NoteLinkIndex(root: tree), tree: tree, vault: vault, session: unlocked)
             var wanted = Set<String>()

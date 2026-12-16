@@ -26,6 +26,15 @@ extension LinkRefactor {
                 used.append(path)
             }
         }
+        // A locked note that cannot be read may link to any of them: none is taken for used by this note alone.
+        if overlay != nil, lockedUsers == nil {
+            let warnings = used.map {
+                LinkWarning(
+                    kind: .attachmentNotMoved, path: $0,
+                    message: "A locked note cannot be read, so it is not known who uses the attachment.")
+            }
+            return ([], warnings)
+        }
         let folder = VaultPath.join(VaultPath.parent(of: destination), "attachments")
         var moves: [PlannedMove] = []
         var warnings: [LinkWarning] = []

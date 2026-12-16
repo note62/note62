@@ -245,7 +245,9 @@ extension VaultSession {
             throw RefactorError.protectedAttachment
         }
         let (refactor, indexer) = try await refactorTools(locked: locked)
-        try refuseWhileBusy(plan.moves.flatMap { [$0.from, $0.to] } + plan.edits.map(\.path))
+        try refuseWhileBusy(
+            plan.moves.flatMap { [$0.from, $0.to] }
+                + plan.edits.map { $0.isLocked ? $0.path + Vault.lockedSuffix : $0.path })
         let moving = plan.moves.map(\.from)
         pathsInRefactor += moving
         defer { endRefactor(of: moving) }

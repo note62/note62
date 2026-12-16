@@ -49,6 +49,13 @@ public final class RefactorModel: Identifiable {
         self.kind = kind
         let item = session.root.item(at: path)
         name = item?.displayName ?? VaultPath.name(of: path)
+        // The preview of a change that read locked notes shows pieces of their text: it goes with the unlocking.
+        session.locks.onLocked { [weak self] in self?.sessionDidLock() }
+    }
+
+    /// The notes were locked: a plan that read locked notes is dropped, with the pieces of text it holds.
+    func sessionDidLock() {
+        if case .preview(let preview) = phase, preview.plan.usesLockedNotes { phase = .failed(.lockedNote) }
     }
 
     /// The name of the item as the tree shows it.

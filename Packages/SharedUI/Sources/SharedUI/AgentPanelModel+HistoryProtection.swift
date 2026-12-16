@@ -228,18 +228,26 @@ extension AgentPanelModel {
     }
 
     /// The paths of the evidence follow the notes that were moved or renamed in the app. A locked note moves as
-    /// `Note.md.n62lock`, the evidence names it `Note.md`; what was protected when a conversation began follows it too,
-    /// so that a moved locked note is not taken for a newly protected one.
+    /// `Note.md.n62lock`, the evidence names it `Note.md`; what was protected when a conversation began follows it too
+    /// (also the locked notes of a moved folder), so that a moved locked note is not taken for a newly protected one.
     func followMoves(_ moves: [(from: String, to: String)]) {
         guard let store = historyStore, !moves.isEmpty else { return }
         let plainMoves = moves.map {
             (from: ConversationEvidence.plain($0.from), to: ConversationEvidence.plain($0.to))
         }
-        let lockedMoves = moves.filter { $0.from.lowercased().hasSuffix(Vault.lockedSuffix) }
+        // What is protected now, found at its old place: a note, a folder and everything locked below a moved folder.
+        let protected = protectedPaths()
         let followed = { (started: Set<String>) -> Set<String> in
             var result = started
-            for move in lockedMoves where started.contains(ProtectionDigest.of(move.from)) {
-                result.insert(ProtectionDigest.of(move.to))
+            for path in protected {
+                let isFolder = path.hasPrefix("folder:")
+                let plain = isFolder ? String(path.dropFirst(7)) : path
+                guard let move = moves.first(where: { VaultPath.isDescendant(plain, of: $0.to) }) else { continue }
+                let rest = VaultPath.components(plain).dropFirst(VaultPath.components(move.to).count)
+                let old = ([move.from] + rest).joined(separator: "/")
+                if started.contains(ProtectionDigest.of(isFolder ? "folder:" + old : old)) {
+                    result.insert(ProtectionDigest.of(path))
+                }
             }
             return result
         }

@@ -14,6 +14,8 @@ final class FakeLocks: LockedNoteAccess, @unchecked Sendable {
     private let lock = NSLock()
     private(set) var reads = 0
     private(set) var writes = 0
+    /// Notes whose write fails (a disk that fails in the middle of an operation).
+    var failingWrites: Set<String> = []
 
     init(root: URL) { self.root = root }
 
@@ -48,6 +50,7 @@ final class FakeLocks: LockedNoteAccess, @unchecked Sendable {
         guard try NoteText.normalized(read(path).text) == NoteText.normalized(expected) else {
             throw VaultError.conflict(path)
         }
+        if failingWrites.contains(path) { throw VaultError.io(path: path, message: "disk full") }
         lock.withLock { writes += 1 }
         try Self.scramble(Data((bom ? [0xEF, 0xBB, 0xBF] : []) + Array(text.utf8))).write(
             to: url(path), options: .atomic)
@@ -267,6 +270,31 @@ struct LockedNoteRefactorTests {
         let plan = try await refactor.planRename("Old.md", to: "New.md")
         #expect(plan.warnings.contains { $0.kind == .unreadableNote && $0.path == "Broken.md" })
         #expect(plan.edits.map(\.path) == ["Plain.md"])
+    }
+    @Test func anUnreadableLockedNoteKeepsEveryAttachmentWhereItIs() async throws {
+        let (fx, _, refactor) = try fixture(
+            locked: ["Inbox/Secret.md": "![a](attachments/mine.png)\n"],
+            protected: ["Inbox/attachments/mine.png": "PNG"])
+        try Data("garbage".utf8).write(to: URL(fileURLWithPath: fx.env.path("Inbox/Broken.md.n62lock")))
+        try await fx.sync()
+        let plan = try await refactor.planMove(from: "Inbox/Secret.md.n62lock", to: "Archive/Secret.md.n62lock")
+        // The broken note may link to the attachment: it is not taken for used by one note alone.
+        #expect(plan.moves.map(\.to) == ["Archive/Secret.md.n62lock"])
+        #expect(plan.warnings.contains { $0.kind == .attachmentNotMoved && $0.path == "Inbox/attachments/mine.png" })
+    }
+
+    @Test func aFailedWriteOfTheSecondLockedNoteRollsTheFirstBack() async throws {
+        let (fx, locks, refactor) = try fixture(
+            files: ["Work/Plan.md": "Plan\n"],
+            locked: ["Inbox/A.md": "[p](../Work/Plan.md)\n", "Inbox/B.md": "[p](../Work/Plan.md)\n"])
+        try await fx.sync()
+        let plan = try await refactor.planMove(from: "Work/Plan.md", to: "Archive/Deep/Plan.md")
+        #expect(plan.edits.count == 2)
+        locks.failingWrites = ["Inbox/B.md"]
+        #expect(throws: LinkRefactorError.self) { try refactor.apply(plan) }
+        #expect(try lockedText(locks, "Inbox/A.md") == "[p](../Work/Plan.md)\n")
+        #expect(try lockedText(locks, "Inbox/B.md") == "[p](../Work/Plan.md)\n")
+        #expect(fx.env.exists("Work/Plan.md"))
     }
 }
 // swiftlint:enable large_tuple

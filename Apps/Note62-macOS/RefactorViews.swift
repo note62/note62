@@ -17,13 +17,41 @@ struct DraggedItem: Codable, Transferable {
     }
 }
 
+/// Shows the dialog of a rename or a move; when it asked to unlock the notes, the unlocking follows once it is gone.
+private struct RefactorSheetHost: ViewModifier {
+    let session: VaultSession
+    @Binding var model: RefactorModel?
+    @Binding var lockFlow: LockFlow?
+    @State private var unlocksAfter = false
+
+    func body(content: Content) -> some View {
+        content.sheet(item: $model, onDismiss: unlockIfAsked) { item in
+            RefactorSheet(session: session, model: item, onUnlock: { unlocksAfter = true }, onClose: { model = nil })
+        }
+    }
+
+    private func unlockIfAsked() {
+        guard unlocksAfter else { return }
+        unlocksAfter = false
+        lockFlow = .unlockAll
+    }
+}
+
+extension View {
+    func refactorSheet(
+        session: VaultSession, model: Binding<RefactorModel?>, lockFlow: Binding<LockFlow?>
+    ) -> some View {
+        modifier(RefactorSheetHost(session: session, model: model, lockFlow: lockFlow))
+    }
+}
+
 /// The dialog of a rename or a move: the name or the folder, then what changes, then the confirmation.
 struct RefactorSheet: View {
     let session: VaultSession
     let model: RefactorModel
+    let onUnlock: () -> Void
     let onClose: () -> Void
     @FocusState private var nameFocused: Bool
-    @Environment(\.lockFlowBinding) private var lockFlow
 
     var body: some View {
         VStack(alignment: .leading, spacing: 14) {
@@ -158,14 +186,11 @@ struct RefactorSheet: View {
                 Spacer()
                 Button("Close", role: .cancel, action: onClose).keyboardShortcut(.cancelAction)
                 // The notes locked meanwhile (the key left the memory): the unlocking is offered.
-                if error == .lockedNote, let lockFlow {
+                if error == .lockedNote {
                     Button("Unlock…") {
+                        // The window shows the unlocking when this sheet has gone.
+                        onUnlock()
                         onClose()
-                        // The sheet of this dialog has to be gone before the next one is shown.
-                        Task {
-                            try? await Task.sleep(for: .milliseconds(300))
-                            lockFlow.wrappedValue = .unlockAll
-                        }
                     }
                 }
                 if model.hasInputStep { Button("Back") { model.back() }.keyboardShortcut(.defaultAction) }

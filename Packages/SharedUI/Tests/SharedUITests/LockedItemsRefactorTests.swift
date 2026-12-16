@@ -75,6 +75,7 @@ import VaultKit
         // Nothing readable on the disk (the vault, the index) or in the undo.
         #expect(filesContaining(Self.marker, below: folder.url).isEmpty)
         #expect(session.lastRefactor == nil, "The receipt would keep the text of the locked note")
+        #expect(session.latestUndo == nil)
         // After the lock the note is still there and can be unlocked again.
         session.lockNotes()
         try await session.locks.unlock(password: "pw")
@@ -172,6 +173,54 @@ import VaultKit
         #expect(session.lastTrashed?.itemCount == 3)
         try await session.restoreLastTrashed()
         #expect(folder.exists("Inbox/Secret.md.n62lock") && folder.exists("Inbox/Second.md.n62lock"))
+    }
+
+    @Test(.timeLimit(.minutes(1)))
+    func theUndoOfAMoveWithoutTextChangesNeedsTheUnlockedNotes() async throws {
+        let (folder, session) = try await fixture()
+        defer { session.stop() }
+        try folder.write("Inbox/Plain.md", "No links at all.\n")
+        await session.reload()
+        try await session.lockNote("Inbox/Plain.md")
+        try await session.locks.unlock(password: "pw")
+        await session.reload()
+        let preview = try await session.planRefactor(.move(path: "Inbox/Plain.md.n62lock", folder: "Archive"))
+        try await session.applyRefactor(preview)
+        #expect(session.lastRefactor != nil, "Nothing of the text is kept, the way back is offered")
+        session.lockNotes()
+        await #expect(throws: RefactorError.lockedNote) { try await session.undoLastRefactor() }
+        #expect(folder.exists("Archive/Plain.md.n62lock"))
+        try await session.locks.unlock(password: "pw")
+        try await session.undoLastRefactor()
+        #expect(folder.exists("Inbox/Plain.md.n62lock") && !folder.exists("Archive/Plain.md.n62lock"))
+    }
+
+    @Test(.timeLimit(.minutes(1)))
+    func aLockBetweenThePlanAndTheApplyChangesNothing() async throws {
+        let (folder, session) = try await fixture()
+        defer { session.stop() }
+        let preview = try await session.planRefactor(.move(path: "Inbox/Secret.md.n62lock", folder: "Archive"))
+        session.lockNotes()
+        await #expect(throws: RefactorError.lockedNote) { try await session.applyRefactor(preview) }
+        #expect(folder.exists("Inbox/Secret.md.n62lock") && !folder.exists("Archive/Secret.md.n62lock"))
+    }
+
+    @Test(.timeLimit(.minutes(1)))
+    func theModelDropsThePreviewThatReadLockedNotesWhenTheyLock() async throws {
+        let (folder, session) = try await fixture()
+        defer {
+            session.stop()
+            withExtendedLifetime(folder) {}
+        }
+        let model = try #require(session.moveChooser(for: "Inbox/Secret.md.n62lock"))
+        model.destinationFolder = "Archive/Deep"
+        await model.submit()
+        guard case .preview = model.phase else {
+            Issue.record("expected a preview, got \(model.phase)")
+            return
+        }
+        session.lockNotes()
+        #expect(model.phase == .failed(.lockedNote))
     }
 
     @Test func theEvidenceOfAConversationFollowsAMovedLockedNote() {
