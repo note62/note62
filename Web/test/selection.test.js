@@ -276,4 +276,50 @@ describe("selectionLines", () => {
     expect(sourcePoint(textOf(rows, "delta"), 1).line).toBe(4);
     expect(sourcePoint(textOf(rows, "beta"), 2).line).toBe(1);
   });
+
+  // A table of selections: the document, the text where it starts and ends (and how far in), the lines it covers.
+  const COVERS = [
+    // an indented code block, the end of its text is not the line before it
+    ["    x\n    y\n", ["x", 0], ["x\ny\n", 4], { start: 0, end: 1 }],
+    ["    x\n    y\n", ["x", 0], ["x\ny\n", 2], { start: 0, end: 0 }],
+    // a fenced one: fence 0, x 1, y 2, fence 3
+    ["```\nx\ny\n```\n", ["x", 0], ["x\ny\n", 4], { start: 1, end: 2 }],
+    ["```\nx\ny\n```\n", ["x", 0], ["x\ny\n", 2], { start: 1, end: 1 }],
+    // a paragraph, a list
+    ["a\nb\nc\n", ["a", 0], ["c", 1], { start: 0, end: 2 }],
+    ["- one\n- two\n- three\n", ["one", 1], ["three", 2], { start: 0, end: 2 }],
+  ];
+
+  for (const [doc, [from, fromAt], [to, toAt], expected] of COVERS) {
+    it(`covers ${JSON.stringify(expected)}: ${JSON.stringify(doc)} from ${JSON.stringify(from)}+${fromAt} to ${JSON.stringify(to)}+${toAt}`, () => {
+      const root = page(doc);
+      const a = textOf(root, from.replace(/\n$/, ""));
+      const b = textOf(root, to.replace(/\n$/, ""));
+      expect(selectionLines(select(a, fromAt, b, toAt), root)).toEqual(expected);
+    });
+  }
+
+  it("covers the lines between the ends whatever order the page has its blocks in (footnotes are moved to the end)", () => {
+    const root = page("intro[^1]\n\n[^1]: footnote words\n\nlast paragraph\n");
+    const blocks = [...root.querySelectorAll("[data-line]")];
+    // the footnote of line 2 is drawn after the paragraph of line 4
+    const order = blocks.map((b) => Number(b.dataset.line));
+    expect(order.indexOf(2)).toBeGreaterThan(order.indexOf(4));
+    const intro = textOf(root, "intro");
+    const note = textOf(root, "footnote words");
+    expect(selectionLines(select(intro, 0, note, 4), root)).toEqual({ start: 0, end: 2 });
+    const last = textOf(root, "last paragraph");
+    expect(selectionLines(select(last, 0, note, 4), root)).toEqual({ start: 2, end: 4 });
+  });
+
+  it("gives the text of a code span over lines the line it is on", () => {
+    const root = page("before `one\ntwo` after\nlast\n");
+    const code = root.querySelector("code");
+    expect(code.querySelector("[data-nl]")).not.toBeNull();
+    const two = [...code.childNodes].filter((n) => n.nodeType === 3).pop();
+    expect(two.data).toBe("two");
+    expect(sourcePoint(two, 1).line).toBe(1);
+    expect(sourcePoint(textOf(root, "last"), 1).line).toBe(2);
+    expect(sourcePoint(textOf(root, "one"), 1).line).toBe(0);
+  });
 });

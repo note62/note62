@@ -1,4 +1,5 @@
 import Foundation
+import MarkdownKit
 import Testing
 
 @testable import EditorKit
@@ -194,6 +195,43 @@ import Testing
     func anEmbedShowsNoTextOfTheLine(line: String, expected: Int) {
         let text = (line + "\n") as NSString
         #expect(SourceJump.caret(line: 0, word: "hello", occurrence: 0, offset: 0, in: text) == expected)
+    }
+
+    /// Every kind of link of the tokenizer: the word `hello` in the label, in the name of the reference and after it.
+    @Test(arguments: [
+        // a reference link: the label is shown, the name of the reference is not
+        ("[hello][ref] hello\n\n[ref]: x\n", 0, 0, 1),
+        ("[hello][ref] hello\n\n[ref]: x\n", 0, 1, 13),
+        ("[ref][hello] hello\n\n[hello]: x\n", 0, 0, 13),
+        // a collapsed and a shortcut reference show their label
+        ("[hello][] hello\n\n[hello]: x\n", 0, 0, 1),
+        ("[hello][] hello\n\n[hello]: x\n", 0, 1, 10),
+        ("[hello] hello\n\n[hello]: x\n", 0, 1, 8),
+        // a reference picture shows no text
+        ("![hello][ref] hello\n\n[ref]: x\n", 0, 0, 14),
+        ("![hello] hello\n\n[hello]: x\n", 0, 0, 9),
+        // a footnote mark is a number; its definition shows its text, not its name
+        ("note[^hello] hello\n\n[^hello]: text hello\n", 0, 0, 13),
+        ("note[^hello] hello\n\n[^hello]: text hello\n", 2, 0, 35),
+        // the definition of a link is not shown at all
+        ("[ref] x\n\n[ref]: http://hello.example \"hello\"\n", 2, 0, 9),
+        // a link, a picture, an embed and a wikilink around the same word
+        ("[hello](hello.md) hello", 0, 1, 18),
+        ("![hello](hello.png) hello", 0, 0, 20),
+        ("[[hello|alias]] [[x|hello]] hello", 0, 1, 28),
+    ])
+    func everyKindOfLinkShowsOnlyItsText(text: String, line: Int, occurrence: Int, expected: Int) {
+        let source = text as NSString
+        #expect(SourceJump.caret(line: line, word: "hello", occurrence: occurrence, offset: 0, in: source) == expected)
+    }
+
+    @Test func everyKindOfLinkHasARole() {
+        let roles: [(TokenKind, VisibleLine.Role)] = [
+            (.link, .label), (.linkReference, .label), (.wikilink, .aliasable), (.linkText, .text),
+            (.linkTarget, .destination), (.linkDefinition, .definition), (.image, .nothing),
+            (.imageReference, .nothing), (.embed, .nothing), (.footnoteReference, .nothing), (.url, .text),
+        ]
+        for (kind, role) in roles { #expect(VisibleLine.role(of: kind) == role, "\(kind)") }
     }
 
     @Test func aWordWithAccentsIsFoundWhole() {

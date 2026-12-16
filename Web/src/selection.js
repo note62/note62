@@ -112,13 +112,15 @@ function locate(node, offset) {
   // the lines since the first one at the last line break before the caret
   let rel = 0;
   for (const b of breaks) if (b.at <= caret) rel = b.rel;
-  const line = Math.min(base + rel, Math.max(lastLine(el), first));
+  const rawLine = base + rel;
+  const last = Math.max(lastLine(el), first);
+  const line = Math.min(rawLine, last);
   const start = before.lastIndexOf("\n") + 1;
   const endBreak = text.indexOf("\n", caret);
   const segment = text.slice(start, endBreak < 0 ? text.length : endBreak);
   const at = caret - start;
   // `atLineStart`: the caret is at the very beginning of its source line; `atBlockStart`: of the text of its block
-  const out = { line, word: null, occurrence: 0, offset: 0, atLineStart: caret === start, atBlockStart: caret === 0, el };
+  const out = { line, word: null, occurrence: 0, offset: 0, rawLine, last, atLineStart: caret === start, atBlockStart: caret === 0, el };
   const words = [...segment.matchAll(WORD)];
   const hit = words.find((m) => at >= m.index && at <= m.index + m[0].length);
   if (hit && hit[0].length <= MAX_WORD) {
@@ -132,14 +134,20 @@ function locate(node, offset) {
 export function sourcePoint(node, offset) {
   const found = locate(node, offset);
   if (!found) return null;
-  const { atLineStart, atBlockStart, el, ...point } = found;
+  const { atLineStart, atBlockStart, rawLine, last, el, ...point } = found;
   return point;
 }
 
-/** The first and the last block that the range touches, for a selection whose ends are in no block (⌘A). */
-function touchedBlocks(range, root) {
-  const blocks = [...root.querySelectorAll("[data-line]")].filter((el) => lineElement(el) === el && range.intersectsNode(el));
-  return blocks.length ? { first: blocks[0], last: blocks[blocks.length - 1] } : null;
+/** The lines `{ lo, hi }` (`hi` exclusive) that all the blocks the range touches cover, in whatever order the page has them. */
+function touchedSpan(range, root) {
+  let lo = Infinity;
+  let hi = -Infinity;
+  for (const el of root.querySelectorAll("[data-line]")) {
+    if (lineElement(el) !== el || !range.intersectsNode(el)) continue;
+    lo = Math.min(lo, sourceLine(el));
+    hi = Math.max(hi, lastLine(el) + 1);
+  }
+  return hi > lo ? { lo, hi } : null;
 }
 
 /** The block before `el` in the document, the one a selection that ends at the very start of `el` really ends in. */
@@ -179,46 +187,52 @@ function hasContentBeside(block, range, side) {
 }
 
 /**
- * The last line of the selection when it ends at the very beginning of a line of ordinary content, null otherwise.
+ * The lines an end of the range covers, as `{ lo, hi }` with `hi` exclusive, or null when it is in no block. `role` says
+ * which end it is. The end of a range is exclusive: a selection that stops at the very beginning of a line does not
+ * cover that line, whatever the line is in (a block, between blocks, generated content). A line is cut to the lines of its
+ * block only after that, so that the end of the text of a block is not taken for the line before it.
  */
-function endsAtLineStart(to, from) {
-  if (!to.atLineStart || !from || to.line <= from.line) return null;
-  if (!to.atBlockStart) return to.line - 1;
-  if (isFenced(to.el)) return sourceLine(to.el);
-  const prev = previousBlock(to.el);
-  return prev ? lastLine(prev) : null;
+function coverOfPoint(range, role, point) {
+  const node = role === "start" ? range.startContainer : range.endContainer;
+  // generated content has no lines of its own: a selection that really contains some of it covers the whole block
+  const generated = generatedBlock(node);
+  if (generated) {
+    if (hasContentBeside(generated, range, role)) return { lo: sourceLine(generated), hi: lastLine(generated) + 1 };
+    if (role === "start") return { lo: lastLine(generated) + 1, hi: lastLine(generated) + 1 };
+    const prev = previousBlock(generated);
+    const hi = prev ? lastLine(prev) + 1 : sourceLine(generated);
+    return { lo: hi, hi };
+  }
+  if (!point) return null;
+  if (role === "start") return { lo: point.line, hi: point.line + 1 };
+  let hi = point.atLineStart ? point.rawLine : point.rawLine + 1;
+  if (point.atLineStart && point.atBlockStart) {
+    // the very beginning of a block: it ends in what comes before it (a fence line, the block before)
+    const prev = isFenced(point.el) ? null : previousBlock(point.el);
+    hi = isFenced(point.el) ? sourceLine(point.el) + 1 : prev ? lastLine(prev) + 1 : point.rawLine;
+  }
+  hi = Math.min(hi, point.last + 1);
+  // the line the end is in is covered unless the end is at its very start
+  return { lo: point.atLineStart ? hi : Math.min(point.rawLine, hi - 1), hi };
 }
 
 /**
  * The source lines `{ start, end }` (0-based, inclusive) a selection covers, or null for no selection or one outside
- * the note. A selection that ends at the very beginning of the next block (a triple click) ends in the block before.
+ * the note. The two ends and every block between them give lines of the source; the selection covers from the least to
+ * the greatest of them, whatever their order in the page (the footnotes are moved to its end).
  */
 export function selectionLines(selection, root) {
   if (!selection || selection.rangeCount === 0 || selection.isCollapsed) return null;
   const range = selection.getRangeAt(0);
   const common = range.commonAncestorContainer;
   if (!root.contains(common) && !common.contains(root)) return null;
-  const touched = touchedBlocks(range, root);
   const from = locate(range.startContainer, range.startOffset);
   const to = locate(range.endContainer, range.endOffset);
-  // Generated content (the result of a ```tasks block, a diagram, an embedded note) has no source lines of its own: a
-  // selection that really contains some of it covers the whole block that shows it. A selection that only touches its
-  // edge (it ends where the block starts, or starts where it ends) contains none of it and does not cover the block.
-  const fromBlock = generatedBlock(range.startContainer);
-  const toBlock = generatedBlock(range.endContainer);
-  let start;
-  if (fromBlock) start = hasContentBeside(fromBlock, range, "start") ? sourceLine(fromBlock) : lastLine(fromBlock) + 1;
-  else start = from ? from.line : touched ? sourceLine(touched.first) : null;
-  let end;
-  if (toBlock) {
-    if (hasContentBeside(toBlock, range, "end")) end = lastLine(toBlock);
-    else end = previousBlock(toBlock) ? lastLine(previousBlock(toBlock)) : sourceLine(toBlock) - 1;
-  } else if (to) {
-    // the end of a range is exclusive: a selection that stops at the very beginning of a line does not cover it
-    end = endsAtLineStart(to, from) ?? to.line;
-  } else {
-    end = touched ? lastLine(touched.last) : null;
-  }
-  if (start === null || end === null || end < start) return null;
-  return { start, end };
+  let covers = [coverOfPoint(range, "start", from), coverOfPoint(range, "end", to)];
+  // an end that is in no block (the select-all of the page): the blocks the range touches
+  if (covers.includes(null)) covers = [...covers.filter(Boolean), touchedSpan(range, root)].filter(Boolean);
+  if (covers.length === 0) return null;
+  const start = Math.min(...covers.map((c) => c.lo));
+  const end = Math.max(...covers.map((c) => c.hi)) - 1;
+  return end < start ? null : { start, end };
 }

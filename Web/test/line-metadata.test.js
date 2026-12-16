@@ -123,3 +123,67 @@ describe("the marks of the lines inside a block", () => {
     expect(nested).not.toContain("data-nl");
   });
 });
+
+describe("the marks of the lines in the text of a token", () => {
+  // the line a word is on, as the marks say it: the line of the block and the lines since its first line
+  function lineOf(html, word, lines) {
+    document.body.innerHTML = `<main>${html}</main>`;
+    const walker = document.createTreeWalker(document.body, 0x4);
+    let line = null;
+    const stack = [];
+    let node;
+    while ((node = walker.nextNode())) stack.push(node);
+    for (const n of stack) {
+      if (!n.data.includes(word)) continue;
+      const block = n.parentElement.closest("[data-line]");
+      let rel = 0;
+      // the last mark before the text node, inside the block
+      for (const mark of block.querySelectorAll("[data-nl]")) {
+        if (mark.compareDocumentPosition(n) & 4) rel = Number(mark.dataset.nl);
+      }
+      line = Number(block.dataset.line) + rel;
+      break;
+    }
+    expect(lines[line], `"${word}" on line ${line}`).toContain(word);
+    return line;
+  }
+
+  // the document, and the words that must be on the line that the marks give them
+  const CASES = [
+    ["before `one\ntwo` after\nlast\n", ["one", "two", "after", "last"]],
+    ["`a\nb\nc` d\ne\n", ["a", "c", "d", "e"]],
+    ["`  a\nb  ` d\ne\n", ["a", "b", "d", "e"]],
+    ["x ``one\ntwo ` three\nfour`` y\nlast\n", ["one", "four", "y", "last"]],
+    ["%% c\nc %% `a\nb` c\nlast\n", ["a", "b", "last"]],
+    ["see [a link\nover lines](target.md) after\nlast\n", ["link", "over", "after", "last"]],
+    ["- item `a\n  b` tail\n  last\n", ["a", "b", "tail", "last"]],
+  ];
+
+  for (const [text, words] of CASES) {
+    it(`gives every word the line of the source: ${JSON.stringify(text)}`, () => {
+      const lines = text.split("\n").map((l) => l.replace(/^\s*(- |> )?/, ""));
+      const html = render(text, { lineMarks: true });
+      for (const word of words) lineOf(html, word, lines);
+    });
+  }
+});
+
+describe("the cost of the marks", () => {
+  /** The time of rendering the same text `times` times, the least of a few runs. */
+  function timeOf(text) {
+    let best = Infinity;
+    for (let run = 0; run < 3; run++) {
+      const t0 = performance.now();
+      render(text, { lineMarks: true });
+      best = Math.min(best, performance.now() - t0);
+    }
+    return best;
+  }
+
+  it("grows with the text, not with its square: twice the text takes about twice the time", () => {
+    const small = timeOf("*a* ".repeat(20_000) + "\n");
+    const large = timeOf("*a* ".repeat(40_000) + "\n");
+    // linear is 2; a search for the next line break from every token is 4
+    expect(large / small).toBeLessThan(3.2);
+  });
+});

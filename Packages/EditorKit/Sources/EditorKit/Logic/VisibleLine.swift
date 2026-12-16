@@ -16,10 +16,41 @@ struct VisibleLine {
     /// The words of the page: a run of letters, numbers and `_` (`Web/src/selection.js`).
     private static let words = try? NSRegularExpression(pattern: "[\\p{L}\\p{N}_]+")
 
-    /// The kinds of token that are only syntax: nothing of them is shown.
-    private static let syntax: Set<TokenKind> = [
-        .syntaxMarker, .comment, .listMarker, .quoteMarker, .headingMarker, .calloutMarker, .blockID,
-    ]
+    /// What the preview shows of the text a token covers.
+    enum Role: Equatable {
+        /// The text as written.
+        case text
+        /// Nothing: syntax, or something that is not text of the page.
+        case nothing
+        /// Only the label of the link (`linkText`): the brackets and the address are not shown.
+        case label
+        /// A wikilink: its target is shown, unless it has an alias (`[[target|alias]]`), which is shown instead.
+        case aliasable
+        /// The destination of a link definition: not shown, unless a link around it takes care of it.
+        case destination
+        /// `[label]: address` is not shown at all; the `[^note]:` of a footnote is not, but its text is.
+        case definition
+    }
+
+    /// What the preview shows of each kind of token. Every kind is named, so that a new one cannot pass unnoticed.
+    static func role(of kind: TokenKind) -> Role {
+        switch kind {
+        case .frontmatter, .frontmatterDelimiter, .frontmatterKey: .nothing
+        case .heading, .codeBlock, .indentedCode, .quote, .callout, .taskText: .text
+        case .tableHeader, .tableRow, .tableSeparator, .mathBlock: .text
+        case .headingMarker, .codeFence, .codeLanguage, .quoteMarker, .calloutMarker, .listMarker: .nothing
+        case .taskCheckbox, .tableDelimiter, .thematicBreak, .toc, .comment, .syntaxMarker: .nothing
+        case .emphasis, .strong, .strikethrough, .highlight, .inlineCode, .math: .text
+        case .url, .tag, .date, .priority, .badge, .linkText: .text
+        case .badgeAttributes, .blockID: .nothing
+        // a picture and an embedded file or note are not text of the line, and a footnote mark shows a number
+        case .image, .embed, .imageReference, .footnoteReference: .nothing
+        case .link, .linkReference: .label
+        case .wikilink: .aliasable
+        case .linkTarget: .destination
+        case .linkDefinition: .definition
+        }
+    }
 
     /// The line that starts at the offset `start` of `source`.
     init(lineAt start: Int, in source: NSString) {
@@ -52,34 +83,37 @@ struct VisibleLine {
             if !clipped.isEmpty { hidden.append(clipped) }
         }
         for token in tokens {
-            if syntax.contains(token.kind) || isTaskCheckbox(token.kind) {
-                hide(token.range)
-                continue
-            }
-            switch token.kind {
-            case .image, .embed:
+            switch role(of: token.kind) {
+            case .text:
+                break
+            case .nothing:
                 // a picture has no text of the page, and an embedded note brings content of its own that belongs to no
                 // line of this one (a file or an unresolved embed shows its name, which the line cannot tell apart)
                 hide(token.range)
-            case .link:
+            case .label:
                 // only the label of a link is shown: everything else of it, the address too, is not
                 let label = inside(token, tokens, kind: .linkText)
                 hide(token.range.lowerBound..<(label?.lowerBound ?? token.range.upperBound))
                 if let label { hide(label.upperBound..<token.range.upperBound) }
-            case .wikilink:
+            case .aliasable:
                 // the target is not shown when the link has an alias (`[[target|alias]]`)
                 let alias = inside(token, tokens, kind: .linkText)
                 if alias != nil, let target = inside(token, tokens, kind: .linkTarget) { hide(target) }
-            default:
-                break
+            case .destination:
+                // the destination of a link is dealt with by the link; one that stands alone is a definition's
+                let owned = tokens.contains { owner in
+                    owner != token && owner.range.lowerBound <= token.range.lowerBound
+                        && owner.range.upperBound >= token.range.upperBound
+                        && [Role.label, .aliasable, .nothing].contains(role(of: owner.kind))
+                }
+                if !owned { hide(token.range) }
+            case .definition:
+                let head = NSRange(location: token.range.lowerBound, length: min(2, token.range.count))
+                let isFootnote = source.substring(with: head) == "[^"
+                hide(isFootnote ? token.range : token.range.lowerBound..<line.upperBound)
             }
         }
         return merged(hidden)
-    }
-
-    private static func isTaskCheckbox(_ kind: TokenKind) -> Bool {
-        if case .taskCheckbox = kind { return true }
-        return false
     }
 
     /// The range of the first token of `kind` that lies inside `outer`.
