@@ -154,8 +154,8 @@ extension VaultSession {
         var outcome = BulkOutcome()
         var outcomes: [RefactorOutcome] = []
         var undoable = true
-        // Where the items that were moved in this step are now: they are chosen by the user, so no note takes them
-        // along into `attachments/` (whatever the order of the items).
+        // Where the items that were already handled in this step are now (moved, already in the folder or failed):
+        // they are chosen by the user, so no note takes them along into `attachments/` (whatever the order).
         var placed: [String] = []
         while !pending.isEmpty {
             let (original, path) = pending.removeFirst()
@@ -183,6 +183,7 @@ extension VaultSession {
             } catch {
                 let reason = (error as? RefactorError) ?? .other((error as NSError).localizedDescription)
                 outcome.failures.append(BulkFailure(path: path, name: name, reason: .refactor(reason)))
+                placed.append(path)
             }
         }
         // One step for ⌘Z. A note that was locked on arrival has no undo (as for one item): then there is none.

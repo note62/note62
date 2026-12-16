@@ -379,4 +379,21 @@ import VaultKit
         #expect(folder.exists("Work/N.md") && folder.exists("Work/a.png"))
         #expect(!folder.exists("Work/attachments/a.png"))
     }
+
+    /// A chosen attachment that could not move stays where it was when the note that uses it moves after it.
+    @Test func aChosenAttachmentThatFailedStaysWhereItWas() async throws {
+        let folder = try TempFolder()
+        try folder.write("N.md", "# N\n\n![a](Files/a.png)\n")
+        try folder.write("Files/a.png", "png bytes")
+        try folder.write("Work/a.png", "other bytes")
+        let session = try await makeIndexedSession(folder)
+        defer { session.stop() }
+        session.setExpanded("Files", true)
+        let outcome = await session.moveItems(["N.md", "Files/a.png"], into: "Work")
+        #expect(outcome.failures.map(\.path) == ["Files/a.png"])
+        #expect(outcome.done == ["N.md"])
+        #expect(folder.exists("Files/a.png") && folder.exists("Work/N.md"))
+        #expect(!folder.exists("Work/attachments/a.png"))
+        #expect(try read(folder, "Work/N.md").contains("Files/a.png"))
+    }
 }
