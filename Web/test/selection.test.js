@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 import { describe, expect, it } from "vitest";
-import { lineElement, selectionLines, sourcePoint } from "../src/selection.js";
+import { generatedBlock, lineElement, selectionLines, sourcePoint } from "../src/selection.js";
 import { render } from "./helpers.js";
 
 const NOTE = [
@@ -160,5 +160,34 @@ describe("selectionLines", () => {
     document.body.innerHTML = '<p id="out">outside</p><main id="content"><p data-line="0" data-line-end="1">in</p></main>';
     const out = document.getElementById("out").firstChild;
     expect(selectionLines(select(out, 0, out, 3), document.getElementById("content"))).toBeNull();
+  });
+
+  it("covers the whole block for a selection inside the result of a ```tasks block", () => {
+    document.body.innerHTML =
+      '<main id="content"><p data-line="0" data-line-end="1">before</p>' +
+      '<div class="tasks-view" data-line="2" data-line-end="6"><ul><li>one task</li><li>another</li></ul></div></main>';
+    const root = document.getElementById("content");
+    const one = textOf(root, "one task");
+    expect(selectionLines(select(one, 0, one, 3), root)).toEqual({ start: 2, end: 5 });
+    // from ordinary text into the block, and the other way round
+    const before = textOf(root, "before");
+    const another = textOf(root, "another");
+    expect(selectionLines(select(before, 1, another, 2), root)).toEqual({ start: 0, end: 5 });
+    expect(selectionLines(select(one, 1, another, 2), root)).toEqual({ start: 2, end: 5 });
+  });
+
+  it("does the same for a view block, a diagram and an embedded note", () => {
+    document.body.innerHTML =
+      '<main id="content"><div class="view-block" data-line="1" data-line-end="4"><table><tr><td>cell</td></tr></table></div>' +
+      '<div class="diagram" data-line="5" data-line-end="9"><div class="diagram-body"><span>node</span></div></div>' +
+      '<div data-line="10" data-line-end="11">x <div class="transclusion"><p data-line="0" data-line-end="2">inner</p></div></div></main>';
+    const root = document.getElementById("content");
+    const cell = textOf(root, "cell");
+    expect(selectionLines(select(cell, 0, cell, 2), root)).toEqual({ start: 1, end: 3 });
+    const node = textOf(root, "node");
+    expect(selectionLines(select(node, 0, node, 2), root)).toEqual({ start: 5, end: 8 });
+    const inner = textOf(root, "inner");
+    expect(selectionLines(select(inner, 0, inner, 3), root)).toEqual({ start: 10, end: 10 });
+    expect(generatedBlock(textOf(root, "x "))).toBeNull();
   });
 });

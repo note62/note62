@@ -72,6 +72,25 @@ import Testing
         #expect(SourceJump.caret(line: 0, word: "shown", occurrence: 0, offset: 0, in: line) == 14)
     }
 
+    @Test func anEmojiNextToAWordIsNotPartOfIt() {
+        // the emoji is two UTF-16 units: neither half is a letter
+        let after = "prefix hello🙂 world\n" as NSString
+        #expect(SourceJump.caret(line: 0, word: "hello", occurrence: 0, offset: 2, in: after) == 9)
+        let before = "🙂hello and 🙂 hello\n" as NSString
+        #expect(SourceJump.caret(line: 0, word: "hello", occurrence: 0, offset: 0, in: before) == 2)
+        #expect(SourceJump.caret(line: 0, word: "hello", occurrence: 1, offset: 0, in: before) == 15)
+    }
+
+    @Test func aCombiningMarkAndAnAstralLetterAreClassifiedLikeThePage() {
+        // `[\p{L}\p{N}_]`: a combining mark is no word character, a letter outside the basic plane is one
+        let mark = "cafe\u{301} cafe\n" as NSString
+        #expect(SourceJump.caret(line: 0, word: "cafe", occurrence: 0, offset: 0, in: mark) == 0)
+        let astral = "𝒜hello hello\n" as NSString
+        #expect(SourceJump.caret(line: 0, word: "hello", occurrence: 0, offset: 0, in: astral) == 8)
+        let digits = "x1 hello٣ hello\n" as NSString
+        #expect(SourceJump.caret(line: 0, word: "hello", occurrence: 0, offset: 0, in: digits) == 10)
+    }
+
     @Test func aWordWithAccentsIsFoundWhole() {
         let line = "žluťoučký kůň úpěl\n" as NSString
         #expect(SourceJump.caret(line: 0, word: "kůň", occurrence: 0, offset: 1, in: line) == 11)

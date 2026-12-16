@@ -120,6 +120,18 @@ function previousBlock(el) {
 }
 
 /**
+ * The block of this note's source that a point inside generated content belongs to (the result of a ```tasks or
+ * ```view block, an embedded note, a drawn diagram), or null for an ordinary point. Such content has no source lines
+ * of its own: a selection that starts or ends in it covers the whole block, from `data-line` to `data-line-end`.
+ */
+export function generatedBlock(node) {
+  const start = node instanceof Element ? node : node && node.parentElement;
+  const generated = start ? start.closest(`${FOREIGN}, .diagram`) : null;
+  if (!generated) return null;
+  return generated.hasAttribute("data-line") && sourceLine(generated) !== null ? generated : parentLine(generated);
+}
+
+/**
  * The source lines `{ start, end }` (0-based, inclusive) a selection covers, or null for no selection or one outside
  * the note. A selection that ends at the very beginning of the next block (a triple click) ends in the block before.
  */
@@ -136,8 +148,11 @@ export function selectionLines(selection, root) {
     const prev = previousBlock(endEl);
     if (prev) to = { line: lastLine(prev) };
   }
-  let start = from ? from.line : touched ? sourceLine(touched.first) : null;
-  let end = to ? to.line : touched ? lastLine(touched.last) : null;
+  // a point inside generated content stands for the whole block that shows it
+  const fromBlock = generatedBlock(range.startContainer);
+  const toBlock = generatedBlock(range.endContainer);
+  let start = fromBlock ? sourceLine(fromBlock) : from ? from.line : touched ? sourceLine(touched.first) : null;
+  let end = toBlock ? lastLine(toBlock) : to ? to.line : touched ? lastLine(touched.last) : null;
   if (start === null || end === null) return null;
   if (end < start) [start, end] = [end, start];
   return { start, end };

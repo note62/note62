@@ -99,15 +99,45 @@ enum SourceJump {
 
     /// A word of its own, not a part of a longer one (`slovo` in `slovo2` or `přeslovo` is not the word).
     private static func isWhole(_ range: NSRange, in text: NSString) -> Bool {
-        if range.location > 0, isWordCharacter(text.character(at: range.location - 1)) { return false }
-        let after = NSMaxRange(range)
-        return after >= text.length || !isWordCharacter(text.character(at: after))
+        if let before = scalar(endingAt: range.location, in: text), isWordCharacter(before) { return false }
+        if let after = scalar(startingAt: NSMaxRange(range), in: text), isWordCharacter(after) { return false }
+        return true
     }
 
-    private static func isWordCharacter(_ unit: unichar) -> Bool {
-        if unit == 0x5F { return true }
-        // a half of a surrogate pair is a part of a letter outside the basic plane: not a boundary
-        guard let scalar = Unicode.Scalar(UInt32(unit)) else { return true }
-        return CharacterSet.alphanumerics.contains(scalar)
+    /// The Unicode scalar that ends at `index` (a pair of surrogates is one scalar), nil at the start.
+    private static func scalar(endingAt index: Int, in text: NSString) -> Unicode.Scalar? {
+        guard index > 0 else { return nil }
+        let unit = text.character(at: index - 1)
+        if UTF16.isTrailSurrogate(unit), index > 1, UTF16.isLeadSurrogate(text.character(at: index - 2)) {
+            return combine(lead: text.character(at: index - 2), trail: unit)
+        }
+        return Unicode.Scalar(UInt32(unit))
+    }
+
+    private static func combine(lead: unichar, trail: unichar) -> Unicode.Scalar? {
+        Unicode.Scalar(0x10000 + ((UInt32(lead) - 0xD800) << 10) + (UInt32(trail) - 0xDC00))
+    }
+
+    /// The Unicode scalar that starts at `index`, nil at the end.
+    private static func scalar(startingAt index: Int, in text: NSString) -> Unicode.Scalar? {
+        guard index < text.length else { return nil }
+        let unit = text.character(at: index)
+        if UTF16.isLeadSurrogate(unit), index + 1 < text.length, UTF16.isTrailSurrogate(text.character(at: index + 1)) {
+            return combine(lead: unit, trail: text.character(at: index + 1))
+        }
+        return Unicode.Scalar(UInt32(unit))
+    }
+
+    /// A letter, a number or `_`: the same as `[\p{L}\p{N}_]` of the page (`Web/src/selection.js`). A combining mark,
+    /// an emoji and punctuation are not.
+    private static func isWordCharacter(_ scalar: Unicode.Scalar) -> Bool {
+        if scalar == "_" { return true }
+        switch scalar.properties.generalCategory {
+        case .uppercaseLetter, .lowercaseLetter, .titlecaseLetter, .modifierLetter, .otherLetter,
+            .decimalNumber, .letterNumber, .otherNumber:
+            return true
+        default:
+            return false
+        }
     }
 }
