@@ -237,4 +237,29 @@ describe("selectionLines", () => {
     const p = textOf(root, "short");
     expect(sourcePoint(p, p.data.indexOf("a") + 1)).toMatchObject({ line: 2, word: "a".repeat(MAX_WORD), offset: 1 });
   });
+
+  it("does not take a generated block for selected when the selection only ends at its start", () => {
+    document.body.innerHTML =
+      '<main id="content"><p data-line="0" data-line-end="1">before</p>' +
+      '<div class="view-block" data-line="2" data-line-end="6"><table><tr><td>cell</td></tr></table></div>' +
+      '<p data-line="7" data-line-end="8">after</p></main>';
+    const root = document.getElementById("content");
+    const before = textOf(root, "before");
+    const block = root.querySelector(".view-block");
+    // up to the start of the block, as the end of a triple click is
+    expect(selectionLines(select(before, 0, block, 0), root)).toEqual({ start: 0, end: 0 });
+    expect(selectionLines(select(before, 0, textOf(root, "cell"), 0), root)).toEqual({ start: 0, end: 0 });
+    // some of its content is in
+    expect(selectionLines(select(before, 0, textOf(root, "cell"), 2), root)).toEqual({ start: 0, end: 5 });
+    // and the same from the other side: starting where the block ends contains none of it
+    const after = textOf(root, "after");
+    expect(selectionLines(select(block, block.childNodes.length, after, 3), root)).toEqual({ start: 6, end: 7 });
+  });
+
+  it("takes the body of a callout without a blank line for the line it is on", () => {
+    const root = page("> [!note] Title\n> body text\n");
+    const body = textOf(root, "body text");
+    expect(sourcePoint(body, 2).line).toBe(1);
+    expect(selectionLines(select(body, 0, body, 4), root)).toEqual({ start: 1, end: 1 });
+  });
 });

@@ -152,6 +152,30 @@ export function generatedBlock(node) {
   return generated.hasAttribute("data-line") && sourceLine(generated) !== null ? generated : parentLine(generated);
 }
 
+/** Does the text of `block` that lies on the `side` of the point of the range (`start`: after it, `end`: before it) hold anything? */
+function hasContentBeside(block, range, side) {
+  const probe = block.ownerDocument.createRange();
+  if (side === "end") {
+    probe.setStart(block, 0);
+    probe.setEnd(range.endContainer, range.endOffset);
+  } else {
+    probe.setStart(range.startContainer, range.startOffset);
+    probe.setEnd(block, block.childNodes.length);
+  }
+  return /\S/.test(probe.toString());
+}
+
+/**
+ * The last line of the selection when it ends at the very beginning of a line of ordinary content, null otherwise.
+ */
+function endsAtLineStart(to, from) {
+  if (!to.atLineStart || !from || to.line <= from.line) return null;
+  if (!to.atBlockStart) return to.line - 1;
+  if (isFenced(to.el)) return sourceLine(to.el);
+  const prev = previousBlock(to.el);
+  return prev ? lastLine(prev) : null;
+}
+
 /**
  * The source lines `{ start, end }` (0-based, inclusive) a selection covers, or null for no selection or one outside
  * the note. A selection that ends at the very beginning of the next block (a triple click) ends in the block before.
@@ -164,23 +188,24 @@ export function selectionLines(selection, root) {
   const touched = touchedBlocks(range, root);
   const from = locate(range.startContainer, range.startOffset);
   const to = locate(range.endContainer, range.endOffset);
-  let endLine = to ? to.line : null;
-  // The end of a range is exclusive: a selection that stops at the very beginning of a line does not cover it. This
-  // holds between blocks (a triple click ends at the start of the next one) and between the lines of one block.
-  if (to && to.atLineStart && from && to.line > from.line) {
-    if (!to.atBlockStart) endLine = to.line - 1;
-    else if (isFenced(to.el)) endLine = sourceLine(to.el);
-    else {
-      const prev = previousBlock(to.el);
-      if (prev) endLine = lastLine(prev);
-    }
-  }
-  // a point inside generated content stands for the whole block that shows it
+  // Generated content (the result of a ```tasks block, a diagram, an embedded note) has no source lines of its own: a
+  // selection that really contains some of it covers the whole block that shows it. A selection that only touches its
+  // edge (it ends where the block starts, or starts where it ends) contains none of it and does not cover the block.
   const fromBlock = generatedBlock(range.startContainer);
   const toBlock = generatedBlock(range.endContainer);
-  let start = fromBlock ? sourceLine(fromBlock) : from ? from.line : touched ? sourceLine(touched.first) : null;
-  let end = toBlock ? lastLine(toBlock) : to ? endLine : touched ? lastLine(touched.last) : null;
-  if (start === null || end === null) return null;
-  if (end < start) [start, end] = [end, start];
+  let start;
+  if (fromBlock) start = hasContentBeside(fromBlock, range, "start") ? sourceLine(fromBlock) : lastLine(fromBlock) + 1;
+  else start = from ? from.line : touched ? sourceLine(touched.first) : null;
+  let end;
+  if (toBlock) {
+    if (hasContentBeside(toBlock, range, "end")) end = lastLine(toBlock);
+    else end = previousBlock(toBlock) ? lastLine(previousBlock(toBlock)) : sourceLine(toBlock) - 1;
+  } else if (to) {
+    // the end of a range is exclusive: a selection that stops at the very beginning of a line does not cover it
+    end = endsAtLineStart(to, from) ?? to.line;
+  } else {
+    end = touched ? lastLine(touched.last) : null;
+  }
+  if (start === null || end === null || end < start) return null;
   return { start, end };
 }

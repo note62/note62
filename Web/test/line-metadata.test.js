@@ -1,0 +1,77 @@
+// @vitest-environment jsdom
+import { describe, expect, it } from "vitest";
+import { render } from "./helpers.js";
+
+// The renderer must say, for every block it draws, on which source line its shown text starts (`data-line`) and
+// where the block ends (`data-line-end`, exclusive), because the editor jumps there (docs/04). A plugin that removes
+// or adds lines (a callout header, a comment, the frontmatter) has to keep them right itself.
+
+const DOCUMENTS = {
+  paragraphs: "First paragraph\nsecond line\n\nSecond paragraph\n",
+  headings: "# Heading one\n\nText\n\nSetext heading\n==============\n\n## Heading two\n",
+  lists: "- alpha\n- beta\n  - nested gamma\n  - nested delta\n- epsilon\n\n1. one\n2. two\n",
+  tasks: "- [ ] open task\n- [x] done task\n  continued line\n",
+  quote: "> quoted line\n> second quoted\n\nafter quote\n",
+  calloutWithBody: "> [!note] Title here\n> body text\n> more body\n\nafter callout\n",
+  calloutWithoutBody: "> [!tip] Only title\n\nafter\n",
+  calloutBlankLine: "> [!warning]- Folded\n>\n> body after blank\n",
+  calloutNested: "> [!info] Outer\n> outer body\n>\n> > nested quote\n",
+  fence: "intro\n\n```js\nconst a = 1;\nconst b = 2;\n```\n\noutro\n",
+  indentedCode: "intro\n\n    code one\n    code two\n\noutro\n",
+  table: "| head a | head b |\n| --- | --- |\n| cell a | cell b |\n| cell c | cell d |\n",
+  blockComment: "before\n\n%% a hidden\ncomment %%\n\nafter comment\n",
+  inlineComment: "%% hidden %% shown text\n\nnext paragraph\n",
+  commentOverLines: "%% a hidden\nmultiline comment %% shown text\nsecond shown line\n\nnext paragraph\n",
+  toc: "# Chapter\n\n${toc}\n\n## Section\n\ntext\n",
+  list: "- item one\n\n  second paragraph of one\n- item two\n",
+  frontmatter: "---\ntitle: x\ntags: [a]\n---\n\nBody after frontmatter\n",
+  math: "before\n\n$$\nx^2\n$$\n\nafter math\n",
+  html: "text\n\n<div>raw html</div>\n\nafter html\n",
+  footnote: "A note[^1]\n\n[^1]: footnote text\n",
+  mixed: "# Title\n\n> [!note] Callout\n> body one\n\n- item one\n- item two\n\n%% c %%\n\nparagraph\n\n```\ncode\n```\n",
+};
+
+/** The first word the block shows itself (not that of a block inside it), or null. */
+function ownFirstWord(el) {
+  const walker = el.ownerDocument.createTreeWalker(el, 0x4 | 0x1, {
+    acceptNode(n) {
+      if (n === el) return 3;
+      if (n.nodeType === 3) return 1;
+      return n.hasAttribute("data-line") || n.classList.contains("callout-title") ? 2 : 3;
+    },
+  });
+  for (let n = walker.nextNode(); n; n = walker.nextNode()) {
+    const m = /[\p{L}\p{N}]+/u.exec(n.data);
+    if (m) return m[0];
+  }
+  return null;
+}
+
+describe("data-line of every block", () => {
+  for (const [name, text] of Object.entries(DOCUMENTS)) {
+    it(`points at the source line where the shown text starts: ${name}`, () => {
+      document.body.innerHTML = `<main>${render(text)}</main>`;
+      const lines = text.split("\n");
+      const blocks = [...document.querySelectorAll("[data-line]")];
+      expect(blocks.length).toBeGreaterThan(0);
+      for (const el of blocks) {
+        const start = Number(el.dataset.line);
+        const end = Number(el.dataset.lineEnd);
+        expect(Number.isInteger(start) && start >= 0, `${el.outerHTML.slice(0, 60)}`).toBe(true);
+        expect(end, `${el.tagName} ends after it starts`).toBeGreaterThan(start);
+        expect(end).toBeLessThanOrEqual(lines.length);
+        const word = ownFirstWord(el);
+        if (word === null) continue;
+        // the word is on the first line of the block, or on a later line of it (a marker line, a fence)
+        const own = lines.slice(start, end);
+        expect(own.some((l) => l.includes(word)), `${el.tagName} "${word}" is not in lines ${start}-${end}: ${JSON.stringify(own)}`).toBe(true);
+        // and the block does not start on a line that only holds what is not shown of it
+        expect(lines[start].trim(), `${el.tagName} starts on an empty line`).not.toBe("");
+        // display math starts with its `$$` line, like a fence: only the end of its text is on a later line
+        if ((el.tagName === "P" || el.tagName === "LI" || /^H[1-6]$/.test(el.tagName)) && !el.querySelector(".katex")) {
+          expect(lines[start].includes(word), `${el.tagName} "${word}" is not on its first line ${start}: ${lines[start]}`).toBe(true);
+        }
+      }
+    });
+  }
+});

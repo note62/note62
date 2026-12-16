@@ -138,6 +138,48 @@ import Testing
         #expect(SourceJump.caret(line: 0, word: "Page", occurrence: 0, offset: 0, in: line) == 40)
     }
 
+    @Test func aCommentIsNotShown() {
+        let line = "prefix %% hello %% hello\n" as NSString
+        #expect(SourceJump.caret(line: 0, word: "hello", occurrence: 0, offset: 0, in: line) == 19)
+        #expect(SourceJump.caret(line: 0, word: "hello", occurrence: 0, offset: 2, in: line) == 21)
+    }
+
+    @Test func underscoresInCodeAreShownAsWritten() {
+        let line = "`_hello_` hello\n" as NSString
+        #expect(SourceJump.caret(line: 0, word: "hello", occurrence: 0, offset: 0, in: line) == 10)
+        // the word of the code is `_hello_`, with its underscores
+        #expect(SourceJump.caret(line: 0, word: "_hello_", occurrence: 0, offset: 1, in: line) == 2)
+        #expect(SourceJump.caret(line: 0, word: "hello", occurrence: 1, offset: 0, in: line) == 0)
+    }
+
+    /// One line, many kinds of syntax: what is the `occurrence`-th `hello` the preview shows, and where is it.
+    @Test(arguments: [
+        // comment, code, emphasis, link, wikilink on one line
+        ("%% hello %% `hello` _hello_ [hello](hello.md) [[hello|alias]] hello", 0, 13),
+        ("%% hello %% `hello` _hello_ [hello](hello.md) [[hello|alias]] hello", 1, 21),
+        ("%% hello %% `hello` _hello_ [hello](hello.md) [[hello|alias]] hello", 2, 29),
+        ("%% hello %% `hello` _hello_ [hello](hello.md) [[hello|alias]] hello", 3, 62),
+        // a wikilink without an alias shows its target, an alias its text; an image shows no text
+        ("%% hello %% [[hello]] [[x|hello]] ![hello](hello.png) hello", 0, 14),
+        ("%% hello %% [[hello]] [[x|hello]] ![hello](hello.png) hello", 1, 26),
+        ("%% hello %% [[hello]] [[x|hello]] ![hello](hello.png) hello", 2, 54),
+        // inside code nothing is syntax: a comment, a link and emphasis are shown as written
+        ("`%% hello %% [hello](hello.md) *hello*` hello", 0, 4),
+        ("`%% hello %% [hello](hello.md) *hello*` hello", 1, 14),
+        ("`%% hello %% [hello](hello.md) *hello*` hello", 3, 32),
+        ("`%% hello %% [hello](hello.md) *hello*` hello", 4, 40),
+        // a list marker, a task box and a quote are not shown, a heading too
+        ("- [ ] hello 1 hello", 1, 14),
+        ("> hello **hello**", 1, 10),
+        ("## hello hello", 1, 9),
+        // an emphasis around a part of a word
+        ("foo**hello**bar hello", 0, 16),
+    ])
+    func syntaxCombinations(line: String, occurrence: Int, expected: Int) {
+        let text = (line + "\n") as NSString
+        #expect(SourceJump.caret(line: 0, word: "hello", occurrence: occurrence, offset: 0, in: text) == expected)
+    }
+
     @Test func aWordWithAccentsIsFoundWhole() {
         let line = "žluťoučký kůň úpěl\n" as NSString
         #expect(SourceJump.caret(line: 0, word: "kůň", occurrence: 0, offset: 1, in: line) == 11)
