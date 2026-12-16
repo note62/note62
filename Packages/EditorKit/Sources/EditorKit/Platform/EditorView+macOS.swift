@@ -199,7 +199,7 @@ final class EditorController: NSObject, NSTextViewDelegate, EditorBuffer {
     /// Some link has the orange color of an ambiguous one (a rendering attribute of the layout).
     var hasAmbiguousColors = false
     /// Lines whose layout is to be made again when the click that is tracked ends.
-    var invalidatedLines: [NSRange] = []
+    var invalidatedLines = Set<NSRange>()
     /// Redraws the date chips every minute (a time that has come turns the chip overdue).
     private var chipClock: MinuteTicker?
     /// The gutter with the line numbers; it is created when they are first shown.

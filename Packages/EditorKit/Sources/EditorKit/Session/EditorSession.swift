@@ -308,6 +308,7 @@ public final class EditorSession {
 
     /// The text view goes away: the session keeps its text for the next one.
     public func detach() {
+        pendingJump = nil
         guard let buffer else { return }
         detachedText = buffer.text
         self.buffer = nil
@@ -323,6 +324,7 @@ public final class EditorSession {
 
     /// Opens other content in the same editor (the file was replaced, or another note is shown).
     public func open(text: String) {
+        pendingJump = nil
         cancelTimers()
         generation += 1
         initialText = text

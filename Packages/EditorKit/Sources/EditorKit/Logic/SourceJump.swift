@@ -47,19 +47,39 @@ enum SourceJump {
         guard let word, !word.isEmpty else { return start }
         var end = NSMaxRange(text.lineRange(for: NSRange(location: start, length: 0)))
         while end > start, [10, 13].contains(text.character(at: end - 1)) { end -= 1 }
+        let addresses = linkAddresses(in: NSRange(location: start, length: end - start), of: text)
         var from = start
         var seen = 0
         while from < end {
             let found = text.range(
                 of: word, options: [.literal], range: NSRange(location: from, length: end - from))
             if found.location == NSNotFound { break }
-            if isWhole(found, in: text) {
+            // the address of a link is not shown by the preview: its words are not counted
+            if isWhole(found, in: text), !addresses.contains(where: { NSIntersectionRange($0, found).length > 0 }) {
                 if seen == occurrence { return found.location + min(max(offset, 0), found.length) }
                 seen += 1
             }
             from = found.location + 1
         }
         return start
+    }
+
+    /// The `(address)` parts of the `[text](address)` links in `range`.
+    private static func linkAddresses(in range: NSRange, of text: NSString) -> [NSRange] {
+        var result: [NSRange] = []
+        var from = range.location
+        while from < NSMaxRange(range) {
+            let open = text.range(
+                of: "](", options: [.literal], range: NSRange(location: from, length: NSMaxRange(range) - from))
+            if open.location == NSNotFound { break }
+            let tail = NSMaxRange(open)
+            let close = text.range(
+                of: ")", options: [.literal], range: NSRange(location: tail, length: NSMaxRange(range) - tail))
+            if close.location == NSNotFound { break }
+            result.append(NSRange(location: tail, length: close.location - tail))
+            from = NSMaxRange(close)
+        }
+        return result
     }
 
     /// A word of its own, not a part of a longer one (`slovo` in `slovo2` or `přeslovo` is not the word).

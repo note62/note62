@@ -36,29 +36,48 @@ import Testing
         return NSPoint(x: origin.x + 20, y: origin.y + fragment.layoutFragmentFrame.midY)
     }
 
-    @Test func theLineOfTheCursorIsLaidOutAgainAtOnce() {
+    /// Whether the layout of the line `line` is made (a point in it is answered with that line).
+    private func isLaidOut(_ controller: EditorController, line: Int) -> Bool {
+        let manager = controller.textView.textLayoutManager!
+        let string = text as NSString
+        var offset = 0
+        for _ in 0..<line { offset = NSMaxRange(string.lineRange(for: NSRange(location: offset, length: 0))) }
+        let location = manager.textContentManager!.location(manager.documentRange.location, offsetBy: offset + 3)!
+        return manager.textLayoutFragment(for: location)?.state == .layoutAvailable
+    }
+
+    @Test func aSelectionChangedDuringAClickLeavesTheLayoutUnderThePointer() {
         let (controller, window) = make()
         defer { window.contentView = nil }
-        let spot = point(in: controller, ofLine: 1)
+        controller.textView.textLayoutManager?.ensureLayout(for: controller.textView.textLayoutManager!.documentRange)
+        #expect(isLaidOut(controller, line: 1))
+        // the first click of a double click moves the cursor into the line (through the delegate, like AppKit does)
+        controller.textView.isTrackingMouse = true
         controller.textView.setSelectedRange(NSRange(location: 14, length: 0))
-        controller.invalidateLine(NSRange(location: 12, length: 30))
-        // the point is still in the second line, not at the end of the document
-        let index = controller.textView.characterIndexForInsertion(at: spot)
+        #expect(isLaidOut(controller, line: 1), "the line under the pointer has no layout")
+        #expect(!controller.invalidatedLines.isEmpty)
+        controller.textView.isTrackingMouse = false
+        controller.flushInvalidatedLines()
+        #expect(controller.invalidatedLines.isEmpty)
+        #expect(isLaidOut(controller, line: 1))
+        let index = controller.textView.characterIndexForInsertion(at: point(in: controller, ofLine: 1))
         #expect(index < 40, "index \(index)")
     }
 
-    @Test func theLayoutIsKeptWhileAClickIsTracked() {
+    @Test func theSameLineIsNotNotedTwice() {
         let (controller, window) = make()
         defer { window.contentView = nil }
         controller.textView.isTrackingMouse = true
         controller.invalidateLine(NSRange(location: 12, length: 30))
-        controller.invalidateLine(NSRange(location: 0, length: 12))
-        #expect(controller.invalidatedLines.count == 2)
-        controller.textView.isTrackingMouse = false
-        controller.flushInvalidatedLines()
+        controller.invalidateLine(NSRange(location: 12, length: 30))
+        #expect(controller.invalidatedLines.count == 1)
+    }
+
+    @Test func outsideAClickTheLayoutIsOnlyInvalidated() {
+        let (controller, window) = make()
+        defer { window.contentView = nil }
+        controller.invalidateLine(NSRange(location: 12, length: 30))
         #expect(controller.invalidatedLines.isEmpty)
-        let index = controller.textView.characterIndexForInsertion(at: point(in: controller, ofLine: 1))
-        #expect(index < 40, "index \(index)")
     }
 }
 #endif

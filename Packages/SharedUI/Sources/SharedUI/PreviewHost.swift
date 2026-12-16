@@ -309,8 +309,8 @@ public final class PreviewHost: PreviewControllerDelegate {
     }
 
     public func preview(_ preview: PreviewController, editLine line: Int) {
-        showEditor()
-        session?.openNote?.editor.reveal(line: line)
+        // The mode change that follows must not land by the rule of ⌘E over this jump.
+        jumpToEditor { $0.reveal(line: line) }
     }
 
     public func preview(_ preview: PreviewController, editAt point: PreviewEditPoint) {
@@ -338,9 +338,9 @@ public final class PreviewHost: PreviewControllerDelegate {
 
     /// Shows the editor and, when it is on screen, runs `action` on the editor of the open note.
     private func jumpToEditor(_ action: @escaping @MainActor (EditorSession) -> Void) {
-        guard let editor = session?.openNote?.editor else { return }
         explicitJumpUntil = Date().addingTimeInterval(1)
         showEditor()
+        guard let editor = session?.openNote?.editor else { return }
         Task { [weak editor] in
             try? await Task.sleep(for: Self.landingDelay)
             if let editor { action(editor) }
@@ -354,8 +354,28 @@ public final class PreviewHost: PreviewControllerDelegate {
     /// when the preview has no selection (the caller then copies what the editor has selected).
     @discardableResult
     public func copySelectionAsMarkdown() -> Bool {
-        isControllerCreated && controller.copySelectionAsMarkdown()
+        #if canImport(AppKit)
+        guard isControllerCreated, Self.previewHasKeyboard(in: controller.webView) else { return false }
+        return controller.copySelectionAsMarkdown()
+        #else
+        return isControllerCreated && controller.copySelectionAsMarkdown()
+        #endif
     }
+
+    #if canImport(AppKit)
+    /// The selection of the preview is what ⇧⌘C copies only while the preview is on screen and has the keyboard
+    /// (a selection left in a hidden preview, or one next to an editor that is being typed in, is not meant).
+    static func previewHasKeyboard(in webView: NSView) -> Bool {
+        guard webView.window != nil, !webView.isHiddenOrHasHiddenAncestor else { return false }
+        return isInside(webView.window?.firstResponder, webView)
+    }
+
+    /// Is `responder` the view `container` or inside it?
+    static func isInside(_ responder: NSResponder?, _ container: NSView) -> Bool {
+        guard let view = responder as? NSView else { return false }
+        return view === container || view.isDescendant(of: container)
+    }
+    #endif
 
     /// The editor lands where the preview was (⌘E and the mode switch): see ``ViewTransition``.
     func land(from old: ViewMode, to new: ViewMode, editor: EditorSession) {

@@ -55,6 +55,13 @@ import Testing
         #expect(SourceJump.caret(line: 0, word: "bold", occurrence: 0, offset: 4, in: line) == 8)
     }
 
+    @Test func theAddressOfALinkIsNotCounted() {
+        let line = "[note](note.md) and note\n" as NSString
+        // the preview shows `note` twice: the link text and the last word; the `note` in the address is not one of them
+        #expect(SourceJump.caret(line: 0, word: "note", occurrence: 1, offset: 0, in: line) == 20)
+        #expect(SourceJump.caret(line: 0, word: "md", occurrence: 0, offset: 0, in: line) == 0)
+    }
+
     @Test func aWordWithAccentsIsFoundWhole() {
         let line = "žluťoučký kůň úpěl\n" as NSString
         #expect(SourceJump.caret(line: 0, word: "kůň", occurrence: 0, offset: 1, in: line) == 11)
@@ -116,6 +123,15 @@ private final class JumpBuffer: EditorBuffer {
         session.place(atTopLine: .nan)
         session.place(atTopLine: -1)
         #expect(buffer.carets == [6])
+    }
+
+    @Test func aJumpThatWaitsIsDroppedWhenTheNoteChanges() {
+        let session = EditorSession(text: text)
+        session.place(line: 1, word: nil)
+        session.open(text: "other\n")
+        let buffer = JumpBuffer()
+        session.attach(buffer)
+        #expect(buffer.carets.isEmpty)
     }
 
     @Test func aJumpBeforeTheEditorExistsWaitsForIt() {
