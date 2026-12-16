@@ -51,6 +51,21 @@ extension AttachmentProtection {
         return recorder.paths
     }
 
+    /// The files that the file at `path` includes with `!include`, at any depth: for a note the includes of its
+    /// diagrams and of the diagrams it embeds, for a diagram file (`flow.puml`, protected or not: pass the plain path)
+    /// the includes of the whole file, which the preview reads as one diagram (``DiagramFile/previewMarkdown(for:)``,
+    /// as ``DiagramEmbeds`` does). The one place that tells what a file includes, for the trash and for the move.
+    static func includes(
+        ofFileAt path: String, text: String, tree: TreeItem, vault: Vault, session: LockSession?
+    ) -> [String] {
+        if let diagram = DiagramFile(fileName: VaultPath.name(of: path)) {
+            return includedFiles(
+                in: diagram.previewMarkdown(for: text), of: path, tree: tree, vault: vault, session: session)
+        }
+        let context = UsageContext(index: NoteLinkIndex(root: tree), tree: tree, vault: vault, session: session)
+        return split(usedBy: text, of: path, in: context).included
+    }
+
     /// The files `text` (the text of `note`, a note that is not being protected) uses: the attachments it links to and
     /// the files its diagrams include, also the diagrams of the diagram files it embeds (`![[flow.puml]]`, relative to
     /// the file, as the preview reads them). The includes are only looked for when a text can hold an `!include`.

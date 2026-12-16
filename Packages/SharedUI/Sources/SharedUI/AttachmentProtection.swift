@@ -398,7 +398,7 @@ enum AttachmentProtection {
                     LockedAttachment.isProtected(item.name)
                     ? String(item.id.dropLast(Vault.lockedSuffix.count)) : item.id
                 found.formUnion(
-                    includedFiles(in: text, of: plainPath, tree: tree, vault: vault, session: session)
+                    includes(ofFileAt: plainPath, text: text, tree: tree, vault: vault, session: session)
                         .filter(wanted.contains))
             }
             return true

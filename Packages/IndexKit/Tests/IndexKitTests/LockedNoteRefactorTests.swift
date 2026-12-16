@@ -50,7 +50,15 @@ final class FakeLocks: LockedNoteAccess, @unchecked Sendable {
     func includedFiles(in text: String, of note: String) throws -> [String] {
         var result: [String] = []
         func walk(_ text: String, of note: String) {
-            for line in text.split(separator: "\n") where line.hasPrefix("!include ") {
+            // Like the host: a diagram file is one diagram, in a note only the fenced blocks count.
+            let isDiagram = note.hasSuffix(".puml")
+            var inFence = false
+            for line in text.split(separator: "\n") {
+                if line.hasPrefix("```") {
+                    inFence.toggle()
+                    continue
+                }
+                guard line.hasPrefix("!include "), isDiagram || inFence else { continue }
                 let path = VaultPath.join(VaultPath.parent(of: note), String(line.dropFirst(9)))
                 let isLocked = FileManager.default.fileExists(atPath: url(path).path)
                 let stored = isLocked ? path + ".n62lock" : path
@@ -320,7 +328,7 @@ struct LockedNoteRefactorTests {
         let (fx, _, refactor) = try fixture(
             locked: [
                 "Inbox/Secret.md": "![d](attachments/shared.puml)\n",
-                "Inbox/Friend.md": "!include attachments/shared.puml\n",
+                "Inbox/Friend.md": "```plantuml\n!include attachments/shared.puml\n```\n",
             ],
             protected: ["Inbox/attachments/shared.puml": "@startuml"])
         try await fx.sync()
@@ -352,7 +360,9 @@ struct LockedNoteRefactorTests {
     }
     @Test func aFileTheMovedNoteIncludesStaysAndTheNoteIsWarned() async throws {
         let (fx, _, refactor) = try fixture(
-            locked: ["Inbox/Secret.md": "![d](attachments/common.puml)\n!include attachments/common.puml\n"],
+            locked: [
+                "Inbox/Secret.md": "![d](attachments/common.puml)\n```plantuml\n!include attachments/common.puml\n```\n"
+            ],
             protected: ["Inbox/attachments/common.puml": "@startuml"])
         try await fx.sync()
         let plan = try await refactor.planMove(from: "Inbox/Secret.md.n62lock", to: "Archive/Secret.md.n62lock")
@@ -367,8 +377,6 @@ struct LockedNoteRefactorTests {
             files: ["Inbox/Plain.md": "```plantuml\n!include attachments/shared.puml\n```\n"],
             locked: ["Inbox/Secret.md": "![d](attachments/shared.puml)\n"],
             protected: ["Inbox/attachments/shared.puml": "@startuml"])
-        // The note includes the file by a line; the index knows no link of it.
-        try fx.env.write("Inbox/Plain.md", "!include attachments/shared.puml\n")
         try await fx.sync()
         let plan = try await refactor.planMove(from: "Inbox/Secret.md.n62lock", to: "Archive/Secret.md.n62lock")
         #expect(plan.moves.map(\.to) == ["Archive/Secret.md.n62lock"])
@@ -396,9 +404,19 @@ struct LockedNoteRefactorTests {
         #expect(plan.moves.map(\.to) == ["Archive/Secret.md.n62lock"])
     }
 
+    @Test func aFileAStandaloneReadableDiagramIncludesStaysWhereItIs() async throws {
+        let (fx, _, refactor) = try fixture(
+            files: ["Inbox/attachments/wrapper.puml": "@startuml\n!include common.puml\n@enduml\n"],
+            locked: ["Inbox/Secret.md": "![c](attachments/common.puml)\n"],
+            protected: ["Inbox/attachments/common.puml": "@startuml"])
+        try await fx.sync()
+        let plan = try await refactor.planMove(from: "Inbox/Secret.md.n62lock", to: "Archive/Secret.md.n62lock")
+        #expect(plan.moves.map(\.to) == ["Archive/Secret.md.n62lock"])
+    }
+
     @Test func includesThroughProtectedFilesAreFollowedAndACycleEnds() async throws {
         let (fx, _, refactor) = try fixture(
-            files: ["Inbox/Plain.md": "!include attachments/wrapper.puml\n"],
+            files: ["Inbox/Plain.md": "```plantuml\n!include attachments/wrapper.puml\n```\n"],
             locked: ["Inbox/Secret.md": "![c](attachments/common.puml)\n"],
             protected: [
                 "Inbox/attachments/common.puml": "!include wrapper.puml\n",

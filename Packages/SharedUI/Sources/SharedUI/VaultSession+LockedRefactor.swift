@@ -61,9 +61,7 @@ struct LockedNotesDisk: LockedNoteAccess {
         guard let tree = inventory.tree(of: vault) else {
             throw VaultError.io(path: note, message: "The vault cannot be read as a whole.")
         }
-        let context = AttachmentProtection.UsageContext(
-            index: NoteLinkIndex(root: tree), tree: tree, vault: vault, session: session)
-        return AttachmentProtection.split(usedBy: text, of: note, in: context).included
+        return AttachmentProtection.includes(ofFileAt: note, text: text, tree: tree, vault: vault, session: session)
     }
 
     func replace(_ path: String, with text: String, bom: Bool, ifUnchangedFrom expected: String) throws {
