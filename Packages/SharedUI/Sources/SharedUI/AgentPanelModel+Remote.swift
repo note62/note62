@@ -129,8 +129,7 @@ extension AgentPanelModel {
         // before this task was).
         try await synchronizeForConnection(context: context, turn: turn)
         acp.remote.paths.reset()
-        let recorder = RemotePolicyRecorder()
-        let link = settings.panelRemoteLink(agent: id, vault: vault.id, endpoint: endpoint, recorder: recorder)
+        let link = settings.panelRemoteLink(agent: id, vault: vault.id, endpoint: endpoint)
         if let old = acp.remote.link { Task { await old.close() } }
         acp.remote.link = link
         remoteConnection.follow(link)
@@ -142,7 +141,7 @@ extension AgentPanelModel {
                 throw CancellationError()
             }
             acp.remote.target = RemoteTarget(
-                id: id, address: agent.address, agentID: agent.agentID, policy: recorder.policy)
+                id: id, address: agent.address, agentID: agent.agentID)
             acp.remote.freshness.copyMade()
             listenForConflicts(on: transport)
             return ACPLaunchedAgent(transport: transport, isRemote: true, terminate: { await transport.close() })

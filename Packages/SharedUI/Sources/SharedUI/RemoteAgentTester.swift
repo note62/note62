@@ -51,7 +51,6 @@ public final class RemoteAgentTester {
         // Everything that depends on the scope is read now: the vault may switch between Default and Custom while
         // the test runs, and then its result belongs to nobody.
         let scope = settings.remoteScope(for: vault)
-        let policy = settings.remotePolicy(for: vault)
         let endpoint: ACPRemoteEndpoint
         do {
             endpoint = try ACPRemoteEndpoint(address: agent.address, agentID: agent.agentID)
@@ -62,7 +61,7 @@ public final class RemoteAgentTester {
         let provider = settings.remoteTokenProvider(agent: id, for: vault, endpoint: endpoint)
         let token = try? await provider()
         let result = await ACPRemoteProbe.run(
-            endpoint: endpoint, token: token, policy: policy, connector: connector, options: options, sleep: sleep)
+            endpoint: endpoint, token: token, connector: connector, options: options, sleep: sleep)
         states[id] = settings.remoteScope(for: vault) == scope ? .finished(Self.outcome(result)) : .idle
     }
 

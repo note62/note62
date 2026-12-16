@@ -34,13 +34,11 @@ public enum ACPRemoteFailure: Sendable, Equatable, CustomStringConvertible {
     case protocolViolation
     /// The connection stopped answering (no pong) or broke.
     case connectionLost
-    /// The server does not enforce the permission level or the excluded folders (`hello` does not say it does).
-    case missingCapabilities
 
     /// Trying again would not help: the client and the server do not fit, or the address is wrong.
     public var isPermanent: Bool {
         switch self {
-        case .unsupportedProtocol, .missingCapabilities, .rejected(status: 404), .rejected(status: 426): true
+        case .unsupportedProtocol, .rejected(status: 404), .rejected(status: 426): true
         // A redirect is not followed (the token would go elsewhere), so trying again gets the same answer.
         case .rejected(let status) where (300..<400).contains(status): true
         default: false
@@ -56,7 +54,6 @@ public enum ACPRemoteFailure: Sendable, Equatable, CustomStringConvertible {
         case .unsupportedProtocol: "The server speaks another version of the protocol."
         case .protocolViolation: "The server sent something the client does not accept."
         case .connectionLost: "The connection was lost."
-        case .missingCapabilities: "The server cannot enforce the permission level and the excluded folders."
         }
     }
 }
@@ -79,26 +76,6 @@ public enum ACPRemoteState: Sendable, Equatable {
     case failed(ACPRemoteFailure)
     /// The link was closed for good.
     case ended
-}
-
-/// What the client lets the agent do on the server: the permission level of the settings and the folders excluded
-/// from agents. Both go to the server in the first message after its hello, and the server must enforce them
-/// (docs/08, "Vzdálení agenti"); a server that does not say it can is not used.
-public struct ACPRemotePolicy: Sendable, Equatable {
-    public var permission: ACPRemotePermission
-    public var excludedFolders: [String]
-
-    public init(permission: ACPRemotePermission = .read, excludedFolders: [String] = []) {
-        self.permission = permission
-        self.excludedFolders = excludedFolders
-    }
-}
-
-/// The permission level of the settings, as the server gets it (the raw values are those of `AgentPermissionLevel`).
-public enum ACPRemotePermission: String, Sendable, Equatable, CaseIterable {
-    case read
-    case drafts
-    case write
 }
 
 /// A write of the remote agent that did not go into the vault because the vault changed meanwhile (the `conflict`
@@ -149,10 +126,6 @@ public struct ACPRemoteConflict: Sendable, Equatable {
 /// What the server said in its hello.
 public struct ACPRemoteServerInfo: Sendable, Equatable {
     public var protocolVersion: Int
-    /// The server runs the agent according to the permission level it is sent (`read` means read only).
-    public var enforcesPermission: Bool
-    /// The server keeps the folders it is sent out of the files the agent sees.
-    public var enforcesExcludedFolders: Bool
 }
 
 /// What a socket throws. The real socket maps the answer of the server to these; nothing here holds a credential.

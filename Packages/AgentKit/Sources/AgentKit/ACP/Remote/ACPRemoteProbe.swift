@@ -24,7 +24,7 @@ public enum ACPRemoteProbe {
     }
 
     public static func run(
-        endpoint: ACPRemoteEndpoint, token: String?, policy: ACPRemotePolicy = ACPRemotePolicy(),
+        endpoint: ACPRemoteEndpoint, token: String?,
         connector: any ACPRemoteSocketConnector, options: ACPRemoteOptions = ACPRemoteOptions(),
         initializeTimeout: TimeInterval = 15,
         sleep: @escaping @Sendable (TimeInterval) async -> Void = { try? await Task.sleep(for: .seconds($0)) }
@@ -32,7 +32,7 @@ public enum ACPRemoteProbe {
         let transport: ACPRemoteTransport
         do {
             transport = try await ACPRemoteDialer.dial(
-                endpoint: endpoint, token: token, policy: policy,
+                endpoint: endpoint, token: token,
                 environment: .init(connector: connector, options: options, sleep: sleep))
         } catch ACPRemoteLinkError.authenticationFailed(let reason) {
             return .authenticationFailed(reason)

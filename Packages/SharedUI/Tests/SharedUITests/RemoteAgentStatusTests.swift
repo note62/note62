@@ -20,7 +20,6 @@ import Testing
         #expect(
             RemoteAgentStatus(.authenticationFailed(.rejected(status: 401)))
                 == .refused(.authentication(.rejected(status: 401))))
-        #expect(RemoteAgentStatus(.failed(.missingCapabilities)) == .refused(.notIsolated))
         // The end of the link says nothing new: the panel keeps what it showed.
         #expect(RemoteAgentStatus(.ended) == nil)
     }
@@ -29,7 +28,6 @@ import Testing
         #expect(RemoteAgentIssue(.rejected(status: 404)) == .notOffered)
         #expect(RemoteAgentIssue(.rejected(status: 426)) == .incompatible)
         #expect(RemoteAgentIssue(.unsupportedProtocol) == .incompatible)
-        #expect(RemoteAgentIssue(.missingCapabilities) == .notIsolated)
         #expect(RemoteAgentIssue(.closed(code: 4_500)) == .agentNotStarted)
         #expect(RemoteAgentIssue(.rejected(status: 502)) == .failure(.rejected(status: 502)))
         #expect(RemoteAgentIssue(.closed(code: 1_001)) == .failure(.closed(code: 1_001)))
@@ -48,7 +46,6 @@ import Testing
         #expect(RemoteAgentIssue.authentication(.rejected(status: 401)).needsSettings)
         #expect(RemoteAgentIssue.invalidAddress(.malformed).needsSettings)
         #expect(RemoteAgentIssue.notOffered.needsSettings)
-        #expect(!RemoteAgentIssue.notIsolated.needsSettings)
         #expect(!RemoteAgentIssue.sessionEnded.needsSettings)
         #expect(!RemoteAgentIssue.failure(.unreachable).needsSettings)
     }
@@ -59,7 +56,7 @@ import Testing
         let issues: [RemoteAgentIssue] = [
             .invalidAddress(.malformed), .authentication(.missingToken), .authentication(.invalidToken),
             .authentication(.rejected(status: 401)), .authentication(.rejected(status: 403)), .notOffered,
-            .notIsolated, .incompatible, .agentNotStarted, .failure(.unreachable), .failure(.noGreeting),
+            .incompatible, .agentNotStarted, .failure(.unreachable), .failure(.noGreeting),
             .failure(.connectionLost), .sessionEnded,
         ]
         let lines = issues.map(RemoteAgentText.issue)
@@ -68,7 +65,7 @@ import Testing
         let statuses: [RemoteAgentStatus] = [
             .connecting(attempt: 1), .connecting(attempt: 3),
             .reconnecting(attempt: 1, retryIn: 4, reason: .unreachable),
-            .disconnected(.connectionLost), .refused(.notIsolated),
+            .disconnected(.connectionLost), .refused(.incompatible),
         ]
         #expect(statuses.allSatisfy { RemoteAgentText.status($0)?.isEmpty == false })
         #expect(RemoteAgentText.status(.idle) == nil)

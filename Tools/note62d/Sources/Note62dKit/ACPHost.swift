@@ -38,10 +38,10 @@ final class ACPHost: @unchecked Sendable {
                 "The folder of the working copies of agents (\(workDirectory.path)) lies inside a vault. Set "
                     + "[acp] work_dir to a folder outside of every vault.")
         }
-        for agent in configuration.agents where !agent.isIsolated {
+        if configuration.isEnabled {
             log(
-                "agent \(agent.name) is not isolated: the server does not promise the permission level and the "
-                    + "excluded folders to clients (see docs/13)")
+                "remote agents run with the rights of the user the server runs as and are not restricted by the "
+                    + "server (see docs/13); the token decides only whether their changes reach the vault")
         }
         let stale = ACPWorkingCopy.removeStale(in: workDirectory)
         if stale.removed > 0 { log("removed \(stale.removed) working copies left by an earlier run") }
@@ -123,12 +123,13 @@ private final class ACPRunning: @unchecked Sendable {
     func all() -> [AgentProcess] { lock.withLock { Array(processes.values) } }
 }
 
-/// What a client sends first (`configure`): the level of permission it wants and the folders it excludes.
+/// What a client sends first (`configure`). The agent has full rights (docs/08, "Plná práva"), so the message asks for
+/// nothing but the events the client understands. An older client also sends `permission` and `excludedFolders`; both
+/// are ignored (and not even checked), so such a client is not refused.
 struct ACPConfigure: Equatable {
-    enum Level: String { case read, drafts, write }
+    /// What the agent may do with the vault, decided by the token alone.
+    enum Level: String { case read, write }
 
-    var level: Level
-    var excludedFolders: [String]
     /// The events the client asked the server to send (`events` of `configure`); a client that does not know an event
     /// never gets it.
     var events: Set<String> = []
@@ -137,28 +138,12 @@ struct ACPConfigure: Equatable {
     static let conflictEvent = "conflict"
     var wantsConflictEvents: Bool { events.contains(Self.conflictEvent) }
 
-    /// The most folders a client may exclude, and the longest path of one.
-    static let maxFolders = 1000
-    static let maxPathBytes = 1024
     static let maxEvents = 32
 
     /// Nil when the message is not a well-formed `configure`.
     init?(_ text: String) {
-        guard let message = JSONValue.parse(Data(text.utf8))?.objectValue, message["event"]?.stringValue == "configure",
-            let level = message["permission"]?.stringValue.flatMap(Level.init(rawValue:))
+        guard let message = JSONValue.parse(Data(text.utf8))?.objectValue, message["event"]?.stringValue == "configure"
         else { return nil }
-        var folders: [String] = []
-        if let value = message["excludedFolders"] {
-            guard let items = value.arrayValue, items.count <= Self.maxFolders else { return nil }
-            for item in items {
-                guard let path = item.stringValue, path.utf8.count <= Self.maxPathBytes,
-                    let clean = try? NoteAccess.validatedExclusion(path)
-                else { return nil }
-                folders.append(clean)
-            }
-        }
-        self.level = level
-        excludedFolders = folders
         // Unknown names are ignored (a newer client); the list is bounded like the other lists.
         if let value = message["events"] {
             guard let items = value.arrayValue, items.count <= Self.maxEvents else { return nil }
