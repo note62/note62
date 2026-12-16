@@ -13,6 +13,7 @@ import { LineIndex } from "./lineindex.js";
 import { markOverdue, markOverdueIn } from "./hydrate.js";
 import { applyPatch, validTheme } from "./bridge.js";
 import { describeContext, sourceLine, viewTaskRef } from "./context-menu.js";
+import { lineElement, selectionLines, sourcePoint } from "./selection.js";
 import { close as closeDiagramZoom, initDiagramZoom } from "./diagram-zoom.js";
 import "./preview.css";
 
@@ -216,6 +217,8 @@ async function update(payload) {
     if (my === seq) post({ type: "diagramsDone", ms: round(performance.now() - t0), stats: { ...diagramStats } });
   });
   post({ type: "rendered", timings });
+  // the lines of the selection may have moved with the text (the revision of the message says which text they are of)
+  if (postedSelection !== "") postSelection(true);
   return timings;
 }
 
@@ -251,9 +254,35 @@ window.matchMedia?.("(prefers-color-scheme: dark)").addEventListener?.("change",
 
 // ---- interaction -------------------------------------------------------------------------
 
+/** The caret position under a point of the page (WebKit: `caretRangeFromPoint`), or null. */
+function caretAt(x, y) {
+  if (document.caretRangeFromPoint) {
+    const range = document.caretRangeFromPoint(x, y);
+    return range ? { node: range.startContainer, offset: range.startOffset } : null;
+  }
+  const position = document.caretPositionFromPoint ? document.caretPositionFromPoint(x, y) : null;
+  return position ? { node: position.offsetNode, offset: position.offset } : null;
+}
+
 document.addEventListener("click", (event) => {
   const target = event.target instanceof Element ? event.target : null;
   if (!target) return;
+
+  // ⌥-click: into the editor, at the spot that was clicked (it replaces nothing else: a link or a task circle is
+  // only looked at, not used). The spot is the line and the word under the pointer; without a caret the block.
+  if (event.altKey && !event.metaKey && !event.ctrlKey && !event.shiftKey) {
+    event.preventDefault();
+    // the caret counts only inside what was clicked (the point may be over the padding of another block)
+    const caret = caretAt(event.clientX, event.clientY);
+    let point = caret && target.contains(caret.node) ? sourcePoint(caret.node, caret.offset) : null;
+    if (!point) {
+      const block = lineElement(target);
+      const line = block ? sourceLine(block) : null;
+      point = line === null ? null : { line, word: null, occurrence: 0, offset: 0 };
+    }
+    if (point) post(forDocument({ type: "editAt", ...point }));
+    return;
+  }
 
   const circle = target.closest("button.task-circle");
   if (circle) {
@@ -349,10 +378,21 @@ document.addEventListener("contextmenu", (event) => {
   post(forDocument({ type: "contextMenu", ...describeContext(target, current.env, String(window.getSelection() || "")) }));
 });
 
-document.addEventListener("dblclick", (event) => {
-  const el = event.target instanceof Element ? event.target.closest("[data-line]") : null;
-  const line = el ? sourceLine(el) : null;
-  if (line !== null) post(forDocument({ type: "editLine", line }));
+// What is selected, as source lines: the host takes the editor to it (⌘E) and copies its Markdown. Double and triple
+// click, dragging, ⇧-click and ⌘A are the selection of the web view itself.
+let selectionTimer = null;
+let postedSelection = "";
+function postSelection(force) {
+  clearTimeout(selectionTimer);
+  const lines = selectionLines(window.getSelection(), content);
+  const key = lines ? `${lines.start}-${lines.end}` : "";
+  if (!force && key === postedSelection) return;
+  postedSelection = key;
+  post(forDocument({ type: "selection", start: lines ? lines.start : null, end: lines ? lines.end : null }));
+}
+document.addEventListener("selectionchange", () => {
+  clearTimeout(selectionTimer);
+  selectionTimer = setTimeout(() => postSelection(false), 60);
 });
 
 let scrollTimer = null;

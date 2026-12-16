@@ -1,0 +1,144 @@
+// Where a point or a selection of the preview is in the source (docs/04, "Výběr a vstup do editace"). The page only
+// measures: the host receives source lines and, for a click, the word under the pointer, and decides what to do.
+// Every block carries `data-line` (first source line, 0-based) and `data-line-end` (exclusive); lines inside a block
+// (a paragraph of several lines, a code block) are counted from the line breaks the renderer wrote.
+
+import { sourceLine } from "./context-menu.js";
+
+/** Content that is not the source of this note (an embedded note, the result of a ```tasks or ```view block). */
+const FOREIGN = ".transclusion, .tasks-view, .view-block";
+
+const WORD = /[\p{L}\p{N}_]+/gu;
+
+/**
+ * The element of this note's source that `node` belongs to: the nearest ancestor with a valid `data-line`, where the
+ * lines of an embedded note or of a view are not lines of this note (the block that shows them is).
+ */
+export function lineElement(node) {
+  let el = node instanceof Element ? node : node && node.parentElement;
+  el = el ? el.closest("[data-line]") : null;
+  while (el) {
+    const foreign = el.closest(FOREIGN);
+    if (!foreign) return sourceLine(el) !== null ? el : parentLine(el);
+    if (sourceLine(foreign) !== null && foreign.hasAttribute("data-line")) return foreign;
+    el = foreign.parentElement ? foreign.parentElement.closest("[data-line]") : null;
+  }
+  return null;
+}
+
+function parentLine(el) {
+  return el.parentElement ? lineElement(el.parentElement) : null;
+}
+
+/** The last source line of a block (the end of `data-line-end`, which is exclusive). */
+export function lastLine(el) {
+  const first = sourceLine(el);
+  const end = Number(el.dataset.lineEnd);
+  return Number.isInteger(end) && end - 1 > first ? end - 1 : first;
+}
+
+/**
+ * The text of a block as the lines of the source show it, `\n` between two lines, without the content of the blocks
+ * inside it (a nested list, an embedded note): `{ text, caret }` where `caret` is where the point (`node`, `offset`)
+ * falls in `text` (the end when it is not inside the block).
+ */
+function flatten(el, node, offset) {
+  const walker = el.ownerDocument.createTreeWalker(el, 0x1 | 0x4, {
+    acceptNode(n) {
+      if (n === el) return 3; // FILTER_SKIP: look inside
+      if (n.nodeType === 3) return 1;
+      if (n.nodeName === "BR") return 1;
+      if (n.hasAttribute("data-line") || n.matches(FOREIGN)) return 2; // FILTER_REJECT: another block
+      return 3;
+    },
+  });
+  // a caret between the children of an element: it is where the first node at or after it starts
+  const probe = node instanceof Element ? el.ownerDocument.createRange() : null;
+  if (probe) probe.setStart(node, offset);
+  let text = "";
+  let caret = -1;
+  for (let n = walker.nextNode(); n; n = walker.nextNode()) {
+    if (probe && caret < 0 && probe.comparePoint(n, 0) >= 0) caret = text.length;
+    if (n.nodeName === "BR") {
+      text += "\n";
+      continue;
+    }
+    // `<br>` is followed by the `\n` the renderer wrote after it: one line break, not two
+    const afterBreak = n.previousSibling && n.previousSibling.nodeName === "BR" && n.data.startsWith("\n");
+    const data = afterBreak ? n.data.slice(1) : n.data;
+    if (n === node) caret = text.length + Math.max(0, Math.min(offset - (afterBreak ? 1 : 0), data.length));
+    text += data;
+  }
+  return { text, caret: caret < 0 ? text.length : caret };
+}
+
+/**
+ * The spot of a caret in the source: `{ line, word, occurrence, offset }`. `line` is the 0-based source line;
+ * `word` is the word the caret touches, `occurrence` how many times the same word comes before it on that line and
+ * `offset` how far into the word the caret is, so that the host can put the cursor of the editor to the same
+ * place (word is null for a caret between words). Null when the caret is in no block of the source.
+ */
+export function sourcePoint(node, offset) {
+  const el = lineElement(node);
+  if (!el) return null;
+  const first = sourceLine(el);
+  const { text, caret } = flatten(el, node, offset);
+  // a fenced code block starts with its fence line
+  const base = el.tagName === "PRE" ? first + 1 : first;
+  const before = text.slice(0, caret);
+  const line = Math.min(base + (before.match(/\n/g) || []).length, Math.max(lastLine(el), first));
+  const start = before.lastIndexOf("\n") + 1;
+  const endBreak = text.indexOf("\n", caret);
+  const segment = text.slice(start, endBreak < 0 ? text.length : endBreak);
+  const at = caret - start;
+  const out = { line, word: null, occurrence: 0, offset: 0 };
+  const words = [...segment.matchAll(WORD)];
+  const hit = words.find((m) => at >= m.index && at <= m.index + m[0].length);
+  if (hit) {
+    out.word = hit[0];
+    out.offset = at - hit.index;
+    out.occurrence = words.filter((m) => m.index < hit.index && m[0] === hit[0]).length;
+  }
+  return out;
+}
+
+/** The first and the last block that the range touches, for a selection whose ends are in no block (⌘A). */
+function touchedBlocks(range, root) {
+  const blocks = [...root.querySelectorAll("[data-line]")].filter((el) => lineElement(el) === el && range.intersectsNode(el));
+  return blocks.length ? { first: blocks[0], last: blocks[blocks.length - 1] } : null;
+}
+
+/** The block before `el` in the document, the one a selection that ends at the very start of `el` really ends in. */
+function previousBlock(el) {
+  let p = el;
+  while (p && !p.previousElementSibling) p = p.parentElement;
+  p = p ? p.previousElementSibling : null;
+  if (!p) return null;
+  const inner = [...p.querySelectorAll("[data-line]")].filter((e) => lineElement(e) === e);
+  const found = inner.length ? inner[inner.length - 1] : p;
+  return found.hasAttribute("data-line") && lineElement(found) === found ? found : null;
+}
+
+/**
+ * The source lines `{ start, end }` (0-based, inclusive) a selection covers, or null for no selection or one outside
+ * the note. A selection that ends at the very beginning of the next block (a triple click) ends in the block before.
+ */
+export function selectionLines(selection, root) {
+  if (!selection || selection.rangeCount === 0 || selection.isCollapsed) return null;
+  const range = selection.getRangeAt(0);
+  const common = range.commonAncestorContainer;
+  if (!root.contains(common) && !common.contains(root)) return null;
+  const touched = touchedBlocks(range, root);
+  const from = sourcePoint(range.startContainer, range.startOffset);
+  let to = sourcePoint(range.endContainer, range.endOffset);
+  const endEl = lineElement(range.endContainer);
+  if (endEl && to && !endEl.contains(range.startContainer) && flatten(endEl, range.endContainer, range.endOffset).caret === 0) {
+    const prev = previousBlock(endEl);
+    if (prev) to = { line: lastLine(prev) };
+  }
+  let start = from ? from.line : touched ? sourceLine(touched.first) : null;
+  let end = to ? to.line : touched ? lastLine(touched.last) : null;
+  if (start === null || end === null) return null;
+  if (end < start) [start, end] = [end, start];
+  return { start, end };
+}

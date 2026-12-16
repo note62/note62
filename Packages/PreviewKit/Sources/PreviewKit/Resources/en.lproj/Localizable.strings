@@ -59,6 +59,8 @@
 "menu.copyImage" = "Copy Image";
 "menu.copy" = "Copy";
 "menu.editNote" = "Edit Note";
+"menu.editSelection" = "Edit Selection";
+"menu.copyMarkdown" = "Copy as Markdown";
 "include.remote" = "Remote !include is not supported: %@. C4-PlantUML is bundled (!include <C4/C4_Container>); nothing is downloaded.";
 "include.library" = "This part of the standard library is not bundled: %@. Only C4-PlantUML is.";
 "include.notFound" = "The included file was not found in the vault: %@";

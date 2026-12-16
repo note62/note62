@@ -46,17 +46,57 @@ import Testing
         #expect(line(BridgeMessage.maxLine + 1) == nil)
         #expect(line(1e300) == nil)
         #expect(parse(["type": "toggleTask", "line": 1]) == nil)  // no revision, no note
-        #expect(parse(["type": "editLine", "line": 1, "rev": -1, "note": "a.md"]) == nil)
-        #expect(parse(["type": "editLine", "line": 1, "rev": 1, "note": 5]) == nil)
+        #expect(parse(["type": "editAt", "line": 1, "rev": -1, "note": "a.md"]) == nil)
+        #expect(parse(["type": "editAt", "line": 1, "rev": 1, "note": 5]) == nil)
+        #expect(parse(["type": "editLine", "line": 1, "rev": 1, "note": "a.md"]) == nil)  // no longer a message
     }
 
     @Test func lineBoundMessagesCarryTheirDocumentStamp() throws {
-        guard case .editLine(let line, let stamp)? = parse(stamped("editLine", line: 9)) else {
-            Issue.record("editLine expected")
+        guard case .editAt(let point, let stamp)? = parse(stamped("editAt", line: 9)) else {
+            Issue.record("editAt expected")
             return
         }
-        #expect(line == 9)
+        #expect(point == PreviewEditPoint(line: 9))
         #expect(stamp == DocumentStamp(revision: 4, note: "A/B.md"))
+    }
+
+    @Test func anEditSpotCarriesTheWordUnderThePointerOrNone() {
+        func point(_ extra: [String: Any]) -> PreviewEditPoint? {
+            var body: [String: Any] = ["type": "editAt", "line": 3, "rev": 1, "note": "a.md"]
+            body.merge(extra) { _, new in new }
+            if case .editAt(let point, _)? = parse(body) { return point }
+            return nil
+        }
+        #expect(
+            point(["word": "slovo", "occurrence": 1, "offset": 2])
+                == PreviewEditPoint(line: 3, word: "slovo", occurrence: 1, offset: 2))
+        #expect(point(["word": NSNull()]) == PreviewEditPoint(line: 3))
+        #expect(point(["word": "slovo"]) == nil)  // which of the words, and where in it, is missing
+        #expect(point(["word": "slovo", "occurrence": 0, "offset": 9]) == nil)  // beyond the word
+        #expect(point(["word": "", "occurrence": 0, "offset": 0]) == nil)
+        #expect(point(["word": String(repeating: "a", count: 201), "occurrence": 0, "offset": 0]) == nil)
+        #expect(point(["word": 5, "occurrence": 0, "offset": 0]) == nil)
+        #expect(point(["word": "a", "occurrence": -1, "offset": 0]) == nil)
+    }
+
+    @Test func aSelectionIsARangeOfLinesOrNone() {
+        func lines(_ start: Any?, _ end: Any?) -> ClosedRange<Int>?? {
+            var body: [String: Any] = ["type": "selection", "rev": 2, "note": "a.md"]
+            if let start { body["start"] = start }
+            if let end { body["end"] = end }
+            guard case .selection(let lines, _)? = parse(body) else { return .none }
+            return .some(lines)
+        }
+        #expect(lines(3, 7) == .some(3...7))
+        #expect(lines(4, 4) == .some(4...4))
+        #expect(lines(NSNull(), NSNull()) == .some(nil))
+        #expect(lines(nil, nil) == .some(nil))
+        #expect(lines(7, 3) == nil)  // it ends before it starts
+        #expect(lines(3, NSNull()) == nil)
+        #expect(lines(NSNull(), 3) == nil)
+        #expect(lines(-1, 3) == nil)
+        #expect(lines("3", 4) == nil)
+        #expect(lines(0, BridgeMessage.maxLine + 1) == nil)
     }
 
     @Test func onlyWebAndMailLinksOpen() {
