@@ -91,6 +91,19 @@ import Testing
         #expect(table(blocks.first)?.rows == [["1"]])
     }
 
+    @Test func aHeadingIndentedUnderANestedItemEndsTheTableThere() {
+        let text = "- Parent\n  - Child\n    | A |\n    |---|\n    | 1 |\n    # Heading | suffix"
+        guard case .list(let outer) = AgentMarkdown.blocks(text).first,
+            case .list(let inner)? = outer.items.first?.children.first
+        else {
+            Issue.record("expected nested lists")
+            return
+        }
+        let children = inner.items[0].children
+        #expect(table(children.first)?.rows == [["1"]])
+        #expect(children.contains(.heading(level: 1, text: "Heading | suffix")))
+    }
+
     @Test func aTableInACodeFenceStaysCode() {
         let blocks = AgentMarkdown.blocks("```\n| A |\n|---|\n```")
         #expect(blocks == [.code(language: nil, text: "| A |\n|---|", isClosed: true)])
