@@ -8,6 +8,11 @@ import VaultKit
 /// Renaming, moving and trashing locked notes in an unlocked session (docs/16, docs/09): links in them and to them
 /// are fixed, the result stays encrypted, and a locked session refuses with an offer to unlock.
 @MainActor
+final class LockRequests {
+    var results: [Bool] = []
+}
+
+@MainActor
 @Suite(.serialized) struct LockedItemsRefactorTests {
     private static let marker = "MARKER-ZAMCENY-TEXT-4711"
 
@@ -139,23 +144,31 @@ import VaultKit
     }
 
     @Test(.timeLimit(.minutes(1)))
-    func aSelectionStopsWhenTheSessionLocksInTheMiddle() async throws {
+    func aLockInTheMiddleOfASelectionWaitsAndALockedSessionRefusesTheRest() async throws {
         let (folder, session) = try await fixture()
-        defer { session.stop() }
+        defer {
+            session.stop()
+            withExtendedLifetime(folder) {}
+        }
         try folder.write("Inbox/Second.md", "Second note\n")
         await session.reload()
         try await session.lockNote("Inbox/Second.md")
         try await session.locks.unlock(password: "pw")
         await session.reload()
-        // The window of the first move locks the notes (the idle timer would).
-        let stop = session.observeMoves { _ in session.lockNotes() }
-        defer { stop() }
+        // The idle timer fires while the first move is being done: the lock waits for it (the key is in use).
+        let requests = LockRequests()
+        let stop = session.observeMoves { _ in requests.results.append(session.lockNotes()) }
         let outcome = await session.moveItems(["Inbox/Secret.md.n62lock", "Inbox/Second.md.n62lock"], into: "Archive")
-        #expect(outcome.done.count == 1)
-        #expect(outcome.failures.map(\.reason) == [.refactor(.lockedNote)])
-        #expect(outcome.failures.allSatisfy { $0.needsUnlock })
-        #expect(folder.exists("Archive/Secret.md.n62lock") || folder.exists("Archive/Second.md.n62lock"))
-        #expect(folder.exists("Inbox/Secret.md.n62lock") || folder.exists("Inbox/Second.md.n62lock"))
+        stop()
+        #expect(requests.results.first == false)
+        #expect(outcome.done.count == 2 && outcome.failures.isEmpty)
+        // Locked before the next selection: every item is refused with the offer to unlock, nothing moves.
+        #expect(session.lockNotes())
+        let refused = await session.moveItems(
+            ["Archive/Secret.md.n62lock", "Archive/Second.md.n62lock"], into: "Inbox")
+        #expect(refused.done.isEmpty && refused.failures.count == 2)
+        #expect(refused.failures.allSatisfy { $0.needsUnlock })
+        #expect(folder.exists("Archive/Secret.md.n62lock") && folder.exists("Archive/Second.md.n62lock"))
     }
 
     @Test(.timeLimit(.minutes(1)))
@@ -267,6 +280,69 @@ import VaultKit
         let trashed = try await session.moveToTrash("Inbox/Secret.md.n62lock")
         #expect(trashed.others.isEmpty)
         #expect(folder.exists("Inbox/attachments/pic.png.n62lock"))
+    }
+
+    @Test(.timeLimit(.minutes(1)))
+    func anAttachmentThatUnsavedTextLinksToStaysWhenTheNoteIsTrashed() async throws {
+        let (folder, session) = try await fixture()
+        defer {
+            session.stop()
+            withExtendedLifetime(folder) {}
+        }
+        try folder.write("Friend.md", "# Friend\n")
+        await session.reload()
+        session.open("Friend.md")
+        #expect(await eventually { session.openNote?.path == "Friend.md" })
+        let note = try #require(session.openNote)
+        let buffer = RecordingBuffer()
+        note.editor.attach(buffer)
+        buffer.text += "![pic](Inbox/attachments/pic.png)\n"
+        note.editor.userDidEdit()
+        #expect(note.isDirty)
+        let trashed = try await session.moveToTrash("Inbox/Secret.md.n62lock")
+        // The link was written first, so the attachment has a user and stays.
+        #expect(trashed.others.isEmpty)
+        #expect(folder.exists("Inbox/attachments/pic.png.n62lock"))
+    }
+
+    @Test(.timeLimit(.minutes(1)))
+    func theLockWaitsForARefactorThatHoldsTheKey() async throws {
+        let (folder, session) = try await fixture()
+        defer {
+            session.stop()
+            withExtendedLifetime(folder) {}
+        }
+        session.items.lockedRefactorsRunning = 1
+        #expect(!session.lockNotes())
+        #expect(session.locks.currentSession != nil)
+        session.items.lockedRefactorsRunning = 0
+        #expect(session.lockNotes())
+        #expect(session.locks.currentSession == nil)
+    }
+
+    @Test(.timeLimit(.minutes(1)))
+    func theOutcomeLosesTheTextOfLockedNotesWhenTheyLock() async throws {
+        let (folder, session) = try await fixture()
+        defer {
+            session.stop()
+            withExtendedLifetime(folder) {}
+        }
+        let model = try #require(session.moveChooser(for: "Inbox/Secret.md.n62lock"))
+        model.destinationFolder = "Archive/Deep"
+        await model.submit()
+        await model.confirm()
+        guard case .done(let outcome) = model.phase else {
+            Issue.record("expected the change to be done, got \(model.phase)")
+            return
+        }
+        #expect(outcome.receipt.holdsLockedText)
+        session.lockNotes()
+        guard case .done(let kept) = model.phase else {
+            Issue.record("expected the change to stay done, got \(model.phase)")
+            return
+        }
+        #expect(kept.receipt != outcome.receipt, "The text of the rewritten notes is gone from the receipt")
+        #expect(kept.destination == outcome.destination)
     }
 
     @Test func theEvidenceOfAConversationFollowsAMovedLockedNote() {

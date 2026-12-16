@@ -40,6 +40,7 @@ public final class RefactorModel: Identifiable {
     public var hasInputStep: Bool { !isArchive }
 
     @ObservationIgnored private weak var session: VaultSession?
+    @ObservationIgnored private var locksWhileApplying = false
     /// Removes the observer of the lock; called when the model goes (a closure that is only called, never kept).
     @ObservationIgnored private nonisolated(unsafe) var stopObservingLock: (@MainActor @Sendable () -> Void)?
 
@@ -62,7 +63,20 @@ public final class RefactorModel: Identifiable {
 
     /// The notes were locked: a plan that read locked notes is dropped, with the pieces of text it holds.
     func sessionDidLock() {
-        if case .preview(let preview) = phase, preview.plan.usesLockedNotes { phase = .failed(.lockedNote) }
+        switch phase {
+        case .preview(let preview): if preview.plan.usesLockedNotes { phase = .failed(.lockedNote) }
+        // The change in progress ends with an outcome that holds the text of the locked notes it rewrote: it is
+        // dropped when it arrives.
+        case .applying: locksWhileApplying = true
+        case .done(let outcome): if outcome.receipt.usesLockedNotes { phase = .done(outcome.discardingLockedText()) }
+        default: break
+        }
+    }
+
+    /// The outcome of the change; without the text of locked notes when the notes were locked meanwhile.
+    private func finished(_ outcome: RefactorOutcome) -> Phase {
+        defer { locksWhileApplying = false }
+        return .done(locksWhileApplying ? outcome.discardingLockedText() : outcome)
     }
 
     /// The name of the item as the tree shows it.
@@ -104,7 +118,7 @@ public final class RefactorModel: Identifiable {
             let preview = try await session.planRefactor(request)
             if preview.isTrivial {
                 phase = .applying
-                phase = .done(try await session.applyRefactor(preview))
+                phase = finished(try await session.applyRefactor(preview))
             } else {
                 phase = .preview(preview)
             }
@@ -118,7 +132,7 @@ public final class RefactorModel: Identifiable {
         guard let session, case .preview(let preview) = phase else { return }
         phase = .applying
         do {
-            phase = .done(try await session.applyRefactor(preview))
+            phase = finished(try await session.applyRefactor(preview))
         } catch {
             phase = .failed(Self.describe(error))
         }

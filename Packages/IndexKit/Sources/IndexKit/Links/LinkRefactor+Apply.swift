@@ -25,6 +25,18 @@ public struct LinkChangeReceipt: Sendable, Hashable {
                 }
             }
     }
+    /// The same receipt without the text of the locked notes it rewrote (it cannot be undone any more): for what has
+    /// to outlive the unlocked session in memory.
+    public func discardingLockedText() -> LinkChangeReceipt {
+        var result = self
+        result.steps = steps.map {
+            if case .write(let path, _, _, let bom, true) = $0 {
+                return .write(path: path, expected: "", new: "", bom: bom, locked: true)
+            }
+            return $0
+        }
+        return result
+    }
     /// Moves by the plain names the links know (the moves of the locked items are the files on the disk).
     fileprivate var logicalMoves: [PlannedMove] = []
     /// Folders the moves had to create; they are removed again when the operation is undone and they are empty.

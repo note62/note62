@@ -76,6 +76,13 @@ public struct RefactorOutcome: Sendable, Equatable {
     public let rewrittenLinkCount: Int
     /// The new path of the item.
     public let destination: String
+
+    /// The outcome without the text of the locked notes that the receipt holds (for what outlives the unlocking).
+    func discardingLockedText() -> RefactorOutcome {
+        RefactorOutcome(
+            request: request, receipt: receipt.discardingLockedText(), changedNoteCount: changedNoteCount,
+            rewrittenLinkCount: rewrittenLinkCount, destination: destination)
+    }
 }
 
 /// What the window showed before a refactor wrote files: the selection and the attachment, put back when the tree is
@@ -94,11 +101,7 @@ extension VaultSession {
         _ request: RefactorRequest, keepingInPlace: Set<String> = []
     ) async throws -> RefactorPreview {
         let touchesLocked = touchesLockedItems(request.path)
-        var locked: LockedNotesDisk?
-        if touchesLocked {
-            guard let access = lockedNotesAccess() else { throw RefactorError.lockedNote }
-            locked = access
-        }
+        if touchesLocked, locks.currentSession == nil { throw RefactorError.lockedNote }
         // A folder with protected attachments is moved in an unlocked session (the links to them are known then); a
         // protected attachment itself is not moved yet.
         let blocking = root.item(at: request.path).map {
@@ -111,7 +114,10 @@ extension VaultSession {
             throw busy == .beingMoved ? RefactorError.beingTrashed : RefactorError.noteBeingLocked
         }
         try flushForRefactor()
-        let (refactor, _) = try await refactorTools(locked: locked)
+        // The key is taken after the waiting for the index, and the locking waits until the plan is made.
+        let tools = try await refactorTools(needsLocked: touchesLocked)
+        let (refactor, held) = (tools.refactor, tools.held)
+        defer { if held { items.lockedRefactorsRunning -= 1 } }
         let source = request.path
         let plan: LinkChangePlan
         do {
@@ -224,12 +230,31 @@ extension VaultSession {
         }
     }
 
-    private func refactorTools(locked: LockedNotesDisk? = nil) async throws -> (LinkRefactor, VaultIndexer) {
+    /// What ``refactorTools(needsLocked:)`` gives.
+    struct RefactorTools {
+        let refactor: LinkRefactor
+        let indexer: VaultIndexer
+        let held: Bool
+
+    }
+
+    /// The tools of a plan, an apply or an undo. With `needsLocked` the notes must be unlocked after the waiting for
+    /// the index (`.lockedNote` otherwise), and the key is taken then, not before: a session that locked meanwhile
+    /// gives no key. `held`: the lock of the notes waits (`ItemTracking.lockedRefactorsRunning`) until the caller is done, which
+    /// the caller then ends with `items.lockedRefactorsRunning -= 1`.
+    private func refactorTools(needsLocked: Bool = false) async throws -> RefactorTools {
         await waitForIndex()
         guard let index, let indexer else { throw RefactorError.indexUnavailable }
         // The index is current when the plan is made (docs/01).
         do { _ = try await indexer.sync() } catch { throw RefactorError.indexUnavailable }
-        return (LinkRefactor(vault: vault, index: index, locked: locked), indexer)
+        var access: LockedNotesDisk?
+        if needsLocked {
+            guard let found = lockedNotesAccess() else { throw RefactorError.lockedNote }
+            access = found
+            items.lockedRefactorsRunning += 1
+        }
+        return RefactorTools(
+            refactor: LinkRefactor(vault: vault, index: index, locked: access), indexer: indexer, held: access != nil)
     }
 
     // MARK: - Apply
@@ -240,15 +265,15 @@ extension VaultSession {
         try flushForRefactor()
         let plan = preview.plan
         // A plan that read locked notes is done only while the session is unlocked: the key is needed to write them.
-        var locked: LockedNotesDisk?
         if plan.usesLockedNotes {
-            guard let access = lockedNotesAccess() else { throw RefactorError.lockedNote }
-            locked = access
+            if locks.currentSession == nil { throw RefactorError.lockedNote }
         } else if holdsProtectedAttachmentOnDisk(preview.request.path) {
             // The preview may be old: a protected attachment that arrived since (synchronization) counts as well.
             throw RefactorError.protectedAttachment
         }
-        let (refactor, indexer) = try await refactorTools(locked: locked)
+        let tools = try await refactorTools(needsLocked: plan.usesLockedNotes)
+        let (refactor, indexer, held) = (tools.refactor, tools.indexer, tools.held)
+        defer { if held { items.lockedRefactorsRunning -= 1 } }
         try refuseWhileBusy(
             plan.moves.flatMap { [$0.from, $0.to] }
                 + plan.edits.map { $0.isLocked ? $0.path + Vault.lockedSuffix : $0.path })
@@ -296,12 +321,10 @@ extension VaultSession {
     private func undoOne(_ outcome: RefactorOutcome) async throws {
         try flushForRefactor()
         let receipt = outcome.receipt
-        var locked: LockedNotesDisk?
-        if receipt.usesLockedNotes {
-            guard let access = lockedNotesAccess() else { throw RefactorError.lockedNote }
-            locked = access
-        }
-        let (refactor, indexer) = try await refactorTools(locked: locked)
+        if receipt.usesLockedNotes, locks.currentSession == nil { throw RefactorError.lockedNote }
+        let tools = try await refactorTools(needsLocked: receipt.usesLockedNotes)
+        let (refactor, indexer, held) = (tools.refactor, tools.indexer, tools.held)
+        defer { if held { items.lockedRefactorsRunning -= 1 } }
         try refuseWhileBusy(receipt.moves.flatMap { [$0.from, $0.to] } + receipt.editedPaths)
         let moving = receipt.moves.map(\.to)
         pathsInRefactor += moving

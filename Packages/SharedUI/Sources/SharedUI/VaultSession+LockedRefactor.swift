@@ -52,6 +52,10 @@ struct LockedNotesDisk: LockedNoteAccess {
 }
 
 extension VaultSession {
+    /// Before the key leaves the memory: a rename, a move or an undo that holds it finishes first (milliseconds); then
+    /// the open locked note is saved (``prepareToLock()``).
+    func mayLockNotes() -> Bool { items.lockedRefactorsRunning == 0 && prepareToLock() }
+
     /// Locked notes for a refactor or the trash: `nil` while the session is locked (or the vault has no usable key).
     func lockedNotesAccess() -> LockedNotesDisk? {
         guard let unlocked = locks.currentSession, let key = try? locks.publicKey(), key.suite.isSupportedHere else {

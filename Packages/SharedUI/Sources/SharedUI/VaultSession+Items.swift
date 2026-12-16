@@ -93,6 +93,9 @@ public enum ItemError: Error, Equatable, Sendable {
 @Observable
 final class ItemTracking {
     var pinned: [String] = []
+    /// Plans, applies and undos that hold the key of the locked notes right now: the locking of the notes waits for
+    /// them, so that nothing decrypts or writes locked notes after the lock.
+    @ObservationIgnored var lockedRefactorsRunning = 0
     var lastTrashed: TrashedItem?
     var pathChange = PathChange()
     /// The selected items of the tree (``VaultSession/selectedPaths``).
@@ -207,8 +210,12 @@ extension VaultSession {
         defer { for window in windows { window.items.beingTrashed.remove(key) } }
         // The session is taken now: what only the locked notes use goes with them, read before they are gone. A lock
         // that came since the check refuses the trash instead of leaving the attachments without an owner.
-        guard let attachments = await exclusiveProtectedAttachments(under: path, session: lockedNotesAccess()?.session)
-        else { throw ItemError.lockedNote }
+        // Who else uses an attachment is read from the files: what is typed in any window is written first, and when
+        // that fails the attachments stay where they are (an unsaved link may point to them).
+        let saved = windows.allSatisfy { $0.hasNothingUnsaved() }
+        var found: [String]? = []
+        if saved { found = await exclusiveProtectedAttachments(under: path, session: lockedNotesAccess()?.session) }
+        guard let attachments = found else { throw ItemError.lockedNote }
         // Nothing is closed or moved until every window has written what was typed in it.
         for window in windows { try window.settleNotes(under: path) }
         // The editors go first: a late autosave must not write the note back to where it was.
@@ -261,6 +268,18 @@ extension VaultSession {
         await reload()
         recordPathChange(removed: [path])
         persistWorkspace()
+    }
+
+    /// Writes what is typed in this window (the open note and the notes closed with a failed write); `false` when
+    /// something could not be written.
+    func hasNothingUnsaved() -> Bool {
+        var notes = unsavedClosedNotes
+        if let open = openNote { notes.append(open) }
+        for note in notes {
+            note.flushNow()
+            if note.isDirty || note.conflict != nil { return false }
+        }
+        return true
     }
 
     /// Writes what is typed under `path` (in the open note and in notes that were closed with a failed write), or
