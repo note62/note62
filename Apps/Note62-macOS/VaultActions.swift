@@ -185,6 +185,14 @@ struct Note62Commands: Commands {
                 .disabled(model?.session?.locks.state != .locked)
         }
         CommandGroup(after: .textEditing) {
+            // What the preview has selected, as its Markdown source; in the editor the selection is Markdown already.
+            Button("Copy as Markdown") {
+                if noteActions?.copyAsMarkdown() != true {
+                    NSApp.sendAction(#selector(NSText.copy(_:)), to: nil, from: nil)
+                }
+            }
+            .keyboardShortcut("c", modifiers: [.command, .shift])
+            .disabled(noteActions == nil)
             Menu("Find") {
                 Button("Find…") { editorFind?.open() }
                     .keyboardShortcut("f")

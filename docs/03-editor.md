@@ -65,6 +65,7 @@ Zdroj Mermaid, PlantUML a Graphviz (DOT) se barví v souboru diagramu (`.mermaid
 | ⌘/ | přepne komentář `%% %%` |
 | Párování | `(`, `[`, `` ` ``, `"`, `*`, `_`, `=` obalí výběr; bez výběru doplní párový znak jen u závorek a `` ` `` |
 | ⌘-klik / klik s ⌘ na iOS klávesnici | otevře odkaz, ⌘⌥-klik do nové karty |
+| Dvojklik, trojklik, ⇧-klik (Mac) | označí slovo, řádek, rozšíří výběr (viz [04](04-nahled.md), „Výběr a vstup do editace“) |
 
 Podrobnosti, které tabulka neříká (implementace v `EditorKit`, `Logic/`):
 

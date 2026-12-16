@@ -70,7 +70,20 @@ markdown-it s pluginy (přesné balíčky a verze se zafixují v `package.json`,
 - Editor → náhled: `PreviewController.scroll(toLine:)` (zlomkový řádek); náhled se posune na odpovídající element podle `data-line` (s interpolací uvnitř bloku).
 - Náhled → editor: delegát dostane `preview(_:didScrollToLine:)`; ozvěna vlastního `scroll(toLine:)` (400 ms) se zahazuje, aby se editor a náhled nehonily. `firstVisibleLine()` vrátí řádek nahoře.
 - Klik na úkol a otevření odkazu jsou události delegáta (`toggleTaskAtLine`, `setTask`, `openNote`, `openURL`, `editLine`); úpravu řádku dělá hostitel přes TasksKit a pošle nový text.
-- Dvojklik v náhledu přepne do editoru na odpovídající řádek.
+
+## Výběr a vstup do editace (Mac, #588, #632)
+
+Náhled je čtečka a označuje se jako v Safari; do editoru se z něj přechází výslovně.
+
+- **Označování** je výběr webového pohledu: dvojklik označí slovo, trojklik odstavec, tažení a ⇧-klik výběr rozšíří, ⌘A označí vše, ⌘C zkopíruje prostý text. Dvojklik už nepřepíná do editoru. Stejně se klikáním označuje i v editoru (dvojklik slovo, trojklik řádek, ⇧-klik rozšíří): dělá to `NSTextView`; kdyby po dvojkliku ani trojkliku nezůstal nic označeno, `EditorTextView.clickSelection(clickCount:at:)` označí slovo či řádek sám.
+- **Kopírovat jako Markdown** (⇧⌘C, Úpravy a nabídka nad výběrem) vloží do schránky zdrojové řádky bloků, kterých se výběr dotýká, ne jen označené znaky: vykreslený výběr nemá přesný zdroj. Bez výběru v náhledu ⇧⌘C zkopíruje výběr v editoru (je to už Markdown). `PreviewSelection.markdown(of:in:)`.
+- **Do editoru** vedou: ⌘E, tlačítko v liště a nabídka (Upravit poznámku), nabídka nad výběrem (**Upravit výběr**) a **⌥-klik** na místo kliku. Enter ani psaní v náhledu do editoru nepřepíná (nechtěné změny).
+  - **⌘E bez výběru** v náhledu otevře editor na řádku, který je v náhledu nahoře (kurzor na začátku řádku, řádek nahoře ve výřezu editoru).
+  - **⌘E s výběrem** otevře editor s označeným zdrojem výběru (řádky bloků, kterých se výběr dotýká) a dá mu klávesnici. Z režimu Vedle sebe totéž jen s výběrem; bez něj se nic nehýbe, protože se editor a náhled posouvají společně.
+  - **⌥-klik** dá kurzor editoru na místo kliku: stránka (`Web/src/selection.js`, `sourcePoint`) určí zdrojový řádek (u odstavce o víc řádcích podle zalomení, u bloku kódu s řádkem ohrady) a slovo pod ukazatelem s pořadím mezi stejnými slovy řádku a posunem uvnitř slova. `SourceJump.caret` najde totéž celé slovo v řádku zdroje; slovo, které ve zdroji není (adresa odkazu, entita, buňka tabulky), nechá kurzor na začátku řádku. Mimo odstavec je to řádek bloku. ⌥-klik jen ukazuje na místo, odkaz ani kroužek úkolu při něm nic neprovede.
+- **Návrat** je ⌘E z editoru: náhled se posune na řádek kurzoru (o `ViewTransition.previewContext` řádků výš). Esc se nepřidává.
+- Co se při změně režimu kam posune, určuje čistá funkce `ViewTransition.landing` (SharedUI, s testy); ⌥-klik a Upravit výběr si přepnutí režimu ošetří samy (`PreviewHost.takeExplicitJump`), aby je pravidlo ⌘E nepřebilo.
+- Stránka hlásí výběr zprávou `selection` (zdrojové řádky `start`–`end`, nebo `null`), ⌥-klik zprávou `editAt` (`line`, volitelně `word`, `occurrence`, `offset`). Obě nesou razítko dokumentu (`BridgeMessage` je ověřuje jako ostatní zprávy: čísla, délka slova, `end >= start`); výběr změřený v starším textu se nepoužije (`PreviewController.selectedLines`) a stránka ho po každém vykreslení pošle znovu. Trojklik končí na začátku dalšího bloku, proto se výběr, který končí na začátku bloku, počítá do bloku před ním; ⌘A se bere podle bloků, kterých se dotýká. Obsah vložené poznámky a bloků `tasks` a `view` patří bloku, který ho ukazuje (jejich řádky nejsou řádky této poznámky).
 
 ## Kontextové menu (Mac)
 
@@ -79,8 +92,8 @@ Pravé tlačítko v náhledu otevře vlastní menu aplikace (standardní `NSMenu
 - **Nad úkolem** (i nad jeho textem): Otevřený, Rozpracovaný (`[@]`), Hotový (`[x]`), Zrušený (`[-]`), Odložený (`[~]`); aktuální stav je zaškrtnutý. Zápis jde stejnou cestou jako klik na zaškrtávátko: úkol poznámky se změní v editoru jako úprava uživatele (jde vrátit zpět, `EditorSession.setTask`), úkol z bloku ```` ```tasks ```` přes `VaultSession.editTask` na řádku, jak ho pohled viděl. Otevřený nebo rozpracovaný úkol se označením Hotový dokončí jako při kliku (`done:`, opakovaný úkol dostane další výskyt); stav, který už úkol má, se nemění. Pod stavy jsou podnabídky **Priorita** (Žádná, Nízká `!`, Střední `!!`, Vysoká `!!!`), **Opakování** (Žádné, Každý den, Každý týden, Každý měsíc, Každý rok; ručně zapsané opakování je zatržená položka navíc bez akce) a **Termín** (Dnes, Zítra, Příští týden = za 7 dní, Bez termínu; čas termínu zůstane). Aktuální hodnota je zatržená. Co úkol má, nezná stránka: `PreviewMenu` dostane `PreviewTaskDetails` od hostitele (`PreviewControllerDelegate.preview(_:detailsOf:)`, SharedUI čte řádek úkolu), volba jde zpět přes `preview(_:change:of:)` a zapíše se jako změna stavu (`VaultSession.editTask`, jeden krok zpět, změna otevřené poznámky v editoru). Menu je nativní, webový balík se kvůli tomu nepřestavuje. Úkol v převzaté poznámce (`![[…]]`) se z náhledu nemění, menu mu stavy nenabídne.
 - **Nad odkazem:** Otevřít odkaz, Kopírovat odkaz (u webového odkazu adresa, u odkazu na poznámku nebo přílohu `[[cíl#oddíl]]`).
 - **Nad obrázkem:** Kopírovat obrázek (soubor z vaultu se čte stejnými pravidly jako požadavek stránky, vzdálený obrázek jen když jsou vzdálené obrázky povolené).
-- **Nad výběrem textu:** Kopírovat.
-- **Vždy:** Upravit poznámku. Přepne do editoru a vybere řádek bloku pod kurzorem (mimo blok řádek, kde je náhled posunutý); stejně se chová dvojklik.
+- **Nad výběrem textu:** Kopírovat, Kopírovat jako Markdown (⇧⌘C, viz výše) a **Upravit výběr** místo Upravit poznámku: přepne do editoru a označí zdroj výběru. Hledat ve vaultu a Zeptat se agenta se zatím nenabízejí (čekají na rozhodnutí vlastníka v #588).
+- **Jinak vždy:** Upravit poznámku. Přepne do editoru a vybere řádek bloku pod kurzorem (mimo blok řádek, kde je náhled posunutý).
 - Položky systémového menu (Znovu načíst, Zpět, Vpřed, Prozkoumat prvek, otevření v novém okně, stažení) se nenabízejí. Rámec uvnitř stránky, který stránka nevidí, dostane systémové menu bez nich (`PreviewWebView`).
 - Texty menu jsou v `Localizable.strings` PreviewKitu (cs, en). Na iOS zůstává systémové menu, stránka o vlastní menu nežádá (hostitel nastaví `window.note62NativeMenu` jen na Macu).
 
