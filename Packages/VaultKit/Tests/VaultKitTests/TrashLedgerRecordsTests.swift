@@ -121,3 +121,49 @@ import Testing
         }
     }
 }
+
+@Suite struct TrashOriginTests {
+    private func withVault(_ body: (Vault) throws -> Void) throws {
+        let url = FileManager.default.temporaryDirectory.appendingPathComponent("origin-\(UUID().uuidString)")
+        try FileManager.default.createDirectory(at: url, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: url) }
+        try body(try Vault.open(at: url))
+    }
+
+    @Test func aTrashedFileKeepsThePathItHadEvenWhenItsNameInTheTrashChanged() throws {
+        try withVault { vault in
+            try vault.writeNote("1\n", to: "A/n.md")
+            try vault.moveToTrash("A/n.md")
+            try vault.writeNote("2\n", to: "A/n.md")
+            let second = try vault.moveToTrash("A/n.md")
+            let entries = try vault.listTrash()
+            #expect(entries.count == 2)
+            #expect(entries.allSatisfy { $0.origin == "A/n.md" })
+            #expect(second != ".trash/A/n.md")
+        }
+    }
+
+    @Test func aFileInATrashedFolderGetsTheOriginOfTheFolder() throws {
+        try withVault { vault in
+            try vault.writeNote("1\n", to: "D/x/f.md")
+            try vault.moveToTrash("D")
+            try vault.writeNote("2\n", to: "D/x/f.md")
+            try vault.moveToTrash("D")
+            let entries = try vault.listTrash()
+            #expect(entries.count == 2)
+            #expect(entries.allSatisfy { $0.origin == "D/x/f.md" })
+        }
+    }
+
+    @Test func anItemWithoutANoteHasNoOriginAndAForeignLedgerIsNotTrusted() throws {
+        try withVault { vault in
+            try vault.writeNote("1\n", to: "a.md")
+            try vault.moveToTrash("a.md")
+            let trash = vault.rootURL.appendingPathComponent(".trash")
+            try FileManager.default.removeItem(at: trash.appendingPathComponent(".trash-times.log"))
+            #expect(try vault.listTrash().first?.origin == nil)
+            try Data(#"{"version":99}"#.utf8).write(to: trash.appendingPathComponent(".trash-times.json"))
+            #expect(try vault.listTrash().first?.origin == nil)
+        }
+    }
+}

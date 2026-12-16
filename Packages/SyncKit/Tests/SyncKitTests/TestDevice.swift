@@ -28,7 +28,8 @@ struct TestDevice: Sendable {
     /// A device whose adapter is any adapter; `hooks` must be the ones the adapter was built with.
     init(
         _ name: String, clock: TestClock, adapter: any SyncAdapter, hooks: AdapterHooks,
-        options: ((inout SyncOptions) -> Void)? = nil, lock: SyncLockSupport? = nil, ignoringSuffixes: [String] = []
+        options: ((inout SyncOptions) -> Void)? = nil, lock: SyncLockSupport? = nil, ignoringSuffixes: [String] = [],
+        versionStorage: any VersionHistoryStorage = InMemoryVersionHistoryStorage()
     ) {
         self.name = name
         self.clock = clock
@@ -37,7 +38,7 @@ struct TestDevice: Sendable {
         let history = InMemorySyncHistory()
         self.history = history
         let versions = StoredVersionHistory(
-            storage: InMemoryVersionHistoryStorage(), deviceName: name, calendar: Self.utcCalendar,
+            storage: versionStorage, deviceName: name, calendar: Self.utcCalendar,
             clock: { [clock] in Date(timeIntervalSince1970: clock.now) })
         self.versions = versions
         self.hooks = hooks

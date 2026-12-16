@@ -8,6 +8,10 @@ public struct TrashItem: Sendable, Equatable {
     /// Where the file was before it was trashed (`.trash/Notes/a.md` came from `Notes/a.md`; a numeric suffix added
     /// because of a name collision, `a 2.md`, stays in the name).
     public var originalPath: String
+    /// The path the file really had before it was trashed, when the trash noted it; it differs from
+    /// ``originalPath`` when the name was taken in the trash and the file got a numeric suffix. `nil` for an item
+    /// trashed before the path was noted.
+    public var recordedOrigin: String?
     public var size: Int64
     /// When the file got into the trash: the moment `Vault.moveToTrash` noted for it or for the folder it was in,
     /// or when it was first seen there (a trash without a note, a file put there by hand).
@@ -17,11 +21,20 @@ public struct TrashItem: Sendable, Equatable {
 
     public var isFile: Bool { entry.kind == .file }
 
+    /// Whether the item is a copy of the note at `path`: by the path it had when it was trashed, or, when that was
+    /// not noted, by its name in the trash (nothing is guessed from a numeric suffix). Letter case counts: on a
+    /// case-sensitive volume `Secret.md` and `secret.md` are different notes, and a lock of one must not delete the
+    /// other.
+    public func isCopy(of path: String) -> Bool {
+        VaultPath.normalized(recordedOrigin ?? originalPath) == VaultPath.normalized(path)
+    }
+
     init(entry: TrashEntry) {
         self.entry = entry
         trashPath = entry.path
         // By components, not by characters: a `/` followed by a combining mark is one `Character`.
         originalPath = VaultPath.components(entry.path).dropFirst().joined(separator: "/")
+        recordedOrigin = entry.origin
         size = entry.size
         trashedAt = entry.trashedAt
     }
