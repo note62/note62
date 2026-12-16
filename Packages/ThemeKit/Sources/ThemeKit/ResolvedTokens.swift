@@ -46,16 +46,23 @@ public struct ResolvedTokens: Sendable, Equatable {
     }
 }
 
-/// A pair of tokens whose contrast is checked: text (`foreground`) on `background`.
+/// A pair of tokens whose contrast is checked: text (`foreground`) on `background`, painted over `base`.
 public struct ContrastPair: Sendable, Hashable {
     public var foreground: ColorToken
     public var background: ColorToken
     /// The minimum ratio: 4.5 for text, 3 for large text and interface elements.
     public var minimum: Double
+    /// What a translucent `background` is painted over: the window background by default, the background of the
+    /// part of the window for a selection (the selected row lies on the sidebar, not on the page).
+    public var base: ColorToken
 
-    public init(_ foreground: ColorToken, on background: ColorToken, minimum: Double = Contrast.aaNormalText) {
+    public init(
+        _ foreground: ColorToken, on background: ColorToken, over base: ColorToken = .background,
+        minimum: Double = Contrast.aaNormalText
+    ) {
         self.foreground = foreground
         self.background = background
+        self.base = base
         self.minimum = minimum
     }
 
@@ -69,15 +76,15 @@ public struct ContrastPair: Sendable, Hashable {
     public static let windowParts: [ContrastPair] = [
         ContrastPair(.sidebarFG, on: .sidebarBG), ContrastPair(.sidebarMuted, on: .sidebarBG),
         ContrastPair(.treeFolder, on: .sidebarBG), ContrastPair(.treeFile, on: .sidebarBG),
-        ContrastPair(.treeSelectionFG, on: .treeSelectionBG),
+        ContrastPair(.treeSelectionFG, on: .treeSelectionBG, over: .sidebarBG),
         ContrastPair(.railIcon, on: .railBG, minimum: Contrast.aaLargeText),
-        ContrastPair(.railIconActive, on: .railActiveBG, minimum: Contrast.aaLargeText),
+        ContrastPair(.railIconActive, on: .railActiveBG, over: .railBG, minimum: Contrast.aaLargeText),
         ContrastPair(.tabBarFG, on: .tabBarBG),
         ContrastPair(.tabActiveFG, on: .tabActiveBG), ContrastPair(.noteBarFG, on: .noteBarBG),
         ContrastPair(.noteBarIcon, on: .noteBarBG, minimum: Contrast.aaLargeText),
         ContrastPair(.inspectorFG, on: .inspectorBG),
         ContrastPair(.inspectorTabIcon, on: .inspectorBG, minimum: Contrast.aaLargeText),
-        ContrastPair(.inspectorTabIconActive, on: .treeSelectionBG, minimum: Contrast.aaLargeText),
+        ContrastPair(.inspectorTabIconActive, on: .treeSelectionBG, over: .inspectorBG, minimum: Contrast.aaLargeText),
         ContrastPair(.agentUserFG, on: .agentUserBG),
         ContrastPair(.statusBarFG, on: .statusBarBG),
         ContrastPair(.statusBarIcon, on: .statusBarBG, minimum: Contrast.aaLargeText),
@@ -119,11 +126,12 @@ public struct ContrastResult: Sendable, Equatable {
 }
 
 extension ResolvedTokens {
-    /// The contrast of a pair. A translucent background (a chip, a selection) is painted over the `background`
-    /// token first, then the foreground over that.
+    /// The contrast of a pair. A translucent background (a chip, a selection) is painted over `pair.base` (by
+    /// default the `background` token; a base that is translucent itself lies on the `background`), then the
+    /// foreground over that.
     public func contrast(of pair: ContrastPair) -> ContrastResult {
-        let ratio = Contrast.ratio(
-            foreground: self[pair.foreground], background: self[pair.background], over: self[.background])
+        let base = self[pair.base].composited(over: self[.background].withAlpha(1))
+        let ratio = Contrast.ratio(foreground: self[pair.foreground], background: self[pair.background], over: base)
         return ContrastResult(pair: pair, ratio: ratio)
     }
 

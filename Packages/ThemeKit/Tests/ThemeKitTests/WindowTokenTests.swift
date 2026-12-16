@@ -181,6 +181,27 @@ func aThemeWithoutWindowTokensKeepsTheLookOfTheWindowBeforeThem(id: String, appe
     #expect(hex(result, .sidebarBG) == Theme.note62.resolved(.light)?[.chrome].hex)
 }
 
+@Test func aTranslucentSelectionIsMeasuredOverTheAreaItLiesOn() throws {
+    // A white 30 % selection with white text: over the white page it would vanish, over the black sidebar it is a
+    // gray tile with readable text.
+    let result = try theme(
+        light: ##"""
+            "background": "#FFFFFF",
+            "sidebar": {"bg": "#000000"},
+            "tree": {"selection": {"bg": {"alpha": ["#FFFFFF", 0.3]}, "fg": "#FFFFFF"}}
+            """##)
+    let colors = try #require(result.resolved(.light))
+    let onSidebar = ContrastPair(.treeSelectionFG, on: .treeSelectionBG, over: .sidebarBG)
+    let onPage = ContrastPair(.treeSelectionFG, on: .treeSelectionBG)
+    #expect(colors.contrast(of: onSidebar).ratio > 4.5)
+    #expect(colors.contrast(of: onPage).ratio < 1.5)
+    #expect(ContrastPair.windowParts.contains { $0.foreground == .treeSelectionFG && $0.base == .sidebarBG })
+    // A translucent base (the panel on the right) lies on the background itself.
+    #expect(
+        ContrastPair.windowParts.contains { $0.foreground == .inspectorTabIconActive && $0.base == .inspectorBG })
+    #expect(ContrastPair.windowParts.contains { $0.foreground == .railIconActive && $0.base == .railBG })
+}
+
 @Test func aLowContrastWindowPairIsReported() throws {
     let result = try theme(light: ##""statusBar": {"bg": "#FFFFFF", "fg": "#EEEEEE"}"##)
     let colors = try #require(result.resolved(.light))

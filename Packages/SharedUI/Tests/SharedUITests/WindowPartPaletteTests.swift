@@ -88,4 +88,31 @@ import ThemeKit
         // A theme that leaves the bar alone keeps the pair.
         #expect(palette(.note62, .dark).scoped(to: .statusBar).accentText == palette(.note62, .dark).accentText)
     }
+
+    @Test func aBarTheThemeColorsItselfKeepsTheHoverOfItsButtonsReadable() throws {
+        let theme = try Theme(
+            json: Data(
+                ##"""
+                {"id": "parts", "name": "Parts", "version": "1.0.0", "appearances": ["light"],
+                 "tokens": {"light": {"statusBar": {"bg": "#000000", "fg": "#FFFFFF"}}}}
+                """##.utf8))
+        let base = palette(theme, .light)
+        #expect(base.scoped(to: .statusBar).text == base.scoped(to: .statusBar).muted)
+        #expect(base.scoped(to: .statusBar).text != base.text)
+        #expect(palette(.note62, .light).scoped(to: .statusBar).text == palette(.note62, .light).text)
+    }
+
+    @Test func aTabTheThemeColorsItselfGivesItsCloseButtonTheTextOfTheTab() throws {
+        let theme = try Theme(
+            json: Data(
+                ##"""
+                {"id": "parts", "name": "Parts", "version": "1.0.0", "appearances": ["light"],
+                 "tokens": {"light": {"tab": {"active": {"bg": "#202020", "fg": "#F0F0F0"}}}}}
+                """##.utf8))
+        let base = palette(theme, .light)
+        let tab = base.scoped(to: .activeTab)
+        #expect(tab.muted != base.muted)
+        #expect(tab.muted != tab.background)
+        #expect(palette(.note62, .light).scoped(to: .activeTab).muted == palette(.note62, .light).muted)
+    }
 }

@@ -136,7 +136,9 @@ public struct ThemePalette: Equatable, Sendable {
         areas = Areas(
             tokens,
             statusBarStyled: active.theme.defines(.statusBarBG, in: active.appearance)
-                || active.theme.defines(.statusBarFG, in: active.appearance))
+                || active.theme.defines(.statusBarFG, in: active.appearance),
+            activeTabStyled: active.theme.defines(.tabActiveBG, in: active.appearance)
+                || active.theme.defines(.tabActiveFG, in: active.appearance))
     }
 
     /// The palette of a part of the window: the general colors replaced by the tokens of the part (docs/14). A theme
@@ -162,6 +164,8 @@ public struct ThemePalette: Equatable, Sendable {
         case .activeTab:
             palette.background = colors.tabActiveBackground
             palette.text = colors.tabActiveText
+            // A tab the theme colors itself: the close button is the text of the tab, a little fainter.
+            if colors.activeTabStyled { palette.muted = colors.tabActiveMuted }
         case .noteBar:
             palette.background = colors.noteBarBackground
             palette.muted = colors.noteBarIcon
@@ -180,6 +184,8 @@ public struct ThemePalette: Equatable, Sendable {
                 palette.accentSoft = colors.statusBarText.opacity(0.12)
                 // The gray hover tile does not belong on a colored bar, and the red of danger needs its light shade.
                 palette.hover = colors.statusBarText.opacity(0.10)
+                // The hover of a button must not fall back to the text of the page (black on a black bar).
+                palette.text = colors.statusBarText
                 palette.danger = palette.dangerText
             }
         }
@@ -209,9 +215,17 @@ public struct ThemePalette: Equatable, Sendable {
         var statusBarBorder: Color
 
         var statusBarStyled: Bool
+        var activeTabStyled: Bool
+        /// The text of the active tab at 70 %, or the whole text when that would lose the 3 : 1 of an icon.
+        var tabActiveMuted: Color
 
-        init(_ tokens: ResolvedTokens, statusBarStyled: Bool) {
+        init(_ tokens: ResolvedTokens, statusBarStyled: Bool, activeTabStyled: Bool) {
             self.statusBarStyled = statusBarStyled
+            self.activeTabStyled = activeTabStyled
+            let tabBackground = tokens[.tabActiveBG].withAlpha(1)
+            let faint = tokens[.tabActiveFG].withAlpha(0.7).composited(over: tabBackground)
+            let enough = Contrast.ratio(faint, tabBackground) >= Contrast.aaLargeText
+            tabActiveMuted = (enough ? faint : tokens[.tabActiveFG]).color
             railBackground = tokens[.railBG].color
             railIcon = tokens[.railIcon].color
             railIconActive = tokens[.railIconActive].color
