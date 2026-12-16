@@ -196,7 +196,7 @@ struct ItemManagement: ViewModifier {
                 }
                 Button("Cancel", role: .cancel) {}
             } message: {
-                Text("No folder has the role Archive. Choose one in Settings › Vault.")
+                Text("No folder has the role Archive. Choose one in Settings › Folders and Roles.")
             }
             .alert(
                 "The change could not be made",

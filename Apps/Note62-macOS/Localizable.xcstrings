@@ -325,6 +325,22 @@
         }
       }
     },
+    "Application": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Aplikace"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Application"
+          }
+        }
+      }
+    },
     "Bold Folders": {
       "localizations": {
         "cs": {
@@ -401,6 +417,22 @@
           "stringUnit": {
             "state": "translated",
             "value": "Favorites"
+          }
+        }
+      }
+    },
+    "Folders and Roles": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Složky a role"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Folders and Roles"
           }
         }
       }
@@ -657,6 +689,22 @@
         }
       }
     },
+    "Open a vault to set its home page.": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Otevřete vault, abyste nastavili jeho úvodní stránku."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Open a vault to set its home page."
+          }
+        }
+      }
+    },
     "Protected attachments that no protected note links to: %lld. Remove their protection too?": {
       "localizations": {
         "cs": {
@@ -781,6 +829,22 @@
           "stringUnit": {
             "state": "translated",
             "value": "Replace the version on the server with the local one?"
+          }
+        }
+      }
+    },
+    "Tasks and Notifications": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Úkoly a notifikace"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Tasks and Notifications"
           }
         }
       }
@@ -2121,18 +2185,18 @@
         }
       }
     },
-    "No folder has the role Archive. Choose one in Settings › Vault.": {
+    "No folder has the role Archive. Choose one in Settings › Folders and Roles.": {
       "localizations": {
         "cs": {
           "stringUnit": {
             "state": "translated",
-            "value": "Žádná složka nemá roli Archiv. Vyberte ji v Nastavení › Vault."
+            "value": "Žádná složka nemá roli Archiv. Vyberte ji v Nastavení › Složky a role."
           }
         },
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "No folder has the role Archive. Choose one in Settings › Vault."
+            "value": "No folder has the role Archive. Choose one in Settings › Folders and Roles."
           }
         }
       }

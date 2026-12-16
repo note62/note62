@@ -17,17 +17,17 @@ final class ActiveSync {
     var conflictsSession: VaultSession?
 }
 
-/// Where the Settings window opens: the tab is remembered, and the top bar sets it to Synchronization before it
-/// opens the window from the popover.
+/// Where the Settings window opens: the section (`SettingsSection`) is remembered, and the top bar sets it to
+/// Synchronization before it opens the window from the popover.
 enum SettingsTab {
-    static let storageKey = "settingsTab"
+    static let storageKey = SettingsSection.storageKey
     static let general = "general"
     static let appearance = "appearance"
     static let sync = "sync"
     static let tasks = "tasks"
     static let agent = "agent"
     static let editor = "editor"
-    static let vault = "vault"
+    static let vault = SettingsSection.folders.rawValue
     static let security = "security"
     static let diagnostics = "diagnostics"
 }
