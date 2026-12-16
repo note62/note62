@@ -13,6 +13,10 @@ import Testing
     #expect(Theme.paper.localizedName(languages: ["cs"]) == "Papír")
     #expect(Theme.paper.localizedName(languages: ["en"]) == "Paper")
     #expect(Theme.highContrast.localizedName(languages: ["cs"]) == "Vysoký kontrast")
+    #expect(Theme.note62.localizedName(languages: ["cs"]) == "Výchozí")
+    #expect(Theme.note62.localizedName(languages: ["en"]) == "Default")
+    #expect(Theme.studio.localizedName(languages: ["cs"]) == "Moderní")
+    #expect(Theme.studio.localizedName(languages: ["en"]) == "Modern")
 }
 
 @Test func userThemeTextsStayLiteral() throws {

@@ -17,10 +17,10 @@ extension Theme {
     /// For accessibility: black and white with strong colors (AAA contrast for text).
     public static let highContrast: Theme = builtIn(BuiltInThemeSources.highContrast)
 
-    /// A night studio: deep navy background, white headings, light blue links and tags without a chip.
+    /// Modern (id `studio`): deep navy background, white headings, light blue links and tags without a chip.
     public static let studio: Theme = builtIn(BuiltInThemeSources.studio)
 
-    /// The built-in themes: Note62, Papír, Vysoký kontrast, Studio.
+    /// The built-in themes: Výchozí (Default), Papír, Vysoký kontrast, Moderní (Modern).
     public static let builtIn: [Theme] = [note62, paper, highContrast, studio]
 
     private static func builtIn(_ source: String) -> Theme {
@@ -54,7 +54,7 @@ enum BuiltInThemeSources {
         {
           "schemaVersion": 1,
           "id": "note62",
-          "name": "Note62",
+          "name": "Default",
           "version": "1.0.0",
           "author": "Note62",
           "appearances": ["light", "dark"],
@@ -280,7 +280,7 @@ enum BuiltInThemeSources {
     static let studio = #"""
         {
           "id": "studio",
-          "name": "Studio",
+          "name": "Modern",
           "version": "1.0.0",
           "author": "Note62",
           "appearances": ["light", "dark"],
