@@ -21,7 +21,7 @@ extension AgentPanelModel {
             content=\(Self.shape(of: call.content), privacy: .public) \
             rawInput=\(Self.shape(of: call.rawInput), privacy: .public) \
             rawOutput=\(Self.shape(of: call.rawOutput), privacy: .public) | card status=\(card.status.rawValue, privacy: .public) \
-            hasCommand=\(AgentStepDescriber.commandString(card.rawInput) != nil, privacy: .public) \
+            hasCommand=\(card.sentCommand, privacy: .public) \
             rawUnsafe=\(card.rawUnsafe, privacy: .public) \
             showsInput=\(card.step?.showsInput ?? false, privacy: .public) \
             protected=\(card.step?.isProtected ?? false, privacy: .public) \

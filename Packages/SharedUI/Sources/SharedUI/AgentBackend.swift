@@ -82,6 +82,10 @@ public struct AgentToolCard: Equatable, Sendable, Identifiable {
     var isErrorRecorded = true
     /// The agent sent a command (also one the line does not show).
     var sentCommand = false
+
+    /// The call is a shell command: the agent said `execute` or sent a command. Decided from what is kept in the
+    /// history (`kind`, `sentCommand`), so a conversation that is restored looks the same as the live one.
+    var isShellCall: Bool { kind == .execute || sentCommand }
     /// The call may have read notes it does not name (a search, a command): a note protected later may be in the
     /// conversation (docs/16).
     var evidenceUnknown = false

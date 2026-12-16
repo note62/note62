@@ -333,10 +333,7 @@ public enum AgentSteps {
                 }
             var output = step.showsOutput ? card.detail : nil
             // A command (also one recognised as a read or a search) shows how it ended, never what it printed.
-            let isCommand =
-                card.kind == .execute || card.step?.action == .runCommand
-                || AgentStepDescriber.commandString(card.rawInput) != nil
-            if !step.showsOutput, isCommand, let code = card.exitCode { output = exitCodeText(code) }
+            if !step.showsOutput, card.isShellCall, let code = card.exitCode { output = exitCodeText(code) }
             var note: AgentStepNote?
             let errorText = state == .failed && step.showsInput ? card.errorText : nil
             if state == .failed, errorText == nil {

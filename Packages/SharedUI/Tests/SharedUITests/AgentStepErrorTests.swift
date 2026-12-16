@@ -28,6 +28,27 @@ import VaultKit
         #expect(AgentStepFailure.errorText(content: [.text("  \n\n")], rawOutput: nil, includesResult: true) == nil)
     }
 
+    @Test func aWordWithoutASlashOrAnExtensionThatIsASymbolicLinkToAHiddenThingIsNotSafe() throws {
+        let base = FileManager.default.temporaryDirectory.appendingPathComponent("n62-err-\(UUID().uuidString)")
+        let root = base.appendingPathComponent("Vault")
+        try FileManager.default.createDirectory(
+            at: root.appendingPathComponent("Excluded"), withIntermediateDirectories: true)
+        try "x".write(to: root.appendingPathComponent("Locked.md.n62lock"), atomically: true, encoding: .utf8)
+        try FileManager.default.createSymbolicLink(
+            at: root.appendingPathComponent("alias"),
+            withDestinationURL: root.appendingPathComponent("Locked.md.n62lock"))
+        try FileManager.default.createSymbolicLink(
+            at: root.appendingPathComponent("folderlink"), withDestinationURL: root.appendingPathComponent("Excluded"))
+        defer { try? FileManager.default.removeItem(at: base) }
+        let visibility = AgentStepVisibility(root: root) { VaultPath.folded($0).hasPrefix("excluded") }
+        #expect(!AgentStepDescriber.isSafeErrorText("cannot read alias: denied", visibility: visibility))
+        #expect(!AgentStepDescriber.isSafeErrorText("cannot read folderlink: denied", visibility: visibility))
+        #expect(AgentStepDescriber.isSafeErrorText("cannot read plain: denied", visibility: visibility))
+        // A text with more different words than a message of this size has is not trusted.
+        let many = (0..<700).map { "w\($0)" }.joined(separator: " ")
+        #expect(!AgentStepDescriber.isSafeErrorText(many, visibility: visibility))
+    }
+
     @Test func aTextThatNamesWhatTheAgentMayNotSeeIsNotSafe() {
         #expect(AgentStepDescriber.isSafeErrorText("cat: Garden.md: No such file or directory", visibility: visibility))
         #expect(!AgentStepDescriber.isSafeErrorText("cat: Private/a.md: Permission denied", visibility: visibility))
@@ -345,6 +366,44 @@ extension AgentPanelACPTests {
         let stored = try #require(StoredEntry(AgentChatEntry(id: 1, kind: .toolCall(card))))
         guard case .toolCall(let call) = stored else { return }
         #expect(call.errorText == nil)
+    }
+
+    @Test func aRestoredConversationShowsTheSameDetailAsTheLiveOne() async throws {
+        let setup = try await setup([
+            [
+                .toolCall(
+                    id: "t1", title: "ls Garden", kind: "other", status: "in_progress",
+                    rawInput: ["command": "ls Garden"]),
+                .toolUpdate(
+                    id: "t1", status: "failed", text: nil, rawOutput: ["stderr": "ls: no access", "exit_code": 2]),
+                .toolCall(id: "t2", title: "Terminal", kind: "other", status: "in_progress"),
+                .toolUpdate(id: "t2", status: "failed", text: nil),
+                .text("Done."),
+            ]
+        ])
+        defer { finish(setup) }
+        #expect(await ask(setup, "Run"))
+        let cards = setup.panel.entries.compactMap { entry -> AgentToolCard? in
+            if case .toolCall(let card) = entry.kind { card } else { nil }
+        }
+        try #require(cards.count == 2)
+        for card in cards {
+            let live = try #require(AgentSteps.stepItem(AgentChatEntry(id: 1, kind: .toolCall(card))))
+            let data = try JSONEncoder().encode(StoredEntry(AgentChatEntry(id: 1, kind: .toolCall(card))))
+            let back = try JSONDecoder().decode(StoredEntry.self, from: data)
+            guard case .toolCall(let restoredCard) = AgentChatEntry.Kind.restored(back).kind else {
+                Issue.record("expected a tool call")
+                return
+            }
+            let restored = try #require(AgentSteps.stepItem(AgentChatEntry(id: 1, kind: .toolCall(restoredCard))))
+            #expect(restored.input == live.input)
+            #expect(restored.output == live.output)
+            #expect(restored.errorText == live.errorText)
+            #expect(restored.note == live.note)
+            #expect(restored.noteText == live.noteText)
+        }
+        let first = try #require(AgentSteps.stepItem(AgentChatEntry(id: 1, kind: .toolCall(cards[0]))))
+        #expect(first.output == "Exit code 2")
     }
 
     @Test func aProtectedPathBeyondTheLimitsOfTheCheckIsNeverShown() async throws {

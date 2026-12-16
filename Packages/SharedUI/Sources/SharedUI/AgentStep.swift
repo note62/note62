@@ -480,14 +480,23 @@ enum AgentStepDescriber {
     static func isSafeErrorText(_ text: String, visibility: AgentStepVisibility) -> Bool {
         guard text.count <= textLimit, !namesProtected(text, visibility: visibility) else { return false }
         let separators = CharacterSet.whitespacesAndNewlines.union(CharacterSet(charactersIn: "\"'`()[]<>,;:=|&"))
-        let words = text.components(separatedBy: separators).filter { !$0.isEmpty }.prefix(200)
-        for word in words where word.contains("/") || word.contains(".") {
-            let path = word.trimmingCharacters(in: CharacterSet(charactersIn: ".!?"))
-            guard !path.isEmpty else { continue }
+        // Every word may be a path in the vault, also one without a slash or an extension: a symbolic link inside the
+        // vault (`alias`) leads to a note or a folder the agent may not see under another name. The words are looked up
+        // once each; a text with more of them than a message of this size has is not trusted.
+        var words = Set<String>()
+        for word in text.components(separatedBy: separators) where !word.isEmpty {
+            let path = word.trimmingCharacters(in: CharacterSet(charactersIn: ".!?,"))
+            if !path.isEmpty { words.insert(path) }
+        }
+        guard words.count <= maxCheckedWords else { return false }
+        for path in words {
             if case .protected = target(path: path, folder: false, visibility) { return false }
         }
         return true
     }
+
+    /// The most different words of an error text that are looked up as paths.
+    static let maxCheckedWords = 600
 
     /// The title the agent gave a call is a sentence, not a command: it is only checked for protected names.
     private static func titleIsSafe(_ title: String?, _ visibility: AgentStepVisibility) -> Bool {

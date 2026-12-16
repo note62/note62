@@ -346,7 +346,7 @@ extension AgentChatEntry.Kind {
             card.failure = call.failure
             card.exitCode = call.exitCode
             card.errorText = call.errorText
-            card.sentCommand = call.sentCommand ?? (call.input != nil)
+            card.sentCommand = call.sentCommand ?? false
             card.errorWithheld = call.errorWithheld ?? false
             card.isErrorRecorded = call.errorWithheld != nil || call.status != .failed
             return RestoredEntry(kind: .toolCall(card))

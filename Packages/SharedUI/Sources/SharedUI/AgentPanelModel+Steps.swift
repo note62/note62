@@ -125,7 +125,7 @@ extension AgentPanelModel {
             return AgentSteps.inputText(tool: tool, input: card.rawInput)
         }
         switch card.kind {
-        case .other where AgentStepDescriber.commandString(card.rawInput) != nil, .execute:
+        case .other where card.sentCommand || AgentStepDescriber.commandString(card.rawInput) != nil, .execute:
             guard let command = AgentStepDescriber.commandString(card.rawInput) else {
                 // The agent sent no command: what it sent (its title) is shown, not nothing.
                 return card.title.isEmpty ? nil : AgentStepText.shortened(card.title, limit: 400)
