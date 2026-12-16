@@ -47,7 +47,7 @@ Téma je složka se souborem `theme.json` (a volitelně `preview.css` a náhledo
 ```
 
 - Tokeny mohou odkazovat na jiné tokeny (`"heading": "accent"`) a míchat barvy (`mix` v prostoru OKLCH, `alpha`). Odvozené barvy se tak samy přizpůsobí změně akcentu.
-- Chybějící tokeny se doplní z výchozího tématu Note62, takže téma může měnit jen pár věcí.
+- Chybějící tokeny se doplní z výchozího tématu Note62, takže téma může měnit jen pár věcí. Výjimkou jsou tokeny částí okna (viz Upřesnění formátu), které se doplňují z obecných tokenů téhož tématu.
 - `options` vytvoří v Nastavení → Vzhled ovládací prvky (přepínač, posuvník, výběr barvy, výběr ze seznamu, výběr složek). Hodnoty se ukládají zvlášť od tématu, takže aktualizace tématu je nepřepíše. Volby `boldFolders` a `dimFolders` jsou vyhrazené pro nastavení aplikace (viz níže).
 - Volba má volitelný `description` (krátký popisek pod ovládacím prvkem, nejvýše 300 znaků). Sekce voleb se v Nastavení nezobrazí, když téma žádné nemá.
 - **Vestavěná témata nemají žádné volby.** Nastavení → Vzhled u nich ukazuje jen společná nastavení (níže), žádnou sekci voleb ani „Obnovit volby“. Tónování rámce určuje téma samo, pevně: rámec není tónovaný. Linku pod H1 a H2 nekreslí žádné téma a náhled ji nemá (ani pro uživatelská témata). Pevné hodnoty jsou v CSS proměnných `--n62-opt-*` vestavěného tématu (`Theme.fixedVariables`), v UI se nenabízejí. Mechanismus `options` zůstává pro uživatelská témata. Význam voleb pro uživatelská témata: `tintedChrome` a `chromeAmount` smíchají akcent do pozadí postranního panelu a lišt (síla 0 až 0,3).
@@ -62,6 +62,38 @@ Téma je složka se souborem `theme.json` (a volitelně `preview.css` a náhledo
 - **Hodnota barvy:** `#RGB`, `#RRGGBB`, `#RRGGBBAA`, název jiného tokenu stejného vzhledu, nebo `{ "mix": [a, b, množství] }` (`množství` 0 až 1: 0 dá `a`, 1 dá `b`) či `{ "alpha": [a, průhlednost] }` (nahradí průhlednost). Operandy mohou být zase výrazy (do hloubky 8). Cyklus v odkazech je chyba a hlásí celý řetězec (`accent → heading → accent`).
 - **Míchání:** v prostoru OKLCH (Ottossonovy vzorce Oklab, přenosová funkce sRGB). Světlost a sytost se interpolují lineárně, odstín nejkratším obloukem; u bezbarvé barvy se použije odstín druhé. Výsledek mimo gamut sRGB se vrátí do gamutu snížením sytosti při zachování světlosti a odstínu (půlení intervalu). Průhlednost se interpoluje lineárně.
 - **Výchozí téma Note62** odpovídá návrhu hlavního okna ([09](09-gui.md)): okno bere barvy z `chrome`, `border`, `text`, `textMuted`, `accent` a ze skupiny `date`. Nadpisy v editoru mají barvu textu (token `heading` platí jen pro náhled), `syntax.marker` a `syntax.strikethrough` jsou záměrně tlumené (kontrast jen 2,4 : 1 a 3 : 1, ostatní dvojice drží AA), `tag` je fialový bez pozadí a `date` modrý. Písmo editoru je výchozí monospace (`fonts.editor`: `system-mono`).
+- **Tokeny částí okna:** volitelné barevné tokeny pro jednotlivé části okna (`ColorToken.isWindowPart`). Téma je nemusí uvádět: chybějící token se **nedoplňuje z výchozího tématu**, ale řetězem náhradních hodnot (`ColorToken.fallback(for:)`) z obecných tokenů *téhož* tématu, takže vlastní `chrome` uživatelského tématu prosákne i do `sidebar.bg` a téma bez nových tokenů vypadá přesně jako dřív (hlídá `WindowTokenTests` a `WindowPartPaletteTests`). Hodnoty se píšou jako ostatní barvy (barva, odkaz na token včetně nových, `mix`, `alpha`); klíče jsou vnořené (`tree.selection.bg`). Tokeny nejsou v CSS náhledu. Tónování rámce (volby `tintedChrome` a `chromeAmount`) projde jen do náhradních hodnot, token, který téma nastavuje samo, se netónuje. Barva se skládá takto: konkrétní token, jeho náhradní token (sloupec „Když chybí“), obecný token.
+
+  | Skupina | Tokeny | Kde v okně | Když chybí |
+  | --- | --- | --- | --- |
+  | `rail` | `bg`, `icon`, `iconActive`, `activeBg` | svislá lišta ikon vlevo | `chrome`, `textMuted`, `tree.selection.fg`, `tree.selection.bg` |
+  | `sidebar` | `bg`, `fg`, `muted` | postranní panel s hlavičkou, patou a přepínačem vaultu | `chrome`, `text`, `textMuted` |
+  | `tree` | `folder`, `file`, `dimFolder`, `icon` | řádky stromu: název složky, název souboru, ztlumená složka, ikona | `sidebar.fg`, `sidebar.fg`, `tree.folder` na 55 % (bez vlastní hodnoty se řádek zeslabí), `sidebar.muted` |
+  | `tree.selection` | `bg`, `fg` | vybraný řádek stromu, oblíbených, zobrazení a seznamu úkolů v postranním panelu | `date.bg`, `date.fg` |
+  | `hover` | `bg` | najetí myší na řádek nebo ikonu | `text` na 6 % |
+  | `tabBar` | `bg`, `fg` | lišta karet, neaktivní karta | `chrome`, `textMuted` |
+  | `tab.active` | `bg`, `fg`, `indicator` | aktivní karta; `indicator` je dvoubodová linka u horního okraje | `background`, `text`, průhledná |
+  | `noteBar` | `bg`, `fg`, `icon` | záhlaví poznámky: cesta (`fg`) a ikony (`icon`) | `background`, `textMuted`, `textMuted` |
+  | `inspector` | `bg`, `fg`, `tabIcon`, `tabIconActive` | panel vpravo a jeho lišta; `tabIconActive` je ikona vybrané karty na `tree.selection.bg` | `chrome` na 50 % přes `background`, `text`, `textMuted`, `tree.selection.fg` |
+  | `agent` | `userBg`, `userFg`, `composerBg`, `composerBorder` | zpráva uživatele v panelu agenta a pole pro zprávu | `text`, `background`, `background`, `border` |
+  | `statusBar` | `bg`, `fg`, `icon`, `border` | stavový řádek | `chrome`, `textMuted`, `statusBar.fg`, `border` |
+  | `divider` | (barva) | dělicí čáry mezi oblastmi | `border` |
+  | `diff` | `addedBg`, `addedFg`, `removedBg`, `removedFg` | návrh změn agenta | pevné barvy světlého a tmavého vzhledu, které okno mělo dřív |
+
+  Nezavedené (zatím): `tree.guide` (strom dnes nekreslí svislé vodicí linky), `input.*` (pole v okně nemají jednotný styl, dnešní podklad je 8 % textu) a `banner.*` (lišty Zpět a chyb nemají jednotné pozadí). Kontrola kontrastu (`ContrastPair.windowParts`, součást `standard`) hlídá dvojice `fg`/`bg` nových skupin; ztlumené složky a ikony stromu mezi nimi nejsou (jsou tlumené záměrně). Příklad uživatelského tématu, které mění jen stavový řádek a výběr ve stromu (zbytek okna zůstane jako ve Výchozím):
+
+  ```json
+  {
+    "id": "blue-status", "name": "Blue status", "version": "1.0.0", "appearances": ["light"],
+    "tokens": {
+      "light": {
+        "statusBar": { "bg": "#D6E4F7", "fg": "#1F3A63" },
+        "tree": { "selection": { "bg": "#D1D7E3", "fg": "#2452B8" } }
+      }
+    }
+  }
+  ```
+
 - **Velikost písma a výška řádku** editoru **nejsou** součástí tématu, jsou to nastavení aplikace (Nastavení → Editor). Téma určuje jen rodinu písma.
 - **Písma:** `fonts.ui` (okno), `fonts.editor` (editor) a `fonts.preview` (náhled); kromě názvu rodiny jsou povolená klíčová slova `system`, `system-mono` a `system-serif`. Aplikace žádné písmo nepřibaluje, výchozí téma používá `system`, `system-mono` a `system`. Rodina, která v systému není, se nahradí výchozím písmem (editor systémovým monospace, okno systémovým písmem, v náhledu to dělá zásobník písem v CSS). Test: `theDefaultThemeUsesOnlySystemFonts` (ThemeKit) a `EditorFontTests` (EditorKit).
 - **Volby:** typy `toggle`, `slider` (`min`, `max`, volitelně `step`), `color`, `select` (`choices` s `id` a `label`), `folders`; `default` je povinný. Uložená hodnota jiného typu nebo mimo rozsah se ignoruje (slider se omezí na rozsah).
