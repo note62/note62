@@ -62,19 +62,38 @@ extension LinkRefactor {
         return onDisk
     }
 
+    /// The files the note with this `text` uses, by their plain names: the ones it links to, and (for a note the host
+    /// reads) the ones its diagrams include (`!include`, also inside the diagrams it embeds), which the links do not
+    /// show. The host decides the latter, with the rules of the preview (``LockedNoteAccess/usedFiles(in:of:)``).
+    func filesUsed(
+        by text: String, of note: String, in snapshot: LinkSnapshot, overlay: LockedOverlay?
+    ) throws -> [String] {
+        var files: [String] = []
+        for link in MarkdownDocument(text).links {
+            guard let parsed = ParsedLink(link), !parsed.target.isEmpty,
+                case .file(let path) = snapshot.resolve(parsed, from: note)
+            else { continue }
+            files.append(path)
+        }
+        if let overlay, let locked {
+            for stored in try locked.usedFiles(in: text, of: note) {
+                let plain = overlay.plain(stored)
+                if snapshot.containsFile(at: plain) { files.append(plain) }
+            }
+        }
+        return files
+    }
+
     /// The files each locked note links to (by `Keys.path`), read in memory; `nil` without locked notes in view or when
     /// one of them cannot be read (it may link to anything, so no attachment is taken for used by one note alone).
     func lockedFileUsers(in snapshot: LinkSnapshot, overlay: LockedOverlay?) throws -> [String: [String]]? {
         guard let overlay else { return [:] }
         var users: [String: [String]] = [:]
         for note in overlay.notes {
-            guard let text = try? readLocked(note).text else { return nil }
-            for link in MarkdownDocument(text).links {
-                guard let parsed = ParsedLink(link), !parsed.target.isEmpty,
-                    case .file(let path) = snapshot.resolve(parsed, from: note)
-                else { continue }
-                users[Keys.path(path), default: []].append(Keys.path(note))
-            }
+            guard let text = try? readLocked(note).text,
+                let files = try? filesUsed(by: text, of: note, in: snapshot, overlay: overlay)
+            else { return nil }
+            for path in files { users[Keys.path(path), default: []].append(Keys.path(note)) }
         }
         return users
     }

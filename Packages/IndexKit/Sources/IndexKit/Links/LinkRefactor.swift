@@ -302,13 +302,17 @@ public struct LinkRefactor: Sendable {
         }
         if VaultPath.isDescendant(to, of: from) { throw LinkRefactorError.movedIntoItself(to) }
         // An item moved into an ignored place would drop out of the vault, and its links would break.
-        if vault.isExcluded(to, isDirectory: kind == .folder) { throw LinkRefactorError.invalidDestination(to) }
+        // The rules are checked against the file as it is stored (`Note.md.n62lock`), not the name the links know.
+        let storedTo = overlay?.isStoredLocked(from) == true ? LockedOverlay.stored(to) : to
+        if vault.isExcluded(storedTo, isDirectory: kind == .folder) { throw LinkRefactorError.invalidDestination(to) }
         if kind == .folder {
             // The rules may match only what is inside: `Archive/*.md` for the notes of a folder moved to `Archive`.
             let map = PathMap(moves: [PathMap.Move(from: from, to: to)])
             let inside = snapshot.notes.map(\.path) + snapshot.files
             for path in inside where VaultPath.isDescendant(path, of: from) {
-                if vault.isExcluded(map.apply(path), isDirectory: false) {
+                let moved = map.apply(path)
+                let stored = overlay?.isStoredLocked(path) == true ? LockedOverlay.stored(moved) : moved
+                if vault.isExcluded(stored, isDirectory: false) {
                     throw LinkRefactorError.invalidDestination(to)
                 }
             }

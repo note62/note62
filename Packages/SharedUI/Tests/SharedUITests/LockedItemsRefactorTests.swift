@@ -363,6 +363,25 @@ final class LockRequests {
         #expect(session.locks.currentSession == nil)
     }
 
+    @Test(.timeLimit(.minutes(1)))
+    func theUndoOfAMoveOfAProtectedFolderNeedsTheUnlockedNotes() async throws {
+        let (folder, session) = try await fixture()
+        defer {
+            session.stop()
+            withExtendedLifetime(folder) {}
+        }
+        // A folder that holds only a protected attachment: no locked note to read or write in the plan.
+        try folder.write("Tmp/plain.md", "# plain\n")
+        try folder.writeBytes("Tmp/pic.png.n62lock", [1, 2, 3])
+        await session.reload()
+        let preview = try await session.planRefactor(.rename(path: "Tmp", name: "Tmp2"))
+        try await session.applyRefactor(preview)
+        #expect(session.lastRefactor != nil)
+        session.lockNotes()
+        await #expect(throws: RefactorError.lockedNote) { try await session.undoLastRefactor() }
+        #expect(folder.exists("Tmp2/pic.png.n62lock"))
+    }
+
     @Test func theEvidenceOfAConversationFollowsAMovedLockedNote() {
         var evidence = ConversationEvidence()
         evidence.add("Inbox/Secret.md")

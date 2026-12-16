@@ -100,6 +100,10 @@ extension VaultSession {
     public func planRefactor(
         _ request: RefactorRequest, keepingInPlace: Set<String> = []
     ) async throws -> RefactorPreview {
+        // A protected attachment itself is not renamed or moved, whatever the state of the lock.
+        if let item = root.item(at: request.path), item.kind == .attachment, item.isProtectedAttachment {
+            throw RefactorError.protectedAttachment
+        }
         let touchesLocked = touchesLockedItems(request.path)
         if touchesLocked, locks.currentSession == nil { throw RefactorError.lockedNote }
         // A folder with protected attachments is moved in an unlocked session (the links to them are known then); a

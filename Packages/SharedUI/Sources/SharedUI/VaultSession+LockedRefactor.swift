@@ -16,6 +16,21 @@ struct LockedNotesDisk: LockedNoteAccess {
 
     private static let bom: [UInt8] = [0xEF, 0xBB, 0xBF]
 
+    /// The whole inventory of the vault, read once for a plan (who uses a file is decided from it, never from the
+    /// tree of the window, which leaves out what could not be listed).
+    private final class Inventory: @unchecked Sendable {
+        private let lock = NSLock()
+        private var tree: TreeItem?
+
+        func tree(of vault: Vault) -> TreeItem? {
+            lock.withLock {
+                if tree == nil, case .success(let found) = VaultSession.scanInventory(vault) { tree = found }
+                return tree
+            }
+        }
+    }
+    private let inventory = Inventory()
+
     private struct Decrypted {
         let url: URL
         /// The encrypted bytes the text was read from: a write is made only while the file still has them.
@@ -38,6 +53,17 @@ struct LockedNotesDisk: LockedNoteAccess {
     func read(_ path: String) throws -> (text: String, hasBOM: Bool) {
         let note = try decrypted(path)
         return (note.text, note.plain.starts(with: Self.bom))
+    }
+
+    /// The files a note uses by what its diagrams include: one place decides "who uses a file" for the trash and for the
+    /// move (``AttachmentProtection/filesUsed(by:of:in:)``). It throws when the vault cannot be read as a whole.
+    func usedFiles(in text: String, of note: String) throws -> [String] {
+        guard let tree = inventory.tree(of: vault) else {
+            throw VaultError.io(path: note, message: "The vault cannot be read as a whole.")
+        }
+        let context = AttachmentProtection.UsageContext(
+            index: NoteLinkIndex(root: tree), tree: tree, vault: vault, session: session)
+        return AttachmentProtection.filesUsed(by: text, of: note, in: context)
     }
 
     func replace(_ path: String, with text: String, bom: Bool, ifUnchangedFrom expected: String) throws {

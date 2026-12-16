@@ -20,12 +20,14 @@ extension LinkRefactor {
         let lockedUsers = try lockedFileUsers(in: snapshot, overlay: overlay)
         var used: [String] = []
         var seen: Set<String> = []
-        for link in MarkdownDocument(text).links {
-            guard let parsed = ParsedLink(link), !parsed.target.isEmpty else { continue }
-            if case .file(let path) = snapshot.resolve(parsed, from: note), seen.insert(Keys.path(path)).inserted {
-                used.append(path)
-            }
+        // What the diagrams of the note include is not in its links; when the host cannot tell, nothing goes along.
+        guard let files = try? filesUsed(by: text, of: note, in: snapshot, overlay: overlay) else {
+            return (
+                [],
+                [LinkWarning(kind: .attachmentNotMoved, path: note, message: "The files the note uses are not known.")]
+            )
         }
+        for path in files where seen.insert(Keys.path(path)).inserted { used.append(path) }
         // A locked note that cannot be read may link to any of them: none is taken for used by this note alone.
         if overlay != nil, lockedUsers == nil {
             let warnings = used.map {
@@ -61,7 +63,8 @@ extension LinkRefactor {
                 )
                 continue
             }
-            if vault.isExcluded(target, isDirectory: false) {
+            let storedTarget = overlay?.isStoredLocked(path) == true ? LockedOverlay.stored(target) : target
+            if vault.isExcluded(storedTarget, isDirectory: false) {
                 warnings.append(
                     LinkWarning(
                         kind: .attachmentNotMoved, path: path,

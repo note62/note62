@@ -46,6 +46,16 @@ final class FakeLocks: LockedNoteAccess, @unchecked Sendable {
         return (text, plain.starts(with: [0xEF, 0xBB, 0xBF]))
     }
 
+    /// Files a note includes with `!include <path>` lines (relative to the note), as stored.
+    func usedFiles(in text: String, of note: String) throws -> [String] {
+        let folder = VaultPath.parent(of: note)
+        return text.split(separator: "\n").compactMap { line -> String? in
+            guard line.hasPrefix("!include ") else { return nil }
+            let path = VaultPath.join(folder, String(line.dropFirst(9)))
+            return FileManager.default.fileExists(atPath: url(path).path) ? path + ".n62lock" : path
+        }
+    }
+
     func replace(_ path: String, with text: String, bom: Bool, ifUnchangedFrom expected: String) throws {
         guard try NoteText.normalized(read(path).text) == NoteText.normalized(expected) else {
             throw VaultError.conflict(path)
@@ -295,6 +305,40 @@ struct LockedNoteRefactorTests {
         #expect(try lockedText(locks, "Inbox/A.md") == "[p](../Work/Plan.md)\n")
         #expect(try lockedText(locks, "Inbox/B.md") == "[p](../Work/Plan.md)\n")
         #expect(fx.env.exists("Work/Plan.md"))
+    }
+    @Test func anAttachmentAnotherLockedNoteIncludesStaysWhereItIs() async throws {
+        let (fx, _, refactor) = try fixture(
+            locked: [
+                "Inbox/Secret.md": "![d](attachments/shared.puml)\n",
+                "Inbox/Friend.md": "!include attachments/shared.puml\n",
+            ],
+            protected: ["Inbox/attachments/shared.puml": "@startuml"])
+        try await fx.sync()
+        let plan = try await refactor.planMove(from: "Inbox/Secret.md.n62lock", to: "Archive/Secret.md.n62lock")
+        // The include is no link, yet the other note depends on the file.
+        #expect(plan.moves.map(\.to) == ["Archive/Secret.md.n62lock"])
+    }
+
+    @Test func theUndoOfAnEmptyProtectedFolderNeedsTheUnlockedNotes() async throws {
+        let (fx, _, refactor) = try fixture(protected: ["Box/attachments/pic.png": "PNG"])
+        try await fx.sync()
+        let receipt = try refactor.apply(try await refactor.planMove(from: "Box", to: "Crate"))
+        #expect(receipt.usesLockedNotes)
+        #expect(try refactor.undo(receipt).usesLockedNotes)
+    }
+
+    @Test func theRulesOfIgnoringAreCheckedAgainstTheStoredFile() async throws {
+        let (fx, locks, _) = try fixture(locked: ["Inbox/Secret.md": "x\n", "Box/Inner.md": "y\n"])
+        try await fx.sync()
+        let ignoring = try Vault.open(at: fx.env.root, ignore: IgnoreRules(patterns: ["Archive/*.n62lock"]))
+        let refactor = LinkRefactor(vault: ignoring, index: fx.index, locked: locks)
+        // `Archive/Secret.md` is no ignored name, the file `Archive/Secret.md.n62lock` is: the note would vanish.
+        await #expect(throws: LinkRefactorError.invalidDestination("Archive/Secret.md")) {
+            try await refactor.planMove(from: "Inbox/Secret.md.n62lock", to: "Archive/Secret.md.n62lock")
+        }
+        await #expect(throws: LinkRefactorError.invalidDestination("Archive")) {
+            try await refactor.planMove(from: "Box", to: "Archive")
+        }
     }
 }
 // swiftlint:enable large_tuple

@@ -17,7 +17,8 @@ public struct LinkChangeReceipt: Sendable, Hashable {
     public var holdsLockedText: Bool { !lockedEditedPaths.isEmpty }
     /// The operation moved or rewrote locked items: taking it back needs the unlocked session as well.
     public var usesLockedNotes: Bool {
-        holdsLockedText
+        usedLockedAccess
+            || holdsLockedText
             || steps.contains {
                 switch $0 {
                 case .verify(_, _, let locked), .write(_, _, _, _, let locked): locked
@@ -39,6 +40,9 @@ public struct LinkChangeReceipt: Sendable, Hashable {
     }
     /// Moves by the plain names the links know (the moves of the locked items are the files on the disk).
     fileprivate var logicalMoves: [PlannedMove] = []
+    /// The plan was made with access to the locked notes (also when it has nothing to check or write in them, like the
+    /// move of an empty protected folder): the undo needs the unlocked session as well.
+    fileprivate var usedLockedAccess = false
     /// Folders the moves had to create; they are removed again when the operation is undone and they are empty.
     public var createdFolders: [String]
     fileprivate var steps: [LinkChangeStep]
@@ -120,6 +124,7 @@ extension LinkRefactor {
             createdFolders: created,
             steps: steps)
         receipt.logicalMoves = logical
+        receipt.usedLockedAccess = plan.usesLockedNotes
         return receipt
     }
 
@@ -160,6 +165,7 @@ extension LinkRefactor {
             moves: moves, editedPaths: edited.map(\.after), editedNotes: edited,
             lockedEditedPaths: receipt.lockedEditedPaths.isEmpty ? [] : lockedWrites.map(LockedOverlay.stored),
             createdFolders: [], steps: inverse)
+        undone.usedLockedAccess = receipt.usedLockedAccess
         undone.logicalMoves = logical.reversed().map {
             PlannedMove(from: $0.to, to: $0.from, kind: $0.kind, reason: $0.reason)
         }
