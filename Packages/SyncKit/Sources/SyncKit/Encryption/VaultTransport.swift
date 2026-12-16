@@ -60,10 +60,7 @@ public struct VaultTransportCipher: Sendable {
     public func acceptedReplacement(_ data: Data) throws -> VaultHeader {
         let header = try VaultHeader.parse(data)
         guard header.vaultID == vaultID, header.matches(key) else { throw VaultEncryptionError.vaultChanged }
-        guard header.kdf.alg == VaultHeader.PasswordKDF.pbkdf2 else { throw VaultEncryptionError.unsupportedKDF }
-        guard (policy.minimumIterations...policy.maximumIterations).contains(header.kdf.iterations),
-            (16...64).contains(header.kdf.salt.count)
-        else { throw VaultEncryptionError.kdfParametersOutOfRange }
+        try policy.validate(header.kdf)
         return header
     }
 }

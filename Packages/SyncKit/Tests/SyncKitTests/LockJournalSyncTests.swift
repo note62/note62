@@ -20,7 +20,8 @@ import VaultKit
         init() throws {
             let created = try LockKeyFile.create(
                 password: "pw", suite: .classical, withRecovery: false,
-                kdf: KDFParameters(iterations: 1, salt: Data(repeating: 7, count: 16)), policy: .testing,
+                kdf: KDFParameters.argon2id(
+                    timeCost: 1, memoryKiB: 8, parallelism: 1, salt: Data(repeating: 7, count: 16)), policy: .testing,
                 random: SystemLockRandom())
             kid = created.file.kid
             cipher = try LockedFile.encrypt(Data("secret".utf8), to: created.unlocked.publicKey)

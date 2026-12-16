@@ -5,7 +5,9 @@ import Foundation
 ///
 /// Neither CryptoKit nor swift-crypto offers Argon2, so the reference C code is compiled into LockKit. It is built portable
 /// (no SSE) and without threads: lanes are computed one after another, which is why Note62 uses a single lane.
-enum Argon2id {
+///
+/// Public so that the password of an encrypted sync vault (SyncKit) uses this one implementation instead of a second copy.
+public enum Argon2id {
     /// Argon2 version 1.3 (`0x13`), the only one used.
     private static let version: UInt32 = 0x13
     /// `ARGON2_FLAG_CLEAR_PASSWORD`: the library wipes its copy of the password and secret when it is done.
@@ -13,7 +15,7 @@ enum Argon2id {
 
     /// Derives `outputLength` bytes. `secret` and `associatedData` are only used by the RFC 9106 test vector.
     /// The caller validates the cost parameters against a ``LockPolicy`` first; this only reports what the library rejects.
-    static func derive(
+    public static func derive(
         password: [UInt8], salt: [UInt8], secret: [UInt8] = [], associatedData: [UInt8] = [],
         timeCost: Int, memoryKiB: Int, lanes: Int, outputLength: Int = 32
     ) throws -> [UInt8] {

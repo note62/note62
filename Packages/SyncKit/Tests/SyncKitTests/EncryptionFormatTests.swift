@@ -39,18 +39,19 @@ import Testing
     @Test func headerVector() throws {
         let recovery = try RecoveryKey(entropy: Data(0xA0..<0xC0))
         let header = try VaultHeader.make(
-            key: key, vaultID: Base64URL.encode(Data(0x60..<0x70)), password: testPassword, kdfSalt: Data(0x40..<0x50),
-            passwordNonce: Data(0x50..<0x5C), recovery: (recovery, Data(0x70..<0x7C)), iterations: 1000,
-            policy: fastEncryption.policy)
+            key: key, vaultID: Base64URL.encode(Data(0x60..<0x70)), password: testPassword,
+            kdf: fastEncryption.passwordKDF(salt: Data(0x40..<0x50)), passwordNonce: Data(0x50..<0x5C),
+            recovery: (recovery, Data(0x70..<0x7C)), policy: fastEncryption.policy)
         #expect(header.vaultID == "YGFiY2RlZmdoaWprbG1ubw")
         #expect(header.keyCheck.base64EncodedString() == "wAQNhawKiknTF5gMhGeKnrnwCNQhg4ICeEPB/tFXTPI=")
         #expect(
             header.passwordWrap.sealed.base64EncodedString()
-                == "LyH6qftHkE9aQ6WKmF6aoN6JYot+EHTkbNKcQzOnXuOfdUNwtsgLnP7zfMsbiWj+")
+                == "D9VKeOIrVrnxaqCaRv1hbzrQHYlgPb6VJapuepZsQhZeSP8Suf+EbLjop9tFmRvo")
         #expect(
             header.recoveryWrap?.sealed.base64EncodedString()
                 == "8kdxdeHxyeSxCDhUy4sqZjlhFOiePJEicFH4h9/3Vh05vHsfbN23iZBwua3Si87i")
         #expect(header.kdf.salt.base64EncodedString() == "QEFCQ0RFRkdISUpLTE1OTw==")
+        #expect(header.kdf.alg == "Argon2id" && header.kdf.memoryKiB == 64 && header.kdf.parallelism == 1)
 
         // The file on the server parses back and opens with the password and with the recovery key.
         let encoded = try header.encoded()
@@ -67,10 +68,27 @@ import Testing
         let nfd = testPassword.decomposedStringWithCanonicalMapping
         #expect(Array(nfd.unicodeScalars) != Array(testPassword.unicodeScalars))  // `==` on String is canonical
         let header = try VaultHeader.make(
-            key: key, vaultID: Base64URL.encode(Data(0x60..<0x70)), password: testPassword, kdfSalt: Data(0x40..<0x50),
-            passwordNonce: Data(0x50..<0x5C), recovery: nil, iterations: 1000, policy: fastEncryption.policy)
+            key: key, vaultID: Base64URL.encode(Data(0x60..<0x70)), password: testPassword,
+            kdf: fastEncryption.passwordKDF(salt: Data(0x40..<0x50)), passwordNonce: Data(0x50..<0x5C), recovery: nil,
+            policy: fastEncryption.policy)
         let opened = try header.unlock(password: nfd, policy: fastEncryption.policy)
         #expect(opened.exportedBytes() == key.exportedBytes())
+    }
+
+    @Test func headerOpensOnlyWithTheArgon2idCostsItWasWrittenWith() throws {
+        // The golden header comes from `vectors.py` (the Argon2id tag from OpenSSL); here the binding of the costs.
+        let header = try VaultHeader.parse(Data(Self.goldenHeader.utf8))
+        _ = try header.unlock(password: testPassword, policy: fastEncryption.policy)
+        let edits: [(inout VaultHeader) -> Void] = [
+            { $0.kdf.iterations = 3 }, { $0.kdf.memoryKiB = 72 }, { $0.kdf.parallelism = 2 },
+        ]
+        for edit in edits {
+            var edited = header
+            edit(&edited)
+            #expect(throws: VaultEncryptionError.wrongPassword) {
+                _ = try edited.unlock(password: testPassword, policy: fastEncryption.policy)
+            }
+        }
     }
 
     // MARK: Properties of the format
@@ -186,14 +204,16 @@ import Testing
           "cipher" : "AES-256-GCM",
           "format" : "note62-vault",
           "kdf" : {
-            "alg" : "PBKDF2-HMAC-SHA256",
-            "iterations" : 1000,
+            "alg" : "Argon2id",
+            "iterations" : 2,
+            "memoryKiB" : 64,
+            "parallelism" : 1,
             "salt" : "QEFCQ0RFRkdISUpLTE1OTw=="
           },
           "keyCheck" : "wAQNhawKiknTF5gMhGeKnrnwCNQhg4ICeEPB/tFXTPI=",
           "passwordWrap" : {
             "nonce" : "UFFSU1RVVldYWVpb",
-            "sealed" : "LyH6qftHkE9aQ6WKmF6aoN6JYot+EHTkbNKcQzOnXuOfdUNwtsgLnP7zfMsbiWj+"
+            "sealed" : "D9VKeOIrVrnxaqCaRv1hbzrQHYlgPb6VJapuepZsQhZeSP8Suf+EbLjop9tFmRvo"
           },
           "recoveryWrap" : {
             "nonce" : "cHFyc3R1dnd4eXp7",

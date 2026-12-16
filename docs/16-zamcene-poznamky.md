@@ -39,14 +39,14 @@ N62LOCK 1
 | Klíč | Kde je | Chráněný |
 | --- | --- | --- |
 | Veřejný klíč pro zamčené poznámky (X-Wing, 1216 B; starší páry X25519, 32 B) | `.note62/lock-keys/<kid>.json` (synchronizuje se) | nechráněný – slouží jen k šifrování |
-| Soukromý klíč pro zamčené poznámky (X-Wing: 32B seed; X25519: 32B klíč) | zabalený v `.note62/lock-keys/<kid>.json` (synchronizuje se) | heslem: KDF Argon2id (parametry v souboru; starší soubory PBKDF2-HMAC-SHA256 se čtou dál) |
+| Soukromý klíč pro zamčené poznámky (X-Wing: 32B seed; X25519: 32B klíč) | zabalený v `.note62/lock-keys/<kid>.json` (synchronizuje se) | heslem: KDF Argon2id (parametry v souboru) |
 | Odemčená kopie soukromého klíče na zařízení | Keychain, `kSecAttrAccessibleWhenUnlockedThisDeviceOnly` + `SecAccessControl` s `.biometryCurrentSet` (Face ID / Touch ID) | biometrií; při změně biometrie (nový otisk) se klíč zneplatní a je potřeba heslo |
 | Klíč pro obnovení (volitelný) | vytiskne / uloží si uživatel (24 slov BIP-39 nebo QR); v souboru páru je jen soukromý klíč jím zabalený (`recoveryWrap`) | – |
 
 - Heslo se na zařízení nikdy neukládá. Bez hesla a bez klíče pro obnovení jsou zamčené poznámky nenávratně ztracené – aplikace to při nastavení jasně řekne.
 - **KDF (Argon2id, #600, [ADR 0012](adr/0012-argon2id.md)):** nové páry klíčů používají **Argon2id** (RFC 9106, verze 1.3): 64 MiB paměti, 3 průchody, 1 vlákno (lane), sůl 16 B, výstup 32 B. Parametry jsou v souboru páru (`kdf.alg` = `Argon2id`, `kdf.iterations` = počet průchodů, `kdf.memoryKiB`, `kdf.parallelism`, `kdf.salt`) a jsou součástí AAD obalu soukromého klíče, takže jdou později zvýšit bez změny formátu a jejich podvržení obal neotevře. Argon2 není v CryptoKitu ani ve swift-crypto, proto je v LockKitu vendorovaná referenční implementace v C (target `CArgon2`, CC0 / Apache 2.0, sestavuje se na macOS, iOS i Linuxu). Při otevření se odmítnou parametry mimo meze: paměť 19 MiB až 256 MiB, 2 až 6 průchodů, 1 až 4 lane, sůl 16 až 64 B; soubor s obřími parametry se odmítne dřív, než se cokoli spočítá.
-- **Starší soubory:** soubor páru s `kdf.alg` = `PBKDF2-HMAC-SHA256` (600 000 iterací, dříve výchozí) se čte dál beze změny (meze 210 000 až 10 000 000 iterací). Nové soubory ho nikdy nezapisují a žádný převod se neprovádí: zamčené poznámky zatím nikdo nemá. Při změně hesla se nový obal odvodí už Argon2id.
-- Šifrování celého vaultu (06, [ADR 0007](adr/0007-sifrovani-vaultu.md)) má vlastní formát souboru (potřebuje vazbu na cestu a šifrované názvy), ale sdílí s tímto návrhem jen klíč pro obnovení (KDF vaultu zůstává PBKDF2, viz ADR 0012) (`RecoveryKey`).
+- **Starší soubory:** soubor páru s `kdf.alg` = `PBKDF2-HMAC-SHA256` se od #621 nečte: skončí chybou `unsupportedKDF`. Zpětná kompatibilita se nedrží, zamčené poznámky zatím nikdo nemá.
+- Šifrování celého vaultu (06, [ADR 0007](adr/0007-sifrovani-vaultu.md)) má vlastní formát souboru (potřebuje vazbu na cestu a šifrované názvy), ale sdílí s tímto návrhem jen klíč pro obnovení (`RecoveryKey`; KDF hesla vaultu je od #621 také Argon2id, viz ADR 0012).
 - HPKE s X25519 je v CryptoKit od macOS 14 / iOS 17. Hybridní sada X-Wing je v CryptoKit až od macOS / iOS 26: minimum Mac aplikace (macOS 26, #601) ji pokrývá, minimum iOS (18) ne (viz níže).
 - **Argon2id místo PBKDF2:** zvažovalo se v #307 (nezměněno), rozhodnuto a provedeno v #600, viz bod KDF výše a [ADR 0012](adr/0012-argon2id.md). PBKDF2 se kvantovým počítačem neláme (Grover jen zpolovičí bezpečnostní úroveň hesla), Argon2id navíc zdražuje hádání hesla na GPU a ASIC paměťovou náročností.
 

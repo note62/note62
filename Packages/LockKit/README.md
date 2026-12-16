@@ -84,8 +84,8 @@ Argon2id (RFC 9106, verze 1.3) přes vendorovanou referenční implementaci v C 
 takže se sestaví stejně na macOS, iOS i Linuxu). Výchozí 64 MiB, 3 průchody, 1 lane, sůl 16 B, výstup 32 B (RFC 9106 oddíl 4, druhá
 doporučená volba, s jednou lane, protože naše sestavení lane počítá postupně). `kdf` v souboru páru nese `alg` (`Argon2id`), `iterations`
 (počet průchodů), `memoryKiB`, `parallelism` a `salt`; všechno je v AAD obalu. Při otevření se odmítne paměť mimo 19 až 256 MiB, počet průchodů
-mimo 2 až 6, lane mimo 1 až 4 a sůl mimo 16 až 64 B (nepřátelský soubor nezablokuje ani nevyčerpá aplikaci). Starší soubory
-s `alg` = `PBKDF2-HMAC-SHA256` (210 000 až 10 M iterací) se čtou dál, nové se tak nezapisují. Heslo se před použitím normalizuje do NFC.
+mimo 2 až 6, lane mimo 1 až 4 a sůl mimo 16 až 64 B (nepřátelský soubor nezablokuje ani nevyčerpá aplikaci). Soubory
+s jiným `alg` (včetně dřívějšího `PBKDF2-HMAC-SHA256`) se odmítnou chybou `unsupportedKDF`. `Argon2id` je veřejný a používá ho i heslo šifrovaného vaultu v `SyncKit`. Heslo se před použitím normalizuje do NFC.
 Zdůvodnění a ověření: `docs/adr/0012-argon2id.md`.
 
 ## Klíč pro obnovení
@@ -119,10 +119,8 @@ z RFC 9180 jen s primitivy) a HPKE obal uloženého souboru byl otevřen touto n
 | Uložený soubor | celý soubor `.n62lock` ve `VectorTests.lockedFile` | dešifruje na `"Note62 test vector\n"` |
 | X-Wing veřejný klíč | seed `7f9c2ba4e88f827d616045507605853ed73b8093f6efbc88eb1a6eacfa66ef26` (testovací vektor draftu X-Wing) | začíná `e2236b35a8c24b39b10aa1323a96a919a2ced88400633a7b…`, 1216 B |
 | Uložený hybridní soubor | celý soubor `.n62lock` v `HybridFixtures.lockedFile` (kid `404142…4f`, seed výše) | dešifruje na `"Note62 hybrid vector\n"` |
-| Soubor páru (hybridní) | `HybridFixtures.keyFileJSON`, heslo `pw`, 5 iterací, pevný seed, `kid`, sůl, nonce a čas | je reprodukovatelný bajt po bajtu; otisk veřejného klíče spočítaný nezávisle v Pythonu (`hashlib`) |
-| PBKDF2 | `password`, sůl `saltsaltsaltsalt`, 1 iterace | `b13d6697e99cd6d1745da097ee03e4be501341e76fe9161a788de3d4cd0be219` |
-| PBKDF2 | `correct horse battery staple`, sůl `NaClNaClNaClNaCl`, 210 000 iterací | `4c8b361c0bb36f0f297dea21a741ec574d0f655415ae8c870d422645da91dcea` |
-| Obal hesla | soukromý klíč jako výše, heslo `pw`, 5 iterací, sůl `10 … 1f`, nonce `b0 … bb` | klíč `90b33197…c9df82`, šifrový text `3DkQm16nuG3H8F9qypvcEB6fpc7uZJDbRENYu3gqYPvFMZAC8yNBIDfBNL/NXNAu` |
+| Soubor páru (hybridní) | `HybridFixtures.keyFileJSON`, heslo `pw`, Argon2id t = 5, m = 8 KiB, p = 1, pevný seed, `kid`, sůl, nonce a čas | je reprodukovatelný bajt po bajtu; otisk veřejného klíče spočítaný nezávisle v Pythonu (`hashlib`) |
+| Obal hesla | soukromý klíč jako výše, heslo `pw`, Argon2id t = 5, m = 8 KiB, p = 1, sůl `10 … 1f`, nonce `b0 … bb` | klíč `e9cd84ca…ec0ad30` (shoduje se s `openssl kdf ARGON2ID`), šifrový text `slg/1ZcLzK0vxsdCa/+m+Gqn+uC9jldXKYTIhkRXTSjc/Rmon/6Qzne6/zUGHhv5` |
 | Obal obnovy | entropie 32× `00`, stejný soukromý klíč a nonce | `Z+0xnWBhGcB6r48JA+LinknDQFCc7EG+wxJyEHeXphqWwkASf1XH29eUXVwAuR7M` |
 | BIP-39 | entropie 32× `00` / 32× `ff` / 32× `7f` | `abandon ×23 art` / `zoo ×23 vote` / `legal winner thank … title` (oficiální vektory) |
 

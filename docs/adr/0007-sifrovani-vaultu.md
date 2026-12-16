@@ -55,8 +55,8 @@ Každá složka cesty se šifruje zvlášť (složky, výpis, `MOVE` a kurzory z
 ### 4. Klíče a hlavička
 
 - **Klíč vaultu**: 256 náhodných bitů. Všechno ostatní (klíč souboru, názvů, ověření) je z něj odvozené přes HKDF-SHA256. Změna hesla proto **nepřešifrovává data**, jen znovu zabalí klíč.
-- **Hlavička** `n62-vault.json` (**K POTVRZENÍ:** název místo `vault.json` z návrhu; JSON, čitelná, nic tajného): `format`, `version` (1), `vaultID` (16 náhodných B), `cipher`, `keyCheck` (HMAC ID vaultu pod odvozeným klíčem; umožní ověřit klíč z Keychainu bez hesla), `kdf` (`PBKDF2-HMAC-SHA256`, počet iterací, sůl), `passwordWrap` (nonce a klíč vaultu zabalený AES-256-GCM) a volitelně `recoveryWrap`.
-- **KDF**: PBKDF2-HMAC-SHA256, 600 000 iterací, sůl 16 B, heslo v NFC, stejně jako zamčené poznámky ([16](../16-zamcene-poznamky.md)). Přijímá se 210 000 až 10 000 000 iterací: server, který hlavičku ovládá, tak nemůže ochranu hesla zeslabit ani aplikaci zdržet. Parametry jsou součást AAD zabalení, jejich úprava na serveru rozbije zabalení místo aby ho zeslabila. **K POTVRZENÍ (odchylka od návrhu):** návrh uvádí Argon2id nebo scrypt; žádný z nich není v CryptoKitu ani swift-crypto a [16](../16-zamcene-poznamky.md) z téhož důvodu rozhodlo pro PBKDF2. Pole `kdf.alg` umožní Argon2id přidat bez změny formátu.
+- **Hlavička** `n62-vault.json` (**K POTVRZENÍ:** název místo `vault.json` z návrhu; JSON, čitelná, nic tajného): `format`, `version` (1), `vaultID` (16 náhodných B), `cipher`, `keyCheck` (HMAC ID vaultu pod odvozeným klíčem; umožní ověřit klíč z Keychainu bez hesla), `kdf` (`Argon2id`, `iterations` = počet průchodů `t`, `memoryKiB`, `parallelism`, sůl), `passwordWrap` (nonce a klíč vaultu zabalený AES-256-GCM) a volitelně `recoveryWrap`.
+- **KDF**: Argon2id (RFC 9106, verze 1.3), výchozí 64 MiB, 3 průchody, 1 lane, sůl 16 B, heslo v NFC, stejně jako zamčené poznámky ([16](../16-zamcene-poznamky.md)). Implementace je jedna, sdílená s LockKitem (`LockKit.Argon2id`, viz [ADR 0012](0012-argon2id.md)). Přijímají se meze `LockPolicy.standard` (paměť 19 až 256 MiB, 2 až 6 průchodů, 1 až 4 lane, sůl 16 až 64 B; `VaultEncryptionPolicy`): server, který hlavičku ovládá, tak nemůže ochranu hesla zeslabit ani aplikaci zdržet nebo vyčerpat paměť. Parametry (`alg`, `t`, `m`, `p`, sůl) jsou součást AAD zabalení, jejich úprava na serveru rozbije zabalení místo aby ho zeslabila. Dřívější verze (před #621) používala PBKDF2-HMAC-SHA256 (600 000 iterací). Rozhodnutím vlastníka se PBKDF2 odstranilo úplně, i ze čtení: šifrovaný vault nikdo neměl, zpětná kompatibilita se nedrží. Hlavička s jiným `alg` než `Argon2id` skončí chybou `unsupportedKDF` (vault vytvořený starší verzí je třeba založit znovu).
 - **AAD obou zabalení** obsahuje účel, `vaultID`, šifru a (u hesla) parametry KDF: zabalení nejde přenést do jiného vaultu ani změnit parametry.
 - **Klíč pro obnovení**: 24 slov BIP-39 (`RecoveryKey` z `LockKit`, 256 bitů entropie), který zabalí klíč vaultu přes `HKDF(entropie, sůl = vaultID)` bez pomalé KDF. Nastavuje se při založení (výchozí) nebo později z odemčeného vaultu; po zapomenutém heslu nastaví heslo nové (`resetPassword`).
 - **Špatné heslo** a poškozené zabalení se nedají rozlišit (`wrongPassword`). Špatné heslo nic nezapíše: ani soubor, ani hlavičku.
@@ -66,7 +66,7 @@ Každá složka cesty se šifruje zvlášť (složky, výpis, `MOVE` a kurzory z
 - Uložení klíče: `VaultKeyStore` (protokol, `InMemoryVaultKeyStore` pro testy). V aplikaci `KeychainVaultKeyStore` (viz „Zapojení do aplikace“ níže).
 - **K POTVRZENÍ:** `LockKit` je závislost jen pro `RecoveryKey` a `LockRandom` (zdroj náhody, který se ve zkouškách nahrazuje); KDF a zabalení jsou v `SyncKit`, protože `LockKit` je nevystavuje. Závislost vede stranou mezi dvěma nízkoúrovňovými balíčky, cyklus nevzniká.
 
-**K POTVRZENÍ (odchylka od návrhu):** [06](../06-sync.md) a [16](../16-zamcene-poznamky.md) říkají, že šifrování vaultu používá „stejný formát a stejné klíče jako zamčené poznámky". Formát `.n62lock` (HPKE, `kid`, bez vazby na cestu a s příponou) se pro celý vault nehodí: nechrání před záměnou souborů mezi cestami, název by zůstal čitelný a klíče zamčených poznámek leží ve vaultu, který by se tak šifroval klíčem uloženým v sobě. Sdílí se proto jen kryptografické prvky (PBKDF2 se stejnými parametry a mezemi, klíč pro obnovení, styl AEAD s AAD), ne soubory. Zamčené poznámky (`*.n62lock`) cestují vaultem jako obyčejné soubory a jsou při šifrování vaultu zašifrované dvakrát.
+**K POTVRZENÍ (odchylka od návrhu):** [06](../06-sync.md) a [16](../16-zamcene-poznamky.md) říkají, že šifrování vaultu používá „stejný formát a stejné klíče jako zamčené poznámky". Formát `.n62lock` (HPKE, `kid`, bez vazby na cestu a s příponou) se pro celý vault nehodí: nechrání před záměnou souborů mezi cestami, název by zůstal čitelný a klíče zamčených poznámek leží ve vaultu, který by se tak šifroval klíčem uloženým v sobě. Sdílí se proto jen kryptografické prvky (Argon2id se stejnými parametry a mezemi, klíč pro obnovení, styl AEAD s AAD), ne soubory. Zamčené poznámky (`*.n62lock`) cestují vaultem jako obyčejné soubory a jsou při šifrování vaultu zašifrované dvakrát.
 
 ### 5. Režimy se nesmějí míchat
 
@@ -85,7 +85,7 @@ Obsah je svázaný s cestou, takže `MOVE` na serveru by vytvořil soubor, kter�
 
 **Chráněno proti** serveru, který čte data (provozovatel, záloha, útočník s přístupem k úložišti) i proti serveru, který data mění: obsah souborů a jejich názvy jsou důvěrné a každá změna, zkrácení, záměna souborů nebo hlavičky se pozná a odmítne, lokální data zůstanou.
 
-**Server vidí:** počet souborů, velikosti (obsah plus 53 B), časy zápisů a ETagy, strukturu složek a délky názvů (přesně na bajt), vzor změn (co se mění společně a kdy), které zápisy patří k téže cestě, a že jde o vault Note62 (hlavička). Zná parametry KDF a zabalený klíč, takže může útočit na heslo offline; proti tomu pomáhá jen silné heslo a počet iterací.
+**Server vidí:** počet souborů, velikosti (obsah plus 53 B), časy zápisů a ETagy, strukturu složek a délky názvů (přesně na bajt), vzor změn (co se mění společně a kdy), které zápisy patří k téže cestě, a že jde o vault Note62 (hlavička). Zná parametry KDF a zabalený klíč, takže může útočit na heslo offline; proti tomu pomáhá jen silné heslo a paměťová náročnost Argon2id.
 
 **Server nevidí:** obsah souborů, text názvů, rovnost obsahu dvou souborů (nová sůl při každém zápisu), rovnost názvů v různých složkách, heslo, klíč vaultu ani klíč pro obnovení.
 
@@ -96,7 +96,7 @@ Obsah je svázaný s cestou, takže `MOVE` na serveru by vytvořil soubor, kter�
 - Metadata mimo obsah (viz výše), časování a objem provozu.
 - Kopie čitelných dat mimo vault (zálohy disku, Spotlight, historie verzí lokálního souboru).
 - Zapomenuté heslo bez klíče pro obnovení: data na serveru jsou ztracená, lokální kopie zůstávají.
-- **Hrubá síla offline proti heslu:** hlavička je pro server veřejná (sůl, iterace, zabalený klíč), 600 000 iterací PBKDF2 slabé heslo neochrání. Aplikace vynucuje nejméně 12 znaků a 5 různých (viz „Zapojení do aplikace“); generovaná fráze se nenabízí.
+- **Hrubá síla offline proti heslu:** hlavička je pro server veřejná (sůl, parametry Argon2id, zabalený klíč), ani paměťově náročný Argon2id slabé heslo neochrání. Aplikace vynucuje nejméně 12 znaků a 5 různých (viz „Zapojení do aplikace“); generovaná fráze se nenabízí.
 - **Starší verze aplikace** nemají `PlaintextGuardAdapter`: proti šifrovanému úložišti by nahrály čitelné poznámky vedle zašifrovaných. Před zapnutím šifrování je třeba aktualizovat všechna zařízení (nastavení to říká). Tato verze má guard povinný: účet bez šifrování nikdy nedostane adaptér bez něj (`AdapterPreparation`).
 
 ## Rozhodnutí k potvrzení vlastníkem (shrnutí)
@@ -104,7 +104,7 @@ Obsah je svázaný s cestou, takže `MOVE` na serveru by vytvořil soubor, kter�
 Vše označeno **K POTVRZENÍ**; do potvrzení platí zvolená konzervativní varianta.
 
 1. **AES-GCM-SIV místo AES-SIV** pro názvy cest (bod 3).
-2. **PBKDF2-HMAC-SHA256 místo Argon2id/scrypt** (bod 4; [16](../16-zamcene-poznamky.md) rozhodlo stejně).
+2. ~~PBKDF2-HMAC-SHA256 místo Argon2id/scrypt~~ Nahrazeno: od #621 Argon2id jako u zamčených poznámek (bod 4, [ADR 0012](0012-argon2id.md)).
 3. **Vlastní formát souboru místo `.n62lock`** a nepřebírání „stejných klíčů“ (bod 4).
 4. **Vrácení starší verze a smazání serverem se nepozná** (rollback neřešen, model hrozeb; ochrana = podepsaný čítač verzí ve verzi 2 formátu).
 5. **Název hlavičky `n62-vault.json`** místo `vault.json` (bod 3 a 4): neshodne se s žádným tokenem ani s čitelným souborem uživatele.

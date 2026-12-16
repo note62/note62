@@ -14,7 +14,9 @@ let transportPassword = "correct horse Příliš"
 
 /// A cheap key derivation (the tests must not wait for 600 000 rounds), accepted by the server and by the clients.
 let cheapEncryption = VaultEncryptionConfiguration(
-    kdfIterations: 1000, policy: VaultEncryptionPolicy(minimumIterations: 1, maximumIterations: 10_000_000))
+    timeCost: 2, memoryKiB: 64, parallelism: 1,
+    policy: VaultEncryptionPolicy(
+        minimumTimeCost: 1, maximumTimeCost: 6, minimumMemoryKiB: 8, maximumMemoryKiB: 262_144, maximumParallelism: 4))
 
 /// A server whose vault has the encrypted transport set up before it starts. `tamper` may change the files first.
 struct EncryptedEnv {

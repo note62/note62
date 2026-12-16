@@ -224,8 +224,8 @@ import Testing
         let created = try await createVault(on: server)
         var header = try VaultHeader.parse(try #require(await server.data(VaultHeader.fileName)))
         let adapter = InMemorySyncAdapter(server: server)
-        let strict = VaultEncryptionConfiguration(kdfIterations: 1000)  // the standard policy: at least 210 000
-        // The vault was created with 1000 rounds under the test policy: the standard policy refuses to even try.
+        let strict = VaultEncryptionConfiguration()  // the standard policy: at least 19 MiB
+        // The vault was created with 64 KiB under the test policy: the standard policy refuses to even try.
         await #expect(throws: VaultEncryptionError.kdfParametersOutOfRange) {
             try await VaultEncryption.unlock(adapter, password: testPassword, configuration: strict)
         }
@@ -241,6 +241,70 @@ import Testing
             try await VaultEncryption.unlock(adapter, password: testPassword, configuration: fastEncryption)
         }
         _ = created
+    }
+
+    @Test func hostileArgon2idCostsAreRefusedOrBreakTheWrap() async throws {
+        let server = InMemoryRemoteServer()
+        _ = try await createVault(on: server)
+        var header = try VaultHeader.parse(try #require(await server.data(VaultHeader.fileName)))
+        let adapter = InMemorySyncAdapter(server: server)
+        header.kdf.memoryKiB = 1 << 30  // a request for 1 TiB
+        await server.put(VaultHeader.fileName, try header.encoded())
+        await #expect(throws: VaultEncryptionError.kdfParametersOutOfRange) {
+            try await VaultEncryption.unlock(adapter, password: testPassword, configuration: fastEncryption)
+        }
+        header.kdf.memoryKiB = 8  // inside the test policy, but the wrap is bound to 64
+        await server.put(VaultHeader.fileName, try header.encoded())
+        await #expect(throws: VaultEncryptionError.wrongPassword) {
+            try await VaultEncryption.unlock(adapter, password: testPassword, configuration: fastEncryption)
+        }
+        header.kdf.memoryKiB = nil
+        await server.put(VaultHeader.fileName, try header.encoded())
+        await #expect(throws: VaultEncryptionError.kdfParametersOutOfRange) {
+            try await VaultEncryption.unlock(adapter, password: testPassword, configuration: fastEncryption)
+        }
+    }
+
+    @Test func aVaultMadeWithPBKDF2IsRefusedWithATypedError() async throws {
+        let server = InMemoryRemoteServer()
+        _ = try await createVault(on: server)
+        let adapter = InMemorySyncAdapter(server: server)
+        var header = try VaultHeader.parse(try #require(await server.data(VaultHeader.fileName)))
+        header.kdf = .init(alg: "PBKDF2-HMAC-SHA256", iterations: 600_000, salt: header.kdf.salt)
+        await server.put(VaultHeader.fileName, try header.encoded())
+        await #expect(throws: VaultEncryptionError.unsupportedKDF("PBKDF2-HMAC-SHA256")) {
+            try await VaultEncryption.unlock(adapter, password: testPassword, configuration: fastEncryption)
+        }
+        await #expect(throws: VaultEncryptionError.unsupportedKDF("PBKDF2-HMAC-SHA256")) {
+            try await VaultEncryption.changePassword(
+                on: adapter, from: testPassword, to: "new password", configuration: fastEncryption)
+        }
+    }
+
+    @Test func newHeadersAndPasswordChangesWriteArgon2idWithTheConfiguredCosts() async throws {
+        let server = InMemoryRemoteServer()
+        let created = try await createVault(on: server)
+        let adapter = InMemorySyncAdapter(server: server)
+        let first = try VaultHeader.parse(try #require(await server.data(VaultHeader.fileName)))
+        #expect(first.kdf.alg == "Argon2id" && first.kdf.iterations == 2)
+        #expect(first.kdf.memoryKiB == 64 && first.kdf.parallelism == 1 && first.kdf.salt.count == 16)
+
+        var costlier = fastEncryption
+        costlier.timeCost = 3
+        costlier.memoryKiB = 128
+        try await VaultEncryption.changePassword(
+            on: adapter, from: testPassword, to: "new password", configuration: costlier)
+        let changed = try VaultHeader.parse(try #require(await server.data(VaultHeader.fileName)))
+        #expect(changed.kdf.alg == "Argon2id" && changed.kdf.iterations == 3 && changed.kdf.memoryKiB == 128)
+        #expect(changed.kdf.salt != first.kdf.salt)
+        _ = try changed.unlock(password: "new password", policy: fastEncryption.policy)
+
+        let recovery = try #require(created.recoveryKey)
+        try await VaultEncryption.resetPassword(
+            on: adapter, recoveryKey: recovery, to: "after the loss", configuration: fastEncryption)
+        let reset = try VaultHeader.parse(try #require(await server.data(VaultHeader.fileName)))
+        #expect(reset.kdf.alg == "Argon2id" && reset.kdf.iterations == 2 && reset.kdf.memoryKiB == 64)
+        _ = try reset.unlock(password: "after the loss", policy: fastEncryption.policy)
     }
 
     @Test func damagedOrUnknownHeaderIsRefused() async throws {
@@ -290,7 +354,7 @@ import Testing
         var unknownAlgorithm = good
         unknownAlgorithm.kdf.alg = "scrypt"
         await server.put(VaultHeader.fileName, try unknownAlgorithm.encoded())
-        await #expect(throws: VaultEncryptionError.unsupportedKDF) {
+        await #expect(throws: VaultEncryptionError.unsupportedKDF("scrypt")) {
             try await VaultEncryption.unlock(adapter, password: testPassword, configuration: fastEncryption)
         }
 

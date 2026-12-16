@@ -30,11 +30,12 @@ import Testing
     @Test func standardPolicyRejectsWeakAndAbsurdParameters() throws {
         let weak = try Fixtures.newKey()
         #expect(throws: LockError.kdfParametersOutOfRange) { _ = try weak.file.unlock(password: "correct horse") }
-        let absurd = KDFParameters(iterations: 4_000_000_000, salt: Data(repeating: 1, count: 16))
+        let absurd = KDFParameters.argon2id(
+            timeCost: 4_000_000_000, memoryKiB: 8, parallelism: 1, salt: Data(repeating: 1, count: 16))
         #expect(throws: LockError.kdfParametersOutOfRange) {
             _ = try LockKeyFile.create(password: "x", suite: .classical, kdf: absurd, policy: Fixtures.policy)
         }
-        let shortSalt = KDFParameters(iterations: 3, salt: Data([1]))
+        let shortSalt = KDFParameters.argon2id(timeCost: 3, memoryKiB: 8, parallelism: 1, salt: Data([1]))
         #expect(throws: LockError.kdfParametersOutOfRange) {
             _ = try LockKeyFile.create(password: "x", suite: .classical, kdf: shortSalt, policy: Fixtures.policy)
         }
@@ -85,7 +86,8 @@ import Testing
         }
 
         // Different KDF parameters or a swapped public key are bound into the AAD / checked.
-        let otherKDF = KDFParameters(iterations: 4, salt: Data(repeating: 7, count: 16))
+        let otherKDF = KDFParameters.argon2id(
+            timeCost: 4, memoryKiB: 8, parallelism: 1, salt: Data(repeating: 7, count: 16))
         let rekeyed = LockKeyFile(
             version: 1, kid: file.kid, createdAt: file.createdAt, publicKey: file.publicKey,
             passwordWrap: .init(kdf: otherKDF, wrap: try #require(file.passwordWrap).wrap), recoveryWrap: nil,

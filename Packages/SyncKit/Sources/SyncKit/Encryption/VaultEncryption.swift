@@ -49,9 +49,8 @@ public enum VaultEncryption {
         let recovery = withRecoveryKey ? try RecoveryKey.generate(random: random) : nil
         let header = try VaultHeader.make(
             key: key, vaultID: Base64URL.encode(try bytes(random, 16)), password: password,
-            kdfSalt: try bytes(random, 16), passwordNonce: try bytes(random, 12),
-            recovery: try recovery.map { ($0, try bytes(random, 12)) }, iterations: configuration.kdfIterations,
-            policy: configuration.policy)
+            kdf: configuration.passwordKDF(salt: try bytes(random, 16)), passwordNonce: try bytes(random, 12),
+            recovery: try recovery.map { ($0, try bytes(random, 12)) }, policy: configuration.policy)
         return NewVault(header: header, key: key, recoveryKey: recovery)
     }
 
@@ -65,9 +64,7 @@ public enum VaultEncryption {
         guard header.matches(key) else { throw VaultEncryptionError.keyDoesNotMatch }
         guard !newPassword.isEmpty else { throw VaultEncryptionError.emptyPassword }
         var updated = header
-        let kdf = VaultHeader.PasswordKDF(
-            alg: VaultHeader.PasswordKDF.pbkdf2, iterations: configuration.kdfIterations,
-            salt: try bytes(configuration.random, 16))
+        let kdf = configuration.passwordKDF(salt: try bytes(configuration.random, 16))
         try updated.setPassword(
             newPassword, for: key, nonce: try bytes(configuration.random, 12), kdf: kdf, policy: configuration.policy)
         let recovery = try RecoveryKey.generate(random: configuration.random)
@@ -188,9 +185,7 @@ public enum VaultEncryption {
     ) async throws {
         guard !newPassword.isEmpty else { throw VaultEncryptionError.emptyPassword }
         var updated = header
-        let kdf = VaultHeader.PasswordKDF(
-            alg: VaultHeader.PasswordKDF.pbkdf2, iterations: configuration.kdfIterations,
-            salt: try bytes(configuration.random, 16))
+        let kdf = configuration.passwordKDF(salt: try bytes(configuration.random, 16))
         try updated.setPassword(
             newPassword, for: key, nonce: try bytes(configuration.random, 12), kdf: kdf, policy: configuration.policy)
         try await write(updated, version: version, on: adapter)

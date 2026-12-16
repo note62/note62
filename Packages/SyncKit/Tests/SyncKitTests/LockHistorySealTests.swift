@@ -22,7 +22,8 @@ import VaultKit
         init() throws {
             let created = try LockKeyFile.create(
                 password: "pw", suite: .classical, withRecovery: false,
-                kdf: KDFParameters(iterations: 1, salt: Data(repeating: 9, count: 16)), policy: .testing,
+                kdf: KDFParameters.argon2id(
+                    timeCost: 1, memoryKiB: 8, parallelism: 1, salt: Data(repeating: 9, count: 16)), policy: .testing,
                 random: SystemLockRandom())
             file = created.file
             unlocked = created.unlocked

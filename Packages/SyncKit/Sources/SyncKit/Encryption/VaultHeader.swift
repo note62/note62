@@ -1,6 +1,5 @@
 import Foundation
 import LockKit
-@preconcurrency import _CryptoExtras
 
 #if canImport(CryptoKit)
 import CryptoKit
@@ -19,11 +18,24 @@ public struct VaultHeader: Codable, Equatable, Sendable {
     /// collide with one.
     public static let fileName = "n62-vault.json"
 
+    /// The password KDF: Argon2id (RFC 9106, version 1.3), the only one. `iterations` is the number of passes `t`;
+    /// `memoryKiB` (`m`) and `parallelism` (`p`) are required for Argon2id. The header of an older version (PBKDF2) is
+    /// refused with ``VaultEncryptionError/unsupportedKDF(_:)``.
     public struct PasswordKDF: Codable, Equatable, Sendable {
-        public static let pbkdf2 = "PBKDF2-HMAC-SHA256"
+        public static let argon2id = "Argon2id"
         public var alg: String
         public var iterations: Int
         public var salt: Data
+        public var memoryKiB: Int?
+        public var parallelism: Int?
+
+        public init(alg: String, iterations: Int, salt: Data, memoryKiB: Int? = nil, parallelism: Int? = nil) {
+            self.alg = alg
+            self.iterations = iterations
+            self.salt = salt
+            self.memoryKiB = memoryKiB
+            self.parallelism = parallelism
+        }
     }
 
     /// The vault key sealed with AES-256-GCM (`sealed` = ciphertext + tag, 48 bytes).
@@ -76,10 +88,9 @@ public struct VaultHeader: Codable, Equatable, Sendable {
     /// A new header around `key`. Passing the pieces of randomness makes the result reproducible for the format
     /// test vectors; the callers draw them from the configured random source.
     static func make(  // swiftlint:disable:this function_parameter_count
-        key: VaultKey, vaultID: String, password: String, kdfSalt: Data, passwordNonce: Data,
-        recovery: (key: RecoveryKey, nonce: Data)?, iterations: Int, policy: VaultEncryptionPolicy
+        key: VaultKey, vaultID: String, password: String, kdf: PasswordKDF, passwordNonce: Data,
+        recovery: (key: RecoveryKey, nonce: Data)?, policy: VaultEncryptionPolicy
     ) throws -> VaultHeader {
-        let kdf = PasswordKDF(alg: PasswordKDF.pbkdf2, iterations: iterations, salt: kdfSalt)
         var header = VaultHeader(
             format: formatName, version: currentVersion, vaultID: vaultID, cipher: cipherName,
             keyCheck: key.check(vaultID: vaultID), kdf: kdf,
@@ -146,21 +157,22 @@ public struct VaultHeader: Codable, Equatable, Sendable {
 
     // MARK: Keys and associated data
 
-    /// PBKDF2-HMAC-SHA256 of the password (NFC, like the locked notes), after the parameters passed the policy.
+    /// Argon2id of the password (NFC, like the locked notes), after the parameters passed the policy. The one
+    /// implementation is that of the locked notes (`LockKit.Argon2id`).
     static func deriveKey(password: String, kdf: PasswordKDF, policy: VaultEncryptionPolicy) throws -> SymmetricKey {
         guard !password.isEmpty else { throw VaultEncryptionError.emptyPassword }
-        guard kdf.alg == PasswordKDF.pbkdf2 else {
-            throw VaultEncryptionError.unsupportedKDF
+        try policy.validate(kdf)
+        guard let memoryKiB = kdf.memoryKiB, let parallelism = kdf.parallelism else {
+            throw VaultEncryptionError.kdfParametersOutOfRange
         }
-        guard (policy.minimumIterations...policy.maximumIterations).contains(kdf.iterations),
-            (16...64).contains(kdf.salt.count)
-        else { throw VaultEncryptionError.kdfParametersOutOfRange }
         var passwordBytes = Data(password.precomposedStringWithCanonicalMapping.utf8)
         defer { VaultBytes.wipe(&passwordBytes) }
         do {
-            return try KDF.Insecure.PBKDF2.deriveKey(
-                from: passwordBytes, salt: kdf.salt, using: .sha256, outputByteCount: 32,
-                unsafeUncheckedRounds: kdf.iterations)
+            var derived = try Argon2id.derive(
+                password: [UInt8](passwordBytes), salt: [UInt8](kdf.salt), timeCost: kdf.iterations,
+                memoryKiB: memoryKiB, lanes: parallelism)
+            defer { for index in derived.indices { derived[index] = 0 } }
+            return SymmetricKey(data: derived)
         } catch {
             throw VaultEncryptionError.kdfParametersOutOfRange
         }
@@ -174,10 +186,13 @@ public struct VaultHeader: Codable, Equatable, Sendable {
 
     /// Every field of the header that decides what the wrapped key means is authenticated, so a server cannot
     /// move a wrap to another vault or change the parameters without the wrap failing.
+    /// That includes the Argon2id costs (`t`, `m`, `p`) next to the algorithm and the salt.
     private var passwordAAD: Data {
-        Data(
-            "N62VAULT 1\npassword\n\(vaultID)\n\(cipher)\n\(kdf.alg)\n\(kdf.iterations)\n\(kdf.salt.base64EncodedString())"
-                .utf8)
+        let memory = kdf.memoryKiB.map(String.init) ?? ""
+        let lanes = kdf.parallelism.map(String.init) ?? ""
+        return Data(
+            ("N62VAULT 1\npassword\n\(vaultID)\n\(cipher)\n\(kdf.alg)\n\(kdf.iterations)\n"
+                + "\(kdf.salt.base64EncodedString())\n\(memory)\n\(lanes)").utf8)
     }
 
     private var recoveryAAD: Data { Data("N62VAULT 1\nrecovery\n\(vaultID)\n\(cipher)".utf8) }

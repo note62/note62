@@ -42,7 +42,8 @@ import Testing
         let ids = (0..<16).map { UInt8($0 + 0x40) }
         let nonce = (0..<12).map { UInt8(0xB0 + $0) }
         let random = ScriptedRandom([Array(HybridFixtures.seed), ids, nonce])
-        let kdf = KDFParameters(iterations: 5, salt: Data((0x10..<0x20).map { UInt8($0) }))
+        let kdf = KDFParameters.argon2id(
+            timeCost: 5, memoryKiB: 8, parallelism: 1, salt: Data((0x10..<0x20).map { UInt8($0) }))
         let created = try LockKeyFile.create(
             password: "pw", suite: .hybrid, kdf: kdf, policy: Fixtures.policy,
             now: Date(timeIntervalSince1970: 1_800_000_000), random: random)

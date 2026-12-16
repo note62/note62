@@ -7,7 +7,9 @@ import VaultKit
 
 /// A cheap derivation of the key from the password, so that the tests wait for milliseconds. The bounds accept it.
 let fastEncryption = VaultEncryptionConfiguration(
-    kdfIterations: 1000, policy: VaultEncryptionPolicy(minimumIterations: 1, maximumIterations: 10_000_000))
+    timeCost: 2, memoryKiB: 64, parallelism: 1,
+    policy: VaultEncryptionPolicy(
+        minimumTimeCost: 1, maximumTimeCost: 6, minimumMemoryKiB: 8, maximumMemoryKiB: 262_144, maximumParallelism: 4))
 
 /// Obviously invented secrets of the tests.
 let testVaultPassword = "tango-violet-quartz-meadow"

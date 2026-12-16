@@ -34,19 +34,21 @@ enum HybridFixtures {
         """#
 
     /// `Fixtures.newKey` style pair of the seed above: `create(password: "pw", suite: .hybrid, ...)` with the random chunks
-    /// `seed`, `40 41 ... 4f` (kid), `b0 ... bb` (wrap nonce), PBKDF2 5 iterations with salt `10 ... 1f`, time 1 800 000 000.
+    /// `seed`, `40 41 ... 4f` (kid), `b0 ... bb` (wrap nonce), Argon2id t=5, m=8 KiB, p=1 with salt `10 ... 1f`, time 1 800 000 000.
     static let keyFileJSON = #"""
         {
           "createdAt" : "2027-01-15T08:00:00Z",
           "kid" : "404142434445464748494a4b4c4d4e4f",
           "passwordWrap" : {
             "kdf" : {
-              "alg" : "PBKDF2-HMAC-SHA256",
+              "alg" : "Argon2id",
               "iterations" : 5,
+              "memoryKiB" : 8,
+              "parallelism" : 1,
               "salt" : "EBESExQVFhcYGRobHB0eHw=="
             },
             "wrap" : {
-              "ciphertext" : "oqc4O7MuPRivmhE2sZBWPti2NkkNnTtLtkMtC59SkP3UogKssdHlE8ZFYqfDVVve",
+              "ciphertext" : "zMYXdXqCSdhHrIkeEPQs1qyOaWded/zH24S9NqMvvS6JuOINhQ9egSs6mVz8Ih91",
               "nonce" : "sLGys7S1tre4ubq7"
             }
           },

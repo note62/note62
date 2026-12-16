@@ -87,17 +87,23 @@ import Testing
         }
     }
 
-    @Test func existingPBKDF2FilesStillOpenAndKeepTheirFormat() throws {
-        let kdf = KDFParameters(iterations: 5, salt: Data((0x10..<0x20).map { UInt8($0) }))
-        let created = try LockKeyFile.create(password: "heslo", suite: .classical, kdf: kdf, policy: .testing)
-        let encoded = text(try LockKeyStorage.encode(created.file)).filter { !$0.isWhitespace }
-        #expect(encoded.contains("PBKDF2-HMAC-SHA256"))
-        #expect(!encoded.contains("memoryKiB") && !encoded.contains("parallelism"))
-        let decoded = try decodeKeyFile(created.file)
-        _ = try decoded.unlock(password: "heslo", policy: .testing)
-        // PBKDF2 with Argon2 fields is not a valid combination.
-        let mixed = KDFParameters(iterations: 5, salt: kdf.salt, memoryKiB: 64, parallelism: 1)
-        #expect(throws: LockError.kdfParametersOutOfRange) { try mixed.validate(policy: .testing) }
+    @Test func pbkdf2AndUnknownAlgorithmsAreRefusedWithATypedError() throws {
+        let created = try LockKeyFile.create(
+            password: "heslo", suite: .classical, kdf: argon(passes: 1, m: 64), policy: .testing)
+        let wrap = try #require(created.file.passwordWrap)
+        let salt = Data((0x10..<0x20).map { UInt8($0) })
+        for alg in ["PBKDF2-HMAC-SHA256", "scrypt", ""] {
+            let old = KDFParameters(alg: alg, iterations: 600_000, salt: salt)
+            #expect(throws: LockError.unsupportedKDF(alg)) { try old.validate(policy: .testing) }
+            let file = LockKeyFile(
+                version: 1, kid: created.file.kid, createdAt: created.file.createdAt, publicKey: created.file.publicKey,
+                passwordWrap: .init(kdf: old, wrap: wrap.wrap), recoveryWrap: nil, retired: nil)
+            // Through the encoded file, as an old file from disk would arrive.
+            let decoded = try decodeKeyFile(file)
+            #expect(throws: LockError.unsupportedKDF(alg)) {
+                _ = try decoded.unlock(password: "heslo", policy: .testing)
+            }
+        }
     }
 
     // MARK: Parameter limits (a hostile key file must not stall or exhaust the app)

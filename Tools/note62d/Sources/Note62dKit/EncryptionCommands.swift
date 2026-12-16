@@ -88,6 +88,17 @@ public enum EncryptionCommands {
             originalFile: files.original.path, markFile: EncryptionMarker.url(in: opened.vault.rootURL).path)
     }
 
+    /// The password KDF of a header as one line: Argon2id with its costs; any other algorithm (a vault made by an
+    /// older version used PBKDF2) is named and marked as unsupported, so the lock of the server is explained.
+    static func describe(_ kdf: VaultHeader.PasswordKDF) -> String {
+        guard kdf.alg == VaultHeader.PasswordKDF.argon2id else {
+            return "\(String(kdf.alg.prefix(32))) (unsupported: set the vault up again)"
+        }
+        let memory = kdf.memoryKiB.map { "\($0) KiB" } ?? "no memory cost"
+        let lanes = kdf.parallelism.map { "\($0) lane(s)" } ?? "no lane count"
+        return "\(kdf.alg), \(kdf.iterations) pass(es), \(memory), \(lanes)"
+    }
+
     /// What the server would do with the files now, one line each. Nothing secret is in it.
     public static func status(
         configuration: ServerConfiguration, vault name: String? = nil,
@@ -119,7 +130,7 @@ public enum EncryptionCommands {
         let data = FileManager.default.contents(atPath: files.header.path)
         if let data, let header = try? VaultHeader.parse(data) {
             lines.append("Vault ID: \(header.vaultID)")
-            lines.append("Key derivation: \(header.kdf.alg), \(header.kdf.iterations) iterations")
+            lines.append("Key derivation: \(Self.describe(header.kdf))")
             lines.append("Recovery key: \(header.recoveryWrap == nil ? "not set" : "set")")
             lines.append("Header: \(files.header.path)")
             lines.append(

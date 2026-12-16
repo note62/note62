@@ -82,7 +82,8 @@ func lockServices(
     LockServices(
         keyStore: store, biometrics: store == nil ? nil : FakeBiometrics(isAvailable: biometrics),
         now: { clock.now }, idleTimeout: idle, policy: .testing,
-        kdf: KDFParameters(iterations: 1, salt: Data(repeating: 7, count: 16)), hybridSupported: hybridSupported)
+        kdf: KDFParameters.argon2id(timeCost: 1, memoryKiB: 8, parallelism: 1, salt: Data(repeating: 7, count: 16)),
+        hybridSupported: hybridSupported)
 }
 
 @MainActor
