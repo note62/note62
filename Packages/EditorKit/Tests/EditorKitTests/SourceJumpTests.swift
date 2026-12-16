@@ -1,0 +1,142 @@
+import Foundation
+import Testing
+
+@testable import EditorKit
+
+@Suite struct SourceJumpTests {
+    private let text = "first\nsecond word word\nthird\n" as NSString
+
+    @Test func rangeOfLinesIncludesTheLastLineBreak() {
+        #expect(SourceJump.range(ofLines: 1...1, in: text) == NSRange(location: 6, length: 17))
+        #expect(SourceJump.range(ofLines: 0...1, in: text) == NSRange(location: 0, length: 23))
+        #expect(SourceJump.range(ofLines: 1...2, in: text) == NSRange(location: 6, length: 23))
+    }
+
+    @Test func linesBeyondTheEndSelectTheLastLine() {
+        #expect(SourceJump.range(ofLines: 9...12, in: text) == NSRange(location: 23, length: 6))
+        #expect(SourceJump.range(ofLines: 1...12, in: text) == NSRange(location: 6, length: 23))
+        #expect(SourceJump.range(ofLines: 0...0, in: "" as NSString) == NSRange(location: 0, length: 0))
+    }
+
+    @Test func theLineOfALocation() {
+        #expect(SourceJump.line(at: 0, in: text) == 0)
+        #expect(SourceJump.line(at: 5, in: text) == 0)  // the line break belongs to the line it ends
+        #expect(SourceJump.line(at: 6, in: text) == 1)
+        #expect(SourceJump.line(at: 23, in: text) == 2)
+        #expect(SourceJump.line(at: 999, in: text) == 3)
+        #expect(SourceJump.line(at: -4, in: text) == 0)
+    }
+
+    @Test func theCursorGoesIntoTheWordThatWasClicked() {
+        // `second word word`: the line starts at 6, the words at 6, 13 and 18
+        #expect(SourceJump.caret(line: 1, word: "second", occurrence: 0, offset: 2, in: text) == 8)
+        #expect(SourceJump.caret(line: 1, word: "word", occurrence: 0, offset: 0, in: text) == 13)
+        #expect(SourceJump.caret(line: 1, word: "word", occurrence: 1, offset: 4, in: text) == 22)
+    }
+
+    @Test func withoutAWordOrWhenItIsNotThereTheCursorGoesToTheStartOfTheLine() {
+        #expect(SourceJump.caret(line: 1, word: nil, occurrence: 0, offset: 0, in: text) == 6)
+        #expect(SourceJump.caret(line: 1, word: "missing", occurrence: 0, offset: 0, in: text) == 6)
+        #expect(SourceJump.caret(line: 1, word: "word", occurrence: 5, offset: 0, in: text) == 6)
+        // another line's word is not looked for
+        #expect(SourceJump.caret(line: 2, word: "word", occurrence: 0, offset: 0, in: text) == 23)
+    }
+
+    @Test func aWordInsideALongerOneIsNotTheWord() {
+        let line = "slovo2 přeslovo slovo\n" as NSString
+        #expect(SourceJump.caret(line: 0, word: "slovo", occurrence: 0, offset: 1, in: line) == 17)
+        #expect(SourceJump.caret(line: 0, word: "slovo", occurrence: 1, offset: 1, in: line) == 0)  // there is only one
+    }
+
+    @Test func markupAroundTheWordDoesNotMatter() {
+        let line = "- **bold** and *word*, `word`\n" as NSString
+        #expect(SourceJump.caret(line: 0, word: "word", occurrence: 0, offset: 2, in: line) == 18)
+        #expect(SourceJump.caret(line: 0, word: "word", occurrence: 1, offset: 0, in: line) == 24)
+        #expect(SourceJump.caret(line: 0, word: "bold", occurrence: 0, offset: 4, in: line) == 8)
+    }
+
+    @Test func aWordWithAccentsIsFoundWhole() {
+        let line = "žluťoučký kůň úpěl\n" as NSString
+        #expect(SourceJump.caret(line: 0, word: "kůň", occurrence: 0, offset: 1, in: line) == 11)
+        #expect(SourceJump.caret(line: 0, word: "ůň", occurrence: 0, offset: 0, in: line) == 0)
+    }
+
+    @Test func theOffsetStaysInsideTheWord() {
+        #expect(SourceJump.caret(line: 1, word: "word", occurrence: 0, offset: 99, in: text) == 17)
+    }
+}
+
+@MainActor
+private final class JumpBuffer: EditorBuffer {
+    var text = ""
+    var revealed: [NSRange] = []
+    var carets: [Int] = []
+    var scrolls: [Double] = []
+    var focused = 0
+
+    func replace(_ range: NSRange, with replacement: String) {}
+    func load(_ text: String) { self.text = text }
+    func reveal(_ range: NSRange) { revealed.append(range) }
+    func placeCaret(at location: Int) { carets.append(location) }
+    func scroll(toTopLine line: Double) { scrolls.append(line) }
+    func focusEditor() { focused += 1 }
+}
+
+@MainActor
+@Suite struct SourceJumpSessionTests {
+    private let text = "first\nsecond word word\nthird\n"
+
+    private func attached() -> (EditorSession, JumpBuffer) {
+        let session = EditorSession(text: text)
+        let buffer = JumpBuffer()
+        session.attach(buffer)
+        return (session, buffer)
+    }
+
+    @Test func linesAreSelectedAndTheEditorGetsTheKeyboard() {
+        let (session, buffer) = attached()
+        session.reveal(lines: 1...2)
+        #expect(buffer.revealed == [NSRange(location: 6, length: 23)])
+        #expect(buffer.focused == 1)
+    }
+
+    @Test func aClickPutsTheCursorIntoTheWord() {
+        let (session, buffer) = attached()
+        session.place(line: 1, word: "word", occurrence: 1, offset: 2)
+        #expect(buffer.carets == [20])
+        session.place(line: 2, word: nil)
+        #expect(buffer.carets == [20, 23])
+    }
+
+    @Test func theTopLineOfThePreviewBecomesTheTopLineOfTheEditor() {
+        let (session, buffer) = attached()
+        session.place(atTopLine: 1.5)
+        #expect(buffer.carets == [6])
+        #expect(buffer.scrolls == [1.5])
+        session.place(atTopLine: .nan)
+        session.place(atTopLine: -1)
+        #expect(buffer.carets == [6])
+    }
+
+    @Test func aJumpBeforeTheEditorExistsWaitsForIt() {
+        let session = EditorSession(text: text)
+        session.place(line: 1, word: "second", occurrence: 0, offset: 0)
+        let buffer = JumpBuffer()
+        session.attach(buffer)
+        #expect(buffer.carets == [6])
+        // it is used once
+        session.detach()
+        let other = JumpBuffer()
+        session.attach(other)
+        #expect(other.carets.isEmpty)
+    }
+
+    @Test func theCaretLineFollowsTheSelection() {
+        let (session, _) = attached()
+        #expect(session.caretLine == 0)
+        session.selection = NSRange(location: 8, length: 0)
+        #expect(session.caretLine == 1)
+        session.selection = NSRange(location: 24, length: 3)
+        #expect(session.caretLine == 2)
+    }
+}

@@ -56,6 +56,7 @@ final class EditorTextView: NSTextView {
         let index = characterIndexForInsertion(at: point)
         if flags.contains(.command), linkClickHandler?(index, flags.contains(.option)) == true { return }
         super.mouseDown(with: event)
+        selectClickedWordIfNeeded(event, at: index)
         let plain = flags.isDisjoint(with: [.command, .shift, .option, .control])
         if plain, event.clickCount == 1, isEditable, selectedRange().length == 0 {
             plainClickHandler?(selectedRange().location)
@@ -542,6 +543,7 @@ final class EditorController: NSObject, NSTextViewDelegate, EditorBuffer {
         textView.scrollRangeToVisible(range)
         textView.showFindIndicator(for: range)
     }
+
 }
 
 /// The editor as a SwiftUI view (macOS). `session` says what is shown and learns what changes; the app saves

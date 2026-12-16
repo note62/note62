@@ -1,0 +1,78 @@
+import Foundation
+
+/// Where the editor goes when the preview points at a place of the source (docs/04, "Výběr a vstup do editace"):
+/// the range of some lines, or the cursor at the word that was clicked. Pure functions of the text.
+enum SourceJump {
+    /// The offset of the first character of the 0-based `line`. A line beyond the end gives the last line (an empty
+    /// line after a final line break is not a line to go to).
+    static func lineStart(_ line: Int, in text: NSString) -> Int {
+        var start = 0
+        var current = 0
+        while current < max(0, line) {
+            let next = text.range(of: "\n", range: NSRange(location: start, length: text.length - start))
+            guard next.location != NSNotFound, next.location + 1 < text.length else { break }
+            start = next.location + 1
+            current += 1
+        }
+        return start
+    }
+
+    /// The characters of the lines `lines` (0-based, inclusive), with the line break of the last one.
+    static func range(ofLines lines: ClosedRange<Int>, in text: NSString) -> NSRange {
+        let start = lineStart(lines.lowerBound, in: text)
+        let lastStart = max(start, lineStart(lines.upperBound, in: text))
+        let end = NSMaxRange(text.lineRange(for: NSRange(location: lastStart, length: 0)))
+        return NSRange(location: start, length: end - start)
+    }
+
+    /// The 0-based line the character at `location` is on.
+    static func line(at location: Int, in text: NSString) -> Int {
+        var count = 0
+        var from = 0
+        let end = min(max(location, 0), text.length)
+        while from < end {
+            let next = text.range(of: "\n", range: NSRange(location: from, length: end - from))
+            if next.location == NSNotFound { break }
+            count += 1
+            from = next.location + 1
+        }
+        return count
+    }
+
+    /// Where the cursor goes for a click in the preview: on `line`, in the `occurrence`-th (0-based) whole word `word`
+    /// of that line, `offset` characters into it. The preview shows the text without its markup, so a word that is
+    /// not found (it came from a link address, an entity, a table) leaves the cursor at the start of the line.
+    static func caret(line: Int, word: String?, occurrence: Int, offset: Int, in text: NSString) -> Int {
+        let start = lineStart(line, in: text)
+        guard let word, !word.isEmpty else { return start }
+        var end = NSMaxRange(text.lineRange(for: NSRange(location: start, length: 0)))
+        while end > start, [10, 13].contains(text.character(at: end - 1)) { end -= 1 }
+        var from = start
+        var seen = 0
+        while from < end {
+            let found = text.range(
+                of: word, options: [.literal], range: NSRange(location: from, length: end - from))
+            if found.location == NSNotFound { break }
+            if isWhole(found, in: text) {
+                if seen == occurrence { return found.location + min(max(offset, 0), found.length) }
+                seen += 1
+            }
+            from = found.location + 1
+        }
+        return start
+    }
+
+    /// A word of its own, not a part of a longer one (`slovo` in `slovo2` or `přeslovo` is not the word).
+    private static func isWhole(_ range: NSRange, in text: NSString) -> Bool {
+        if range.location > 0, isWordCharacter(text.character(at: range.location - 1)) { return false }
+        let after = NSMaxRange(range)
+        return after >= text.length || !isWordCharacter(text.character(at: after))
+    }
+
+    private static func isWordCharacter(_ unit: unichar) -> Bool {
+        if unit == 0x5F { return true }
+        // a half of a surrogate pair is a part of a letter outside the basic plane: not a boundary
+        guard let scalar = Unicode.Scalar(UInt32(unit)) else { return true }
+        return CharacterSet.alphanumerics.contains(scalar)
+    }
+}
