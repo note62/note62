@@ -40,7 +40,8 @@ enum ThemeParser {
         for appearance in appearances {
             let set = merge(own[appearance] ?? TokenSet(), over: base?.tokens[appearance])
             merged[appearance] = set
-            var resolver = TokenResolver(expressions: set.colors, pathPrefix: "tokens." + appearance.rawValue)
+            var resolver = TokenResolver(
+                expressions: set.colors, pathPrefix: "tokens." + appearance.rawValue, appearance: appearance)
             if let colors = resolver.resolveAll() {
                 resolved[appearance] = ResolvedTokens(
                     appearance: appearance, colors: colors, highlightBold: set.highlightBold ?? false)

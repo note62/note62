@@ -72,16 +72,109 @@ public enum ColorToken: String, Sendable, CaseIterable, Hashable {
     case syntaxOperator = "syntax.operator"
     case syntaxString = "syntax.string"
     case syntaxNumber = "syntax.number"
+    // The optional tokens of the parts of the window (docs/14): a theme that does not set one gets the fallback
+    // (`fallback(for:)`), so that it looks as it did before the token existed. They are not part of the preview.
+    case railBG = "rail.bg"
+    case railIcon = "rail.icon"
+    case railIconActive = "rail.iconActive"
+    case railActiveBG = "rail.activeBg"
+    case sidebarBG = "sidebar.bg"
+    case sidebarFG = "sidebar.fg"
+    case sidebarMuted = "sidebar.muted"
+    case treeFolder = "tree.folder"
+    case treeFile = "tree.file"
+    case treeDimFolder = "tree.dimFolder"
+    case treeIcon = "tree.icon"
+    case treeSelectionBG = "tree.selection.bg"
+    case treeSelectionFG = "tree.selection.fg"
+    case hoverBG = "hover.bg"
+    case tabBarBG = "tabBar.bg"
+    case tabBarFG = "tabBar.fg"
+    case tabActiveBG = "tab.active.bg"
+    case tabActiveFG = "tab.active.fg"
+    case tabActiveIndicator = "tab.active.indicator"
+    case noteBarBG = "noteBar.bg"
+    case noteBarFG = "noteBar.fg"
+    case noteBarIcon = "noteBar.icon"
+    case inspectorBG = "inspector.bg"
+    case inspectorFG = "inspector.fg"
+    case inspectorTabIcon = "inspector.tabIcon"
+    case inspectorTabIconActive = "inspector.tabIconActive"
+    case agentUserBG = "agent.userBg"
+    case agentUserFG = "agent.userFg"
+    case agentComposerBG = "agent.composerBg"
+    case agentComposerBorder = "agent.composerBorder"
+    case statusBarBG = "statusBar.bg"
+    case statusBarFG = "statusBar.fg"
+    case statusBarIcon = "statusBar.icon"
+    case statusBarBorder = "statusBar.border"
+    case divider
+    case diffAddedBG = "diff.addedBg"
+    case diffAddedFG = "diff.addedFg"
+    case diffRemovedBG = "diff.removedBg"
+    case diffRemovedFG = "diff.removedFg"
 
     /// The path of the only boolean token (`highlight.bold`: whether highlighted text is bold).
     static let highlightBoldPath = "highlight.bold"
 
-    /// The names of the token groups (`tag`, `syntax`, …).
+    /// The names of the token groups (`tag`, `syntax`, `tree.selection`, …): every proper prefix of a path.
     static let groups: Set<String> = Set(
-        allCases.compactMap { token in
+        allCases.flatMap { token -> [String] in
             let parts = token.rawValue.split(separator: ".")
-            return parts.count == 2 ? String(parts[0]) : nil
+            return parts.indices.dropFirst().map { parts[..<$0].joined(separator: ".") }
         })
+
+    /// The tokens of the preview and the editor: the ones with a CSS variable. The tokens of the parts of the window
+    /// (`isWindowPart`) are not in the CSS.
+    public static let previewTokens: [ColorToken] = allCases.filter { !$0.isWindowPart }
+
+    /// The optional tokens of the parts of the window (docs/14, "Tokeny částí okna"). A theme may leave each of
+    /// them out; the value then comes from `fallback(for:)`.
+    public var isWindowPart: Bool { Self.windowParts.contains(self) }
+
+    private static let windowParts: Set<ColorToken> = Set(allCases.drop(while: { $0 != .railBG }))
+
+    /// What a window token is when the theme does not set it: an expression over other tokens (so a custom `chrome`
+    /// or `text` of a user theme shows through) that gives the look the window had before the token existed.
+    /// `nil` for the tokens that every theme defines.
+    func fallback(for appearance: Appearance) -> TokenExpression? {  // swiftlint:disable:this cyclomatic_complexity
+        let dark = appearance == .dark
+        func literal(_ light: UInt32, _ darkValue: UInt32) -> TokenExpression {
+            let value = dark ? darkValue : light
+            return .color(
+                RGBA(
+                    red: Double((value >> 16) & 0xFF) / 255, green: Double((value >> 8) & 0xFF) / 255,
+                    blue: Double(value & 0xFF) / 255, alpha: 1))
+        }
+        switch self {
+        case .railBG, .sidebarBG, .tabBarBG, .statusBarBG: return .reference(.chrome)
+        case .railIcon: return .reference(.textMuted)
+        case .railIconActive, .inspectorTabIconActive: return .reference(.treeSelectionFG)
+        case .railActiveBG: return .reference(.treeSelectionBG)
+        case .sidebarFG, .inspectorFG: return .reference(.text)
+        case .sidebarMuted, .tabBarFG, .noteBarFG, .noteBarIcon, .inspectorTabIcon: return .reference(.textMuted)
+        case .treeFolder, .treeFile: return .reference(.sidebarFG)
+        case .treeDimFolder: return .alpha(.reference(.treeFolder), alpha: 0.55)
+        case .treeIcon: return .reference(.sidebarMuted)
+        case .treeSelectionBG: return .reference(.dateBG)
+        case .treeSelectionFG: return .reference(.dateFG)
+        case .hoverBG: return .alpha(.reference(.text), alpha: 0.06)
+        case .tabActiveBG, .noteBarBG, .agentComposerBG, .agentUserFG: return .reference(.background)
+        case .tabActiveFG, .agentUserBG: return .reference(.text)
+        case .tabActiveIndicator: return .color(RGBA(red: 0, green: 0, blue: 0, alpha: 0))
+        // The panel on the right is the chrome at half strength over the background (the half is painted over
+        // `background` by the view).
+        case .inspectorBG: return .alpha(.reference(.chrome), alpha: 0.5)
+        case .agentComposerBorder, .statusBarBorder, .divider: return .reference(.border)
+        case .statusBarFG: return .reference(.textMuted)
+        case .statusBarIcon: return .reference(.statusBarFG)
+        case .diffAddedBG: return literal(0xE9F7EE, 0x1B3A28)
+        case .diffAddedFG: return literal(0x1E6B3A, 0x7DD99E)
+        case .diffRemovedBG: return literal(0xFDECEC, 0x452323)
+        case .diffRemovedFG: return literal(0x9B1C1C, 0xFFA1A1)
+        default: return nil
+        }
+    }
 
     /// The name of the CSS custom property: `--n62-` and the path in kebab case (`--n62-syntax-link-target`).
     public var cssName: String { "--n62-" + ColorToken.kebab(rawValue) }

@@ -34,9 +34,15 @@ public struct ResolvedTokens: Sendable, Equatable {
         colors[token] ?? .black
     }
 
-    /// Every token with its color, in the stable order of `ColorToken.allCases`.
+    /// Every token of the preview and the editor with its color, in the stable order of `ColorToken.allCases`
+    /// (the tokens of the parts of the window are not included, see `windowParts`).
     public var all: [(token: ColorToken, color: RGBA)] {
-        ColorToken.allCases.map { ($0, self[$0]) }
+        ColorToken.previewTokens.map { ($0, self[$0]) }
+    }
+
+    /// The tokens of the parts of the window with their colors (`ColorToken.isWindowPart`), in the stable order.
+    public var windowParts: [(token: ColorToken, color: RGBA)] {
+        ColorToken.allCases.filter(\.isWindowPart).map { ($0, self[$0]) }
     }
 }
 
@@ -54,8 +60,26 @@ public struct ContrastPair: Sendable, Hashable {
     }
 
     /// The pairs that a theme should keep readable: text on the window, sidebar and selection, the chips, code
-    /// and every color of the syntax highlighting on the window background.
-    public static let standard: [ContrastPair] =
+    /// and every color of the syntax highlighting on the window background, and the text of the parts of the
+    /// window (`windowParts`).
+    public static let standard: [ContrastPair] = base + windowParts
+
+    /// The text and the icons of the parts of the window on their backgrounds. The ones that are quiet by design
+    /// (the dimmed folders, the icons of the tree) are not here.
+    public static let windowParts: [ContrastPair] = [
+        ContrastPair(.sidebarFG, on: .sidebarBG), ContrastPair(.sidebarMuted, on: .sidebarBG),
+        ContrastPair(.treeFolder, on: .sidebarBG), ContrastPair(.treeFile, on: .sidebarBG),
+        ContrastPair(.treeSelectionFG, on: .treeSelectionBG), ContrastPair(.railIcon, on: .railBG),
+        ContrastPair(.railIconActive, on: .railActiveBG), ContrastPair(.tabBarFG, on: .tabBarBG),
+        ContrastPair(.tabActiveFG, on: .tabActiveBG), ContrastPair(.noteBarFG, on: .noteBarBG),
+        ContrastPair(.noteBarIcon, on: .noteBarBG), ContrastPair(.inspectorFG, on: .inspectorBG),
+        ContrastPair(.inspectorTabIcon, on: .inspectorBG),
+        ContrastPair(.inspectorTabIconActive, on: .inspectorBG), ContrastPair(.agentUserFG, on: .agentUserBG),
+        ContrastPair(.statusBarFG, on: .statusBarBG), ContrastPair(.statusBarIcon, on: .statusBarBG),
+        ContrastPair(.diffAddedFG, on: .diffAddedBG), ContrastPair(.diffRemovedFG, on: .diffRemovedBG),
+    ]
+
+    private static let base: [ContrastPair] =
         [
             ContrastPair(.text, on: .background), ContrastPair(.text, on: .chrome),
             ContrastPair(.text, on: .selection), ContrastPair(.textMuted, on: .background),

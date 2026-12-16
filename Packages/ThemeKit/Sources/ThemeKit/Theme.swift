@@ -64,13 +64,23 @@ public struct Theme: Sendable, Equatable {
     /// The colors of an appearance, or `nil` when the theme does not define it.
     /// - Parameter accent: replaces the `accent` token (the user's accent color); tokens derived from `accent`
     ///   follow it.
-    public func resolved(_ appearance: Appearance, accent: RGBA? = nil) -> ResolvedTokens? {
+    /// - Parameter fallbackChrome: replaces `chrome` in the fallbacks of the window tokens (the tinted chrome): the
+    ///   bars whose own token the theme does not set take this color.
+    public func resolved(
+        _ appearance: Appearance, accent: RGBA? = nil, fallbackChrome: RGBA? = nil
+    ) -> ResolvedTokens? {
         guard let base = resolvedBase[appearance], var set = tokens[appearance] else { return nil }
-        guard let accent else { return base }
-        set.colors[.accent] = .color(accent.withAlpha(1))
-        var resolver = TokenResolver(expressions: set.colors, pathPrefix: "")
+        guard accent != nil || fallbackChrome != nil else { return base }
+        if let accent { set.colors[.accent] = .color(accent.withAlpha(1)) }
+        var resolver = TokenResolver(
+            expressions: set.colors, pathPrefix: "", appearance: appearance, fallbackChrome: fallbackChrome)
         guard let colors = resolver.resolveAll() else { return base }
         return ResolvedTokens(appearance: appearance, colors: colors, highlightBold: base.highlightBold)
+    }
+
+    /// Whether the theme sets a window token itself (and does not leave it to the fallback).
+    public func defines(_ token: ColorToken, in appearance: Appearance) -> Bool {
+        tokens[appearance]?.colors[token] != nil
     }
 
     /// The values of all options: the default of each, replaced by the valid stored value. Stored values of

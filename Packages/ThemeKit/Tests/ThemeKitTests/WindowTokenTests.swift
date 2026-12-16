@@ -1,0 +1,182 @@
+import Foundation
+import Testing
+
+@testable import ThemeKit
+
+private func theme(light tokens: String) throws -> Theme {
+    try Theme(json: themeJSON(appearances: "[\"light\"]", extra: "\"tokens\": {\"light\": {\(tokens)}}"))
+}
+
+private func hex(_ theme: Theme, _ token: ColorToken, fallbackChrome: RGBA? = nil) -> String? {
+    theme.resolved(.light, fallbackChrome: fallbackChrome)?[token].hex
+}
+
+/// Whether a theme sets none of the window tokens (then it must look as the window did before them).
+private func setsNoWindowToken(_ theme: Theme, _ appearance: Appearance) -> Bool {
+    !ColorToken.allCases.contains { $0.isWindowPart && theme.defines($0, in: appearance) }
+}
+
+@Test(arguments: Theme.builtIn.map(\.id), Appearance.allCases)
+func aThemeWithoutWindowTokensKeepsTheLookOfTheWindowBeforeThem(id: String, appearance: Appearance) throws {
+    let theme = try #require(Theme.builtIn.first { $0.id == id })
+    guard setsNoWindowToken(theme, appearance) else { return }
+    let colors = try #require(theme.resolved(appearance))
+    let dark = appearance == .dark
+    // What the window used before the tokens existed (docs/09, ThemePalette): chrome for the bars, text and muted
+    // text, the `date` colors for the selected row, 6 % of the text for the hover, the diff colors fixed per
+    // appearance.
+    let expected: [ColorToken: RGBA?] = [
+        .railBG: colors[.chrome], .railIcon: colors[.textMuted], .railIconActive: colors[.dateFG],
+        .railActiveBG: colors[.dateBG],
+        .sidebarBG: colors[.chrome], .sidebarFG: colors[.text], .sidebarMuted: colors[.textMuted],
+        .treeFolder: colors[.text], .treeFile: colors[.text], .treeDimFolder: colors[.text].withAlpha(0.55),
+        .treeIcon: colors[.textMuted], .treeSelectionBG: colors[.dateBG], .treeSelectionFG: colors[.dateFG],
+        .hoverBG: colors[.text].withAlpha(0.06),
+        .tabBarBG: colors[.chrome], .tabBarFG: colors[.textMuted],
+        .tabActiveBG: colors[.background], .tabActiveFG: colors[.text],
+        .tabActiveIndicator: RGBA(red: 0, green: 0, blue: 0, alpha: 0),
+        .noteBarBG: colors[.background], .noteBarFG: colors[.textMuted], .noteBarIcon: colors[.textMuted],
+        .inspectorBG: colors[.chrome].withAlpha(0.5), .inspectorFG: colors[.text],
+        .inspectorTabIcon: colors[.textMuted],
+        .inspectorTabIconActive: colors[.dateFG],
+        .agentUserBG: colors[.text], .agentUserFG: colors[.background], .agentComposerBG: colors[.background],
+        .agentComposerBorder: colors[.border],
+        .statusBarBG: colors[.chrome], .statusBarFG: colors[.textMuted], .statusBarIcon: colors[.textMuted],
+        .statusBarBorder: colors[.border], .divider: colors[.border],
+        .diffAddedBG: RGBA(hex: dark ? "#1B3A28" : "#E9F7EE"), .diffAddedFG: RGBA(hex: dark ? "#7DD99E" : "#1E6B3A"),
+        .diffRemovedBG: RGBA(hex: dark ? "#452323" : "#FDECEC"),
+        .diffRemovedFG: RGBA(hex: dark ? "#FFA1A1" : "#9B1C1C"),
+    ]
+    let windowTokens = ColorToken.allCases.filter(\.isWindowPart)
+    #expect(Set(expected.keys) == Set(windowTokens), "a window token has no expectation")
+    for token in windowTokens {
+        #expect(colors[token].hex == expected[token]??.hex, "\(id) \(appearance) \(token.rawValue)")
+    }
+}
+
+@Test func theDefaultThemeLightWindowTokensAreFixed() throws {
+    // The literal values of the default theme (a snapshot): a change of a fallback shows here.
+    let colors = try #require(Theme.note62.resolved(.light))
+    #expect(colors[.sidebarBG].hex == "#F6F7F9")
+    #expect(colors[.sidebarFG].hex == "#1F2329")
+    #expect(colors[.treeSelectionBG].hex == "#E8F0FE")
+    #expect(colors[.treeSelectionFG].hex == "#1A5BC4")
+    #expect(colors[.statusBarBG].hex == "#F6F7F9")
+    #expect(colors[.statusBarFG].hex == "#5B6270")
+    #expect(colors[.statusBarBorder].hex == "#E4E7EC")
+    #expect(colors[.hoverBG].hex == "#1F23290F")
+    #expect(colors[.tabActiveBG].hex == "#FFFFFF")
+    #expect(colors[.diffAddedBG].hex == "#E9F7EE")
+}
+
+@Test func windowTokensAreNotInThePreviewCSS() throws {
+    let css = try #require(ThemeCSS.render(Theme.note62, appearance: .light))
+    for token in ColorToken.allCases where token.isWindowPart { #expect(!css.contains(token.cssName + ":")) }
+    #expect(Theme.note62.resolved(.light)?.all.count == ColorToken.previewTokens.count)
+}
+
+@Test func theFallbackFollowsTheGeneralTokensOfAUserTheme() throws {
+    let result = try theme(light: ##""chrome": "#112233", "text": "#445566", "textMuted": "#778899""##)
+    #expect(hex(result, .sidebarBG) == "#112233")
+    #expect(hex(result, .statusBarBG) == "#112233")
+    #expect(hex(result, .sidebarFG) == "#445566")
+    // The chain: the tree takes the sidebar, which takes the general token.
+    #expect(hex(result, .treeFolder) == "#445566")
+    #expect(hex(result, .treeIcon) == "#778899")
+    #expect(!result.defines(.sidebarBG, in: .light))
+}
+
+@Test func aSpecificTokenWinsAndItsDependentsFollow() throws {
+    let result = try theme(light: ##""sidebar": {"fg": "#102030"}, "tree": {"file": "#AABBCC"}"##)
+    #expect(hex(result, .sidebarFG) == "#102030")
+    #expect(hex(result, .treeFolder) == "#102030")
+    #expect(hex(result, .treeFile) == "#AABBCC")
+    #expect(result.defines(.treeFile, in: .light))
+    #expect(!result.defines(.treeFolder, in: .light))
+}
+
+@Test func nestedKeysReferencesAndTheAccentWork() throws {
+    let result = try theme(
+        light: ##"""
+            "accent": "#1F6FEB",
+            "tree": {"selection": {"bg": "accent", "fg": "#FFFFFF"}},
+            "statusBar": {"bg": "#1F3A63", "fg": "tree.selection.fg"},
+            "tab": {"active": {"indicator": "accent"}}
+            """##)
+    #expect(hex(result, .treeSelectionBG) == "#1F6FEB")
+    #expect(hex(result, .statusBarFG) == "#FFFFFF")
+    // The selected icon of the rail follows the selected row.
+    #expect(hex(result, .railActiveBG) == "#1F6FEB")
+    #expect(hex(result, .tabActiveIndicator) == "#1F6FEB")
+    let accent = RGBA(hex: "#FF0000")
+    #expect(result.resolved(.light, accent: accent)?[.treeSelectionBG].hex == "#FF0000")
+}
+
+@Test func theTintedChromeShowsThroughTheFallbacksOnly() throws {
+    let result = try theme(light: ##""chrome": "#112233", "statusBar": {"bg": "#000000"}"##)
+    let tint = try #require(RGBA(hex: "#203040"))
+    #expect(hex(result, .sidebarBG, fallbackChrome: tint) == "#203040")
+    #expect(hex(result, .railBG, fallbackChrome: tint) == "#203040")
+    #expect(hex(result, .inspectorBG, fallbackChrome: tint) == "#20304080")
+    // A token the theme sets itself is not tinted, and the general `chrome` token stays as it is.
+    #expect(hex(result, .statusBarBG, fallbackChrome: tint) == "#000000")
+    #expect(hex(result, .chrome, fallbackChrome: tint) == "#112233")
+}
+
+@Test func unknownWindowKeysAndGroupsAreErrors() {
+    let found = issues(
+        extra:
+            ##"""
+            "tokens": {"light": {"tree": {"selection": {"bgg": "#FFFFFF"}, "nope": "#000000"},
+                                 "rail": "#000000", "statusBar": {"bg": "tree.selection"}}}
+            """##
+    )
+    #expect(found.contains { $0.path == "tokens.light.tree.selection.bgg" && $0.message.contains("unknown token") })
+    #expect(found.contains { $0.path == "tokens.light.tree.nope" && $0.message.contains("unknown token") })
+    #expect(found.contains { $0.path == "tokens.light.rail" && $0.message.contains("object") })
+    #expect(found.contains { $0.path == "tokens.light.statusBar.bg" && $0.message.contains("group") })
+}
+
+@Test func windowTokensCanFormACycleAndItIsReported() {
+    let found = issues(
+        extra: ##""tokens": {"light": {"sidebar": {"bg": "tree.file"}, "tree": {"file": "sidebar.bg"}}}"##)
+    #expect(found.contains { $0.message.contains("cyclic reference") })
+}
+
+@Test func contrastOfTheWindowPairsIsCheckedForTheBuiltInThemes() throws {
+    for theme in Theme.builtIn {
+        for appearance in theme.appearances {
+            let colors = try #require(theme.resolved(appearance))
+            for result in colors.contrastReport(ContrastPair.windowParts) {
+                #expect(
+                    result.passes,
+                    "\(theme.id) \(appearance) \(result.pair.foreground.rawValue) on \(result.pair.background.rawValue): \(result.ratio)"
+                )
+            }
+        }
+    }
+}
+
+@Test func theExampleOfTheDocumentationLoads() throws {
+    let json = ##"""
+        {
+          "id": "blue-status", "name": "Blue status", "version": "1.0.0", "appearances": ["light"],
+          "tokens": {
+            "light": {
+              "statusBar": { "bg": "#D6E4F7", "fg": "#1F3A63" },
+              "tree": { "selection": { "bg": "#D1D7E3", "fg": "#2452B8" } }
+            }
+          }
+        }
+        """##
+    let result = try Theme(json: Data(json.utf8))
+    #expect(hex(result, .statusBarBG) == "#D6E4F7")
+    #expect(hex(result, .sidebarBG) == Theme.note62.resolved(.light)?[.chrome].hex)
+}
+
+@Test func aLowContrastWindowPairIsReported() throws {
+    let result = try theme(light: ##""statusBar": {"bg": "#FFFFFF", "fg": "#EEEEEE"}"##)
+    let colors = try #require(result.resolved(.light))
+    let failing = colors.contrastReport().filter { !$0.passes }.map(\.pair.foreground)
+    #expect(failing.contains(.statusBarFG))
+}

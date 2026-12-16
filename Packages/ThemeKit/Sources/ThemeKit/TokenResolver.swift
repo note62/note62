@@ -4,6 +4,8 @@ import Foundation
 struct TokenResolver {
     private let expressions: [ColorToken: TokenExpression]
     private let pathPrefix: String
+    private let appearance: Appearance
+    private let fallbackChrome: RGBA?
     private var resolved: [ColorToken: RGBA] = [:]
     private var failed: Set<ColorToken> = []
     private var stack: [ColorToken] = []
@@ -12,9 +14,17 @@ struct TokenResolver {
     /// - Parameters:
     ///   - expressions: the complete token set of the appearance.
     ///   - pathPrefix: the JSON path of the appearance (`tokens.light`), for error messages.
-    init(expressions: [ColorToken: TokenExpression], pathPrefix: String) {
+    ///   - appearance: the appearance, for the fallbacks of the window tokens (`ColorToken.fallback(for:)`).
+    ///   - fallbackChrome: replaces `chrome` in the fallbacks only (the tinted chrome of the options `tintedChrome`
+    ///     and `chromeAmount`), so that the bars the theme does not color itself follow the tint.
+    init(
+        expressions: [ColorToken: TokenExpression], pathPrefix: String, appearance: Appearance = .light,
+        fallbackChrome: RGBA? = nil
+    ) {
         self.expressions = expressions
         self.pathPrefix = pathPrefix
+        self.appearance = appearance
+        self.fallbackChrome = fallbackChrome
     }
 
     /// Resolves every token in the order of `ColorToken.allCases`. Returns `nil` when any token fails; the
@@ -34,13 +44,19 @@ struct TokenResolver {
             failed.formUnion(stack[start...])
             return nil
         }
-        guard let expression = expressions[token] else {
+        var isFallback = false
+        var found = expressions[token]
+        if found == nil, let fallback = token.fallback(for: appearance) {
+            found = fallback
+            isFallback = true
+        }
+        guard let expression = found else {
             issues.add(joinPath(pathPrefix, token.rawValue), "missing token")
             failed.insert(token)
             return nil
         }
         stack.append(token)
-        let color = evaluate(expression)
+        let color = evaluate(expression, inFallback: isFallback)
         stack.removeLast()
         guard let color else {
             failed.insert(token)
@@ -50,17 +66,19 @@ struct TokenResolver {
         return color
     }
 
-    private mutating func evaluate(_ expression: TokenExpression) -> RGBA? {
+    private mutating func evaluate(_ expression: TokenExpression, inFallback: Bool = false) -> RGBA? {
         switch expression {
         case .color(let color):
             return color
         case .reference(let token):
+            if inFallback, token == .chrome, let fallbackChrome { return fallbackChrome }
             return resolve(token)
         case .mix(let first, let second, let amount):
-            guard let a = evaluate(first), let b = evaluate(second) else { return nil }
+            guard let a = evaluate(first, inFallback: inFallback), let b = evaluate(second, inFallback: inFallback)
+            else { return nil }
             return a.mixed(with: b, amount: amount)
         case .alpha(let inner, let alpha):
-            return evaluate(inner)?.withAlpha(alpha)
+            return evaluate(inner, inFallback: inFallback)?.withAlpha(alpha)
         }
     }
 }
