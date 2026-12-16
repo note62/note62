@@ -213,12 +213,9 @@ private struct FilesSidebar: View {
     /// The actions on the selected item, for the File menu while the tree has the focus (⌘⌫ moves it to the trash).
     private var selectionActions: [NoteAction]? {
         let list = NoteActionList(session: session, items: itemActions, lockFlow: $lockFlow, withShortcut: true)
-        if session.hasMultipleSelection {
-            let actions = list.actions(forSelection: session.selectedPaths)
-            return actions.isEmpty ? nil : actions
-        }
-        guard let path = session.selection, !path.isEmpty else { return nil }
-        let actions = list.actions(for: path)
+        // The actions work on what is selected, not on the item of the keyboard (which stays on an item that was just
+        // taken out of the selection); with nothing selected there are none.
+        let actions = list.actions(forSelection: session.selectionTargets)
         return actions.isEmpty ? nil : actions
     }
 
@@ -385,9 +382,7 @@ private struct FilesSidebar: View {
     /// An item of the tree dropped on a folder (or on the vault): the dialog shows what changes.
     private func move(_ items: [DraggedItem], into folder: String) -> Bool {
         // An item of a selection of several takes the whole selection along.
-        if session.hasMultipleSelection, items.contains(where: { session.isSelected($0.path) }) {
-            let targets = session.selectionTargets
-            guard targets.count > 1 else { return false }
+        if let targets = session.dragTargets(for: items.map(\.path)) {
             Task {
                 let outcome = await session.moveItems(targets, into: folder)
                 if !outcome.failures.isEmpty { itemActions.fail(BulkText.notMoved(outcome.failures)) }

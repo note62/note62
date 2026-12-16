@@ -276,21 +276,30 @@ extension VaultSession {
         let vault = vault
         let all = [trashed] + trashed.others
         var restored: [TrashedItem] = []
+        var left: [TrashedItem] = []
         var firstFailure: ItemError?
         for item in all.reversed() {
             do {
                 try await OffMain.job { try Self.restore(item, in: vault) }.value
                 restored.append(item)
-            } catch let failure as ItemError {
-                firstFailure = firstFailure ?? failure
             } catch {
-                firstFailure = firstFailure ?? ItemError.other((error as NSError).localizedDescription)
+                left.append(item)
+                let failure = (error as? ItemError) ?? ItemError.other((error as NSError).localizedDescription)
+                firstFailure = firstFailure ?? failure
             }
         }
         if let firstFailure, restored.isEmpty { throw firstFailure }
         for item in restored { items.pinned.append(contentsOf: item.pinned.filter { !isPinned($0) }) }
-        // Another item may have been trashed meanwhile: its undo stays.
-        if items.lastTrashed == trashed { dismissLastTrashed() }
+        // Another item may have been trashed meanwhile: its undo stays. What did not come back stays on offer (the
+        // items in their old order), until it has.
+        if items.lastTrashed == trashed {
+            if var first = left.reversed().first {
+                first.others = Array(left.reversed().dropFirst())
+                offerUndo(of: first)
+            } else {
+                dismissLastTrashed()
+            }
+        }
         await reload()
         await handle(
             restored.flatMap {

@@ -98,9 +98,11 @@ final class ItemTrashing {
     /// Takes back the last trashed item (⌘Z in the tree, the bar, the palette).
     func undo(in session: VaultSession) {
         Task {
+            let before = session.lastTrashed
             do { try await session.restoreLastTrashed() } catch {
                 failure = ItemText.message((error as? ItemError) ?? .other(error.localizedDescription))
-                session.dismissLastTrashed()
+                // Items of a selection that did not come back stay on offer; the offer of a single one goes.
+                if session.lastTrashed == before { session.dismissLastTrashed() }
             }
         }
     }
@@ -173,7 +175,7 @@ struct ItemManagement: ViewModifier {
                 isPresented: Binding(get: { model.selection != nil }, set: { if !$0 { model.selection = nil } }),
                 titleVisibility: .visible, presenting: model.selection
             ) { plan in
-                Button("Move to Trash", role: .destructive) { model.moveMany(plan.targets, in: session) }
+                Button("Move to Trash", role: .destructive) { model.moveMany(plan.paths, in: session) }
                 Button("Cancel", role: .cancel) {}
             } message: { plan in
                 Text(verbatim: BulkText.trashMessage(notes: plan.notes, attachments: plan.attachments))

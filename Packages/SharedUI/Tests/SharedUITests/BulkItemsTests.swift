@@ -219,4 +219,90 @@ import VaultKit
         session.setFavorite(["A.md", "B.md"], false)
         #expect(!session.isFavorite("A.md") && !session.isFavorite("B.md"))
     }
+
+    // MARK: Review of the first version
+
+    /// The actions follow what is selected: an item taken out of the selection is not a target any more, and with
+    /// nothing selected there is no target, although the item of the keyboard stays where it was.
+    @Test func anItemTakenOutOfTheSelectionIsNoTargetOfTheActions() async throws {
+        let folder = try vaultFolder()
+        let session = try await makeIndexedSession(folder)
+        defer { session.stop() }
+        session.select("A.md")
+        session.toggleSelection("B.md")
+        session.toggleSelection("B.md")
+        #expect(session.selection == "B.md")
+        #expect(session.selectionTargets == ["A.md"])
+        session.toggleSelection("A.md")
+        #expect(session.selectedPaths.isEmpty && session.selectionTargets.isEmpty)
+    }
+
+    @Test func aLockedNoteThatTheQuestionLeftOutIsReportedAndStaysSelected() async throws {
+        let folder = try vaultFolder()
+        let session = try await makeIndexedSession(folder)
+        defer { session.stop() }
+        let plan = session.bulkTrashPlan(for: ["Work", "Secret.md.n62lock"])
+        #expect(plan.needsConfirmation && plan.targets == ["Work"])
+        #expect(plan.paths.contains("Secret.md.n62lock"))
+        // The window hands over all the paths of the plan after the question.
+        let outcome = await session.moveItemsToTrash(plan.paths)
+        #expect(outcome.done == ["Work"])
+        #expect(outcome.failures.map(\.path) == ["Secret.md.n62lock"])
+        #expect(session.selectedPaths == ["Secret.md.n62lock"])
+    }
+
+    @Test func aDragOfAFolderAndSomethingInsideItMovesTheFolder() async throws {
+        let folder = try vaultFolder()
+        let session = try await makeIndexedSession(folder)
+        defer { session.stop() }
+        session.select("Work")
+        session.toggleSelection("Work/D.md")
+        #expect(session.hasMultipleSelection)
+        #expect(session.dragTargets(for: ["Work/D.md"]) == ["Work"])
+        // An item that is not selected moves on its own.
+        #expect(session.dragTargets(for: ["B.md"]) == nil)
+        let outcome = await session.moveItems(try #require(session.dragTargets(for: ["Work"])), into: "Archive")
+        #expect(outcome.done == ["Work"] && folder.exists("Archive/Work/D.md"))
+    }
+
+    @Test func anUndoThatBringsBackOnlySomeItemsKeepsTheOthersOnOffer() async throws {
+        let folder = try vaultFolder()
+        let session = try await makeIndexedSession(folder)
+        defer { session.stop() }
+        _ = await session.moveItemsToTrash(["B.md", "C.md"])
+        #expect(session.lastTrashed?.itemCount == 2)
+        // Something took the place of B.md meanwhile.
+        try folder.write("B.md", "# new B\n")
+        await #expect(throws: ItemError.restoreTargetExists("B.md")) { try await session.restoreLastTrashed() }
+        #expect(folder.exists("C.md"))
+        let left = try #require(session.lastTrashed)
+        #expect(left.itemCount == 1 && left.path == "B.md")
+        // When the place is free again the rest comes back and the offer goes.
+        try folder.remove("B.md")
+        try await session.restoreLastTrashed()
+        #expect(try read(folder, "B.md") == "# B\n")
+        #expect(session.lastTrashed == nil)
+    }
+
+    /// A note takes the attachments that only it uses along; one of them chosen too is then followed to where it
+    /// is, and goes to the folder the user chose.
+    @Test func anAttachmentThatTheNoteTookAlongAndWasChosenTooGoesToTheChosenFolder() async throws {
+        let folder = try TempFolder()
+        try folder.write("N.md", "# N\n\n![z](attachments/z.png)\n")
+        try folder.write("attachments/z.png", "png bytes")
+        try folder.write("Work/W.md", "# W\n")
+        let session = try await makeIndexedSession(folder)
+        defer { session.stop() }
+        let outcome = await session.moveItems(["N.md", "attachments/z.png"], into: "Work")
+        #expect(outcome.failures.isEmpty)
+        #expect(Set(outcome.done) == ["N.md", "attachments/z.png"])
+        #expect(folder.exists("Work/N.md") && folder.exists("Work/z.png"))
+        #expect(!folder.exists("attachments/z.png") && !folder.exists("Work/attachments/z.png"))
+        let note = try read(folder, "Work/N.md")
+        #expect(note.contains("z.png") && !note.contains("attachments/z.png"))
+        // One step takes it all back.
+        try await session.undoLastRefactor()
+        #expect(folder.exists("N.md") && folder.exists("attachments/z.png") && !folder.exists("Work/z.png"))
+        #expect(try read(folder, "N.md") == "# N\n\n![z](attachments/z.png)\n")
+    }
 }

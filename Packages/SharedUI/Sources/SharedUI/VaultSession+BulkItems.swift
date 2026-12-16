@@ -35,7 +35,11 @@ public struct BulkOutcome: Equatable, Sendable {
 
 /// What a move of a selection to the trash needs the window to ask or tell before it starts.
 public struct BulkTrashPlan: Equatable, Sendable {
-    /// The items that go (a folder and something inside it count as the folder).
+    /// Every item that was asked for (a folder and something inside it count as the folder), those that cannot go
+    /// included: they are handed to ``VaultSession/moveItemsToTrash(_:)`` too, so that they are reported and stay
+    /// selected.
+    public let paths: [String]
+    /// The items that go.
     public let targets: [String]
     /// The items that cannot go: they are reported, the others still go.
     public let refused: [BulkFailure]
@@ -91,6 +95,15 @@ extension VaultSession {
         TreeSelection.topLevel(selectedPaths, ordered: visibleIDs)
     }
 
+    /// The items a drag moves: dragging an item of a selection of several takes the whole selection along (a folder
+    /// and something inside it count as the folder, so there may be just one target); `nil` when the dragged items
+    /// are not part of such a selection and move on their own.
+    public func dragTargets(for dragged: [String]) -> [String]? {
+        guard hasMultipleSelection, dragged.contains(where: isSelected) else { return nil }
+        let targets = selectionTargets
+        return targets.isEmpty ? nil : targets
+    }
+
     /// ⌘-click: the item joins the selection or leaves it. Nothing is opened.
     public func toggleSelection(_ path: String) {
         guard root.item(at: path) != nil else { return }
@@ -135,14 +148,17 @@ extension VaultSession {
     /// ⌘Z takes the whole move back in one step. There is no preview of the links: the undo is the way back.
     @discardableResult
     public func moveItems(_ paths: [String], into folder: String) async -> BulkOutcome {
-        let targets = TreeSelection.topLevel(paths.filter { root.item(at: $0) != nil }, ordered: visibleIDs)
+        var pending = TreeSelection.topLevel(paths.filter { root.item(at: $0) != nil }, ordered: visibleIDs).map {
+            (original: $0, current: $0)
+        }
         var outcome = BulkOutcome()
         var outcomes: [RefactorOutcome] = []
         var undoable = true
-        for path in targets {
+        while !pending.isEmpty {
+            let (original, path) = pending.removeFirst()
             let name = root.item(at: path)?.displayName ?? VaultPath.name(of: path)
             if VaultPath.normalized(VaultPath.parent(of: path)) == VaultPath.normalized(folder) {
-                outcome.unchanged.append(path)
+                outcome.unchanged.append(original)
                 continue
             }
             do {
@@ -150,9 +166,14 @@ extension VaultSession {
                 let result = try await applyRefactor(preview)
                 outcomes.append(result)
                 if lastRefactor == nil { undoable = false }
-                outcome.done.append(path)
+                outcome.done.append(original)
                 outcome.rewrittenLinks += result.rewrittenLinkCount
                 outcome.changedNotes += result.changedNoteCount
+                // A note takes the attachments only it uses along (`LinkRefactor`): the items that are still to go
+                // are followed to where they are now, and an attachment that was chosen too then goes to the
+                // folder the user chose.
+                let moves = result.receipt.moves.map { (from: $0.from, to: $0.to) }
+                pending = pending.map { ($0.original, Self.moved($0.current, by: moves)) }
             } catch {
                 let reason = (error as? RefactorError) ?? .other((error as NSError).localizedDescription)
                 outcome.failures.append(BulkFailure(path: path, name: name, reason: .refactor(reason)))
@@ -215,7 +236,8 @@ extension VaultSession {
             }
         }
         return BulkTrashPlan(
-            targets: targets, refused: refused, folders: folders, notes: notes, attachments: attachments)
+            paths: candidates, targets: targets, refused: refused, folders: folders, notes: notes,
+            attachments: attachments)
     }
 
     /// Moves the items to the trash of the vault. An item that cannot go (a locked note, unsaved text that could not
