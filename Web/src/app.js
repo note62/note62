@@ -13,7 +13,8 @@ import { LineIndex } from "./lineindex.js";
 import { markOverdue, markOverdueIn } from "./hydrate.js";
 import { applyPatch, validTheme } from "./bridge.js";
 import { describeContext, sourceLine, viewTaskRef } from "./context-menu.js";
-import { lineElement, selectionLines, sourcePoint } from "./selection.js";
+import { installEditClick } from "./edit-click.js";
+import { selectionLines } from "./selection.js";
 import { close as closeDiagramZoom, initDiagramZoom } from "./diagram-zoom.js";
 import "./preview.css";
 
@@ -254,35 +255,11 @@ window.matchMedia?.("(prefers-color-scheme: dark)").addEventListener?.("change",
 
 // ---- interaction -------------------------------------------------------------------------
 
-/** The caret position under a point of the page (WebKit: `caretRangeFromPoint`), or null. */
-function caretAt(x, y) {
-  if (document.caretRangeFromPoint) {
-    const range = document.caretRangeFromPoint(x, y);
-    return range ? { node: range.startContainer, offset: range.startOffset } : null;
-  }
-  const position = document.caretPositionFromPoint ? document.caretPositionFromPoint(x, y) : null;
-  return position ? { node: position.offsetNode, offset: position.offset } : null;
-}
+installEditClick(document, { post: (message) => post(forDocument(message)) });
 
 document.addEventListener("click", (event) => {
   const target = event.target instanceof Element ? event.target : null;
   if (!target) return;
-
-  // ⌥-click: into the editor, at the spot that was clicked (it replaces nothing else: a link or a task circle is
-  // only looked at, not used). The spot is the line and the word under the pointer; without a caret the block.
-  if (event.altKey && !event.metaKey && !event.ctrlKey && !event.shiftKey) {
-    event.preventDefault();
-    // the caret counts only inside what was clicked (the point may be over the padding of another block)
-    const caret = caretAt(event.clientX, event.clientY);
-    let point = caret && target.contains(caret.node) ? sourcePoint(caret.node, caret.offset) : null;
-    if (!point) {
-      const block = lineElement(target);
-      const line = block ? sourceLine(block) : null;
-      point = line === null ? null : { line, word: null, occurrence: 0, offset: 0 };
-    }
-    if (point) post(forDocument({ type: "editAt", ...point }));
-    return;
-  }
 
   const circle = target.closest("button.task-circle");
   if (circle) {

@@ -10,6 +10,11 @@ const FOREIGN = ".transclusion, .tasks-view, .view-block";
 
 const WORD = /[\p{L}\p{N}_]+/gu;
 
+/** ⌥-click, the gesture that takes the reader into the editor: no other click handler of the page acts on it. */
+export function isEditClick(event) {
+  return event.altKey && !event.metaKey && !event.ctrlKey && !event.shiftKey;
+}
+
 /**
  * The element of this note's source that `node` belongs to: the nearest ancestor with a valid `data-line`, where the
  * lines of an embedded note or of a view are not lines of this note (the block that shows them is).
@@ -78,7 +83,7 @@ function flatten(el, node, offset) {
  * `offset` how far into the word the caret is, so that the host can put the cursor of the editor to the same
  * place (word is null for a caret between words). Null when the caret is in no block of the source.
  */
-export function sourcePoint(node, offset) {
+function locate(node, offset) {
   const el = lineElement(node);
   if (!el) return null;
   const first = sourceLine(el);
@@ -91,7 +96,8 @@ export function sourcePoint(node, offset) {
   const endBreak = text.indexOf("\n", caret);
   const segment = text.slice(start, endBreak < 0 ? text.length : endBreak);
   const at = caret - start;
-  const out = { line, word: null, occurrence: 0, offset: 0 };
+  // `atLineStart`: the caret is at the very beginning of its source line; `atBlockStart`: of the text of its block
+  const out = { line, word: null, occurrence: 0, offset: 0, atLineStart: caret === start, atBlockStart: caret === 0, el };
   const words = [...segment.matchAll(WORD)];
   const hit = words.find((m) => at >= m.index && at <= m.index + m[0].length);
   if (hit) {
@@ -100,6 +106,13 @@ export function sourcePoint(node, offset) {
     out.occurrence = words.filter((m) => m.index < hit.index && m[0] === hit[0]).length;
   }
   return out;
+}
+
+export function sourcePoint(node, offset) {
+  const found = locate(node, offset);
+  if (!found) return null;
+  const { atLineStart, atBlockStart, el, ...point } = found;
+  return point;
 }
 
 /** The first and the last block that the range touches, for a selection whose ends are in no block (⌘A). */
@@ -141,18 +154,24 @@ export function selectionLines(selection, root) {
   const common = range.commonAncestorContainer;
   if (!root.contains(common) && !common.contains(root)) return null;
   const touched = touchedBlocks(range, root);
-  const from = sourcePoint(range.startContainer, range.startOffset);
-  let to = sourcePoint(range.endContainer, range.endOffset);
-  const endEl = lineElement(range.endContainer);
-  if (endEl && to && !endEl.contains(range.startContainer) && flatten(endEl, range.endContainer, range.endOffset).caret === 0) {
-    const prev = previousBlock(endEl);
-    if (prev) to = { line: lastLine(prev) };
+  const from = locate(range.startContainer, range.startOffset);
+  const to = locate(range.endContainer, range.endOffset);
+  let endLine = to ? to.line : null;
+  // The end of a range is exclusive: a selection that stops at the very beginning of a line does not cover it. This
+  // holds between blocks (a triple click ends at the start of the next one) and between the lines of one block.
+  if (to && to.atLineStart && from && to.line > from.line) {
+    if (!to.atBlockStart) endLine = to.line - 1;
+    else if (to.el.tagName === "PRE") endLine = sourceLine(to.el);
+    else {
+      const prev = previousBlock(to.el);
+      if (prev) endLine = lastLine(prev);
+    }
   }
   // a point inside generated content stands for the whole block that shows it
   const fromBlock = generatedBlock(range.startContainer);
   const toBlock = generatedBlock(range.endContainer);
   let start = fromBlock ? sourceLine(fromBlock) : from ? from.line : touched ? sourceLine(touched.first) : null;
-  let end = toBlock ? lastLine(toBlock) : to ? to.line : touched ? lastLine(touched.last) : null;
+  let end = toBlock ? lastLine(toBlock) : to ? endLine : touched ? lastLine(touched.last) : null;
   if (start === null || end === null) return null;
   if (end < start) [start, end] = [end, start];
   return { start, end };

@@ -99,9 +99,23 @@ enum SourceJump {
 
     /// A word of its own, not a part of a longer one (`slovo` in `slovo2` or `přeslovo` is not the word).
     private static func isWhole(_ range: NSRange, in text: NSString) -> Bool {
-        if let before = scalar(endingAt: range.location, in: text), isWordCharacter(before) { return false }
-        if let after = scalar(startingAt: NSMaxRange(range), in: text), isWordCharacter(after) { return false }
-        return true
+        !continues(from: range.location, step: -1, in: text) && !continues(from: NSMaxRange(range), step: 1, in: text)
+    }
+
+    /// Does a word go on next to the word, at `index` (the first character after it, or before it for a negative
+    /// `step`)? A letter or a number does. A run of underscores does only when a letter or a number follows it
+    /// (`snake_case`, `a__b`): at the edge of the word it is the mark of emphasis (`_word_`, `__word__`), which the
+    /// preview does not show.
+    private static func continues(from index: Int, step: Int, in text: NSString) -> Bool {
+        var at = index
+        while let next = step < 0 ? scalar(endingAt: at, in: text) : scalar(startingAt: at, in: text) {
+            if next == "_" {
+                at += step
+                continue
+            }
+            return isWordCharacter(next)
+        }
+        return false
     }
 
     /// The Unicode scalar that ends at `index` (a pair of surrogates is one scalar), nil at the start.
@@ -128,10 +142,9 @@ enum SourceJump {
         return Unicode.Scalar(UInt32(unit))
     }
 
-    /// A letter, a number or `_`: the same as `[\p{L}\p{N}_]` of the page (`Web/src/selection.js`). A combining mark,
-    /// an emoji and punctuation are not.
+    /// A letter or a number, as `[\p{L}\p{N}]` of the page (`Web/src/selection.js`). A combining mark, an emoji and
+    /// punctuation are not; an underscore is decided by ``continues(from:step:in:)``.
     private static func isWordCharacter(_ scalar: Unicode.Scalar) -> Bool {
-        if scalar == "_" { return true }
         switch scalar.properties.generalCategory {
         case .uppercaseLetter, .lowercaseLetter, .titlecaseLetter, .modifierLetter, .otherLetter,
             .decimalNumber, .letterNumber, .otherNumber:

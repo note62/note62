@@ -190,4 +190,25 @@ describe("selectionLines", () => {
     expect(selectionLines(select(inner, 0, inner, 3), root)).toEqual({ start: 10, end: 10 });
     expect(generatedBlock(textOf(root, "x "))).toBeNull();
   });
+
+  it("does not cover a line the selection only reaches the start of, inside a block as well as between blocks", () => {
+    // a fenced block: fence 2, `x` 3, `y` 4, closing fence 5
+    const root = page("intro\n\n```\nx\ny\n```\n");
+    const code = textOf(root, "x");
+    expect(code.data).toBe("x\ny\n");
+    // `x` and its line break: the selection ends where `y` starts
+    expect(selectionLines(select(code, 0, code, 2), root)).toEqual({ start: 3, end: 3 });
+    // `x\ny\n`: it ends where the closing fence starts
+    expect(selectionLines(select(code, 0, code, 4), root)).toEqual({ start: 3, end: 4 });
+    // up to the middle of `y`: the line is covered
+    expect(selectionLines(select(code, 0, code, 3), root)).toEqual({ start: 3, end: 4 });
+  });
+
+  it("applies the same rule to the lines of a paragraph", () => {
+    const root = page("a\nb\nc\n");
+    const node = textOf(root, "c");
+    const first = textOf(root, "a");
+    expect(selectionLines(select(first, 0, node, node.data.indexOf("c")), root)).toEqual({ start: 0, end: 1 });
+    expect(selectionLines(select(first, 0, node, node.data.indexOf("c") + 1), root)).toEqual({ start: 0, end: 2 });
+  });
 });

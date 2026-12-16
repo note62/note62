@@ -91,6 +91,34 @@ import Testing
         #expect(SourceJump.caret(line: 0, word: "hello", occurrence: 0, offset: 0, in: digits) == 10)
     }
 
+    @Test func emphasisWithUnderscoresDoesNotHideTheWord() {
+        #expect(
+            SourceJump.caret(
+                line: 0, word: "hello", occurrence: 0, offset: 2, in: "prefix _hello_ world\n" as NSString) == 10)
+        #expect(
+            SourceJump.caret(line: 0, word: "bold", occurrence: 0, offset: 0, in: "a __bold__ b\n" as NSString) == 4)
+        #expect(
+            SourceJump.caret(line: 0, word: "x", occurrence: 0, offset: 1, in: "_x_ and __x__\n" as NSString) == 2)
+        #expect(
+            SourceJump.caret(line: 0, word: "x", occurrence: 1, offset: 0, in: "_x_ and __x__\n" as NSString) == 10)
+    }
+
+    @Test func underscoresInsideAnIdentifierKeepItOneWord() {
+        let line = "snake_case and snake_case_more and _snake_ and a__b\n" as NSString
+        // `snake` and `case` are parts of an identifier, only the emphasised `snake` is a word of its own
+        #expect(SourceJump.caret(line: 0, word: "snake", occurrence: 0, offset: 0, in: line) == 36)
+        #expect(SourceJump.caret(line: 0, word: "case", occurrence: 0, offset: 0, in: line) == 0)
+        #expect(SourceJump.caret(line: 0, word: "snake_case", occurrence: 0, offset: 0, in: line) == 0)
+        #expect(SourceJump.caret(line: 0, word: "a", occurrence: 0, offset: 0, in: line) == 0)
+    }
+
+    @Test func aRefusedOccurrenceDoesNotShiftTheCount() {
+        // the preview shows `hello`, `hello_x` and `hello`: only the first and the last are the word
+        let line = "_hello_ hello_x hello\n" as NSString
+        #expect(SourceJump.caret(line: 0, word: "hello", occurrence: 0, offset: 0, in: line) == 1)
+        #expect(SourceJump.caret(line: 0, word: "hello", occurrence: 1, offset: 0, in: line) == 16)
+    }
+
     @Test func aWordWithAccentsIsFoundWhole() {
         let line = "žluťoučký kůň úpěl\n" as NSString
         #expect(SourceJump.caret(line: 0, word: "kůň", occurrence: 0, offset: 1, in: line) == 11)
