@@ -990,6 +990,19 @@ import ThemeKit
             #expect(base.scoped(to: .sidebar).parts.treeIcon == base.parts.treeIcon)
         }
     }
+
+    /// The Modern theme colors its parts and its own colors already hold: the rule changes none of them.
+    @Test(arguments: Appearance.allCases)
+    func theModernThemeKeepsItsOwnForegroundsInEveryPart(appearance: Appearance) {
+        let base = palette(.studio, appearance)
+        for area in Self.areas {
+            guard let found = base.foregrounds(for: area) else { continue }
+            let scoped = base.scoped(to: area)
+            #expect(Contrast.ratio(found.text, found.background) >= 4.5, "\(appearance) \(area) text")
+            #expect(Contrast.ratio(found.muted, found.background) >= 3, "\(appearance) \(area) muted")
+            #expect(scoped.text == found.text.color, "\(appearance) \(area) palette")
+        }
+    }
 }
 
 private enum PartKeyGroup { case text, icon }
