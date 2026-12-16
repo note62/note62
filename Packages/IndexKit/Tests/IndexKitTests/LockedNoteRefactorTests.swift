@@ -457,5 +457,19 @@ struct LockedNoteRefactorTests {
         #expect(plan.moves.map(\.to) == ["Archive/Plain.md"])
         #expect(plan.warnings.contains { $0.kind == .attachmentNotMoved })
     }
+    @Test func anUnreadableReadableDiagramFileKeepsEveryAttachmentWhereItIs() async throws {
+        let (fx, _, refactor) = try fixture(
+            files: ["Inbox/attachments/wrapper.puml": "@startuml\n!include common.puml\n@enduml\n"],
+            locked: ["Inbox/Secret.md": "![c](attachments/common.puml)\n"],
+            protected: ["Inbox/attachments/common.puml": "@startuml"])
+        try await fx.sync()
+        // The wrapper cannot be read now (a file still being synchronized): what it includes is not known.
+        let wrapper = fx.env.path("Inbox/attachments/wrapper.puml")
+        try FileManager.default.setAttributes([.posixPermissions: 0o000], ofItemAtPath: wrapper)
+        defer { try? FileManager.default.setAttributes([.posixPermissions: 0o644], ofItemAtPath: wrapper) }
+        let plan = try await refactor.planMove(from: "Inbox/Secret.md.n62lock", to: "Archive/Secret.md.n62lock")
+        #expect(plan.moves.map(\.to) == ["Archive/Secret.md.n62lock"])
+        #expect(plan.warnings.contains { $0.kind == .attachmentNotMoved })
+    }
 }
 // swiftlint:enable large_tuple

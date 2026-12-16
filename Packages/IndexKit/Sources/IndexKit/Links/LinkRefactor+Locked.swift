@@ -99,7 +99,8 @@ extension LinkRefactor {
 
     /// The files (by `Keys.path`) that any note, or any diagram file, includes with `!include`: such a file never goes
     /// along with a moved note, because the include is relative to the note that has it and is not rewritten. `nil`
-    /// when that cannot be told (a note cannot be read, the host cannot decide): nothing goes along then.
+    /// when that cannot be told (any note or diagram file, readable or protected, cannot be read, or the host cannot
+    /// decide): nothing goes along then.
     func includedByAnyone(in snapshot: LinkSnapshot, overlay: LockedOverlay) -> Set<String>? {
         var included: Set<String> = []
         let sources =
@@ -111,7 +112,9 @@ extension LinkRefactor {
                 guard let read = try? readLocked(path).text else { return nil }
                 text = read
             } else {
-                guard let read = try? vault.readNote(at: path) else { continue }
+                // One rule for every source that may include a file, readable by nature or not: when one cannot be
+                // read now, what it includes is unknown and nothing goes along (it would break when it can be read).
+                guard let read = try? vault.readNote(at: path) else { return nil }
                 text = read
             }
             guard let files = try? includedFiles(by: text, of: path, in: snapshot, overlay: overlay) else { return nil }
