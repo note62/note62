@@ -26,21 +26,18 @@ import VaultKit
         #expect(root.filePaths == ["a.md", "image.png", "Sub/b.md", "Sub/data.json"])
     }
 
-    @Test func hidesDotFoldersAtEveryLevel() throws {
+    @Test func dotFoldersStayInTheTreeForLinksButAreMarkedHidden() throws {
         let folder = try TempFolder()
         try folder.write("a.md")
-        try folder.write(".obsidian/app.json")
-        try folder.write(".obsidian/notes/x.md")
+        try folder.write(".references/Reference.md")
         try folder.write("Sub/.github/workflow.md")
-        try folder.write("Sub/.hidden")
-        try folder.write("Sub/b.md")
-        try folder.write("Sub/Inner/c.md")
         let root = try tree(folder)
-        #expect(root.children.map(\.id) == ["Sub", "a.md"])
-        #expect(root.item(at: "Sub")?.children.map(\.id) == ["Sub/Inner", "Sub/b.md"])
-        #expect(root.item(at: ".obsidian") == nil)
-        #expect(root.item(at: "Sub/.github") == nil)
-        #expect(root.filePaths == ["a.md", "Sub/b.md", "Sub/Inner/c.md"])
+        // Links, the attachment inventory and lookups use the whole tree; only the sidebar leaves these out.
+        #expect(root.item(at: ".references/Reference.md")?.kind == .note)
+        #expect(root.item(at: ".references")?.isHiddenFolder == true)
+        #expect(root.item(at: "Sub/.github")?.isHiddenFolder == true)
+        #expect(root.item(at: "Sub")?.isHiddenFolder == false)
+        #expect(root.item(at: "a.md")?.isHiddenFolder == false)
     }
 
     @Test func foldersFirstThenNaturalOrder() throws {

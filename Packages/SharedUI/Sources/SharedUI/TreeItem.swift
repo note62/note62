@@ -5,7 +5,7 @@ import VaultKit
 /// A folder or a note in the sidebar tree. A value type that is cheap to copy (children are copy-on-write)
 /// and safe to build on a background thread.
 ///
-/// Folders, Markdown notes and other files (attachments) are in the tree, hidden files and folders (a name starting with a dot, such as `.DS_Store` or `.obsidian`) are not. The `id` is the vault-relative path
+/// Folders, Markdown notes and other files (attachments) are in the tree, hidden files (`.DS_Store`) are not. The `id` is the vault-relative path
 /// in the spelling the file system uses; compare paths through ``VaultPath``.
 public struct TreeItem: Identifiable, Hashable, Sendable {
     public enum Kind: Sendable, Hashable {
@@ -61,6 +61,11 @@ public struct TreeItem: Identifiable, Hashable, Sendable {
     /// A locked note (`Note.md.n62lock`, docs/16): its name is visible, its content is not.
     public var isLocked: Bool { kind == .note && LockedNoteName.isLocked(name) }
 
+    /// A folder whose name starts with a dot (`.obsidian`, `.github`): it stays in the tree, so links, the index of
+    /// attachments and every lookup still see what is inside, but the sidebar and the choice of a folder do not show
+    /// it (#613).
+    public var isHiddenFolder: Bool { kind == .folder && name.hasPrefix(".") }
+
     /// Name for display: notes without the `.md` extension (and without `.n62lock`).
     public var displayName: String {
         kind == .note ? LockedNoteName.stem(name) : name
@@ -75,8 +80,8 @@ public struct TreeItem: Identifiable, Hashable, Sendable {
     public init(node: VaultNode) {
         switch node.kind {
         case .directory:
-            // Hidden files and folders (`.DS_Store`, `.gitattributes`, `.obsidian`) are not shown, at any level.
-            let visible = node.children.filter { !$0.name.hasPrefix(".") }
+            // Hidden files (`.DS_Store`, `.gitattributes`) are not content of the vault.
+            let visible = node.children.filter { $0.kind == .directory || !$0.name.hasPrefix(".") }
             let items = visible.map { TreeItem(node: $0) }
             self.init(id: node.path, name: node.name, kind: .folder, children: Self.sorted(items))
         case .file:

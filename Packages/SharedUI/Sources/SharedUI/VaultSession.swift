@@ -406,7 +406,9 @@ public final class VaultSession {
     func rebuildRows() {
         var result: [TreeRow] = []
         let hidden = { (item: TreeItem) in
-            !self.showsAttachmentFolders && item.isFolder && VaultPath.folded(item.name) == AttachmentNaming.folderName
+            item.isHiddenFolder
+                || (!self.showsAttachmentFolders && item.isFolder
+                    && VaultPath.folded(item.name) == AttachmentNaming.folderName)
         }
         func append(_ items: [TreeItem], depth: Int) {
             for item in items where !hidden(item) {
