@@ -81,6 +81,10 @@ import ThemeKit
         let bar = base.scoped(to: .statusBar)
         #expect(bar.accentText == bar.muted)
         #expect(bar.accentSoft != base.accentSoft)
+        #expect(bar.hover != base.hover)
+        #expect(bar.danger == base.dangerText)
+        #expect(palette(.note62, .dark).scoped(to: .statusBar).hover == palette(.note62, .dark).hover)
+        #expect(palette(.note62, .dark).scoped(to: .statusBar).danger == palette(.note62, .dark).danger)
         // A theme that leaves the bar alone keeps the pair.
         #expect(palette(.note62, .dark).scoped(to: .statusBar).accentText == palette(.note62, .dark).accentText)
     }

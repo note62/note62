@@ -453,6 +453,9 @@ struct SidebarRow: View {
     /// The color of the dimmed row when the theme sets one (`tree.dimFolder`).
     private var dimColor: Color? { dimmed ? chrome.parts.treeDimFolder : nil }
 
+    /// The chevron and the marks of a dimmed row fade when the row itself is colored by the theme (no row opacity).
+    private var fadeOfMarks: Double { dimmed && chrome.parts.treeDimFolder != nil ? 0.55 : 1 }
+
     private var nameColor: Color { row.item.isFolder ? chrome.parts.treeFolder : chrome.parts.treeFile }
 
     static func symbol(for item: TreeItem) -> AppIcon {
@@ -479,7 +482,7 @@ struct SidebarRow: View {
                 }
                 .buttonStyle(.plain)
                 .foregroundStyle(chrome.faint)
-                .opacity(row.isExpandable ? 1 : 0.3)
+                .opacity((row.isExpandable ? 1 : 0.3) * fadeOfMarks)
                 .disabled(!row.isExpandable)
                 .accessibilityLabel(row.isExpanded ? Text("Collapse") : Text("Expand"))
             } else {
@@ -494,11 +497,13 @@ struct SidebarRow: View {
             if row.item.isFolder && isLockedFolder {
                 AppIconView(.lock, size: 10)
                     .foregroundStyle(chrome.faint)
+                    .opacity(fadeOfMarks)
                     .accessibilityLabel(Text("Locked folder"))
             }
             if row.item.isFolder && hasLocalTasks {
                 AppIconView(.tasksOff, size: 10)
                     .foregroundStyle(chrome.faint)
+                    .opacity(fadeOfMarks)
                     .accessibilityLabel(Text("Tasks only in notes"))
             }
         }

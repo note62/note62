@@ -178,6 +178,9 @@ public struct ThemePalette: Equatable, Sendable {
             if colors.statusBarStyled {
                 palette.accentText = colors.statusBarText
                 palette.accentSoft = colors.statusBarText.opacity(0.12)
+                // The gray hover tile does not belong on a colored bar, and the red of danger needs its light shade.
+                palette.hover = colors.statusBarText.opacity(0.10)
+                palette.danger = palette.dangerText
             }
         }
         return palette
