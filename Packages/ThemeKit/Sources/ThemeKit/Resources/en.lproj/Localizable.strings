@@ -1,7 +1,7 @@
-"theme.name.note62" = "Note62";
+"theme.name.note62" = "Default";
 "theme.name.paper" = "Paper";
 "theme.name.high-contrast" = "High contrast";
-"theme.name.studio" = "Studio";
+"theme.name.studio" = "Modern";
 "package.error.unreadable" = "The file is not a readable .note62theme (zip) archive.";
 "package.error.archiveTooLarge" = "The archive is too large (at most 1 MiB).";
 "package.error.tooManyEntries" = "The archive contains too many entries.";

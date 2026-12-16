@@ -29,6 +29,45 @@ private func makeController(
         #expect(controller.textView.isRichText == false)
     }
 
+    @Test func aTaskChangesInAnEditorThatIsOnlyCovered() {
+        var hidden = EditorConfiguration(isEditable: false)
+        hidden.isHidden = true
+        let (controller, session, _, _) = makeController("- [ ] a\n", configuration: hidden)
+        controller.update(configuration: hidden, appearance: .light)
+        #expect(!controller.textView.isEditable)
+        // No run loop here: the steps of undo are cut by hand.
+        let window = NSWindow(
+            contentRect: NSRect(x: 0, y: 0, width: 600, height: 400), styleMask: [.titled], backing: .buffered,
+            defer: true)
+        window.isReleasedWhenClosed = false
+        window.contentView = controller.scrollView
+        defer { window.contentView = nil }
+        let manager = controller.textView.undoManager!
+        manager.groupsByEvent = false
+        manager.beginUndoGrouping()
+        #expect(session.toggleTask(atLine: 0))
+        #expect(controller.textView.string.hasPrefix("- [x] a"))
+        #expect(session.isDirty)
+        #expect(!controller.textView.isEditable)
+        manager.endUndoGrouping()
+        manager.undo()
+        manager.beginUndoGrouping()
+        #expect(controller.textView.string == "- [ ] a\n")
+        #expect(session.setTask(atLine: 0, to: .inProgress))
+        #expect(controller.textView.string == "- [@] a\n")
+        #expect(!controller.textView.isEditable)
+    }
+
+    @Test func aTaskDoesNotChangeInAReadOnlyEditor() {
+        let (controller, session, _, _) = makeController(
+            "- [ ] a\n", configuration: EditorConfiguration(isEditable: false))
+        controller.update(configuration: EditorConfiguration(isEditable: false), appearance: .light)
+        _ = session.toggleTask(atLine: 0)
+        _ = session.setTask(atLine: 0, to: .inProgress)
+        #expect(controller.textView.string == "- [ ] a\n")
+        #expect(!session.isDirty)
+    }
+
     @Test func theGutterIsShownWhenTheConfigurationAsksForLineNumbers() {
         var configuration = EditorConfiguration()
         let (controller, _, _, _) = makeController("a\nb\nc\n", configuration: configuration)

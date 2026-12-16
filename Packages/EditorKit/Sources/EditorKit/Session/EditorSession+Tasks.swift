@@ -25,7 +25,7 @@ extension EditorSession {
                 context: EditorContext(lineKind: .plain)),
             edit.replacement != "" || edit.range.length > 0
         else { return false }
-        buffer.applyUserEdit(edit)
+        buffer.applyAppEdit(edit)
         return true
     }
 
@@ -44,7 +44,7 @@ extension EditorSession {
                 .setTask(state), in: buffer.text as NSString, selection: NSRange(location: location, length: 0),
                 context: EditorContext(lineKind: .plain))
         else { return false }
-        buffer.applyUserEdit(edit)
+        buffer.applyAppEdit(edit)
         return true
     }
 }

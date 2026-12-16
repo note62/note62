@@ -191,7 +191,10 @@ public struct PreviewEnvironment: Sendable, Equatable {
 public enum PreviewLabels {
     public static func localized() -> [String: String] {
         var labels: [String: String] = [:]
-        for type in ["note", "info", "tip", "success", "question", "warning", "danger", "bug", "example", "quote"] {
+        for type in [
+            "note", "info", "tip", "success", "question", "warning", "danger", "bug", "example", "quote", "you",
+            "agent",
+        ] {
             labels["callout.\(type)"] = string("callout.\(type)")
         }
         for state in ["open", "progress", "done", "cancelled", "postponed"] {

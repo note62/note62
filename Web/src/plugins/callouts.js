@@ -1,9 +1,30 @@
 import { own } from "../util.js";
+import { CALLOUT_ICONS } from "./callout-icons.js";
 
-// Callouts: `> [!type]+- Title` (docs/02). Runs right after block parsing so the title and
+// Callouts: `> [!name]{.red.home}+- Title` (docs/02). Runs right after block parsing so the title and
 // the rest of the first paragraph are still parsed by the inline rule.
+// MarkdownKit has the same vocabulary (CalloutVocabulary.swift, compared in the tests).
 
-export const CALLOUT_TYPES = ["note", "info", "tip", "success", "question", "warning", "danger", "bug", "example", "quote"];
+export const CALLOUT_TYPES = ["note", "info", "tip", "success", "question", "warning", "danger", "bug", "example", "quote", "you", "agent"];
+
+/** The palette of badges; a callout takes one of the colors from the `{…}` after its name. */
+export const CALLOUT_COLORS = ["gray", "blue", "green", "yellow", "orange", "red", "purple"];
+
+/** Default color and icon of each built-in type (a Lucide icon of CALLOUT_ICONS). */
+export const CALLOUT_DEFAULTS = {
+  note: ["blue", "pencil"],
+  info: ["blue", "info"],
+  tip: ["green", "lightbulb"],
+  success: ["green", "circle-check"],
+  question: ["yellow", "circle-help"],
+  warning: ["orange", "triangle-alert"],
+  danger: ["red", "zap"],
+  bug: ["red", "bug"],
+  example: ["purple", "list"],
+  quote: ["gray", "quote"],
+  you: ["blue", "user"],
+  agent: ["purple", "bot"],
+};
 
 export const CALLOUT_ALIASES = {
   abstract: "info",
@@ -24,7 +45,7 @@ export const CALLOUT_ALIASES = {
   cite: "quote",
 };
 
-/** Maps any written type to one of CALLOUT_TYPES; unknown types become `note`. */
+/** Maps any written name to one of CALLOUT_TYPES; another name is a callout with its own name and becomes `note`. */
 export function resolveCalloutType(raw) {
   const t = raw.toLowerCase();
   if (CALLOUT_TYPES.includes(t)) return { type: t, known: true };
@@ -33,7 +54,31 @@ export function resolveCalloutType(raw) {
   return { type: "note", known: false };
 }
 
-const HEAD = /^\[!([A-Za-z][\w-]*)\]([+-])?[ \t]*([^\n]*)(?:\n([\s\S]*))?$/;
+// `[!name]{attributes}±` followed by a space, a tab or the line end. The name is any text without `]`.
+const HEAD = /^\[!([^\]\n]*)\](?:\{([^{}\n]*)\})?([+-])?(?:[ \t]+([^\n]*))?(?:\n([\s\S]*))?$/;
+
+/** The color and the icon named by the classes of `{.red.home}`; an unknown class is ignored, the first of each kind wins. */
+export function parseCalloutAttributes(text) {
+  let color = "";
+  let icon = "";
+  for (const word of text.split(/[ \t]+/)) {
+    if (!word.startsWith(".")) continue;
+    for (const name of word.split(".")) {
+      if (!color && CALLOUT_COLORS.includes(name)) color = name;
+      else if (!icon && own(CALLOUT_ICONS, name)) icon = name;
+    }
+  }
+  return { color, icon };
+}
+
+const SVG_OPEN =
+  '<svg class="callout-icon" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" ' +
+  'stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">';
+
+/** The markup of an icon of CALLOUT_ICONS. */
+export function calloutIconSvg(name) {
+  return SVG_OPEN + CALLOUT_ICONS[name] + "</svg>";
+}
 
 const cap = (s) => s.charAt(0).toUpperCase() + s.slice(1);
 
@@ -49,12 +94,21 @@ export default function calloutsPlugin(md) {
       const m = HEAD.exec(inl.content);
       if (!m) continue;
 
-      const raw = m[1];
-      const fold = m[2] || "";
-      const { type, known } = resolveCalloutType(raw);
-      const rest = m[4] === undefined ? "" : m[4];
-      let title = m[3].trim();
-      if (!title) title = known ? own(labels, "callout." + type) || cap(type) : cap(raw);
+      const name = m[1].trim();
+      if (!name) continue;
+      const fold = m[3] || "";
+      const { type, known } = resolveCalloutType(name);
+      const rest = m[5] === undefined ? "" : m[5];
+      const written = m[4] === undefined ? "" : m[4].trim();
+      let title = written;
+      if (!title) title = known ? own(labels, "callout." + type) || cap(type) : name;
+
+      // `{…}` right behind the name: only the icon it names is shown (none for `{}`); without it a built-in type
+      // has its default icon and a custom name none. The color is the one it names or the default of the type.
+      const attrs = m[2] === undefined ? null : parseCalloutAttributes(m[2]);
+      const [defaultColor, defaultIcon] = CALLOUT_DEFAULTS[type];
+      const color = (attrs && attrs.color) || defaultColor;
+      const icon = attrs ? attrs.icon : known ? defaultIcon : "";
 
       // matching blockquote_close
       let depth = 0;
@@ -73,12 +127,14 @@ export default function calloutsPlugin(md) {
       t[i].tag = tag;
       t[close].tag = tag;
       t[i].attrJoin("class", `callout callout-${type}`);
-      t[i].attrSet("data-callout", raw.toLowerCase());
+      t[i].attrSet("data-callout", name.toLowerCase());
+      t[i].attrSet("data-callout-color", color);
       if (fold === "+") t[i].attrSet("open", "");
 
       const titleOpen = new state.Token("note62_callout_title_open", foldable ? "summary" : "div", 1);
       titleOpen.block = true;
       titleOpen.attrSet("class", "callout-title");
+      if (icon) titleOpen.meta = { icon };
       const titleInline = new state.Token("inline", "", 0);
       titleInline.content = title;
       titleInline.children = [];
@@ -106,7 +162,10 @@ export default function calloutsPlugin(md) {
     }
   });
 
-  md.renderer.rules.note62_callout_title_open = (tokens, idx, _o, _e, self) => self.renderToken(tokens, idx, _o);
+  md.renderer.rules.note62_callout_title_open = (tokens, idx, o, _e, self) => {
+    const icon = tokens[idx].meta && tokens[idx].meta.icon;
+    return self.renderToken(tokens, idx, o) + (icon ? calloutIconSvg(icon) : "");
+  };
   md.renderer.rules.note62_callout_title_close = (tokens, idx, _o, _e, self) => self.renderToken(tokens, idx, _o);
   md.renderer.rules.note62_callout_body_open = (tokens, idx, _o, _e, self) => self.renderToken(tokens, idx, _o);
   md.renderer.rules.note62_callout_body_close = (tokens, idx, _o, _e, self) => self.renderToken(tokens, idx, _o);

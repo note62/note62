@@ -8,6 +8,8 @@
 "callout.bug" = "Bug";
 "callout.example" = "Example";
 "callout.quote" = "Quote";
+"callout.you" = "You";
+"callout.agent" = "Agent";
 "task.open" = "Open task";
 "task.progress" = "Task in progress";
 "task.done" = "Completed task";
