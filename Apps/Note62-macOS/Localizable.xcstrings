@@ -1105,6 +1105,22 @@
         }
       }
     },
+    "Some files are changing on the server or wait for a lock, so this Mac may hold an older version of them. Wait a moment and try again.": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Některé soubory se na serveru mění nebo čekají na zámek, takže tento Mac může mít jejich starší verzi. Chvíli počkejte a zkuste to znovu."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Some files are changing on the server or wait for a lock, so this Mac may hold an older version of them. Wait a moment and try again."
+          }
+        }
+      }
+    },
     "Some files change on the server or wait for a lock and could not be uploaded now. Try again in a moment. Nothing was changed.": {
       "localizations": {
         "cs": {

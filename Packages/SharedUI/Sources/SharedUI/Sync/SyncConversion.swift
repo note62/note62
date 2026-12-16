@@ -65,6 +65,9 @@ public enum SyncConversionBlocker: Equatable, Sendable {
     case failure
     /// Some files could not be transferred.
     case failedFiles
+    /// The last run left files for later (they change on the server or wait for a lock): this Mac may hold an older
+    /// version of them.
+    case deferred
     case conflicts
     /// Names that differ only in letter case, or that the server holds in a form that cannot be synchronized.
     case incomplete
@@ -143,6 +146,7 @@ extension SyncService {
         guard account.isEnabled else { return .syncOff }
         if failure != nil { return .failure }
         if !failedFiles.isEmpty { return .failedFiles }
+        if !deferredFiles.isEmpty { return .deferred }
         if openConflicts > 0 { return .conflicts }
         if !collisions.isEmpty || listingIssueGroups.contains(where: \.affectsSynchronization) { return .incomplete }
         if lastRun == nil { return .notSynchronized }
@@ -165,18 +169,21 @@ extension SyncService {
     ) async throws -> PreparedConversion {
         guard conversion == nil else { throw SyncConversionProblem.alreadyRunning }
         try validate(direction, password: password, acknowledged: acknowledged)
+        // The account and its credentials as they are now, read together (another window may change them meanwhile): the
+        // new place is judged by them, and they are checked again before anything is sent to it.
+        let base = try await accountSnapshot()
         var place = target.account
         // What the old place's credentials and extra headers (tokens) hold goes only to the same server.
-        let sameServer = place.kind == account.kind && place.hostKey != nil && place.hostKey == account.hostKey
-        place.customHeaderNames = place.kind == .webDAV && sameServer ? account.customHeaderNames : []
-        guard !place.sharesPlace(with: account) else { throw SyncConversionProblem.samePlace }
+        let sameServer =
+            place.kind == base.account.kind && place.hostKey != nil && place.hostKey == base.account.hostKey
+        place.customHeaderNames = place.kind == .webDAV && sameServer ? base.account.customHeaderNames : []
+        guard !place.sharesPlace(with: base.account) else { throw SyncConversionProblem.samePlace }
         // The vault of this Mac is the copy that is uploaded: it must be complete.
         try await requireUpToDate()
 
-        let secret = try await conversionSecret(for: target, kind: place.kind, sameServer: sameServer)
-        let storedHeaders: [String: String]
-        do { storedHeaders = try await credentials.headerValues(for: vault.id) } catch { throw Self.keychain(error) }
-        let headers = try Self.effectiveHeaders(of: place, typed: [:], stored: storedHeaders)
+        let secret = try conversionSecret(for: target, kind: place.kind, sameServer: sameServer, stored: base.secret)
+        let headers = try Self.effectiveHeaders(of: place, typed: [:], stored: base.headers)
+        try await requireUnchanged(since: base)
         let tested: SyncAccount
         do { tested = try await backend.probe(place, secret: secret, headers: headers) } catch {
             throw SyncConversionProblem.connection(SyncFailure(error))
@@ -189,9 +196,10 @@ extension SyncService {
             let made = try VaultEncryption.makeVault(password: password, configuration: encryption)
             return PreparedConversion(
                 direction: direction, recoveryKey: made.recoveryKey, target: tested, secret: secret, headers: headers,
-                newVault: made, previousVaultID: nil, base: account)
+                newVault: made, previousVaultID: nil, base: base.account)
         case .decrypt:
             // The right password is the proof that the user may publish the data.
+            try await requireUnchanged(since: base)
             let current = try await rawAdapter()
             let state = try await mapped { try await VaultEncryption.inspect(current) }
             guard case .encrypted(let header, _) = state else { throw SyncSetupError.encryption(.serverNotEncrypted) }
@@ -200,7 +208,7 @@ extension SyncService {
             }
             return PreparedConversion(
                 direction: direction, recoveryKey: nil, target: tested, secret: secret, headers: headers,
-                newVault: nil, previousVaultID: header.vaultID, base: account)
+                newVault: nil, previousVaultID: header.vaultID, base: base.account)
         }
     }
 
@@ -213,6 +221,9 @@ extension SyncService {
         // The app is quitting: no new conversion starts while the running ones are being cancelled.
         guard !Self.isTerminating else { throw SyncConversionError(problem: .cancelled, leftovers: 0) }
         conversion = SyncConversionProgress(phase: .checking)
+        // Reports of an earlier conversion that arrive late, and its numbers, do not count for this one.
+        conversionRunID += 1
+        conversionSequence = 0
         let task = Task { try await self.performConversion(prepared) }
         conversionTask = task
         defer {
@@ -295,11 +306,12 @@ extension SyncService {
                 destination = PlaintextGuardAdapter(place.adapter)
             }
             let sequencer = ProgressSequencer()
+            let run = conversionRunID
             uploaded = try await backend.convert(
                 vault: vault, to: destination, target: prepared.target, principal: prepared.secret.identity,
                 progress: { [weak self] progress in
                     let sequence = sequencer.next()
-                    Task { @MainActor in self?.report(progress, sequence: sequence) }
+                    Task { @MainActor in self?.report(progress, sequence: sequence, run: run) }
                 })
             // A new place that is the old one under another name (an alias) shows the written objects in the old one.
             try await requireDistinct(place, from: old)
@@ -381,9 +393,10 @@ extension SyncService {
         if !fresh { throw SyncConversionProblem.notReady(.notSynchronized) }
     }
 
-    private func report(_ progress: VaultConversion.Progress, sequence: Int) {
+    func report(_ progress: VaultConversion.Progress, sequence: Int, run: Int) {
         // The hops to the main actor may arrive in another order than the engine reported them.
-        guard conversion != nil, conversion?.phase != .switching, sequence > conversionSequence else { return }
+        guard run == conversionRunID, conversion != nil, conversion?.phase != .switching, sequence > conversionSequence
+        else { return }
         conversionSequence = sequence
         let phase: SyncConversionProgress.Phase =
             switch progress.phase {
@@ -453,17 +466,34 @@ extension SyncService {
         return removed
     }
 
+    /// The account, its credentials and its extra headers, read in one go (no change of the account runs meanwhile).
+    private func accountSnapshot() async throws -> AccountSnapshot {
+        try await exclusive {
+            let secret: SyncSecret?
+            do { secret = try await credentials.secret(for: vault.id) } catch { throw Self.keychain(error) }
+            let headers: [String: String]
+            do { headers = try await credentials.headerValues(for: vault.id) } catch { throw Self.keychain(error) }
+            return AccountSnapshot(account: account, secret: secret, headers: headers)
+        }
+    }
+
+    /// Nothing of the account or its credentials changed since `snapshot` (another window saved another server).
+    private func requireUnchanged(since snapshot: AccountSnapshot) async throws {
+        let now = try await accountSnapshot()
+        guard now.account.sameConnection(as: snapshot.account), now.account.isEncrypted == snapshot.account.isEncrypted,
+            now.secret == snapshot.secret, now.headers == snapshot.headers
+        else { throw SyncConversionProblem.accountChanged }
+    }
+
     private func conversionSecret(
-        for target: ConversionTarget, kind: SyncAdapterKind, sameServer: Bool
-    ) async throws -> SyncSecret {
+        for target: ConversionTarget, kind: SyncAdapterKind, sameServer: Bool, stored: SyncSecret?
+    ) throws -> SyncSecret {
         if let typed = target.secret {
             guard typed.kind == kind else { throw SyncSetupError.missingCredentials }
             return typed
         }
         // The stored credentials of the old place are not sent to another server.
         guard sameServer else { throw SyncConversionProblem.credentialsRequired }
-        let stored: SyncSecret?
-        do { stored = try await credentials.secret(for: vault.id) } catch { throw Self.keychain(error) }
         guard let stored, stored.kind == kind else { throw SyncSetupError.missingCredentials }
         return stored
     }
@@ -509,66 +539,5 @@ extension SyncService {
             }
         default: return .connection(SyncFailure(error))
         }
-    }
-}
-
-/// Numbers what the engine reports, in the order it reports it.
-private final class ProgressSequencer: @unchecked Sendable {
-    private let lock = NSLock()
-    private var value = 0
-    func next() -> Int {
-        lock.withLock {
-            value += 1; return value
-        }
-    }
-}
-
-/// A conversion that was going on when the app ended (a crash, quitting): something may be left at the new place.
-public struct InterruptedConversion: Codable, Equatable, Sendable {
-    public var direction: EncryptionConversion
-    /// The address of the new place (no secret).
-    public var address: String
-    public var date: Date
-
-    public init(direction: EncryptionConversion, address: String, date: Date) {
-        self.direction = direction
-        self.address = address
-        self.date = date
-    }
-}
-
-extension SyncService {
-    /// The notice of an interrupted conversion is read; the user has been told.
-    public func dismissInterruptedConversion() {
-        backend.clearConversionNotice(vault: vault.id)
-        interruptedConversion = nil
-    }
-
-    /// Whether a conversion runs in any vault of the app (quitting would cancel it).
-    public static var isAnyConversionRunning: Bool { sharedServices.contains { $0.isConverting } }
-
-    /// Whether a running conversion is switching the account (it cannot be cancelled any more, and ends in a moment).
-    public static var isAnyConversionSwitching: Bool { sharedServices.contains { $0.conversion?.phase == .switching } }
-
-    /// Whether a conversion runs that can still be cancelled (it is not switching the account).
-    public static var isAnyConversionCancellable: Bool {
-        sharedServices.contains { $0.isConverting && $0.conversion?.phase != .switching }
-    }
-
-    /// The app is quitting (``cancelAllConversions()`` was called): no conversion starts any more.
-    static var isTerminating = false
-
-    /// Cancels the conversions that can still be cancelled (quitting the app) and lets no new one start.
-    public static func cancelAllConversions() {
-        isTerminating = true
-        for service in sharedServices where service.isConverting && service.conversion?.phase != .switching {
-            service.cancelConversion()
-        }
-    }
-
-    /// Waits until no conversion runs (they clean up the new place when cancelled), at most `seconds`.
-    public static func waitForConversionsToEnd(seconds: Double) async {
-        let deadline = Date().addingTimeInterval(seconds)
-        while isAnyConversionRunning, Date() < deadline { try? await Task.sleep(for: .milliseconds(100)) }
     }
 }

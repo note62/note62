@@ -45,11 +45,16 @@ public final class ConversionPlace: @unchecked Sendable {
                 guard let current else { continue }
                 if let version = entry.version {
                     if !RemoteVersion.same(current.version, version) { continue }
-                } else if current.size != entry.size {
-                    // A write whose answer was lost: only an object of the size that was sent is taken for ours. Another
-                    // one is not removed, but it is reported: it may be ours after all.
-                    remaining.append(entry.path)
-                    continue
+                } else {
+                    // A write whose answer was lost: only an object with the content that was sent is taken for ours (an
+                    // object of the same size, such as the header of another conversion, is not). Whatever cannot be
+                    // proved ours is not removed but reported: it may be ours after all.
+                    guard current.size == entry.size, let file = try? await raw.read(entry.path),
+                        ContentHash.sha256Hex(file.data) == entry.hash
+                    else {
+                        remaining.append(entry.path)
+                        continue
+                    }
                 }
                 try await raw.delete(entry.path, ifVersion: entry.version ?? current.version)
             } catch {
@@ -65,6 +70,8 @@ public final class ConversionPlace: @unchecked Sendable {
         var version: String?
         /// The size of what was sent.
         var size: Int64
+        /// The SHA-256 of what was sent, to prove an object ours when no version is known.
+        var hash: String
     }
 
     final class Log: @unchecked Sendable {
@@ -73,11 +80,13 @@ public final class ConversionPlace: @unchecked Sendable {
 
         var entries: [Entry] { lock.withLock { Array(written.values) } }
         var paths: [String] { lock.withLock { Array(written.keys) } }
-        func wrote(_ path: String, version: String, size: Int64) {
-            lock.withLock { written[path] = Entry(path: path, version: version, size: size) }
+        func wrote(_ path: String, version: String, size: Int64, hash: String = "") {
+            lock.withLock { written[path] = Entry(path: path, version: version, size: size, hash: hash) }
         }
-        func maybeWrote(_ path: String, size: Int64) {
-            lock.withLock { if written[path] == nil { written[path] = Entry(path: path, version: nil, size: size) } }
+        func maybeWrote(_ path: String, size: Int64, hash: String) {
+            lock.withLock {
+                if written[path] == nil { written[path] = Entry(path: path, version: nil, size: size, hash: hash) }
+            }
         }
         func removed(_ path: String) { lock.withLock { written[path] = nil } }
     }
@@ -107,7 +116,7 @@ private struct RecordingAdapter: SyncAdapter {
         } catch let error as SyncAdapterError {
             // A refused condition or a refused request wrote nothing; a lost answer may have.
             switch error {
-            case .network, .server: log.maybeWrote(path, size: Int64(data.count))
+            case .network, .server: log.maybeWrote(path, size: Int64(data.count), hash: ContentHash.sha256Hex(data))
             default: break
             }
             throw error

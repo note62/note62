@@ -318,6 +318,11 @@ struct SyncConversionBlockerText: View {
             Text("The last synchronization failed. Fix that first: the vault on this Mac must be a complete copy.")
         case .failedFiles:
             Text("Some files could not be synchronized. Fix that first: the vault on this Mac must be a complete copy.")
+        case .deferred:
+            Text(
+                // swiftlint:disable:next line_length
+                "Some files are changing on the server or wait for a lock, so this Mac may hold an older version of them. Wait a moment and try again."
+            )
         case .conflicts:
             Text("There are conflicts that wait for you. Resolve them first.")
         case .incomplete:

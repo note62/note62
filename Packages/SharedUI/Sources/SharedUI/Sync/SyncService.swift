@@ -117,6 +117,11 @@ public final class SyncService {
     @ObservationIgnored var conversionTask: Task<ConversionResult, any Error>?
     /// The number of the latest progress report taken (the reports hop to the main actor and may arrive out of order).
     @ObservationIgnored var conversionSequence = 0
+    /// Tells the progress reports of this conversion from those of an earlier one that arrive late.
+    @ObservationIgnored var conversionRunID = 0
+    /// Files the last run left for later (they change on the server, or wait for a lock): this Mac may hold an older
+    /// version of them, so it is not a complete copy yet.
+    public internal(set) var deferredFiles: [String] = []
     /// A conversion that was going on when the app ended: something may be left at its new place (`SyncConversion.swift`).
     public internal(set) var interruptedConversion: InterruptedConversion?
 
@@ -377,6 +382,7 @@ public final class SyncService {
             // A run with files that failed is never hidden by a later one that found nothing: the user must see it.
             if Self.shouldShow(report, replacing: lastReport) { lastReport = report }
             failedFiles = report.failed
+            deferredFiles = report.deferred + report.lockDeferred
             collisions = report.collisions
             listingIssues = report.listingIssues
             lastRun = clock()
@@ -536,6 +542,7 @@ public final class SyncService {
     func clearState() {
         failure = nil
         failedFiles = []
+        deferredFiles = []
         collisions = []
         listingIssues = []
         consecutiveFailures = 0

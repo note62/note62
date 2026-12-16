@@ -166,6 +166,71 @@ import VaultKit
         #expect(!mac.service.account.isEncrypted)
     }
 
+    @Test func filesTheLastRunLeftForLaterMeanTheVaultIsNotACompleteCopy() async throws {
+        let mac = try await base.plainMac(InMemoryRemoteServer(), newPlace: InMemoryRemoteServer())
+        #expect(mac.service.conversionBlocker == nil)
+        mac.service.deferredFiles = ["Ideas.md"]
+        #expect(mac.service.conversionBlocker == .deferred)
+        mac.service.clearState()
+        #expect(mac.service.deferredFiles.isEmpty)
+    }
+
+    @Test func progressOfAnEarlierConversionAndOldNumbersDoNotCountForTheNextOne() async throws {
+        let mac = try await base.plainMac(InMemoryRemoteServer(), newPlace: InMemoryRemoteServer())
+        let service = mac.service
+        service.conversion = SyncConversionProgress(phase: .checking)
+        service.conversionRunID = 3
+        service.conversionSequence = 0
+        let report = VaultConversion.Progress(phase: .uploading, handled: 2, total: 5)
+
+        service.report(report, sequence: 1, run: 2)
+        #expect(service.conversion?.phase == .checking)
+        service.report(report, sequence: 1, run: 3)
+        #expect(service.conversion == SyncConversionProgress(phase: .uploading, handled: 2, total: 5))
+        // The same number again (or an older one) of the same run is late.
+        service.report(VaultConversion.Progress(phase: .verifying), sequence: 1, run: 3)
+        #expect(service.conversion?.phase == .uploading)
+    }
+
+    @Test func aRepeatedConversionStartsItsNumbersAgain() async throws {
+        let old = InMemoryRemoteServer()
+        let new = InMemoryRemoteServer()
+        let mac = try await base.plainMac(old, newPlace: new)
+        mac.backend.adapterHooks.setFault { operation, _ in operation == "write" ? .networkBefore : nil }
+        let first = try await mac.service.prepareConversion(
+            .encrypt, to: base.newTarget(), password: testVaultPassword, acknowledged: true)
+        await #expect(throws: SyncConversionError.self) { _ = try await mac.service.runConversion(first) }
+        mac.backend.adapterHooks.setFault(nil)
+        mac.service.conversionSequence = 500  // what an earlier run left
+
+        let second = try await mac.service.prepareConversion(
+            .encrypt, to: base.newTarget(), password: testVaultPassword, acknowledged: true)
+        _ = try await mac.service.runConversion(second)
+        // The numbers of the second run began again, so its reports were taken (it ends at its own highest).
+        #expect(mac.service.conversionSequence < 500)
+    }
+
+    @Test func credentialsThatChangeWhileTheConversionIsPreparedStopIt() async throws {
+        let old = InMemoryRemoteServer()
+        let new = InMemoryRemoteServer()
+        let mac = try await base.plainMac(old, newPlace: new)
+        let stores = mac.stores
+        let vault = mac.vault.id
+        let other = SyncSecret.webDAV(user: "other", password: "another-horse-battery")
+        let once = FaultSwitch()
+        // Another window saves other credentials while the synchronization before the conversion runs.
+        mac.backend.adapterHooks.setInterleave { operation, _ in
+            if operation == "list", once.write() == 1 { try? await stores.setSecret(other, for: vault) }
+        }
+
+        await #expect(throws: SyncConversionProblem.accountChanged) {
+            _ = try await mac.service.prepareConversion(
+                .encrypt, to: base.newTarget(), password: testVaultPassword, acknowledged: true)
+        }
+        mac.backend.adapterHooks.setInterleave(nil)
+        #expect(await new.paths().isEmpty)
+    }
+
     // MARK: A conversion that the app did not survive
 
     @Test func anInterruptedConversionIsToldAtTheNextStartAndTheNoticeGoesWhenItEndsWell() async throws {
