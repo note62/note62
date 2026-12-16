@@ -44,6 +44,17 @@ import VaultKit
         #expect(!AgentStepDescriber.isSafeErrorText("cannot read alias: denied", visibility: visibility))
         #expect(!AgentStepDescriber.isSafeErrorText("cannot read folderlink: denied", visibility: visibility))
         #expect(AgentStepDescriber.isSafeErrorText("cannot read plain: denied", visibility: visibility))
+        // The same word with the marks around it that a text puts there.
+        for spelling in [
+            "./alias", "../Vault/alias", "\"alias\"", "(alias)", "alias,", "'./folderlink'", "(../Vault/folderlink),",
+        ] {
+            #expect(
+                !AgentStepDescriber.isSafeErrorText("failed at \(spelling) now", visibility: visibility), "\(spelling)")
+        }
+        for spelling in ["./plain", "../Vault/plain", "\"plain\"", "(plain)", "plain,", ".hidden"] {
+            #expect(
+                AgentStepDescriber.isSafeErrorText("failed at \(spelling) now", visibility: visibility), "\(spelling)")
+        }
         // A text with more different words than a message of this size has is not trusted.
         let many = (0..<700).map { "w\($0)" }.joined(separator: " ")
         #expect(!AgentStepDescriber.isSafeErrorText(many, visibility: visibility))

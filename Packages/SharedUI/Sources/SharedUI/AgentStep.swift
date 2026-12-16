@@ -472,32 +472,6 @@ enum AgentStepDescriber {
         return finalize(AgentStep(.searchNotes, targets), inputSafe: safe && titleSafe)
     }
 
-    /// Whether the text of an error names nothing the agent may not see: no protected name in any spelling (as in
-    /// `namesProtected`) and no word that is a path to a protected note, folder or the index. The text of a failed
-    /// command can hold what the command printed (`cat Private.md` that failed half way), so this is the filter between
-    /// that and the panel and the history. It is not a proof: a text that holds the content of a note without naming it
-    /// cannot be told, which is why the text is short and why it is shown only when the call itself is open.
-    static func isSafeErrorText(_ text: String, visibility: AgentStepVisibility) -> Bool {
-        guard text.count <= textLimit, !namesProtected(text, visibility: visibility) else { return false }
-        let separators = CharacterSet.whitespacesAndNewlines.union(CharacterSet(charactersIn: "\"'`()[]<>,;:=|&"))
-        // Every word may be a path in the vault, also one without a slash or an extension: a symbolic link inside the
-        // vault (`alias`) leads to a note or a folder the agent may not see under another name. The words are looked up
-        // once each; a text with more of them than a message of this size has is not trusted.
-        var words = Set<String>()
-        for word in text.components(separatedBy: separators) where !word.isEmpty {
-            let path = word.trimmingCharacters(in: CharacterSet(charactersIn: ".!?,"))
-            if !path.isEmpty { words.insert(path) }
-        }
-        guard words.count <= maxCheckedWords else { return false }
-        for path in words {
-            if case .protected = target(path: path, folder: false, visibility) { return false }
-        }
-        return true
-    }
-
-    /// The most different words of an error text that are looked up as paths.
-    static let maxCheckedWords = 600
-
     /// The title the agent gave a call is a sentence, not a command: it is only checked for protected names.
     private static func titleIsSafe(_ title: String?, _ visibility: AgentStepVisibility) -> Bool {
         guard let title else { return true }
