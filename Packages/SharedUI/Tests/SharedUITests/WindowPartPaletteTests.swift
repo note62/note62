@@ -1,0 +1,58 @@
+import Foundation
+import SwiftUI
+import Testing
+import ThemeKit
+
+@testable import SharedUI
+
+@Suite struct WindowPartPaletteTests {
+    private static let areas: [ThemePalette.Area] = [
+        .rail, .sidebar, .tabBar, .activeTab, .noteBar, .inspector, .statusBar,
+    ]
+
+    private func palette(
+        _ theme: Theme, _ appearance: Appearance, options: [String: OptionValue] = [:]
+    ) -> ThemePalette {
+        ThemePalette(ActiveTheme(theme: theme, appearance: appearance, accent: nil, options: options))
+    }
+
+    /// The window of a theme that sets no window token looks as before: every part has the general palette.
+    @Test(arguments: Theme.builtIn.map(\.id), Appearance.allCases)
+    func aThemeWithoutWindowTokensHasTheSamePaletteInEveryPart(id: String, appearance: Appearance) throws {
+        let theme = try #require(Theme.builtIn.first { $0.id == id })
+        let setsToken = ColorToken.allCases.contains { $0.isWindowPart && theme.defines($0, in: appearance) }
+        guard !setsToken else { return }
+        let base = palette(theme, appearance)
+        for area in Self.areas {
+            #expect(base.scoped(to: area) == base, "\(id) \(appearance) \(area)")
+        }
+        #expect(base.parts.treeDimFolder == nil)
+    }
+
+    @Test func theTintedChromeFollowsTheBarsTheThemeDoesNotColorItself() {
+        let tinted = palette(.note62, .light, options: ["tintedChrome": .bool(true), "chromeAmount": .number(0.2)])
+        let plain = palette(.note62, .light)
+        #expect(tinted.chrome != plain.chrome)
+        for area in [ThemePalette.Area.rail, .sidebar, .tabBar, .statusBar] {
+            #expect(tinted.scoped(to: area).chrome == tinted.chrome, "\(area)")
+        }
+        #expect(tinted.scoped(to: .sidebar) != plain.scoped(to: .sidebar))
+    }
+
+    @Test func aThemeThatSetsWindowTokensChangesOnlyThoseParts() throws {
+        let theme = try Theme(
+            json: Data(
+                ##"""
+                {"id": "parts", "name": "Parts", "version": "1.0.0", "appearances": ["light"],
+                 "tokens": {"light": {"statusBar": {"bg": "#1F3A63", "fg": "#DCE6F5"},
+                                      "tree": {"selection": {"bg": "#D1D7E3"}, "dimFolder": "#ACACAC"}}}}
+                """##.utf8))
+        let base = palette(theme, .light)
+        #expect(base.scoped(to: .statusBar).chrome != base.chrome)
+        #expect(base.scoped(to: .statusBar).muted != base.muted)
+        #expect(base.scoped(to: .sidebar).accentSoft != base.accentSoft)
+        #expect(base.scoped(to: .sidebar).chrome == base.chrome)
+        #expect(base.scoped(to: .tabBar) == base)
+        #expect(base.parts.treeDimFolder != nil)
+    }
+}

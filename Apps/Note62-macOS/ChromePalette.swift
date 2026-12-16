@@ -24,3 +24,19 @@ private struct ChromeFont: ViewModifier {
         content.font(chrome.font(size, weight))
     }
 }
+
+extension View {
+    /// The palette of a part of the window (docs/14): the colors of its tokens instead of the general ones.
+    func chromeArea(_ area: ChromePalette.Area) -> some View {
+        modifier(ChromeArea(area: area))
+    }
+}
+
+private struct ChromeArea: ViewModifier {
+    let area: ChromePalette.Area
+    @Environment(\.chrome) private var chrome
+
+    func body(content: Content) -> some View {
+        content.environment(\.chrome, chrome.scoped(to: area))
+    }
+}

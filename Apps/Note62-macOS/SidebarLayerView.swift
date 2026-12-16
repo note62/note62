@@ -34,6 +34,7 @@ struct SidebarLayerView: View {
             session: session, model: model, section: section, width: width, lockFlow: $lockFlow,
             refactor: $refactor, pin: pin, takesFocus: true, openTag: openTag
         )
+        .chromeArea(.sidebar)
         .overlay(alignment: .trailing) { chrome.hairline.frame(width: 1) }
         // The shadow falls to the right only, over the note; the ribbon stays clean.
         .overlay(alignment: .trailing) {

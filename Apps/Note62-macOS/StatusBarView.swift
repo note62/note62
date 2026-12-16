@@ -190,7 +190,7 @@ struct StatusItemButton<Label: View>: View {
     var body: some View {
         Button(action: action) {
             label()
-                .foregroundStyle(hovering && isEnabled ? chrome.text : chrome.muted)
+                .foregroundStyle(hovering && isEnabled ? chrome.text : chrome.parts.statusBarIcon)
                 .opacity(isEnabled ? 1 : 0.5)
                 .padding(.horizontal, 5)
                 .frame(height: 20)

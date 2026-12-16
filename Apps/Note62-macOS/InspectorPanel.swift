@@ -66,7 +66,7 @@ struct InspectorPanel: View {
             content
         }
         .frame(maxHeight: .infinity, alignment: .top)
-        .background(chrome.chrome.opacity(0.5).background(chrome.background))
+        .background(chrome.parts.inspectorBackground.background(chrome.background))
     }
 
     private var bar: some View {
@@ -118,7 +118,11 @@ private struct InspectorTabButton: View {
     var body: some View {
         Button(action: action) {
             AppIconView(item.symbol, size: 14.5)
-                .foregroundStyle(isSelected ? chrome.accentText : (hovering ? chrome.text : chrome.muted))
+                .foregroundStyle(
+                    isSelected
+                        ? chrome.parts.inspectorTabIconActive
+                        : (hovering ? chrome.text : chrome.parts.inspectorTabIcon)
+                )
                 .frame(width: 28, height: 26)
                 .background(
                     RoundedRectangle(cornerRadius: 6)

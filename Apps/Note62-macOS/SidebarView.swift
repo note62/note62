@@ -450,6 +450,11 @@ struct SidebarRow: View {
     @Environment(\.chrome) private var chrome
     @State private var hovering = false
 
+    /// The color of the dimmed row when the theme sets one (`tree.dimFolder`).
+    private var dimColor: Color? { dimmed ? chrome.parts.treeDimFolder : nil }
+
+    private var nameColor: Color { row.item.isFolder ? chrome.parts.treeFolder : chrome.parts.treeFile }
+
     static func symbol(for item: TreeItem) -> AppIcon {
         switch item.kind {
         case .folder: .folder
@@ -481,7 +486,7 @@ struct SidebarRow: View {
                 Color.clear.frame(width: 14, height: 20)
             }
             AppIconView(Self.symbol(for: row.item), size: 13)
-                .foregroundStyle(isSelected ? chrome.accentText : chrome.muted)
+                .foregroundStyle(isSelected ? chrome.accentText : (dimColor ?? chrome.parts.treeIcon))
                 .frame(width: 15)
             Text(row.item.displayName)
                 .lineLimit(1)
@@ -498,8 +503,9 @@ struct SidebarRow: View {
             }
         }
         .chromeFont(12.5, isSelected || boldFolder ? .semibold : .regular)
-        .foregroundStyle(isSelected ? chrome.accentText : chrome.text)
-        .opacity(dimmed ? 0.55 : 1)
+        .foregroundStyle(isSelected ? chrome.accentText : (dimColor ?? nameColor))
+        // A theme that colors the dimmed folders itself (`tree.dimFolder`) gives the color; otherwise the row fades.
+        .opacity(dimmed && chrome.parts.treeDimFolder == nil ? 0.55 : 1)
         .padding(.leading, 2 + CGFloat(row.depth) * 13)
         .padding(.trailing, 6)
         .frame(maxWidth: .infinity, minHeight: 24, maxHeight: 24, alignment: .leading)

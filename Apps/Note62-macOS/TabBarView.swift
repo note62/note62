@@ -203,6 +203,10 @@ private struct TabItemView: View {
                 UnevenRoundedRectangle(topLeadingRadius: 8, topTrailingRadius: 8)
                     .fill(chrome.background)
                     .overlay { TabOutline(radius: 8).stroke(chrome.hairline, lineWidth: 1) }
+                    // The line on the top edge (`tab.active.indicator`): transparent unless the theme sets it.
+                    .overlay(alignment: .top) {
+                        chrome.parts.tabActiveIndicator.frame(height: 2).padding(.horizontal, 8)
+                    }
                     .padding(.bottom, -1)
             } else if hovering {
                 UnevenRoundedRectangle(topLeadingRadius: 8, topTrailingRadius: 8).fill(chrome.hover)

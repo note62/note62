@@ -266,12 +266,12 @@ private struct UserMessage: View {
             VStack(alignment: .trailing, spacing: 4) {
                 Text(text)
                     .chromeFont(12.5)
-                    .foregroundStyle(chrome.background)
+                    .foregroundStyle(chrome.parts.agentUserText)
                     .textSelection(.enabled)
                     .padding(.horizontal, 13)
                     .padding(.vertical, 10)
                     .background(
-                        chrome.text,
+                        chrome.parts.agentUserBackground,
                         in: UnevenRoundedRectangle(
                             topLeadingRadius: 14, bottomLeadingRadius: 14, bottomTrailingRadius: 4,
                             topTrailingRadius: 14)
@@ -522,8 +522,8 @@ private struct AgentComposer: View {
         }
         .padding(.horizontal, 12)
         .padding(.vertical, 10)
-        .background(chrome.background, in: RoundedRectangle(cornerRadius: 14))
-        .overlay(RoundedRectangle(cornerRadius: 14).strokeBorder(chrome.border))
+        .background(chrome.parts.agentComposerBackground, in: RoundedRectangle(cornerRadius: 14))
+        .overlay(RoundedRectangle(cornerRadius: 14).strokeBorder(chrome.parts.agentComposerBorder))
         .padding(.horizontal, 16)
         .padding(.top, 4)
         .padding(.bottom, 16)
