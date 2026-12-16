@@ -1,0 +1,13 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1024 1024" width="1024" height="1024">
+<defs>
+<clipPath id="dot"><circle cx="512" cy="512" r="276"/></clipPath>
+<filter id="soft" x="-50%" y="-50%" width="200%" height="200%"><feGaussianBlur stdDeviation="27.6"/></filter>
+<mask id="shadow" maskUnits="userSpaceOnUse" x="-512" y="-512" width="2048" height="2048"><rect x="-512" y="-512" width="2048" height="2048" fill="#fff"/><circle cx="558.92" cy="558.92" r="276" fill="#000"/></mask>
+<mask id="light" maskUnits="userSpaceOnUse" x="-512" y="-512" width="2048" height="2048"><rect x="-512" y="-512" width="2048" height="2048" fill="#fff"/><circle cx="483.85" cy="483.85" r="276" fill="#000"/></mask>
+</defs>
+<circle cx="512" cy="512" r="276" fill="#1F6FEB"/>
+<g clip-path="url(#dot)">
+<g filter="url(#soft)" opacity="0.85"><circle cx="512" cy="512" r="442" fill="#04122E" mask="url(#shadow)"/></g>
+<g filter="url(#soft)" opacity="0.45"><circle cx="512" cy="512" r="442" fill="#FFFFFF" mask="url(#light)"/></g>
+</g>
+</svg>
