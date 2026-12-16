@@ -50,6 +50,7 @@ struct Note62App: App {
             AboutWindowView(updater: updater).environment(appearance)
         }
         .windowStyle(.hiddenTitleBar)
+        .windowBackgroundDragBehavior(.enabled)
         .windowResizability(.contentSize)
         Window("Licenses", id: WindowID.licenses) {
             LicensesWindowView().environment(appearance)

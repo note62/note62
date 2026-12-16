@@ -51,9 +51,9 @@ struct AboutWindowView: View {
         .fixedSize()
         .background(AboutBackground())
         .background(AboutWindowConfigurator())
+        .windowMinimizeBehavior(.disabled)
         .environment(\.chrome, chrome)
         .environment(\.colorScheme, .dark)
-        .preferredColorScheme(.dark)
         .tint(appearance.active(.dark, contrast).tint)
         .ignoresSafeArea()
     }
@@ -92,22 +92,24 @@ private struct AboutBackground: View {
     }
 }
 
-/// Leaves only the close button of the window (no minimize, no zoom) and lets the window be dragged by its background.
+/// Configures the window of the About view (only this one): dark appearance, transparent title bar, only the close
+/// button. Minimizing is disabled on the view and dragging by the background on the scene (`Note62App`).
 private struct AboutWindowConfigurator: NSViewRepresentable {
-    func makeNSView(context: Context) -> NSView {
-        let view = NSView()
-        DispatchQueue.main.async { [weak view] in
-            guard let window = view?.window else { return }
+    func makeNSView(context: Context) -> NSView { ConfiguratorView() }
+
+    func updateNSView(_ nsView: NSView, context: Context) {}
+
+    private final class ConfiguratorView: NSView {
+        override func viewDidMoveToWindow() {
+            super.viewDidMoveToWindow()
+            guard let window else { return }
+            window.appearance = NSAppearance(named: .darkAqua)
             window.titlebarAppearsTransparent = true
             window.titleVisibility = .hidden
-            window.isMovableByWindowBackground = true
             window.standardWindowButton(.miniaturizeButton)?.isHidden = true
             window.standardWindowButton(.zoomButton)?.isHidden = true
         }
-        return view
     }
-
-    func updateNSView(_ nsView: NSView, context: Context) {}
 }
 
 /// Replaces the system "About Note62" panel with the window above (one window: a second call only shows it).

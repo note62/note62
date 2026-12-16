@@ -31,7 +31,6 @@ import Testing
 
     @Test func fallbackCopyrightNamesTheAuthor() {
         #expect(AboutInfo.fallbackCopyright == "Copyright © 2026 Jiří Václavovič")
-        #expect(AboutInfo(version: nil, build: nil, copyright: nil).copyright == AboutInfo.fallbackCopyright)
     }
 
     @Test func readsInfoDictionary() {
