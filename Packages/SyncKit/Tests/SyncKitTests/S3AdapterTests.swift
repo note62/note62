@@ -191,6 +191,18 @@ import Testing
         #expect(await adapter.listingProblems() == [ListingIssue(kind: .nameNotNFC, name: "Cafe\u{301}.md")])
     }
 
+    @Test func removingANameNotInNFCDeletesTheKeyAsTheServerSpellsIt() async throws {
+        let fake = server()
+        let adapter = try await makeAdapter(fake)
+        try await adapter.removeUnaddressableName(ListingIssue(kind: .nameNotNFC, name: "Notes/Cafe\u{301}.md"))
+        let delete = try #require(fake.recordedRequests().last { $0.method == "DELETE" })
+        // The decomposed e (U+0065 U+0301), not the composed one (U+00E9).
+        #expect(delete.url.absoluteString.hasSuffix("/vault/Notes/Cafe%CC%81.md"))
+        await #expect(throws: SyncAdapterError.self) {
+            try await adapter.removeUnaddressableName(ListingIssue(kind: .duplicateName, name: "a.md"))
+        }
+    }
+
     @Test func aTruncatedListingThatDoesNotContinueIsAnError() async throws {
         let fake = server()
         let adapter = try await makeAdapter(fake)

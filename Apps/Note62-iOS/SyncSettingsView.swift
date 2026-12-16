@@ -10,6 +10,7 @@ struct SyncSettingsView: View {
     @State private var confirmsRemoval = false
     @State private var passwordMode: PasswordSheet.Mode?
     @State private var confirmsRenewal = false
+    @State private var confirmsRecoveryRemoval = false
     @Environment(\.themePalette) private var palette
 
     init(service: SyncService) {
@@ -45,7 +46,8 @@ struct SyncSettingsView: View {
                 testResult
             }
             SyncEncryptionSection(
-                model: model, service: service, passwordMode: $passwordMode, confirmsRenewal: $confirmsRenewal)
+                model: model, service: service, passwordMode: $passwordMode, confirmsRenewal: $confirmsRenewal,
+                confirmsRemoval: $confirmsRecoveryRemoval)
             enableSection
             if model.hasStoredSecret {
                 Section {
@@ -55,7 +57,10 @@ struct SyncSettingsView: View {
         }
         .scrollContentBackground(.hidden)
         .background(palette.background)
-        .encryptionDialogs(model: model, passwordMode: $passwordMode, confirmsRenewal: $confirmsRenewal)
+        .encryptionDialogs(
+            model: model, passwordMode: $passwordMode, confirmsRenewal: $confirmsRenewal,
+            confirmsRemoval: $confirmsRecoveryRemoval
+        )
         .navigationTitle("Server")
         .navigationBarTitleDisplayMode(.inline)
         .task { await model.load() }

@@ -459,6 +459,15 @@ public actor WebDAVAdapter: SyncAdapter {
         }
     }
 
+    public func removeUnaddressableName(_ issue: ListingIssue) async throws {
+        guard issue.kind == .nameNotNFC else { throw SyncAdapterError.rejected("not a name in another Unicode form") }
+        let response = try await session.send("DELETE", issue.name, normalizing: false)
+        switch response.status {
+        case 200, 202, 204, 404: return
+        default: throw WebDAVSession.failure(response, "DELETE", path: issue.name)
+        }
+    }
+
     // MARK: Helpers
 
     private func put(_ path: String, data: Data, condition: WriteCondition) async throws -> WebDAVResponse {

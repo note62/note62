@@ -365,6 +365,22 @@
         }
       }
     },
+    "Only the password opens the vault from now on, and a forgotten password cannot be reset. The old words stop working, except on a copy of the server made before (a backup).": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Vault od teď otevře jen heslo a zapomenuté heslo nepůjde nastavit znovu. Stará slova přestanou fungovat, kromě kopie serveru pořízené dřív (záloha)."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Only the password opens the vault from now on, and a forgotten password cannot be reset. The old words stop working, except on a copy of the server made before (a backup)."
+          }
+        }
+      }
+    },
     "Remote Agents": {
       "localizations": {
         "cs": {
@@ -397,6 +413,54 @@
         }
       }
     },
+    "Remove the Recovery Key": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Odebrat klíč pro obnovení"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Remove the Recovery Key"
+          }
+        }
+      }
+    },
+    "Remove the recovery key without a replacement?": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Odebrat klíč pro obnovení bez náhrady?"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Remove the recovery key without a replacement?"
+          }
+        }
+      }
+    },
+    "Remove the Recovery Key…": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Odebrat klíč pro obnovení…"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Remove the Recovery Key…"
+          }
+        }
+      }
+    },
     "Remove Token": {
       "localizations": {
         "cs": {
@@ -409,6 +473,54 @@
           "stringUnit": {
             "state": "translated",
             "value": "Remove Token"
+          }
+        }
+      }
+    },
+    "Replace the Server Copy": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Nahradit kopii na serveru"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Replace the Server Copy"
+          }
+        }
+      }
+    },
+    "Replace the Server Copy…": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Nahradit kopii na serveru…"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Replace the Server Copy…"
+          }
+        }
+      }
+    },
+    "Replace the version on the server with the local one?": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Nahradit verzi na serveru místní verzí?"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Replace the version on the server with the local one?"
           }
         }
       }
@@ -509,6 +621,22 @@
         }
       }
     },
+    "The file %@ is deleted from the server and the version in this vault is uploaded under the same name. The copy on the server cannot be restored.": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Soubor %@ se smaže ze serveru a verze z tohoto vaultu se nahraje pod stejným názvem. Kopii na serveru nelze obnovit."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The file %@ is deleted from the server and the version in this vault is uploaded under the same name. The copy on the server cannot be restored."
+          }
+        }
+      }
+    },
     "The image could not be read.": {
       "localizations": {
         "cs": {
@@ -569,6 +697,22 @@
           "stringUnit": {
             "state": "translated",
             "value": "The server does not offer an agent at this address. Check the address, and that the server has an agent set up."
+          }
+        }
+      }
+    },
+    "The server refused the change: %@": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Server změnu odmítl: %@"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The server refused the change: %@"
           }
         }
       }
@@ -649,6 +793,22 @@
           "stringUnit": {
             "state": "translated",
             "value": "The file is larger than %@."
+          }
+        }
+      }
+    },
+    "There is no file of this name in this vault, so the copy on the server is the only one and is not deleted. Rename it on the server.": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "V tomto vaultu není soubor tohoto názvu, takže kopie na serveru je jediná a nesmaže se. Přejmenujte ji na serveru."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "There is no file of this name in this vault, so the copy on the server is the only one and is not deleted. Rename it on the server."
           }
         }
       }
@@ -8421,6 +8581,22 @@
         }
       }
     },
+    "This name is not on the server any more, or it cannot be replaced.": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Tento název už na serveru není, nebo ho nelze nahradit."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "This name is not on the server any more, or it cannot be replaced."
+          }
+        }
+      }
+    },
     "This note is locked.": {
       "localizations": {
         "cs": {
@@ -8529,6 +8705,22 @@
           "stringUnit": {
             "state": "translated",
             "value": "This vault has no keys for locked notes yet."
+          }
+        }
+      }
+    },
+    "This vault has no recovery key. A forgotten password cannot be reset.": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Tento vault nemá klíč pro obnovení. Zapomenuté heslo nepůjde nastavit znovu."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "This vault has no recovery key. A forgotten password cannot be reset."
           }
         }
       }
@@ -8817,6 +9009,22 @@
           "stringUnit": {
             "state": "translated",
             "value": "Turn the synchronization off before you turn encryption on."
+          }
+        }
+      }
+    },
+    "Turn the synchronization on first.": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Nejdřív zapněte synchronizaci."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Turn the synchronization on first."
           }
         }
       }

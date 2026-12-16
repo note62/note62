@@ -138,6 +138,52 @@ import Testing
         }
     }
 
+    @Test func recoveryKeyCanBeRemovedWithoutAReplacement() async throws {
+        let server = InMemoryRemoteServer()
+        let created = try await createVault(on: server)
+        let recovery = try #require(created.recoveryKey)
+        try await putFile(created, "a.md", "alpha")
+        let filesBefore = await storedFiles(server)
+        let adapter = InMemorySyncAdapter(server: server)
+        try await VaultEncryption.removeRecoveryKey(on: adapter, key: created.key)
+        // The old words open nothing, there is no recovery key at all, the password and the data are untouched.
+        await #expect(throws: VaultEncryptionError.noRecoveryKey) {
+            try await VaultEncryption.unlock(adapter, recoveryKey: recovery, configuration: fastEncryption)
+        }
+        let opened = try await openVault(on: server)
+        #expect(opened.key.exportedBytes() == created.key.exportedBytes())
+        #expect(try await opened.adapter.read("a.md").data == Data("alpha".utf8))
+        #expect(await storedFiles(server) == filesBefore)
+        guard case .encrypted(let header, _) = try await VaultEncryption.inspect(adapter) else {
+            Issue.record("the vault is gone")
+            return
+        }
+        #expect(header.recoveryWrap == nil)
+    }
+
+    @Test func removingTheRecoveryKeyAgainChangesNothing() async throws {
+        let server = InMemoryRemoteServer()
+        let created = try await createVault(on: server)
+        let adapter = InMemorySyncAdapter(server: server)
+        try await VaultEncryption.removeRecoveryKey(on: adapter, key: created.key)
+        let before = await server.snapshot
+        let version = await server.version(VaultHeader.fileName)
+        try await VaultEncryption.removeRecoveryKey(on: adapter, key: created.key)
+        #expect(await server.snapshot == before)
+        #expect(await server.version(VaultHeader.fileName) == version)
+    }
+
+    @Test func recoveryKeyIsNotRemovedWithAKeyOfAnotherVault() async throws {
+        let server = InMemoryRemoteServer()
+        let created = try await createVault(on: server)
+        let recovery = try #require(created.recoveryKey)
+        let adapter = InMemorySyncAdapter(server: server)
+        await #expect(throws: VaultEncryptionError.keyDoesNotMatch) {
+            try await VaultEncryption.removeRecoveryKey(on: adapter, key: try VaultKey.generate())
+        }
+        _ = try await VaultEncryption.unlock(adapter, recoveryKey: recovery, configuration: fastEncryption)
+    }
+
     @Test func secondSetupOnTheSameStoreIsRefused() async throws {
         let server = InMemoryRemoteServer()
         _ = try await createVault(on: server)

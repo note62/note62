@@ -34,12 +34,12 @@ struct WebDAVSession: Sendable {
     /// Percent-encodes a vault path folder by folder. Everything but unreserved characters is encoded
     /// (`+ # % & ? ;` and so on), so a name is never read as part of the URL syntax; non-ASCII scalars are
     /// encoded as UTF-8 of the NFC form (what the adapter sends and compares, ADR 0003 point 7).
-    static func encode(_ path: String) -> String {
+    static func encode(_ path: String, normalizing: Bool = true) -> String {
         var allowed = CharacterSet.alphanumerics
         allowed.insert(charactersIn: "-._~")
         // `alphanumerics` contains non-ASCII letters, which the servers accept unencoded, but a fully
         // percent-encoded form is the safest: encode every scalar above ASCII.
-        return path.precomposedStringWithCanonicalMapping
+        return (normalizing ? path.precomposedStringWithCanonicalMapping : path)
             .split(separator: "/", omittingEmptySubsequences: false)
             .map { component in
                 var output = ""
@@ -63,8 +63,8 @@ struct WebDAVSession: Sendable {
     }
 
     /// URL of a file or (with `collection`) a folder; folders always get the trailing slash.
-    func url(_ path: String, collection: Bool = false, query: String? = nil) -> URL {
-        var text = baseURL.absoluteString + Self.encode(path)
+    func url(_ path: String, collection: Bool = false, query: String? = nil, normalizing: Bool = true) -> URL {
+        var text = baseURL.absoluteString + Self.encode(path, normalizing: normalizing)
         if collection && !text.hasSuffix("/") { text += "/" }
         if let query { text += "?" + query }
         return URL(string: text) ?? baseURL
@@ -83,13 +83,13 @@ struct WebDAVSession: Sendable {
 
     func send(
         _ method: String, _ path: String, collection: Bool = false, query: String? = nil,
-        headers: [String: String] = [:], body: Data? = nil
+        headers: [String: String] = [:], body: Data? = nil, normalizing: Bool = true
     ) async throws -> WebDAVResponse {
         var retries = 0
         while true {
             let response = try await transport.send(
                 WebDAVRequest(
-                    method: method, url: url(path, collection: collection, query: query),
+                    method: method, url: url(path, collection: collection, query: query, normalizing: normalizing),
                     headers: try await allHeaders(headers), body: body))
             if response.status == 401 { throw SyncAdapterError.unauthorized }
             // The server did not touch the request (it was busy): ask again, a little later, not for ever.

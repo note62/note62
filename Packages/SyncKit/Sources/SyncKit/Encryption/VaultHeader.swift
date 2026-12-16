@@ -102,6 +102,9 @@ public struct VaultHeader: Codable, Equatable, Sendable {
             key, with: recoveryWrappingKey(recovery), nonce: nonce, aad: recoveryAAD)
     }
 
+    /// Removes the wrap of the recovery key: nothing opens the vault with a recovery key any more.
+    mutating func removeRecovery() { recoveryWrap = nil }
+
     func unlock(password: String, policy: VaultEncryptionPolicy) throws -> VaultKey {
         let kek = try VaultHeader.deriveKey(password: password, kdf: kdf, policy: policy)
         return try open(passwordWrap, kek, aad: passwordAAD, failure: .wrongPassword)

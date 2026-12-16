@@ -178,6 +178,18 @@ import Testing
         #expect(move.headers["Destination"] == "http://fake.test/dav/vault/C/D/b.md")
     }
 
+    @Test func removingANameNotInNFCDeletesItAsTheServerSpellsIt() async throws {
+        let server = FakeWebDAVServer()
+        let adapter = try await makeAdapter(server)
+        try await adapter.removeUnaddressableName(ListingIssue(kind: .nameNotNFC, name: "Notes/Cafe\u{301}.md"))
+        let delete = try #require(server.recordedRequests().last { $0.method == "DELETE" })
+        // The decomposed e (U+0065 U+0301), not the composed one (U+00E9).
+        #expect(delete.url.absoluteString.hasSuffix("/vault/Notes/Cafe%CC%81.md"))
+        await #expect(throws: SyncAdapterError.self) {
+            try await adapter.removeUnaddressableName(ListingIssue(kind: .duplicateName, name: "a.md"))
+        }
+    }
+
     @Test func listingSkipsExcludedFoldersAndReportsNamesThatAreNotNFC() async throws {
         let server = FakeWebDAVServer()
         let adapter = try await makeAdapter(server)

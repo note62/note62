@@ -164,6 +164,21 @@ public enum VaultEncryption {
         return recovery
     }
 
+    /// Takes the recovery key away from an opened vault without a new one: the header no longer holds the key wrapped
+    /// by it, so the old words open nothing. The password stays the only way in. A header that has no recovery key
+    /// is left as it is. The key is the proof of access. Copies of the old header (a backup of the server, a server
+    /// that kept a version) still hold the old wrap.
+    public static func removeRecoveryKey(
+        on adapter: any SyncAdapter, key: VaultKey
+    ) async throws {
+        let (existing, version) = try await existingHeader(adapter)
+        guard existing.matches(key) else { throw VaultEncryptionError.keyDoesNotMatch }
+        guard existing.recoveryWrap != nil else { return }
+        var header = existing
+        header.removeRecovery()
+        try await write(header, version: version, on: adapter)
+    }
+
     // MARK: Internals
 
     // swiftlint:disable:next function_parameter_count

@@ -13,6 +13,7 @@ struct SyncEncryptionSection: View {
     let service: SyncService
     @Binding var passwordMode: PasswordSheet.Mode?
     @Binding var confirmsRenewal: Bool
+    @Binding var confirmsRemoval: Bool
 
     var body: some View {
         Section {
@@ -35,6 +36,7 @@ struct SyncEncryptionSection: View {
         } footer: {
             footer
         }
+        .task(id: service.isEncrypted) { await model.loadRecoveryKeyState() }
     }
 
     /// The server holds an encrypted vault and this device cannot open it yet.
@@ -54,7 +56,14 @@ struct SyncEncryptionSection: View {
         }
         ActionButton(title: "Change Password…") { passwordMode = .change }
         ActionButton(title: "New Recovery Key…") { confirmsRenewal = true }
-        ActionButton(title: "Forgot the password?") { passwordMode = .recover }
+        if model.hasRecoveryKey != false { ActionButton(title: "Forgot the password?") { passwordMode = .recover } }
+        if model.hasRecoveryKey == true, service.canRemoveRecoveryKey {
+            ActionButton(title: "Remove the Recovery Key…") { confirmsRemoval = true }
+        } else if model.hasRecoveryKey == false {
+            Text("This vault has no recovery key. A forgotten password cannot be reset.")
+                .font(.callout)
+                .foregroundStyle(.secondary)
+        }
         SyncKeySharingRow(model: model)
     }
 
@@ -119,6 +128,7 @@ struct EncryptionDialogs: ViewModifier {
     let model: SyncSettingsModel
     @Binding var passwordMode: PasswordSheet.Mode?
     @Binding var confirmsRenewal: Bool
+    @Binding var confirmsRemoval: Bool
 
     func body(content: Content) -> some View {
         content
@@ -135,6 +145,18 @@ struct EncryptionDialogs: ViewModifier {
                 Button("Cancel", role: .cancel) {}
             } message: {
                 Text("The current recovery key stops working.")
+            }
+            .confirmationDialog(
+                "Remove the recovery key without a replacement?", isPresented: $confirmsRemoval,
+                titleVisibility: .visible
+            ) {
+                Button("Remove the Recovery Key", role: .destructive) { Task { await model.removeRecoveryKey() } }
+                Button("Cancel", role: .cancel) {}
+            } message: {
+                Text(
+                    // swiftlint:disable:next line_length
+                    "Only the password opens the vault from now on, and a forgotten password cannot be reset. The old words stop working, except on a copy of the server made before (a backup)."
+                )
             }
             .sheet(isPresented: showsRecoveryKey) { RecoveryKeySheet(model: model) }
             .alert("Do you have the recovery key of this vault?", isPresented: asksAboutKey) {
@@ -163,9 +185,13 @@ struct EncryptionDialogs: ViewModifier {
 
 extension View {
     func encryptionDialogs(
-        model: SyncSettingsModel, passwordMode: Binding<PasswordSheet.Mode?>, confirmsRenewal: Binding<Bool>
+        model: SyncSettingsModel, passwordMode: Binding<PasswordSheet.Mode?>, confirmsRenewal: Binding<Bool>,
+        confirmsRemoval: Binding<Bool>
     ) -> some View {
-        modifier(EncryptionDialogs(model: model, passwordMode: passwordMode, confirmsRenewal: confirmsRenewal))
+        modifier(
+            EncryptionDialogs(
+                model: model, passwordMode: passwordMode, confirmsRenewal: confirmsRenewal,
+                confirmsRemoval: confirmsRemoval))
     }
 }
 

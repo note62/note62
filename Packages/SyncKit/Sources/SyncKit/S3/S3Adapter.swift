@@ -210,6 +210,15 @@ public actor S3Adapter: SyncAdapter {
         }
     }
 
+    public func removeUnaddressableName(_ issue: ListingIssue) async throws {
+        guard issue.kind == .nameNotNFC else { throw SyncAdapterError.rejected("not a name in another Unicode form") }
+        let response = try await session.send("DELETE", key: session.rawKey(issue.name), normalizingKey: false)
+        switch response.status {
+        case 200, 202, 204, 404: return
+        default: throw S3Session.failure(response, "DeleteObject", path: issue.name)
+        }
+    }
+
     /// `If-Match` uses strong comparison, so a weak validator is sent in its strong form.
     private static func strong(_ version: String) -> String {
         S3Session.quoted(version.hasPrefix("W/") ? String(version.dropFirst(2)) : version)

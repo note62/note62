@@ -73,7 +73,7 @@ public struct SyncFailure: Equatable, Sendable {
             switch error {
             case .suspiciousRemoteDeletion(let missing, let known), .suspiciousLocalDeletion(let missing, let known):
                 self.init(kind: .suspiciousDeletion, detail: "\(missing)/\(known)")
-            case .unsupportedStateVersion, .alreadyRunning:
+            case .unsupportedStateVersion, .alreadyRunning, .cannotReplaceRemoteName:
                 self.init(kind: .other, detail: String(describing: error))
             }
         default:
