@@ -14,6 +14,11 @@ extension SyncService {
         }
     }
 
+    /// Whether the recovery key can be taken away here. Not on a `note62d` server: its owner manages the header there
+    /// (`note62d encryption`), and a server that holds the key refuses a header without the recovery wrap, so that
+    /// nobody who only has the access token can strip it (ADR 0008).
+    public var canRemoveRecoveryKey: Bool { account.isEncrypted && account.webDAVProfile?.note62d == nil }
+
     /// Takes the recovery key away without a new one: the vault is then opened by the password only, and a forgotten
     /// password is final. The key of this device is the proof of access, so it works without the password. Only the
     /// header on the server changes; the data and the other devices are untouched. A copy of the old header (a
@@ -22,6 +27,9 @@ extension SyncService {
     public func removeRecoveryKey() async throws {
         try await exclusive {
             guard account.isEncrypted else { throw SyncSetupError.encryption(.serverNotEncrypted) }
+            guard canRemoveRecoveryKey else {
+                throw SyncSetupError.encryption(.other("The owner of this server manages the recovery key."))
+            }
             let key: VaultKey?
             do { key = try await keys.loadKey(account: keyAccount) } catch { throw Self.keychain(error) }
             guard let key else { throw SyncSetupError.encryption(.passwordRequired) }

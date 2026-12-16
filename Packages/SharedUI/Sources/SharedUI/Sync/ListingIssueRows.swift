@@ -29,8 +29,8 @@ public struct ListingIssueRows: View {
                 Button("Cancel", role: .cancel) { replacing = nil }
             } message: {
                 if let name = replacing {
-                    // swiftlint:disable:next line_length
                     Text(
+                        // swiftlint:disable:next line_length
                         "The file \(name) is deleted from the server and the version in this vault is uploaded under the same name. The copy on the server cannot be restored."
                     )
                 }
@@ -56,8 +56,8 @@ public struct ListingIssueRows: View {
         switch problem {
         case .notRepairable: Text("This name is not on the server any more, or it cannot be replaced.")
         case .noLocalFile:
-            // swiftlint:disable:next line_length
             Text(
+                // swiftlint:disable:next line_length
                 "There is no file of this name in this vault, so the copy on the server is the only one and is not deleted. Rename it on the server."
             )
         case .synchronizationOff: Text("Turn the synchronization on first.")

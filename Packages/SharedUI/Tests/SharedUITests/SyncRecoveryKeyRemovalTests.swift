@@ -95,4 +95,18 @@ import VaultKit
         #expect(restarted.model.encryptionStep == .idle)
         #expect(restarted.service.isEnabled)
     }
+
+    @Test func aNote62dServerIsNotOfferedTheRemoval() async throws {
+        let server = InMemoryRemoteServer()
+        let client = try EncryptionClient(server: server, files: ["A.md": plan])
+        client.service.start()
+        _ = try await client.setUpEncryption()
+        #expect(client.service.canRemoveRecoveryKey)
+        client.service.account.webDAVProfile?.note62d = Note62dInfo(version: "1", features: [])
+        #expect(!client.service.canRemoveRecoveryKey)
+        let before = await server.snapshot
+
+        #expect(!(await client.model.removeRecoveryKey()))
+        #expect(await server.snapshot == before)
+    }
 }

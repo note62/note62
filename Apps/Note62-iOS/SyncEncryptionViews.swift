@@ -57,7 +57,7 @@ struct SyncEncryptionSection: View {
         ActionButton(title: "Change Password…") { passwordMode = .change }
         ActionButton(title: "New Recovery Key…") { confirmsRenewal = true }
         if model.hasRecoveryKey != false { ActionButton(title: "Forgot the password?") { passwordMode = .recover } }
-        if model.hasRecoveryKey == true {
+        if model.hasRecoveryKey == true, service.canRemoveRecoveryKey {
             ActionButton(title: "Remove the Recovery Key…") { confirmsRemoval = true }
         } else if model.hasRecoveryKey == false {
             Text("This vault has no recovery key. A forgotten password cannot be reset.")

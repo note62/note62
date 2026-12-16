@@ -15,12 +15,16 @@ import Testing
 
         init() { local = InMemoryLocalStore(clock: clock) }
 
-        func engine(issues: [ListingIssue] = [RemoteNameReplacementTests.issue]) -> SyncEngine {
+        func engine(
+            issues: [ListingIssue] = [RemoteNameReplacementTests.issue], maximumFileSize: Int64? = nil
+        ) -> SyncEngine {
             clock.advance(by: 10)
+            var options = SyncOptions(deviceName: "Mac")
+            if let maximumFileSize { options.maximumFileSize = maximumFileSize }
             let adapter = InMemorySyncAdapter(
                 server: server, capabilities: [.conditionalWrite, .changeToken], issues: issues)
             return SyncEngine(
-                local: local, adapter: adapter, storage: storage, options: SyncOptions(deviceName: "Mac"),
+                local: local, adapter: adapter, storage: storage, options: options,
                 clock: { [clock] in clock.now })
         }
     }
@@ -57,6 +61,42 @@ import Testing
         #expect(await setup.server.removedRawNames.isEmpty)
         let state = try #require(await setup.storage.loadState())
         #expect(state.listingIssues == [Self.issue])
+    }
+
+    @Test func refusesAFileThatTheNextRunWouldNotUpload() async throws {
+        let setup = Setup()
+        await setup.local.put("Caf\u{E9}.md", String(repeating: "x", count: 50))
+        let engine = setup.engine(maximumFileSize: 10)
+        await #expect(throws: SyncError.cannotReplaceRemoteName(Self.issue.name)) {
+            try await engine.replaceRemoteName(Self.issue)
+        }
+        #expect(await setup.server.removedRawNames.isEmpty)
+    }
+
+    @Test func aBaseWithoutItsCounterpartOnTheServerDoesNotSendTheReplacementToTheTrash() async throws {
+        let setup = Setup()
+        await setup.local.put("Caf\u{E9}.md", "local\n")
+        _ = try await setup.engine().sync()
+        #expect(await setup.server.text("Caf\u{E9}.md") == "local\n")
+        // The counterpart is gone from the server, the base of the file is still known.
+        await setup.server.remove("Caf\u{E9}.md")
+
+        let engine = setup.engine()
+        try await engine.replaceRemoteName(Self.issue)
+        _ = try await engine.sync()
+
+        #expect(await setup.local.text("Caf\u{E9}.md") == "local\n")
+        #expect(await setup.server.text("Caf\u{E9}.md") == "local\n")
+    }
+
+    @Test func aBaseWhoseCounterpartIsOnTheServerIsKept() async throws {
+        let setup = Setup()
+        await setup.local.put("Caf\u{E9}.md", "local\n")
+        _ = try await setup.engine().sync()
+        let engine = setup.engine()
+        try await engine.replaceRemoteName(Self.issue)
+        let state = try #require(await setup.storage.loadState())
+        #expect(state.entries["Caf\u{E9}.md"] != nil)
     }
 
     @Test func refusesAnIssueThatIsNotANameInAnotherUnicodeForm() async throws {

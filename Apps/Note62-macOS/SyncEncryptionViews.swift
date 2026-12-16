@@ -113,7 +113,7 @@ struct SyncEncryptionSection: View {
                 .buttonStyle(AppButtonStyle(.secondary, palette: chrome))
                 .disabled(model.hasRecoveryKey == false)
         }
-        if model.hasRecoveryKey == true {
+        if model.hasRecoveryKey == true, service.canRemoveRecoveryKey {
             Button("Remove the Recovery Key…") { confirmsRemoval = true }
                 .buttonStyle(AppButtonStyle(.secondary, palette: chrome))
         } else if model.hasRecoveryKey == false {
