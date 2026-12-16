@@ -289,3 +289,17 @@ private func due(_ s: String, _ h: Int? = nil, _ m: Int = 0) -> TaskDue {
     #expect(TaskItem.parseAll(in: "\u{FEFF}---\n- [ ] a\n---\n- [ ] b\n").map(\.lineNumber) == [3])
     #expect(TaskItem.parseAll(in: "---\n---\n- [ ] a\n").map(\.lineNumber) == [2])
 }
+
+@Test func commentMarkerInTheBracesOfACalloutOpensNoComment() {
+    // the braces of the callout marker are no text (MarkdownKit and the preview agree): the task stays
+    let note = "> [!tip]{.red %%}\n> - [ ] Visible\n> %%\n"
+    #expect(TaskItem.parseAll(in: note).map(\.text) == ["Visible"])
+    #expect(TaskItem.parseAll(in: "> > [!tip]{%%}- T\n> > - [ ] Nested\n").map(\.text) == ["Nested"])
+    #expect(TaskItem.parseAll(in: "- > [!tip]{.red %%}\n  > - [ ] In item\n").map(\.text) == ["In item"])
+    // a real comment after the marker (in the title) and `%%` in a plain quote still work
+    #expect(
+        TaskItem.parseAll(in: "> [!tip]{.red} T %%\n> - [ ] hidden\n> %%\n> - [ ] shown\n").map(\.text) == ["shown"])
+    #expect(TaskItem.parseAll(in: "> text %%\n> - [ ] hidden\n> %%\n> - [ ] shown\n").map(\.text) == ["shown"])
+    // not a callout marker (no space behind it): the `%%` is a comment as before
+    #expect(TaskItem.parseAll(in: "> [!tip]{.red %%}x\n> - [ ] hidden\n> %%\n").isEmpty)
+}
