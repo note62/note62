@@ -62,9 +62,9 @@ private func document(_ name: String) throws -> MarkdownDocument {
 
 @Test func sampleCallouts() throws {
     let note = try document("format/Callouty.md")
-    #expect(note.callouts.count == 25)
+    #expect(note.callouts.count == 37)
     let types = note.callouts.map(\.type)
-    for type in ["note", "info", "tip", "success", "question", "warning", "danger", "bug", "example", "quote"] {
+    for type in ["note", "info", "tip", "success", "question", "warning", "danger", "bug", "example", "quote", "you", "agent"] {
         #expect(types.contains(type), "\(type)")
     }
     let hint = try #require(note.callouts.first { $0.type == "hint" })
@@ -72,9 +72,18 @@ private func document(_ name: String) throws -> MarkdownDocument {
     let unknown = try #require(note.callouts.first { $0.type == "neznamy" })
     #expect(unknown.canonicalType == "note" && !unknown.isKnownType && unknown.title == "Neznámý typ")
     #expect(
-        note.callouts.filter { $0.fold == .collapsed }.count == 2
+        note.callouts.filter { $0.fold == .collapsed }.count == 3
             && note.callouts.filter { $0.fold == .expanded }.count == 1)
     #expect(note.callouts.first { $0.type == "WARNING" }?.canonicalType == "warning")
+    // Own names, attributes: the section "Ikony, barva a vlastní název".
+    let own = try #require(note.callouts.first { $0.type == "Něco" && $0.fold == .collapsed })
+    #expect(own.canonicalType == "note" && !own.isKnownType && own.color == "red" && own.icon == "home")
+    #expect(own.fold == .collapsed && own.title == "Sbalený s vlastním nadpisem")
+    let spaced = try #require(note.callouts.first { $0.type == "Trhni si" })
+    #expect(spaced.color == "blue" && spaced.icon == nil && !spaced.hasAttributes)
+    let ignored = try #require(note.callouts.first { $0.type == "note" && $0.hasAttributes })
+    #expect(ignored.color == "red" && ignored.icon == nil)
+    #expect(note.callouts.first { $0.type == "agent" }?.icon == "bot")
     // The callout with formatting has a link and a task inside; nested callouts overlap.
     let rich = try #require(note.callouts.first { $0.title.hasPrefix("Callout s") })
     #expect(note.links.contains { rich.location.lines.contains($0.location.line) })
