@@ -21,12 +21,7 @@ function commentInline(state, silent) {
   if (state.src.charCodeAt(start) !== 0x25 || state.src.charCodeAt(start + 1) !== 0x25) return false;
   const close = state.src.indexOf("%%", start + 2);
   if (close < 0 || close >= state.posMax) return false;
-  // Nothing is shown. A comment over several lines takes their line breaks with it: a token keeps the count, so that
-  // the lines of the text after it can be told (`linemarks.js`).
-  if (!silent) {
-    const lines = (state.src.slice(start, close + 2).match(/\n/g) || []).length;
-    if (lines > 0) state.push("note62_comment", "", 0).meta = { lines };
-  }
+  // nothing is shown, and the lines it spans are counted by `linemarks.js` from the position in the source
   state.pos = close + 2;
   return true;
 }
@@ -36,5 +31,4 @@ export default function commentsPlugin(md) {
     alt: ["paragraph", "reference", "blockquote", "list"],
   });
   md.inline.ruler.before("emphasis", "note62_comment", commentInline);
-  md.renderer.rules.note62_comment = () => "";
 }

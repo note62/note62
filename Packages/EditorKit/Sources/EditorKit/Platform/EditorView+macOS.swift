@@ -13,7 +13,7 @@ final class EditorTextView: NSTextView {
     var linkClickHandler: ((Int, Bool) -> Bool)?
     /// A plain click that left the caret at an index (a click on a date chip opens the date popover).
     var plainClickHandler: ((Int) -> Void)?
-    /// True while AppKit tracks a click (`mouseDown` until the button is up).
+    /// True while AppKit tracks a click inside `mouseDown`: the layout under the pointer must stay as it is.
     var isTrackingMouse = false
     /// Told when the tracking of a click ended (the controller draws the lines it kept back).
     var endMouseTracking: (() -> Void)?
@@ -59,7 +59,6 @@ final class EditorTextView: NSTextView {
         let flags = event.modifierFlags.intersection(.deviceIndependentFlagsMask)
         let index = characterIndexForInsertion(at: point)
         if flags.contains(.command), linkClickHandler?(index, flags.contains(.option)) == true { return }
-        // AppKit tracks the mouse inside `mouseDown`; the layout under the pointer must stay as it is meanwhile.
         isTrackingMouse = true
         super.mouseDown(with: event)
         isTrackingMouse = false
@@ -200,7 +199,6 @@ final class EditorController: NSObject, NSTextViewDelegate, EditorBuffer {
     var decorationTask: Task<Void, Never>?
     /// Some link has the orange color of an ambiguous one (a rendering attribute of the layout).
     var hasAmbiguousColors = false
-    /// Lines whose layout is to be made again when the click that is tracked ends.
     var invalidatedLines = Set<NSRange>()
     /// Redraws the date chips every minute (a time that has come turns the chip overdue).
     private var chipClock: MinuteTicker?
@@ -550,7 +548,6 @@ final class EditorController: NSObject, NSTextViewDelegate, EditorBuffer {
         textView.scrollRangeToVisible(range)
         textView.showFindIndicator(for: range)
     }
-
 }
 
 /// The editor as a SwiftUI view (macOS). `session` says what is shown and learns what changes; the app saves
