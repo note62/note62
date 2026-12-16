@@ -155,27 +155,7 @@ import ThemeKit
             let found = try #require(base.foregrounds(for: area), "\(area)")
             let bar = found.background
             let name = "\(appearance) \(area)"
-            let underPointer = found.hover.composited(over: bar)
-            let tile = found.selection.composited(over: bar)
-            // Every member of the palette the window draws in a part, with the contrast it must hold. The list is
-            // checked against the members of the palette below: a new member has to be put here (or declared exempt).
-            let checks: [String: Check] = [
-                "text": Check(color: found.text, base: bar, minimum: 4.5),
-                "muted": Check(color: found.muted, base: bar, minimum: 3),
-                "faint": Check(color: found.faint, base: bar, minimum: 3),
-                "accent": Check(color: found.accent, base: bar, minimum: 3),
-                "danger": Check(color: found.danger, base: bar, minimum: 3),
-                "dangerText": Check(color: found.dangerText, base: bar, minimum: 4.5),
-                "accentText": Check(color: found.accentText, base: tile, minimum: 3),
-                "border": Check(color: found.border, base: bar, minimum: ThemePalette.lineContrast),
-                "hairline": Check(color: found.hairline, base: bar, minimum: ThemePalette.lineContrast),
-                "hover": Check(color: found.text, base: underPointer, minimum: 4.5),
-                "accentSoft": Check(color: found.accentText, base: tile, minimum: 3),
-            ]
-            for (member, check) in checks {
-                #expect(Contrast.ratio(check.color, check.base) >= check.minimum, "\(member) \(name)")
-            }
-            #expect(Set(checks.keys).isSubset(of: Self.checkedMembers), "unknown member")
+            expectReadable(found, name)
             // The colors of the tokens the views read directly, the unset ones too.
             for (key, color) in base.adjustedParts(for: area, found) {
                 let tileBase = key == .inspectorTabIconActive ? found.selection.composited(over: bar) : bar
@@ -223,6 +203,32 @@ import ThemeKit
         var minimum: Double
     }
 
+    /// Every member of the palette the window draws on a background, with the contrast it must hold there.
+    private func expectReadable(_ found: ThemePalette.Foregrounds, _ name: String) {
+        let bar = found.background
+        let underPointer = found.hover.composited(over: bar)
+        let tile = found.selection.composited(over: bar)
+        // Every member of the palette the window draws in a part, with the contrast it must hold. The list is
+        // checked against the members of the palette below: a new member has to be put here (or declared exempt).
+        let checks: [String: Check] = [
+            "text": Check(color: found.text, base: bar, minimum: 4.5),
+            "muted": Check(color: found.muted, base: bar, minimum: 3),
+            "faint": Check(color: found.faint, base: bar, minimum: 3),
+            "accent": Check(color: found.accent, base: bar, minimum: 3),
+            "danger": Check(color: found.danger, base: bar, minimum: 3),
+            "dangerText": Check(color: found.dangerText, base: bar, minimum: 4.5),
+            "accentText": Check(color: found.accentText, base: tile, minimum: 3),
+            "border": Check(color: found.border, base: bar, minimum: ThemePalette.lineContrast),
+            "hairline": Check(color: found.hairline, base: bar, minimum: ThemePalette.lineContrast),
+            "hover": Check(color: found.text, base: underPointer, minimum: 4.5),
+            "accentSoft": Check(color: found.accentText, base: tile, minimum: 3),
+        ]
+        for (member, check) in checks {
+            #expect(Contrast.ratio(check.color, check.base) >= check.minimum, "\(member) \(name)")
+        }
+        #expect(Set(checks.keys).isSubset(of: Self.checkedMembers), "unknown member")
+    }
+
     /// The members of the palette the rule above checks (a contrast each), and the ones it does not and why.
     static let checkedMembers: Set<String> = [
         "text", "muted", "faint", "accent", "accentText", "accentSoft", "danger", "dangerText", "border", "hairline",
@@ -237,7 +243,7 @@ import ThemeKit
         // The tokens the views read directly: `adjustedParts`, checked below.
         "parts",
         // The inner state of the palette.
-        "areas", "resolved", "defined", "isDark", "pageColors",
+        "areas", "resolved", "defined", "isDark", "origin",
     ]
 
     /// Fails when somebody adds a member to `ThemePalette` and puts it in neither list: it would be drawn in the
@@ -247,6 +253,57 @@ import ThemeKit
         let known = Self.checkedMembers.union(Self.exemptMembers)
         #expect(members.subtracting(known).isEmpty, "not covered by the rule: \(members.subtracting(known).sorted())")
         #expect(known.subtracting(members).isEmpty, "no longer a member: \(known.subtracting(members).sorted())")
+    }
+
+    /// The page palette is the original palette of the theme, whatever part it is asked for in: no member of it
+    /// is left over from the part (a `faint` or `border` made for a dark panel).
+    @Test(arguments: [Appearance.light, Appearance.dark])
+    func thePagePaletteInsideAColoredPartIsThePagePaletteOutsideIt(appearance: Appearance) throws {
+        let (background, foreground) = appearance == .light ? ("#5B6270", "#FFFFFF") : ("#E0E0E0", "#000000")
+        let outsideMembers = { (palette: ThemePalette) in
+            Dictionary(
+                uniqueKeysWithValues: Mirror(reflecting: palette).children.compactMap { child in
+                    child.label.map { ($0, "\(child.value)") }
+                })
+        }
+        for (area, tokens) in Self.coloredAreas {
+            let theme = try coloredTheme(tokens, background: background, foreground: foreground, appearance)
+            let base = palette(theme, appearance)
+            let inside = outsideMembers(base.scoped(to: area).scoped(to: .page))
+            let outside = outsideMembers(base.scoped(to: .page))
+            #expect(Set(inside.keys) == Set(outside.keys))
+            for (member, value) in outside where member != "origin" {
+                #expect(inside[member] == value, "\(member) in \(area)")
+            }
+            // And a part is not the page: something did change in it.
+            #expect(outsideMembers(base.scoped(to: area)) != outside, "\(area)")
+        }
+    }
+
+    /// A surface with a color of its own, black on a light theme: the foregrounds hold on that color.
+    @Test(arguments: [(Appearance.light, "#000000"), (Appearance.dark, "#FFFFFF"), (Appearance.light, "#5B6270")])
+    func aSurfaceWithItsOwnColorHasForegroundsThatReadOnIt(appearance: Appearance, color: String) throws {
+        let json = """
+            {"id": "parts", "name": "Parts", "version": "1.0.0", "appearances": ["\(appearance.rawValue)"],
+             "tokens": {"\(appearance.rawValue)": {"agent": {"composerBg": "\(color)"}}}}
+            """
+        let base = palette(try Theme(json: Data(json.utf8)), appearance)
+        let found = try #require(base.scoped(to: .page).surfaceForegrounds(.agentComposerBG))
+        expectReadable(found, "\(appearance) \(color)")
+        let surface = base.scoped(to: .inspector).onSurface(.agentComposerBG)
+        #expect(surface.text == found.text.color && surface.muted == found.muted.color)
+        #expect(surface.faint == found.faint.color && surface.border == found.border.color)
+        #expect(surface != base.scoped(to: .page))
+    }
+
+    /// Over the page background itself (the default of `agent.composerBg`) and in a theme with no colors of its own
+    /// nothing changes.
+    @Test(arguments: Theme.builtIn.map(\.id), Appearance.allCases)
+    func aSurfaceOnThePageBackgroundKeepsThePagePalette(id: String, appearance: Appearance) throws {
+        let theme = try #require(Theme.builtIn.first { $0.id == id })
+        let base = palette(theme, appearance)
+        #expect(base.onSurface(.agentComposerBG) == base.scoped(to: .page))
+        #expect(base.scoped(to: .sidebar).onSurface(.agentComposerBG) == base.scoped(to: .page))
     }
 
     /// A card on a black panel is read with the colors of the page, a row drawn straight onto the panel with the

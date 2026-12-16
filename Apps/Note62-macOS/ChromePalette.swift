@@ -1,5 +1,6 @@
 import SharedUI
 import SwiftUI
+import ThemeKit
 
 /// The colors of the window around the editor: the palette shared with iOS (`ThemePalette`, docs/09).
 typealias ChromePalette = ThemePalette
@@ -37,17 +38,21 @@ extension View {
     /// page come together, so that the colors of its content are the ones made for that background, whatever part of
     /// the window it lies in. Only a surface that really draws the page background uses it; anything drawn straight
     /// onto the part (a row of the transcript, a translucent tint) keeps the palette of the part.
-    func pageSurface<S: Shape>(in shape: S) -> some View {
-        modifier(PageSurface(shape: shape))
+    ///
+    /// A surface that fills itself with a color of its own (`surface`: `agent.composerBg`, `diff.removedBg`) gets the
+    /// palette worked out for that color, not the page palette, so its text reads on it.
+    func pageSurface<S: Shape>(in shape: S, surface: ColorToken? = nil) -> some View {
+        modifier(PageSurface(shape: shape, surface: surface))
     }
 }
 
 private struct PageSurface<S: Shape>: ViewModifier {
     let shape: S
+    let surface: ColorToken?
     @Environment(\.chrome) private var chrome
 
     func body(content: Content) -> some View {
-        let page = chrome.scoped(to: .page)
+        let page = surface.map { chrome.onSurface($0) } ?? chrome.scoped(to: .page)
         return
             content
             .environment(\.chrome, page)

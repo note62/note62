@@ -91,20 +91,14 @@ public struct ThemePalette: Equatable, Sendable {
         case page
     }
 
-    /// The general colors a surface with its own background goes back to (``Area/page``).
-    private struct PageColors: Equatable, Sendable {
-        var chrome: Color
-        var background: Color
-        var text: Color
-        var muted: Color
-        var hover: Color
-        var accent: Color
-        var accentText: Color
-        var accentSoft: Color
-        var danger: Color
-        var dangerText: Color
-        var hairline: Color
-        var parts: Parts
+    /// The palette a part was derived from, so that ``Area/page`` is always the original palette of the theme and
+    /// never a palette put together from the fields of a part. Never compared: a part equals its parent in what it
+    /// draws.
+    private indirect enum Origin: Equatable, Sendable {
+        case itself
+        case palette(ThemePalette)
+
+        static func == (lhs: Origin, rhs: Origin) -> Bool { true }
     }
 
     public init(_ active: ActiveTheme) {
@@ -153,10 +147,7 @@ public struct ThemePalette: Equatable, Sendable {
             agentComposerBackground: tokens[.agentComposerBG].color,
             agentComposerBorder: tokens[.agentComposerBorder].color, statusBarIcon: tokens[.statusBarIcon].color)
         areas = Areas(tokens)
-        pageColors = PageColors(
-            chrome: chrome, background: background, text: text, muted: muted, hover: hover, accent: accent,
-            accentText: accentText, accentSoft: accentSoft, danger: danger, dangerText: dangerText,
-            hairline: hairline, parts: parts)
+        origin = .itself
         resolved = tokens
         defined = Set(ColorToken.allCases.filter { active.theme.defines($0, in: active.appearance) })
         isDark = dark
@@ -168,21 +159,10 @@ public struct ThemePalette: Equatable, Sendable {
         var palette = self
         let colors = areas
         if area == .page {
-            let page = pageColors
-            palette.chrome = page.chrome
-            palette.background = page.background
-            palette.text = page.text
-            palette.muted = page.muted
-            palette.hover = page.hover
-            palette.accent = page.accent
-            palette.accentText = page.accentText
-            palette.accentSoft = page.accentSoft
-            palette.danger = page.danger
-            palette.dangerText = page.dangerText
-            palette.hairline = page.hairline
-            palette.parts = page.parts
-            return palette
+            if case .palette(let original) = origin { return original }
+            return self
         }
+        if case .itself = origin { palette.origin = .palette(self) }
         switch area {
         case .rail:
             palette.chrome = colors.railBackground
@@ -267,7 +247,7 @@ public struct ThemePalette: Equatable, Sendable {
         }
     }
     private var areas: Areas
-    private var pageColors: PageColors
+    private var origin: Origin
     private var resolved: ResolvedTokens
     private var defined: Set<ColorToken>
     private var isDark: Bool
@@ -352,6 +332,8 @@ extension ThemePalette {
         var selectedMinimum: Double
         /// A part whose own background is no longer the frame always gets its own hover tile.
         var alwaysOwnHover = false
+        /// The hairline of the part when it is not the general `divider`.
+        var hairline: RGBA?
     }
 
     private func spec(for area: Area) -> AreaSpec? {
@@ -397,7 +379,8 @@ extension ThemePalette {
                 background: tokens[.statusBarBG], foreground: tokens[.statusBarFG], text: tokens[.text],
                 muted: tokens[.statusBarFG],
                 own: [.statusBarBG, .statusBarFG], selectedText: tokens[.dateFG], selectedTile: tokens[.dateBG],
-                selectedMinimum: Contrast.aaNormalText, alwaysOwnHover: true)
+                selectedMinimum: Contrast.aaNormalText, alwaysOwnHover: true,
+                hairline: tokens[.statusBarBorder])
         case .page:
             return nil
         }
@@ -407,6 +390,12 @@ extension ThemePalette {
     func foregrounds(for area: Area) -> Foregrounds? {
         guard let part = spec(for: area) else { return nil }
         guard part.own.contains(where: { defined.contains($0) }) else { return nil }
+        return derive(part)
+    }
+
+    /// The foregrounds that hold their contrast on the background of `part`, the colors the palette already has
+    /// kept when they hold.
+    private func derive(_ part: AreaSpec) -> Foregrounds {
         let page = resolved[.background].withAlpha(1)
         let background = part.background.composited(over: page)
         let foreground = part.foreground
@@ -428,12 +417,12 @@ extension ThemePalette {
         let accent = resolved[.accent]
         let tile = part.selectedTile.composited(over: background)
         let selectionHolds = Contrast.ratio(part.selectedText, tile) >= part.selectedMinimum
-        let ownSelection = area == .statusBar || !selectionHolds
+        let ownSelection = part.alwaysOwnHover || !selectionHolds
         let danger = Self.readableDanger(
             dark: isDark, minimum: Contrast.aaLargeText, over: background, text: false, else: foreground)
         let dangerText = Self.readableDanger(
             dark: isDark, minimum: Contrast.aaNormalText, over: background, text: true, else: foreground)
-        let hairlineOriginal = area == .statusBar ? resolved[.statusBarBorder] : resolved[.divider]
+        let hairlineOriginal = part.hairline ?? resolved[.divider]
         func visible(_ line: RGBA) -> RGBA {
             ratio(line) >= Self.lineContrast ? line : foreground.withAlpha(0.25).composited(over: background)
         }
@@ -445,6 +434,32 @@ extension ThemePalette {
             accentText: ownSelection ? foreground : part.selectedText,
             selection: ownSelection ? foreground.withAlpha(0.12) : part.selectedTile, danger: danger,
             dangerText: dangerText)
+    }
+
+    /// The palette of a surface that draws its own opaque background `token` (`agent.composerBg`, `diff.removedBg`):
+    /// the original palette of the theme with the foregrounds that hold their contrast on that color, by the same
+    /// rule as the parts. Over the page background itself it is the page palette.
+    public func onSurface(_ token: ColorToken) -> ThemePalette {
+        let page = scoped(to: .page)
+        guard let found = page.surfaceForegrounds(token) else { return page }
+        var palette = page
+        palette.apply(found)
+        palette.background = found.background.color
+        return palette
+    }
+
+    /// The foregrounds on the surface `token`, or `nil` over the page background itself. Call on the page palette.
+    func surfaceForegrounds(_ token: ColorToken) -> Foregrounds? {
+        let pageBackground = resolved[.background].withAlpha(1)
+        let color = resolved[token].composited(over: pageBackground)
+        if color == pageBackground { return nil }
+        let candidates = [resolved[.text], RGBA.black, RGBA.white]
+        let foreground = candidates.max { Contrast.ratio($0, color) < Contrast.ratio($1, color) } ?? resolved[.text]
+        return derive(
+            AreaSpec(
+                background: color, foreground: foreground, text: resolved[.text], muted: resolved[.textMuted],
+                own: [], selectedText: resolved[.dateFG], selectedTile: resolved[.dateBG],
+                selectedMinimum: Contrast.aaNormalText, alwaysOwnHover: true))
     }
 
     /// The least contrast of a border or a hairline on its background (not a text, just to be seen).

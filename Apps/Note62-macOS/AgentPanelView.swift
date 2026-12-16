@@ -401,7 +401,7 @@ private struct FailureView: View {
     @Environment(\.chrome) private var frameChrome
 
     /// The card draws its own background: it has the general palette, not the one of the part it lies in.
-    private var chrome: ChromePalette { frameChrome.scoped(to: .page) }
+    private var chrome: ChromePalette { frameChrome.onSurface(.diffRemovedBG) }
 
     var body: some View {
         VStack(alignment: .leading, spacing: 6) {
@@ -426,7 +426,7 @@ private struct FailureView: View {
         .padding(10)
         .background(chrome.removedBackground, in: RoundedRectangle(cornerRadius: 10))
         // The tint lies on the page, so the text of the failure has the colors made for the page.
-        .pageSurface(in: RoundedRectangle(cornerRadius: 10))
+        .pageSurface(in: RoundedRectangle(cornerRadius: 10), surface: .diffRemovedBG)
         .accessibilityElement(children: .combine)
     }
 
@@ -460,7 +460,7 @@ private struct AgentComposer: View {
     @Environment(\.chrome) private var frameChrome
 
     /// The field draws its own background (`agent.composerBg`): the general palette, not the one of the panel.
-    private var chrome: ChromePalette { frameChrome.scoped(to: .page) }
+    private var chrome: ChromePalette { frameChrome.onSurface(.agentComposerBG) }
     @FocusState private var focused: Bool
 
     var body: some View {
@@ -531,7 +531,7 @@ private struct AgentComposer: View {
         .padding(.horizontal, 12)
         .padding(.vertical, 10)
         .background(chrome.parts.agentComposerBackground, in: RoundedRectangle(cornerRadius: 14))
-        .pageSurface(in: RoundedRectangle(cornerRadius: 14))
+        .pageSurface(in: RoundedRectangle(cornerRadius: 14), surface: .agentComposerBG)
         .overlay(RoundedRectangle(cornerRadius: 14).strokeBorder(chrome.parts.agentComposerBorder))
         .padding(.horizontal, 16)
         .padding(.top, 4)
