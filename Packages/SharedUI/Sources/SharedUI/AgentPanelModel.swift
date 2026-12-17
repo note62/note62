@@ -58,6 +58,10 @@ public final class AgentPanelModel {
     /// is shown for reading, nothing goes out, and its text is handed to another agent only after the person chooses
     /// one (`selectBackend`, `selectProvider`).
     public internal(set) var recipientGone = false
+    /// Whether the ACP agent of the conversation was given the MCP server of Note62 (docs/08): `nil` while no
+    /// session has started (and for every other backend). A change of the server in the settings counts from the
+    /// next new session, so this is what the running one has.
+    public internal(set) var hasNoteTools: Bool?
     /// The recipient the shown conversation was saved with while `recipientGone`: what is saved, exported and shown as
     /// its agent until the person chooses one, whatever the panel itself has selected.
     @ObservationIgnored var goneRecipient: StoredAgent?
