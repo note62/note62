@@ -28440,6 +28440,70 @@
           }
         }
       }
+    },
+    "Note62 tools": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Nástroje Note62"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Note62 tools"
+          }
+        }
+      }
+    },
+    "No Note62 tools": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Bez nástrojů Note62"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "No Note62 tools"
+          }
+        }
+      }
+    },
+    "The agent can use the Note62 tools (search, read notes, tasks).": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Agent může používat nástroje Note62 (hledání, čtení poznámek, úkoly)."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The agent can use the Note62 tools (search, read notes, tasks)."
+          }
+        }
+      }
+    },
+    "No Note62 tools here. Turn on the MCP server in Settings › Agent; it applies from the next new conversation.": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Nástroje Note62 tu nejsou. Zapněte server MCP v Nastavení › Agent; projeví se od další nové konverzace."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "No Note62 tools here. Turn on the MCP server in Settings › Agent; it applies from the next new conversation."
+          }
+        }
+      }
     }
   },
   "version": "1.0"

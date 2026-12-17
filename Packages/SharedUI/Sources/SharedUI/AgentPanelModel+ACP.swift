@@ -342,11 +342,16 @@ extension AgentPanelModel {
     private func newACPSession(
         client: ACPClient, capabilities: ACPAgentCapabilities
     ) async throws -> ACPSessionID {
+        let servers = acpMCPServers(capabilities)
         do {
-            return try await client.newSession(mcpServers: acpMCPServers(capabilities))
+            let id = try await client.newSession(mcpServers: servers)
+            hasNoteTools = !servers.isEmpty
+            return id
         } catch ACPError.unsupported {
             // The agent cannot connect to this kind of MCP server: it works without it.
-            return try await client.newSession(mcpServers: [])
+            let id = try await client.newSession(mcpServers: [])
+            hasNoteTools = false
+            return id
         }
     }
 
@@ -354,6 +359,7 @@ extension AgentPanelModel {
     func endACPConversation() {
         endRemoteConversation()
         resetACPOptions()
+        hasNoteTools = nil
         acp.configTask = nil
         guard let run = acp.run else { return }
         acp.run = nil
