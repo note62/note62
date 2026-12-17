@@ -3,6 +3,17 @@ import ThemeKit
 
 // The rule of the parts of the window that the theme colors, and of the surfaces and tints (docs/14).
 
+extension ThemePalette.Area {
+    /// What the part is physically drawn over: `nil` is the window (the frame), the active tab lies in the bar of the
+    /// tabs. The background of a part is composed over its parent, recursively, never straight over the page.
+    public var parent: ThemePalette.Area? {
+        switch self {
+        case .activeTab: .tabBar
+        case .rail, .sidebar, .tabBar, .noteBar, .inspector, .statusBar, .page: nil
+        }
+    }
+}
+
 extension ThemePalette {
     // MARK: - Foregrounds of a part the theme colors itself
 
@@ -49,6 +60,8 @@ extension ThemePalette {
         var selectedMinimum: Double
         /// A part whose own background is no longer the frame always gets its own hover tile.
         var alwaysOwnHover = false
+        /// What the part is drawn over (see ``ThemePalette/parentBackground(of:)``); the page when not given.
+        var parent: RGBA?
         /// The hairline of the part when it is not the general `divider`.
         var hairline: RGBA?
         /// The contrast of the muted color: 3 : 1 for a part (icons), 4.5 : 1 on a surface that carries text.
@@ -105,10 +118,22 @@ extension ThemePalette {
         }
     }
 
-    /// The foregrounds of a part, or `nil` when the theme sets neither its background nor its foreground.
-    func foregrounds(for area: Area) -> Foregrounds? {
-        guard let part = spec(for: area) else { return nil }
+    /// What a part is physically drawn over: the opaque background of the window (the frame), or, for a part inside
+    /// another (the active tab in the bar of the tabs), the composed background of that one. Called on the palette
+    /// of the frame.
+    func parentBackground(of area: Area) -> RGBA {
+        if let parent = area.parent, let spec = spec(for: parent) {
+            return spec.background.composited(over: parentBackground(of: parent))
+        }
+        return resolved[.background].withAlpha(1)
+    }
+
+    /// The foregrounds of a part, or `nil` when the theme sets neither its background nor its foreground. `frame` is
+    /// the palette of the frame of the window when this is not it.
+    func foregrounds(for area: Area, frame: ThemePalette? = nil) -> Foregrounds? {
+        guard var part = spec(for: area) else { return nil }
         guard part.own.contains(where: { defined.contains($0) }) else { return nil }
+        part.parent = (frame ?? self).parentBackground(of: area)
         return derive(part)
     }
 
@@ -127,7 +152,7 @@ extension ThemePalette {
     /// The foregrounds that hold their contrast on the background of `part`, the colors the palette already has
     /// kept when they hold.
     private func derive(_ part: AreaSpec) -> Foregrounds {
-        let page = resolved[.background].withAlpha(1)
+        let page = part.parent ?? resolved[.background].withAlpha(1)
         let background = part.background.composited(over: page)
         // The foreground of the part is a candidate, never taken as it is: a theme may set only the background, and
         // the foreground is then the text of the page (dark) on a dark bar.

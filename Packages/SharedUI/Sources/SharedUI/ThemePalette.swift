@@ -79,7 +79,7 @@ public struct ThemePalette: Equatable, Sendable {
     }
 
     /// The parts of the window that have their own tokens (docs/14).
-    public enum Area: Sendable {
+    public enum Area: Sendable, CaseIterable {
         /// The vertical bar of icons on the left.
         case rail
         /// The sidebar with its header, tree and footer.
@@ -183,7 +183,12 @@ public struct ThemePalette: Equatable, Sendable {
 
     /// The palette of a part of the window: the general colors replaced by the tokens of the part (docs/14). A theme
     /// that sets none of them gets the same palette back.
-    public func scoped(to area: Area) -> ThemePalette {
+    ///
+    /// - Parameter frame: the palette of the frame of the window, when this palette is not it (the page of a note
+    ///   surface with its own look): what a part is physically drawn over (see ``Area/parent``) is composed from
+    ///   its colors.
+    public func scoped(to area: Area, over frame: ThemePalette? = nil) -> ThemePalette {
+        let frame = frame ?? self
         var palette = self
         let colors = areas
         if area == .page {
@@ -192,7 +197,7 @@ public struct ThemePalette: Equatable, Sendable {
         }
         if case .itself = origin { palette.origin = .palette(self) }
         if let part = spec(for: area) {
-            palette.base = part.background.composited(over: resolved[.background].withAlpha(1))
+            palette.base = part.background.composited(over: frame.parentBackground(of: area))
         }
         switch area {
         case .rail:
@@ -226,7 +231,7 @@ public struct ThemePalette: Equatable, Sendable {
         case .page:
             break
         }
-        if let foregrounds = foregrounds(for: area) {
+        if let foregrounds = foregrounds(for: area, frame: frame) {
             palette.apply(foregrounds)
             palette.applyParts(adjustedParts(for: area, foregrounds))
         }

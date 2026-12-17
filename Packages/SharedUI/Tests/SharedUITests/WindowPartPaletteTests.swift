@@ -459,6 +459,85 @@ import ThemeKit
         }
     }
 
+    // MARK: - What a part is drawn over
+
+    /// The parent of every part (nil is the window), as the views draw them: the active tab lies in the bar of the
+    /// tabs, everything else directly on the window.
+    private static let parents: [ThemePalette.Area: ThemePalette.Area?] = [
+        .rail: nil, .sidebar: nil, .tabBar: nil, .activeTab: .tabBar, .noteBar: nil, .inspector: nil,
+        .statusBar: nil, .page: nil,
+    ]
+
+    private func appSource(_ file: String) throws -> String {
+        let root = URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingLastPathComponent()
+            .deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
+        return try String(contentsOf: root.appendingPathComponent("Apps/Note62-macOS/" + file), encoding: .utf8)
+    }
+
+    /// The table of the parents covers every part and agrees with how the views draw: the parts that lie directly on
+    /// the window get their area from the window, the active tab is drawn inside the bar of the tabs and takes the
+    /// palette of the page over the frame.
+    @Test func thePartsDeclareTheParentTheViewsDrawThemOver() throws {
+        #expect(Set(ThemePalette.Area.allCases) == Set(Self.parents.keys))
+        for area in ThemePalette.Area.allCases { #expect(area.parent == Self.parents[area] ?? nil, "\(area)") }
+        let window = try appSource("MainWindowView.swift")
+        for area in ["rail", "sidebar", "inspector", "statusBar"] {
+            #expect(window.contains(".chromeArea(.\(area))"), "\(area) is a part of the window")
+        }
+        #expect(try appSource("NoteDetailView.swift").contains(".chromeArea(.tabBar)"))
+        // The active tab is a tab of the bar: drawn in `TabBarView`, with the palette of the page over the frame.
+        let tabs = try appSource("TabBarView.swift")
+        #expect(tabs.contains("palettes.palette(for: .activeTab(") && tabs.contains(".background(chrome.chrome)"))
+        #expect(try appSource("../../Packages/SharedUI/Sources/SharedUI/WindowPalettes.swift").contains("over: frame"))
+    }
+
+    /// Every part with a transparent background over a contrasting parent: the colors are worked out for what is
+    /// really drawn, black (for the active tab: the black bar of the tabs over a white window).
+    @Test func aTransparentPartIsComposedOverItsRealParent() throws {
+        for (area, tokens) in Self.coloredAreas {
+            let tabs = area == .activeTab
+            let window = tabs ? "#FFFFFF" : "#000000"
+            let bar = tabs ? ", \"tabBar\": {\"bg\": \"#000000\"}" : ""
+            let body = tokens.replacingOccurrences(of: "\"BG\"", with: "\"#00000000\"")
+                .replacingOccurrences(of: "\"FG\"", with: "\"#FFFFFF\"")
+            let json = """
+                {"id": "parts", "name": "Parts", "version": "1.0.0", "appearances": ["light"],
+                 "tokens": {"light": {"background": "\(window)", \(body)\(bar)}}}
+                """
+            let base = palette(try Theme(json: Data(json.utf8)), .light)
+            let found = try #require(base.foregrounds(for: area), "\(area)")
+            #expect(found.background == RGBA(red: 0, green: 0, blue: 0), "\(area) is drawn over black")
+            expectReadable(found, "transparent \(area)")
+            #expect(base.scoped(to: area).base == found.background, "\(area)")
+        }
+    }
+
+    /// The same with a note surface of its own look: the frame has the black bar of the tabs, the page of the note
+    /// is white and its active tab transparent: the tab is composed over the bar of the frame.
+    @Test func theActiveTabOfAPageWithAnotherLookIsComposedOverTheBarOfTheFrame() throws {
+        let frame = try Theme(
+            json: Data(
+                """
+                {"id": "frame", "name": "Frame", "version": "1.0.0", "appearances": ["light"],
+                 "tokens": {"light": {"background": "#FFFFFF", "tabBar": {"bg": "#000000", "fg": "#FFFFFF"}}}}
+                """.utf8))
+        let surface = try Theme(
+            json: Data(
+                """
+                {"id": "page", "name": "Page", "version": "1.0.0", "appearances": ["light"],
+                 "tokens": {"light": {"background": "#FFFFFF", "tab": {"active": {"bg": "#00000000", "fg": "#FFFFFF"}}}}}
+                """.utf8))
+        func active(_ theme: Theme) -> ActiveTheme {
+            ActiveTheme(theme: theme, appearance: .light, accent: nil, options: [:])
+        }
+        let palettes = WindowPalettes(app: active(frame), surface: active(surface))
+        let tab = palettes.palette(for: .activeTab(.note))
+        #expect(tab.base == RGBA(red: 0, green: 0, blue: 0))
+        // Over the page alone it would be light: the white title would be replaced by black on the black bar.
+        let alone = palette(surface, .light).scoped(to: .activeTab)
+        #expect(alone.base != RGBA(red: 0, green: 0, blue: 0))
+    }
+
     /// What the card of the external changes drew before: the text of the panel (white) on "removed" at 50 % over the
     /// panel. On the hostile theme it did not read: the test of the kinds above would fail for it.
     @Test func theHandMadeMixOfTheCardDidNotRead() throws {

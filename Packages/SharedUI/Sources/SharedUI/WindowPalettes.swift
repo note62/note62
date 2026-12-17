@@ -57,8 +57,8 @@ public struct WindowPalettes: Equatable, Sendable {
         switch part {
         case .frame: frame
         case .taskList: page
-        case .activeTab(let content): (content.isOnPage ? page : frame).scoped(to: .activeTab)
-        case .noteBar(let content): (content.isOnPage ? page : frame).scoped(to: .noteBar)
+        case .activeTab(let content): (content.isOnPage ? page : frame).scoped(to: .activeTab, over: frame)
+        case .noteBar(let content): (content.isOnPage ? page : frame).scoped(to: .noteBar, over: frame)
         }
     }
 }
