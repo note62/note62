@@ -123,4 +123,20 @@ private func disk(_ folder: TempFolder, _ path: String) throws -> String {
         // No refresh of the roles in between: the desk reads them itself.
         #expect(try await session.deskNotePath(for: .capture) == "Quick/Capture.md")
     }
+
+    @Test func theDeskOpensAgainWithItsTextWhenTheQuitIsCancelled() async throws {
+        let folder = try TempFolder()
+        try folder.write("Inbox/Capture.md", "a")
+        let session = try await makeSession(folder)
+        defer { session.stop() }
+        let model = CaptureDeskModel()
+        await model.load(from: session)
+        guard case .ready(let note) = model.state else { throw CancellationError() }
+        #expect(note.editor.applyTextChange(to: "a\ntyped"))
+        #expect(model.flushForQuit().isEmpty)
+        // The app asks the desk to open again (the user stays): the typed text is there.
+        await model.load(from: session)
+        guard case .ready(let again) = model.state else { throw CancellationError() }
+        #expect(again.text == "a\ntyped")
+    }
 }

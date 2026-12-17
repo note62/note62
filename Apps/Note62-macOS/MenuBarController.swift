@@ -108,6 +108,13 @@ final class MenuBarController: NSObject, NSPopoverDelegate {
     /// Writes the desk before the app quits; the names of the notes whose text could be kept nowhere.
     func flushDeskForQuit() -> [String] { deskModel.flushForQuit() }
 
+    /// The user did not quit after all: an open desk, which the flush closed, shows its note again.
+    func quitWasCancelled() {
+        guard popover?.isShown == true else { return }
+        let target = CaptureDesk.storedTarget()
+        Task { await deskModel.load(from: await deskSession(), target: target) }
+    }
+
     private func openCaptureInApp() {
         let session = deskSessionNow()
         let target = CaptureDesk.storedTarget()

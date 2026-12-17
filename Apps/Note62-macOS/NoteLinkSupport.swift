@@ -18,6 +18,13 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     /// Typed text that could not be kept anywhere (a note locked on another device while the vault has no key: no
     /// readable file may be written) is lost when the app quits: the user is asked first (docs/16).
     func applicationShouldTerminate(_ sender: NSApplication) -> NSApplication.TerminateReply {
+        let reply = terminationReply()
+        // The desk was written and closed for the quit: an open one is opened again when the user stays.
+        if reply == .terminateCancel { MenuBarController.shared.quitWasCancelled() }
+        return reply
+    }
+
+    private func terminationReply() -> NSApplication.TerminateReply {
         let names = NoteLinkOpener.shared.openModels.flatMap { $0.notesAtRiskOnQuit() }
         if !names.isEmpty {
             let alert = NSAlert()
