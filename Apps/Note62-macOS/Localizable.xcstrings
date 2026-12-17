@@ -357,6 +357,22 @@
         }
       }
     },
+    "Application": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Aplikace"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Application"
+          }
+        }
+      }
+    },
     "Attachments": {
       "localizations": {
         "cs": {
@@ -529,6 +545,22 @@
           "stringUnit": {
             "state": "translated",
             "value": "Folded"
+          }
+        }
+      }
+    },
+    "Folders and Roles": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Složky a role"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Folders and Roles"
           }
         }
       }
@@ -993,6 +1025,22 @@
         }
       }
     },
+    "Open a vault to set its home page.": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Otevřete vault, abyste nastavili jeho úvodní stránku."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Open a vault to set its home page."
+          }
+        }
+      }
+    },
     "Open in Browser": {
       "localizations": {
         "cs": {
@@ -1229,6 +1277,22 @@
           "stringUnit": {
             "state": "translated",
             "value": "Show Note Details"
+          }
+        }
+      }
+    },
+    "Tasks and Notifications": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Úkoly a notifikace"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Tasks and Notifications"
           }
         }
       }
@@ -2409,22 +2473,6 @@
         }
       }
     },
-    "Locked notes cannot be moved to the trash from here.": {
-      "localizations": {
-        "cs": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Zamčené poznámky se odsud do koše přesunout nedají."
-          }
-        },
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Locked notes cannot be moved to the trash from here."
-          }
-        }
-      }
-    },
     "More vaults are called “%@”, so the link does not say which one it means.": {
       "localizations": {
         "cs": {
@@ -2601,18 +2649,18 @@
         }
       }
     },
-    "No folder has the role Archive. Choose one in Settings › Vault.": {
+    "No folder has the role Archive. Choose one in Settings › Folders and Roles.": {
       "localizations": {
         "cs": {
           "stringUnit": {
             "state": "translated",
-            "value": "Žádná složka nemá roli Archiv. Vyberte ji v Nastavení › Vault."
+            "value": "Žádná složka nemá roli Archiv. Vyberte ji v Nastavení › Složky a role."
           }
         },
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "No folder has the role Archive. Choose one in Settings › Vault."
+            "value": "No folder has the role Archive. Choose one in Settings › Folders and Roles."
           }
         }
       }
@@ -10245,22 +10293,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "Locked note"
-          }
-        }
-      }
-    },
-    "Locked notes cannot be renamed or moved.": {
-      "localizations": {
-        "cs": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Zamčené poznámky nejde přejmenovat ani přesunout."
-          }
-        },
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Locked notes cannot be renamed or moved."
           }
         }
       }
@@ -20061,6 +20093,38 @@
         }
       }
     },
+    "Unlock the password protected notes first.": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Nejdřív odemkněte poznámky chráněné heslem."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Unlock the password protected notes first."
+          }
+        }
+      }
+    },
+    "Unlock…": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Odemknout…"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Unlock…"
+          }
+        }
+      }
+    },
     "Unlock All…": {
       "localizations": {
         "cs": {
@@ -26545,6 +26609,54 @@
           "stringUnit": {
             "state": "translated",
             "value": "Quit and Discard"
+          }
+        }
+      }
+    },
+    "The details are hidden: they could hold what the agent may not see.": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Podrobnosti jsou skryté: mohly by obsahovat to, co agent nesmí vidět."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The details are hidden: they could hold what the agent may not see."
+          }
+        }
+      }
+    },
+    "The agent sent neither the command nor the reason for the error.": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Agent neposlal příkaz ani důvod chyby."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The agent sent neither the command nor the reason for the error."
+          }
+        }
+      }
+    },
+    "The agent did not say why the call failed.": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Agent neřekl, proč volání selhalo."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The agent did not say why the call failed."
           }
         }
       }

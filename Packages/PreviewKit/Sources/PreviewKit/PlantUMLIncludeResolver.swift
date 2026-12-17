@@ -15,6 +15,9 @@ public enum PlantUMLIncludeFile: Sendable, Equatable {
 public struct PreviewDiagramInclude: Sendable, Equatable {
     public var text: String?
     public var error: String?
+    /// The answer is a failure that leaves the files the include would have pulled in unknown (too deep, too large,
+    /// locked, unreadable, unsupported): whoever asks which files a diagram depends on cannot rely on the list.
+    public var isIncomplete = false
 
     public init(text: String) { self.text = text }
     public init(error: String) { self.error = error }
@@ -158,8 +161,11 @@ public struct PlantUMLIncludeResolver: Sendable {
     }
 
     private static func answer(for failure: PlantUMLIncludeFailure, isConditional: Bool) -> PreviewDiagramInclude {
-        isConditional
+        var answer =
+            isConditional
             ? PreviewDiagramInclude(text: assertion(failure.message)) : PreviewDiagramInclude(error: failure.message)
+        answer.isIncomplete = failure.leavesFilesUnknown
+        return answer
     }
 
     /// A line that makes the engine report `message`, but only when it is run (a branch that is not taken is skipped).

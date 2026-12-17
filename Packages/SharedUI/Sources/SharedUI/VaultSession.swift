@@ -291,7 +291,7 @@ public final class VaultSession {
         self.trashSweepStore = trashSweepStore
         self.recentPaths = recentsStore?.load(vault: vault.id) ?? []
         self.root = .emptyRoot(name: vault.name)
-        locks.willLock = { [weak self] in self?.prepareToLock() ?? true }
+        locks.willLock = { [weak self] in self?.mayLockNotes() ?? true }
         locks.didUnlock = { [weak self] in self?.notesDidUnlock() }
         registerAsLive()
     }

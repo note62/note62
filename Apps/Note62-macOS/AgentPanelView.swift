@@ -13,7 +13,7 @@ struct AgentPanelView: View {
 
     /// Opens the settings window on the Agent tab, not on the tab it showed last.
     private func openAgentSettings() {
-        UserDefaults.standard.set(SettingsTab.agent, forKey: SettingsTab.storageKey)
+        UserDefaults.standard.set(SettingsSection.agent.rawValue, forKey: SettingsSection.storageKey)
         openSettings()
     }
 

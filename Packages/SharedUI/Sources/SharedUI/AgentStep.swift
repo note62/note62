@@ -302,6 +302,10 @@ enum AgentStepDescriber {
     static func isSafeInput(_ input: JSONValue?, visibility: AgentStepVisibility) -> Bool {
         guard let fields = input?.objectValue else { return true }
         let queryKeys: Set<String> = ["pattern", "query", "q", "tag", "heading", "view"]
+        // The words of the agent about the call (`description` of a shell call: "Count the notes (all of them)?") are a
+        // sentence, not a command: read as a shell command, a bracket or a question mark would close the whole input.
+        // They are only checked for protected names, and they are never shown.
+        let proseKeys: Set<String> = ["description", "reason", "explanation", "justification"]
         let pathKeys: Set<String> = [
             "path", "file_path", "filePath", "notebook_path", "source", "from", "folder", "directory", "dir",
         ]
@@ -313,7 +317,9 @@ enum AgentStepDescriber {
                 // A string the step could not keep whole is not classified from a part of it.
                 if text.count > keptLimit { return false }
                 if ["command", "cmd"].contains(key) { return true }
-                if queryKeys.contains(key) { return !namesProtected(text, visibility: visibility) }
+                if queryKeys.contains(key) || proseKeys.contains(key) {
+                    return !namesProtected(text, visibility: visibility)
+                }
                 if pathKeys.contains(key) {
                     if namesProtected(text, visibility: visibility) { return false }
                     if case .protected = target(path: text, folder: true, visibility) { return false }
@@ -338,6 +344,14 @@ enum AgentStepDescriber {
     static let keptLimit = 2000
     /// The most items of an array of the arguments that are kept; a longer array is not classified (never cut).
     static let keptItems = 40
+
+    /// The arguments of a call after an update: what the update brings on top of what is known. An update with
+    /// other fields (or none) does not take back the command the agent sent before.
+    static func merged(_ known: JSONValue?, with update: JSONValue?) -> JSONValue? {
+        guard let fresh = trimmed(update) else { return known }
+        guard case .object(let old)? = known, case .object(let new) = fresh else { return fresh }
+        return .object(old.merging(new) { _, new in new })
+    }
 
     static func trimmed(_ input: JSONValue?) -> JSONValue? {
         let keys: Set<String> = [
@@ -413,6 +427,9 @@ enum AgentStepDescriber {
             }
             // The agent sent no command: what it sent (its title) is what the detail shows.
             return finalize(AgentStep(.runCommand), inputSafe: safe && titleIsSafe(call.title, visibility))
+        case .other where commandString(call.input) != nil:
+            // An agent that does not say `execute` but sends a command is running one.
+            return describe(command: commandString(call.input) ?? "", visibility: visibility, safe: safe)
         case .fetch, .think, .other:
             let action: AgentStep.Action = call.kind == .fetch ? .fetch : call.kind == .think ? .think : .other
             let titleSafe = titleIsSafe(call.title, visibility)

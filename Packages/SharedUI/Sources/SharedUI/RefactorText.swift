@@ -12,7 +12,7 @@ public enum RefactorText {
             String(localized: "The links to this item are not known yet. Wait until the vault is indexed.")
         case .invalidName: String(localized: "The name cannot be used as a file name.")
         case .unsavedConflict: String(localized: "Settle the conflict with the file on disk first.")
-        case .lockedNote: String(localized: "Locked notes cannot be renamed or moved.")
+        case .lockedNote: String(localized: "Unlock the password protected notes first.")
         case .protectedAttachment:
             String(
                 localized:
@@ -72,7 +72,7 @@ public enum ItemText {
     public static func message(_ error: ItemError) -> String {
         switch error {
         case .notFound(let path): String(localized: "“\(path)” no longer exists.")
-        case .lockedNote: String(localized: "Locked notes cannot be moved to the trash from here.")
+        case .lockedNote: String(localized: "Unlock the password protected notes first.")
         case .unsavedChanges: String(localized: "The note could not be saved, so it was not moved to the trash.")
         case .unsavedConflict: String(localized: "Settle the conflict with the file on disk first.")
         case .beingLocked: String(localized: "The note is being protected with a password. Try again in a moment.")

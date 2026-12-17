@@ -10,34 +10,11 @@ extension ParaFolderNames {
     }
 }
 
-/// Settings › Vault: split into parts (`VaultSettingsSection`) behind a switch, so that each part fits the window.
-/// The part shown last is remembered.
-struct VaultSettingsView: View {
+/// Settings › Folders and Roles (the vault of the window the user was in last).
+struct FolderRolesSettingsView: View {
     @Environment(ActiveSync.self) private var active
-    @AppStorage(VaultSettingsSection.storageKey) private var storedSection = VaultSettingsSection.default.rawValue
-
-    private var section: Binding<VaultSettingsSection> {
-        Binding(
-            get: { VaultSettingsSection(stored: storedSection) },
-            set: { storedSection = $0.rawValue })
-    }
 
     var body: some View {
-        VStack(spacing: 0) {
-            AppSegmentedControl(
-                options: VaultSettingsSection.allCases.map { ($0, Text($0.title)) },
-                selection: section
-            )
-            .padding(.top, 12)
-            .padding(.bottom, 4)
-            switch section.wrappedValue {
-            case .roles: rolesPart
-            case .search: SearchSettingsForm()
-            }
-        }
-    }
-
-    @ViewBuilder private var rolesPart: some View {
         if let vault = active.service?.vault, let session = active.session {
             VaultRolesForm(vault: vault, session: session) { session.folderRolesDidChange() }.id(vault.id)
         } else {
@@ -50,18 +27,25 @@ struct VaultSettingsView: View {
     }
 }
 
-extension VaultSettingsSection {
-    /// The name of the part on the switch.
-    var title: LocalizedStringKey {
-        switch self {
-        case .roles: "Folder Roles"
-        case .search: "Search"
+/// Settings › Home Page.
+struct HomePageSettingsView: View {
+    @Environment(ActiveSync.self) private var active
+
+    var body: some View {
+        Form {
+            if let session = active.session {
+                HomePageSection(session: session).id(session.vault.id)
+            } else {
+                Text("Open a vault to set its home page.").foregroundStyle(.secondary)
+            }
         }
+        .formStyle(.grouped)
+        .padding(.vertical, 4)
     }
 }
 
-/// The search part of Settings › Vault.
-private struct SearchSettingsForm: View {
+/// Settings › Search.
+struct SearchSettingsForm: View {
     @AppStorage(SearchSettings.enrichmentKey) private var enrichmentOn = true
 
     var body: some View {
@@ -122,7 +106,6 @@ private struct VaultRolesForm: View {
             } footer: {
                 Text("Folder roles hint")
             }
-            HomePageSection(session: session)
             Section {
                 HStack {
                     Button("Create PARA Structure") { applyTemplate() }

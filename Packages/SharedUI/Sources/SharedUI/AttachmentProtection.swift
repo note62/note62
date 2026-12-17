@@ -168,15 +168,20 @@ enum AttachmentProtection {
     /// The attachments `text` (the text of `note`) links to, as stored (a protected one has `.n62lock`), once each.
     static func attachments(in text: String, of note: String, index: NoteLinkIndex, tree: TreeItem) -> [String] {
         var seen = Set<String>()
-        var result: [String] = []
-        for link in fileLinks(in: text) {
+        return attachmentOccurrences(in: text, of: note, index: index, tree: tree).filter { seen.insert($0).inserted }
+    }
+
+    /// The same, one entry for every link (a file linked twice is listed twice): how many links a move has to rewrite.
+    static func attachmentOccurrences(
+        in text: String, of note: String, index: NoteLinkIndex, tree: TreeItem
+    ) -> [String] {
+        fileLinks(in: text).compactMap { link in
             guard
                 let target = index.resolveAttachment(linkTarget: link.target, isWikilink: link.isWikilink, from: note),
-                tree.item(at: target.path)?.kind == .attachment, seen.insert(target.path).inserted
-            else { continue }
-            result.append(target.path)
+                tree.item(at: target.path)?.kind == .attachment
+            else { return nil }
+            return target.path
         }
-        return result
     }
 
     /// The text of a plain note, or `nil` when it cannot be read.
@@ -339,16 +344,24 @@ enum AttachmentProtection {
     /// The attachments of `paths` that a readable note outside `locking` links to now: what the plan took for used
     /// only by the notes being protected may have got another user since. A note that cannot be read may link to
     /// anything, so then all of them count as shared (the attachment stays readable, never the other way round).
-    static func sharedNow(paths: [String], vault: Vault, tree: TreeItem, locking: [String]) -> Set<String> {
+    ///
+    /// With the unlocked `session` the protected files that diagrams include are read too, through any depth (a
+    /// readable note that includes a protected `wrapper.puml`, which includes a protected `common.puml`, uses both).
+    static func sharedNow(
+        paths: [String], vault: Vault, tree: TreeItem, locking: [String], session: LockSession? = nil
+    ) -> Set<String> {
         guard !paths.isEmpty else { return [] }
         let index = NoteLinkIndex(root: tree)
-        let used = UsageContext(index: index, tree: tree, vault: vault, session: nil)
+        let used = UsageContext(index: index, tree: tree, vault: vault, session: session)
         let own = Set(locking.map(VaultPath.normalized))
         let wanted = Set(paths)
         var shared = Set<String>()
         for other in notes(in: tree, where: { !$0.isLocked && !own.contains(VaultPath.normalized($0.id)) }) {
             guard let text = plainText(vault, other.id) else { return wanted }
-            shared.formUnion(filesUsed(by: text, of: other.id, in: used).filter(wanted.contains))
+            // What a diagram of the note includes may be unknown: then it may use any of them.
+            let usage = usage(by: text, of: other.id, in: used)
+            guard usage.isComplete else { return wanted }
+            shared.formUnion(usage.files.filter(wanted.contains))
         }
         return shared
     }
@@ -364,9 +377,43 @@ enum AttachmentProtection {
         var linked = Set<String>()
         for other in notes(in: tree, where: { $0.isLocked && !own.contains(VaultPath.normalized($0.id)) }) {
             guard let text = lockedText(vault, other.id, session: session) else { return nil }
-            linked.formUnion(filesUsed(by: text, of: other.id, in: used))
+            let usage = usage(by: text, of: other.id, in: used)
+            guard usage.isComplete else { return nil }
+            linked.formUnion(usage.files)
         }
         return linked
+    }
+
+    /// The files of `wanted` that a diagram file of the vault (`flow.puml`, also a protected one) includes, through any
+    /// depth, or `nil` when such a file cannot be read (it may include anything). A diagram file is no note and no one
+    /// links to its includes, yet its diagram depends on them. The same rules as for notes (``filesUsed(by:of:in:)``).
+    static func diagramFilesUsing(
+        _ wanted: Set<String>, vault: Vault, tree: TreeItem, session: LockSession
+    ) -> Set<String>? {
+        var found = Set<String>()
+        func walk(_ folder: TreeItem) -> Bool {
+            for item in folder.children {
+                if item.isFolder {
+                    if !walk(item) { return false }
+                    continue
+                }
+                guard item.kind == .attachment,
+                    DiagramFile.isDiagram(LockedAttachment.plainName(of: item.name) ?? item.name)
+                else { continue }
+                let text =
+                    LockedAttachment.isProtected(item.name)
+                    ? lockedText(vault, item.id, session: session) : plainText(vault, item.id)
+                guard let text else { return false }
+                let plainPath =
+                    LockedAttachment.isProtected(item.name)
+                    ? String(item.id.dropLast(Vault.lockedSuffix.count)) : item.id
+                let includes = includes(ofFileAt: plainPath, text: text, tree: tree, vault: vault, session: session)
+                guard includes.isComplete else { return false }
+                found.formUnion(includes.files.filter(wanted.contains))
+            }
+            return true
+        }
+        return walk(tree) ? found : nil
     }
 
     static func size(of path: String, in vault: Vault) -> Int? {

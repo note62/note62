@@ -10,7 +10,7 @@ private enum HomePageKind: Hashable {
     case note
 }
 
-/// Settings › Vault › Home Page: what a window of the vault shows when the vault is opened and when its last tab
+/// Settings › Home Page: what a window of the vault shows when the vault is opened and when its last tab
 /// is closed (docs/09).
 struct HomePageSection: View {
     let session: VaultSession
