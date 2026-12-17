@@ -70,6 +70,14 @@ private func disk(_ folder: TempFolder, _ path: String) throws -> String {
         )
     }
 
+    @Test func referenceDefinitionsAreRewrittenToo() {
+        let text = "[a][plan] ![i][img]\n\n[plan]: Plan.md\n[img]: <../img/a b.png> \"T\"\n[web]: https://x.org"
+        let moved = CaptureDesk.rebasingRelativeLinks(in: text, from: "Journal/X.md", to: "Inbox/Y.md")
+        #expect(
+            moved
+                == "[a][plan] ![i][img]\n\n[plan]: ../Journal/Plan.md\n[img]: <../img/a b.png> \"T\"\n[web]: https://x.org")
+    }
+
     @Test func aDailyNoteThatCannotBeMadeIsAFailureNotAnotherTarget() async throws {
         let folder = try TempFolder()
         // A file where the Journal folder should be: today's note cannot be written.

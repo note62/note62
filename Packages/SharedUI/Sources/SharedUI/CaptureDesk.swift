@@ -1,4 +1,5 @@
 import Foundation
+import IndexKit
 import LockKit
 import VaultKit
 
@@ -39,73 +40,11 @@ public enum CaptureDesk {
         !text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
     }
 
-    /// `text` written in the note `source` and moved to the note `destination`: the relative destinations of its
-    /// Markdown links and images (`[a](Plan.md)`, `![](../img/a.png)`) are written again so that they point to the
-    /// same file from the new folder. Links with a scheme, absolute paths, anchors and links that leave the vault
-    /// stay as they are.
+    /// `text` written in the note `source` and moved to the note `destination`: its relative links are written
+    /// again so that they point to the same files from the new folder. It is the rewriting a move of a note uses
+    /// (`LinkRefactor`), so every kind of link (inline, `<…>`, titles, definitions, images) is handled alike.
     public static func rebasingRelativeLinks(in text: String, from source: String, to destination: String) -> String {
-        let sourceFolder = VaultPath.parent(of: source)
-        let destinationFolder = VaultPath.parent(of: destination)
-        guard sourceFolder != destinationFolder, text.contains("](") else { return text }
-        // The destination is `<…>` (it may hold spaces) or a run without spaces; a title in quotes may follow.
-        let pattern = #"(!?\[[^\]\n]*\]\()(<[^<>\n]*>|[^)\s<]+)((?:\s+(?:"[^"\n]*"|'[^'\n]*'))?\s*\))"#
-        guard let regex = try? NSRegularExpression(pattern: pattern) else { return text }
-        let nsText = text as NSString
-        var result = ""
-        var last = 0
-        let literal = codeRanges(in: text)
-        for match in regex.matches(in: text, range: NSRange(location: 0, length: nsText.length)) {
-            // Link-shaped text in code and an escaped bracket is not a link: it stays as typed.
-            let at = match.range.location
-            let escaped = at > 0 && nsText.character(at: at - 1) == 0x5C
-            if escaped || literal.contains(where: { NSLocationInRange(at, $0) }) { continue }
-            result += nsText.substring(with: NSRange(location: last, length: match.range.location - last))
-            result += nsText.substring(with: match.range(at: 1))
-            result += rebased(nsText.substring(with: match.range(at: 2)), from: source, toFolder: destinationFolder)
-            result += nsText.substring(with: match.range(at: 3))
-            last = NSMaxRange(match.range)
-        }
-        result += nsText.substring(from: last)
-        return result
-    }
-
-    /// The ranges of fenced code blocks and inline code spans of `text`.
-    private static func codeRanges(in text: String) -> [NSRange] {
-        let patterns = [
-            #"(?ms)^ {0,3}(```|~~~).*?(?:^ {0,3}\1[^\n]*$|\z)"#,
-            #"(?s)(?<!`)(`+)(?!`).+?(?<!`)\1(?!`)"#,
-        ]
-        let whole = NSRange(location: 0, length: (text as NSString).length)
-        return patterns.compactMap { try? NSRegularExpression(pattern: $0) }.flatMap {
-            $0.matches(in: text, range: whole).map(\.range)
-        }
-    }
-
-    /// One destination of a link, see ``rebasingRelativeLinks(in:from:to:)``.
-    private static func rebased(_ written: String, from note: String, toFolder destinationFolder: String) -> String {
-        // `<Plan 1.md>`: the brackets stay around the rewritten path.
-        let angle = written.hasPrefix("<") && written.hasSuffix(">") && written.count >= 2
-        let target = angle ? String(written.dropFirst().dropLast()) : written
-        let result = rebasedPath(target, from: note, toFolder: destinationFolder)
-        return angle ? "<" + result + ">" : result
-    }
-
-    private static func rebasedPath(_ target: String, from note: String, toFolder destinationFolder: String) -> String {
-        let split = target.firstIndex { $0 == "#" || $0 == "?" } ?? target.endIndex
-        let path = String(target[..<split])
-        let suffix = String(target[split...])
-        let scheme = path.firstIndex(of: ":").map { colon in !path[..<colon].contains("/") } ?? false
-        guard !path.isEmpty, !path.hasPrefix("/"), !scheme,
-            let absolute = VaultSession.relativePath(path, from: note)
-        else { return target }
-        let targetParts = absolute.split(separator: "/").map(String.init)
-        let folderParts = destinationFolder.split(separator: "/").map(String.init)
-        var common = 0
-        while common < folderParts.count, common < targetParts.count - 1, folderParts[common] == targetParts[common] {
-            common += 1
-        }
-        let up = Array(repeating: "..", count: folderParts.count - common)
-        return (up + targetParts[common...]).joined(separator: "/") + suffix
+        LinkRefactor.rebasingRelativeLinks(in: text, from: source, to: destination)
     }
 
     /// What the status line of the desk counts.
