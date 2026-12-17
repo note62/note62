@@ -285,6 +285,25 @@ import VaultKit
         #expect(try anchors.text(Self.plan).contains("secondary: *shared"))
     }
 
+    @Test func aKeyWithAColonInsideIsAKeyOfItsOwn() async throws {
+        let env = try await self.env("---\nstatus: draft\nsource:url: keep\n---\nText\n")
+        let removed = await env.call("set_properties", ["path": .string(Self.plan), "remove": ["status"]])
+        #expect(!removed.isError, "\(removed.text)")
+        #expect(try env.text(Self.plan) == "---\nsource:url: keep\n---\nText\n")
+        _ = await env.call("set_properties", ["path": .string(Self.plan), "set": ["source:url": "new"]])
+        #expect(try env.text(Self.plan) == "---\n\"source:url\": new\n---\nText\n")
+    }
+
+    @Test func controlCharactersAreEscapedInValues() async throws {
+        let env = try await self.env("---\na: 1\n---\nText\n")
+        let result = await env.call(
+            "set_properties", ["path": .string(Self.plan), "set": ["owner": "a\u{7F}b\u{85}c"]])
+        #expect(!result.isError, "\(result.text)")
+        let text = try env.text(Self.plan)
+        #expect(text.contains("owner: \"a\\u007Fb\\u0085c\""))
+        #expect(!text.contains("\u{7F}"))
+    }
+
     @Test func setPropertiesRefusesAFlowMapping() async throws {
         let env = try await env("---\n{title: Old, status: draft}\n---\nText\n")
         let result = await env.call("set_properties", ["path": .string(Self.plan), "set": ["title": "New"]])

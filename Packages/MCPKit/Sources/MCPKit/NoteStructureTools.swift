@@ -300,7 +300,11 @@ private func yamlScalar(_ text: String, forKey: Bool) -> String {
         case "\\": quoted += "\\\\"
         case "\t": quoted += "\\t"
         default:
-            quoted += scalar.value < 0x20 ? String(format: "\\u%04X", scalar.value) : String(scalar)
+            // Control characters (also U+007F–U+009F), line and paragraph separators and the BOM are not allowed raw.
+            let forbidden =
+                scalar.value < 0x20 || (0x7F...0x9F).contains(scalar.value) || scalar.value == 0x2028
+                || scalar.value == 0x2029 || scalar.value == 0xFEFF
+            quoted += forbidden ? String(format: "\\u%04X", scalar.value) : String(scalar)
         }
     }
     return quoted + "\""
@@ -318,10 +322,16 @@ private func topLevelKey(_ line: Substring) -> String? {
         let after = quoted.rest.drop(while: { $0 == " " })
         return after.first == ":" ? quoted.key : nil
     }
-    guard let colon = line.firstIndex(of: ":") else { return nil }
-    let after = line[line.index(after: colon)...]
-    guard after.isEmpty || after.first == " " || after.first == "\t" else { return nil }
-    return line[..<colon].trimmingCharacters(in: .whitespaces)
+    // The separator is the first colon followed by a blank or the end of the line (`source:url: x` has key `source:url`).
+    var search = line.startIndex
+    while let colon = line[search...].firstIndex(of: ":") {
+        let after = line[line.index(after: colon)...]
+        if after.isEmpty || after.first == " " || after.first == "\t" {
+            return line[..<colon].trimmingCharacters(in: .whitespaces)
+        }
+        search = line.index(after: colon)
+    }
+    return nil
 }
 
 /// The decoded text of a quoted key at the start of `line` and what follows its closing quote: YAML escapes in a
