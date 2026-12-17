@@ -8,6 +8,10 @@ import Foundation
 enum DocxExtractor {
     static let script = #"""
         const root = document.getElementById('content');
+        // the limits bound the work and the size of the answer, whatever the page holds
+        let nodes = 0;
+        let depth = 0;
+        let truncated = false;
         await Promise.race([
           Promise.all(
             Array.from(document.images, (i) => (i.complete ? null : new Promise((r) => { i.onload = i.onerror = r; }))),
@@ -66,7 +70,13 @@ enum DocxExtractor {
           return inner.blocks;
         }
         function walkChildren(el, style, target) {
-          for (const child of el.childNodes) walk(child, style, target);
+          if (depth >= limits.maxDepth) { truncated = true; return; }
+          depth++;
+          for (const child of el.childNodes) {
+            if (nodes > limits.maxNodes) break;
+            walk(child, style, target);
+          }
+          depth--;
         }
         function number(value) {
           const n = parseFloat(value);
@@ -93,6 +103,11 @@ enum DocxExtractor {
         function picture(el, target, style) {
           const alt = el.getAttribute('alt') || '';
           const src = el.getAttribute('src') || '';
+          if (images.length >= limits.maxImages && !known.has(src)) {
+            truncated = true;
+            if (alt) addText(target, alt, style);
+            return;
+          }
           let id = known.get(src);
           if (!id) id = 'i' + (++sequence);
           const rect = el.getBoundingClientRect();
@@ -128,10 +143,16 @@ enum DocxExtractor {
           const svg = el.querySelector('svg');
           const rect = svg ? svg.getBoundingClientRect() : null;
           if (!rect || !rect.width || !rect.height) return false;
+          const alt = 'Diagram (' + (el.getAttribute('data-kind') || '') + ')';
+          if (images.length >= limits.maxImages) {
+            truncated = true;
+            paragraph(target);
+            target.blocks.push({ t: 'p', i: [{ t: 'text', s: alt }] });
+            return true;
+          }
           const id = 'i' + (++sequence);
           images.push({ id, kind: 'snapshot', src: '', rect: snapshotRect(svg) });
           paragraph(target);
-          const alt = 'Diagram (' + (el.getAttribute('data-kind') || '') + ')';
           target.blocks.push({ t: 'p', align: 'center', i: [{ t: 'img', id, w: rect.width, h: rect.height, alt }] });
           return true;
         }
@@ -152,15 +173,17 @@ enum DocxExtractor {
           const rows = [];
           for (const tr of el.querySelectorAll('tr')) {
             if (tr.closest('table') !== el) continue;
+            if (rows.length >= limits.maxRows) { truncated = true; break; }
             const head = !!tr.closest('thead');
             const cells = [];
             for (const cell of tr.children) {
               if (cell.nodeName !== 'TD' && cell.nodeName !== 'TH') continue;
+              if (cells.length >= limits.maxColumns) { truncated = true; break; }
               cells.push({
                 b: blocksOf(cell, style),
                 align: alignOf(cell),
                 th: cell.nodeName === 'TH',
-                span: Math.max(1, parseInt(cell.getAttribute('colspan') || '1', 10) || 1),
+                span: Math.min(limits.maxColumns, Math.max(1, parseInt(cell.getAttribute('colspan') || '1', 10) || 1)),
               });
             }
             if (cells.length) rows.push({ head, cells });
@@ -169,6 +192,7 @@ enum DocxExtractor {
         }
 
         function walk(node, style, target) {
+          if (++nodes > limits.maxNodes) { truncated = true; return; }
           if (node.nodeType === 3) { addText(target, node.data, style); return; }
           if (node.nodeType !== 1) return;
           const tag = node.nodeName.toUpperCase();
@@ -268,6 +292,6 @@ enum DocxExtractor {
         const out = sink();
         if (root) walkChildren(root, {}, out);
         paragraph(out);
-        return JSON.stringify({ blocks: out.blocks, images, lang: document.documentElement.getAttribute('lang') || '' });
+        return JSON.stringify({ blocks: out.blocks, images, truncated, lang: document.documentElement.getAttribute('lang') || '' });
         """#
 }

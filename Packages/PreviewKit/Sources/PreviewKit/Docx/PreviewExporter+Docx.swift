@@ -9,71 +9,118 @@ import WebKit
 extension PreviewExporter {
     /// How wide a diagram is drawn for the file, in CSS pixels per point of the page: three times the size on
     /// the page, which is print resolution at the size Word shows it.
-    static let docxSnapshotScale: CGFloat = 3
+    nonisolated static let docxSnapshotScale: CGFloat = 3
 
     /// The loaded note as a Word document (`.docx`). The page is laid out as wide as the text of a Word page, read
     /// into a model (`DocxExtractor`), and the pictures it shows are fetched: images of the vault as they are
     /// (decrypted by the host when protected), diagrams and SVG pictures as PNG snapshots of the page at print
     /// resolution, the same drawing the PDF has. Frontmatter is not in the page; `title` goes to the properties.
+    /// Everything is bounded by `docxLimits`: what does not fit is left out, with a text in its place.
     public func docx(title: String) async throws -> Data {
-        try await layoutForDocx()
-        guard let json = try await controller.callJS(DocxExtractor.script) as? String else {
+        var limits = docxLimits
+        if limits == DocxLimits() { limits.truncationNotice = Self.localized("docx.truncated") }
+        try await layoutForDocx(limits)
+        let arguments: [String: Any] = [
+            "limits": [
+                "maxNodes": limits.maxNodes, "maxDepth": limits.maxDepth, "maxColumns": limits.maxColumns,
+                "maxRows": limits.maxRows, "maxImages": limits.maxImages,
+            ]
+        ]
+        guard let json = try await controller.callJS(DocxExtractor.script, arguments: arguments) as? String else {
             throw PreviewExportError.noContent
         }
         let extraction: DocxExtraction
         do { extraction = try DocxExtraction(json: json) } catch { throw PreviewExportError.noContent }
-        let images = await docxImages(extraction.images)
-        let document = DocxDocument(title: title, language: extraction.language, blocks: extraction.blocks)
+        let images = await docxImages(extraction.images, limits)
+        var blocks = extraction.blocks
+        if extraction.truncated { blocks.append(.text(limits.truncationNotice)) }
+        let document = DocxDocument(title: title, language: extraction.language, blocks: blocks)
         do {
-            return try DocxWriter.data(for: document, images: images)
+            return try DocxWriter.data(for: document, images: images, limits: limits)
         } catch {
             throw PreviewExportError.printFailed
         }
     }
 
-    /// The page as wide as the text of the Word page and as high as its content, so that every diagram is on screen.
-    private func layoutForDocx() async throws {
+    private static func localized(_ key: String) -> String {
+        NSLocalizedString(key, bundle: .module, comment: "Text in a Word document that was cut short for its size")
+    }
+
+    /// The page as wide as the text of the Word page and as high as its content, but not higher than the largest
+    /// snapshot (a taller page is scrolled), so that the view never holds more than the limits allow.
+    private func layoutForDocx(_ limits: DocxLimits) async throws {
         let width = (Double(DocxWriter.textWidth) / DocxWriter.twipsPerPixel).rounded()
-        let frame = NSRect(x: 0, y: 0, width: width, height: 800)
-        controller.webView.frame = frame
+        controller.webView.frame = NSRect(x: 0, y: 0, width: width, height: 800)
         // a page that is not on screen has no animation frames, so a timer gives it the time to lay itself out
         let settle = "await new Promise((r) => setTimeout(r, 60)); return document.documentElement.scrollHeight"
         let height = (try await controller.callJS(settle) as? NSNumber)?.doubleValue ?? 800
-        controller.webView.frame = NSRect(x: 0, y: 0, width: width, height: min(max(800, height + 16), 32000))
+        let limit = Double(max(800, min(limits.maxSnapshotSide, 16_000)))
+        controller.webView.frame = NSRect(x: 0, y: 0, width: width, height: min(max(800, height + 16), limit))
         _ = try await controller.callJS(settle)
     }
 
-    private func docxImages(_ requests: [DocxExtraction.ImageRequest]) async -> [String: DocxImage] {
+    private func docxImages(
+        _ requests: [DocxExtraction.ImageRequest], _ limits: DocxLimits
+    ) async -> [String: DocxImage] {
         var images: [String: DocxImage] = [:]
         var total = 0
+        var snapshotPixels = 0
         // what the host decrypts (protected attachments), by address
         let addresses = requests.filter { $0.kind == .file }.map { " src=\"" + Self.escape($0.source) + "\"" }
         let protectedFiles = await protectedImages(in: addresses.joined(), budget: imageBudget)
-        for request in requests {
+        for request in requests.prefix(limits.maxImages) {
             var data: Data?
             switch request.kind {
             case .file:
                 if let root = controller.vaultRoot { data = Self.vaultFile(request.source, root: root)?.bytes }
                 if data == nil { data = protectedFiles[request.source]?.bytes }
             case .data:
-                data = Self.dataURIBytes(request.source)
+                // an address longer than the budget can hold is not even decoded
+                if request.source.utf8.count <= imageBudget * 2 { data = Self.dataURIBytes(request.source) }
             case .snapshot:
-                if let frame = request.frame { data = await snapshotPNG(of: frame) }
+                if let frame = request.frame {
+                    let taken = await snapshotPNG(of: frame, limits, usedPixels: snapshotPixels)
+                    data = taken?.data
+                    snapshotPixels += taken?.pixels ?? 0
+                }
             }
-            guard let data, total + data.count <= imageBudget, let image = Self.docxImage(from: data) else { continue }
+            guard let data, total + data.count <= imageBudget,
+                let image = Self.docxImage(from: data, maxPixels: limits.maxImagePixels)
+            else { continue }
             total += image.data.count
             images[request.id] = image
         }
         return images
     }
 
-    /// A PNG of a place of the page, at print resolution. The page is scrolled to the place when it is beyond the
-    /// height of the view. `nil` when the place does not fit the view or the page does not give the picture (the
-    /// document then has the description of it, it does not lose it silently).
-    private func snapshotPNG(of frame: CGRect) async -> Data? {
+    /// The largest whole scale (3 at most: print resolution) at which a place of `size` points makes a picture within
+    /// the limits of one snapshot, `nil` when even the size of the page does not.
+    nonisolated static func snapshotScale(of size: CGSize, _ limits: DocxLimits) -> CGFloat? {
+        var scale = docxSnapshotScale
+        while scale >= 1 {
+            let width = size.width * scale
+            let height = size.height * scale
+            let fits = max(width, height) <= CGFloat(limits.maxSnapshotSide)
+            if fits && width * height <= CGFloat(limits.maxSnapshotPixels) { return scale }
+            scale -= 1
+        }
+        return nil
+    }
+
+    /// A PNG of a place of the page, at print resolution, within the limits of a snapshot (a smaller scale for a big
+    /// place, nothing when it is too big or when the snapshots together would be). The page is scrolled to the place
+    /// when it is beyond the height of the view. `nil` when the picture is not taken: the document then has the
+    /// description of it, it does not lose it silently.
+    private func snapshotPNG(
+        of frame: CGRect, _ limits: DocxLimits, usedPixels: Int
+    ) async -> (data: Data, pixels: Int)? {
         let view = controller.webView
         var rect = frame.integral
-        guard rect.width >= 1, rect.height >= 1, rect.height <= view.bounds.height else { return nil }
+        guard rect.width >= 1, rect.height >= 1, rect.height <= view.bounds.height,
+            let scale = Self.snapshotScale(of: rect.size, limits)
+        else { return nil }
+        let pixels = Int(rect.width * scale * rect.height * scale)
+        guard usedPixels + pixels <= limits.maxTotalSnapshotPixels else { return nil }
         let top = rect.maxY > view.bounds.height ? max(0, rect.minY - 8) : 0
         let scroll = "window.scrollTo(0, \(top)); await new Promise((r) => setTimeout(r, 60)); return window.scrollY"
         let offset = ((try? await controller.callJS(scroll)) as? NSNumber)?.doubleValue ?? 0
@@ -81,15 +128,21 @@ extension PreviewExporter {
         guard view.bounds.contains(rect) else { return nil }
         let configuration = WKSnapshotConfiguration()
         configuration.rect = rect
-        // the width is in points and the display multiplies it: three times the page, whatever the display
+        // the width is in points and the display multiplies it: the scale is the one of the page, whatever the display
         let display = view.window?.backingScaleFactor ?? NSScreen.main?.backingScaleFactor ?? 1
-        configuration.snapshotWidth = NSNumber(value: Double(rect.width * Self.docxSnapshotScale / display))
+        configuration.snapshotWidth = NSNumber(value: Double(rect.width * scale / display))
         configuration.afterScreenUpdates = true
         let image: NSImage? = await withCheckedContinuation { continuation in
             view.takeSnapshot(with: configuration) { image, _ in continuation.resume(returning: image) }
         }
-        guard let image, let cgImage = image.cgImage(forProposedRect: nil, context: nil, hints: nil) else { return nil }
-        return NSBitmapImageRep(cgImage: cgImage).representation(using: .png, properties: [:])
+        // the bitmap and its PNG are freed here, not when the whole export is done
+        return autoreleasepool {
+            guard let image, let cgImage = image.cgImage(forProposedRect: nil, context: nil, hints: nil),
+                cgImage.width * cgImage.height <= limits.maxSnapshotPixels * 2,
+                let png = NSBitmapImageRep(cgImage: cgImage).representation(using: .png, properties: [:])
+            else { return nil }
+            return (png, cgImage.width * cgImage.height)
+        }
     }
 }
 #endif
@@ -106,11 +159,12 @@ extension PreviewExporter {
 
     /// An image the way Word takes it: PNG, JPEG and GIF as they are (when they need no turning), anything else
     /// the system can read (WebP, HEIC, TIFF ...) as PNG. `nil` for what is no image.
-    nonisolated static func docxImage(from data: Data) -> DocxImage? {
+    nonisolated static func docxImage(from data: Data, maxPixels: Int = DocxLimits().maxImagePixels) -> DocxImage? {
         guard let source = CGImageSourceCreateWithData(data as CFData, nil), CGImageSourceGetCount(source) > 0,
             let properties = CGImageSourceCopyPropertiesAtIndex(source, 0, nil) as? [CFString: Any],
             let width = (properties[kCGImagePropertyPixelWidth] as? NSNumber)?.intValue,
-            let height = (properties[kCGImagePropertyPixelHeight] as? NSNumber)?.intValue, width > 0, height > 0
+            let height = (properties[kCGImagePropertyPixelHeight] as? NSNumber)?.intValue, width > 0, height > 0,
+            width <= maxPixels / height  // an image that would take more than the limit to decode is left out
         else { return nil }
         let orientation = (properties[kCGImagePropertyOrientation] as? NSNumber)?.intValue ?? 1
         let type = CGImageSourceGetType(source) as String?

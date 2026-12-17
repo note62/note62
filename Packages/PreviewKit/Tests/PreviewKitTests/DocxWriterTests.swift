@@ -168,6 +168,40 @@ import AppKit
         #expect(DocxInvariants.violations(in: xml).isEmpty)
     }
 
+    @Test func aTableCannotGrowPastTheLimits() {
+        // a colspan of two billion: the grid stays at the limit and nothing is allocated for the rest
+        var limits = DocxLimits()
+        limits.maxColumns = 8
+        limits.maxRows = 3
+        let wide = DocxTableCell(blocks: [.text("x")], columnSpan: 2_000_000_000)
+        let rows = (0..<10).map { _ in DocxTableRow(cells: [wide, wide]) }
+        let package = DocxWriter.package(
+            for: DocxDocument(title: "t", blocks: [.table(DocxTable(rows: rows))]), limits: limits)
+        let xml = package.text(of: "word/document.xml") ?? ""
+        #expect(xml.components(separatedBy: "<w:gridCol ").count - 1 == 8)
+        #expect(xml.components(separatedBy: "<w:tr>").count - 1 == 3)
+        #expect(xml.contains("too large to export"))
+        #expect(DocxInvariants.violations(in: xml).isEmpty)
+    }
+
+    @Test func theBodyStopsAtItsSizeLimit() {
+        var limits = DocxLimits()
+        limits.maxBodyBytes = 5_000
+        let blocks = (0..<2_000).map { DocxBlock.text("odstavec \($0)") }
+        let package = DocxWriter.package(for: DocxDocument(title: "t", blocks: blocks), limits: limits)
+        let xml = package.text(of: "word/document.xml") ?? ""
+        #expect(xml.utf8.count < 20_000)
+        #expect(xml.contains("too large to export"))
+        #expect(DocxInvariants.violations(in: xml).isEmpty)
+    }
+
+    @Test func theFileStopsAtItsSizeLimit() {
+        var limits = DocxLimits()
+        limits.maxPackageBytes = 1_000
+        let package = DocxWriter.package(for: DocxDocument(title: "t", blocks: [.text("a")]), limits: limits)
+        #expect(throws: DocxWriter.WriteError.self) { try package.archive() }
+    }
+
     @Test func aTableWithoutRowsIsNotWrittenAndNeighborTablesAreParted() {
         let empty = DocxTable(rows: [])
         let xml = body([

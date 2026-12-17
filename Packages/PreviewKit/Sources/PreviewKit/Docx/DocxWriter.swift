@@ -26,6 +26,7 @@ public struct DocxImage: Sendable, Equatable {
 public struct DocxPackage: Sendable {
     public var files: [(name: String, data: Data)]
     var created: Date
+    var limit = DocxLimits().maxPackageBytes
 
     /// The text of a part, `nil` when the package has no such file.
     public func text(of name: String) -> String? {
@@ -34,6 +35,8 @@ public struct DocxPackage: Sendable {
 
     /// The zip archive. `[Content_Types].xml` comes first, as Word writes it.
     public func archive() throws -> Data {
+        // what is zipped is in memory, so the size of what goes in is bounded
+        guard files.reduce(0, { $0 + $1.data.count }) <= limit else { throw DocxWriter.WriteError.tooLarge }
         let archive = try Archive(data: Data(), accessMode: .create)
         for file in files {
             try archive.addEntry(
@@ -50,7 +53,7 @@ public struct DocxPackage: Sendable {
 /// pictures: no page, no file system, no UI. The structure is Word's own: styles for headings, quotes and code,
 /// real lists with numbering, tables with a header row, pictures in the text.
 public enum DocxWriter {
-    public enum WriteError: Error { case archiveFailed }
+    public enum WriteError: Error { case archiveFailed, tooLarge }
 
     /// The width of the text on the page in twentieths of a point (A4 with margins of 2 cm).
     static let textWidth = 9638
@@ -62,15 +65,17 @@ public enum DocxWriter {
 
     /// The `.docx` file.
     public static func data(
-        for document: DocxDocument, images: [String: DocxImage] = [:], date: Date = Date()
+        for document: DocxDocument, images: [String: DocxImage] = [:], limits: DocxLimits = DocxLimits(),
+        date: Date = Date()
     ) throws -> Data {
-        try package(for: document, images: images, date: date).archive()
+        try package(for: document, images: images, limits: limits, date: date).archive()
     }
 
     public static func package(
-        for document: DocxDocument, images: [String: DocxImage] = [:], date: Date = Date()
+        for document: DocxDocument, images: [String: DocxImage] = [:], limits: DocxLimits = DocxLimits(),
+        date: Date = Date()
     ) -> DocxPackage {
-        let builder = DocxBuilder(images: images)
+        let builder = DocxBuilder(images: images, limits: limits)
         let body = builder.body(document.blocks)
         let language = document.language.filter { $0.isLetter || $0 == "-" }
         var files: [(name: String, data: Data)] = []
@@ -85,7 +90,7 @@ public enum DocxWriter {
         add("word/numbering.xml", builder.numberingXML())
         add("word/settings.xml", settingsXML)
         for media in builder.media { files.append(("word/media/" + media.name, media.data)) }
-        return DocxPackage(files: files, created: date)
+        return DocxPackage(files: files, created: date, limit: limits.maxPackageBytes)
     }
 
     // MARK: parts

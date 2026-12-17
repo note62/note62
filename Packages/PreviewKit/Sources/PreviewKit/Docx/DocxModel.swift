@@ -173,6 +173,8 @@ struct DocxExtraction {
     var blocks: [DocxBlock]
     var images: [ImageRequest]
     var language: String
+    /// The page was larger than the limits of the extraction, and was read only in part.
+    var truncated: Bool
 
     enum ReadError: Error { case malformed }
 
@@ -183,6 +185,7 @@ struct DocxExtraction {
         else { throw ReadError.malformed }
         self.blocks = blocks.compactMap(Self.block)
         language = root["lang"] as? String ?? ""
+        truncated = (root["truncated"] as? NSNumber)?.boolValue ?? false
         images = (root["images"] as? [[String: Any]] ?? []).compactMap { entry in
             guard let id = entry["id"] as? String, let source = entry["src"] as? String else { return nil }
             let kind: ImageRequest.Kind

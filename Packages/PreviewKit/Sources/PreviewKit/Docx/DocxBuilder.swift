@@ -43,14 +43,30 @@ final class DocxBuilder {
     }
     var numberings: [NumberingInstance] = []
 
-    init(images: [String: DocxImage]) {
+    let limits: DocxLimits
+    /// How much XML the paragraphs have written, and whether something was left out for the limit.
+    private var written = 0
+    private(set) var truncated = false
+
+    init(images: [String: DocxImage], limits: DocxLimits = DocxLimits()) {
         self.images = images
+        self.limits = limits
+    }
+
+    /// Over the limit of the body: what comes next is left out.
+    private var isFull: Bool {
+        if written > limits.maxBodyBytes { truncated = true }
+        return written > limits.maxBodyBytes
     }
 
     // MARK: blocks
 
     func body(_ blocks: [DocxBlock]) -> String {
         var xml = sequence(blocks, DocxContext())
+        if truncated {
+            if xml.hasSuffix("</w:tbl>") { xml += "<w:p/>" }
+            xml += "<w:p><w:r><w:rPr><w:i/><w:iCs/></w:rPr>\(Self.text(limits.truncationNotice))</w:r></w:p>"
+        }
         // Word wants a paragraph after a table at the end.
         if xml.hasSuffix("</w:tbl>") { xml += "<w:p/>" }
         return xml
@@ -60,6 +76,7 @@ final class DocxBuilder {
         var xml = ""
         var previous: DocxBlock?
         for block in blocks {
+            if isFull { break }
             var gap = false
             switch previous {
             case .table?, .code?, .callout?: gap = true
@@ -171,7 +188,9 @@ final class DocxBuilder {
     private func paragraph(
         _ inlines: [DocxInline], _ properties: ParagraphProperties, _ context: DocxContext
     ) -> String {
-        "<w:p>" + properties.xml + inlines.map { inline($0, context) }.joined() + "</w:p>"
+        let xml = "<w:p>" + properties.xml + inlines.map { inline($0, context) }.joined() + "</w:p>"
+        written += xml.utf8.count
+        return xml
     }
 
     private func inline(_ inline: DocxInline, _ context: DocxContext) -> String {
@@ -246,7 +265,10 @@ final class DocxBuilder {
             properties.alignment = nil
             if index == lines.count - 1 { properties.spaceAfter = 160 }
             // an empty line keeps its height: a paragraph without a run has the height of its mark
-            xml += "<w:p>" + properties.xml + (line.isEmpty ? "" : "<w:r>\(Self.text(line))</w:r>") + "</w:p>"
+            if isFull { break }
+            let paragraph = "<w:p>" + properties.xml + (line.isEmpty ? "" : "<w:r>\(Self.text(line))</w:r>") + "</w:p>"
+            written += paragraph.utf8.count
+            xml += paragraph
         }
         return xml
     }
@@ -263,6 +285,7 @@ final class DocxBuilder {
         // the text of an item is one level in from where the list starts (a nested list starts at the text of its item)
         let textIndent = context.indent + DocxWriter.levelIndent
         for item in items {
+            if isFull { break }
             var id = bulletsOrNumbers
             if item.isTask {
                 if taskNumbering == nil { taskNumbering = numbering(kind: 2, start: 1, level: level) }
@@ -318,7 +341,17 @@ final class DocxBuilder {
     private func table(_ table: DocxTable, _ context: DocxContext) -> String {
         // a table without a row is not a table of Word
         guard table.rows.contains(where: { !$0.cells.isEmpty }) else { return "" }
-        let columns = max(1, table.rows.map { $0.cells.reduce(0) { $0 + $1.columnSpan } }.max() ?? 1)
+        // the size of the table is bounded by the limits, whatever the cells say (a `colspan` of a million)
+        let maxColumns = max(1, limits.maxColumns)
+        let rows = table.rows.prefix(limits.maxRows).map {
+            DocxTableRow(isHeader: $0.isHeader, cells: Array($0.cells.prefix(maxColumns)))
+        }
+        if rows.count < table.rows.count { truncated = true }
+        let columns = max(
+            1,
+            min(
+                maxColumns,
+                rows.map { $0.cells.reduce(0) { min(maxColumns, $0 + min($1.columnSpan, maxColumns)) } }.max() ?? 1))
         let available = max(1200, context.width)
         var grid: [Int]
         let fixed = table.columnWidths.count == columns && table.columnWidths.allSatisfy { $0 > 0 }
@@ -337,7 +370,8 @@ final class DocxBuilder {
         xml += "<w:tblLook w:val=\"0420\" w:firstRow=\"1\" w:lastRow=\"0\" w:firstColumn=\"0\" w:lastColumn=\"0\" "
         xml += "w:noHBand=\"0\" w:noVBand=\"1\"/></w:tblPr><w:tblGrid>"
         xml += grid.map { "<w:gridCol w:w=\"\($0)\"/>" }.joined() + "</w:tblGrid>"
-        for row in table.rows {
+        for row in rows {
+            if isFull { break }
             xml +=
                 "<w:tr>"
                 + (row.isHeader ? "<w:trPr><w:cantSplit/><w:tblHeader/></w:trPr>" : "<w:trPr><w:cantSplit/></w:trPr>")

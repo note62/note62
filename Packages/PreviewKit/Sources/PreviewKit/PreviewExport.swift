@@ -24,6 +24,8 @@ public final class PreviewExporter {
     public let controller: PreviewController
     /// How many bytes of images go into an exported HTML file (decrypted ones count while they are collected).
     var imageBudget = 25_000_000
+    /// The hard limits of the Word export (`docx(title:)`).
+    var docxLimits = DocxLimits()
     #if os(macOS)
     var window: NSWindow?
     #endif
@@ -244,9 +246,13 @@ public final class PreviewExporter {
     }
 
     /// The file `note62://vault/…` points to, when the preview itself would serve it.
+    nonisolated static let maxFileBytes = 100_000_000
+
     nonisolated static func vaultFile(_ address: String, root: URL) -> (bytes: Data, mime: String)? {
         guard let url = URL(string: address),
             case .file(let file) = PreviewSchemeHandler.resolve(url: url, appRoot: root, vaultRoot: root),
+            // a file larger than anything the export may hold is not read at all
+            ((try? file.resourceValues(forKeys: [.fileSizeKey]))?.fileSize ?? 0) <= maxFileBytes,
             let bytes = try? Data(contentsOf: file)
         else { return nil }
         return (bytes, PreviewSchemeHandler.mimeType(for: file))

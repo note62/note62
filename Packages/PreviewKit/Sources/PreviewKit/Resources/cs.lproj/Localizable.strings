@@ -71,3 +71,4 @@
 "include.locked" = "Vložený soubor je v zamčené složce. Pro vykreslení diagramu odemkni poznámky: %@";
 "include.unreadable" = "Vložený soubor nejde přečíst: %@";
 "include.unsupported" = "Tento tvar !include není podporovaný: %@";
+"docx.truncated" = "(Zbytek poznámky v dokumentu není: je příliš velký na export.)";

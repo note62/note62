@@ -25,9 +25,11 @@ import AppKit
     }
 
     private func export(
-        _ text: String, vault: URL? = nil, environment: PreviewEnvironment = PreviewEnvironment()
+        _ text: String, vault: URL? = nil, environment: PreviewEnvironment = PreviewEnvironment(),
+        limits: DocxLimits = DocxLimits()
     ) async throws -> DocxPackage {
         let exporter = exporter(vault: vault, environment: environment)
+        exporter.docxLimits = limits
         try await exporter.load(text: text, notePath: "N.md")
         let data = try await exporter.docx(title: "Poznámka")
         let archive = try Archive(data: data, accessMode: .read)
@@ -227,6 +229,68 @@ import AppKit
         #expect(xml.contains("vzdálený obrázek"))
         #expect(!xml.contains("<w:drawing>"))
         #expect(package.files.allSatisfy { !$0.name.hasPrefix("word/media/") })
+    }
+
+    @Test func aHugeColspanOfARawTableStaysWithinTheColumnLimit() async throws {
+        var limits = DocxLimits()
+        limits.maxColumns = 5
+        let package = try await export(
+            "<table><tr><td colspan=\"2000000000\">a</td></tr><tr><td>b</td><td>c</td></tr></table>\n", limits: limits)
+        let xml = package.text(of: "word/document.xml") ?? ""
+        #expect(xml.components(separatedBy: "<w:gridCol ").count - 1 <= 5)
+        #expect(xml.contains(">a</w:t>") && xml.contains(">c</w:t>"))
+    }
+
+    @Test func aNoteOverTheNodeLimitIsCutShortWithANotice() async throws {
+        var limits = DocxLimits()
+        limits.maxNodes = 60
+        let text = (1...200).map { "Odstavec \($0)" }.joined(separator: "\n\n")
+        let package = try await export(text, limits: limits)
+        let xml = package.text(of: "word/document.xml") ?? ""
+        #expect(xml.contains("Odstavec 1<"))
+        #expect(!xml.contains("Odstavec 200"))
+        #expect(xml.contains("too large to export"))
+    }
+
+    @Test func nestingOverTheDepthLimitIsCutShortWithANotice() async throws {
+        var limits = DocxLimits()
+        limits.maxDepth = 8
+        let text = String(repeating: "> ", count: 30) + "hluboko\n"
+        let package = try await export(text, limits: limits)
+        #expect(package.text(of: "word/document.xml")?.contains("too large to export") == true)
+    }
+
+    @Test func aDiagramOverTheSnapshotLimitLeavesItsDescription() async throws {
+        var limits = DocxLimits()
+        limits.maxSnapshotPixels = 1_000
+        let package = try await export("```mermaid\nflowchart LR\n  A --> B\n```\n", limits: limits)
+        let xml = package.text(of: "word/document.xml") ?? ""
+        #expect(xml.contains("Diagram (mermaid)"))
+        #expect(package.files.allSatisfy { !$0.name.hasPrefix("word/media/") })
+    }
+
+    @Test func snapshotsTogetherStayWithinTheirBudget() async throws {
+        // one diagram needs far more than this, so none is taken and each leaves its description
+        var limits = DocxLimits()
+        limits.maxTotalSnapshotPixels = 100
+        let diagram = "```mermaid\nflowchart LR\n  A --> B\n```\n"
+        let package = try await export(diagram + "\n" + diagram, limits: limits)
+        let xml = package.text(of: "word/document.xml") ?? ""
+        #expect(xml.components(separatedBy: "Diagram (mermaid)").count == 3)
+    }
+
+    @Test func theScaleOfASnapshotFallsToTheLimits() {
+        let limits = DocxLimits()
+        #expect(PreviewExporter.snapshotScale(of: CGSize(width: 600, height: 400), limits) == 3)
+        #expect(PreviewExporter.snapshotScale(of: CGSize(width: 5_000, height: 2_000), limits) == 2)
+        #expect(PreviewExporter.snapshotScale(of: CGSize(width: 4_000, height: 4_000), limits) == 1)
+        #expect(PreviewExporter.snapshotScale(of: CGSize(width: 20_000, height: 10), limits) == nil)
+        #expect(PreviewExporter.snapshotScale(of: CGSize(width: 10, height: 1_000_000), limits) == nil)
+    }
+
+    @Test func anImageOverThePixelLimitIsNotDecoded() {
+        #expect(PreviewExporter.docxImage(from: PageHarness.png) != nil)
+        #expect(PreviewExporter.docxImage(from: PageHarness.png, maxPixels: 0) == nil)
     }
 
     @Test func lineBreaksFollowStrictLineBreaks() async throws {
