@@ -36,7 +36,20 @@ extension EditorController {
         let range = NSRange(location: min(max(location, 0), (textView.string as NSString).length), length: 0)
         textView.setSelectedRange(range)
         textView.scrollRangeToVisible(range)
-        textView.window?.makeFirstResponder(textView)
+        giveKeyboard(attempts: 10)
+    }
+
+    /// The view may not be in a window yet when the caret is asked for as the note appears (the mode just changed):
+    /// it asks again a moment later, a few times.
+    private func giveKeyboard(attempts: Int) {
+        if let window = textView.window {
+            window.makeFirstResponder(textView)
+            return
+        }
+        guard attempts > 0 else { return }
+        DispatchQueue.main.asyncAfter(deadline: .now() + .milliseconds(30)) { [weak self] in
+            self?.giveKeyboard(attempts: attempts - 1)
+        }
     }
 }
 #endif

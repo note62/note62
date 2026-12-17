@@ -1,3 +1,4 @@
+import EditorKit
 import Foundation
 import LockKit
 import VaultKit
@@ -136,8 +137,13 @@ extension VaultSession {
         vault.refreshFolderRoles(replayingMoves: false)
         applyFolderRoles(to: loadedSettings)
         guard dailyNotesEnabled else { return nil }
-        let show: (String, Int?) -> Void = { [self] path, line in
-            if reveal { open(path, line: line) }
+        // A note that was just created is opened to be written in: the editor, with the caret in place.
+        let show: (String, CaretTarget?) -> Void = { [self] path, caret in
+            guard reveal else { return }
+            guard let caret else { return open(path) }
+            pendingCaret = (path, caret)
+            openRequests.editorCount += 1
+            open(path)
         }
         let moment = now()
         let day = date ?? moment
@@ -168,25 +174,23 @@ extension VaultSession {
         }
         let outcome = await OffMain.job { () -> DailyOutcome in
             let title = DailyNote.title(for: day, settings: settings)
-            var text = "# \(title)\n"
-            var line: Int?
+            var rendered: RenderedTemplate?
             if let template, let source = try? vault.readNote(at: template) {
-                let rendered = NoteTemplate.render(source, title: title, date: day, now: moment, settings: settings)
-                text = rendered.text
-                line = rendered.cursorLine
+                rendered = NoteTemplate.render(source, title: title, date: day, now: moment, settings: settings)
             }
+            let start = DailyNoteStart.make(title: title, template: rendered, forWriting: reveal)
             // The tree may not show a note that was just locked: the disk says.
             if FileManager.default.fileExists(atPath: vault.rootURL.path + "/" + lockedPath) { return .existedLocked }
             return Self.writeDaily(
-                Data(NoteText.normalized(text).utf8), vault: vault, path: path, key: dailyKey, line: line)
+                Data(start.text.utf8), vault: vault, path: path, key: dailyKey, caret: start.caret)
         }.value
         switch outcome {
-        case .created(let line):
+        case .created(let caret):
             await handle([.changed(path)])
-            show(path, line)
-        case .createdLocked(let line):
+            show(path, caret)
+        case .createdLocked(let caret):
             await handle([.changed(lockedPath)])
-            show(lockedPath, line)
+            show(lockedPath, caret)
             return lockedPath
         case .existed:
             await handle([.changed(path)])
@@ -203,13 +207,13 @@ extension VaultSession {
 
     /// Creates the daily note exclusively, encrypted when the folder is locked (`key`).
     private nonisolated static func writeDaily(
-        _ plain: Data, vault: Vault, path: String, key: LockPublicKey?, line: Int?
+        _ plain: Data, vault: Vault, path: String, key: LockPublicKey?, caret: CaretTarget
     ) -> DailyOutcome {
         do {
             let lockedPath = path + "." + LockedFile.pathExtension
             guard let key else {
                 try vault.createFile(plain, at: path)
-                return .created(line)
+                return .created(caret)
             }
             if FileManager.default.fileExists(atPath: vault.rootURL.path + "/" + path) { return .existed }
             do {
@@ -217,7 +221,7 @@ extension VaultSession {
             } catch VaultError.alreadyExists {
                 return .existedLocked  // another window created it a moment ago
             }
-            return .createdLocked(line)
+            return .createdLocked(caret)
         } catch VaultError.alreadyExists {
             return .existed
         } catch {
@@ -240,8 +244,8 @@ extension VaultSession {
 }
 
 private enum DailyOutcome: Sendable {
-    case created(Int?)
-    case createdLocked(Int?)
+    case created(CaretTarget)
+    case createdLocked(CaretTarget)
     case existed
     case existedLocked
     case failed

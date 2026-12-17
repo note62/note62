@@ -104,8 +104,7 @@ public final class VaultSession {
     public internal(set) var openView: ViewPanelModel?
     /// The saved views of the vault (`.note62/views`), by name.
     public internal(set) var savedViews: [SavedViewItem] = []
-    /// Counts the reads of `.note62/views` that finished; it grows also when a view changed without changing the
-    /// list (the blocks of the preview that refer to it are evaluated again).
+    /// Counts the finished reads of `.note62/views`, also when a view changed but not the list (previews refresh).
     public internal(set) var savedViewsRevision = 0
     /// Counts the batches of changes of the vault that touched a diagram file (or may have): a note that embeds one
     /// reads it again.
@@ -266,6 +265,7 @@ public final class VaultSession {
     @ObservationIgnored lazy var favorites = FavoritesHub.shared(for: vault)
     /// A line to show once the note at `path` is in the editor.
     @ObservationIgnored var pendingReveal: (path: String, line: Int)?
+    @ObservationIgnored let openRequests = OpenRequests()
     /// The views that were opened from a definition and are not saved yet, by the id of their tab entry.
     @ObservationIgnored var draftViews: [UUID: ViewPanelModel] = [:]
     /// The drafts made by `openFixedView`, so that a second click shows the open one.

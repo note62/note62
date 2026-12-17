@@ -121,6 +121,7 @@ public final class EditorSession {
     }
     public var onMergeConflictsChange: (([MergeConflict]) -> Void)?
     private var pendingRevealLine: Int?
+    private var pendingCaret: CaretTarget?
     var pendingJump: (@MainActor (any EditorBuffer) -> Void)?
 
     weak var buffer: (any EditorBuffer)?
@@ -193,6 +194,10 @@ public final class EditorSession {
             pendingRevealLine = nil
             reveal(line: line)
         }
+        if let target = pendingCaret {
+            pendingCaret = nil
+            placeCaret(target)
+        }
         if let action = pendingJump {
             pendingJump = nil
             action(buffer)
@@ -210,6 +215,16 @@ public final class EditorSession {
             return
         }
         buffer.reveal(SourceJump.range(ofLines: line...line, in: buffer.text as NSString))
+    }
+
+    /// Puts the caret (no selection) at `target` and gives the keyboard to the editor, so that typing goes on
+    /// there (a new daily note). Before a text view is attached the request waits for it.
+    public func placeCaret(_ target: CaretTarget) {
+        guard let buffer else {
+            pendingCaret = target
+            return
+        }
+        buffer.placeCaret(at: target.offset(in: buffer.text as NSString))
     }
 
     /// The text of the note now: the buffer's, or the retained one while no view is attached.
