@@ -163,6 +163,34 @@ V Nastavení › Editor je přepínač **Striktní zalomení řádků** (výchoz
 
 Strom vaultu, sledování, index i synchronizace vynechávají `.note62/` v kořeni, `.git`, `.DS_Store`, `.trash` a `.n62tmp-*` (dočasné soubory zápisu), bez ohledu na velikost písmen. K tomu přibývají vzory z klíče `ignore` v `.note62/settings.json` (podmnožina gitignore bez negace). Ostatní skryté soubory se neignorují. Symbolické odkazy se nesledují. Podrobně v [příručce](prirucka/03-data.md#co-se-ignoruje).
 
+## Git ve vaultu
+
+Vault může být repozitář Gitu nebo ležet v jeho podsložce. Note62 sám nic necommituje, nepushuje ani nepulluje ([issue 592](https://github.com/note62/note62/issues/592)). Aby Gitu nepřekážela, platí:
+
+- **Stabilní zápisy.** Uložení nic nepřepíše, co se nezměnilo. Poznámka zůstane v kódování a s konci řádků, jaké měla (BOM, CRLF, smíšené konce, chybějící konec souboru). Když by nový obsah byl bajt po bajtu stejný jako ten na disku, soubor se nezapíše vůbec, takže zůstane jeho čas změny a Git ani sledování neuvidí změnu. Platí to pro poznámky (`writeNote`, `replaceNote`, podmíněné uložení editoru) i pro soubory v `.note62/` (`vault.json` se zapíše jen při změně rolí, `favorites.json` a `views/*.json` jen při jiném obsahu). JSON v `.note62/` se zapisuje s pevně seřazenými klíči, odsazením a koncem řádku na konci souboru, takže stejná data dají stejné bajty.
+- **Dočasné soubory.** Atomický zápis vytvoří ve stejné složce `.n62tmp-<UUID>` a hned ho přejmenuje. Soubor, který by po pádu zůstal, strom, sledování, index ani synchronizace nevidí (`IgnoreRules`) a doporučený `.gitignore` ho vynechává.
+- **Doporučený `.gitignore`.** Do repozitáře patří to, co si člověk ve vaultu zvolil: poznámky a přílohy, `.note62/vault.json` (role složek), `.note62/settings.json`, `.note62/favorites.json`, `.note62/views/` a `.note62/themes/`. Nepatří tam místní stav, dočasné soubory a klíče. Index a stav synchronizace leží mimo vault (Application Support), takže je řádek nepotřebuje.
+
+  ```gitignore
+  # Note62: local state, temporary files and keys (not versioned)
+  .n62tmp-*
+  .DS_Store
+  .trash/
+  .note62/*.lock
+  .note62/*.tmp
+  .note62/lock-keys/
+  .note62/lock-pending/
+  .note62/lock-journal/
+  .note62/locked.json
+  .note62/locked-folders/
+  .note62/encryption-required
+  ```
+
+  Klíče a stav zámků zamčených poznámek se do Gitu nedávají: `lock-keys/` nese zabalený soukromý klíč a repozitář bývá sdílený. Zamčené poznámky (`*.md.n62lock`) se verzují jako každý jiný soubor. Soubor `.gitignore` leží v kořeni vaultu (u vaultu v podsložce repozitáře platí vzory od té složky).
+- **Akce, nikdy automaticky.** Příkaz „Nastavit .gitignore pro Git“ v paletě příkazů (⌘⇧P) vysvětlí, co zapíše, a zeptá se. Chybí-li `.gitignore`, vytvoří ho (`Vault.applyRecommendedGitIgnore`, `createFile`, nikdy nepřepíše cizí soubor). Existující `.gitignore` nepřepíše: na konec doplní jen chybějící řádky (stejné vzory se poznají bez ohledu na úvodní a koncové `/` a mezery) a zachová jeho konce řádků. Soubor, který nejde přečíst jako UTF-8 text (odkaz, složka, přes 1 MB), se nemění a akce jen oznámí, že ho nechává být. Při souběžné změně souboru se doplnění zruší (`VaultError.conflict`).
+
+Další části podpory Gitu (hromadné změny zvenku, konfliktní značky, upozornění při souběhu se synchronizací, čtení stavu) jsou v dalších PR issue 592.
+
 ## Upřesnění okrajových případů
 
 | Případ | Pravidlo |

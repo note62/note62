@@ -133,6 +133,22 @@
         }
       }
     },
+    ".gitignore is complete": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": ".gitignore je v pořádku"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": ".gitignore is complete"
+          }
+        }
+      }
+    },
     "A column has a type (for example price:number), which the editor cannot set.": {
       "localizations": {
         "cs": {
@@ -353,6 +369,38 @@
           "stringUnit": {
             "state": "translated",
             "value": "Add Filter"
+          }
+        }
+      }
+    },
+    "Add Lines": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Doplnit"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Add Lines"
+          }
+        }
+      }
+    },
+    "Add lines to .gitignore?": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Doplnit řádky do .gitignore?"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Add lines to .gitignore?"
           }
         }
       }
@@ -593,6 +641,22 @@
           "stringUnit": {
             "state": "translated",
             "value": "Copy Link"
+          }
+        }
+      }
+    },
+    "Create a .gitignore?": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Vytvořit .gitignore?"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Create a .gitignore?"
           }
         }
       }
@@ -981,6 +1045,38 @@
         }
       }
     },
+    "It already has every line Note62 recommends.": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Už obsahuje všechny řádky, které Note62 doporučuje."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "It already has every line Note62 recommends."
+          }
+        }
+      }
+    },
+    "It is not a plain text file or it is a link. Note62 leaves it as it is.": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Není to prostý textový soubor nebo je to odkaz. Note62 ho nechá být."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "It is not a plain text file or it is a link. Note62 leaves it as it is."
+          }
+        }
+      }
+    },
     "Links": {
       "localizations": {
         "cs": {
@@ -1265,6 +1361,22 @@
         }
       }
     },
+    "Note62 never commits anything. This keeps notes, roles, favorites, views and settings in Git, not the trash, temporary files, lock files and keys:\n%@": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Note62 nikdy nic necommituje. V Gitu zůstanou poznámky, role, oblíbené, pohledy a nastavení, ne koš, dočasné soubory, soubory zámků a klíče:\n%@"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Note62 never commits anything. This keeps notes, roles, favorites, views and settings in Git, not the trash, temporary files, lock files and keys:\n%@"
+          }
+        }
+      }
+    },
     "Notes this note links to with [[…]] or a Markdown link, or embeds.": {
       "localizations": {
         "cs": {
@@ -1537,6 +1649,22 @@
         }
       }
     },
+    "Set Up .gitignore for Git": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Nastavit .gitignore pro Git"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Set Up .gitignore for Git"
+          }
+        }
+      }
+    },
     "Several notes have this name. The nearest one is opened.": {
       "localizations": {
         "cs": {
@@ -1741,6 +1869,38 @@
           "stringUnit": {
             "state": "translated",
             "value": "Tasks and Notifications"
+          }
+        }
+      }
+    },
+    "The .gitignore cannot be changed": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Soubor .gitignore nelze upravit"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The .gitignore cannot be changed"
+          }
+        }
+      }
+    },
+    "The .gitignore could not be saved": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Soubor .gitignore se nepodařilo uložit"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The .gitignore could not be saved"
           }
         }
       }
@@ -21849,6 +22009,22 @@
           "stringUnit": {
             "state": "translated",
             "value": "Your notes are plain Markdown files in a folder you choose."
+          }
+        }
+      }
+    },
+    "Your own lines stay as they are. Only the missing ones are added at the end:\n%@": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Vaše řádky zůstanou beze změny. Na konec se přidají jen chybějící:\n%@"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Your own lines stay as they are. Only the missing ones are added at the end:\n%@"
           }
         }
       }

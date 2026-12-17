@@ -132,6 +132,8 @@ public struct SavedViewStore: Sendable {
         encoder.outputFormatting = [.prettyPrinted, .sortedKeys, .withoutEscapingSlashes]
         var data = try encoder.encode(view)
         data.append(0x0A)
+        // The same bytes are not written again (Git sees no change, the modification time stays).
+        if (try? Data(contentsOf: url)) == data { return }
         try data.write(to: url, options: .atomic)
     }
 

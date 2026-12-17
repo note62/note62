@@ -231,6 +231,8 @@ public struct FavoritesStore: Sendable {
         encoder.outputFormatting = [.prettyPrinted, .sortedKeys, .withoutEscapingSlashes]
         var data = try encoder.encode(File(version: Self.formatVersion, paths: list.paths))
         data.append(0x0A)
+        // The same bytes are not written again (Git sees no change, the modification time stays).
+        if (try? Data(contentsOf: fileURL)) == data { return }
         try data.write(to: fileURL, options: .atomic)
     }
 }
