@@ -391,8 +391,8 @@ func frontmatterUsesAnchors(_ lines: [Substring]) -> Bool {
         /#
     let blockHeader = #/^(?<lead>\h*(?:-\h+)?)[\p{L}\p{N}_.-]+:\h+[|>][+\-0-9]*\h*(?:\#.*)?$/#
     // A quote that is not part of a plain `key: "string"` line may open a multi-line string, which could hold a line that
-    // only looks like a block scalar header; block scalars are then not trusted at all.
-    let trustsBlocks = !lines.contains { line in
+    // only looks like a block scalar header or a `key: "string"` line; nothing quoted is then trusted at all.
+    let quotesAreClean = !lines.contains { line in
         let trimmed = line.drop(while: { $0 == " " || $0 == "\t" })
         return (line.contains("\"") || line.contains("'")) && !trimmed.hasPrefix("#")
             && line.wholeMatch(of: quotedValue) == nil
@@ -404,13 +404,12 @@ func frontmatterUsesAnchors(_ lines: [Substring]) -> Bool {
             if indent == line.count || indent > parent { continue }
             blockParent = nil
         }
-        if trustsBlocks, let header = line.wholeMatch(of: blockHeader) {
+        if quotesAreClean, let header = line.wholeMatch(of: blockHeader) {
             blockParent = header.output.lead.count
             continue
         }
-        if line.wholeMatch(of: quotedValue) != nil || line.drop(while: { $0 == " " || $0 == "\t" }).first == "#" {
-            continue
-        }
+        let isComment = line.drop(while: { $0 == " " || $0 == "\t" }).first == "#"
+        if isComment || (quotesAreClean && line.wholeMatch(of: quotedValue) != nil) { continue }
         let chars = Array(line)
         for (index, character) in chars.enumerated() where character == "*" || character == "&" {
             if index == 0 || !(chars[index - 1].isLetter || chars[index - 1].isNumber) { return true }
