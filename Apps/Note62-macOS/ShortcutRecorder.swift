@@ -64,15 +64,12 @@ struct ShortcutRecorder: View {
         recording = true
         monitor = NSEvent.addLocalMonitorForEvents(matching: .keyDown) { event in
             // Esc alone cancels.
-            if event.keyCode == 53,
-                event.modifierFlags.intersection(.deviceIndependentFlagsMask).isDisjoint(with: [
-                    .command, .option, .control, .shift,
-                ])
-            {
+            let flags = event.modifierFlags
+            let held: NSEvent.ModifierFlags = [.command, .option, .control, .shift]
+            if event.keyCode == 53, flags.isDisjoint(with: held) {
                 stopRecording()
                 return nil
             }
-            let flags = event.modifierFlags
             var modifiers = 0
             if flags.contains(.command) { modifiers |= CaptureDesk.Shortcut.command }
             if flags.contains(.option) { modifiers |= CaptureDesk.Shortcut.option }
