@@ -126,7 +126,7 @@ created: 2026-12-13T22:45:00+01:00
 > - Přečetl poznámku „Projekt X“
 ```
 
-Obsah zprávy se do calloutu vkládá tak, aby nic z něj nevytvořilo další callout, neukončilo callout ani nerozbilo poznámku: každý řádek začíná `> ` (prázdný je `>`), `[!` na začátku řádku se escapuje (`\[!note]`), neuzavřený blok kódu se uzavře, nepárové `%%` se escapuje. Podrobnosti a testy viz [08](08-agent.md).
+Obsah zprávy se do calloutu vkládá tak, aby nic z něj nevytvořilo další callout, neukončilo callout ani nerozbilo poznámku: každý řádek začíná `> ` (prázdný je `>`), `[!` na začátku řádku se escapuje (`\[!note]`), neuzavřený blok kódu se uzavře, nepárové `%%` se escapuje, tabulátory v odsazení jsou mezery a za řádkem s typem je vždy prázdné `>`. Podrobnosti a testy viz [08](08-agent.md).
 
 ### Ikony calloutů
 

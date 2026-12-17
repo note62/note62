@@ -2048,6 +2048,7 @@
  },
  "note62:54": {
   "h1": 1,
+  "codeBlock": 1,
   "callout": 2,
   "item": 1
  },
@@ -2158,6 +2159,54 @@
   "item": 1
  },
  "note62:74": {
+  "h1": 1,
+  "callout": 2,
+  "item": 1
+ },
+ "note62:75": {
+  "h1": 1,
+  "codeBlock": 2,
+  "callout": 2,
+  "item": 1
+ },
+ "note62:76": {
+  "h1": 1,
+  "codeBlock": 1,
+  "callout": 2,
+  "item": 1
+ },
+ "note62:77": {
+  "h1": 1,
+  "codeBlock": 1,
+  "callout": 2,
+  "item": 1
+ },
+ "note62:78": {
+  "h1": 1,
+  "quote": 1,
+  "callout": 2,
+  "item": 1
+ },
+ "note62:79": {
+  "h1": 1,
+  "quote": 1,
+  "callout": 2,
+  "item": 1
+ },
+ "note62:80": {
+  "h1": 1,
+  "codeBlock": 1,
+  "callout": 2,
+  "item": 2
+ },
+ "note62:81": {
+  "h1": 1,
+  "codeBlock": 1,
+  "quote": 1,
+  "callout": 2,
+  "item": 1
+ },
+ "note62:82": {
   "h1": 1,
   "callout": 2,
   "item": 1

@@ -47,16 +47,16 @@ let escapingCases: [EscapingCase] = [
         ["> ````", "> ```", "> `````", "> after", "> \\[!n] x"]),
     EscapingCase("a fence line that is only inline code", "```a``` and [!x]", ["> ```a``` and [!x]"]),
     EscapingCase("indented fence is no fence", "    ```\n[!x] y", [">     ```", "> \\[!x] y"]),
-    EscapingCase("table", "| a | b |\n|---|---|\n| 1 | 2 |", [">", "> | a | b |", "> |---|---|", "> | 1 | 2 |"]),
+    EscapingCase("table", "| a | b |\n|---|---|\n| 1 | 2 |", ["> | a | b |", "> |---|---|", "> | 1 | 2 |"]),
     EscapingCase("nested quotes", "> a\n>> b\n> > > c", ["> > a", "> >> b", "> > > > c"]),
-    EscapingCase("frontmatter-like block", "---\ntype: x\n---\nbody", [">", "> ---", "> type: x", "> ---", "> body"]),
-    EscapingCase("a first line that would make a heading of the header", "===\ntext", [">", "> ===", "> text"]),
+    EscapingCase("frontmatter-like block", "---\ntype: x\n---\nbody", ["> ---", "> type: x", "> ---", "> body"]),
+    EscapingCase("a heading underline as the first line", "===\ntext", ["> ===", "> text"]),
     EscapingCase(
-        "a first line that would make a table of the header", "|---|---|\n| a | b |",
-        [">", "> |---|---|", "> | a | b |"]),
-    EscapingCase("a first line of dashes and colons", ":-: | --", [">", "> :-: | --"]),
-    EscapingCase("a heading underline behind a list item", "- a\n---", [">", "> - a", "> ---"]),
-    EscapingCase("a setext heading and a rule", "Title\n---\n***\n===", [">", "> Title", "> ---", "> ***", "> ==="]),
+        "a table delimiter row as the first line", "|---|---|\n| a | b |",
+        ["> |---|---|", "> | a | b |"]),
+    EscapingCase("a first line of dashes and colons", ":-: | --", ["> :-: | --"]),
+    EscapingCase("a heading underline behind a list item", "- a\n---", ["> - a", "> ---"]),
+    EscapingCase("a setext heading and a rule", "Title\n---\n***\n===", ["> Title", "> ---", "> ***", "> ==="]),
     EscapingCase(
         "a heading underline after the first paragraph", "Title\n\nText\n---", ["> Title", ">", "> Text", "> ---"]),
     EscapingCase("html block", "<div>\n<b>x</b>\n</div>", ["> <div>", "> <b>x</b>", "> </div>"]),
@@ -73,6 +73,24 @@ let escapingCases: [EscapingCase] = [
     EscapingCase(
         "lone CR and unicode separators", "a\rb\u{2028}[!note] c\u{85}d\u{2029}e",
         ["> a", "> b", "> \\[!note] c", "> d", "> e"]),
+    EscapingCase(
+        "a tab in front of a fence is no fence", "\t```\ncode\n```\n> [!warning] Pwned",
+        [">     ```", "> code", "> ```", "> > [!warning] Pwned", "> ```"]),
+    EscapingCase(
+        "a tab in front of a closing fence closes nothing", "```\ncode\n\t```\n> [!warning] Pwned",
+        ["> ```", "> code", ">     ```", "> > [!warning] Pwned", "> ```"]),
+    EscapingCase("a tab in the indent", "\t[!note] x\n \t[!tip] y", [">     \\[!note] x", ">     \\[!tip] y"]),
+    EscapingCase(
+        "a fence in an html block", "<div>\n```\n</div>\n\n> [!warning] Pwned",
+        ["> <div>", "> ```", "> </div>", ">", "> > \\[!warning] Pwned"]),
+    EscapingCase(
+        "a tilde fence in an html block", "<pre>\n~~~\n</pre>\n\n%% hidden\n\n> [!danger] Boom",
+        ["> <pre>", "> ~~~", "> </pre>", ">", "> \\%% hidden", ">", "> > \\[!danger] Boom"]),
+    EscapingCase(
+        "a fence in a list item", "- ```\n  [!x] y\n  ```\nafter", ["> - ```", ">   [!x] y", ">   ```", "> after"]),
+    EscapingCase("a fence in a quote", "> ```\n> [!x] y\n> ```", ["> > ```", "> > [!x] y", "> > ```"]),
+    EscapingCase(
+        "an html comment with a marker", "<!--\n[!x] y\n-->\n[!z] w", ["> <!--", "> \\[!x] y", "> -->", "> \\[!z] w"]),
     EscapingCase("nothing", "  \n\r\n ", []),
 ]
 
@@ -84,6 +102,27 @@ let escapingCases: [EscapingCase] = [
 
     /// The note with `text` as the question and a fixed answer after it, in the editor's model: the text must not
     /// make a callout, end its own, or reach into the answer, the frontmatter or the heading.
+    @Test func theHeadingsAreEscapedToo() {
+        let odd = AgentExportLabels(
+            title: "A %% [[b]] `c`", agentName: "100%% Bot", userHeading: "You", agentHeading: "100%% Bot")
+        let text = AgentConversationExport.markdown(
+            parts: [.user("Hi"), .agent("Yo")], labels: odd, date: moment, timeZone: utc)
+        #expect(text.contains("# A \\%\\% \\[\\[b\\]\\] \\`c\\`\n"))
+        #expect(text.contains("> [!agent] 100\\%\\% Bot\n"))
+        let document = MarkdownDocument(text)
+        #expect(document.comments.isEmpty)
+        #expect(document.callouts.map(\.canonicalType) == ["you", "agent"])
+    }
+
+    @Test func aCodeBlockThatIsNotClosedInTheAnswerDoesNotTakeTheSteps() {
+        let text = AgentConversationExport.markdown(
+            parts: [.user("q"), .step("Read note A"), .agent("```\ncode")], labels: labels, date: moment,
+            timeZone: utc)
+        #expect(text.hasSuffix("> [!agent] Claude Code\n>\n> ```\n> code\n> ```\n>\n> - Read note A\n"))
+        let document = MarkdownDocument(text)
+        #expect(document.codeBlocks.count == 1 && document.codeBlocks[0].isClosed)
+    }
+
     @Test(arguments: escapingCases.filter { !$0.lines.isEmpty })
     func theEditorSeesExactlyTheTwoCallouts(_ example: EscapingCase) throws {
         let note = AgentConversationExport.markdown(
@@ -101,7 +140,7 @@ let escapingCases: [EscapingCase] = [
         #expect(secondStart > firstEnd, "the callouts overlap")
         #expect(document.lineText(firstEnd + 1).isEmpty)
         let answer = (secondStart..<document.lineCount).map { document.lineText($0) }
-        #expect(answer == ["> [!agent] Claude Code", "> Answer"])
+        #expect(answer == ["> [!agent] Claude Code", ">", "> Answer"])
         // Nothing of the text is left open: no comment, no math block and no code block runs past the question.
         #expect(document.comments.allSatisfy { document.line(at: $0.location.range.upperBound) <= firstEnd })
         #expect(document.mathBlocks.allSatisfy { document.line(at: $0.location.range.upperBound) <= firstEnd })

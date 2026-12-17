@@ -11,6 +11,7 @@ struct OutputFolderSection: View {
     @Environment(\.chrome) private var chrome
     @State private var field = ""
     @State private var isInvalid = false
+    @FocusState private var focused: Bool
 
     private var stored: String? { settings.settings(for: vault.id).outputFolder }
     private var defaultFolder: String { VaultSession.defaultAgentOutputFolder(in: vault) }
@@ -22,6 +23,7 @@ struct OutputFolderSection: View {
                     TextField("Folder", text: $field, prompt: Text(verbatim: defaultFolder))
                         .labelsHidden()
                         .multilineTextAlignment(.trailing)
+                        .focused($focused)
                         .onSubmit(commit)
                     Button("Use Default") {
                         field = ""
@@ -45,8 +47,17 @@ struct OutputFolderSection: View {
                 """)
         }
         .onAppear { field = stored ?? "" }
+        // Leaving the field saves it too, not only Return.
+        .onChange(of: focused) { _, isFocused in
+            if !isFocused { commit() }
+        }
         .onChange(of: stored) { _, value in
             if !isInvalid { field = value ?? "" }
+        }
+        // Another vault: its own folder, and no error of the one before.
+        .onChange(of: vault.id) {
+            isInvalid = false
+            field = stored ?? ""
         }
     }
 

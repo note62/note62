@@ -48,10 +48,12 @@ private let labels = AgentExportLabels(
             # Conversation with Claude Code
 
             > [!you] You
+            >
             > What is due?
             > Today.
 
             > [!agent] Claude Code
+            >
             > Two tasks.
             >
             > - a
@@ -61,6 +63,7 @@ private let labels = AgentExportLabels(
             > - Searched for “due”
 
             > [!you] You
+            >
             > Thanks
 
             """
@@ -71,8 +74,10 @@ private let labels = AgentExportLabels(
         let text = AgentConversationExport.markdown(
             parts: [.user("Q"), .step("Read note “A”"), .user("Q2"), .step("Listed notes")],
             labels: labels, date: moment, timeZone: utc)
-        #expect(text.contains("> [!you] You\n> Q\n\n> [!agent] Claude Code\n> - Read note “A”\n\n> [!you] You\n> Q2"))
-        #expect(text.hasSuffix("> [!agent] Claude Code\n> - Listed notes\n"))
+        #expect(
+            text.contains(
+                "> [!you] You\n>\n> Q\n\n> [!agent] Claude Code\n>\n> - Read note “A”\n\n> [!you] You\n>\n> Q2"))
+        #expect(text.hasSuffix("> [!agent] Claude Code\n>\n> - Listed notes\n"))
     }
 
     @Test func theCreatedDateHasTheOffsetOfTheTimeZone() {

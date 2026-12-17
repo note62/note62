@@ -1,4 +1,5 @@
 import Foundation
+import MarkdownKit
 
 /// One part of a conversation as it is written into a note (docs/08, "Uložení konverzace do poznámky").
 public enum AgentExportPart: Equatable, Sendable {
@@ -81,14 +82,16 @@ public enum AgentConversationExport {
             "---", "type: agent-conversation", "agent: \(yamlString(oneLine(labels.agentName)))",
             "created: \(isoDate(date, timeZone: timeZone))", "---",
         ]
-        var blocks = [frontmatter.joined(separator: "\n"), "# \(oneLine(labels.title))"]
+        var blocks = [frontmatter.joined(separator: "\n"), "# \(inlineEscaped(oneLine(labels.title)))"]
         var steps: [String] = []
-        /// Writes the callout of the agent: the answer and then the steps that came before it.
+        /// Writes the callout of the agent: the answer and then the steps that came before it. Each is turned into
+        /// lines on its own, so that nothing in the answer (a code block that is not closed) reaches the steps.
         func flushSteps(answer: String?) {
             guard answer != nil || !steps.isEmpty else { return }
-            let list = steps.map { "- \($0)" }.joined(separator: "\n")
-            let text = [answer ?? "", list].filter { !$0.isEmpty }.joined(separator: "\n\n")
-            blocks.append(callout(type: "agent", title: labels.agentHeading, text: text))
+            let answerLines = calloutLines(of: answer ?? "")
+            let stepLines = calloutLines(of: steps.map { "- \($0)" }.joined(separator: "\n"))
+            let body = [answerLines, stepLines].filter { !$0.isEmpty }.joined(separator: [">"])
+            blocks.append(callout(type: "agent", title: labels.agentHeading, bodyLines: Array(body)))
             steps = []
         }
         for part in parts {
@@ -109,18 +112,41 @@ public enum AgentConversationExport {
 
     /// One callout: the first line `> [!type] Title` and the lines of `text` after it, see ``calloutLines(of:)``.
     public static func callout(type: String, title: String, text: String) -> String {
-        let name = oneLine(title)
+        callout(type: type, title: title, bodyLines: calloutLines(of: text))
+    }
+
+    /// A callout with the lines of its body made by ``calloutLines(of:)``. A bare `>` always follows the first line:
+    /// the body then never goes on with the paragraph of the title (a line of `-` or `=` would make a heading of
+    /// it, a delimiter row a table, and the preview would show no callout).
+    static func callout(type: String, title: String, bodyLines: [String]) -> String {
+        let name = inlineEscaped(oneLine(title))
         let header = name.isEmpty ? "> [!\(type)]" : "> [!\(type)] \(name)"
-        return ([header] + calloutLines(of: text)).joined(separator: "\n")
+        return ([header] + (bodyLines.isEmpty ? [] : [">"] + bodyLines)).joined(separator: "\n")
+    }
+
+    /// `text` with what the Markdown would take for something other than text escaped: a backslash, a backtick, a
+    /// bracket and the percent sign (`%%` is a hidden comment that the editor pairs over the whole note).
+    static func inlineEscaped(_ text: String) -> String {
+        var result = ""
+        for character in text {
+            if "\\`[]%".contains(character) { result.append("\\") }
+            result.append(character)
+        }
+        return result
     }
 
     /// Any Markdown text as the lines of the body of a callout: every line starts with `> ` (a blank line is a
     /// bare `>`, so the callout goes on through it). Nothing in the text can make a callout of its own, end the
     /// callout or leak into what follows it:
-    /// - every kind of line break (CRLF, CR, NEL, line and paragraph separators) is a plain `\n`;
+    /// - every kind of line break (CRLF, CR, NEL, line and paragraph separators) is a plain `\n`, and a tab in the
+    ///   indent of a line (outside code) is spaces, because the `> ` in front of it would shift the tab stops;
     /// - a `[!` that would open a callout (at the start of a line, behind quote marks, list markers and spaces) is
-    ///   escaped as `\[!`, except in a fenced code block, where the text is code;
-    /// - a fenced code block that is not closed gets its closing fence, so the code never runs into the next message.
+    ///   escaped as `\[!`, except in a fenced code block, where the text is code. What is code is what MarkdownKit,
+    ///   the parser of the editor, finds as a fenced block (also in a list item or a quote), without what the
+    ///   preview takes for an HTML block (a fence in it is no fence there): the lines the two do not agree on are
+    ///   escaped;
+    /// - a fenced code block that is not closed gets its closing fence, so the code never runs into what follows;
+    /// - a `%%` that is not closed is escaped (the editor pairs them over the whole note).
     ///
     /// The blank lines at the ends of the text go; an empty text gives no lines.
     public static func calloutLines(of text: String) -> [String] {
@@ -131,25 +157,20 @@ public enum AgentConversationExport {
         var lines = unified.split(separator: "\n", omittingEmptySubsequences: false).map(String.init)
         while let first = lines.first, isBlank(first) { lines.removeFirst() }
         while let last = lines.last, isBlank(last) { lines.removeLast() }
-        // The body goes on with the first paragraph, the one with the marker, until a blank line. A line of `-` or `=`
-        // in it would make a heading of the whole paragraph (the preview then shows no callout), a delimiter row of a
-        // table would make the marker line its header: a blank line behind the marker line keeps it on its own.
-        let paragraph = lines.prefix { !isBlank($0) }
-        if paragraph.contains(where: { isSetextUnderline($0) || isTableDelimiterRow($0) }) { lines.insert("", at: 0) }
-        var fence: Fence?
-        var contents: [String] = []
+        let expanded = lines.map(expandingIndent)
+        let blocks = blockLines(in: expanded)
+        let code = blocks.code
+        // The text of a code line stays as it is (a tab in it is code), unless it could be a fence (`\t```` behind
+        // `> ` closes a block, as the tab then reaches only the second column); the others have spaces for tabs.
+        var contents = lines.indices.map { index in
+            code.contains(index) && !expanded[index].drop(while: { $0 == " " }).hasPrefix("`")
+                && !expanded[index].drop(while: { $0 == " " }).hasPrefix("~") ? lines[index] : expanded[index]
+        }
         var markers: [(line: Int, offset: Int)] = []
-        for line in lines {
-            var content = line
-            if let open = fence {
-                if open.isClosed(by: line) { fence = nil }
-            } else if let opened = Fence(opening: line) {
-                fence = opened
-            } else {
-                content = escapingCalloutMarker(line)
-                markers += commentMarkerOffsets(in: content).map { (contents.count, $0) }
-            }
-            contents.append(content)
+        for index in contents.indices {
+            if code.contains(index) { continue }
+            contents[index] = escapingCalloutMarker(contents[index])
+            markers += commentMarkerOffsets(in: contents[index]).map { (index, $0) }
         }
         // The editor pairs the `%%` of a note over its whole length (the preview only inside a block), so a `%%` that
         // is not closed in its message would hide everything up to the next one. The last one is escaped then.
@@ -159,8 +180,152 @@ public enum AgentConversationExport {
             contents[last.line] = String(String.UnicodeScalarView(scalars))
         }
         var result = contents.map { isBlank($0) ? ">" : "> " + $0 }
-        if let fence { result.append("> " + fence.closing) }
+        if let closing = blocks.closing { result.append("> " + closing) }
         return result
+    }
+
+    /// `line` with the tabs in its indent turned into spaces (tab stops of 4 from the start of the line).
+    private static func expandingIndent(_ line: String) -> String {
+        let indent = line.prefix { $0 == " " || $0 == "\t" }
+        guard indent.contains("\t") else { return line }
+        var column = 0
+        for character in indent { column = character == "\t" ? (column / 4 + 1) * 4 : column + 1 }
+        return String(repeating: " ", count: column) + line.dropFirst(indent.count)
+    }
+
+    /// The lines that are code for the editor and for the preview (the lines of the fenced blocks MarkdownKit finds,
+    /// fences included, except the lines of an HTML block as far as a loose reading of CommonMark finds them), and
+    /// the lines of HTML blocks.
+    private static func blockLines(in lines: [String]) -> BlockLines {
+        let html = htmlBlockLines(in: lines)
+        let blocks = fencedBlocks(in: lines).filter { !html.contains($0.line) }
+        var code = Set<Int>()
+        for block in blocks { code.formUnion(block.line...block.lastLine) }
+        // A block of the text that is not closed: the closing fence, when that closes it (a fence in a list item or
+        // a quote ends with its container, and a fence at the margin would only start another one).
+        var closing: String?
+        let unclosed = blocks.filter { !$0.isClosed }
+        if let last = unclosed.last, let fence = Fence(opening: lines[last.line]) {
+            let after = fencedBlocks(in: lines + [fence.closing]).filter { !html.contains($0.line) && !$0.isClosed }
+            if after.count < unclosed.count { closing = fence.closing }
+        }
+        return BlockLines(code: code, closing: closing)
+    }
+
+    private struct BlockLines {
+        /// The lines that are code for both the editor and the preview.
+        var code: Set<Int>
+        /// The closing fence of a block that is not closed, when that closes it.
+        var closing: String?
+    }
+
+    private struct FencedBlock {
+        var line: Int
+        var lastLine: Int
+        var isClosed: Bool
+    }
+
+    /// The fenced blocks MarkdownKit finds in `lines`, with the first and the last line (0-based).
+    private static func fencedBlocks(in lines: [String]) -> [FencedBlock] {
+        // A line in front of the text, so that a `---` on the first line is no frontmatter.
+        let document = MarkdownDocument("\n" + lines.joined(separator: "\n"))
+        return document.codeBlocks.map {
+            FencedBlock(
+                line: $0.location.lines.lowerBound - 1, lastLine: $0.location.lines.upperBound - 1,
+                isClosed: $0.isClosed)
+        }
+    }
+
+    private static let htmlBlockNames: Set<String> = [
+        "address", "article", "aside", "base", "basefont", "blockquote", "body", "caption", "center", "col",
+        "colgroup", "dd", "details", "dialog", "dir", "div", "dl", "dt", "fieldset", "figcaption", "figure",
+        "footer", "form", "frame", "frameset", "h1", "h2", "h3", "h4", "h5", "h6", "head", "header", "hr", "html",
+        "iframe", "legend", "li", "link", "main", "menu", "menuitem", "nav", "noframes", "ol", "optgroup", "option",
+        "p", "param", "search", "section", "summary", "table", "tbody", "td", "tfoot", "th", "thead", "title", "tr",
+        "track", "ul",
+    ]
+
+    /// The lines that are in an HTML block (CommonMark, types 1 to 7), found from the line without the marks of
+    /// quotes and list items in front of it. Loose on purpose: a line taken for HTML that is none only gets
+    /// escaped more.
+    private static func htmlBlockLines(in lines: [String]) -> Set<Int> {
+        var result = Set<Int>()
+        var end: String??  // inside a block: its closing text, `.some(nil)` for the end at a blank line
+        for (index, line) in lines.enumerated() {
+            let core = withoutContainerMarks(line)
+            if let closing = end {
+                if let closing {
+                    result.insert(index)
+                    if core.lowercased().contains(closing) { end = nil }
+                } else if isBlank(core) {
+                    end = nil
+                } else {
+                    result.insert(index)
+                }
+                continue
+            }
+            guard core.hasPrefix("<") else { continue }
+            let lower = core.lowercased()
+            let closing: String??
+            if let tag = ["script", "pre", "style", "textarea"].first(where: { lowerStartsTag(lower, $0) }) {
+                closing = .some("</\(tag)>")
+            } else if lower.hasPrefix("<!--") {
+                closing = .some("-->")
+            } else if lower.hasPrefix("<?") {
+                closing = .some("?>")
+            } else if lower.hasPrefix("<![cdata[") {
+                closing = .some("]]>")
+            } else if lower.hasPrefix("<!"), lower.dropFirst(2).first?.isLetter == true {
+                closing = .some(">")
+            } else if isBlockTag(lower) || isLoneTag(core) {
+                closing = .some(nil)
+            } else {
+                continue
+            }
+            result.insert(index)
+            // Types 1 to 5 end on the line when it holds the end already.
+            if let outer = closing, let text = outer, lower.dropFirst().contains(text) { continue }
+            end = closing
+        }
+        return result
+    }
+
+    private static func lowerStartsTag(_ line: String, _ name: String) -> Bool {
+        guard line.hasPrefix("<" + name) else { return false }
+        let rest = line.dropFirst(name.count + 1)
+        return rest.isEmpty || rest.first == " " || rest.first == "\t" || rest.first == ">"
+    }
+
+    private static func isBlockTag(_ lower: String) -> Bool {
+        var rest = lower.dropFirst()
+        if rest.first == "/" { rest = rest.dropFirst() }
+        let name = rest.prefix { $0.isLetter || $0.isNumber }
+        guard htmlBlockNames.contains(String(name)) else { return false }
+        let after = rest.dropFirst(name.count)
+        return after.isEmpty || after.first == " " || after.first == "\t" || after.first == ">" || after.hasPrefix("/>")
+    }
+
+    /// A line of nothing but one open or closing tag.
+    private static func isLoneTag(_ line: String) -> Bool {
+        let trimmed = line.trimmingCharacters(in: .whitespaces)
+        guard trimmed.hasPrefix("<"), trimmed.hasSuffix(">"), trimmed.count > 2 else { return false }
+        let name = trimmed.dropFirst(trimmed.hasPrefix("</") ? 2 : 1)
+        return name.first?.isLetter == true && !trimmed.dropFirst().contains("<")
+    }
+
+    /// `line` without the spaces, quote marks and list markers in front of it.
+    private static func withoutContainerMarks(_ line: String) -> String {
+        var index = line.startIndex
+        while index < line.endIndex {
+            if line[index] == " " || line[index] == "\t" || line[index] == ">" {
+                index = line.index(after: index)
+            } else if let marker = listMarkerEnd(in: line, at: index) {
+                index = marker
+            } else {
+                break
+            }
+        }
+        return String(line[index...])
     }
 
     /// The positions (in scalars) of the `%%` of a line that start or end a hidden comment: not escaped, not in
@@ -207,20 +372,6 @@ public enum AgentConversationExport {
             }
         }
         return nil
-    }
-
-    /// A line of `=` or of `-` only (up to three spaces before, spaces behind), the underline of a heading.
-    private static func isSetextUnderline(_ line: String) -> Bool {
-        let trimmed = line.drop { $0 == " " }
-        guard line.count - trimmed.count <= 3, let first = trimmed.first, first == "-" || first == "=" else {
-            return false
-        }
-        return trimmed.allSatisfy { $0 == first || $0 == " " || $0 == "\t" }
-    }
-
-    /// A line that could be the delimiter row of a table: only `|`, `-`, `:` and spaces, with a `-` in it.
-    private static func isTableDelimiterRow(_ line: String) -> Bool {
-        line.contains("-") && line.allSatisfy { "|-: \t".contains($0) }
     }
 
     private static func isBlank(_ line: String) -> Bool {

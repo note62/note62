@@ -122,7 +122,7 @@
         "cs": {
           "stringUnit": {
             "state": "translated",
-            "value": "Konverzace, kterou uložíte z panelu, jde jako nová poznámka do této složky vaultu. Výchozí je „%@“. Složka, která neexistuje, se vytvoří. Složku vyloučenou níže aplikace odmítne a v složce chráněné heslem se poznámka zašifruje."
+            "value": "Konverzace, kterou uložíte z panelu, jde jako nová poznámka do této složky vaultu. Výchozí je „%@“. Složka, která neexistuje, se vytvoří. Složku vyloučenou níže aplikace odmítne a ve složce chráněné heslem se poznámka zašifruje."
           }
         },
         "en": {

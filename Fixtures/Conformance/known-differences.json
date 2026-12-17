@@ -21,7 +21,7 @@
       "kind": "intentional"
     },
     "headerlessTable": {
-      "description": "A table whose delimiter row is the first line after the title line of a callout (`|---|---|` as the first line of a message): the preview (markdown-it-multimd-table) makes a table without a header of it, MarkdownKit needs the header row (as in the GFM spec) and shows plain text. The callouts are the same in both.",
+      "description": "A table whose delimiter row is the first line of the body of a callout (`|---|---|` as the first line of a message): the preview (markdown-it-multimd-table) makes a table without a header of it, MarkdownKit needs the header row (as in the GFM spec) and shows plain text. The callouts are the same in both.",
       "kind": "intentional"
     },
     "multilineInline": {
@@ -615,6 +615,18 @@
         "category": "headerlessTable",
         "difference": "table 1/0"
       },
+      "note62:78": {
+        "category": "rawHTML",
+        "difference": "codeBlock 0/1, quote 1/0"
+      },
+      "note62:79": {
+        "category": "rawHTML",
+        "difference": "codeBlock 0/1, quote 1/0"
+      },
+      "note62:81": {
+        "category": "quoteInCallout",
+        "difference": "quote 1/0"
+      },
       "vault:format/Dalsi prvky.md": {
         "category": "footnotesAndMath",
         "difference": "link 1/2, math 4/5"
@@ -648,6 +660,18 @@
       "59": {
         "category": "headerlessTable",
         "difference": "table 1/0"
+      },
+      "78": {
+        "category": "rawHTML",
+        "difference": "codeBlock 0/1, quote 1/0"
+      },
+      "79": {
+        "category": "rawHTML",
+        "difference": "codeBlock 0/1, quote 1/0"
+      },
+      "81": {
+        "category": "quoteInCallout",
+        "difference": "quote 1/0"
       }
     }
   }
