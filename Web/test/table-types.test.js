@@ -2,6 +2,7 @@
 import { describe, expect, it } from "vitest";
 import { lineType, readBool, readValue, LIMIT_COLS, LIMIT_ROWS } from "../src/plugins/tabletypes.js";
 import { formatTableValue, markOverdue } from "../src/hydrate.js";
+import { markOverdueIn } from "../src/hydrate.js";
 import { render } from "./helpers.js";
 
 const withTypes = (lines, body) => `<!-- table\n${lines.join("\n")}\n-->\n${body}`;
@@ -120,6 +121,23 @@ describe("table with types", () => {
     const root = hydrated(withTypes(["bool"], "| b |\n|---|\n| y |\n| N |\n| |\n| whatever |\n"));
     const checked = [0, 1, 2, 3].map((i) => cells(root, i)[0].querySelector(".n62-bool").getAttribute("aria-checked"));
     expect(checked).toEqual(["true", "false", "false", "false"]);
+    // text, so the export to Word and copying keep it
+    expect(cells(root, 0)[0].textContent).toBe("\u2611");
+    expect(cells(root, 1)[0].textContent).toBe("\u2610");
+  });
+
+  it("keeps the text of a value Intl cannot format", () => {
+    const long = "1." + "1".repeat(120);
+    const root = hydrated(withTypes(["number"], "| n |\n|---|\n| " + long + " |\n"));
+    expect(cells(root, 0)[0].textContent).toBe(long);
+  });
+
+  it("hydrates a notice that is a top-level node of an incremental update", () => {
+    const root = document.createElement("div");
+    root.innerHTML = render(withTypes(["-", "number", "date"], body));
+    const notice = root.querySelector(".n62-table-notice");
+    markOverdueIn([notice], "2026-12-17", "", { locale: "cs-CZ", "table.noticeExtra": "Posun" });
+    expect(notice.textContent).toBe("Posun");
   });
 
   it("keeps the alignment of the separator row of its own", () => {
@@ -186,6 +204,17 @@ describe("size limit", () => {
     expect((html.match(/<th[ >]/g) || []).length).toBe(LIMIT_COLS);
     expect((html.match(/<td[ >]/g) || []).length).toBe(LIMIT_COLS * 2);
     expect(html).toContain(`data-n62-cols="${LIMIT_COLS + 3}"`);
+  });
+
+  it("counts the columns a cell above that spans down covers", () => {
+    const head = "|" + Array.from({ length: LIMIT_COLS }, (_, i) => ` h${i} `).join("|") + "|\n";
+    const sep = "|" + Array.from({ length: LIMIT_COLS }, () => "---").join("|") + "|\n";
+    const first = "|" + Array.from({ length: LIMIT_COLS }, (_, i) => ` a${i} `).join("|") + "|\n";
+    // the second row: ^^ under the first cell, so the 100th cell would be the 101st column
+    const second = "| ^^ |" + Array.from({ length: LIMIT_COLS }, (_, i) => ` b${i} `).join("|") + "|\n";
+    const html = render(head + sep + first + second);
+    expect(html).toContain("data-n62-notice=\"limit\"");
+    expect(html).not.toContain(">b99<");
   });
 
   it("a table within the limits has no notice, and the notice is written with the labels", () => {

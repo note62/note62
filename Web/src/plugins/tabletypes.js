@@ -94,7 +94,9 @@ function plainText(inline) {
 
 function applyCell(open, inline, spec) {
   if (spec.type === "bool") {
-    const html = `<span class="n62-bool" role="checkbox" aria-checked="${readBool(plainTextOrAny(inline)) ? "true" : "false"}"></span>`;
+    // a glyph, not a drawn box: it is text, so the export to Word and copying keep it
+    const checked = readBool(plainTextOrAny(inline));
+    const html = `<span class="n62-bool" role="checkbox" aria-checked="${checked}">${checked ? "\u2611" : "\u2610"}</span>`;
     const token = new inline.constructor("html_inline", "", 0);
     token.content = html;
     inline.children = [token];
@@ -149,6 +151,7 @@ function limitTable(tokens, open, close) {
   let col = 0;
   const drop = new Set();
   let skipRow = false;
+  const busy = []; // per column: rows still to go of a cell above that spans down
   for (let i = open; i <= close; i++) {
     const t = tokens[i];
     if (t.type === "tbody_open") inBody = true;
@@ -167,9 +170,13 @@ function limitTable(tokens, open, close) {
       cols = Math.max(cols, col);
       if (skipRow) drop.add(i);
       skipRow = false;
+      for (let c = 0; c < busy.length; c++) if (busy[c] > 0) busy[c]--; // a cell that spans down covers the column one row less
     } else if (t.type === "th_open" || t.type === "td_open") {
+      while (busy[col] > 0) col++;
       const span = Number(t.attrGet("colspan")) || 1;
+      const rowspan = Number(t.attrGet("rowspan")) || 1;
       const hidden = skipRow || col >= LIMIT_COLS;
+      if (rowspan > 1) for (let c = col; c < col + span; c++) busy[c] = rowspan;
       col += span;
       if (hidden) {
         drop.add(i);

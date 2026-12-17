@@ -72,10 +72,9 @@ table.n62-col-widths td, table.n62-col-widths th { overflow-wrap: anywhere; }
 th.n62-num, td.n62-num { text-align: right; }
 /* a value that cannot be read as the type of the column stays as written, with a quiet mark */
 td.n62-unreadable { text-decoration: underline dotted var(--n62-text-muted); text-underline-offset: 0.2em; }
-/* `bool`: a read-only box; a click writes nothing */
-.n62-bool { display: inline-block; box-sizing: border-box; width: 1.05em; height: 1.05em; vertical-align: -0.15em; position: relative; border: max(1.5px, 0.1em) solid var(--n62-text-muted); border-radius: 0.25em; }
-.n62-bool[aria-checked="true"] { background: var(--n62-accent); border-color: var(--n62-accent); }
-.n62-bool[aria-checked="true"]::after { content: ""; position: absolute; left: 50%; top: 50%; width: 0.26em; height: 0.5em; margin: -0.3em 0 0 -0.13em; border: solid var(--n62-background); border-width: 0 max(1.5px, 0.1em) max(1.5px, 0.1em) 0; transform: rotate(45deg); }
+/* `bool`: a read-only glyph (text, so the export and copying keep it); a click writes nothing */
+.n62-bool[aria-checked="true"] { color: var(--n62-accent); }
+.n62-bool { font-size: 1.1em; line-height: 1; }
 /* the notices over and under a table: too many lines of directives, rows left out */
 .n62-table-notice { margin: 0.4em 0; font-size: 0.85em; color: var(--n62-text-muted); }
 .n62-table-notice:empty { display: none; }

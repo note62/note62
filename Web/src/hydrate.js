@@ -139,16 +139,20 @@ export function formatTableValue(type, value, { digits, currency, time } = {}, l
   if (!Number.isFinite(number) || digits === "raw") return String(value);
   const places = digits === undefined ? decimalsOf(value) : Number(digits);
   const fixed = { minimumFractionDigits: places, maximumFractionDigits: places };
-  if (type === "number") return numberFormat(labels, fixed).format(number);
-  if (type === "percent") return numberFormat(labels, { style: "percent", ...fixed }).format(number / 100);
-  if (type === "money") {
-    // without digits the currency decides the decimals (ISO 4217)
-    const options = digits === undefined ? { style: "currency", currency } : { style: "currency", currency, ...fixed };
-    try {
-      return numberFormat(labels, options).format(number);
-    } catch {
-      return `${numberFormat(labels, fixed).format(number)} ${currency}`;
+  try {
+    if (type === "number") return numberFormat(labels, fixed).format(number);
+    if (type === "percent") return numberFormat(labels, { style: "percent", ...fixed }).format(number / 100);
+    if (type === "money") {
+      // without digits the currency decides the decimals (ISO 4217)
+      const options = digits === undefined ? { style: "currency", currency } : { style: "currency", currency, ...fixed };
+      try {
+        return numberFormat(labels, options).format(number);
+      } catch {
+        return `${numberFormat(labels, fixed).format(number)} ${currency}`;
+      }
     }
+  } catch {
+    // more decimals than Intl takes (it stops at 100): the text as it is written
   }
   return String(value);
 }
@@ -159,15 +163,17 @@ function fillTemplate(template, values) {
 
 /** Typed cells, the marks of unreadable values and the notices of the tables in the locale of the app. */
 function localizeTables(root, labels) {
-  for (const el of root.querySelectorAll("[data-n62-type]")) {
+  // an incremental update hands over the top-level nodes: a notice can be one of them
+  const all = (selector) => (root.matches && root.matches(selector) ? [root] : []).concat([...root.querySelectorAll(selector)]);
+  for (const el of all("[data-n62-type]")) {
     const d = el.dataset;
     el.textContent = formatTableValue(d.n62Type, d.n62Value, { digits: d.n62Digits, currency: d.n62Currency, time: d.n62Time }, labels);
   }
-  for (const el of root.querySelectorAll(".n62-unreadable[data-n62-bad]")) {
+  for (const el of all(".n62-unreadable[data-n62-bad]")) {
     const text = own(labels, `table.unreadable.${el.dataset.n62Bad}`);
     if (text !== undefined) el.title = text;
   }
-  for (const el of root.querySelectorAll(".n62-table-notice[data-n62-notice]")) {
+  for (const el of all(".n62-table-notice[data-n62-notice]")) {
     const d = el.dataset;
     if (d.n62Notice === "extra") {
       el.textContent = own(labels, "table.noticeExtra") ?? "The table has fewer columns than the lines of its directives.";
