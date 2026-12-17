@@ -97,6 +97,13 @@ extension MainWindowView {
         return EditorContextMenu(title: String(localized: "AI Actions"), items: items)
     }
 
+    /// With an agent set up the panel opens on it, with the last agent and conversation (nothing is sent, the agent
+    /// starts with the first message); with none the tab of the panel stays as the person left it (docs/08).
+    func openOnLastUsed(_ panel: AgentPanelModel, settings: AgentSettingsModel) async {
+        await settings.refreshAllKeys()
+        if await panel.restoreLastUsed(), agent === panel { inspectorTab = .agent }
+    }
+
     /// Shows the agent panel, where the proposal appears, and starts the action.
     func runQuickAction(_ action: QuickAction, _ target: QuickActionTarget) {
         guard let agent else { return }
