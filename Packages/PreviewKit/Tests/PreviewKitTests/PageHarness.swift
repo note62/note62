@@ -56,11 +56,8 @@ final class PageHarness: PreviewControllerDelegate {
         controller.delegate = self
         // layout and scrolling need a view with a size, in a window
         #if os(macOS)
-        let window = NSWindow(
-            contentRect: NSRect(x: 0, y: 0, width: 900, height: 700), styleMask: [.titled], backing: .buffered,
-            defer: false)
-        window.contentView = controller.webView
-        window.orderFrontRegardless()
+        // outside every display: a test never shows a window to the person who runs it
+        let window = OffscreenWindow.make(containing: controller.webView, size: CGSize(width: 900, height: 700))
         self.window = window
         #else
         let window = UIWindow(frame: CGRect(x: 0, y: 0, width: 420, height: 800))
