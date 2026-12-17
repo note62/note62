@@ -91,12 +91,25 @@ public struct NoteAttachment: Identifiable, Hashable, Sendable {
     public let name: String
     /// The path of the file in the vault, `nil` when the file is missing and for a Mermaid block.
     public let path: String?
-    /// 1, 2, ... for a Mermaid block of the note (in the order of the text), `nil` for a file.
+    /// 1, 2, ... for a diagram block of the note (in the order of the text, all kinds together), `nil` for a file.
     public let blockNumber: Int?
+    /// The kind of a diagram block, `nil` for a file.
+    public let blockKind: CodeBlock.Kind?
     public let line: Int
     public let count: Int
 
     public var isDiagramBlock: Bool { blockNumber != nil }
+
+    /// The proper name of the kind of a diagram block (`Graphviz`), `nil` for a file.
+    public var blockKindName: String? {
+        switch blockKind {
+        case .mermaid: "Mermaid"
+        case .plantuml: "PlantUML"
+        case .graphviz: "Graphviz"
+        case .markmap: "Markmap"
+        default: nil
+        }
+    }
     /// A file that is not in the vault (the link is broken).
     public var isMissing: Bool { path == nil && blockNumber == nil }
 }
@@ -163,7 +176,7 @@ public struct NoteReferences: Equatable, Sendable {
             builder.addWeb(url: address.url, label: address.label, line: address.line)
         }
         var number = 0
-        for block in document.codeBlocks where block.kind == .mermaid {
+        for block in document.codeBlocks where block.kind.isDiagram {
             number += 1
             let first = block.content.split(separator: "\n", omittingEmptySubsequences: true)
                 .first { !$0.trimmingCharacters(in: .whitespaces).isEmpty }
@@ -171,7 +184,7 @@ public struct NoteReferences: Equatable, Sendable {
                 NoteAttachment(
                     key: "block|\(number)", group: .diagram,
                     name: first.map { $0.trimmingCharacters(in: .whitespaces) } ?? "", path: nil,
-                    blockNumber: number, line: block.location.line, count: 1))
+                    blockNumber: number, blockKind: block.kind, line: block.location.line, count: 1))
         }
         return NoteReferences(notes: builder.notes, web: builder.web, attachments: builder.attachments)
     }
@@ -267,7 +280,8 @@ public struct NoteReferences: Equatable, Sendable {
             if let at = attachmentIndex[key] {
                 let old = attachments[at]
                 attachments[at] = NoteAttachment(
-                    key: key, group: old.group, name: old.name, path: old.path, blockNumber: nil, line: old.line,
+                    key: key, group: old.group, name: old.name, path: old.path, blockNumber: nil, blockKind: nil,
+                    line: old.line,
                     count: old.count + 1)
                 return
             }
@@ -297,7 +311,8 @@ public struct NoteReferences: Equatable, Sendable {
             attachmentIndex[key] = attachments.count
             attachments.append(
                 NoteAttachment(
-                    key: key, group: group, name: name, path: item?.id, blockNumber: nil, line: link.location.line,
+                    key: key, group: group, name: name, path: item?.id, blockNumber: nil, blockKind: nil,
+                    line: link.location.line,
                     count: 1))
         }
 

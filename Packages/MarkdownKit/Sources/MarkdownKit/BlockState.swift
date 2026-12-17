@@ -39,6 +39,9 @@ struct BlockState: Equatable, Sendable {
     var mathDepth: Int?
     var frontmatter = false
     var comment = false
+    /// Number of open containers when an HTML comment block `<!-- … -->` (HTML block type 2) started, nil outside
+    /// one. The block ends with the line that has `-->`, with its container, or with the document.
+    var htmlCommentDepth: Int?
     /// The previous line was paragraph text (it cannot be followed by indented code).
     var paragraph = false
     /// The previous line is plain paragraph text (not a table row, a heading, `${toc}`...): an underline of `=` or
@@ -78,6 +81,8 @@ enum LineKind {
     case code
     case math
     case comment
+    /// A line of an HTML comment block `<!-- … -->` (tokens `.comment`, nothing else is read in it).
+    case htmlComment
     case heading
     /// The last line of a setext heading: the text above an underline.
     case setextHeading

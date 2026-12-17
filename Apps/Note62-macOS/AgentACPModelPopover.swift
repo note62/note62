@@ -12,6 +12,10 @@ struct AgentModelBar: View {
             AgentModelButton(model: model)
         } else if model.offersACPModelChoice, let title = model.acpModelTitle {
             AgentACPModelButton(model: model, title: title)
+        } else if model.acpModelOption != nil, let title = model.acpModelTitle {
+            // The agent announces its model but there is nothing to choose from (Copilot: one "Auto"): only a label.
+            AgentModelChipLabel(title: title, showsChevron: false)
+                .accessibilityLabel(Text("Model and effort \(title)"))
         }
     }
 }
@@ -19,6 +23,7 @@ struct AgentModelBar: View {
 /// The look of the button with a model: the title and a chevron.
 struct AgentModelChipLabel: View {
     let title: String
+    var showsChevron = true
     @Environment(\.chrome) private var frameChrome
 
     /// The card draws its own background: it has the general palette, not the one of the part it lies in.
@@ -27,8 +32,10 @@ struct AgentModelChipLabel: View {
     var body: some View {
         HStack(spacing: 6) {
             Text(verbatim: title).chromeFont(11).foregroundStyle(chrome.muted).lineLimit(1)
-            AppIconView(.chevronDown, size: 9)
-                .foregroundStyle(chrome.faint).accessibilityHidden(true)
+            if showsChevron {
+                AppIconView(.chevronDown, size: 9)
+                    .foregroundStyle(chrome.faint).accessibilityHidden(true)
+            }
         }
         .padding(.horizontal, 8)
         .frame(height: 24)

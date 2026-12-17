@@ -143,10 +143,6 @@
         "category": "rawHTML",
         "difference": "em 0/2"
       },
-      "177": {
-        "category": "rawHTML",
-        "difference": "em 1/2"
-      },
       "178": {
         "category": "rawHTML",
         "difference": "em 0/1"
@@ -430,10 +426,6 @@
       "commonmark:171": {
         "category": "rawHTML",
         "difference": "em 0/2"
-      },
-      "commonmark:177": {
-        "category": "rawHTML",
-        "difference": "em 1/2"
       },
       "commonmark:178": {
         "category": "rawHTML",

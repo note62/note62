@@ -127,6 +127,34 @@ import VaultKit
         #expect(file?.isMissing == false)
     }
 
+    @Test func allDiagramKindsAreListedInTextOrder() async throws {
+        let folder = try TempFolder()
+        let session = try await session(folder)
+        defer { session.stop() }
+        let text = [
+            "```mermaid", "flowchart TD", "```", "", "```plantuml", "@startuml", "```", "",
+            "```dot", "digraph Build {", "```", "", "```graphviz", "", "graph G {", "```", "",
+            "```markmap", "# Root", "```", "", "```math", "x^2", "```", "", "$$", "y", "$$", "",
+            "```tasks", "not done", "```", "", "```swift", "let x = 1", "```", "",
+        ].joined(separator: "\n")
+        let blocks = await references(text, in: session).attachments(in: .diagram)
+        #expect(blocks.map(\.blockNumber) == [1, 2, 3, 4, 5])
+        #expect(blocks.compactMap(\.blockKindName) == ["Mermaid", "PlantUML", "Graphviz", "Graphviz", "Markmap"])
+        #expect(blocks.map(\.name) == ["flowchart TD", "@startuml", "digraph Build {", "graph G {", "# Root"])
+        #expect(blocks.map(\.line) == [0, 4, 8, 12, 17])
+    }
+
+    @Test func emptyAndUnclosedDiagramBlocksAreStillListed() async throws {
+        let folder = try TempFolder()
+        let session = try await session(folder)
+        defer { session.stop() }
+        let text = "```dot\n```\n\n```markmap\n# Open\n- item"
+        let blocks = await references(text, in: session).attachments(in: .diagram)
+        #expect(blocks.map(\.blockNumber) == [1, 2])
+        #expect(blocks.map(\.name) == ["", "# Open"])
+        #expect(blocks.compactMap(\.blockKindName) == ["Graphviz", "Markmap"])
+    }
+
     @Test func unsavedTextIsWhatCounts() async throws {
         let folder = try TempFolder()
         let session = try await session(folder)
