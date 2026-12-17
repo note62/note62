@@ -279,10 +279,26 @@ import VaultKit
         let first = await indented.call("set_properties", ["path": .string(Self.plan), "set": ["title": "New"]])
         #expect(first.isError)
         #expect(try indented.text(Self.plan) == "---\n  title: Old\n---\nText\n")
-        let anchors = try await env("---\nprimary: &shared old\nsecondary: *shared\n---\nText\n")
+        let anchors = try await self.env("---\nprimary: &shared old\nsecondary: *shared\n---\nText\n")
         let second = await anchors.call("set_properties", ["path": .string(Self.plan), "set": ["primary": "new"]])
         #expect(second.isError)
         #expect(try anchors.text(Self.plan).contains("secondary: *shared"))
+    }
+
+    @Test func setPropertiesRefusesAFlowMapping() async throws {
+        let env = try await env("---\n{title: Old, status: draft}\n---\nText\n")
+        let result = await env.call("set_properties", ["path": .string(Self.plan), "set": ["title": "New"]])
+        #expect(result.isError)
+        #expect(try env.text(Self.plan) == "---\n{title: Old, status: draft}\n---\nText\n")
+    }
+
+    @Test func insertingBelowASetextHeadingGoesAfterItsUnderline() async throws {
+        let env = try await env("Titulek\n=======\n\nText\n")
+        #expect(!(await insert(env, "after_heading", heading: "Titulek", text: "Pod")).isError)
+        #expect(try env.text(Self.plan) == "Titulek\n=======\nPod\n\nText\n")
+        let short = try await self.env("Titulek\n=======\n")
+        #expect(!(await insert(short, "end_of_section", heading: "Titulek", text: "Konec")).isError)
+        #expect(try short.text(Self.plan) == "Titulek\n=======\nKonec\n")
     }
 
     @Test func stringsThatYAMLReadsAsNumbersAreQuoted() async throws {

@@ -184,12 +184,12 @@ func inserted(_ text: String, into current: String, at place: InsertPlace) throw
         placeText = "at the start"
     case .afterHeading(let heading):
         guard let found = section(of: plain, heading: heading) else { throw ToolError("Heading not found: \(heading)") }
-        insertAt = found.start + 1
+        insertAt = found.bodyStart
         placeText = "below the heading"
     case .endOfSection(let heading):
         guard let found = section(of: plain, heading: heading) else { throw ToolError("Heading not found: \(heading)") }
         var at = found.end
-        while at > found.start + 1, plain[at - 1].allSatisfy({ $0 == " " || $0 == "\t" }) { at -= 1 }
+        while at > found.bodyStart, plain[at - 1].allSatisfy({ $0 == " " || $0 == "\t" }) { at -= 1 }
         insertAt = at
         placeText = "at the end of a section"
     case .line(let number):
@@ -375,6 +375,9 @@ private func refuseUnsupportedFrontmatter(_ lines: [Substring], closing: Int) th
         let line = lines[number]
         if line.contains(anchor) {
             throw ToolError("The frontmatter uses YAML anchors or aliases; edit it with edit_note instead.")
+        }
+        if let first = line.first, first == "{" || first == "[" {
+            throw ToolError("The frontmatter is a flow mapping; edit it with edit_note instead.")
         }
         if topLevelKey(line) != nil { hasTopLevelKey = true }
         let body = line.drop(while: { $0 == " " || $0 == "\t" })

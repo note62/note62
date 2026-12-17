@@ -199,7 +199,7 @@ func appended(_ text: String, to current: String, heading: String?) throws -> No
         }
         // After the last line with text of the section, so the blank lines before the next heading stay below.
         var insertAt = found.end
-        while insertAt > found.start + 1, lines[insertAt - 1].text.allSatisfy({ $0 == " " || $0 == "\t" }) {
+        while insertAt > found.bodyStart, lines[insertAt - 1].text.allSatisfy({ $0 == " " || $0 == "\t" }) {
             insertAt -= 1
         }
         result = spliced(addition, atLine: insertAt, into: lines, ending: ending)

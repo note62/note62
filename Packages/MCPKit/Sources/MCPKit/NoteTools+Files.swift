@@ -72,8 +72,10 @@ func outlineNoteTool(_ config: NoteToolsConfiguration, _ access: NoteAccess) -> 
         let text = try readText(path, indexed?.size, config, notFound: notFound)
         let lines = splitLines(NoteText.normalized(text))
         let headings = headingLines(of: lines)
-        let items = headings.map { heading -> JSONValue in
-            let end = headings.first { $0.line > heading.line && $0.level <= heading.level }?.line ?? lines.count
+        let ends = sectionEnds(of: headings, total: lines.count)
+        let items = headings.indices.map { index -> JSONValue in
+            let heading = headings[index]
+            let end = ends[index]
             return .object([
                 "level": .int(heading.level), "title": .string(heading.title), "line": .int(heading.line + 1),
                 "endLine": .int(end),
@@ -269,13 +271,29 @@ struct Section {
     var start: Int
     var end: Int
     var title: String
+    /// The first line below the heading (after the underline of a Setext heading).
+    var bodyStart: Int
 }
 
-/// A heading of a note: its 0-based line, level (1-6) and text.
+/// A heading of a note: its 0-based line, level (1-6), text and the number of lines it takes (2 for Setext).
 struct HeadingLine {
     var line: Int
     var level: Int
     var title: String
+    var span = 1
+}
+
+/// The line (0-based, exclusive) where the section of each heading ends: before the next heading of the same or a
+/// higher level, or at `total`. One pass, so a note with many headings stays linear.
+func sectionEnds(of headings: [HeadingLine], total: Int) -> [Int] {
+    var ends = [Int](repeating: total, count: headings.count)
+    var stack: [Int] = []
+    for index in headings.indices.reversed() {
+        while let top = stack.last, headings[top].level > headings[index].level { stack.removeLast() }
+        if let next = stack.last { ends[index] = headings[next].line }
+        stack.append(index)
+    }
+    return ends
 }
 
 func section(of lines: [Substring], heading: String) -> Section? {
@@ -287,9 +305,10 @@ func section(of lines: [Substring], heading: String) -> Section? {
             || key("\(String(repeating: "#", count: atx.level)) \(atx.title)") == key(heading)
     }
     let headings = headingLines(of: lines)
-    guard let open = headings.first(where: matches) else { return nil }
-    let end = headings.first { $0.line > open.line && $0.level <= open.level }?.line ?? lines.count
-    return Section(start: open.line, end: end, title: open.title)
+    guard let index = headings.firstIndex(where: matches) else { return nil }
+    let open = headings[index]
+    let end = sectionEnds(of: headings, total: lines.count)[index]
+    return Section(start: open.line, end: end, title: open.title, bodyStart: open.line + open.span)
 }
 
 /// The headings of a note in order, without those in fenced code, in `%%` comments and in the frontmatter.
@@ -327,7 +346,7 @@ func headingLines(of lines: [Substring]) -> [HeadingLine] {
         if let atx = atxHeading(trimmed) {
             found.append(HeadingLine(line: number, level: atx.level, title: atx.title))
         } else if let setext = setextHeading(trimmed, at: number, in: lines, from: frontmatterEnd) {
-            found.append(HeadingLine(line: number, level: setext.level, title: setext.title))
+            found.append(HeadingLine(line: number, level: setext.level, title: setext.title, span: 2))
         }
     }
     return found
