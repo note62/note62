@@ -388,10 +388,7 @@ extension NoteWriter {
     private func movePlan(
         from: String, to: String, updateLinks: Bool
     ) async throws -> (plan: LinkChangePlan, skipped: Bool) {
-        if let saveAll = configuration.settleVault, !(await saveAll()) {
-            throw ToolError(
-                "Something typed in the app cannot be saved yet (a conflict with the file). Try again later.")
-        }
+        try await requireEverythingSaved()
         let notes = configuration.notes
         // Links to the note are found through the index: bring it up to date, the plan is made from it.
         _ = try await VaultIndexer(vault: notes.vault, index: notes.index).sync()
