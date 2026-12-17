@@ -43,26 +43,25 @@ extension AgentPanelModel {
 
     /// The option of the model, if the agent announced one.
     public var acpModelOption: ACPConfigOption? {
-        acpOptions.first { $0.category == ACPConfigOption.modelCategory }
+        acpMenuOptions.first { $0.menuRole == .model }
     }
 
     /// The option of the effort (the level of thinking), if the agent announced one.
     public var acpEffortOption: ACPConfigOption? {
-        acpOptions.first { $0.category == ACPConfigOption.effortCategory }
+        acpMenuOptions.first { $0.menuRole == .effort }
     }
 
-    /// The other options of the model the agent announced as a `select` (a tier of a model such as the level of Copilot
-    /// Fusion, a variant that depends on the chosen model, a custom option), in the order of the agent. Not the mode and
-    /// not the permissions: the application decides those (`restrictMode`), a menu of the model must not widen them.
-    /// A model can add, change or drop options, so this is the list of the running session.
+    /// A further option of the model or of the effort the agent announced (a tier that is part of the model such as the
+    /// level of Copilot Fusion), in the order of the agent. Switches, subagents, the mode, the permissions and custom
+    /// options are not offered, shown or set (`ACPConfigOption.menuOptions`): the agent keeps its default for them.
     public var acpExtraOptions: [ACPConfigOption] {
         guard case .acp = backend else { return [] }
-        let known: Set<String> = [
-            ACPConfigOption.modelCategory, ACPConfigOption.effortCategory, ACPConfigOption.modeCategory,
-            ACPConfigOption.permissionsCategory,
-        ]
-        return acpOptions.filter { !known.contains($0.category ?? "") && $0.isChoosable }
+        let first = [acpModelOption?.id, acpEffortOption?.id]
+        return acpMenuOptions.filter { !first.contains($0.id) && $0.isChoosable }
     }
+
+    /// The options of the menu: the model and the effort only.
+    var acpMenuOptions: [ACPConfigOption] { ACPConfigOption.menuOptions(acpOptions) }
 
     /// The options the popover offers: the model, the effort, then the other options.
     public var acpChoiceOptions: [ACPConfigOption] {
@@ -87,7 +86,10 @@ extension AgentPanelModel {
     /// refuses, or does not know the method, nothing changes and nothing is reported). Without one the choice is only
     /// remembered and the next session starts with it. The changes go one after another and a prompt waits for them.
     public func selectACPChoice(option: String, value: String) {
-        guard case .acp(let agent) = backend, !isRunning else { return }
+        // Only the model and the effort are set; anything else keeps the default of the agent.
+        guard case .acp(let agent) = backend, !isRunning, acpMenuOptions.contains(where: { $0.id == option }) else {
+            return
+        }
         guard let run = acp.run else {
             guard acpOptions.first(where: { $0.id == option })?.choices.contains(where: { $0.value == value }) == true
             else { return }
@@ -119,7 +121,10 @@ extension AgentPanelModel {
         guard !isRestored, let stored = effective.acpChoices[agent] else { return options }
         // In the order of the agent; a model can add an option (the effort), so the list is read again after each change.
         var done: Set<String> = []
-        while let id = options.map(\.id).first(where: { !done.contains($0) && stored[$0] != nil }) {
+        // Only the model and the effort are set; a stored choice of a hidden option is no longer sent.
+        while let id = ACPConfigOption.menuOptions(options).map(\.id).first(where: {
+            !done.contains($0) && stored[$0] != nil
+        }) {
             done.insert(id)
             guard let value = stored[id], options.first(where: { $0.id == id })?.currentValue != value,
                 let updated = try? await client.setConfigOption(session: session, option: id, value: value)

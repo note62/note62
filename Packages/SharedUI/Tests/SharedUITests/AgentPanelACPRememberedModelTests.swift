@@ -81,6 +81,24 @@ import Testing
         #expect(setup.panel.acpModelTitle == "Fast · Low")
     }
 
+    @Test func anOldRememberedOfferWithAutoTwiceShowsOneAutoAndNoHiddenOption() async throws {
+        // The offer an older version saved for Copilot: `auto` twice, and a switch that is not offered any more.
+        let setup = try await base.setup([[.text("One")]], configOptions: base.options)
+        defer { helper.finish(setup) }
+        let json = """
+            [{"id": "model", "name": "Model", "category": "model", "currentValue": "auto",
+              "choices": [{"value": "auto", "name": "Auto"}, {"value": "auto", "name": "Auto", "detail": "Auto"}]},
+             {"id": "fast_mode", "name": "Fast", "currentValue": "off",
+              "choices": [{"value": "off", "name": "Off"}, {"value": "on", "name": "On"}]}]
+            """
+        let stale = try JSONDecoder().decode([ACPConfigOption].self, from: Data(json.utf8))
+        setup.settings.updateSettings(for: setup.session.vault.id) { $0.acpOffers["fake"] = stale }
+        #expect(setup.panel.acpModelOption?.choices.map(\.value) == ["auto"])
+        #expect(setup.panel.acpChoiceOptions.isEmpty)
+        #expect(!setup.panel.offersACPModelChoice)
+        #expect(setup.panel.acpModelTitle == "Auto")
+    }
+
     @Test func theFirstUseWithoutAnOfferShowsOnlyTheName() async throws {
         let setup = try await base.setup([[.text("One")]], configOptions: base.options)
         defer { helper.finish(setup) }
