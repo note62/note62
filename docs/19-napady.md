@@ -59,12 +59,7 @@ Ikona Note62 v řádku nabídek (horní lišta macOS) pro rychlé zachycení bez
 
 ## Rozšíření pro Raycast (Mac)
 
-Rozšíření pro Raycast, aby šla hlavní práce s vaultem z klávesnice bez přepnutí do Note62. Doplňuje zachytávání z horní lišty (sekce výš) pro ty, kdo používají Raycast místo Spotlightu.
-
-- Příkazy: **Hledat poznámky** (název, aliasy a fulltext s náhledem; Enter otevře poznámku v Note62, ⌘Enter v novém okně), **Zapsat do denní poznámky** (stejné chování jako okno z horní lišty, i volba „Úkol“), **Nová poznámka** (do Inboxu, volitelně ze schránky), **Úkoly na dnes** (seznam s možností odškrtnout) a **Otevřít denní poznámku**.
-- Zdroj dat: čte index, ne soubory naslepo. Otevřené je, zda přes místní MCP server Note62 (už ho mají agenti, viz [08](08-agent.md)), přes URL schéma aplikace (`note62://open?path=…`, `note62://capture?…`; zatím neexistuje, hodilo by se i jinde) nebo přes příkazovou řádku. Zápis musí jít stejnou cestou jako v aplikaci (zámek zápisu, zamčené poznámky se nečtou ani nepíšou).
-- Funguje i se zavřeným oknem aplikace; když Note62 neběží, rozšíření ho spustí na pozadí, nebo nabídne jen čtení.
-- Vydání v Raycast Store je veřejné (zdrojový kód v jejich repozitáři), takže rozšíření nesmí obsahovat nic z nastavení uživatele; vault vybírá uživatel v předvolbách rozšíření.
+Rozhodnuto a přesunuto do [10](10-integrace.md#raycast-mac).
 
 ## Další drobnosti
 
