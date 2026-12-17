@@ -2,17 +2,66 @@ import AppKit
 import SharedUI
 import SwiftUI
 import TasksKit
+import UserNotifications
 
 /// The badge on the Dock icon: the number of tasks due today or overdue in the open vault (docs/07). With several
 /// windows the badge follows the vault of the window the user was in last (`ActiveSync.session`); without an open
 /// vault, or with nothing due, it is cleared. The session keeps its counts fresh itself (index changes, midnight,
 /// wake from sleep, a new time zone), so the badge only follows them.
+///
+/// The system shows an app badge only when the app has the badge permission of the notification center. The app asks
+/// for it (badge only, no alerts or sounds) the first time there is a number to show, never at launch, and never
+/// twice: a refusal stays (`DockBadgePolicy` decides, this type only talks to the system).
 @MainActor
 enum DockBadgeController {
+    private static let askedKey = "dockBadgePermissionAsked"
+    private static var count = 0
+    private static var running = false
+    private static var dirty = false
+
     static func update(session: VaultSession?) {
-        let count = session.map { $0.taskCounts.today + $0.taskCounts.overdue } ?? 0
-        let label = TaskDockBadge.label(forCount: count)
-        if NSApp.dockTile.badgeLabel != label { NSApp.dockTile.badgeLabel = label }
+        count = session.map { $0.taskCounts.today + $0.taskCounts.overdue } ?? 0
+        // One pass at a time; a change that arrives meanwhile makes the pass go once more with the newest count.
+        dirty = true
+        guard !running else { return }
+        running = true
+        Task {
+            while dirty {
+                dirty = false
+                await apply(count: count)
+            }
+            running = false
+        }
+    }
+
+    private static func apply(count: Int) async {
+        let center = UNUserNotificationCenter.current()
+        let defaults = UserDefaults.standard
+        var actions = DockBadgePolicy.actions(
+            count: count, authorization: await authorization(center), alreadyAsked: defaults.bool(forKey: askedKey))
+        if actions == [.requestAuthorization] {
+            defaults.set(true, forKey: askedKey)
+            _ = try? await center.requestAuthorization(options: [.badge])
+            actions = DockBadgePolicy.actions(
+                count: count, authorization: await authorization(center), alreadyAsked: true)
+        }
+        for action in actions {
+            switch action {
+            case .requestAuthorization: break
+            case .set(let number):
+                try? await center.setBadgeCount(number)
+                NSApp.dockTile.badgeLabel = TaskDockBadge.label(forCount: number)
+            case .clear:
+                try? await center.setBadgeCount(0)
+                NSApp.dockTile.badgeLabel = nil
+            }
+        }
+    }
+
+    private static func authorization(_ center: UNUserNotificationCenter) async -> BadgeAuthorization {
+        let settings = await center.notificationSettings()
+        if settings.authorizationStatus == .denied || settings.badgeSetting == .disabled { return .denied }
+        return settings.badgeSetting == .enabled ? .allowed : .notRequested
     }
 }
 
