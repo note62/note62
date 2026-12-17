@@ -56,7 +56,7 @@ struct RootView: View {
             .modifier(McpAttachment(model: model))
             .taskNotifications(for: model)
             .noteLinks(for: model)
-            // The setting of the search by meaning takes effect in the open vault at once (Settings › Vault).
+            // The setting of the search by meaning takes effect in the open vault at once (Settings › Search).
             .onChange(of: searchByMeaning) { model.setEnrichment(SearchSettings.enrichment) }
             .focusedSceneValue(\.appModel, model)
             .focusedSceneValue(\.agentPanelVisible, model.session == nil ? nil : $agentPanelVisible)

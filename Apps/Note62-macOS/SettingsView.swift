@@ -1,11 +1,13 @@
 import AppKit
+import IconKit
 import SharedUI
 import SwiftUI
 import ThemeKit
 
-/// The Settings window (⌘,): the General pane (language), the Appearance pane (docs/09, docs/14), the Editor pane (line numbers), the Synchronization pane (docs/06), the Tasks pane (notifications, docs/07) and the Agent pane.
+/// The Settings window (⌘,): a list of the sections on the left in groups (Application, Vault, Agent, Advanced; docs/09)
+/// and the pane of the selected one on the right.
 struct SettingsView: View {
-    @AppStorage(SettingsTab.storageKey) private var tab = SettingsTab.appearance
+    @AppStorage(SettingsSection.storageKey) private var stored = SettingsSection.default.rawValue
     @Environment(AppearanceModel.self) private var appearance
     @Environment(ActiveSync.self) private var activeSync
     @Environment(\.colorScheme) private var colorScheme
@@ -13,80 +15,86 @@ struct SettingsView: View {
 
     private var chrome: ChromePalette { ChromePalette(appearance.active(colorScheme, contrast)) }
 
-    private struct TabItem {
-        let id: String
-        let title: LocalizedStringKey
-        let symbol: AppIcon
-    }
+    /// The selected section; a stored name of the old tabs or an unknown one is mapped by `SettingsSection(stored:)`.
+    private var section: SettingsSection { SettingsSection(stored: stored) }
 
-    /// Wide enough for the row of tabs in every language of the app.
-    static let width: CGFloat = 830
-    static let minHeight: CGFloat = 420
+    init() { SettingsSection.migrateLegacyStorage() }
+
+    /// The list on the left (225 pt) and the pane next to it must both fit; the window can be made larger.
+    static let minWidth: CGFloat = 780
+    static let defaultWidth: CGFloat = 900
+    static let minHeight: CGFloat = 480
     static let defaultHeight: CGFloat = 760
+    static let sidebarWidth: CGFloat = 225
 
-    private static let tabs = [
-        TabItem(id: SettingsTab.general, title: "General", symbol: .settings),
-        TabItem(id: SettingsTab.appearance, title: "Appearance", symbol: .palette),
-        TabItem(id: SettingsTab.editor, title: "Editor", symbol: .alignLeft),
-        TabItem(id: SettingsTab.vault, title: "Vault", symbol: .folder),
-        TabItem(id: SettingsTab.security, title: "Security", symbol: .lock),
-        TabItem(id: SettingsTab.sync, title: "Synchronization", symbol: .sync),
-        TabItem(id: SettingsTab.tasks, title: "Tasks", symbol: .tasks),
-        TabItem(id: SettingsTab.agent, title: "Agent", symbol: .agent),
-        TabItem(id: SettingsTab.diagnostics, title: "Diagnostics", symbol: .tools),
-    ]
-
-    /// The tabs are a row of the buttons of the app on a solid bar (no system toolbar, which is translucent).
+    /// The list is a column of the buttons of the app on a solid background (no system sidebar, which is translucent).
     var body: some View {
-        VStack(spacing: 0) {
-            HStack(spacing: 4) {
-                ForEach(Self.tabs, id: \.id) { item in
-                    Button {
-                        tab = item.id
-                    } label: {
-                        VStack(spacing: 3) {
-                            AppIconView(item.symbol, size: 17.5).frame(height: 20)
-                            Text(item.title).lineLimit(1).fixedSize()
-                        }
-                        // As wide as its title: equal widths cut the long ones (“Synchronization”).
-                        .frame(minWidth: 56)
-                        // Room around the title, so that the tint of the selected tab does not end at the text.
-                        .padding(.horizontal, 14)
-                    }
-                    .buttonStyle(SettingsTabStyle(isSelected: tab == item.id, colors: AppButtonColors(chrome)))
-                    .accessibilityAddTraits(tab == item.id ? .isSelected : [])
-                }
+        HStack(spacing: 0) {
+            sidebar
+            VStack(spacing: 0) {
+                vaultBanner
+                pane
             }
-            .padding(.horizontal, 6)
-            .padding(.vertical, 8)
-            .frame(maxWidth: .infinity)
-            .background(chrome.chrome)
-            .overlay(alignment: .bottom) { chrome.hairline.frame(height: 1) }
-            vaultBanner
-            pane
+            .frame(maxWidth: .infinity, maxHeight: .infinity)
         }
         .background(chrome.background)
         .environment(\.chrome, chrome)
-        // The width is fixed, the height is the user's: long panes (roles of folders, agents) need the room.
-        .frame(width: Self.width)
+        .frame(minWidth: Self.minWidth, idealWidth: Self.defaultWidth, maxWidth: .infinity)
         .frame(minHeight: Self.minHeight, idealHeight: Self.defaultHeight, maxHeight: .infinity)
         .background(
             SettingsWindowSizing(
-                width: Self.width, minHeight: Self.minHeight, title: String(localized: "Settings"))
+                minWidth: Self.minWidth, minHeight: Self.minHeight, title: String(localized: "Settings"))
         )
         .preferredColorScheme(appearance.preferredColorScheme)
         .tint(appearance.active(colorScheme, contrast).tint)
         #if DEBUG
         // Debug builds: `-N62SettingsTab agent` opens that pane (screenshots).
         .onAppear {
-            if let name = UserDefaults.standard.string(forKey: "N62SettingsTab") { tab = name }
+            if let name = UserDefaults.standard.string(forKey: "N62SettingsTab") { stored = name }
         }
         #endif
     }
 
+    private var sidebar: some View {
+        ScrollView {
+            VStack(alignment: .leading, spacing: 16) {
+                ForEach(SettingsSection.Group.allCases) { group in
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text(group.title)
+                            .font(chrome.font(11, .semibold))
+                            .foregroundStyle(chrome.muted)
+                            .padding(.horizontal, 10)
+                            .padding(.bottom, 2)
+                            .accessibilityAddTraits(.isHeader)
+                        ForEach(group.sections) { item in
+                            Button {
+                                stored = item.rawValue
+                            } label: {
+                                HStack(spacing: 8) {
+                                    AppIconView(item.icon, size: 15).frame(width: 18)
+                                    Text(item.title).lineLimit(1)
+                                    Spacer(minLength: 0)
+                                }
+                            }
+                            .buttonStyle(
+                                SettingsSectionStyle(isSelected: section == item, colors: AppButtonColors(chrome))
+                            )
+                            .accessibilityAddTraits(section == item ? .isSelected : [])
+                        }
+                    }
+                }
+            }
+            .padding(10)
+        }
+        .frame(width: Self.sidebarWidth)
+        .frame(maxHeight: .infinity)
+        .background(chrome.chrome)
+        .overlay(alignment: .trailing) { chrome.hairline.frame(width: 1) }
+    }
+
     /// The panes that belong to a vault say which one it is: the vault of the window the user was in last.
     @ViewBuilder private var vaultBanner: some View {
-        if Self.vaultTabs.contains(tab), let vault = activeSync.service?.vault {
+        if section.appliesToVault, let vault = activeSync.service?.vault ?? activeSync.session?.vault {
             Label {
                 Text("These settings apply to the vault “\(vault.name)”.")
             } icon: {
@@ -102,21 +110,67 @@ struct SettingsView: View {
         }
     }
 
-    private static let vaultTabs: Set<String> = [
-        SettingsTab.vault, SettingsTab.security, SettingsTab.sync, SettingsTab.agent, SettingsTab.diagnostics,
-    ]
-
     @ViewBuilder private var pane: some View {
-        switch tab {
-        case SettingsTab.appearance: AppearanceSettingsView()
-        case SettingsTab.editor: EditorSettingsView()
-        case SettingsTab.vault: VaultSettingsView()
-        case SettingsTab.security: SecuritySettingsView()
-        case SettingsTab.sync: SyncSettingsView()
-        case SettingsTab.tasks: TaskSettingsView()
-        case SettingsTab.agent: AgentSettingsView()
-        case SettingsTab.diagnostics: DiagnosticsSettingsView()
-        default: GeneralSettingsView()
+        switch section {
+        case .general: GeneralSettingsView()
+        case .appearance: AppearanceSettingsView()
+        case .editor: EditorSettingsView()
+        case .tasks: TaskSettingsView()
+        case .folders: FolderRolesSettingsView()
+        case .homePage: HomePageSettingsView()
+        case .search: SearchSettingsForm()
+        case .security: SecuritySettingsView()
+        case .sync: SyncSettingsView()
+        case .agent: AgentSettingsView()
+        case .diagnostics: DiagnosticsSettingsView()
+        }
+    }
+}
+
+extension SettingsSection.Group {
+    /// The small heading of the group in the list.
+    var title: LocalizedStringKey {
+        switch self {
+        case .application: "Application"
+        case .vault: "Vault"
+        case .agent: "Agent"
+        case .advanced: "Advanced"
+        }
+    }
+}
+
+extension SettingsSection {
+    /// The name in the list.
+    var title: LocalizedStringKey {
+        switch self {
+        case .general: "General"
+        case .appearance: "Appearance"
+        case .editor: "Editor"
+        case .tasks: "Tasks and Notifications"
+        case .folders: "Folders and Roles"
+        case .homePage: "Home Page"
+        case .search: "Search"
+        case .security: "Security"
+        case .sync: "Synchronization"
+        case .agent: "Agent"
+        case .diagnostics: "Diagnostics"
+        }
+    }
+
+    /// The icon in the list (Lucide, `AppIcon`).
+    var icon: AppIcon {
+        switch self {
+        case .general: .settings
+        case .appearance: .palette
+        case .editor: .alignLeft
+        case .tasks: .tasks
+        case .folders: .folder
+        case .homePage: .welcome
+        case .search: .search
+        case .security: .lock
+        case .sync: .sync
+        case .agent: .agent
+        case .diagnostics: .tools
         }
     }
 }
@@ -440,17 +494,17 @@ enum EditorSetting {
     static let strictLineBreaksKey = "editorStrictLineBreaks"
 }
 
-/// A tab of the Settings window: the icon over the name, the selected one tinted like a selected button of the app
-/// (`AppButtonStyle`: the same radius and colors).
-private struct SettingsTabStyle: ButtonStyle {
+/// A section in the list of the Settings window: the icon and the name in a row, the selected one tinted like a
+/// selected button of the app (`AppButtonStyle`: the same radius and colors).
+private struct SettingsSectionStyle: ButtonStyle {
     let isSelected: Bool
     let colors: AppButtonColors
 
     func makeBody(configuration: Configuration) -> some View {
-        Tab(configuration: configuration, isSelected: isSelected, colors: colors)
+        Row(configuration: configuration, isSelected: isSelected, colors: colors)
     }
 
-    private struct Tab: View {
+    private struct Row: View {
         let configuration: Configuration
         let isSelected: Bool
         let colors: AppButtonColors
@@ -459,9 +513,10 @@ private struct SettingsTabStyle: ButtonStyle {
         var body: some View {
             let shape = RoundedRectangle(cornerRadius: AppButtonStyle.radius, style: .continuous)
             configuration.label
-                .font(colors.font(11, .medium))
+                .font(colors.font(13, .medium))
                 .foregroundStyle(isSelected ? colors.accentText : colors.muted)
-                .padding(.vertical, 8)
+                .padding(.horizontal, 10)
+                .padding(.vertical, 6)
                 .background(shape.fill(isSelected ? colors.accentSoft : (hovering ? colors.hover : .clear)))
                 .contentShape(shape)
                 .opacity(configuration.isPressed ? 0.8 : 1)
