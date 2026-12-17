@@ -13,6 +13,8 @@ final class MenuBarController: NSObject, NSPopoverDelegate {
 
     private var item: NSStatusItem?
     private var appearance: AppearanceModel?
+    /// Opens the Settings scene (`@Environment(\.openSettings)` of a window, see `OpenSettingsHandoff`).
+    var openSettings: (@MainActor () -> Void)?
     private var popover: NSPopover?
     private let deskModel = CaptureDeskModel()
     /// The vault of the desk when no window has it open (the app runs without windows).
@@ -100,14 +102,26 @@ final class MenuBarController: NSObject, NSPopoverDelegate {
     /// vault (as a `note62://` link does).
     private func openInDeskVault(_ path: String, in session: VaultSession) {
         showApp()
-        if NoteLinkOpener.shared.openModels.contains(where: { $0.session === session }) {
-            session.open(path)
+        let id = session.vault.id
+        let sessions = NoteLinkOpener.shared.openModels.map(\.session)
+        let index = CaptureDesk.windowIndex(forVault: id, among: sessions.map { $0?.vault.id })
+        if let index, let window = sessions[index] {
+            window.open(path)
             return
         }
-        guard let link = NoteLink(vault: session.vault.name, path: path), let url = URL(string: link.urlString) else {
-            return
+        // No window has the vault: a window opens it by its ID (a link names it, and names are not unique).
+        guard let recent = (NoteLinkOpener.shared.activeModel ?? standalone)?.recents.first(where: { $0.id == id })
+        else { return }
+        Task {
+            for _ in 0..<50 {
+                if let model = NoteLinkOpener.shared.activeModel ?? NoteLinkOpener.shared.openModels.first {
+                    await model.open(recent: recent)
+                    if model.session?.vault.id == id { model.session?.open(path) }
+                    return
+                }
+                try? await Task.sleep(for: .milliseconds(100))
+            }
         }
-        NoteLinkOpener.shared.handle([url])
     }
 
     // MARK: Vault
@@ -241,7 +255,13 @@ final class MenuBarController: NSObject, NSPopoverDelegate {
             showApp()
         case .openSettings:
             showApp(window: false)
-            NSApp.sendAction(Selector(("showSettingsWindow:")), to: nil, from: nil)
+            // The supported way is the `openSettings` action of SwiftUI, handed over by a window of the app; the
+            // responder action of the system is only the fallback.
+            if let openSettings {
+                openSettings()
+            } else {
+                NSApp.sendAction(Selector(("showSettingsWindow:")), to: nil, from: nil)
+            }
         case .quit:
             NSApp.terminate(nil)
         }

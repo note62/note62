@@ -41,6 +41,12 @@ public enum CaptureDesk {
         defaults.object(forKey: iconEnabledKey) as? Bool ?? iconEnabledByDefault
     }
 
+    /// The index of the first window whose vault is `id`. Vaults are told apart by their ID, never by their name:
+    /// two vaults can have the same name.
+    public static func windowIndex(forVault id: UUID, among windowVaults: [UUID?]) -> Int? {
+        windowVaults.firstIndex { $0 == id }
+    }
+
     // MARK: Menu
 
     /// What a click on an entry of the menu does (the app maps it onto the windows).

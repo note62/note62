@@ -92,6 +92,13 @@ import VaultKit
         }
     }
 
+    @Test func windowsAreMatchedByVaultIDNotByName() {
+        // Two vaults with the same name: `one` and `two` have the same name in the tests above.
+        let other = UUID()
+        #expect(CaptureDesk.windowIndex(forVault: two.id, among: [nil, one.id, two.id]) == 2)
+        #expect(CaptureDesk.windowIndex(forVault: other, among: [one.id, nil]) == nil)
+    }
+
     // MARK: Target and creation
 
     @Test func targetIsCaptureInTheFolderWithTheInboxRoleElseInbox() async throws {
