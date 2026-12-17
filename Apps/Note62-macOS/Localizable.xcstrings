@@ -4121,22 +4121,6 @@
         }
       }
     },
-    "Saved to the Inbox": {
-      "localizations": {
-        "cs": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Uloženo do Inboxu"
-          }
-        },
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Saved to the Inbox"
-          }
-        }
-      }
-    },
     "Source Code": {
       "localizations": {
         "cs": {
@@ -27825,6 +27809,150 @@
           "stringUnit": {
             "state": "translated",
             "value": "The agent did not say why the call failed."
+          }
+        }
+      }
+    },
+    "A conversation you save from the panel goes to this folder of the vault as a new note. The default is “%@”. A folder that does not exist is created. A folder excluded below is refused, and in a password-protected folder the note is encrypted.": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Konverzace, kterou uložíte z panelu, jde jako nová poznámka do této složky vaultu. Výchozí je „%@“. Složka, která neexistuje, se vytvoří. Složku vyloučenou níže aplikace odmítne a ve složce chráněné heslem se poznámka zašifruje."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "A conversation you save from the panel goes to this folder of the vault as a new note. The default is “%@”. A folder that does not exist is created. A folder excluded below is refused, and in a password-protected folder the note is encrypted."
+          }
+        }
+      }
+    },
+    "The folder for the agent’s notes is locked, so the conversation was not saved.": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Složka pro poznámky agenta je zamčená, konverzace se proto neuložila."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The folder for the agent’s notes is locked, so the conversation was not saved."
+          }
+        }
+      }
+    },
+    "Notes of the Agent": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Poznámky agenta"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Notes of the Agent"
+          }
+        }
+      }
+    },
+    "Saved to “%@”": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Uloženo do „%@“"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Saved to “%@”"
+          }
+        }
+      }
+    },
+    "Save conversations to": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ukládat konverzace do"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Save conversations to"
+          }
+        }
+      }
+    },
+    "The folder “%@” for the agent’s notes is not valid, so the conversation was not saved.": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Složka „%@“ pro poznámky agenta není platná, konverzace se proto neuložila."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The folder “%@” for the agent’s notes is not valid, so the conversation was not saved."
+          }
+        }
+      }
+    },
+    "The folder “%@” is excluded from the agent, so the conversation was not saved.": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Složka „%@“ je vyloučená z agenta, konverzace se proto neuložila."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The folder “%@” is excluded from the agent, so the conversation was not saved."
+          }
+        }
+      }
+    },
+    "This is not a folder of the vault.": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Toto není složka ve vaultu."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "This is not a folder of the vault."
+          }
+        }
+      }
+    },
+    "Use Default": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Výchozí"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Use Default"
           }
         }
       }

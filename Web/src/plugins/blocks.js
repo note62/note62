@@ -214,7 +214,9 @@ export function badgePlugin(md) {
             const color = classes.find((c) => BADGE_COLORS.includes(c)) || "gray";
             open.attrSet("class", `badge badge-${color}`);
           } else {
-            open.attrSet("class", classes.join(" "));
+            // The classes of callouts belong to callouts: a span never passes for one (or for its title).
+            const own = classes.filter((c) => !/^callout(?:-|$)/.test(c));
+            if (own.length) open.attrSet("class", own.join(" "));
           }
         }
       }
