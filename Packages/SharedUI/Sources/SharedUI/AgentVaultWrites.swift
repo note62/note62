@@ -67,6 +67,19 @@ struct AgentVaultHistory: NoteVersionRecorder {
         }
     }
 
+    /// Forgets the agent's versions of notes that are no longer anywhere: not a plain file in the vault, not in the
+    /// trash (a note that was renamed or moved keeps its versions under the old path, which a lock does not know).
+    /// Notes in the trash keep theirs, so they can be restored.
+    func forgetOrphanedAgentVersions(in vault: Vault) async {
+        let root = vault.rootURL
+        let trashed = ((try? vault.listTrash()) ?? []).map { $0.path.lowercased() }
+        await forgetAgentVersions { path in
+            if FileManager.default.fileExists(atPath: root.appendingPathComponent(path).path) { return false }
+            let tail = "/" + path.lowercased()
+            return !trashed.contains { $0.hasSuffix(tail) }
+        }
+    }
+
     private func forgetAgentVersions(where matches: @Sendable (String) -> Bool) async {
         let history = history()
         guard let paths = try? await history.paths() else { return }

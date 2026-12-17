@@ -164,6 +164,29 @@ private typealias JSONValue = MCPKit.JSONValue
         session.stop()
     }
 
+    @Test func versionsOfARenamedNoteAreForgottenWhenSomethingIsLockedButThoseOfATrashedNoteStay() async throws {
+        let support = try TempFolder()
+        let folder = try TempFolder()
+        try folder.write("B.md", "# renamed from A\n")
+        try folder.write("Stays.md", "# stays\n")
+        try folder.write("Gone.md", "# gone\n")
+        let vault = try Vault.open(at: folder.url)
+        try vault.moveToTrash("Gone.md")
+        let directory = support.url.appendingPathComponent("history")
+        let agent = AgentVaultHistory(directory: directory)
+        let history = SharedVersionHistories.history(directory: directory, deviceName: "test")
+        for path in ["A.md", "Stays.md", "Gone.md"] {
+            _ = try await agent.preserve(path: path, data: Data("old".utf8), tool: "edit_note", protecting: [])
+        }
+        try await history.preserve(path: "A.md", data: Data("sync".utf8), reason: .replacedByRemote)
+
+        await agent.forgetOrphanedAgentVersions(in: vault)
+        // A was renamed (nothing is at its path, nothing in the trash): the agent's version goes, the sync's stays.
+        #expect(try await history.versions(of: "A.md").map(\.reason) == [.replacedByRemote])
+        #expect(try await history.versions(of: "Stays.md").count == 1)
+        #expect(try await history.versions(of: "Gone.md").count == 1)
+    }
+
     @Test func whatIsTypedInANoteIsSavedBeforeAToolMovesIt() async throws {
         let folder = try TempFolder()
         try folder.write("A.md", "l1\nl2\n")
