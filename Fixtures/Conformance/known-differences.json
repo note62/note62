@@ -595,17 +595,41 @@
         "category": "rawHTML",
         "difference": "quote 1/0, em 1/0, strong 1/0"
       },
-      "note62:101": {
+      "note62:103": {
         "category": "backtickInAutolink",
         "difference": "codeSpan 0/1, link 1/0"
       },
-      "note62:102": {
+      "note62:104": {
         "category": "backtickInAutolink",
         "difference": "codeSpan 0/1, link 1/0"
+      },
+      "note62:114": {
+        "category": "quoteInCallout",
+        "difference": "quote 1/0"
+      },
+      "note62:115": {
+        "category": "quoteInCallout",
+        "difference": "quote 1/0"
+      },
+      "note62:116": {
+        "category": "quoteInCallout",
+        "difference": "quote 1/0"
+      },
+      "note62:117": {
+        "category": "quoteInCallout",
+        "difference": "quote 1/0"
+      },
+      "note62:118": {
+        "category": "quoteInCallout",
+        "difference": "quote 1/0"
       },
       "note62:12": {
         "category": "embeds",
         "difference": "image 0/1"
+      },
+      "note62:133": {
+        "category": "quoteInCallout",
+        "difference": "quote 1/0"
       },
       "note62:43": {
         "category": "quoteInCallout",
@@ -627,7 +651,15 @@
         "category": "headerlessTable",
         "difference": "table 1/0"
       },
-      "note62:81": {
+      "note62:73": {
+        "category": "quoteInCallout",
+        "difference": "quote 1/0"
+      },
+      "note62:77": {
+        "category": "quoteInCallout",
+        "difference": "quote 1/0"
+      },
+      "note62:83": {
         "category": "quoteInCallout",
         "difference": "quote 1/0"
       },
@@ -645,13 +677,37 @@
       }
     },
     "note62": {
-      "101": {
+      "103": {
         "category": "backtickInAutolink",
         "difference": "codeSpan 0/1, link 1/0"
       },
-      "102": {
+      "104": {
         "category": "backtickInAutolink",
         "difference": "codeSpan 0/1, link 1/0"
+      },
+      "114": {
+        "category": "quoteInCallout",
+        "difference": "quote 1/0"
+      },
+      "115": {
+        "category": "quoteInCallout",
+        "difference": "quote 1/0"
+      },
+      "116": {
+        "category": "quoteInCallout",
+        "difference": "quote 1/0"
+      },
+      "117": {
+        "category": "quoteInCallout",
+        "difference": "quote 1/0"
+      },
+      "118": {
+        "category": "quoteInCallout",
+        "difference": "quote 1/0"
+      },
+      "133": {
+        "category": "quoteInCallout",
+        "difference": "quote 1/0"
       },
       "43": {
         "category": "quoteInCallout",
@@ -673,7 +729,15 @@
         "category": "headerlessTable",
         "difference": "table 1/0"
       },
-      "81": {
+      "73": {
+        "category": "quoteInCallout",
+        "difference": "quote 1/0"
+      },
+      "77": {
+        "category": "quoteInCallout",
+        "difference": "quote 1/0"
+      },
+      "83": {
         "category": "quoteInCallout",
         "difference": "quote 1/0"
       }

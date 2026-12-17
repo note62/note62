@@ -126,9 +126,16 @@ created: 2026-12-13T22:45:00+01:00
 > - Přečetl poznámku „Projekt X“
 ```
 
-Obsah zprávy se do calloutu vkládá tak, aby nic z něj nevytvořilo další callout, neukončilo callout ani nerozbilo poznámku: každý řádek začíná `> ` (prázdný je `>`), `[!` na začátku řádku se escapuje (`\[!note]`), neuzavřený blok kódu se uzavře, každé `%%` a každé `<`, které začíná značku, komentář nebo deklaraci, se mimo kód escapuje (nic se neskrývá a není tam surové HTML), tabulátory v odsazení jsou mezery a za řádkem s typem je vždy prázdné `>`. Podrobnosti a testy viz [08](08-agent.md).
+Obsah zprávy se do calloutu vkládá tak, aby z něj nic nevytvořilo další callout, neukončilo callout, nic neskrylo a nepřineslo HTML, a aby editor i náhled četly totéž. Pravidlo nemá výjimku, která by závisela na tom, jak text přečte jeden z parserů (MarkdownKit a markdown-it se na okrajích rozcházejí: `>` za čtyřmi mezerami, oplocení v odrážce a citaci, líné řádky):
 
-**Zpětná lomítka navíc.** Escapování nedělá výjimku pro kód v řádku, pro odsazený kód ani pro `$$`: `<` (před písmenem, `/`, `!`, `?`), každé `%` v běhu dvou a více a `[!` na začátku řádku se escapují všude mimo bloky kódu v oplocení. Proto může kód v řádku (`` `<b>` ``), odsazený kód nebo vzorec ukázat zpětné lomítko navíc (`\<b>`). Je to vědomá cena: kde backtick začíná kódový úsek a kde ho spotřebuje jiná konstrukce (titulek odkazu, autolink, wikilink, úsek přes řádky), čtou editor a náhled různě, a text z cizího zdroje (odpověď agenta) nesmí nic skrýt ani podvrhnout. V blocích kódu v oplocení se neescapuje nic.
+- **Kód je jen to, co jako kód zapíše export.** Blok kódu v oplocení na řádku bez `>` (i za odrážkou a odsazený) se zapíše znovu v jediném tvaru, který každý parser čte stejně: oplocení z backticků na okraji calloutu, delší než každý běh backticků v kódu, vždy uzavřené a bez info řetězce. Info řetězec (jazyk) je řádek textu nad blokem, takže zpráva nevykreslí diagram, seznam úkolů ani pohled do vaultu a neschová v něm slovo. Řádky kódu zůstanou, jak jsou.
+- **Každý jiný řádek je text a escapuje se**, ať ho parser vezme za odstavec, odsazený kód nebo oplocení v citaci: escapovaný text je bezpečný jako Markdown a jako kód jen ukáže zpětné lomítko navíc. Za značkami citace a odrážek a za mezerami na začátku řádku se escapuje `[!` (callout) a oplocení. V celém řádku se escapuje každé `$` (vzorec: KaTeX umí text skrýt a blok `$$` zahodí, co je za jeho koncem), každé `%` v běhu dvou a více (skrytý komentář), každé `<` před písmenem, `/`, `!` nebo `?` (surové HTML), `:` za `]` (definice odkazu nebo poznámky pod čarou, i s návěštím přes víc řádků), `{` za `]` (span s třídami), `^` před `[` (poznámka pod čarou v řádku, kterou náhled přesune pod callouty) a `!` před `[[` (vložená poznámka, která může mít callouty). Každá z těch konstrukcí potřebuje jeden znak nebo dva vedle sebe, takže escapování nezávisí na tom, kde parser něco začne nebo skončí.
+- **Hloubka:** značka citace nebo odrážky od 40. sloupce řádku se escapuje. Každá úroveň vnoření zabere aspoň sloupec, takže se text zprávy nevnoří hlouběji než asi o 40 úrovní (markdown-it bloky od 100 úrovní nevykreslí).
+- Každý řádek začíná `> ` (prázdný je `>`), všechny druhy odřádkování jsou `\n`, tabulátory jsou mezery a za řádkem s typem je vždy prázdné `>`.
+
+Podrobnosti a testy viz [08](08-agent.md).
+
+**Cena.** Je to vědomá cena za to, že se nic nerozhoduje podle názoru jednoho parseru: kód v řádku (`` `<b>` ``) a odsazený kód můžou ukázat zpětné lomítko navíc (`\<b>`); vzorce, diagramy a bloky úkolů a pohledů ze zprávy jsou text a kód; blok kódu v citaci zprávy je text; odrážka, která začíná oplocením, ztratí značku (kód je pod ní na okraji calloutu). Odkazy, wikilinky a úkoly `- [ ]` zůstávají, jak jsou, takže cíl odkazu a wikilinku s aliasem náhled ukáže jako v každé poznámce až u odkazu.
 
 ### Ikony calloutů
 
@@ -142,7 +149,7 @@ Obsidian `{…}` nezná (v nadpisu ukáže text `{.red}`), název s mezerou nepo
 
 ## Badge
 
-`[text]{.badge .green}` – Pandoc bracketed spans. Barvy: `gray`, `blue`, `green`, `yellow`, `orange`, `red`, `purple`. Bez barvy šedá. V editoru se zobrazí jako barevný chip, dokud v něm není kurzor. Vkládá se příkazem „Vložit štítek“ nebo `/` a „Štítek“ (nabídka barev), barvu změní klik na štítek, viz [03](03-editor.md).
+`[text]{.badge .green}` – Pandoc bracketed spans. Barvy: `gray`, `blue`, `green`, `yellow`, `orange`, `red`, `purple`. Bez barvy šedá. V editoru se zobrazí jako barevný chip, dokud v něm není kurzor. Vkládá se příkazem „Vložit štítek“ nebo `/` a „Štítek“ (nabídka barev), barvu změní klik na štítek, viz [03](03-editor.md). Třídy calloutů (`callout`, `callout-…`) span nedostane, takže se nevydává za callout ani jeho titulek.
 
 ## Tabulky
 

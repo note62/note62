@@ -137,18 +137,30 @@ public enum AgentConversationExport {
     }
 
     /// Any Markdown text as the lines of the body of a callout: every line starts with `> ` (a blank line is a
-    /// bare `>`, so the callout goes on through it). Nothing in the text can make a callout of its own, end the
-    /// callout or leak into what follows it:
-    /// - every kind of line break (CRLF, CR, NEL, line and paragraph separators) is a plain `\n`, and every tab is
-    ///   spaces, because the `> ` in front of it would shift the tab stops;
-    /// - a `[!` that would open a callout (at the start of a line, behind quote marks, list markers and spaces) is
-    ///   escaped as `\[!`, except in a fenced code block, where the text is code (what MarkdownKit, the parser of
-    ///   the editor, finds as a fenced block, also in a list item or a quote);
-    /// - a fenced code block that is not closed gets its closing fence, so the code never runs into what follows;
-    /// - outside fenced blocks every `%` of a run of two or more (`%%` is a hidden comment, which the editor pairs
-    ///   over the whole note) and every `<` that starts a tag, a comment or a declaration (`<a`, `</`, `<!`, `<?`)
-    ///   is escaped: a saved conversation hides nothing and holds no raw HTML, so no `<textarea>`, `<!--` or `<div
-    ///   class="callout">` of a message can swallow or fake what follows.
+    /// bare `>`, so the callout goes on through it). The text keeps its Markdown, but nothing in it can make a
+    /// callout, end the callout, hide text or bring in HTML, and the editor and the preview read it the same way.
+    ///
+    /// The rule has no exception that depends on how a parser reads the text, because MarkdownKit and markdown-it
+    /// differ at the edges (indented quote marks, fences in lists and quotes, lazy lines):
+    /// - **Code is only what this function writes as code.** A fenced block of the message (its fence on a line with
+    ///   no quote mark) is written again in one form that every parser reads the same: a backtick fence at the margin
+    ///   of the callout, longer than every run of backticks in the code, always closed and with no info string (the
+    ///   info string is a line of text above it, so a message makes no diagram, list of tasks or view of the vault,
+    ///   and hides no word in it). The lines of the code are kept as they are.
+    /// - **Every other line is text and escaped**, whatever a parser takes it for (a paragraph, indented code, a
+    ///   fence in a quote): escaped text is safe as Markdown, and as code it only shows a backslash too many. On such
+    ///   a line, behind its quote marks, list markers and spaces, a `[!` is escaped (no callout) and so is a fence (no
+    ///   code that one parser sees and the other does not). In the whole line every `$` (no formula: KaTeX can hide
+    ///   text, and a block of it drops what follows its end), every `%` of a run of two or more (a hidden comment),
+    ///   every `<` that starts a tag, a comment or a declaration (raw HTML), a `:` behind a `]` (no definition of a
+    ///   link or a footnote), a `{` behind a `]` (no span with classes), a `^` in front of `[` (no footnote, whose
+    ///   text the preview moves out of the callout) and a `!` in front of `[[` (no embedded note) are escaped. Each
+    ///   of these is one character or two side by side, so the escape does not depend on where a parser starts or
+    ///   ends anything.
+    /// - A quote mark or a list marker from column ``maxMarkColumn`` of a line on is escaped, so the text nests no
+    ///   deeper than the preview draws (markdown-it drops blocks below 100 levels).
+    /// - Every kind of line break (CRLF, CR, NEL, line and paragraph separators) is a plain `\n` and every tab is
+    ///   spaces (behind `> ` a tab would reach other columns).
     ///
     /// The blank lines at the ends of the text go; an empty text gives no lines.
     public static func calloutLines(of text: String) -> [String] {
@@ -159,17 +171,54 @@ public enum AgentConversationExport {
         var lines = unified.split(separator: "\n", omittingEmptySubsequences: false).map(String.init)
         lines = Array(lines.drop { isBlank($0) })
         while let last = lines.last, isBlank(last) { lines.removeLast() }
-        // Every tab is spaces before anything reads the text: the analysis and the note then see the same indent (behind
-        // `> ` a tab reaches only the second column and would end a list item or a fence).
-        let contents0 = lines.map(expandingTabs)
-        let blocks = blockLines(in: contents0)
-        var contents = contents0
-        for index in contents.indices where !blocks.code.contains(index) {
-            contents[index] = escapingInline(escapingCalloutMarker(contents[index]))
+        let source = lines.map(expandingTabs)
+        var result: [String] = []
+        var index = 0
+        while index < source.count {
+            guard let fence = Fence(opening: source[index]) else {
+                result.append(quoted(escapingText(source[index])))
+                index += 1
+                continue
+            }
+            var code: [String] = []
+            index += 1
+            while index < source.count, !fence.isClosed(by: source[index]) {
+                code.append(fence.content(of: source[index]))
+                index += 1
+            }
+            index += 1  // the closing fence, past the end when the block is not closed
+            // The info string is text above the block: the preview shows no info string, and a language would make
+            // a diagram, a list of tasks or a view of the vault of the code.
+            if !fence.info.isEmpty { result.append(quoted(escapingText(fence.info))) }
+            result += codeBlock(lines: code)
         }
-        var result = contents.map { isBlank($0) ? ">" : "> " + $0 }
-        if let closing = blocks.closing { result.append("> " + closing) }
         return result
+    }
+
+    /// The column from which a quote mark or a list marker is text. Every level of nesting takes a column at least,
+    /// so the text of a message nests about 40 levels deep at most (markdown-it draws 100).
+    static let maxMarkColumn = 40
+
+    private static func quoted(_ line: String) -> String {
+        isBlank(line) ? ">" : "> " + line
+    }
+
+    /// A block of code in the callout: a backtick fence at the margin, longer than every run of backticks in the
+    /// code, the lines as they are, and the closing fence.
+    private static func codeBlock(lines: [String]) -> [String] {
+        let longest = lines.map { longestRun(of: "`", in: $0) }.max() ?? 0
+        let fence = String(repeating: "`", count: max(3, longest + 1))
+        return ["> " + fence] + lines.map(quoted) + ["> " + fence]
+    }
+
+    private static func longestRun(of character: Character, in line: String) -> Int {
+        var longest = 0
+        var current = 0
+        for each in line {
+            current = each == character ? current + 1 : 0
+            longest = max(longest, current)
+        }
+        return longest
     }
 
     /// `line` with every tab turned into spaces (tab stops of 4 columns from the start of the line).
@@ -190,68 +239,97 @@ public enum AgentConversationExport {
         return result
     }
 
-    /// The lines of the fenced blocks MarkdownKit finds (fences included), and the closing fence of a block that is
-    /// not closed, when that closes it (a fence in a list item or a quote ends with its container, and a fence at the
-    /// margin would only start another one).
-    private static func blockLines(in lines: [String]) -> BlockLines {
-        let blocks = fencedBlocks(in: lines)
-        var code = Set<Int>()
-        for block in blocks { code.formUnion(block.line...block.lastLine) }
-        var closing: String?
-        let unclosed = blocks.filter { !$0.isClosed }
-        if let last = unclosed.last, let fence = Fence(opening: lines[last.line]) {
-            let after = fencedBlocks(in: lines + [fence.closing]).filter { !$0.isClosed }
-            if after.count < unclosed.count { closing = fence.closing }
+    /// A line of text of a message, escaped: the quote marks, list markers and spaces in front stay (from
+    /// ``maxMarkColumn`` on a mark is escaped and the text starts), a `[!` (a callout) or a fence at the start of
+    /// the text is escaped, and the rest as in ``escapingInline(_:)``.
+    private static func escapingText(_ line: String) -> String {
+        let characters = Array(line)
+        var result = ""
+        var index = 0
+        while index < characters.count {
+            if characters[index] == " " {
+                result.append(" ")
+                index += 1
+                continue
+            }
+            let markEnd = characters[index] == ">" ? index + 1 : listMarkerEnd(in: characters, at: index)
+            guard let end = markEnd else { break }
+            let mark = characters[index..<end]
+            let column = index
+            index = end
+            if column >= maxMarkColumn {
+                // The punctuation of the mark escaped: `\>`, `\-`, `1\.`.
+                let digits = mark.prefix { $0.isASCII && $0.isNumber }
+                result += String(digits) + "\\" + String(mark.dropFirst(digits.count))
+                break
+            }
+            result += String(mark)
         }
-        return BlockLines(code: code, closing: closing)
+        let text = characters[index...]
+        if text.starts(with: ["[", "!"]) || opensFence(text) { result.append("\\") }
+        return result + escapingInline(String(text))
     }
 
-    private struct BlockLines {
-        /// The lines that are code for both the editor and the preview.
-        var code: Set<Int>
-        /// The closing fence of a block that is not closed, when that closes it.
-        var closing: String?
+    /// Whether `text` starts with a fence: three or more backticks (with no backtick after them) or tildes.
+    private static func opensFence(_ text: ArraySlice<Character>) -> Bool {
+        guard let first = text.first, first == "`" || first == "~" else { return false }
+        let run = text.prefix { $0 == first }.count
+        return run >= 3 && !(first == "`" && text.dropFirst(run).contains("`"))
     }
 
-    private struct FencedBlock {
-        var line: Int
-        var lastLine: Int
-        var isClosed: Bool
-    }
-
-    /// The fenced blocks MarkdownKit finds in `lines`, with the first and the last line (0-based).
-    private static func fencedBlocks(in lines: [String]) -> [FencedBlock] {
-        // A line in front of the text, so that a `---` on the first line is no frontmatter.
-        let document = MarkdownDocument("\n" + lines.joined(separator: "\n"))
-        return document.codeBlocks.map {
-            FencedBlock(
-                line: $0.location.lines.lowerBound - 1, lastLine: $0.location.lines.upperBound - 1,
-                isClosed: $0.isClosed)
+    /// The index after a list marker (`-`, `+`, `*`, `1.`, `1)`) at `start` and the space behind it (or the end of
+    /// the line), `nil` when there is none.
+    private static func listMarkerEnd(in characters: [Character], at start: Int) -> Int? {
+        var index = start
+        if "-+*".contains(characters[index]) {
+            index += 1
+        } else {
+            while index < characters.count, index - start < 9, characters[index].isASCII, characters[index].isNumber {
+                index += 1
+            }
+            guard index > start, index < characters.count, characters[index] == "." || characters[index] == ")"
+            else { return nil }
+            index += 1
         }
+        if index == characters.count { return index }
+        return characters[index] == " " ? index + 1 : nil
     }
 
-    /// `line` with every `%` of a run of two or more (`%%` is a hidden comment) and every `<` that starts a tag, a
-    /// comment or a declaration escaped, behind a backslash that escapes as it is. Code spans are no exception: where
-    /// a backtick starts a span and where another construct (a link title, a destination, an autolink, a wikilink)
-    /// takes it is for the parsers to say, and they differ; an escape too many only shows a backslash in the code.
+    /// `line` with every `$` (a formula), every `%` of a run of two or more (`%%` is a hidden comment), every `<` that starts a tag, a
+    /// comment or a declaration, a `{` behind a `]` (`[text]{.class}` is a span with classes, `.callout` too), a `:`
+    /// behind a `]` (`[x]:` and `[^x]:` define a link or a footnote, whose text the preview does not show where it is,
+    /// and the label may start lines before), a `^` in front of `[` (a footnote in the line, which the preview shows
+    /// below the callouts) and a `!` in front of `[[` (an embedded note, which could hold callouts) escaped, behind
+    /// a backslash that escapes as it is. Code spans are no exception: where a backtick starts a span and where another construct (a link title,
+    /// a destination, an autolink, a wikilink) takes it is for the parsers to say, and they differ; an escape too
+    /// many only shows a backslash in the code.
     private static func escapingInline(_ line: String) -> String {
         let scalars = Array(line.unicodeScalars)
         var result = String.UnicodeScalarView()
         var index = 0
+        func next(_ offset: Int) -> Unicode.Scalar? {
+            index + offset < scalars.count ? scalars[index + offset] : nil
+        }
         while index < scalars.count {
             let scalar = scalars[index]
             if scalar == "\\" {
                 // An escaped punctuation mark is plain text.
-                let length = index + 1 < scalars.count && isASCIIPunctuation(scalars[index + 1]) ? 2 : 1
+                let length = next(1).map(isASCIIPunctuation) == true ? 2 : 1
                 result.append(contentsOf: scalars[index..<index + length])
                 index += length
-            } else if scalar == "%", index + 1 < scalars.count, scalars[index + 1] == "%" {
+            } else if scalar == "$" {
+                result.append(contentsOf: ["\\", "$"])
+                index += 1
+            } else if scalar == "%", next(1) == "%" {
                 while index < scalars.count, scalars[index] == "%" {
                     result.append("\\")
                     result.append("%")
                     index += 1
                 }
-            } else if scalar == "<", index + 1 < scalars.count, startsMarkup(scalars[index + 1]) {
+            } else if scalar == "]", let after = next(1), after == "{" || after == ":" {
+                result.append(contentsOf: ["]", "\\", after])
+                index += 2
+            } else if escapesItself(at: index, in: scalars) {
                 result.append("\\")
                 result.append(scalar)
                 index += 1
@@ -261,6 +339,18 @@ public enum AgentConversationExport {
             }
         }
         return String(result)
+    }
+
+    /// Whether `scalar`, with the two characters after it, starts raw HTML (`<` and a tag), a footnote in the line
+    /// (`^[`) or an embedded note (`![[`).
+    private static func escapesItself(at index: Int, in scalars: [Unicode.Scalar]) -> Bool {
+        let next = index + 1 < scalars.count ? scalars[index + 1] : nil
+        switch scalars[index] {
+        case "<": return next.map(startsMarkup) == true
+        case "^": return next == "["
+        case "!": return next == "[" && index + 2 < scalars.count && scalars[index + 2] == "["
+        default: return false
+        }
     }
 
     /// Whether the character behind a `<` makes it the start of a tag (a letter), a closing tag, a comment or a
@@ -278,68 +368,50 @@ public enum AgentConversationExport {
         line.allSatisfy { $0 == " " || $0 == "\t" }
     }
 
-    /// An opened fenced code block of the text: the character and the length of the fence.
+    /// The opening fence of a block of code of the message: on a line with no quote mark, behind spaces and list
+    /// markers (a fence in a list item is code, too). Where the block ends is read here, not by a parser: the block
+    /// is written again in a form that leaves the parsers nothing to differ on (``codeBlock(lines:)``).
     private struct Fence {
         let character: Character
         let length: Int
-
-        var closing: String { String(repeating: character, count: length) }
+        /// The column of the fence: the lines of the code lose as many spaces at their start.
+        let indent: Int
+        /// The info string (the language and what follows it).
+        let info: String
 
         init?(opening line: String) {
-            let indent = line.prefix { $0 == " " }.count
-            guard indent <= 3 else { return nil }
-            let rest = line.dropFirst(indent)
-            guard let first = rest.first, first == "`" || first == "~" else { return nil }
-            let run = rest.prefix { $0 == first }.count
-            guard run >= 3 else { return nil }
-            // The info string of a backtick fence has no backtick, else the line is code in a line.
-            if first == "`", rest.dropFirst(run).contains("`") { return nil }
+            let characters = Array(line)
+            var index = 0
+            while index < characters.count {
+                if characters[index] == " " {
+                    index += 1
+                } else if let end = AgentConversationExport.listMarkerEnd(in: characters, at: index) {
+                    index = end
+                } else {
+                    break
+                }
+            }
+            let rest = characters[index...]
+            guard AgentConversationExport.opensFence(rest), let first = rest.first else { return nil }
             character = first
-            length = run
+            length = rest.prefix { $0 == first }.count
+            indent = index
+            info = String(rest.dropFirst(length)).trimmingCharacters(in: .whitespaces)
         }
 
+        /// Whether `line` closes the block: the same character, as many or more, and nothing but spaces after.
         func isClosed(by line: String) -> Bool {
-            let indent = line.prefix { $0 == " " }.count
-            guard indent <= 3 else { return false }
-            let rest = line.dropFirst(indent)
+            let spaces = line.prefix { $0 == " " }.count
+            guard spaces <= indent + 3 else { return false }
+            let rest = line.dropFirst(spaces)
             let run = rest.prefix { $0 == character }.count
-            return run >= length && rest.dropFirst(run).allSatisfy { $0 == " " || $0 == "\t" }
+            return run >= length && rest.dropFirst(run).allSatisfy { $0 == " " }
         }
-    }
 
-    /// `line` with a `[!` that starts a quote (or a list item, or a quote in it) escaped, so it cannot be a callout.
-    private static func escapingCalloutMarker(_ line: String) -> String {
-        var index = line.startIndex
-        while index < line.endIndex {
-            let character = line[index]
-            if character == " " || character == "\t" || character == ">" {
-                index = line.index(after: index)
-            } else if let marker = listMarkerEnd(in: line, at: index) {
-                index = marker
-            } else {
-                break
-            }
+        /// A line of the code: without the spaces of the indent of the fence.
+        func content(of line: String) -> String {
+            String(line.dropFirst(min(indent, line.prefix { $0 == " " }.count)))
         }
-        guard line[index...].hasPrefix("[!") else { return line }
-        return String(line[..<index]) + "\\" + String(line[index...])
-    }
-
-    /// The index after a list marker (`-`, `+`, `*`, `1.`, `1)`) with the space behind it, `nil` when there is none.
-    private static func listMarkerEnd(in line: String, at start: String.Index) -> String.Index? {
-        var index = start
-        if "-+*".contains(line[index]) {
-            index = line.index(after: index)
-        } else {
-            var digits = 0
-            while index < line.endIndex, line[index].isASCII, line[index].isNumber, digits < 9 {
-                index = line.index(after: index)
-                digits += 1
-            }
-            guard digits > 0, index < line.endIndex, line[index] == "." || line[index] == ")" else { return nil }
-            index = line.index(after: index)
-        }
-        guard index < line.endIndex, line[index] == " " || line[index] == "\t" else { return nil }
-        return line.index(after: index)
     }
 
     /// A value of the frontmatter as a double-quoted YAML string (the backslash, the quote and control characters
