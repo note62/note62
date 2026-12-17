@@ -50,7 +50,7 @@ flowchart LR
    - **Schváleno** → vývojář ohlásí hotovo, orchestrátor spustí CI.
    - **Připomínky** → opraví je stejný vývojář (má kontext), první review zkontroluje opravy, push, nové `@codex review`. Drobnosti uzavře první review, znovu na Codex se jde kvůli středním a kritickým. **Nejvýš 3 kola** s připomínkami, pak vývojář eskaluje (nové problémy, nebo regrese z oprav?) a rozhodne orchestrátor nebo uživatel.
    - Připomínka, se kterou nesouhlasíme → odpověď s odůvodněním u komentáře; když jde o rozhodnutí produktu, rozhodne uživatel.
-7. Zelená CI je podmínkou sloučení. Na běh čeká `agentic-dev:ci-watcher` s limity (fronta 15 min, běh 75 min). Souběžně nejvýš 4 CI běhy s macOS (jeden běh má jeden macOS job, GitHub Free pouští 5 a jeden zůstává pro `main`).
+7. Zelená CI je podmínkou sloučení. Na běh čeká `agentic-dev:ci-watcher` s limity (fronta 15 min, běh 75 min). Souběžně nejvýš 3 CI běhy s macOS (jeden běh má jeden macOS job, GitHub Free pouští 5, jeden zůstává pro `main`; při čtyřech GitHub čekající macOS joby po 15 minutách ruší). Ruční běh (`workflow_dispatch`) na větvi PR testuje jen dotčené balíčky a ty, které na nich závisejí; plnou sadu vynutí vstup `full`.
 8. Aktuální `main` se do větve domerguje (`git merge origin/main`, ne rebase) před prvním review a před každým kolem Codexu, pak znovu lokální build a testy. Po schválení Codexem už ne – každý push ruší schválení. Výjimka je konflikt s `main`: vývojář ho vyřeší; když řešení mění jen soubory, které PR jinak neměnil, stačí první review, když mění kód PR, jde znovu na Codex.
 
 ## Pravidla pro vývojáře

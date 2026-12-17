@@ -178,16 +178,25 @@ func orderedNumber(_ s: Scalars, from: Int, end: Int) -> Int? {
 
 /// `---`, `***` or `___` (three or more, spaces allowed between) and nothing else on the line.
 func isThematicBreak(_ s: Scalars, from: Int) -> Bool {
-    guard from < s.count, s[from] == "-" || s[from] == "*" || s[from] == "_" else { return false }
+    thematicBreakScan(s, from: from).isBreak
+}
+
+/// Result of a thematic break scan. When it is not a break, `failedAt` is the index where the scan stopped (or
+/// `s.count`): a scan from a later start with the same marker character, not past that index, fails the same way.
+func thematicBreakScan(_ s: Scalars, from: Int) -> (isBreak: Bool, failedAt: Int) {
+    guard from < s.count, s[from] == "-" || s[from] == "*" || s[from] == "_" else { return (false, from) }
     var count = 0
-    for c in s[from...] {
+    var i = from
+    while i < s.count {
+        let c = s[i]
         if c == s[from] {
             count += 1
         } else if !isSpace(c) {
-            return false
+            return (false, i)
         }
+        i += 1
     }
-    return count >= 3
+    return (count >= 3, s.count)
 }
 
 /// Positions of `%%` outside inline code (code spans of any backtick count) and not escaped.

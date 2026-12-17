@@ -137,10 +137,16 @@ struct LineScanner {
     /// Starts new blockquotes and list items; returns what was found about list markers.
     private mutating func openContainers(_ cursor: inout Cursor) -> NewItems {
         var items = NewItems()
+        // A failed thematic break scan from one marker also fails from the next one with the same character that is
+        // not past the place where it stopped; otherwise `- - - ... x` rescans the rest of the line per marker.
+        var missed: (char: Unicode.Scalar, failedAt: Int)?
         while true {
             let next = skipSpaces(s, cursor)
-            guard next.index < s.count, next.column - cursor.column < 4, !isThematicBreak(s, from: next.index) else {
-                break
+            guard next.index < s.count, next.column - cursor.column < 4 else { break }
+            if missed.map({ $0.char != s[next.index] || next.index > $0.failedAt }) ?? true {
+                let scan = thematicBreakScan(s, from: next.index)
+                if scan.isBreak { break }
+                missed = (s[next.index], scan.failedAt)
             }
             if s[next.index] == ">" {
                 state.stack.append(Container(isQuote: true))
