@@ -207,6 +207,37 @@ import VaultKit
         #expect(setup.answers == ["First.", "Second."])
     }
 
+    @Test func theWaitBeforeAMessageEndsOnlyWhenEveryPublishedRunWasHandled() async throws {
+        let setup = try await RemoteSetup.make()
+        defer { setup.finish() }
+        let feed = SyncReportFeed()
+        setup.panel.attachSyncRuns(feed.stream(), published: { feed.publishedCount })
+        for _ in 0..<5 { feed.publish(SyncReport()) }
+        // Not a single `Task.yield` of luck: the wait is for the runs that were published.
+        await setup.panel.waitForHandledRuns()
+        #expect(setup.panel.acp.remote.feedHandled == 5)
+    }
+
+    @Test func aRunThatWasPublishedBeforeTheListeningBeganIsNotWaitedFor() async throws {
+        let setup = try await RemoteSetup.make()
+        defer { setup.finish() }
+        let feed = SyncReportFeed()
+        feed.publish(SyncReport())
+        setup.panel.attachSyncRuns(feed.stream(), published: { feed.publishedCount })
+        feed.publish(SyncReport())
+        await setup.panel.waitForHandledRuns()
+        #expect(setup.panel.acp.remote.feedHandled == 1)
+    }
+
+    @Test func aReportThatNeverArrivesDoesNotHoldTheMessageBackForEver() async throws {
+        let setup = try await RemoteSetup.make()
+        defer { setup.finish() }
+        // A feed that claims more than it delivers (a dropped report) must not hold the message back for ever.
+        setup.panel.attachSyncRuns(SyncReportFeed().stream(), published: { 1 })
+        await setup.panel.waitForHandledRuns()
+        #expect(setup.panel.acp.remote.feedHandled == 0)
+    }
+
     @Test func sendingAgainGoesTheSameWayAsANewMessage() async throws {
         let setup = try await RemoteSetup.make()
         defer { setup.finish() }

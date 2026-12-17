@@ -489,6 +489,37 @@ extension AgentPanelHistoryTests {
         #expect(filesContaining(secret, below: first.history).isEmpty)
     }
 
+    /// The save that the window does by itself (two seconds after a change) can come at any point of what the other window
+    /// does: before it protects the note, while it does, or after. Whatever the order, nothing readable is left and the
+    /// window drops what its agent holds. (A save that came in the middle of the protection was the suspect of #740.)
+    @Test func aSaveOfTheWindowAtAnyPointOfTheProtectionLeavesNothingReadableAndDropsTheContext() async throws {
+        for saveBefore in [true, false] {
+            let first = try await setup([[.text("Nothing yet.")]], lock: true)
+            defer { finish(first) }
+            let second = try await setup(
+                [[.text("Hello.")]], hooks: false, history: first.history, folder: first.folder)
+            defer {
+                second.panel.shutdown()
+                second.session.stop()
+            }
+            second.protectedPaths.override = []
+            second.note.path = nil
+            #expect(await ask(second, "Hello"))
+            second.panel.recordEvidence(["Secret.md"])
+            second.panel.append(.assistant(text: "It says \(secret)."))
+            if saveBefore { second.panel.saveHistoryNow() }
+            try await first.session.lockNote("Secret.md")
+            if !saveBefore { second.panel.saveHistoryNow() }
+
+            second.panel.adoptSealingByAnotherWindow()
+            second.panel.saveHistoryNow()
+            #expect(second.panel.entries.contains { $0.kind == .notice(.freshAgentContext) })
+            #expect(second.panel.conversation?.isSealed == true)
+            #expect(filesContaining(secret, below: first.history).isEmpty)
+            #expect(files(first).allSatisfy { $0.hasSuffix(".json.n62lock") })
+        }
+    }
+
     /// Every window over the same folder shares one queue, whatever way the folder is spelled.
     @Test func windowsOverTheSameFolderShareTheQueueOfTheHistory() async throws {
         let setup = try await setup([[.text("x")]])
