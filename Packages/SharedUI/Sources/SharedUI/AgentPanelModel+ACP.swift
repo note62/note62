@@ -481,7 +481,9 @@ extension AgentPanelModel {
         if let input = call.rawInput {
             // What the arguments hold beyond what the line needs (the text of a note that is written) is not kept.
             card.rawUnsafe = card.rawUnsafe || !AgentStepDescriber.isSafeInput(input, visibility: visibility)
-            card.rawInput = AgentStepDescriber.trimmed(input)
+            card.rawInput = AgentStepDescriber.merged(card.rawInput, with: input)
+            // Whether the agent sent a command at all, whatever the line shows of it.
+            card.sentCommand = card.sentCommand || AgentStepDescriber.commandString(card.rawInput) != nil
         }
         let step = refreshedStep(of: card, known: known, wasUnsafe: wasUnsafe, visibility: visibility)
         card.step = step
@@ -491,6 +493,8 @@ extension AgentPanelModel {
         if card.rawUnsafe || step.isProtected { card.rawInput = nil }
         card.input = step.showsInput ? Self.inputDetail(of: card, root: vault.rootURL) : nil
         Self.recordOutcome(of: call, on: &card, step: step)
+        Self.recordError(of: call, on: &card, step: step, visibility: visibility, root: vault.rootURL)
+        debugLog(call, card: card)
         if !step.showsOutput {
             card.detail = nil
         } else if let content = call.content, let detail = Self.detail(of: content, root: vault.rootURL) {
