@@ -131,7 +131,8 @@ public struct ContrastPair: Sendable, Hashable {
         ContrastPair(.inspectorFG, on: .inspectorBG, in: .inspector),
         ContrastPair(.inspectorTabIcon, on: .inspectorBG, in: .inspector, minimum: Contrast.aaLargeText),
         ContrastPair(.inspectorTabIconActive, on: .treeSelectionBG, in: .inspector, minimum: Contrast.aaLargeText),
-        ContrastPair(.agentUserFG, on: .agentUserBG),
+        // The bubble of the user lies in the panel on the right, not on the page.
+        ContrastPair(.agentUserFG, on: .agentUserBG, in: .inspector),
         ContrastPair(.statusBarFG, on: .statusBarBG, in: .statusBar),
         ContrastPair(.statusBarIcon, on: .statusBarBG, in: .statusBar, minimum: Contrast.aaLargeText),
         ContrastPair(.diffAddedFG, on: .diffAddedBG), ContrastPair(.diffRemovedFG, on: .diffRemovedBG),

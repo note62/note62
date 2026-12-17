@@ -146,7 +146,11 @@ public struct ThemePalette: Equatable, Sendable {
         faint = tokens[.syntaxMarker].color
         accent = tokens[.accent].color
         accentFill = tokens[.accent].color
-        onAccentFill = Self.resolveForeground(on: tokens[.accent].withAlpha(1), candidates: [.white]).color
+        // The label is chosen against the fill as it is really drawn: the accent composed over the background.
+        onAccentFill =
+            Self.resolveForeground(
+                on: tokens[.accent].composited(over: tokens[.background].withAlpha(1)), candidates: [.white]
+            ).color
         accentSoft = tokens[.dateBG].color
         accentText = tokens[.dateFG].color
         uiFont = active.theme.fonts.ui

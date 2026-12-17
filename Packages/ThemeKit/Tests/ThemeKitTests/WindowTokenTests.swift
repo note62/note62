@@ -222,9 +222,29 @@ func aThemeWithoutWindowTokensKeepsTheLookOfTheWindowBeforeThem(id: String, appe
     #expect(WindowArea.activeTab.parent == .tabBar)
     for area in WindowArea.allCases where area != .activeTab { #expect(area.parent == nil, "\(area)") }
     // Every pair of a part of the window names its part: nothing is measured over the page by default.
-    let pagePairs: Set<ColorToken> = [.agentUserFG, .diffAddedFG, .diffRemovedFG]
+    // The diff lies on the cards of the page, the rest of the agent panel in the inspector.
+    let pagePairs: Set<ColorToken> = [.diffAddedFG, .diffRemovedFG]
     for pair in ContrastPair.windowParts where pair.area == nil {
         #expect(pagePairs.contains(pair.foreground), "\(pair.foreground) has no part")
+    }
+}
+
+/// The bubble of the user of the agent panel lies in the inspector: a transparent bubble over a black panel with black
+/// text is 1 : 1 (over the white page it would have been 21 : 1). Every pair of the panel names the inspector.
+@Test func theBubbleOfTheUserIsMeasuredOverTheInspector() throws {
+    let result = try theme(
+        light:
+            ##""background": "#FFFFFF", "inspector": {"bg": "#000000"}, "agent": {"userBg": "#00000000", "userFg": "#000000"}"##
+    )
+    let colors = try #require(result.resolved(.light))
+    let pair = try #require(ContrastPair.windowParts.first { $0.foreground == .agentUserFG })
+    #expect(pair.area == .inspector)
+    #expect(colors.effectiveBackground(of: pair) == RGBA(red: 0, green: 0, blue: 0))
+    #expect(colors.contrast(of: pair).ratio < 1.5)
+    // Everything the panel draws on a background of its own is in the inspector; the diff is on the cards of the page.
+    for pair in ContrastPair.windowParts
+    where [.agentUserFG, .inspectorFG, .inspectorTabIcon].contains(pair.foreground) {
+        #expect(pair.area == .inspector, "\(pair.foreground)")
     }
 }
 

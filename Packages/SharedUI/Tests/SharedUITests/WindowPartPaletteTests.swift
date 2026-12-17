@@ -828,6 +828,20 @@ import ThemeKit
         #expect(sidebar.accentText == expected.color)
     }
 
+    /// The label of the primary button is chosen against the accent as it is drawn, composed over the background: a
+    /// transparent white accent on black is a dark gray, so the label is white, not black.
+    @Test func theLabelOfTheFillIsChosenAgainstTheComposedAccent() throws {
+        let json = """
+            {"id": "parts", "name": "Parts", "version": "1.0.0", "appearances": ["dark"],
+             "tokens": {"dark": {"background": "#000000", "accent": "#FFFFFF20"}}}
+            """
+        let base = palette(try Theme(json: Data(json.utf8)), .dark)
+        #expect(base.onAccentFill == RGBA.white.color)
+        let fill = try #require(RGBA(hex: "#FFFFFF20")).composited(over: RGBA.black)
+        #expect(Self.drawnRatio(RGBA.white, fill) > 1.1)
+        #expect(Contrast.ratio(RGBA.white, fill) > Contrast.ratio(RGBA.black, fill))
+    }
+
     /// What the card of the external changes drew before: the text of the panel (white) on "removed" at 50 % over the
     /// panel. On the hostile theme it did not read: the test of the kinds above would fail for it.
     @Test func theHandMadeMixOfTheCardDidNotRead() throws {
