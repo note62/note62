@@ -12,6 +12,10 @@ import UIKit
 
 /// A preview controller with a throw-away vault and a recording delegate, for tests that run the real page in
 /// a `WKWebView` (macOS and iOS Simulator).
+///
+/// Limitation (macOS): the window is transparent and outside every display, which WebKit treats as a hidden page
+/// (`document.visibilityState == 'hidden'`), so `requestAnimationFrame` does not fire. Layout, scrolling and timers
+/// work. Tests must not wait for animation frames.
 @MainActor
 final class PageHarness: PreviewControllerDelegate {
     let controller: PreviewController
@@ -79,6 +83,10 @@ final class PageHarness: PreviewControllerDelegate {
     }
 
     func cleanup() {
+        #if os(macOS)
+        // catches a window shown during the test
+        #expect(OffscreenWindow.visibleWindows().isEmpty, "a test window can be seen on a display (issue #659)")
+        #endif
         try? FileManager.default.removeItem(at: container)
     }
 

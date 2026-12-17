@@ -12,6 +12,10 @@ import AppKit
 /// layout, scrolling and timers work in such a window, `requestAnimationFrame` does not (it does not in a window
 /// that is merely off the screens either: WebKit counts it as occluded). `OffscreenWindowPolicyTests` forbids every
 /// other `orderFront…` and `visibleWindows` checks at run time that no window of the process can be seen.
+///
+/// Limitation: for WebKit a window with alpha 0 outside the displays is a hidden page. `document.visibilityState`
+/// is `hidden` and `requestAnimationFrame` never fires, so a test must not wait for a frame (it could not before
+/// either). `OffscreenWindowPolicyTests` pins this down, so a change of WebKit does not go unnoticed.
 @MainActor
 enum OffscreenWindow {
     /// The frame of a window of `size` that touches no screen, whatever the arrangement of displays.
@@ -39,12 +43,11 @@ enum OffscreenWindow {
         }
     }
 
-    /// The displays in `CGWindowList` coordinates (`NSScreen` has its origin at the bottom left of the main one).
-    static func screensForWindowList() -> [CGRect] {
-        let height = NSScreen.screens.first?.frame.height ?? 0
-        return NSScreen.screens.map {
-            CGRect(x: $0.frame.minX, y: height - $0.frame.maxY, width: $0.frame.width, height: $0.frame.height)
-        }
+    /// The displays in `CGWindowList` coordinates (`NSScreen` has its origin at the bottom left of the main one,
+    /// which is the first of `frames`).
+    static func screensForWindowList(frames: [CGRect] = NSScreen.screens.map(\.frame)) -> [CGRect] {
+        let height = frames.first?.height ?? 0
+        return frames.map { CGRect(x: $0.minX, y: height - $0.maxY, width: $0.width, height: $0.height) }
     }
 
     /// Windows of this process that are visible on a display right now (empty when the tests keep their promise).
@@ -56,17 +59,18 @@ enum OffscreenWindow {
 
     /// A window with `view` as its content, ordered in outside all displays.
     static func make(containing view: NSView, size: CGSize) -> NSWindow {
+        let rect = frame(size: size)
         let window = NonKeyWindow(
-            contentRect: frame(size: size), styleMask: [.borderless], backing: .buffered, defer: false)
+            contentRect: rect, styleMask: [.borderless], backing: .buffered, defer: false)
         window.isReleasedWhenClosed = false
         window.ignoresMouseEvents = true
         window.hidesOnDeactivate = false
         window.alphaValue = 0
         window.hasShadow = false
         window.sharingType = .none
-        window.collectionBehavior = [.stationary, .ignoresCycle, .transient]
+        window.collectionBehavior = [.transient, .ignoresCycle]
         window.contentView = view
-        window.setFrame(frame(size: size), display: false)
+        window.setFrame(rect, display: false)
         window.orderFrontRegardless()
         return window
     }
