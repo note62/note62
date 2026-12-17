@@ -42,6 +42,24 @@ import Testing
         #expect(Set(rows.map(\.id)).count == rows.count)
     }
 
+    @Test func finalLineBreakAloneIsADifference() throws {
+        let added = try #require(HistoryDiff.rows(old: "hello", new: "hello\n"))
+        #expect(added.map(\.content) == [.versionLacksFinalBreak])
+        let removed = try #require(HistoryDiff.rows(old: "hello\n", new: "hello"))
+        #expect(removed.map(\.content) == [.noteLacksFinalBreak])
+    }
+
+    @Test func finalLineBreakComesAfterChangedLines() throws {
+        let rows = try #require(HistoryDiff.rows(old: "a\nb", new: "a\nc\n"))
+        #expect(rows.last?.content == .versionLacksFinalBreak)
+        #expect(rows.map(\.content).contains(.line(.added, "c")))
+    }
+
+    @Test func bigTextsAreNotComparedEvenOnOneLine() {
+        #expect(HistoryDiff.isTooLong(String(repeating: "x", count: HistoryDiff.maxBytes + 1)))
+        #expect(!HistoryDiff.isTooLong(String(repeating: "x", count: 1_000)))
+    }
+
     @Test func tooLongTextsAreRecognized() {
         #expect(!HistoryDiff.isTooLong("a\nb\n"))
         #expect(HistoryDiff.isTooLong(String(repeating: "x\n", count: HistoryDiff.maxLines + 1)))

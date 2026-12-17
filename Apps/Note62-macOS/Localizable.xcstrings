@@ -2805,6 +2805,22 @@
         }
       }
     },
+    "The note has no line break at the end.": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Poznámka nekončí koncem řádku."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The note has no line break at the end."
+          }
+        }
+      }
+    },
     "The note is the same as this version.": {
       "localizations": {
         "cs": {
@@ -3073,6 +3089,22 @@
           "stringUnit": {
             "state": "translated",
             "value": "The vault of this Mac is uploaded readable to a new, empty place and checked. Only then does this Mac switch to it and forget the key. The old place is never changed or deleted."
+          }
+        }
+      }
+    },
+    "The version has no line break at the end.": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Verze nekončí koncem řádku."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The version has no line break at the end."
           }
         }
       }

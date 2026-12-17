@@ -47,6 +47,18 @@ struct GitNoteHistoryTests {
         #expect(result == .differs(headText: "one\ntwo\n"))
     }
 
+    @Test func crlfFileMatchesTheNormalizedEditorText() async throws {
+        let repo = try TestRepository()
+        try repo.commit(["a.md": "one\r\ntwo\r\n"], message: "first")
+        let git = try await reader(repo)
+        let normalize: @Sendable (String) -> String = { $0.replacingOccurrences(of: "\r\n", with: "\n") }
+        let raw = try await GitHeadComparison.compare(reader: git, path: "a.md", current: "one\ntwo\n")
+        #expect(raw == .differs(headText: "one\r\ntwo\r\n"))
+        let same = try await GitHeadComparison.compare(
+            reader: git, path: "a.md", current: "one\ntwo\n", normalize: normalize)
+        #expect(same == .unchanged)
+    }
+
     @Test func newFileAndEmptyRepositoryAreNotInHead() async throws {
         let repo = try TestRepository()
         let empty = try await GitHeadComparison.compare(

@@ -4,6 +4,7 @@ import GitKit
 import Observation
 import SharedUI
 import SyncKit
+import VaultKit
 
 /// One earlier version of the open note in the list of the history.
 struct HistoryEntry: Identifiable, Equatable {
@@ -82,7 +83,8 @@ final class NoteHistoryModel {
         if let reader {
             commits = (try? await reader.history(of: path, limit: 100)) ?? []
             if !commits.isEmpty {
-                let state = try? await GitHeadComparison.compare(reader: reader, path: path, current: currentText)
+                let state = try? await GitHeadComparison.compare(
+                    reader: reader, path: path, current: currentText, normalize: NoteText.withLineFeeds)
                 if case .differs? = state { uncommitted = true }
             }
         }
@@ -133,7 +135,10 @@ final class NoteHistoryModel {
                     comparison = .tooLarge
                     return
                 }
-                let rows = await Task.detached { HistoryDiff.rows(old: old, new: current) }.value
+                // The note is in the form of the editor (LF, no BOM): the version is brought to it for the comparison.
+                let rows = await Task.detached {
+                    HistoryDiff.rows(old: NoteText.withLineFeeds(old), new: current)
+                }.value
                 guard !Task.isCancelled else { return }
                 comparison = rows.map { .rows($0) } ?? .same
             case .missing: comparison = .missing
@@ -161,6 +166,7 @@ final class NoteHistoryModel {
                 storage: FileVersionHistoryStorage(
                     directory: VaultSupportFolders.history(applicationSupport: support, vaultID: vaultID)),
                 deviceName: "")
+            guard version.size <= Int64(HistoryDiff.maxBytes) else { return .tooLarge }
             guard let data = try? await history.data(for: version) else { return .missing }
             return String(data: data, encoding: .utf8).map { .text($0) } ?? .notText
         }

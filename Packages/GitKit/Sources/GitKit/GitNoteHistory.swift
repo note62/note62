@@ -37,8 +37,11 @@ public enum GitHeadComparison: Equatable, Sendable {
 
     /// Reads the file at HEAD and compares it with `current`. Line ends are compared as they are: a file saved with
     /// other line ends than Git has shows as changed, which is what `git diff` says too.
+    /// `normalize` brings the stored text to the form of `current` (the editor works with `\n` and no BOM, the file in
+    /// Git may have CRLF), so that an unchanged note does not look changed.
     public static func compare(
-        reader: any GitStateReading, path: String, current: String, maxBytes: Int = 2_000_000
+        reader: any GitStateReading, path: String, current: String, maxBytes: Int = 2_000_000,
+        normalize: @Sendable (String) -> String = { $0 }
     ) async throws -> GitHeadComparison {
         let data: Data?
         do {
@@ -48,7 +51,7 @@ public enum GitHeadComparison: Equatable, Sendable {
         }
         guard let data else { return .notInHead }
         guard let text = String(data: data, encoding: .utf8) else { return .notText }
-        return text == current ? .unchanged : .differs(headText: text)
+        return normalize(text) == current ? .unchanged : .differs(headText: text)
     }
 }
 

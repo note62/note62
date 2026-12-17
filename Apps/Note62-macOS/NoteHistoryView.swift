@@ -141,6 +141,15 @@ private struct DiffRowView: View {
     let row: HistoryDiffRow
     @Environment(\.chrome) private var chrome
 
+    private func note(_ text: LocalizedStringKey) -> some View {
+        Text(text)
+            .font(.caption)
+            .foregroundStyle(chrome.muted)
+            .padding(.horizontal, 10).padding(.vertical, 3)
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .background(chrome.text.opacity(0.04))
+    }
+
     var body: some View {
         switch row.content {
         case .skipped(let count):
@@ -150,6 +159,10 @@ private struct DiffRowView: View {
                 .padding(.horizontal, 10).padding(.vertical, 3)
                 .frame(maxWidth: .infinity, alignment: .leading)
                 .background(chrome.text.opacity(0.04))
+        case .versionLacksFinalBreak:
+            note("The version has no line break at the end.")
+        case .noteLacksFinalBreak:
+            note("The note has no line break at the end.")
         case .line(let kind, let text):
             Text((kind == .added ? "+ " : kind == .removed ? "− " : "  ") + (text.isEmpty ? " " : text))
                 .font(.system(size: 12, design: .monospaced))
