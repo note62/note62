@@ -59,6 +59,7 @@ struct CodeLineRun {
         switch start {
         case .none: break
         case .blockComment: closeBlockComment(opening: lo, from: lo)
+        case .markupComment: closeMarkupComment(opening: lo, from: lo)
         case .string(let quote, let triple): scanString(opening: lo, quote: quote, triple: triple, from: lo)
         }
         while i < hi { step() }
@@ -71,8 +72,14 @@ struct CodeLineRun {
             return
         }
         keepKeyStart = false
+        if language == .html {
+            if !(scanMarkup() || scanQuoted()) { i += 1 }
+            atKeyStart = false
+            return
+        }
         let handled =
-            scanComment() || scanShellEscape() || scanYAMLKey() || scanQuoted() || scanVariable() || scanNumber()
+            scanComment() || scanShellEscape() || scanYAMLKey() || scanQuoted() || scanVariable() || scanAttribute()
+            || scanNumber()
             || scanWord()
             || scanOperator()
         if !handled { i += 1 }
@@ -97,6 +104,7 @@ struct CodeLineRun {
 
     func isIdent(_ ch: UInt16?) -> Bool {
         Self.isIdentStart(ch) || Self.isDigit(ch) || (language == .javascript && ch == 0x24)
+            || (rules.hyphenIdent && ch == 0x2D)
     }
 
     func isSpace(_ ch: UInt16?) -> Bool { ch == nil || ch == 0x20 || ch == 0x09 }
@@ -110,6 +118,11 @@ struct CodeLineRun {
             guard language == .python || i == lo || isSpace(at(i - 1)) || startsWord(after: at(i - 1)) else {
                 return false
             }
+            add(.comment, i, hi)
+            i = hi
+            return true
+        }
+        if rules.dashComment, ch == 0x2D, at(i + 1) == 0x2D {
             add(.comment, i, hi)
             i = hi
             return true
@@ -149,6 +162,22 @@ struct CodeLineRun {
         i = hi
     }
 
+    /// A `<!-- … -->` comment of HTML opened at `opening`, searched for its end from `start`.
+    private mutating func closeMarkupComment(opening: Int, from start: Int) {
+        var j = start
+        while j + 2 < hi {
+            if units[j] == 0x2D, units[j + 1] == 0x2D, units[j + 2] == 0x3E {
+                add(.comment, opening, j + 3)
+                i = j + 3
+                return
+            }
+            j += 1
+        }
+        add(.comment, opening, hi)
+        state = .markupComment
+        i = hi
+    }
+
     // MARK: Strings
 
     private mutating func scanQuoted() -> Bool {
@@ -164,10 +193,16 @@ struct CodeLineRun {
 
     /// A quote in the middle of a plain YAML scalar (`it's`) does not open a string.
     private func opensString(at index: Int) -> Bool {
-        guard language == .yaml else { return true }
+        if language == .rust, units[index] == 0x27 {
+            // A lifetime (`'a`) is not a character literal (`'a'`, `'\n'`).
+            return at(index + 1) == 0x5C || at(index + 2) == 0x27
+        }
+        guard language == .yaml || language == .html else { return true }
         var j = index - 1
         while j >= lo, units[j] == 0x20 || units[j] == 0x09 { j -= 1 }
-        guard j >= lo else { return true }
+        guard j >= lo else { return language == .yaml }
+        // In HTML only the value of an attribute is a string, not an apostrophe in the text.
+        if language == .html { return units[j] == 0x3D }
         return [0x3A, 0x2D, 0x2C, 0x5B, 0x7B, 0x3F].contains(units[j])
     }
 
@@ -321,6 +356,44 @@ struct CodeLineRun {
         return true
     }
 
+    // MARK: Markup and attributes
+
+    /// HTML: the name of a tag (`<div`, `</div`, `<!DOCTYPE`) is a keyword, the name of an attribute (a word
+    /// followed by `=`) an operator. The text between tags stays unstyled.
+    private mutating func scanMarkup() -> Bool {
+        let ch = units[i]
+        if ch == 0x3C {
+            if at(i + 1) == 0x21, at(i + 2) == 0x2D, at(i + 3) == 0x2D {
+                closeMarkupComment(opening: i, from: i + 4)
+                return true
+            }
+            var start = i + 1
+            if at(start) == 0x2F || at(start) == 0x21 { start += 1 }
+            guard Self.isIdentStart(at(start)) else { return false }
+            var end = start + 1
+            while isIdent(at(end)) { end += 1 }
+            add(.keyword, start, end)
+            i = end
+            return true
+        }
+        guard isIdent(ch) else { return false }
+        var end = i + 1
+        while isIdent(at(end)) { end += 1 }
+        if Self.isIdentStart(ch), at(end) == 0x3D { add(.operator, i, end) }
+        i = end
+        return true
+    }
+
+    /// `@Override`, `#include`, `@media`, `#fff`: a mark and the word after it are a keyword.
+    private mutating func scanAttribute() -> Bool {
+        guard rules.attributeMarks.contains(units[i]), isIdent(at(i + 1)) else { return false }
+        var end = i + 2
+        while isIdent(at(end)) { end += 1 }
+        add(.keyword, i, end)
+        i = end
+        return true
+    }
+
     // MARK: Numbers, words, operators
 
     private mutating func scanNumber() -> Bool {
@@ -346,6 +419,9 @@ struct CodeLineRun {
         }
         // BigInt `n` suffix.
         if language == .javascript, at(j) == 0x6E { j += 1 }
+        if rules.numberSuffix {
+            while isIdent(at(j)) || at(j) == 0x25 { j += 1 }
+        }
         if isIdent(at(j)) {
             // A word like `2fa` or `3d`: not a number, skip it whole.
             while isIdent(at(j)) { j += 1 }
@@ -365,17 +441,30 @@ struct CodeLineRun {
         guard isIdent(units[i]) else { return false }
         var j = i + 1
         while isIdent(at(j)) { j += 1 }
-        if j - i <= 16 {
-            let word = String(decoding: units[i..<j], as: UTF16.self)
+        if language == .css, isCSSProperty(endingAt: j) {
+            add(.keyword, i, j)
+        } else if j - i <= 16 {
+            var word = String(decoding: units[i..<j], as: UTF16.self)
+            if rules.caseInsensitive { word = word.lowercased() }
             if rules.keywords.contains(word), isKeywordPosition(at: i, end: j) { add(.keyword, i, j) }
         }
         i = j
         return true
     }
 
+    /// A word followed by `: ` (or by `:` at the end of the line) is a property, unlike `a:hover`.
+    private func isCSSProperty(endingAt end: Int) -> Bool {
+        var j = end
+        while at(j) == 0x20 || at(j) == 0x09 { j += 1 }
+        return at(j) == 0x3A && isSpace(at(j + 1))
+    }
+
     /// A keyword is a keyword unless it is a name that follows `.` (`obj.default`) or a key of an object.
     private func isKeywordPosition(at start: Int, end: Int) -> Bool {
-        if language == .javascript || language == .python, at(start - 1) == 0x2E { return false }
+        switch language {
+        case .json, .yaml, .shell, .html, .css: break
+        default: if at(start - 1) == 0x2E { return false }
+        }
         if language == .shell, at(start - 1) == 0x2D { return false }
         return true
     }
