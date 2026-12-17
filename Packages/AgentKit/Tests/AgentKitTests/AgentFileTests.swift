@@ -33,6 +33,21 @@ struct AgentFileTypeTests {
         #expect(AgentFile.classify(name: "fake.png", data: Data("not an image".utf8)).kind == .text)
     }
 
+    @Test func aMultibyteCharacterAtTheEdgeOfAPrefixDoesNotMakeTextBinary() {
+        // 65,535 ASCII characters and one two-byte character: valid UTF-8 whose first 65,536 bytes are not.
+        let text = String(repeating: "a", count: 65_535) + "é"
+        #expect(AgentFile.classify(name: "long", data: Data(text.utf8)).kind == .text)
+    }
+
+    @Test func filesThatAreImagesCountAgainstTheImageLimit() {
+        let image = AgentImage(name: "i.png", mimeType: "image/png", data: png)
+        let pngFiles = (0..<4).map { AgentFile(name: "f\($0).png", data: png) }
+        let context = AgentContext(images: [image, image, image, image], files: pngFiles)
+        #expect(pngFiles.allSatisfy { $0.kind == .image })
+        #expect(AgentAttachmentProblem.check(images: context.images, files: context.files) == nil)
+        #expect(context.attachmentProblem == .tooMany)
+    }
+
     @Test func theLimitsAreChecked() {
         let big = AgentFile(name: "big.pdf", mimeType: "application/pdf", data: Data(count: AgentFile.maxBytes + 1))
         #expect(AgentAttachmentProblem.check(images: [], files: [big]) == .tooLarge(name: "big.pdf"))

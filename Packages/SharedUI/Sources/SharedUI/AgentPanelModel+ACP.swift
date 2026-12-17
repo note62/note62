@@ -106,7 +106,7 @@ extension AgentPanelModel {
             // The agent turned out not to take images (it was not known before it started): nothing is sent.
             learnedImageSupport[backend] = (run.acceptsImages, imageEndpoint)
             if !context.images.isEmpty, !run.acceptsImages { throw ACPError.imagesNotSupported }
-            if let problem = AgentAttachmentProblem.check(images: context.images, files: context.files) {
+            if let problem = context.attachmentProblem {
                 throw AgentError.attachment(problem)
             }
             // A change of the model or the effort the user just made is applied before the question is sent.

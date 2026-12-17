@@ -376,7 +376,7 @@ public actor AgentSession {
     ) throws -> (blocks: [ContentBlock], sections: [String]) {
         let (images, files) = context.normalizedAttachments
         guard !images.isEmpty || !files.isEmpty else { return ([], []) }
-        if let problem = AgentAttachmentProblem.check(images: images, files: files) {
+        if let problem = context.attachmentProblem {
             throw AgentError.attachment(problem)
         }
         func allowed(_ name: String, _ source: URL?) throws {

@@ -89,7 +89,7 @@ public struct AgentFile: Sendable, Equatable, Identifiable {
         if let image = AgentImage.mimeType(of: data) { return (.image, image) }
         if data.starts(with: Array("%PDF-".utf8)) { return (.pdf, "application/pdf") }
         let ext = (name as NSString).pathExtension.lowercased()
-        let isText = !data.prefix(8_192).contains(0) && String(data: data.prefix(65_536), encoding: .utf8) != nil
+        let isText = !data.prefix(8_192).contains(0) && String(data: data, encoding: .utf8) != nil
         if isText || textExtensions[ext] != nil {
             return (.text, textExtensions[ext] ?? "text/plain")
         }
@@ -155,6 +155,12 @@ public enum AgentAttachmentProblem: Error, Equatable, Sendable {
 extension AgentContext {
     /// The attachments the message carries, without their content.
     public var attachmentInfo: [AgentAttachmentInfo] { images.map(\.info) + files.map(\.info) }
+
+    /// Why the attachments of the message cannot go (the limits hold for the images with the files that are images).
+    public var attachmentProblem: AgentAttachmentProblem? {
+        let (images, files) = normalizedAttachments
+        return AgentAttachmentProblem.check(images: images, files: files)
+    }
 
     /// The images of the message, with the files that turned out to be images (by their content) among them, and the
     /// other files.
