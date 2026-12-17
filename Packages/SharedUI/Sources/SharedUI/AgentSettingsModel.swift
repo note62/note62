@@ -38,6 +38,9 @@ public struct AgentSettings: Sendable, Codable, Equatable {
     /// The vault folder where the notes of the agent go (a saved conversation, docs/08); `nil` is the default one
     /// (`Agent` in the Inbox folder, `VaultSession.defaultAgentOutputFolder`).
     public var outputFolder: String?
+    /// Whether agents may change the vault through the MCP server of the app (docs/08). On by default; off leaves
+    /// the server read-only.
+    public var allowsMCPWrites = true
 
     public static let defaultRetentionDays = 90
 
@@ -83,6 +86,7 @@ public struct AgentSettings: Sendable, Codable, Equatable {
         // Kept as it is stored: a folder that is not valid (edited by hand) is reported when a conversation is saved.
         outputFolder = ((try? container.decodeIfPresent(String.self, forKey: .outputFolder)) ?? nil)
             .flatMap { $0.trimmingCharacters(in: .whitespaces).isEmpty ? nil : $0 }
+        allowsMCPWrites = ((try? container.decodeIfPresent(Bool.self, forKey: .allowsMCPWrites)) ?? nil) ?? true
         LegacyGeminiPreset.migrate(&self)
         LegacyPresetNames.migrate(&self)
     }

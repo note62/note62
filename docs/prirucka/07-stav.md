@@ -20,7 +20,7 @@ Stav k `main` po sloučení PR #322 (commit `acfc09ef`), otevřené PR a issue p
 | Synchronizace | WebDAV a S3, rozšíření `note62d`, konflikty s oknem řešení, historie verzí, šifrování vaultu, převod účtu na šifrovaný přenos `note62d` bez konfliktů | `SyncKit`, `SharedUI/Sync/` |
 | Koš | přesun poznámky a složky do koše s vrácením (⌘⌫ ve stromu, ⌘Z), vysypání po 30 dnech, prohlížeč koše s obnovou (Soubor › Koš…) | `VaultKit/TrashLedger.swift`, `SyncKit/History/VaultTrash.swift`, `Apps/Note62-macOS/ItemTrashing.swift`, `TrashViews.swift` |
 | Agent | panel s historií konverzací, přímé API (Anthropic, OpenAI, Gemini, Ollama), model v zařízení, lokální ACP agenti (jen přímá verze), zápisy agenta bez schvalování, návrhy úprav ke schválení u rychlých akcí AI | `AgentKit`, `IntelligenceKit`, `SharedUI/AgentPanelModel*.swift` |
-| MCP | server MCP jen pro čtení na `127.0.0.1` s tokenem, konfigurace pro klienty | `MCPKit`, `Apps/Note62-macOS/McpSettingsView.swift` |
+| MCP | server MCP na `127.0.0.1` s tokenem (čtení i zápis, zápis jde vypnout), konfigurace pro klienty | `MCPKit`, `Apps/Note62-macOS/McpSettingsView.swift` |
 | Vzhled | témata Note62, Papír, Vysoký kontrast, akcentní barva, volby témat, vlastní témata ze složky | `ThemeKit`, `SharedUI/AppearanceModel.swift` |
 | Distribuce | App Store build (sandbox) a přímá verze s aktualizacemi Sparkle (notarizovaný DMG) | `project.yml`, `Makefile` (`release-direct`) |
 

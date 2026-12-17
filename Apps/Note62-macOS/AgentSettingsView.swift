@@ -28,14 +28,14 @@ struct AgentSettingsView: View {
                 AgentListSection(vaultID: vaultID, searchPath: searchPath, detecting: detecting)
                 RemoteAgentsSection(vaultID: vaultID)
                 InstructionsSection(vaultID: vaultID)
-                McpSettingsSection()
+                McpSettingsSection(vaultID: vaultID)
                 HistorySection(vaultID: vaultID)
                 if let vault { OutputFolderSection(vault: vault) }
                 PrivacySection(vaultID: vaultID)
             } else {
                 // The settings belong to a vault: without one there is nothing to edit.
                 Section { Text("Open a vault to set up its agent.").foregroundStyle(.secondary) }
-                McpSettingsSection()
+                McpSettingsSection(vaultID: vaultID)
             }
         }
         .formStyle(.grouped)

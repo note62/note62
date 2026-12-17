@@ -3,6 +3,7 @@ import Foundation
 import IndexKit
 import MCPKit
 import Observation
+import SyncKit
 import VaultKit
 
 /// The MCP server of the app (docs/08): the switch in the settings, the token, the port and the vault the
@@ -44,6 +45,15 @@ public final class McpServerModel {
     /// follows the agent settings with ``follow(_:)``; tests set this directly.
     @ObservationIgnored public var excludedFolders: @MainActor (VaultSession) -> [String] = { _ in [] }
 
+    /// Whether agents may change the vault of a session through the server (Settings › Agent). On unless the app says
+    /// otherwise with ``follow(_:)``; tests set this directly.
+    @ObservationIgnored public var writesAllowed: @MainActor (VaultSession) -> Bool = { _ in true }
+    /// The folder the history and the audit log of the writes go to (`Application Support`); `nil` without one: the
+    /// server then only reads.
+    @ObservationIgnored public var supportDirectory: URL? =
+        FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask).first
+    @ObservationIgnored private let serializer = LocalWriteSerializer()
+
     @ObservationIgnored private let store: any MCPTokenStore
     @ObservationIgnored private let defaults: UserDefaults
     @ObservationIgnored private var server: LocalMCPServer?
@@ -53,10 +63,17 @@ public final class McpServerModel {
     @ObservationIgnored private var applied: AppliedVault?
     @ObservationIgnored private weak var followedSettings: AgentSettingsModel?
 
+    /// What the server is given for a vault: the write tools (when writing is allowed) and what to compare with.
+    private struct Served {
+        var writes: NoteWriteConfiguration?
+        var applied: AppliedVault
+    }
+
     private struct AppliedVault: Equatable {
         var session: ObjectIdentifier
         var index: ObjectIdentifier
         var excluded: [String]
+        var writes: Bool
         /// The embedding model arrives after the index (it is loaded in the background).
         var hasEmbedder: Bool
         var attachmentText: Bool
@@ -91,6 +108,9 @@ public final class McpServerModel {
         excludedFolders = { [weak settings] session in
             settings?.settings(for: session.vault.id).excludedFolders ?? []
         }
+        writesAllowed = { [weak settings] session in
+            settings?.settings(for: session.vault.id).allowsMCPWrites ?? true
+        }
         observeExcludedFolders()
         applyVault()
     }
@@ -99,6 +119,7 @@ public final class McpServerModel {
         guard let settings = followedSettings else { return }
         withObservationTracking {
             _ = settings.settings.excludedFolders
+            _ = settings.settings.allowsMCPWrites
             _ = settings.overrideRevision
         } onChange: { [weak self] in
             Task { @MainActor in
@@ -244,10 +265,10 @@ public final class McpServerModel {
         applyScopes(to: server)
         if let session = attached?.session.value, let index = session.index {
             observeEmbedder(of: session)
-            let (configuration, now) = configuration(for: session, index: index)
-            guard now != applied else { return }
-            applied = now
-            server.setVault(configuration)
+            let (configuration, served) = configuration(for: session, index: index)
+            guard served.applied != applied else { return }
+            applied = served.applied
+            server.setVault(configuration, writes: served.writes)
             servedVaultName = session.vault.name
         } else {
             guard applied != nil || servedVaultName != nil else { return }
@@ -259,15 +280,39 @@ public final class McpServerModel {
 
     private func configuration(
         for session: VaultSession, index: VaultIndex
-    ) -> (NoteToolsConfiguration, AppliedVault) {
+    ) -> (NoteToolsConfiguration, Served) {
         let excluded = excludedFolders(session)
+        let writing = writesAllowed(session) && supportDirectory != nil
         let now = AppliedVault(
-            session: ObjectIdentifier(session), index: ObjectIdentifier(index), excluded: excluded,
+            session: ObjectIdentifier(session), index: ObjectIdentifier(index), excluded: excluded, writes: writing,
             hasEmbedder: session.embedder != nil, attachmentText: session.enrichment == .system)
         var configuration = NoteToolsConfiguration(vault: session.vault, index: index, excludedFolders: excluded)
         configuration.embedder = session.embedder
         configuration.searchesAttachmentText = now.attachmentText
-        return (configuration, now)
+        let writes = writing ? writeConfiguration(for: session, notes: configuration) : nil
+        return (configuration, Served(writes: writes, applied: now))
+    }
+
+    /// What the write tools need for the vault of `session`: its live vault and index, the version history and the
+    /// audit log in the folder of the vault in Application Support. An index that has to hear of a move is told by
+    /// the session, so the identity of the tasks that were rewritten stays.
+    private func writeConfiguration(
+        for session: VaultSession, notes: NoteToolsConfiguration
+    ) -> NoteWriteConfiguration? {
+        guard let support = supportDirectory else { return nil }
+        let vault = session.vault
+        let root = VaultSupportFolders.root(applicationSupport: support, vaultID: vault.id)
+        var writes = NoteWriteConfiguration(
+            notes: notes, serializer: serializer,
+            history: AgentVaultHistory(
+                directory: VaultSupportFolders.history(applicationSupport: support, vaultID: vault.id)),
+            audit: AgentWriteAudit(directory: root, vault: vault.name))
+        writes.moved = { [weak session] receipt, from, to in
+            guard let indexer = await MainActor.run(body: { session?.indexer }) else { return }
+            try? await indexer.recordRewrites(receipt)
+            _ = try? await indexer.recordMove(from: from, to: to)
+        }
+        return writes
     }
 
     /// Keeps the scoped tokens of the agents current: each serves the vault it was made for, and ends with it.
@@ -281,11 +326,11 @@ public final class McpServerModel {
                 continue
             }
             observeEmbedder(of: session)
-            let (configuration, now) = configuration(for: session, index: index)
-            guard now != scope.applied else { continue }
-            scope.applied = now
+            let (configuration, served) = configuration(for: session, index: index)
+            guard served.applied != scope.applied else { continue }
+            scope.applied = served.applied
             scopes[key] = scope
-            server.setScopedVault(token: scope.token, configuration)
+            server.setScopedVault(token: scope.token, configuration, writes: served.writes)
         }
     }
 

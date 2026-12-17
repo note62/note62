@@ -200,7 +200,7 @@ Jádro: `Packages/MCPKit/Sources/MCPKit/`. Tři hostitelé:
 
 | Hostitel | Transport | Nástroje | Přihlášení |
 | --- | --- | --- | --- |
-| Aplikace na Macu (`LocalMCPServer`) | Streamable HTTP na `127.0.0.1:47262/mcp` (port lze změnit, min. 1024) | jen čtení | Bearer token z Keychainu (`n62_` + Base64URL 32 B); pro každou relaci agenta zvláštní token s rozsahem |
+| Aplikace na Macu (`LocalMCPServer`) | Streamable HTTP na `127.0.0.1:47262/mcp` (port lze změnit, min. 1024) | čtení, zápis (jde vypnout) | Bearer token z Keychainu (`n62_` + Base64URL 32 B); pro každou relaci agenta zvláštní token s rozsahem |
 | `note62d` | Streamable HTTP `/mcp` | čtení i zápis podle oprávnění tokenu | Bearer token (`mcp`) |
 | `note62-mcp` | stdio (JSON po řádcích) | jen čtení | – (proces spouští klient) |
 

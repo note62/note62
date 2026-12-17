@@ -256,7 +256,7 @@ V kontextové nabídce editoru „Akce AI“ (a v paletě příkazů): shrnout, 
 
 ## Server MCP
 
-Nastavení › Agent › „Server MCP“: **„Zapnout server MCP“** zpřístupní vault z předního okna programům, které umí protokol MCP (např. agent v terminálu), na adrese `127.0.0.1:47262` (port lze změnit). Server je **jen pro čtení**: hledání, čtení poznámek, zpětné odkazy, úkoly, tagy; zamčené poznámky a vyloučené složky nevidí.
+Nastavení › Agent › „Server MCP“: **„Zapnout server MCP“** zpřístupní vault z předního okna programům, které umí protokol MCP (např. agent v terminálu), na adrese `127.0.0.1:47262` (port lze změnit). Agent přes něj hledá a čte poznámky, zpětné odkazy, úkoly a tagy a (přepínač **„Agent smí zapisovat přes MCP“**, výchozí zapnuto) poznámky i vytváří, upravuje, přesouvá a maže; smazané věci jdou do koše, každá změna zachová dřívější text v historii verzí. Po vypnutí přepínače server jen čte. Zamčené poznámky a vyloučené složky nevidí ani nemění. Leží-li v kořeni vaultu `AGENTS.md`, agent ho dostane jako pravidla vaultu.
 
 Když server běží, ukáže sekce „Konfigurace pro klienta“ hotovou konfiguraci. V přepínači „Klient“ vyberte program, „Kopírovat konfiguraci“ ji zkopíruje i s tokenem (v náhledu je token skrytý, „Zobrazit token“ ho ukáže). Postup se podle klienta liší (`Apps/Note62-macOS/McpSettingsView.swift`, `MCPServerDescription.clientConfiguration(for:)` v `Packages/MCPKit/Sources/MCPKit/LocalMCPServer.swift`):
 

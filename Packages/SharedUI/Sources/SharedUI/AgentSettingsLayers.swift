@@ -130,6 +130,11 @@ extension AgentSettingsModel {
         updateSettings(for: vault) { $0.historyRetentionDays = max(0, days) }
     }
 
+    /// Whether agents may change the vault through the MCP server of the app.
+    public func setMCPWrites(_ allowed: Bool, for vault: UUID? = nil) {
+        updateSettings(for: vault) { $0.allowsMCPWrites = allowed }
+    }
+
     /// Sets the folder for the notes of the agent (a saved conversation); `nil` or an empty text brings back the
     /// default one.
     /// - Returns: `false` when the path is not a folder of the vault (nothing is changed).
