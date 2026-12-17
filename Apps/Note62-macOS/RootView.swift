@@ -13,7 +13,8 @@ struct RootView: View {
         lockServices: .app, syncServices: Self.syncServices)
     /// Shown after the installation; what the user chooses afterwards is kept, as with the sidebar.
     @AppStorage("agentPanelVisible") private var agentPanelVisible = true
-    @State private var inspectorTab = InspectorTab.agent
+    /// The tab the panel was left on; a vault with an agent set up opens it on the agent (`MainWindowView.makeAgent`).
+    @AppStorage("inspectorTab") private var inspectorTab = InspectorTab.outline
     @State private var overlay: WindowOverlay?
     @AppStorage("viewMode") private var viewMode = ViewMode.editor
     @AppStorage(SearchSettings.enrichmentKey) private var searchByMeaning = true

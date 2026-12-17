@@ -370,7 +370,8 @@ struct AgentHistoryStore: Sendable {
 
     func deleteAll() {
         guard let names = try? FileManager.default.contentsOfDirectory(atPath: directory.path) else { return }
-        for name in names where !name.hasPrefix(".") || name.hasSuffix(".tmp") {
+        // `last-used.state` holds only ids; its conversation is gone with the files, the agent stays.
+        for name in names where name != LastUsedState.fileName && (!name.hasPrefix(".") || name.hasSuffix(".tmp")) {
             Self.shred(directory.appendingPathComponent(name))
         }
     }

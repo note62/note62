@@ -102,7 +102,15 @@ public final class AgentPanelModel {
     /// The files of the history; `nil` without a history or when its folder cannot be made.
     @ObservationIgnored var historyStore: AgentHistoryStore?
     /// The record of the open conversation: made with its first message, `nil` for a conversation opened for reading only.
-    @ObservationIgnored var conversation: ConversationState? { didSet { shownIDs.update(open: conversation?.id) } }
+    @ObservationIgnored var conversation: ConversationState? {
+        didSet {
+            shownIDs.update(open: conversation?.id)
+            // A new conversation that was begun is the last one; one that was left (plus, deleted) leaves none.
+            rememberLastUsed()
+        }
+    }
+    /// The start of the panel switches agents and opens a conversation: what it keeps is written once it is done.
+    @ObservationIgnored var isRestoringLastUsed = false
     /// A conversation of the history that is shown but not continued (the excluded folders changed since it was saved):
     /// the next message starts a new conversation.
     @ObservationIgnored var viewingOnly = false
