@@ -1,0 +1,125 @@
+import EditorKit
+import Foundation
+import MCPKit
+import SyncKit
+import Testing
+import VaultKit
+
+@testable import SharedUI
+
+private typealias JSONValue = MCPKit.JSONValue
+
+/// What the write tools of the app keep out of harm's way: the audit log, the plain text in the history of a note
+/// that gets locked, and what is typed in a note that is moved.
+@MainActor
+@Suite(.serialized) struct McpServerWriteGuardTests {
+    private let defaults = UserDefaults(suiteName: "note62-mcp-write-guard-" + UUID().uuidString)!
+
+    private func makeModel(support: TempFolder) throws -> McpServerModel {
+        let probe = LocalMCPServer(token: "probe", port: 0)
+        let port = try probe.start()
+        probe.stop()
+        defaults.set(Int(port), forKey: McpServerModel.portKey)
+        let model = McpServerModel(store: InMemoryMCPTokenStore(), defaults: defaults)
+        model.supportDirectory = support.url
+        return model
+    }
+
+    private func call(
+        _ model: McpServerModel, _ tool: String, _ arguments: [String: JSONValue]
+    ) async throws -> JSONValue? {
+        let url = try #require(model.serverDescription?.url)
+        var request = URLRequest(url: url)
+        request.httpMethod = "POST"
+        let params: JSONValue = [
+            "name": .string(tool), "arguments": .object(arguments),
+            "_meta": [
+                "io.modelcontextprotocol/protocolVersion": "2026-07-28",
+                "io.modelcontextprotocol/clientCapabilities": [:],
+            ],
+        ]
+        let message: JSONValue = ["jsonrpc": "2.0", "id": 1, "method": "tools/call", "params": params]
+        request.httpBody = message.serialized()
+        request.setValue("application/json", forHTTPHeaderField: "Content-Type")
+        request.setValue("Bearer \(try #require(model.token))", forHTTPHeaderField: "Authorization")
+        let (data, _) = try await URLSession.shared.data(for: request)
+        return JSONValue.parse(data)?["result"]
+    }
+
+    @Test func anAuditLogThatCannotBeWrittenRefusesTheChangeBeforeTheNoteIsTouched() async throws {
+        let folder = try TempFolder()
+        try folder.write("A.md", "# A\n\nText\n")
+        let support = try TempFolder()
+        let session = try await makeIndexedSession(folder)
+        let model = try makeModel(support: support)
+        model.setEnabled(true)
+        defer { model.setEnabled(false) }
+        model.attach(session: session, owner: NSObject())
+        // The log exists but is read-only now.
+        let root = VaultSupportFolders.root(applicationSupport: support.url, vaultID: session.vault.id)
+        try FileManager.default.createDirectory(at: root, withIntermediateDirectories: true)
+        let log = root.appendingPathComponent("mcp-audit.log")
+        try Data().write(to: log)
+        try FileManager.default.setAttributes([.posixPermissions: 0o444], ofItemAtPath: log.path)
+        defer { try? FileManager.default.setAttributes([.posixPermissions: 0o644], ofItemAtPath: log.path) }
+
+        let result = try await call(model, "edit_note", ["path": "A.md", "old_text": "Text", "new_text": "Změna"])
+        #expect(result?["isError"] == true)
+        #expect(try String(contentsOf: folder.url.appendingPathComponent("A.md"), encoding: .utf8) == "# A\n\nText\n")
+        session.stop()
+    }
+
+    @Test func thePlainTextOfAnAgentWriteDoesNotOutliveTheLockOfTheNote() async throws {
+        let support = try TempFolder()
+        let folder = try TempFolder()
+        try folder.write("A.md", "# A\n")
+        try folder.write("B.md", "# B\n")
+        let vault = try Vault.open(at: folder.url)
+        let directory = support.url.appendingPathComponent("history")
+        let agent = AgentVaultHistory(directory: directory)
+        let history = SharedVersionHistories.history(directory: directory, deviceName: "test")
+        _ = try await agent.preserve(path: "A.md", data: Data("agent A".utf8), tool: "edit_note", protecting: [])
+        _ = try await agent.preserve(path: "B.md", data: Data("agent B".utf8), tool: "edit_note", protecting: [])
+        try await history.preserve(path: "A.md", data: Data("sync A".utf8), reason: .replacedByRemote)
+
+        // The note is being locked: what the agent kept goes, what the synchronization kept is its own to seal.
+        await agent.forgetAgentVersions(of: ["A.md"])
+        let a = try await history.versions(of: "A.md")
+        #expect(a.map(\.reason) == [.replacedByRemote])
+        #expect(try await history.versions(of: "B.md").count == 1)
+
+        // A lock that was not told about the note: its plain file is gone and the locked one is there.
+        try FileManager.default.removeItem(at: folder.url.appendingPathComponent("B.md"))
+        try folder.write("B.md.n62lock", "N62LOCK 1\nx")
+        await agent.forgetAgentVersionsOfLockedNotes(in: vault)
+        #expect(try await history.versions(of: "B.md").isEmpty)
+    }
+
+    @Test func whatIsTypedInANoteIsSavedBeforeAToolMovesIt() async throws {
+        let folder = try TempFolder()
+        try folder.write("A.md", "l1\nl2\n")
+        let support = try TempFolder()
+        let session = try await makeIndexedSession(folder)
+        let model = try makeModel(support: support)
+        model.setEnabled(true)
+        defer { model.setEnabled(false) }
+        model.attach(session: session, owner: NSObject())
+        let note = OpenNote(
+            vault: session.vault, path: "A.md", text: try session.vault.readNote(at: "A.md"),
+            autosaveDelay: .seconds(3600))
+        let buffer = FakeBuffer()
+        note.editor.attach(buffer)
+        session.openNote = note
+        buffer.type("napsáno\n", in: note)
+        #expect(note.isDirty)
+
+        let moved = try await call(model, "move_note", ["from": "A.md", "to": "Nove/A.md"])
+        #expect(moved?["isError"] != true, "\(String(describing: moved))")
+        // The text typed meanwhile went with the note, and no editor is left that would write it to the old place.
+        #expect(!note.isDirty)
+        #expect(
+            try String(contentsOf: folder.url.appendingPathComponent("Nove/A.md"), encoding: .utf8).contains("napsáno"))
+        #expect(!FileManager.default.fileExists(atPath: folder.url.appendingPathComponent("A.md").path))
+        session.stop()
+    }
+}

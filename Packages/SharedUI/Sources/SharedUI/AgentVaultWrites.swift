@@ -48,6 +48,36 @@ struct AgentVaultHistory: NoteVersionRecorder {
     func forget(version: String) async throws {
         _ = try await history().forget(versionIDs: [version])
     }
+
+    /// Forgets the versions an agent's write kept of notes that are being locked with a password: their plain text
+    /// must not stay in the history (docs/16). The versions of the synchronization are not touched, it seals them
+    /// itself (`SyncEngine.sealOwnLock`).
+    func forgetAgentVersions(of paths: [String]) async {
+        let keys = Set(paths.map(NoteAccess.key))
+        await forgetAgentVersions { keys.contains(NoteAccess.key($0)) }
+    }
+
+    /// Forgets the agent's versions of notes that were locked since (the plain file is gone, the locked one is
+    /// there): what a lock that was not told about them, or an app that ended too early, left behind.
+    func forgetAgentVersionsOfLockedNotes(in vault: Vault) async {
+        let root = vault.rootURL
+        await forgetAgentVersions { path in
+            guard !path.lowercased().hasSuffix(Vault.lockedSuffix) else { return false }
+            return FileManager.default.fileExists(atPath: root.appendingPathComponent(path + Vault.lockedSuffix).path)
+        }
+    }
+
+    private func forgetAgentVersions(where matches: @Sendable (String) -> Bool) async {
+        let history = history()
+        guard let paths = try? await history.paths() else { return }
+        var doomed: Set<String> = []
+        for path in paths where matches(path) {
+            let versions = (try? await history.versions(of: path)) ?? []
+            doomed.formUnion(versions.filter { $0.reason == .replacedByAgent }.map(\.id))
+        }
+        guard !doomed.isEmpty else { return }
+        _ = try? await history.forget(versionIDs: doomed)
+    }
 }
 
 /// The audit log of the writes of agents: one JSON object per line, never the text of a note. It is rotated at
@@ -70,6 +100,8 @@ actor AgentWriteAudit: WriteAuditSink {
                 throw CocoaError(.fileWriteUnknown)
             }
         }
+        // An existing log that cannot be written (the permissions changed) is found now, before a note is changed.
+        try FileHandle(forWritingTo: url).close()
     }
 
     func append(_ entry: WriteAuditEntry) throws {

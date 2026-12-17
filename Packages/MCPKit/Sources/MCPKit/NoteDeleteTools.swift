@@ -75,6 +75,7 @@ extension NoteWriter {
         try policy.allowed(requested)
         let path = try resolveExisting(requested, notFound: "Note not found: \(requested)")
         try policy.existing(path)
+        await configuration.settle?([path])
         let notes = configuration.notes
         let current = try read(path)
         let prefix = hasBOM(path) ? "\u{FEFF}" : ""

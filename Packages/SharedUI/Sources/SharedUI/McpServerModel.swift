@@ -313,16 +313,26 @@ public final class McpServerModel {
             return known.writes
         }
         let root = VaultSupportFolders.root(applicationSupport: support, vaultID: vault.id)
+        let history = AgentVaultHistory(
+            directory: VaultSupportFolders.history(applicationSupport: support, vaultID: vault.id))
         var writes = NoteWriteConfiguration(
-            notes: notes, serializer: serializer,
-            history: AgentVaultHistory(
-                directory: VaultSupportFolders.history(applicationSupport: support, vaultID: vault.id)),
+            notes: notes, serializer: serializer, history: history,
             audit: AgentWriteAudit(directory: root, vault: vault.name))
         writes.moved = { [weak session] receipt, from, to in
             guard let indexer = await MainActor.run(body: { session?.indexer }) else { return }
             try? await indexer.recordRewrites(receipt)
             _ = try? await indexer.recordMove(from: from, to: to)
         }
+        // What is typed in the open note is saved before a tool moves or deletes it: an editor that is left behind
+        // would write the note back to its old place.
+        writes.settle = { [weak session] paths in
+            await MainActor.run { session?.settleBeforeAgentWrite(paths) }
+        }
+        // The plain text an agent's write kept must not outlive the password protection of the note (docs/16).
+        _ = session.observeProtection { paths in
+            Task { await history.forgetAgentVersions(of: paths) }
+        }
+        Task { await history.forgetAgentVersionsOfLockedNotes(in: vault) }
         writeBases[key] = (WeakSession(value: session), writes)
         return writes
     }

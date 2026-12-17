@@ -388,6 +388,7 @@ extension NoteWriter {
         try policy.existing(from)
         try policy.allowed(to)
         if from == to { throw ToolError("'from' and 'to' are the same.") }
+        await configuration.settle?([from])
         // Anything at the new path, under any spelling of its names, is in the way. The note itself is not (a change
         // of letter case only is a rename of the same file on a case-insensitive volume).
         if try policy.entries(like: to).contains(where: { $0 != from }) {
