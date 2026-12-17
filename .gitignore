@@ -17,3 +17,6 @@ Package.resolved
 
 # Local signing settings (Team ID); the template is Config/Local.xcconfig.example
 Config/Local.xcconfig
+
+# libgit2 built by scripts/build-libgit2.sh
+Packages/GitKit/Vendor/

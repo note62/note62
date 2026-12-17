@@ -92,3 +92,23 @@ The Argon2 reference implementation (`Packages/LockKit/Sources/CArgon2/`), uncha
 RFC 9106). Copyright 2015 Daniel Dinu, Dmitry Khovratovich, Jean-Philippe Aumasson and Samuel Neves. It is dual-licensed
 under CC0 1.0 Universal or the Apache License 2.0, at the user's option; Note62 uses it under CC0 1.0, which has no
 conditions. The full text of both licenses is in `Packages/LockKit/Sources/CArgon2/LICENSE`.
+
+## libgit2
+
+The macOS apps link [libgit2](https://github.com/libgit2/libgit2) 1.9.8, statically, to read the state of Git repositories
+(read only, built without any network part). It is built unchanged from the release tag by `scripts/build-libgit2.sh`.
+Copyright (C) the libgit2 contributors. libgit2 is under the GNU General Public License, version 2, with this linking exception:
+
+```
+In addition to the permissions in the GNU General Public License,
+the authors give you unlimited permission to link the compiled
+version of this library into combinations with other programs,
+and to distribute those combinations without any restriction
+coming from the use of this file.  (The General Public License
+restrictions do apply in other respects; for example, they cover
+modification of the file, and distribution when not linked into
+a combined executable.)
+```
+
+The full text is in `COPYING` of the release: <https://github.com/libgit2/libgit2/blob/v1.9.8/COPYING>. That file also lists the
+licenses of the third-party code libgit2 bundles (zlib, xdiff, llhttp, PCRE2).
