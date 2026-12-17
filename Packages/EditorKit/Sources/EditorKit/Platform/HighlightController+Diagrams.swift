@@ -134,7 +134,8 @@ extension HighlightController {
     /// An edit in a diagram block can change the lines after it (a block comment that opens or closes), and one in
     /// the opening fence (the language word changed or deleted) the whole block, not only the lines the tokenizer
     /// rescanned: the update grows to the end of the block (and to its start for the fence). A block too long
-    /// for that is not styled at once: `dirtyFrom` says where the slices have to start again.
+    /// for that is not styled at once: `dirtyFrom` says where the slices have to start again. A `markmap` block is
+    /// always styled again from its start: Markdown depends on the lines after an edit too.
     func widenedForDiagramBlocks(_ update: MarkdownTokenizer.Update) -> WidenedUpdate {
         var range = update.range
         var dirtyFrom: Int?
