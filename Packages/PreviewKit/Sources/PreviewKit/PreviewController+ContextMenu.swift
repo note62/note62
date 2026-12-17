@@ -104,8 +104,18 @@ extension PreviewController {
             return entry("menu.copyLink") { Self.copy(text: link.copyText) }
         case .copyImage, .copySelection:
             return copyItem(item, context: context)
+        case .copyMarkdown:
+            let copy = entry("menu.copyMarkdown") { [weak self] in
+                guard let self, self.isCurrent(stamp) else { return }
+                self.copySelectionAsMarkdown()
+            }
+            copy.keyEquivalent = "c"
+            copy.keyEquivalentModifierMask = [.command, .shift]
+            return copy
         case .editNote:
             return entry("menu.editNote") { [weak self] in self?.editNote(context, stamp: stamp) }
+        case .editSelection:
+            return entry("menu.editSelection") { [weak self] in self?.editSelection(context, stamp: stamp) }
         }
     }
 
@@ -162,6 +172,17 @@ extension PreviewController {
             if line == nil { line = await self?.firstVisibleLine().map { Int($0) } }
             guard let self, self.isCurrent(stamp) else { return }
             self.delegate?.preview(self, editLine: line ?? 0)
+        }
+    }
+
+    /// Switches to the editor with the source of the selection selected; when the page has not told which lines it
+    /// is (it is rendering again), like "Edit Note".
+    private func editSelection(_ context: PreviewMenuContext, stamp: DocumentStamp) {
+        guard isCurrent(stamp) else { return }
+        if let lines = selectedLines {
+            delegate?.preview(self, editLines: lines)
+        } else {
+            editNote(context, stamp: stamp)
         }
     }
 

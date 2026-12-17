@@ -27125,6 +27125,22 @@
         }
       }
     },
+    "Copy as Markdown": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Kopírovat jako Markdown"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Copy as Markdown"
+          }
+        }
+      }
+    },
     "The check failed": {
       "localizations": {
         "cs": {

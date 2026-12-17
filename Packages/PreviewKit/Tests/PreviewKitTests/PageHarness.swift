@@ -27,6 +27,8 @@ final class PageHarness: PreviewControllerDelegate {
     }
     var toggledInNotes: [ViewToggle] = []
     var edited: [Int] = []
+    var editedAt: [PreviewEditPoint] = []
+    var editedLines: [ClosedRange<Int>] = []
     var openedViewBlocks: [String] = []
     var opened: [(path: String?, target: String)] = []
     var openedAtLine: [(path: String, line: Int)] = []
@@ -97,6 +99,8 @@ final class PageHarness: PreviewControllerDelegate {
     func preview(_ preview: PreviewController, openViewBlock key: String) { openedViewBlocks.append(key) }
     func preview(_ preview: PreviewController, openURL url: URL) { urls.append(url) }
     func preview(_ preview: PreviewController, editLine line: Int) { edited.append(line) }
+    func preview(_ preview: PreviewController, editAt point: PreviewEditPoint) { editedAt.append(point) }
+    func preview(_ preview: PreviewController, editLines lines: ClosedRange<Int>) { editedLines.append(lines) }
     func preview(_ preview: PreviewController, didScrollToLine line: Double) { scrolls.append(line) }
 
     // MARK: helpers

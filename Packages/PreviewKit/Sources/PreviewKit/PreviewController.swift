@@ -2,46 +2,10 @@ import Foundation
 import OSLog
 import WebKit
 
-/// What the preview reports to the app. Every method is optional (empty by default).
-@MainActor
-public protocol PreviewControllerDelegate: AnyObject {
-    /// A task circle was clicked. The host edits the line (TasksKit) and shows the new text; the preview then updates.
-    func preview(_ preview: PreviewController, toggleTaskAtLine line: Int)
-    /// A circle in a ```` ```tasks ```` block was clicked. The task is on `line` (0-based) of the note `path`; `source`
-    /// is the line as the view saw it, so the host can refuse a change made on stale data.
-    func preview(_ preview: PreviewController, toggleTaskInNote path: String, line: Int, source: String)
-    /// The button of a ```` ```view ```` block was clicked. `key` is the key of the block in
-    /// ``PreviewEnvironment/viewBlocks`` (the text of the block, `PreviewTaskView.key(forBlock:)`).
-    func preview(_ preview: PreviewController, openViewBlock key: String)
-    /// A link to a note or an attachment was clicked. `path` is what the host's link map resolved, nil when it did not.
-    func preview(_ preview: PreviewController, openNote path: String?, target: String, fragment: String)
-    /// The source link of a task in a ```` ```tasks ```` block was clicked: show the note `path` at `line` (0-based).
-    func preview(_ preview: PreviewController, openNote path: String, atLine line: Int)
-    /// A web or mail link was clicked (only `http`, `https` and `mailto` ever arrive here).
-    func preview(_ preview: PreviewController, openURL url: URL)
-    /// A block was double-clicked: the editor should jump to this line.
-    func preview(_ preview: PreviewController, editLine line: Int)
-    /// The user scrolled the preview; `line` is the (fractional) source line at the top.
-    func preview(_ preview: PreviewController, didScrollToLine line: Double)
-    /// The reader chose a state of a task in the context menu. The host writes it like a click on the circle does
-    /// (one edit of the user, which can be undone); the preview then updates.
-    func preview(_ preview: PreviewController, setTask state: PreviewTaskState, of task: PreviewTaskTarget)
-    /// The menu opens over a task: what it has now (to check the current choices); nil offers the states only.
-    func preview(_ preview: PreviewController, detailsOf task: PreviewTaskTarget) -> PreviewTaskDetails?
-    /// The reader chose a priority, repeat or due date in the menu; the host writes it like a state.
-    func preview(_ preview: PreviewController, change: PreviewTaskChange, of task: PreviewTaskTarget)
-}
-
-extension PreviewControllerDelegate {
-    public func preview(_ preview: PreviewController, toggleTaskAtLine line: Int) {}
-    public func preview(_ preview: PreviewController, toggleTaskInNote path: String, line: Int, source: String) {}
-    public func preview(_ preview: PreviewController, openViewBlock key: String) {}
-    public func preview(_ preview: PreviewController, openNote path: String?, target: String, fragment: String) {}
-    public func preview(_ preview: PreviewController, openNote path: String, atLine line: Int) {}
-    public func preview(_ preview: PreviewController, openURL url: URL) {}
-    public func preview(_ preview: PreviewController, editLine line: Int) {}
-    public func preview(_ preview: PreviewController, didScrollToLine line: Double) {}
-    public func preview(_ preview: PreviewController, setTask state: PreviewTaskState, of task: PreviewTaskTarget) {}
+/// The selection of the page as it reported it.
+struct SelectionReport: Equatable {
+    var lines: ClosedRange<Int>
+    var stamp: DocumentStamp
 }
 
 /// The result of a script run in the page. JSON values, handed from the bridge to the one awaiting task on the
@@ -122,7 +86,9 @@ public final class PreviewController {
     private var loadStarted = Date()
     private var readyWaiters: [CheckedContinuation<Void, Never>] = []
 
-    private var lastText: String?
+    private(set) var lastText: String?
+    /// The selection the page reported last, with the document it was measured in.
+    var reportedSelection: SelectionReport?
     var pendingText: String?
     private var pendingNote = ""
     private var pendingRevision = 0
@@ -151,9 +117,9 @@ public final class PreviewController {
 
     var theme = PreviewTheme()
     var colorScheme = PreviewColorScheme.system
-    private var scrollSuppressedUntil = Date.distantPast
+    var scrollSuppressedUntil = Date.distantPast
     /// The line the next render puts the page at (sent with the text, applied before the page is shown).
-    private(set) var pendingScrollLine: Double?
+    var pendingScrollLine: Double?
     /// Whether the web view has been shown: it stays invisible until the first document is rendered, so that it never
     /// appears empty or at the wrong place.
     private(set) var isRevealed = false
@@ -517,6 +483,8 @@ public final class PreviewController {
             diagramStats = stats
         case .contextMenu(let context, let stamp):
             if isCurrent(stamp) { presentContextMenu(for: context, stamp: stamp) }
+        case .selection(let lines, let stamp):
+            if isCurrent(stamp) { reportedSelection = lines.map { SelectionReport(lines: $0, stamp: stamp) } }
         default:
             deliverToDelegate(message)
         }
@@ -545,34 +513,6 @@ public final class PreviewController {
             waiter.resume(throwing: NSError(domain: Self.pageErrorDomain, code: 1, userInfo: info))
         } else {
             waiter.resume(returning: JSResult(value: value))
-        }
-    }
-
-    /// Clicks and scrolling: validated by `BridgeMessage`, line-bound ones also have to be about the current document.
-    private func deliverToDelegate(_ message: BridgeMessage) {
-        switch message {
-        case .toggleTask(let line, let stamp):
-            if isCurrent(stamp) { delegate?.preview(self, toggleTaskAtLine: line) }
-        case .toggleViewTask(let path, let line, let source, let stamp):
-            if isCurrent(stamp) { delegate?.preview(self, toggleTaskInNote: path, line: line, source: source) }
-        case .openViewBlock(let key, let stamp):
-            if isCurrent(stamp) { delegate?.preview(self, openViewBlock: key) }
-        case .editLine(let line, let stamp):
-            if isCurrent(stamp) { delegate?.preview(self, editLine: line) }
-        case .openNote(let path, let target, let fragment):
-            delegate?.preview(self, openNote: path, target: target, fragment: fragment)
-        case .openNoteAtLine(let path, let line):
-            delegate?.preview(self, openNote: path, atLine: line)
-        case .openURL(let url):
-            delegate?.preview(self, openURL: url)
-        case .scrolled(let line):
-            if Date() >= scrollSuppressedUntil {
-                // The reader moved the page: a line queued for the next render is out of date.
-                pendingScrollLine = nil
-                delegate?.preview(self, didScrollToLine: line)
-            }
-        default:
-            break
         }
     }
 
