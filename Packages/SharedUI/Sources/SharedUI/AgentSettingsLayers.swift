@@ -130,6 +130,20 @@ extension AgentSettingsModel {
         updateSettings(for: vault) { $0.historyRetentionDays = max(0, days) }
     }
 
+    /// Sets the folder for the notes of the agent (a saved conversation); `nil` or an empty text brings back the
+    /// default one.
+    /// - Returns: `false` when the path is not a folder of the vault (nothing is changed).
+    @discardableResult
+    public func setOutputFolder(_ folder: String?, for vault: UUID? = nil) -> Bool {
+        guard let folder, !folder.trimmingCharacters(in: .whitespaces).isEmpty else {
+            updateSettings(for: vault) { $0.outputFolder = nil }
+            return true
+        }
+        guard let normalized = AgentSettingsModel.normalizedFolder(folder) else { return false }
+        updateSettings(for: vault) { $0.outputFolder = normalized }
+        return true
+    }
+
     /// Switches an agent on or off for the panel (`AgentChoiceKey`).
     public func setAgent(_ key: String, enabled: Bool, for vault: UUID? = nil) {
         updateSettings(for: vault) { settings in
