@@ -453,6 +453,41 @@ extension McpServerModelTests {
         #expect(try await status(model, token: token) == 401)
     }
 
+    @Test func anAgentWithoutHTTPGetsTheBridgeWithTheTokenOfItsVault() async throws {
+        let folder = try TempFolder()
+        try folder.write("A.md", "# A\n")
+        let session = try await makeIndexedSession(folder)
+        let model = try makeModel()
+        model.setEnabled(true)
+        defer { model.setEnabled(false) }
+        model.attach(session: session, owner: NSObject())
+
+        // No bridge in this build: such an agent gets nothing, as before.
+        #expect(model.acpServers(for: session, capabilities: ACPAgentCapabilities()).isEmpty)
+
+        model.bridgeExecutable = URL(fileURLWithPath: "/bundle/note62-mcp-bridge")
+        let servers = model.acpServers(for: session, capabilities: ACPAgentCapabilities())
+        guard case .stdio(let name, let command, let args, let env)? = servers.first, servers.count == 1 else {
+            throw TestError.noServer
+        }
+        #expect(name == "note62")
+        #expect(command == "/bundle/note62-mcp-bridge")
+        // The token is in the environment, never in the arguments (a process list shows those).
+        #expect(args.isEmpty)
+        let token = try #require(env[McpServerModel.bridgeTokenVariable])
+        #expect(env[McpServerModel.bridgeURLVariable]?.hasSuffix("/mcp") == true)
+        #expect(token != model.token)
+        #expect(try await status(model, token: token) == 200)
+
+        // An agent that does speak HTTP keeps getting HTTP, and the server off hands nothing over.
+        var http = ACPAgentCapabilities()
+        http.mcpHTTP = true
+        guard case .http? = model.acpServers(for: session, capabilities: http).first else { throw TestError.noServer }
+        model.setEnabled(false)
+        #expect(model.acpServers(for: session, capabilities: ACPAgentCapabilities()).isEmpty)
+        session.stop()
+    }
+
     @Test func aRevokedScopeIsRefusedAndTheNextSessionGetsANewToken() async throws {
         let folder = try TempFolder()
         try folder.write("A.md", "# A\n")
