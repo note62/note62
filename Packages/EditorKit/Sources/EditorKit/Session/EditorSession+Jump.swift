@@ -12,11 +12,19 @@ extension EditorSession {
 
     /// Puts the cursor where the preview was clicked (⌥-click): on the 0-based `line`, in the `occurrence`-th whole
     /// word `word` of it, `offset` characters into the word; without a word, at the start of the line. The editor gets
-    /// the keyboard.
-    public func place(line: Int, word: String?, occurrence: Int = 0, offset: Int = 0) {
+    /// the keyboard. With `source` (the 0-based line and the column in it, as the parser of the preview knows them)
+    /// the cursor goes straight there; the word is the way only where the page has no position or the note has no
+    /// such place any more.
+    public func place(
+        line: Int, word: String?, occurrence: Int = 0, offset: Int = 0, source: (line: Int, column: Int)? = nil
+    ) {
         jump { buffer in
-            let at = SourceJump.caret(
-                line: line, word: word, occurrence: occurrence, offset: offset, in: buffer.text as NSString)
+            let text = buffer.text as NSString
+            if let source, let at = SourceJump.offset(line: source.line, column: source.column, in: text) {
+                buffer.placeCaret(at: at)
+                return
+            }
+            let at = SourceJump.caret(line: line, word: word, occurrence: occurrence, offset: offset, in: text)
             buffer.placeCaret(at: at)
         }
     }
