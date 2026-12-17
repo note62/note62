@@ -376,12 +376,13 @@ private func quotedKey(_ line: Substring, quote: Character) -> (key: String, res
 }
 
 /// Whether the frontmatter lines may hold a YAML anchor (`&a`) or alias (`*a`). This is a deliberately conservative
-/// filter, not a YAML parser: a `*` or `&` is accepted only where it is clearly harmless (inside a quoted string that
-/// opens where a value starts and closes on the same line, in a comment, in a block scalar, or in the middle of a word
-/// such as `a*b`). Everywhere else it counts as an anchor or alias, so a plain `title: Notes *draft*` is refused too;
-/// a false refusal is better than an alias left dangling.
+/// filter, not a YAML parser: a `*` or `&` is accepted only where it is clearly harmless (in a comment, in a block
+/// scalar, in the middle of a word such as `a*b`, or in a line that is nothing but an optional plain key and one quoted
+/// string, before any flow collection). Everywhere else it counts as an anchor or alias, so a plain
+/// `title: Notes *draft*` is refused too; a false refusal is better than an alias left dangling.
 func frontmatterUsesAnchors(_ lines: [Substring]) -> Bool {
     var blockParent: Int?  // the indent a line must exceed to belong to the open block scalar
+    var flowSeen = false  // a flow collection may span lines, so no quote is trusted from here on
     for line in lines {
         let chars = Array(line)
         let indent = chars.prefix(while: { $0 == " " || $0 == "\t" }).count
@@ -390,9 +391,9 @@ func frontmatterUsesAnchors(_ lines: [Substring]) -> Bool {
             blockParent = nil
         }
         if let header = blockScalarHeader(chars, indent: indent) {
-            if lineMayHoldAnchor(Array(header.prefix)) { return true }
+            if lineMayHoldAnchor(Array(header.prefix), flowSeen: &flowSeen) { return true }
             blockParent = header.parent
-        } else if lineMayHoldAnchor(chars) {
+        } else if lineMayHoldAnchor(chars, flowSeen: &flowSeen) {
             return true
         }
     }
@@ -417,68 +418,34 @@ private func blockScalarHeader(_ chars: [Character], indent: Int) -> (prefix: St
 }
 
 /// Whether one line outside a block scalar has a `*` or `&` that is not clearly harmless (see `frontmatterUsesAnchors`).
-private func lineMayHoldAnchor(_ chars: [Character]) -> Bool {
-    var flowDepth = 0
-    func isSpace(_ character: Character) -> Bool { character == " " || character == "\t" }
-    /// A quote opens a string, and a bracket a flow collection, only where a value starts.
-    func startsValue(at index: Int) -> Bool {
-        var before = index - 1
-        while before >= 0, isSpace(chars[before]) { before -= 1 }
-        guard before >= 0 else { return index == 0 }  // an indented line may continue a plain scalar
-        let spaced = before < index - 1
-        switch chars[before] {
-        case "-", "?":
-            // Only a dash that follows nothing but whitespace and other dashes is a sequence indicator.
-            return spaced && chars[..<before].allSatisfy { isSpace($0) || $0 == "-" }
-        case ":": return spaced
-        case "[", "{", ",": return flowDepth > 0
-        default: return false
-        }
-    }
-    var index = 0
-    while index < chars.count {
-        let character = chars[index]
+/// Quotes are trusted only on a line that is nothing but `[- ]… [plain key:] "string" [# comment]`, so a quote that is
+/// really part of a plain scalar, a quoted key or a multi-line flow collection never hides a token.
+private func lineMayHoldAnchor(_ chars: [Character], flowSeen: inout Bool) -> Bool {
+    let line = String(chars)
+    let quotedValue =
+        #/
+        ^\h* (?:-\h+)*
+        (?:[^\s"'\#\[\]{},*&!|>%@:`-][^:\#"'\[\]{}]*:\h+)?
+        (?:"(?:[^"\\]|\\.)*"|'(?:[^']|'')*')
+        \h* (?:\#.*)?$
+        /#
+    if !flowSeen, line.wholeMatch(of: quotedValue) != nil { return false }
+    if chars.contains(where: { $0 == "[" || $0 == "{" }) { flowSeen = true }
+    var hasQuote = false
+    for (index, character) in chars.enumerated() {
         switch character {
         case "\"", "'":
-            if startsValue(at: index) {
-                guard let end = closingQuote(chars, opening: index) else { return true }
-                index = end
-            }
+            hasQuote = true
         case "#":
-            if index == 0 || isSpace(chars[index - 1]) { return false }
-        case "[", "{":
-            if startsValue(at: index) { flowDepth += 1 }
-        case "]", "}":
-            flowDepth = max(0, flowDepth - 1)
+            // A comment starts at a `#` after whitespace, but only trusted when no quote could have hidden it.
+            if !hasQuote, index == 0 || chars[index - 1] == " " || chars[index - 1] == "\t" { return false }
         case "*", "&":
             if index == 0 || !(chars[index - 1].isLetter || chars[index - 1].isNumber) { return true }
         default:
             break
         }
-        index += 1
     }
     return false
-}
-
-/// The index of the quote that closes the string opened at `opening`, or nil when it does not close on the line.
-private func closingQuote(_ chars: [Character], opening: Int) -> Int? {
-    let quote = chars[opening]
-    var index = opening + 1
-    while index < chars.count {
-        if quote == "\"", chars[index] == "\\" {
-            index += 2
-            continue
-        }
-        if chars[index] == quote {
-            if quote == "'", index + 1 < chars.count, chars[index + 1] == "'" {
-                index += 2
-                continue
-            }
-            return index
-        }
-        index += 1
-    }
-    return nil
 }
 
 /// A frontmatter this tool does not edit line by line: an indented mapping, or anchors and aliases (`&a`, `*a`), which

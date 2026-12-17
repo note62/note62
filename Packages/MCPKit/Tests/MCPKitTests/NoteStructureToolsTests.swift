@@ -296,7 +296,6 @@ import VaultKit
             "text: |\n  *not alias\n  &not anchor\nafter: 1",
             "text: >-\n  *folded\n\n  &more",
             "list:\n  - \"*a\"\n  - 'b &c'\n  - a*b",
-            "flow: {\"a\": \"*b\",\n  c: d}",
             "list:\n  - |\n    *literal\n  - b",
             "m:\n  - text: |\n      *lit\n    other: x",
         ]
@@ -335,6 +334,10 @@ import VaultKit
             "copy: !<tag:a,b> *a",
             "source:\n  - - text: |\n      lit\n    anchor: &a value",
             "title: Notes *draft*",
+            "source: [hello\n\"foo, &a value, bar\"]",
+            "copy: [hello\n\"foo, *a, bar\"]",
+            "source:\n  \"foo: '\": &a value # '",
+            "copy:\n  \"foo: '\": *a # '",
             "source: [hello - \"foo, &a value, bar\"]",
             "copy: [hello - \"foo, *a, bar\"]",
             "source: [hello:\"foo, &a value, bar\"]",
