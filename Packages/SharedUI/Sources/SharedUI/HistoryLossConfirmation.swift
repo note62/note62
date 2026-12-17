@@ -45,6 +45,18 @@ extension VaultSession {
     /// deleted without the person's consent: they are counted, the person is asked, and only `.deleteAndProtect`
     /// deletes them. Throws `NoteLockFailure.cancelled` otherwise (what was encrypted stays encrypted, nothing is lost).
     func protectHistory(of paths: [String]) async throws {
+        try await protectConversations(of: paths)
+        // What the app keeps for the agent outside the vault: when it cannot be removed, the notes are not locked.
+        for step in observers.steps.values {
+            do { try await step(paths) } catch {
+                // The locking does not happen: the protection of the conversations registered above is taken back.
+                for observer in observers.guarded.values { _ = observer(paths, .retract) }
+                throw NoteLockFailure.failed("the version history of the agent cannot be cleaned")
+            }
+        }
+    }
+
+    private func protectConversations(of paths: [String]) async throws {
         let observers = { Array(self.observers.guarded.values) }
         var unsealable = observers().reduce(0) { $0 + $1(paths, .probe) }
         if unsealable == 0 {

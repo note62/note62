@@ -355,8 +355,8 @@ public final class McpServerModel {
         guard lockObserved[key]?.value !== session else { return }
         lockObserved[key] = WeakSession(value: session)
         let vaultToSweep = session.vault
-        _ = session.observeProtection { paths in
-            Task { await history.forgetAgentVersions(of: paths) }
+        _ = session.addProtectionStep { paths in try await history.forgetAgentVersionsOrThrow(of: paths) }
+        _ = session.observeProtection { _ in
             Task { await history.forgetOrphanedAgentVersions(in: vaultToSweep) }
         }
         let vault = session.vault
