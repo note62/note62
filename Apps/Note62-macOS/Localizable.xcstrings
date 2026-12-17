@@ -469,6 +469,22 @@
         }
       }
     },
+    "Align Table": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Zarovnat tabulku"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Align Table"
+          }
+        }
+      }
+    },
     "Add to Favorites": {
       "localizations": {
         "cs": {

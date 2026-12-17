@@ -166,6 +166,14 @@ MultiMarkdown rozšíření nad GFM tabulkou:
 - Rowspan: `^^` spojí buňku s buňkou nad ní.
 - Šířka sloupců: náhled (i export do HTML, PDF a Wordu) bere doporučený poměr šířek z oddělovacího řádku, podle počtu znaků jeho buněk včetně dvojteček zarovnání, jako pipe tabulky v Pandocu. `|---|------|` je 1 : 2. Liší-li se buňky, náhled přidá `<colgroup>` s procenty a tabulka vyplní šířku textu. Stejně dlouhé buňky nechávají automatické rozložení podle obsahu. Šířka je jen doporučená: v úzkém okně se sloupce zmenší ve stejném poměru a obsah buněk se zalamuje. GitHub a VS Code oddělovací řádek čtou jako dosud a šířky ignorují.
 - Editor: ⌥⌘T vloží tabulku, Tab / ⇧Tab přeskakuje buňky, příkaz „Zarovnat tabulku“ srovná sloupce mezerami.
+- Příkaz „Zarovnat tabulku“ (paleta příkazů, `EditorSession.alignTable()`, čistá funkce `TableAlign` v EditorKit) srovná tabulku pod kurzorem jedním krokem zpět a kurzor nechá ve stejné buňce:
+  - Doplňuje jen mezery. Pomlčky a dvojtečky v buňkách oddělovacího řádku zůstanou, jak jsou, takže se **nezmění poměr jejich délek** (doporučené šířky, viz výše) a stejně dlouhé buňky zůstanou stejně dlouhé. Oddělovač se proto doplní mezerami za pomlčky (u `---:` před ně, u `:---:` na obě strany), ne dalšími pomlčkami.
+  - Text buňky se zarovná podle dvojteček oddělovače (vlevo, vpravo, na střed; bez dvojteček vlevo), včetně záhlaví. Řádky bez okrajových `|` je dostanou.
+  - Šířka znaků se počítá ve sloupcích neproporcionálního písma: běžné znaky i s diakritikou (i rozloženou na základní znak a kombinující) jedna, široké znaky (CJK, hangul) a emoji (včetně vlajek, rodin a emoji s `U+FE0F`) dvě, kombinující a neviditelné znaky nula. V proporcionálním písmu jde o přiblížení.
+  - `\|` buňku nedělí. Svislítko v kódu bez zpětného lomítka ji dělí (stejně jako v parseru), v kódu ho tedy zapiš jako `\|`.
+  - Colspan (`||`) zůstane bez mezer a buňka před ním se doplní na šířku všech sloupců, které spojuje; je-li text delší, poslední z nich se rozšíří.
+  - Řádek s chybějícími buňkami je nedoplňuje (prázdná buňka na konci by se stala colspanem), řádek s přebývajícími buňkami je zachová všechny.
+  - Tabulka v ohrazeném bloku kódu, v citaci nebo odsazená o čtyři a víc mezer se nezarovnává; stejně tak už zarovnaná tabulka (příkaz nic nezmění).
 
 ## Další prvky
 
