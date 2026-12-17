@@ -107,7 +107,9 @@ struct CodeLineRun {
         let ch = units[i]
         if rules.hashComment, ch == 0x23 {
             // In a shell and YAML a `#` inside a word is not a comment.
-            guard language == .python || i == lo || isSpace(at(i - 1)) || at(i - 1) == 0x3B else { return false }
+            guard language == .python || i == lo || isSpace(at(i - 1)) || startsWord(after: at(i - 1)) else {
+                return false
+            }
             add(.comment, i, hi)
             i = hi
             return true
@@ -123,6 +125,12 @@ struct CodeLineRun {
             return true
         }
         return false
+    }
+
+    /// `;`, `&`, `|`, `(`, `)`, `<` and `>` end a word of a shell, so a `#` after them starts a comment.
+    private func startsWord(after unit: UInt16?) -> Bool {
+        guard language == .shell, let unit else { return false }
+        return [0x3B, 0x26, 0x7C, 0x28, 0x29, 0x3C, 0x3E].contains(unit)
     }
 
     /// A block comment opened at `opening`, searched for its end from `start`.

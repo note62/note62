@@ -161,6 +161,12 @@ import Testing
         #expect(result.tokens.map(\.kind) == [.keyword, .keyword, .operator, .keyword, .operator, .keyword])
     }
 
+    @Test func aShellCommentAfterAControlOperatorOpensNoString() {
+        let result = scanned("true &&# don't stop\necho hello\n", .shell)
+        #expect(result.state == .none)
+        #expect(result.tokens.map(\.kind) == [.keyword, .operator, .operator, .comment, .keyword])
+    }
+
     @Test func manyUnclosedShellExpansionsAreLinear() {
         let line = String(repeating: "${X ", count: 40_000) + "\n"
         let time = ContinuousClock().measure { _ = scanned(line, .shell) }
