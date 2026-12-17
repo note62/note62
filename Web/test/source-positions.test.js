@@ -59,6 +59,10 @@ describe("the position of the text in the source", () => {
     expect(sourcePosition(cells[0].firstChild, 1)).toEqual({ line: 2, column: 3 });
     expect(sourcePosition(cells[1].firstChild, 0)).toEqual({ line: 2, column: 9 });
     expect(at(page("## Head ##\n"), "Head")).toEqual({ line: 0, column: 3 });
+    // without the outer pipes a cell that ends the line is still not the first one
+    const bare = page("same | same\n--- | ---\nsame | same\n");
+    const cols = [...bare.querySelectorAll("tbody td")].map((td) => sourcePosition(td.firstChild, 0));
+    expect(cols).toEqual([{ line: 2, column: 0 }, { line: 2, column: 7 }]);
   });
 
   it("keeps an escape and an entity whole: a point in it is its start or its end", () => {

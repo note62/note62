@@ -160,11 +160,12 @@ function wrapSplitJoin(fn, holders) {
 }
 
 /** The column in the source line `line` where the content line `text` of an inline starts, or -1. */
-function lineColumn(sourceLines, line, text, last, cursors) {
+function lineColumn(sourceLines, line, text, last, cursors, cell) {
   const source = sourceLines[line];
   if (source === undefined) return -1;
   // the content lines are the ends of the source lines (the last one without the white space the parser trimmed)
-  for (const end of last ? [source.trimEnd().length, source.length] : [source.length]) {
+  // (not for a table cell: its text is not the end of the line, the cells are taken in the order of the line)
+  for (const end of cell ? [] : last ? [source.trimEnd().length, source.length] : [source.length]) {
     if (end >= text.length && source.startsWith(text, end - text.length)) return end - text.length;
   }
   // a table cell, a heading with closing marks: somewhere in the line, after the one before it
@@ -237,8 +238,9 @@ function positionRule(state) {
     const found = opens.findLast((open) => open.attrGet("data-line") !== null)?.attrGet("data-line");
     if (found === undefined) continue;
     const base = Number(found);
+    const cell = /^t[dh]$/.test(opens.findLast((open) => !open.hidden)?.tag || "");
     const texts = token.content.split("\n");
-    const columns = texts.map((text, k) => (text === "" ? -1 : lineColumn(sourceLines, token.map[0] + k, text, k === texts.length - 1, cursors)));
+    const columns = texts.map((text, k) => (text === "" ? -1 : lineColumn(sourceLines, token.map[0] + k, text, k === texts.length - 1, cursors, cell)));
     // the line starts of the content, to find the line and the column of an offset
     const starts = [0];
     for (let i = token.content.indexOf("\n"); i !== -1; i = token.content.indexOf("\n", i + 1)) starts.push(i + 1);

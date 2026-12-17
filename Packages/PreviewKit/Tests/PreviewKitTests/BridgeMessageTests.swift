@@ -94,7 +94,9 @@ import Testing
         #expect(point(["sourceColumn": 3]) == .none)
         #expect(point(["sourceLine": -1, "sourceColumn": 0]) == .none)
         #expect(point(["sourceLine": 1, "sourceColumn": -1]) == .none)
-        #expect(point(["sourceLine": 1, "sourceColumn": BridgeMessage.maxSourceLength + 1]) == .none)
+        #expect(point(["sourceLine": 1, "sourceColumn": BridgeMessage.maxLine + 1]) == .none)
+        // a long line of an ordinary paragraph is a valid column
+        #expect(point(["sourceLine": 1, "sourceColumn": 18_000]) != .none)
         #expect(point(["sourceLine": "1", "sourceColumn": 0]) == .none)
     }
 
