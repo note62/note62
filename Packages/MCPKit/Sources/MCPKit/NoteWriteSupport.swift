@@ -356,8 +356,9 @@ struct WritePolicy: Sendable {
     }
 
     /// A place an agent may write to (the note may or may not exist).
-    func allowed(_ path: String) throws {
-        if access.isHidden(path) { throw ToolError(Self.unavailable) }
+    /// `isDirectory` is for a folder: a pattern that ignores only folders (`Private/`) applies to it too.
+    func allowed(_ path: String, isDirectory: Bool = false) throws {
+        if access.isHidden(path, isDirectory: isDirectory) { throw ToolError(Self.unavailable) }
         if try ProtectedFolders(vault: vault).contains(path) { throw ToolError(Self.protectedMessage) }
         if try lockedTwin(path) { throw ToolError(lockedMessage) }
     }
