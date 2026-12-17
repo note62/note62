@@ -60,7 +60,7 @@ public final class CaptureDeskModel {
         self.session = session
         state = .loading
         do {
-            let path = await session.deskNotePath(for: target)
+            let path = try await session.deskNotePath(for: target)
             let key = Self.key(session, path: path)
             let note: OpenNote
             // A text that could not be written when the desk closed is kept and shown again, never dropped.

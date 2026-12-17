@@ -116,8 +116,10 @@ final class MenuBarController: NSObject, NSPopoverDelegate {
         popover?.close()
         guard let session else { return }
         Task {
-            let path = if let shown { shown } else { await session.deskNotePath(for: target) }
-            openInDeskVault(path, in: session)
+            var path = shown
+            // Without a shown note (the desk was not ready) only a resolvable target is opened, never another note.
+            if path == nil { path = try? await session.deskNotePath(for: target) }
+            if let path { openInDeskVault(path, in: session) }
         }
     }
 

@@ -47,7 +47,8 @@ public enum CaptureDesk {
         let sourceFolder = VaultPath.parent(of: source)
         let destinationFolder = VaultPath.parent(of: destination)
         guard sourceFolder != destinationFolder, text.contains("](") else { return text }
-        let pattern = #"(!?\[[^\]\n]*\]\()([^)\s]+)((?:\s+"[^"\n]*")?\))"#
+        // The destination is `<…>` (it may hold spaces) or a run without spaces; a title in quotes may follow.
+        let pattern = #"(!?\[[^\]\n]*\]\()(<[^<>\n]*>|[^)\s<]+)((?:\s+(?:"[^"\n]*"|'[^'\n]*'))?\s*\))"#
         guard let regex = try? NSRegularExpression(pattern: pattern) else { return text }
         let nsText = text as NSString
         var result = ""
@@ -81,7 +82,15 @@ public enum CaptureDesk {
     }
 
     /// One destination of a link, see ``rebasingRelativeLinks(in:from:to:)``.
-    private static func rebased(_ target: String, from note: String, toFolder destinationFolder: String) -> String {
+    private static func rebased(_ written: String, from note: String, toFolder destinationFolder: String) -> String {
+        // `<Plan 1.md>`: the brackets stay around the rewritten path.
+        let angle = written.hasPrefix("<") && written.hasSuffix(">") && written.count >= 2
+        let target = angle ? String(written.dropFirst().dropLast()) : written
+        let result = rebasedPath(target, from: note, toFolder: destinationFolder)
+        return angle ? "<" + result + ">" : result
+    }
+
+    private static func rebasedPath(_ target: String, from note: String, toFolder destinationFolder: String) -> String {
         let split = target.firstIndex { $0 == "#" || $0 == "?" } ?? target.endIndex
         let path = String(target[..<split])
         let suffix = String(target[split...])
@@ -327,16 +336,19 @@ extension VaultSession {
     /// - Throws: ``QuickCaptureError/locked`` when the note or its folder is locked: nothing is ever written as
     ///   plain text into it. ``QuickCaptureError/failed(message:)`` when the note cannot be read.
     public func openCaptureDeskNote(target: CaptureDesk.Target = .capture) async throws -> OpenNote {
-        try await openCaptureDeskNote(at: await deskNotePath(for: target))
+        try await openCaptureDeskNote(at: try await deskNotePath(for: target))
     }
 
     /// The path of the note the desk writes to. Today's daily note is made when it does not exist yet (like opening
     /// it); without daily notes the target is `Capture.md`.
-    public func deskNotePath(for target: CaptureDesk.Target) async -> String {
+    /// - Throws: ``QuickCaptureError/failed(message:)`` when today's note cannot be made (the target is never
+    ///   changed silently: the text would land in another note than the user chose).
+    public func deskNotePath(for target: CaptureDesk.Target) async throws -> String {
         guard target == .dailyNote else { return captureDeskPath }
         vault.refreshFolderRoles(replayingMoves: false)
         applyFolderRoles(to: loadedSettings)
-        guard dailyNotesEnabled, let path = await openDailyNote(reveal: false) else { return captureDeskPath }
+        guard dailyNotesEnabled else { return captureDeskPath }
+        guard let path = await openDailyNote(reveal: false) else { throw QuickCaptureError.failed(message: "") }
         return path
     }
 

@@ -61,6 +61,29 @@ private func disk(_ folder: TempFolder, _ path: String) throws -> String {
         #expect(CaptureDesk.rebasingRelativeLinks(in: "[a](B.md)", from: "Inbox/X.md", to: "Y.md") == "[a](Inbox/B.md)")
     }
 
+    @Test func angleBracketsSpacesAndTitlesSurviveTheRewrite() {
+        let text = "[a](<Plan.md>) [b](<My Plan.md#x> \"T\") [c](Plan.md 'T') [d](<https://x.org/a b>)"
+        let moved = CaptureDesk.rebasingRelativeLinks(in: text, from: "Journal/X.md", to: "Inbox/Y.md")
+        #expect(
+            moved
+                == "[a](<../Journal/Plan.md>) [b](<../Journal/My Plan.md#x> \"T\") [c](../Journal/Plan.md 'T') [d](<https://x.org/a b>)"
+        )
+    }
+
+    @Test func aDailyNoteThatCannotBeMadeIsAFailureNotAnotherTarget() async throws {
+        let folder = try TempFolder()
+        // A file where the Journal folder should be: today's note cannot be written.
+        try folder.write("Journal", "not a folder")
+        let session = try await makeSession(folder)
+        session.now = { today }
+        defer { session.stop() }
+        await #expect(throws: QuickCaptureError.self) { try await session.deskNotePath(for: .dailyNote) }
+        let model = CaptureDeskModel()
+        await model.load(from: session, target: .dailyNote)
+        guard case .failed = model.state else { throw CancellationError() }
+        #expect(!folder.exists("Inbox/Capture.md"))
+    }
+
     @Test func codeAndEscapedBracketsAreNotRewritten() {
         let text = "`[a](Plan.md)` and \\[b](Plan.md) and\n```\n[c](Plan.md)\n```\n[d](Plan.md)"
         let moved = CaptureDesk.rebasingRelativeLinks(in: text, from: "Journal/X.md", to: "Inbox/Y.md")
@@ -90,8 +113,8 @@ private func disk(_ folder: TempFolder, _ path: String) throws -> String {
         let session = try await makeSession(folder)
         session.now = { today }
         defer { session.stop() }
-        #expect(await session.deskNotePath(for: .capture) == "Inbox/Capture.md")
-        #expect(await session.deskNotePath(for: .dailyNote) == "Journal/2026-12-11.md")
+        #expect(try await session.deskNotePath(for: .capture) == "Inbox/Capture.md")
+        #expect(try await session.deskNotePath(for: .dailyNote) == "Journal/2026-12-11.md")
         let model = CaptureDeskModel()
         await model.load(from: session, target: .dailyNote)
         guard case .ready(let note) = model.state else { throw CancellationError() }
@@ -104,7 +127,7 @@ private func disk(_ folder: TempFolder, _ path: String) throws -> String {
         defer { session.stop() }
         try session.vault.setFolderRole(.journal, unused: true)
         session.folderRolesDidChange()
-        #expect(await session.deskNotePath(for: .dailyNote) == "Inbox/Capture.md")
+        #expect(try await session.deskNotePath(for: .dailyNote) == "Inbox/Capture.md")
         #expect(!folder.exists("Journal"))
     }
 
