@@ -135,6 +135,8 @@ export default function calloutsPlugin(md) {
       titleOpen.block = true;
       titleOpen.attrSet("class", "callout-title");
       if (icon) titleOpen.meta = { icon };
+      // a title that the note does not write is the name of the type, which the page makes up (`data-generated`)
+      if (!written) titleOpen.attrSet("data-generated", "");
       const titleInline = new state.Token("inline", "", 0);
       titleInline.content = title;
       titleInline.children = [];

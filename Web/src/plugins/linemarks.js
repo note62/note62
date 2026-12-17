@@ -41,14 +41,22 @@ function linesBefore(breaks, pos) {
   return lo;
 }
 
+/**
+ * The one place where a line is marked: true when `line` is a line the page has not been told yet, and so remembers it.
+ * Whatever marks a line (the rule at a token, the text of a code span) asks it, so that two marks for the same line
+ * never follow each other.
+ */
+function newLine(state, line) {
+  if (line <= (state.note62Marked || 0)) return false;
+  state.note62Marked = line;
+  return true;
+}
+
 /** The inline rule: counts the line breaks of the source up to the position of the parser and marks a new line. */
 function lineRule(state, silent) {
   if (silent) return false;
   const lines = linesBefore(lineBreaks(state), state.pos);
-  if (lines > (state.note62Marked || 0)) {
-    state.note62Marked = lines;
-    state.push("note62_line", "", 0).meta = { rel: lines };
-  }
+  if (newLine(state, lines)) state.push("note62_line", "", 0).meta = { rel: lines };
   return false; // it consumes nothing: the other rules go on at the same position
 }
 
@@ -71,9 +79,9 @@ function codeSpanRule(original) {
     token.meta = { breaks: [] };
     for (let i = inner.indexOf("\n"); i !== -1; i = inner.indexOf("\n", i + 1)) {
       const at = i + 1 - trimmed;
-      if (at > 0 && at < token.content.length) {
-        token.meta.breaks.push({ at, rel: linesBefore(breaks, start + ticks + i + 1) });
-      }
+      const rel = linesBefore(breaks, start + ticks + i + 1);
+      // a break at an end of the text is not inside it: the rule at the next token marks that line
+      if (at > 0 && at < token.content.length && newLine(state, rel)) token.meta.breaks.push({ at, rel });
     }
     return done;
   };

@@ -37,12 +37,14 @@ struct VisibleLine {
         switch kind {
         case .frontmatter, .frontmatterDelimiter, .frontmatterKey: .nothing
         case .heading, .codeBlock, .indentedCode, .quote, .callout, .taskText: .text
-        case .tableHeader, .tableRow, .tableSeparator, .mathBlock: .text
+        case .tableHeader, .tableRow, .tableSeparator: .text
         case .headingMarker, .codeFence, .codeLanguage, .quoteMarker, .calloutMarker, .listMarker: .nothing
         case .taskCheckbox, .tableDelimiter, .thematicBreak, .toc, .comment, .syntaxMarker: .nothing
-        case .emphasis, .strong, .strikethrough, .highlight, .inlineCode, .math: .text
+        case .emphasis, .strong, .strikethrough, .highlight, .inlineCode: .text
         case .url, .tag, .date, .priority, .badge, .linkText: .text
         case .badgeAttributes, .blockID: .nothing
+        // a formula is drawn, not written out: its source is not text of the page
+        case .math, .mathBlock: .nothing
         // a picture and an embedded file or note are not text of the line, and a footnote mark shows a number
         case .image, .embed, .imageReference, .footnoteReference: .nothing
         case .link, .linkReference: .label
@@ -113,6 +115,7 @@ struct VisibleLine {
                 hide(isFootnote ? token.range : token.range.lowerBound..<line.upperBound)
             }
         }
+        hidden += htmlTags(in: line, of: source, tokens: tokens)
         return merged(hidden)
     }
 
@@ -122,6 +125,19 @@ struct VisibleLine {
             $0.kind == kind && $0.range.lowerBound >= outer.range.lowerBound
                 && $0.range.upperBound <= outer.range.upperBound
         }?.range
+    }
+
+    /// The tags of raw HTML (`<span class="c">`, `</b>`): the page draws what they make, not them. Code, an address in angle
+    /// brackets and a comment hold `<` as the text it is.
+    private static func htmlTags(in line: Range<Int>, of source: NSString, tokens: [Token]) -> [Range<Int>] {
+        guard let tag = try? NSRegularExpression(pattern: "</?[A-Za-z][^<>\\n]*>") else { return [] }
+        let literal: Set<TokenKind> = [.inlineCode, .codeBlock, .indentedCode, .url, .comment]
+        let inLine = NSRange(location: line.lowerBound, length: line.count)
+        return tag.matches(in: source as String, range: inLine).compactMap { match in
+            let range = match.range.location..<NSMaxRange(match.range)
+            let inLiteral = tokens.contains { literal.contains($0.kind) && $0.range.overlaps(range) }
+            return inLiteral ? nil : range
+        }
     }
 
     private static func merged(_ ranges: [Range<Int>]) -> [Range<Int>] {
@@ -145,6 +161,13 @@ struct VisibleLine {
             remaining -= piece.length
         }
         return pieces.last.map { $0.source + $0.length } ?? 0
+    }
+
+    /// The words of the shown text, in order (what the page finds in the line as well, see `Web/test/fixtures`).
+    var words: [String] {
+        guard let expression = Self.words else { return [] }
+        return expression.matches(in: text as String, range: NSRange(location: 0, length: text.length))
+            .map { text.substring(with: $0.range) }
     }
 
     /// Where in the source the cursor goes for the `occurrence`-th word `word` of the shown text, `offset` characters

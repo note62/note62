@@ -322,4 +322,24 @@ describe("selectionLines", () => {
     expect(sourcePoint(textOf(root, "last"), 1).line).toBe(2);
     expect(sourcePoint(textOf(root, "one"), 1).line).toBe(0);
   });
+
+  it("counts a word after a code span over lines as the second of its line, and never a mark twice", () => {
+    const root = page("before `one\ntwo` two\n");
+    const last = [...root.querySelectorAll("p")[0].childNodes].filter((n) => n.nodeType === 3).pop();
+    expect(last.data).toBe(" two");
+    expect(sourcePoint(last, 2)).toEqual({ line: 1, word: "two", occurrence: 1, offset: 1 });
+    // a mark for the line is in the code span only: none follows it
+    expect(root.querySelectorAll("[data-nl]")).toHaveLength(1);
+  });
+
+  it("does not count what the page makes up: the number of a footnote, its way back, a callout title nobody wrote", () => {
+    const root = page("1 [^a] 1\n\n[^a]: note 1\n");
+    const second = [...root.querySelector("p").childNodes].filter((n) => n.nodeType === 3).pop();
+    expect(sourcePoint(second, 1)).toEqual({ line: 0, word: "1", occurrence: 1, offset: 0 });
+    const note = textOf(root, "note");
+    expect(sourcePoint(note, 6)).toMatchObject({ word: "1", occurrence: 0 });
+    const callout = page("> [!tip]\n> only body\n");
+    expect(callout.querySelector(".callout-title").hasAttribute("data-generated")).toBe(true);
+    expect(sourcePoint(textOf(callout, "only body"), 2)).toMatchObject({ line: 1, word: "only", occurrence: 0 });
+  });
 });

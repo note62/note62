@@ -10,6 +10,12 @@ const FOREIGN = ".transclusion, .tasks-view, .view-block";
 
 const WORD = /[\p{L}\p{N}_]+/gu;
 
+/**
+ * What the page makes up and the source does not have: the number of a footnote and its way back, the name of a callout
+ * type shown as its title (`data-generated`), the table of contents, a formula. Its text is not counted as words of a line.
+ */
+const GENERATED = "[data-generated], .footnote-ref, .footnote-backref, .table-of-contents, .katex";
+
 /** A longer word is not sent: the host refuses it (`BridgeMessage.maxWordLength`, UTF-16 units), the click then goes to the line only. */
 export const MAX_WORD = 200;
 
@@ -62,7 +68,7 @@ function flatten(el, node, offset) {
       if (n === el) return 3; // FILTER_SKIP: look inside
       if (n.nodeType === 3) return 1;
       if (n.hasAttribute("data-nl")) return 1; // where the text goes on a later source line (`linemarks.js`)
-      if (n.hasAttribute("data-line") || n.matches(FOREIGN)) return 2; // FILTER_REJECT: another block
+      if (n.hasAttribute("data-line") || n.matches(FOREIGN) || n.matches(GENERATED)) return 2; // FILTER_REJECT
       return 3;
     },
   });
@@ -76,8 +82,11 @@ function flatten(el, node, offset) {
   for (let n = walker.nextNode(); n; n = walker.nextNode()) {
     if (probe && caret < 0 && probe.comparePoint(n, 0) >= 0) caret = text.length;
     if (n.nodeType === 1) {
+      const rel = Number(n.getAttribute("data-nl")) || 0;
+      // two marks for the same line in a row are one
+      if (breaks.length > 0 && breaks[breaks.length - 1].rel === rel) continue;
       text += "\n";
-      breaks.push({ at: text.length, rel: Number(n.getAttribute("data-nl")) || 0 });
+      breaks.push({ at: text.length, rel });
       continue;
     }
     // The lines of a paragraph are told by the marks the renderer wrote, not by the line breaks it drew (a comment takes
@@ -235,4 +244,30 @@ export function selectionLines(selection, root) {
   const start = Math.min(...covers.map((c) => c.lo));
   const end = Math.max(...covers.map((c) => c.hi)) - 1;
   return end < start ? null : { start, end };
+}
+
+/**
+ * The words the page shows of each source line, as a map from the line to its words in order: what the editor has to
+ * see in a line of the source as well (`VisibleLine`), checked against shared fixtures (`test/fixtures/visible-lines.json`).
+ */
+export function visibleWords(root) {
+  const lines = new Map();
+  for (const el of root.querySelectorAll("[data-line]")) {
+    if (lineElement(el) !== el) continue;
+    const { text, breaks } = flatten(el, null, 0);
+    const first = sourceLine(el);
+    const base = isFenced(el) ? first + 1 : first;
+    const add = (line, piece) => {
+      lines.set(line, [...(lines.get(line) || []), ...(piece.match(WORD) || [])]);
+    };
+    let from = 0;
+    let rel = 0;
+    for (const b of breaks) {
+      add(base + rel, text.slice(from, b.at - 1));
+      from = b.at;
+      rel = b.rel;
+    }
+    add(base + rel, text.slice(from));
+  }
+  return lines;
 }

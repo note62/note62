@@ -234,6 +234,18 @@ import Testing
         for (kind, role) in roles { #expect(VisibleLine.role(of: kind) == role, "\(kind)") }
     }
 
+    @Test func theMarkOfAFootnoteIsNotAWordOfTheLine() {
+        // the page counts the two `1` of the line and not the number it makes up for the footnote
+        let line = "1 [^a] 1\n\n[^a]: x\n" as NSString
+        #expect(SourceJump.caret(line: 0, word: "1", occurrence: 1, offset: 0, in: line) == 7)
+        #expect(SourceJump.caret(line: 0, word: "1", occurrence: 0, offset: 0, in: line) == 0)
+    }
+
+    @Test func aWordAfterACodeSpanOverLinesIsTheSecondOfItsLine() {
+        let line = "before `one\ntwo` two\n" as NSString
+        #expect(SourceJump.caret(line: 1, word: "two", occurrence: 1, offset: 0, in: line) == 17)
+    }
+
     @Test func aWordWithAccentsIsFoundWhole() {
         let line = "žluťoučký kůň úpěl\n" as NSString
         #expect(SourceJump.caret(line: 0, word: "kůň", occurrence: 0, offset: 1, in: line) == 11)
