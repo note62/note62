@@ -409,7 +409,8 @@ extension Vault {
         // An existing note keeps its BOM and line endings (``NoteText/stored(_:like:)``).
         let existing = kind == .file ? try? readFileData(components: parts, path: path) : nil
         let stored = NoteText.stored(text, like: existing)
-        // A note that already has exactly these bytes is not rewritten (no new modification time, no event).
+        // A note that already has exactly these bytes is not rewritten (no new modification time, no event). No own
+        // write is recorded either: nothing is written, so no event comes that it would have to recognize.
         if let existing, existing == stored { return normalized }
         try AtomicFile.write(stored, inDirectory: directory, name: parts[parts.count - 1], path: url.path)
         ownWrites.record(normalized, at: path)
