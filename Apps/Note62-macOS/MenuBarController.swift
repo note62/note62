@@ -80,7 +80,8 @@ final class MenuBarController: NSObject, NSPopoverDelegate {
         popover.contentViewController = NSHostingController(
             rootView: CaptureDeskView(
                 model: deskModel, openInApp: { [weak self] in self?.openCaptureInApp() },
-                close: { [weak self] in self?.popover?.close() }
+                // Closes the popover that made this view, not the one that is open by the time an action finishes.
+                close: { [weak popover] in popover?.close() }
             ).environment(appearance))
         self.popover = popover
         popover.show(relativeTo: button.bounds, of: button, preferredEdge: .minY)
