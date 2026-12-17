@@ -205,6 +205,9 @@ class TextMap {
   }
 }
 
+// The tags the sanitiser keeps (docs/02): any other is taken away and its text moves into the parent, which the maps cannot follow.
+const KEPT_TAGS = new Set(["a", "abbr", "b", "bdi", "bdo", "br", "cite", "code", "del", "details", "dfn", "em", "i", "img", "ins", "kbd", "mark", "q", "s", "samp", "small", "span", "strong", "sub", "summary", "sup", "time", "u", "var", "wbr"]);
+
 const VOID_TAGS = new Set(["area", "base", "br", "col", "embed", "hr", "img", "input", "link", "meta", "param", "source", "track", "wbr"]);
 
 /** Raw HTML of the note makes elements the tokens do not tell of: its text is kept apart in `maps`, and a tag that does not close in place gives the inline up. */
@@ -212,6 +215,10 @@ function rawTag(maps, html) {
   const tag = /^<(\/?)([A-Za-z][A-Za-z0-9-]*)/.exec(html);
   if (!tag) return; // a comment, a declaration: no element
   const name = tag[2].toLowerCase();
+  if (!KEPT_TAGS.has(name)) {
+    for (const map of maps) map.dead = true;
+    return;
+  }
   if (tag[1]) {
     const open = maps[maps.length - 1];
     if (maps.length > 1 && open.raw === name) maps.pop();
@@ -300,6 +307,8 @@ export default function srcPosPlugin(md) {
   if (!State.note62Patched) {
     const pushPending = State.pushPending;
     State.pushPending = function () {
+      // the prototype is shared by every instance of markdown-it: a state that does not want positions is left alone
+      if (!wanted(this)) return pushPending.call(this);
       if (this.note62Pending) {
         noteGap(this, this.pos);
         const total = this.note62Pending.length ? this.note62Pending[this.note62Pending.length - 1] : null;

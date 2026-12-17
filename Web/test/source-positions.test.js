@@ -87,6 +87,11 @@ describe("the position of the text in the source", () => {
     expect(at(raw, " y ")).toEqual({ line: 0, column: 29 });
     expect(at(raw, "z")).toEqual({ line: 0, column: 33 });
     expect(at(raw, "in")).toBeNull();
+    // a tag the sanitiser takes away leaves its text in the parent: the parent gives its map up
+    const unknown = page("a <foo>hidden</foo> tail\n");
+    expect(unknown.querySelector("p").textContent).toContain("a hidden tail");
+    expect(at(unknown, "hidden")).toBeNull();
+    expect(at(unknown, "tail")).toBeNull();
   });
 
   it("is where the text is across the parts a task is split into, and puts a chip at the start of its token", () => {
