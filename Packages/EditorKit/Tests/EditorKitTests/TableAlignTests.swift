@@ -228,6 +228,10 @@ private func dashLengths(_ text: String) -> [Int] {
         #expect(align("| a %%hidden%%‸ | b |\n| --- | --- |\n| long text | d |") != nil)
     }
 
+    @Test func anInlineCommentOnAnHTMLOpeningLineStillOpensTheBlock() {
+        #expect(align("<pre> %%hidden%%\na | bb\n-- | --\nccc | d‸\n</pre>") == nil)
+    }
+
     @Test func aLongRunOfBackslashesIsScannedInOnePass() {
         let run = String(repeating: "\\", count: 20_000)
         #expect(align("| a | b |\n| - | - |\n| \(run) x | y‸ |") != nil)

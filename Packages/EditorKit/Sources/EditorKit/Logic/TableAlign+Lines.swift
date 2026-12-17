@@ -47,6 +47,7 @@ extension TableAlign {
         let tokenizer = MarkdownTokenizer(text as String)
         var isTableLine = [Bool](repeating: false, count: lines.count)
         var isOtherBlock = [Bool](repeating: false, count: lines.count)
+        var isCode = [Bool](repeating: false, count: lines.count)
         for token in tokenizer.tokens {
             switch token.kind {
             case .tableHeader, .tableDelimiter, .tableRow:
@@ -55,7 +56,10 @@ extension TableAlign {
                 guard let first = lineIndex(of: token.range.lowerBound, in: lines),
                     let last = lineIndex(of: max(token.range.lowerBound, token.range.upperBound - 1), in: lines)
                 else { break }
-                for index in first...last { isOtherBlock[index] = true }
+                for index in first...last {
+                    isOtherBlock[index] = true
+                    if token.kind != .comment { isCode[index] = true }
+                }
             default:
                 break
             }
@@ -68,9 +72,9 @@ extension TableAlign {
                 if open.closes(text, range) { html = nil }
                 continue
             }
-            // Code, frontmatter, math and comments are no HTML: a tag in them opens no block (a row with an inline
-            // comment can still be a table row).
-            if !isOtherBlock[index], let opened = HTMLBlock.opening(text, range) {
+            // Code, frontmatter and math are no HTML: a tag in them opens no block. A comment is no reason to skip a
+            // line (`<pre> %%x%%` still opens a block, a row with a comment can be a table row).
+            if !isCode[index], let opened = HTMLBlock.opening(text, range) {
                 if !opened.closes(text, range, isOpeningLine: true) { html = opened }
                 continue
             }
