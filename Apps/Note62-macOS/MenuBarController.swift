@@ -152,11 +152,14 @@ final class MenuBarController: NSObject, NSPopoverDelegate {
         if let session = deskSessionNow() { return session }
         let model = standalone ?? makeStandalone()
         standalone = model
-        if let id = chosenVaultID, let recent = model.recents.first(where: { $0.id == id }) {
+        model.refreshRecents()
+        if let id = chosenVaultID {
+            // An explicit choice is never replaced by another vault: when it cannot be opened, there is no desk.
+            guard let recent = model.recents.first(where: { $0.id == id }) else { return nil }
             await model.open(recent: recent)
-        } else {
-            await model.restoreLastVault()
+            return model.session?.vault.id == id ? model.session : nil
         }
+        await model.restoreLastVault()
         return model.session
     }
 
