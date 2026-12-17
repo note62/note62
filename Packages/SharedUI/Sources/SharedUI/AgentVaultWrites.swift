@@ -11,8 +11,9 @@ import VaultKit
 /// Keeps what an agent replaces in the version history of the vault (the one the synchronization keeps, docs/06), so
 /// a change of an agent can be undone like any other.
 ///
-/// The synchronization has its own instance on the same folder. A write of the index of one can overwrite a write of
-/// the other, so the version is read back after it was saved, and when it is not there the write is not made.
+/// The synchronization uses the same instance of the history (``SharedVersionHistories``): the history keeps its index
+/// in memory, so two instances on one folder would overwrite each other's versions. The version is read back after it
+/// was saved, and when it is not there the write is not made.
 struct AgentVaultHistory: NoteVersionRecorder {
     let directory: URL
     let deviceName: String
@@ -25,7 +26,7 @@ struct AgentVaultHistory: NoteVersionRecorder {
     }
 
     private func history() -> StoredVersionHistory {
-        StoredVersionHistory(storage: FileVersionHistoryStorage(directory: directory), deviceName: deviceName)
+        SharedVersionHistories.history(directory: directory, deviceName: deviceName)
     }
 
     func preserve(path: String, data: Data, tool: String, protecting: [String]) async throws -> String? {

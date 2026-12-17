@@ -28,7 +28,7 @@ private typealias JSONValue = MCPKit.JSONValue
     }
 
     private func rpc(
-        _ model: McpServerModel, _ method: String, _ params: [String: JSONValue] = [:]
+        _ model: McpServerModel, _ method: String, _ params: [String: JSONValue] = [:], token: String? = nil
     ) async throws -> JSONValue? {
         let url = try #require(model.serverDescription?.url)
         var request = URLRequest(url: url)
@@ -41,15 +41,16 @@ private typealias JSONValue = MCPKit.JSONValue
         let message: JSONValue = ["jsonrpc": "2.0", "id": 1, "method": .string(method), "params": .object(params)]
         request.httpBody = message.serialized()
         request.setValue("application/json", forHTTPHeaderField: "Content-Type")
-        request.setValue("Bearer \(try #require(model.token))", forHTTPHeaderField: "Authorization")
+        request.setValue("Bearer \(try #require(token ?? model.token))", forHTTPHeaderField: "Authorization")
         let (data, _) = try await URLSession.shared.data(for: request)
         return JSONValue.parse(data)?["result"]
     }
 
     private func call(
-        _ model: McpServerModel, _ tool: String, _ arguments: [String: JSONValue]
+        _ model: McpServerModel, _ tool: String, _ arguments: [String: JSONValue], token: String? = nil
     ) async throws -> JSONValue? {
-        try await rpc(model, "tools/call", ["name": .string(tool), "arguments": .object(arguments)])
+        try await rpc(
+            model, "tools/call", ["name": .string(tool), "arguments": .object(arguments)], token: token)
     }
 
     private func toolNames(_ model: McpServerModel) async throws -> [String] {

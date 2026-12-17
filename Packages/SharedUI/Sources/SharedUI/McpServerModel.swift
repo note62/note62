@@ -53,6 +53,9 @@ public final class McpServerModel {
     @ObservationIgnored public var supportDirectory: URL? =
         FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask).first
     @ObservationIgnored private let serializer = LocalWriteSerializer()
+    @ObservationIgnored private var writeBases:
+        [ObjectIdentifier: (session: WeakSession, writes: NoteWriteConfiguration)] =
+            [:]
 
     @ObservationIgnored private let store: any MCPTokenStore
     @ObservationIgnored private let defaults: UserDefaults
@@ -301,6 +304,14 @@ public final class McpServerModel {
     ) -> NoteWriteConfiguration? {
         guard let support = supportDirectory else { return nil }
         let vault = session.vault
+        // One configuration for each vault, made once: its audit log, its gate and its limit of writes are shared by
+        // the clients of the shared token and the agents, however often the notes configuration is made again.
+        writeBases = writeBases.filter { $0.value.session.value != nil }
+        let key = ObjectIdentifier(session)
+        if var known = writeBases[key], known.session.value === session {
+            known.writes.notes = notes
+            return known.writes
+        }
         let root = VaultSupportFolders.root(applicationSupport: support, vaultID: vault.id)
         var writes = NoteWriteConfiguration(
             notes: notes, serializer: serializer,
@@ -312,6 +323,7 @@ public final class McpServerModel {
             try? await indexer.recordRewrites(receipt)
             _ = try? await indexer.recordMove(from: from, to: to)
         }
+        writeBases[key] = (WeakSession(value: session), writes)
         return writes
     }
 
