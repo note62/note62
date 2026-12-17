@@ -12,6 +12,7 @@
 import fs from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
+import { textMap } from "../src/selection.js";
 
 export const SEED = 632;
 export const COUNT = 400;
@@ -94,6 +95,7 @@ export const KNOWN = [
 export const ENV = {
   notePath: "Note.md",
   lineMarks: true,
+  srcPos: true,
   links: { Page: "Page.md", Other: "Other.md", "pic.png": "pic.png" },
 };
 
@@ -345,6 +347,37 @@ export function wordsOf(doc, render, visibleWords, dom) {
   const lines = doc.split("\n");
   lines.pop(); // what follows the last line break is not a line
   return lines.map((_, line) => shown.get(line) || []);
+}
+
+/**
+ * The invariant of the positions the page carries (`plugins/srcpos.js`): the text that is directly in an element with a map
+ * (`data-sm`) is what the map says, character for character: a run is what the source has at its position, an atomic one (an escape,
+ * an entity, an address) has that many characters in the source, and the map does not say more text than the element has. The
+ * problems are listed as `{ doc, line, column, shown, source }`; `checked` counts the runs that were looked at.
+ */
+export function sourcePositionProblems(doc, render, dom) {
+  dom.body.innerHTML = `<main id="content">${render(doc, ENV)}</main>`;
+  const lines = doc.split("\n");
+  const problems = [];
+  let checked = 0;
+  for (const el of dom.querySelectorAll("#content [data-sm]")) {
+    const block = el.closest("[data-line]");
+    const direct = [...el.childNodes].filter((n) => n.nodeType === 3).map((n) => n.data).join("");
+    let at = 0;
+    for (const e of textMap(el)) {
+      if (e.rel !== undefined) {
+        const line = Number(block.getAttribute("data-line")) + e.rel;
+        const shown = direct.slice(at, at + e.n);
+        const source = (lines[line] || "").slice(e.col, e.col + (e.l || e.n));
+        checked++;
+        const same = e.l ? source.length === e.l && source !== "" : source === shown && shown.length === e.n;
+        if (!same) problems.push({ doc, line, column: e.col, shown, source });
+      }
+      at += e.n;
+    }
+    if (at > direct.length) problems.push({ doc, line: -1, column: -1, shown: direct, source: `map of ${at} characters` });
+  }
+  return { problems, checked };
 }
 
 /** The corpus: `count` documents from `seed`, with the words of each of their lines. */

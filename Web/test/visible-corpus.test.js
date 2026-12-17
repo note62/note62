@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 import fs from "node:fs";
 import { describe, expect, it, vi } from "vitest";
-import { FIXTURE, generateCorpus, serialize } from "../scripts/visible-corpus.mjs";
+import { FIXTURE, generateCorpus, KNOWN, serialize, sourcePositionProblems } from "../scripts/visible-corpus.mjs";
 import { renderMarkdown } from "../src/render.js";
 import { visibleWords } from "../src/selection.js";
 
@@ -21,5 +21,19 @@ describe("the generated corpus of the words of a line", () => {
     for (const { doc, words } of corpus.documents) expect(words).toHaveLength(doc.split("\n").length - 1);
     expect(corpus.known.length).toBeGreaterThanOrEqual(8);
     for (const known of corpus.known) expect(known.reason.length).toBeGreaterThan(20);
+  });
+
+  it("keeps its invariant: every displayed character with a position is the character of the source there", () => {
+    vi.spyOn(console, "warn").mockImplementation(() => {});
+    const corpus = JSON.parse(fs.readFileSync(FIXTURE, "utf8"));
+    let checked = 0;
+    const problems = [];
+    for (const doc of [...corpus.documents.map((d) => d.doc), ...KNOWN.map((k) => k.doc)]) {
+      const result = sourcePositionProblems(doc, renderMarkdown, document);
+      checked += result.checked;
+      problems.push(...result.problems);
+    }
+    expect(problems.slice(0, 3)).toEqual([]);
+    expect(checked).toBeGreaterThan(3000);
   });
 });

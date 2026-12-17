@@ -10,16 +10,20 @@ DERIVED_DIRECT := .build/xcode-direct
 # Bez podpisu, aby šlo sestavit i bez vývojářského účtu; pro podepsaný build přepište SIGNING=
 SIGNING  ?= CODE_SIGNING_ALLOWED=NO
 
-.PHONY: generate build-macos build-macos-direct build-ios check-app-icon test test-scripts release-direct clean
+.PHONY: libgit2 generate build-macos build-macos-direct build-ios check-app-icon test test-scripts release-direct clean
+
+# Static libgit2 (offline-only) for GitKit, built from a pinned release; skipped when it is current (docs/11-distribuce.md).
+libgit2:
+	@scripts/build-libgit2.sh
 
 generate:
 	xcodegen generate --spec project.yml
 
-build-macos:
+build-macos: libgit2
 	xcodebuild -project Note62.xcodeproj -scheme Note62-macOS -destination 'platform=macOS' \
 		-derivedDataPath $(DERIVED) $(SIGNING) build
 
-build-macos-direct:
+build-macos-direct: libgit2
 	xcodebuild -project Note62.xcodeproj -scheme Note62-macOS-Direct -destination 'platform=macOS' \
 		-derivedDataPath $(DERIVED_DIRECT) $(SIGNING) build
 
@@ -28,12 +32,12 @@ build-macos-direct:
 check-app-icon:
 	@scripts/check-app-icon.sh $(APP)
 
-build-ios:
+build-ios: libgit2
 	xcodebuild -project Note62.xcodeproj -scheme Note62-iOS -destination 'generic/platform=iOS Simulator' \
 		-derivedDataPath $(DERIVED) $(SIGNING) build
 
 # Jedna sdílená build složka pro všechny balíčky (.build/spm), aby se společné závislosti překládaly jednou.
-test:
+test: $(if $(findstring GitKit,$(TEST_PACKAGES)),libgit2)
 	@SKIP_BUILD=1 scripts/test-packages.sh $(TEST_PACKAGES)
 
 # Tests of the helpers of the release script (versions, local configuration); no Xcode needed.
@@ -47,5 +51,5 @@ release-direct:
 	@scripts/release-direct.sh $(RELEASE_ARGS)
 
 clean:
-	rm -rf $(DERIVED) $(DERIVED_DIRECT) .build/spm Note62.xcodeproj
+	rm -rf $(DERIVED) $(DERIVED_DIRECT) .build/spm .build/libgit2 Packages/GitKit/Vendor Note62.xcodeproj
 	@for p in $(PACKAGES); do rm -rf $$p/.build; done

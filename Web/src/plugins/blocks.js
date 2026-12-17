@@ -3,6 +3,7 @@
 
 import { hashString, own, resolveRelative, vaultURL } from "../util.js";
 import { tokenRegExp } from "../task-grammar.js";
+import { cutToken, spAttr } from "./srcpos.js";
 
 const BLOCK_ID = tokenRegExp("blockId");
 const TAG = tokenRegExp("tag", "");
@@ -39,6 +40,7 @@ export function blockIdPlugin(md) {
       const m = BLOCK_ID.exec(last.content);
       if (!m) continue;
       last.content = last.content.slice(0, m.index).replace(/\s+$/, "");
+      cutToken(last, 0, last.content.length);
       const owner = t[i - 1];
       if (owner && owner.type === "paragraph_open") {
         if (owner.hidden) {
@@ -209,7 +211,9 @@ export function badgePlugin(md) {
           const m = /^\{((?:\s*\.[\w-]+)+)\s*\}/.exec(next.content);
           if (!m) continue;
           const classes = m[1].split(".").map((c) => c.trim()).filter(Boolean);
+          const written = next.content.length;
           next.content = next.content.slice(m[0].length);
+          cutToken(next, m[0].length, written);
           if (classes.includes("badge")) {
             const color = classes.find((c) => BADGE_COLORS.includes(c)) || "gray";
             open.attrSet("class", `badge badge-${color}`);
@@ -247,6 +251,6 @@ export function tagsPlugin(md) {
   });
   md.renderer.rules.note62_tag = (tokens, idx) => {
     const name = tokens[idx].content;
-    return `<span class="tag" data-tag="${esc(name.toLowerCase())}">#${esc(name)}</span>`;
+    return `<span class="tag" data-tag="${esc(name.toLowerCase())}"${spAttr(tokens[idx])}>#${esc(name)}</span>`;
   };
 }

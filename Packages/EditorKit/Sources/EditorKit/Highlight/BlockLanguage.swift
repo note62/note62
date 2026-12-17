@@ -5,6 +5,8 @@ import MarkdownKit
 enum BlockLanguage: Hashable {
     /// Mermaid, PlantUML or Graphviz: scanned with `DiagramLineScanner`.
     case diagram(DiagramLanguage)
+    /// A programming or data language: scanned with `CodeLineScanner`.
+    case code(CodeLanguage)
     /// A mind map: the content is Markdown, highlighted as in a note.
     case markmap
 
@@ -14,6 +16,8 @@ enum BlockLanguage: Hashable {
             self = .diagram(diagram)
         } else if info.lowercased() == "markmap" {
             self = .markmap
+        } else if let code = CodeLanguage(info: info) {
+            self = .code(code)
         } else {
             return nil
         }

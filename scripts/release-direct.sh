@@ -172,6 +172,7 @@ echo "  identity: $([[ -n $SIGN_IDENTITY ]] && echo set || echo missing), notary
 # ---- build --------------------------------------------------------------------------------------------------------
 step "Build Release"
 run mkdir -p "$OUT"
+run scripts/build-libgit2.sh  # static libgit2 for GitKit (gitignored, so a fresh checkout has none)
 run xcodegen generate --spec project.yml
 run xcodebuild -quiet -project Note62.xcodeproj -scheme Note62-macOS-Direct -configuration Release \
   -destination 'platform=macOS' -derivedDataPath "$DERIVED" CODE_SIGNING_ALLOWED=NO \
