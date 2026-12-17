@@ -62,6 +62,23 @@ func isTocLine(_ s: Scalars, from i: Int) -> Bool {
     return s[(i + 6)...].allSatisfy(isSpace)
 }
 
+/// A line that starts an HTML block of type 2 (CommonMark): `<!--` at `i`, which is at most three spaces in. The
+/// block, a comment, ends with the first line that contains `-->` (the start line too), or with the end of the
+/// document or of its container. Nothing in it is Markdown.
+func startsHTMLComment(_ s: Scalars, at i: Int) -> Bool {
+    i + 3 < s.count && s[i] == "<" && s[i + 1] == "!" && s[i + 2] == "-" && s[i + 3] == "-"
+}
+
+/// Whether `s[from...]` contains `-->`, which ends an HTML comment block.
+func closesHTMLComment(_ s: Scalars, from: Int) -> Bool {
+    var i = from
+    while i + 2 < s.count {
+        if s[i] == "-", s[i + 1] == "-", s[i + 2] == ">" { return true }
+        i += 1
+    }
+    return false
+}
+
 /// Positions of unescaped `|` in `s[from...]`.
 private func unescapedPipes(_ s: Scalars, from: Int) -> [Int] {
     var result: [Int] = []
@@ -229,7 +246,7 @@ extension DocumentScan {
         if s[i] == ">" || isThematicBreak(s, from: i) || isSetextUnderline(s, at: i) || isHeading(s, at: i) {
             return false
         }
-        if opensFence(s, from: i) != nil { return false }
+        if opensFence(s, from: i) != nil || startsHTMLComment(s, at: i) { return false }
         if !ignoredMath.contains(number), mathOpening(s, at: i) != nil { return false }
         guard let end = scanBulletEnd(s, from: i), end == s.count || isSpace(s[end]) else { return true }
         // An empty item and an ordered one that does not start with 1 cannot interrupt a paragraph.

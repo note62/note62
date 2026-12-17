@@ -375,17 +375,59 @@ private func quotedKey(_ line: Substring, quote: Character) -> (key: String, res
     return nil
 }
 
+/// Whether the frontmatter lines may hold a YAML anchor (`&a`) or alias (`*a`). This is a deliberately conservative
+/// filter, not a YAML parser, and it keeps no state between lines except the open block scalar. A `*` or `&` is
+/// accepted only in the middle of a word (`a*b`), on a line that is entirely a comment, on a line that is entirely
+/// `[- ]key: "string"` or `[- ]key: 'string'` (optionally followed by a comment), and in the content of a block scalar
+/// opened by `key: |` or `key: >`. Anywhere else it counts as an anchor or alias, so a plain `title: Notes *draft*` is
+/// refused too; a false refusal is better than an alias left dangling.
+func frontmatterUsesAnchors(_ lines: [Substring]) -> Bool {
+    let quotedValue =
+        #/
+        ^\h* (?:-\h+)?
+        [\p{L}\p{N}_.-]+:\h+
+        (?:"(?:[^"\\]|\\.)*"|'(?:[^']|'')*')
+        \h* (?:\#.*)?$
+        /#
+    let blockHeader = #/^(?<lead>\h*(?:-\h+)?)[\p{L}\p{N}_.-]+:\h+[|>][+\-0-9]*\h*(?:\#.*)?$/#
+    // A quote that is not part of a plain `key: "string"` line may open a multi-line string, which could hold a line that
+    // only looks like a block scalar header or a `key: "string"` line; nothing quoted is then trusted at all.
+    let quotesAreClean = !lines.contains { line in
+        let trimmed = line.drop(while: { $0 == " " || $0 == "\t" })
+        return (line.contains("\"") || line.contains("'")) && !trimmed.hasPrefix("#")
+            && line.wholeMatch(of: quotedValue) == nil
+    }
+    var blockParent: Int?  // the indent a line must exceed to belong to the open block scalar
+    for line in lines {
+        let indent = line.prefix(while: { $0 == " " || $0 == "\t" }).count
+        if let parent = blockParent {
+            if indent == line.count || indent > parent { continue }
+            blockParent = nil
+        }
+        if quotesAreClean, let header = line.wholeMatch(of: blockHeader) {
+            blockParent = header.output.lead.count
+            continue
+        }
+        let isComment = line.drop(while: { $0 == " " || $0 == "\t" }).first == "#"
+        if isComment || (quotesAreClean && line.wholeMatch(of: quotedValue) != nil) { continue }
+        let chars = Array(line)
+        for (index, character) in chars.enumerated() where character == "*" || character == "&" {
+            if index == 0 || !(chars[index - 1].isLetter || chars[index - 1].isNumber) { return true }
+        }
+    }
+    return false
+}
+
 /// A frontmatter this tool does not edit line by line: an indented mapping, or anchors and aliases (`&a`, `*a`), which
 /// a replaced line could leave dangling.
 private func refuseUnsupportedFrontmatter(_ lines: [Substring], closing: Int) throws {
-    let anchor = #/(^|[\s:\[,{-])[&*][\p{L}\p{N}_-]+/#
     var hasTopLevelKey = false
     var hasIndentedContent = false
+    if frontmatterUsesAnchors(Array(lines[1..<closing])) {
+        throw ToolError("The frontmatter uses YAML anchors or aliases; edit it with edit_note instead.")
+    }
     for number in 1..<closing {
         let line = lines[number]
-        if line.contains(anchor) {
-            throw ToolError("The frontmatter uses YAML anchors or aliases; edit it with edit_note instead.")
-        }
         if let first = line.first, first == "{" || first == "[" {
             throw ToolError("The frontmatter is a flow mapping; edit it with edit_note instead.")
         }
