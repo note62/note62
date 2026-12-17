@@ -49,13 +49,20 @@ function fromScaled(n, scale) {
   return (neg && /[1-9]/.test(text) ? "-" : "") + text;
 }
 
+/** The most decimals of the values (a loop: a long column must not become a list of arguments). */
+function maxDecimals(cells) {
+  let most = 0;
+  for (const c of cells) most = Math.max(most, decimalsOf(c.value));
+  return most;
+}
+
 const readyCells = (cells) => cells.filter((c) => c && c.kind === "ok");
 
 /** Sort keys of a column: BigInt for numbers, a string for dates and text, 0 or 1 for `bool`; null for an empty or unreadable cell. */
 function columnKeys(cells, spec) {
   if (spec && spec.type === "bool") return cells.map((c) => (c && c.kind === "ok" ? (c.checked ? 1 : 0) : null));
   if (spec && NUMERIC.has(spec.type)) {
-    const scale = Math.max(0, ...readyCells(cells).map((c) => decimalsOf(c.value)));
+    const scale = maxDecimals(readyCells(cells));
     return cells.map((c) => (c && c.kind === "ok" ? toScaled(c.value, scale) : null));
   }
   if (spec && spec.type === "date") return cells.map((c) => (c && c.kind === "ok" ? `${c.value}T${c.time || "00:00"}` : null));
@@ -102,7 +109,7 @@ export function summarize(fn, spec, cells) {
     return { type: "date", value: best.c.value, time: best.c.time };
   }
   if (!present.length && fn !== "sum") return null;
-  const scale = Math.max(0, ...present.map((c) => decimalsOf(c.value)));
+  const scale = maxDecimals(present);
   const scaled = present.map((c) => toScaled(c.value, scale));
   if (fn === "min" || fn === "max") {
     const at = scaled.reduce((best, n, i) => (fn === "min" ? (n < scaled[best] ? i : best) : n > scaled[best] ? i : best), 0);
@@ -111,7 +118,8 @@ export function summarize(fn, spec, cells) {
   const total = scaled.reduce((a, b) => a + b, 0n);
   if (fn === "sum") return { type: spec.type, value: fromScaled(total, scale) };
   // the average has at least two decimals; the last one is rounded half away from zero
-  const places = Math.max(scale, 2, typeof spec.digits === "number" ? spec.digits : 0);
+  // rounded once, at the precision the column shows; a money column without digits is rounded by its currency later
+  const places = typeof spec.digits === "number" ? spec.digits : spec.type === "money" ? Math.max(scale, 12) : Math.max(scale, 2);
   const count = BigInt(scaled.length);
   const numerator = total * 10n ** BigInt(places - scale);
   const half = count / 2n;

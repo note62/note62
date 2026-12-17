@@ -87,6 +87,16 @@ describe("řazení", () => {
     expect(nbsp(foot(root)[0])).toBe("Average 0,3333");
   });
 
+  it("průměr se zaokrouhlí jednou, na přesnost sloupce", () => {
+    const root = hydrated(withTypes(["number(1), avg"], rows(["1", ...Array(20).fill("0")])));
+    expect(nbsp(foot(root)[0])).toBe("Average 0,0");
+  });
+
+  it("dlouhý sloupec nepadne na limitu argumentů", () => {
+    const cells = Array.from({ length: 150000 }, () => ({ kind: "ok", value: "1.5" }));
+    expect(summarize("sum", { type: "number" }, cells)).toEqual({ type: "number", value: "225000.0" });
+  });
+
   it("priorita řeší shody, shodná priorita jde zleva", () => {
     const src = withTypes(["sort 2", "sort 1:desc"], "| a | b |\n|---|---|\n| x | 1 |\n| y | 2 |\n| x | 2 |\n| y | 1 |\n");
     const root = hydrated(src);
