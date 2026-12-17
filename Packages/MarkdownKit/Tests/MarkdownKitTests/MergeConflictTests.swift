@@ -102,6 +102,30 @@ import Testing
         #expect(slice(text, conflict.theirs) == "y\n")
     }
 
+    @Test func analyzeAsksOnlyAboutMarkerLines() {
+        var asked: [Int] = []
+        let text = "text\n<<<<<<< a\nx\n=======\ny\n>>>>>>> b\n"
+        let scan = ConflictMarkers.analyze(text) { offset in
+            asked.append(offset)
+            return false
+        }
+        #expect(scan.hasMarkerLines)
+        #expect(scan.conflicts.count == 1)
+        #expect(asked == [5, 17, 27])
+        let none = ConflictMarkers.analyze("nic\n") { _ in
+            Issue.record("asked about a text without marker lines")
+            return false
+        }
+        #expect(!none.hasMarkerLines)
+    }
+
+    @Test func markerLinesInCodeAreReportedAsLinesButGiveNoConflict() {
+        let text = "```\n<<<<<<< a\n=======\n>>>>>>> b\n```\n"
+        let scan = ConflictMarkers.analyze(text) { _ in true }
+        #expect(scan.hasMarkerLines)
+        #expect(scan.conflicts.isEmpty)
+    }
+
     @Test func plainTextHasNone() {
         #expect(ConflictMarkers.scan("").isEmpty)
         #expect(ConflictMarkers.scan("Normální poznámka\n\n- [ ] úkol\n").isEmpty)

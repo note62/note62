@@ -26,6 +26,11 @@ final class HighlightController: NSObject, NSTextStorageDelegate {
     private(set) var syntax = SyntaxModel("")
     /// The conflicts Git left in the note, drawn on top of the tokens (`HighlightController+Conflicts`).
     var conflicts: [MergeConflict] = []
+    /// The note has a line that looks like a conflict marker, also one in a code block (then an edit of the block
+    /// around it can bring it out).
+    var hasMarkerLines = false
+    /// Called when the lines of the conflicts changed: the strip above the note shows how many there are.
+    var onConflictsChange: (([MergeConflict]) -> Void)?
     /// The text is not Markdown (a diagram source): it has the base style only and no tokens. Set before the text
     /// is loaded; changing it restyles what is there.
     var isPlainText = false {
@@ -191,7 +196,7 @@ final class HighlightController: NSObject, NSTextStorageDelegate {
         } while ContinuousClock.now < deadline
     }
 
-    private func finishRecompute() {
+    func finishRecompute() {
         while syntax.needsRecompute {
             // In ranges, not all at once: the lines that wait for a label may lie at both ends of the note.
             guard let update = syntax.continueRecompute(maxLines: 1000) else { break }

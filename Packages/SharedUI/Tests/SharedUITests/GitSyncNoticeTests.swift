@@ -74,6 +74,26 @@ private final class MemoryNoticeStore: GitSyncNoticeStore {
         #expect(notice.isShown)
     }
 
+    @Test func aCancelledCheckDoesNotUseUpTheNotice() async {
+        let store = MemoryNoticeStore()
+        let notice = GitSyncNotice(
+            vault: UUID(), root: root, store: store,
+            detect: { _ in
+                Thread.sleep(forTimeInterval: 0.2)
+                return true
+            })
+        let task = Task { await notice.evaluate(syncEnabled: true) }
+        try? await Task.sleep(for: .milliseconds(50))
+        task.cancel()
+        await task.value
+        #expect(!notice.isShown)
+        #expect(store.shown.isEmpty)
+        // The next check, not cancelled, shows it.
+        let again = GitSyncNotice(vault: UUID(), root: root, store: store, detect: { _ in true })
+        await again.evaluate(syncEnabled: true)
+        #expect(again.isShown)
+    }
+
     @Test func userDefaultsKeepTheFlagPerVault() {
         let suite = "git-notice-\(UUID().uuidString)"
         let defaults = UserDefaults(suiteName: suite)!

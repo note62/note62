@@ -53,12 +53,41 @@ public enum ConflictMarkers {
         var next: Int
     }
 
-    /// The conflicts in `text`, in order.
+    /// What a scan found: the complete conflicts, and whether the text has any line that looks like a marker (also
+    /// one in a code block). A text that has none cannot get a conflict from an edit of a line that has none either.
+    public struct Scan: Sendable, Equatable {
+        public var conflicts: [MergeConflict]
+        public var hasMarkerLines: Bool
+    }
+
+    /// The conflicts in `text`, in order. The text is tokenized only when it has a line that looks like a marker.
     public static func scan(_ text: String) -> [MergeConflict] {
+        var excluded: [Range<Int>]?
+        return analyze(text) { offset in
+            if excluded == nil { excluded = excludedRanges(in: text) }
+            return excluded?.contains { $0.contains(offset) } ?? false
+        }.conflicts
+    }
+
+    /// The same, with the tokens of somebody else (the editor has them already): `isExcluded` tells whether the
+    /// line that starts at an offset lies in a code block, in display math, in the frontmatter or in a comment (see
+    /// ``excludesMarkers(_:)``). It is asked only for lines that look like a marker.
+    public static func analyze(_ text: String, isExcluded: (Int) -> Bool) -> Scan {
         let markers = candidates(in: Array(text.utf16))
-        guard !markers.isEmpty else { return [] }
-        let excluded = excludedRanges(in: text)
-        return conflicts(from: markers.filter { !isExcluded($0.range.lowerBound, in: excluded) })
+        guard !markers.isEmpty else { return Scan(conflicts: [], hasMarkerLines: false) }
+        let kept = markers.filter { !isExcluded($0.range.lowerBound) }
+        return Scan(conflicts: conflicts(from: kept), hasMarkerLines: true)
+    }
+
+    /// Whether a marker in a token of this kind is not a marker.
+    public static func excludesMarkers(_ kind: TokenKind) -> Bool {
+        switch kind {
+        case .codeBlock, .codeFence, .codeLanguage, .indentedCode, .mathBlock, .frontmatter, .frontmatterDelimiter,
+            .frontmatterKey, .comment:
+            true
+        default:
+            false
+        }
     }
 
     // MARK: Lines
@@ -102,21 +131,7 @@ public enum ConflictMarkers {
     // MARK: Code
 
     private static func excludedRanges(in text: String) -> [Range<Int>] {
-        var ranges: [Range<Int>] = []
-        for token in MarkdownTokenizer(text).tokens {
-            switch token.kind {
-            case .codeBlock, .codeFence, .codeLanguage, .indentedCode, .mathBlock, .frontmatter,
-                .frontmatterDelimiter, .frontmatterKey, .comment:
-                ranges.append(token.range)
-            default:
-                break
-            }
-        }
-        return ranges
-    }
-
-    private static func isExcluded(_ offset: Int, in ranges: [Range<Int>]) -> Bool {
-        ranges.contains { $0.contains(offset) }
+        MarkdownTokenizer(text).tokens.filter { excludesMarkers($0.kind) }.map(\.range)
     }
 
     // MARK: Conflicts

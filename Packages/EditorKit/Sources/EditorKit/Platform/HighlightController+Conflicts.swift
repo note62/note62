@@ -11,12 +11,34 @@ import UIKit
 /// The conflict markers Git left in a note (docs/03): the marker lines and the two sides are drawn on top of the
 /// styles of the tokens.
 extension HighlightController {
-    /// The four markers; an edit that touches none of them cannot start, end or change a conflict.
+    /// The four markers; an edit that touches none of them cannot start, end or change a conflict by itself.
     private static let markerStarts = ["<<<<<<<", "|||||||", "=======", ">>>>>>>"]
 
     /// Finds the conflicts of the whole text (the note was loaded).
     func loadConflicts() {
-        conflicts = isPlainText ? [] : ConflictMarkers.scan(storage.string)
+        guard !isPlainText else {
+            hasMarkerLines = false
+            setConflicts([])
+            return
+        }
+        let found = scanConflicts()
+        hasMarkerLines = found.hasMarkerLines
+        setConflicts(found.conflicts)
+    }
+
+    /// Scans the text with the tokens the editor has: only the lines that look like a marker are looked up.
+    private func scanConflicts() -> ConflictMarkers.Scan {
+        finishRecompute()
+        return ConflictMarkers.analyze(storage.string) { offset in
+            syntax.tokens(in: offset..<(offset + 1)).contains { ConflictMarkers.excludesMarkers($0.kind) }
+        }
+    }
+
+    /// Keeps the conflicts and tells the session when what the strip shows (how many, on which lines) changed.
+    private func setConflicts(_ new: [MergeConflict]) {
+        let changed = conflicts.map(\.line) != new.map(\.line)
+        conflicts = new
+        if changed { onConflictsChange?(new) }
     }
 
     /// Paints the markers and the sides of the conflicts that lie in `range`, after the tokens were painted.
@@ -28,20 +50,22 @@ extension HighlightController {
         }
     }
 
-    /// Finds the conflicts again after an edit, when it can matter: a note that has some, or an edit that touches
-    /// a line with a marker. Returns the range (in the text after the edit) whose conflict styling changed, so that
-    /// it is painted again; `nil` when nothing changed but the positions.
+    /// Finds the conflicts again after an edit, when it can matter: the note has some, has a line that looks like a
+    /// marker (an edit of a fence or of `$$` can bring it out of a code block or into one), or the edit touches a
+    /// line with a marker. Returns the range (in the text after the edit) whose conflict styling changed, so that it
+    /// is painted again; `nil` when nothing changed but the positions.
     func refreshConflicts(afterEdit edited: NSRange, oldLength: Int) -> Range<Int>? {
         guard !isPlainText else { return nil }
         let string = storage.string as NSString
-        if conflicts.isEmpty {
-            let lines = string.lineRange(for: edited)
-            let touched = string.substring(with: lines)
+        if conflicts.isEmpty, !hasMarkerLines {
+            let touched = string.substring(with: string.lineRange(for: edited))
             guard Self.markerStarts.contains(where: { touched.contains($0) }) else { return nil }
         }
         let old = conflicts
-        let new = ConflictMarkers.scan(storage.string)
-        conflicts = new
+        let found = scanConflicts()
+        hasMarkerLines = found.hasMarkerLines
+        let new = found.conflicts
+        setConflicts(new)
         let delta = edited.length - oldLength
         // Where a position of the text before the edit is after it.
         func moved(_ offset: Int) -> Int {
@@ -49,11 +73,17 @@ extension HighlightController {
             let result = offset < edited.location ? offset : (offset >= end ? offset + delta : edited.location)
             return min(max(result, 0), string.length)
         }
+        // The same conflict: the same parts, in the place the edit moved it to. Equal shapes alone would match
+        // a conflict that is gone with another that looks like it.
+        func same(_ before: MergeConflict, _ after: MergeConflict) -> Bool {
+            before.shape == after.shape && moved(before.range.lowerBound) == after.range.lowerBound
+                && moved(before.range.upperBound) == after.range.upperBound
+        }
         var first = 0
-        while first < old.count, first < new.count, old[first].shape == new[first].shape { first += 1 }
+        while first < old.count, first < new.count, same(old[first], new[first]) { first += 1 }
         var suffix = 0
         while suffix < min(old.count, new.count) - first {
-            guard old[old.count - 1 - suffix].shape == new[new.count - 1 - suffix].shape else { break }
+            guard same(old[old.count - 1 - suffix], new[new.count - 1 - suffix]) else { break }
             suffix += 1
         }
         let oldChanged = old[first..<(old.count - suffix)]

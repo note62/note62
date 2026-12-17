@@ -64,7 +64,9 @@ public final class GitSyncNotice {
         let root = root
         let detect = detect
         let inRepository = await OffMain.job { detect(root) }.value
-        guard inRepository, !store.wasShown(vault: vault) else { return }
+        // The view went away or the synchronization was switched off while the folders were looked at: the notice
+        // was not seen, so it is not used up.
+        guard !Task.isCancelled, inRepository, !store.wasShown(vault: vault) else { return }
         store.markShown(vault: vault)
         isShown = true
     }

@@ -87,6 +87,47 @@ import Testing
         #expect(firstDifference(storage, fresh) == nil)
     }
 
+    @Test func changingTheFenceBringsTheMarkersOut() {
+        let (storage, controller) = makeHighlighted("```\n<<<<<<< a\nx\n=======\ny\n>>>>>>> b\n```\n")
+        #expect(controller.conflicts.isEmpty)
+        storage.replaceCharacters(in: NSRange(location: 0, length: 3), with: "txt")
+        controller.styleAllNow()
+        #expect(controller.conflicts.count == 1)
+        #expect(background(storage, "x\n=") == expected(.highlightBG))
+        let (fresh, _) = makeHighlighted(storage.string)
+        #expect(firstDifference(storage, fresh) == nil)
+    }
+
+    @Test func removingOneOfTwoLookAlikeConflictsClearsIt() {
+        let block = "<<<<<<< a\nx\n=======\ny\n>>>>>>> b\n"
+        let (storage, controller) = makeHighlighted(block + "\n" + block)
+        #expect(controller.conflicts.count == 2)
+        storage.replaceCharacters(in: NSRange(location: 0, length: 10), with: "")
+        controller.styleAllNow()
+        #expect(controller.conflicts.count == 1)
+        #expect(background(storage, "x") == nil)
+        let (fresh, _) = makeHighlighted(storage.string)
+        #expect(firstDifference(storage, fresh) == nil)
+    }
+
+    @Test func theLinesOfTheConflictsAreReported() {
+        let storage = NSTextStorage()
+        let controller = HighlightController(storage: storage, style: makeStyle())
+        var reported: [[Int]] = []
+        controller.onConflictsChange = { reported.append($0.map(\.line)) }
+        controller.load(conflict)
+        controller.load("nic\n")
+        #expect(reported == [[1], []])
+        storage.replaceCharacters(in: NSRange(location: 0, length: 0), with: "<<<<<<< a\n=======\n>>>>>>> b\n")
+        controller.styleAllNow()
+        #expect(reported.last == [0])
+        // The label of the marker changed, not the lines: nobody needs to hear of it.
+        let count = reported.count
+        storage.replaceCharacters(in: NSRange(location: 9, length: 0), with: "b")
+        controller.styleAllNow()
+        #expect(reported.count == count)
+    }
+
     @Test func aPlainTextHasNoConflicts() {
         let (storage, controller) = makeHighlighted(conflict)
         controller.isPlainText = true
