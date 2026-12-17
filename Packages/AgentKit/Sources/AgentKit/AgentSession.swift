@@ -118,6 +118,8 @@ public actor AgentSession {
         self.systemPrompt = systemPrompt
     }
 
+    private static let defaultAnsweringRule = "- Answer in the language of the user. Keep answers short."
+
     public static let defaultSystemPrompt = """
         You are the assistant of Note62, a Markdown note taking app. You help the user with the notes of their \
         vault: you read them, search them, list their tasks, and change them.
@@ -155,7 +157,9 @@ public actor AgentSession {
             find a way around that.
             """
         let opening = instructions ?? defaultSystemPrompt.components(separatedBy: "\n\nRules:").first ?? ""
-        let base = opening + "\n\n" + rules
+        // The default prompt also tells how to answer; the person's own text decides that for itself.
+        let answering = instructions == nil ? "\n" + defaultAnsweringRule : ""
+        let base = opening + "\n\n" + rules + answering
         guard let vaultRules, !vaultRules.isEmpty else { return base }
         return base + "\n\n" + VaultRules.promptSection(vaultRules)
     }
