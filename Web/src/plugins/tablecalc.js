@@ -120,9 +120,12 @@ export function summarize(fn, spec, cells) {
   // the average has at least two decimals; the last one is rounded half away from zero
   // rounded once, at the precision the column shows; a money column without digits is rounded by its currency later
   const places = typeof spec.digits === "number" ? spec.digits : spec.type === "money" ? Math.max(scale, 12) : Math.max(scale, 2);
-  const count = BigInt(scaled.length);
-  const numerator = total * 10n ** BigInt(places - scale);
-  const half = count / 2n;
-  const avg = (numerator < 0n ? numerator - half : numerator + half) / count;
+  // total / count at `places` decimals: fewer places than the values have go into the denominator, so it is rounded once
+  const shift = places - scale;
+  const numerator = shift >= 0 ? total * 10n ** BigInt(shift) : total;
+  const denominator = BigInt(scaled.length) * (shift >= 0 ? 1n : 10n ** BigInt(-shift));
+  const magnitude = (numerator < 0n ? -numerator : numerator) * 2n + denominator;
+  const rounded = magnitude / (denominator * 2n);
+  const avg = numerator < 0n ? -rounded : rounded;
   return { type: spec.type, value: fromScaled(avg, places) };
 }

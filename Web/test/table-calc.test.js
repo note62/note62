@@ -92,6 +92,19 @@ describe("řazení", () => {
     expect(nbsp(foot(root)[0])).toBe("Average 0,0");
   });
 
+  it("vstup s více desetinnými místy než sloupec nespadne a zaokrouhlí jednou", () => {
+    const one = (src, labels) => nbsp(foot(hydrated(src, labels))[0]);
+    expect(one(withTypes(["number(1), avg"], rows(["1.25"])))).toBe("Average 1,3");
+    expect(one(withTypes(["number(1), avg"], rows(["-1.25"])))).toBe("Average -1,3");
+    expect(one(withTypes(["number(0), avg"], rows(["1.5", "2.5"])))).toBe("Average 2");
+    expect(one(withTypes(["number(0), avg"], rows(["-1.5", "-2.5"])))).toBe("Average -2");
+    expect(one(withTypes(["money(CZK, 0), avg"], rows(["10.49", "10.49"])))).toBe("Average 10 Kč");
+    expect(one(withTypes(["percent(0), avg"], rows(["0.4", "0.4"])))).toBe("Average 0 %");
+    expect(one(withTypes(["number(1), sum"], rows(["1.25", "1.25"])))).toBe("Součet 2,5");
+    expect(one(withTypes(["number(1), min"], rows(["-1.25", "3.333"])))).toBe("Minimum -1,3");
+    expect(one(withTypes(["number(1), max"], rows(["-1.25", "3.333"])))).toBe("Maximum 3,3");
+  });
+
   it("dlouhý sloupec nepadne na limitu argumentů", () => {
     const cells = Array.from({ length: 150000 }, () => ({ kind: "ok", value: "1.5" }));
     expect(summarize("sum", { type: "number" }, cells)).toEqual({ type: "number", value: "225000.0" });
