@@ -75,6 +75,14 @@ public struct CodeBlock: Sendable, Hashable {
         case markmap
         /// Any other language (or none).
         case other
+
+        /// The preview draws a block of this kind as a diagram (the one list of them: panels read it, not copy it).
+        public var isDiagram: Bool {
+            switch self {
+            case .mermaid, .plantuml, .graphviz, .markmap: true
+            case .tasks, .view, .other: false
+            }
+        }
     }
 
     public var kind: Kind

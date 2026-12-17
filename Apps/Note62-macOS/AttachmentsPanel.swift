@@ -92,7 +92,8 @@ private struct AttachmentRow: View {
     }
 
     private var detail: String? {
-        item.isDiagramBlock && !item.name.isEmpty ? item.name : nil
+        guard item.isDiagramBlock, let kind = item.blockKindName else { return nil }
+        return item.name.isEmpty ? kind : "\(kind) · \(item.name)"
     }
 
     private var previewURL: URL? {
