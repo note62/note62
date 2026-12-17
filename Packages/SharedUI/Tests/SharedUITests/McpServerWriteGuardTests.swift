@@ -170,7 +170,7 @@ private typealias JSONValue = MCPKit.JSONValue
         #expect(try await history.versions(of: "A.md").count == 1)
 
         // What `lockNotes` does before the first file is encrypted: it tells the observers of the protection.
-        for observer in session.observers.protection.values { observer(["A.md"]) }
+        try await session.protectHistory(of: ["A.md"])
         var gone = false
         for _ in 0..<100 where !gone {
             gone = (try? await history.versions(of: "A.md").isEmpty) ?? false
@@ -196,7 +196,7 @@ private typealias JSONValue = MCPKit.JSONValue
         // The server is off (and so are the writes), the window only shows the vault.
         let model = try makeModel(support: support)
         model.attach(session: session, owner: NSObject())
-        for observer in session.observers.protection.values { observer(["A.md"]) }
+        try await session.protectHistory(of: ["A.md"])
         var gone = false
         for _ in 0..<100 where !gone {
             gone = (try? await history.versions(of: "A.md").isEmpty) ?? false
@@ -227,6 +227,35 @@ private typealias JSONValue = MCPKit.JSONValue
         #expect(try await history.versions(of: "A.md").map(\.reason) == [.replacedByRemote])
         #expect(try await history.versions(of: "Stays.md").count == 1)
         #expect(try await history.versions(of: "Gone.md").count == 1)
+    }
+
+    @Test func aLockIsRefusedWhenTheAgentVersionsCannotBeForgotten() async throws {
+        let folder = try TempFolder()
+        try folder.write("A.md", "# A\n\nText\n")
+        let support = try TempFolder()
+        let session = try await makeIndexedSession(folder)
+        let directory = VaultSupportFolders.history(applicationSupport: support.url, vaultID: session.vault.id)
+        let agent = AgentVaultHistory(directory: directory)
+        _ = try await agent.preserve(
+            path: "A.md", data: Data("# A\n\nStarý text\n".utf8), tool: "edit_note", protecting: [])
+        let history = SharedVersionHistories.history(directory: directory, deviceName: "test")
+        let model = try makeModel(support: support)
+        model.attach(session: session, owner: NSObject())
+
+        // The folder of the history cannot be written (the permissions changed): nothing can be forgotten.
+        let files = FileManager.default
+        try files.setAttributes([.posixPermissions: 0o500], ofItemAtPath: directory.path)
+        defer { try? files.setAttributes([.posixPermissions: 0o700], ofItemAtPath: directory.path) }
+        var refused = false
+        do { try await session.protectHistory(of: ["A.md"]) } catch NoteLockFailure.failed { refused = true }
+        #expect(refused, "the lock goes on although the plain text is still in the history")
+        #expect(try await history.versions(of: "A.md").count == 1)
+
+        // Once the folder can be written again, the lock goes through and nothing readable is left.
+        try files.setAttributes([.posixPermissions: 0o700], ofItemAtPath: directory.path)
+        try await session.protectHistory(of: ["A.md"])
+        #expect(try await history.versions(of: "A.md").isEmpty)
+        session.stop()
     }
 
     @Test func anotherNoteTypedMeanwhileKeepsTheSharedAttachmentInPlace() async throws {

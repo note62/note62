@@ -300,7 +300,11 @@ public actor StoredVersionHistory: VersionHistory {
             var current = try await loadedIndex()
             let before = current.versions.count
             current.versions.removeAll { versionIDs.contains($0.id) }
-            guard current.versions.count != before else { return 0 }
+            guard current.versions.count != before else {
+                // Nothing to forget, but what an earlier forgetting left behind (a blob whose version is gone) goes now.
+                if !leftoversKnownClean { try await deleteUnusedBlobs(of: current) }
+                return 0
+            }
             try await storage.saveIndex(current)
             index = current
             try await deleteUnusedBlobs(of: current)
