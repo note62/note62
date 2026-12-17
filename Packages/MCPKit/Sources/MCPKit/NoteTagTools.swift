@@ -270,7 +270,7 @@ extension NoteWriter {
         for path in paths {
             try Task.checkCancellation()
             do {
-                let done = try await modify(tool: "rename_tag", path: path) { current in
+                let done = try await modify(tool: "rename_tag", path: path, protecting: versions) { current in
                     guard let change = try retagged(current, decide) else { return nil }
                     return NoteChange(text: change.text, summary: "renamed the tag (\(change.count) place(s))")
                 }

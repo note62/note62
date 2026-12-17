@@ -197,6 +197,7 @@ extension NoteWriter {
             texts[note] = text
         }
         try Task.checkCancellation()
+        let checked = contents
         let (vault, policy, kept, moment) = (vault, policy, texts, configuration.notes.clock())
         let maxBytes = configuration.notes.maxFileBytes
         let trashed: String
@@ -204,6 +205,9 @@ extension NoteWriter {
             // Inside the serializer no other writer changes the folder: it goes only while it holds what was kept.
             trashed = try await configuration.serializer.exclusively {
                 try policy.allowed(path)
+                // Something that came into the folder since it was checked has no copy in the history.
+                let now = try self.inspectFolder(path)
+                guard now.notes == checked.notes, now.files == checked.files else { throw VaultError.conflict(path) }
                 for (note, text) in kept {
                     try policy.allowed(note)
                     guard let now = try? vault.readNote(at: note, maxBytes: maxBytes),
@@ -234,13 +238,15 @@ extension NoteWriter {
 
     /// The notes outside the folder whose links point into it (and now point nowhere).
     private func brokenLinks(toFolder path: String, contents: FolderContents) async throws -> BrokenLinks {
+        let notes = configuration.notes
+        _ = try await VaultIndexer(vault: notes.vault, index: notes.index).sync()
         var sources = Set<String>()
         for note in contents.notes {
-            let found = try await brokenLinks(toNote: note)
+            let found = try await brokenLinks(toNote: note, syncing: false)
             sources.formUnion(found.notes.filter { !NoteAccess.isInFolder($0, path) })
         }
         for file in contents.files {
-            let found = try await brokenLinks(toFile: file)
+            let found = try await brokenLinks(toFile: file, syncing: false)
             sources.formUnion(found.notes.filter { !NoteAccess.isInFolder($0, path) })
         }
         return BrokenLinks(links: nil, notes: sources.sorted())

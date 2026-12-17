@@ -192,7 +192,7 @@ struct NoteWriter: Sendable {
     /// Replaces the text of an existing note with what `change` makes of it. `change` runs again on the new text when
     /// the note changed meanwhile, so it must be a pure function of its input.
     func modify(
-        tool: String, path: String, change: (String) throws -> NoteChange?
+        tool: String, path: String, protecting: [String] = [], change: (String) throws -> NoteChange?
     ) async throws -> WriteDone {
         try policy.existing(path)
         for _ in 0..<configuration.maxAttempts {
@@ -211,7 +211,7 @@ struct NoteWriter: Sendable {
             let version: String?
             do {
                 version = try await configuration.history.preserve(
-                    path: path, data: Data((prefix + current).utf8), tool: tool, protecting: [])
+                    path: path, data: Data((prefix + current).utf8), tool: tool, protecting: protecting)
             } catch {
                 configuration.log("history failed for \(tool): \(error)")
                 throw ToolError("The version history is not available, so the note was not changed.")

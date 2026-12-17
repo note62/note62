@@ -238,9 +238,9 @@ extension NoteWriter {
 
     /// The notes whose links point to the note and now point nowhere. The index is brought up to date first. Notes that
     /// agents cannot see are not counted, as in `get_backlinks`.
-    func brokenLinks(toNote path: String) async throws -> BrokenLinks {
+    func brokenLinks(toNote path: String, syncing: Bool = true) async throws -> BrokenLinks {
         let notes = configuration.notes
-        _ = try await VaultIndexer(vault: notes.vault, index: notes.index).sync()
+        if syncing { _ = try await VaultIndexer(vault: notes.vault, index: notes.index).sync() }
         guard let note = try await notes.index.note(atPath: path) else { return BrokenLinks(links: 0, notes: []) }
         let links = try await notes.index.backlinks(to: note.id).filter { access.canReveal($0.source.path) }
         var seen = Set<String>()
@@ -248,9 +248,9 @@ extension NoteWriter {
         return BrokenLinks(links: links.count, notes: sources)
     }
 
-    func brokenLinks(toFile path: String) async throws -> BrokenLinks {
+    func brokenLinks(toFile path: String, syncing: Bool = true) async throws -> BrokenLinks {
         let notes = configuration.notes
-        _ = try await VaultIndexer(vault: notes.vault, index: notes.index).sync()
+        if syncing { _ = try await VaultIndexer(vault: notes.vault, index: notes.index).sync() }
         let sources = try await notes.index.notesLinking(toAttachment: path).filter { access.canReveal($0) }.sorted()
         return BrokenLinks(links: nil, notes: sources)
     }

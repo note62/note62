@@ -259,6 +259,27 @@ struct TagAndFolderToolsTests {
         #expect(env.audit.entries.last?.outcome == .conflict)
     }
 
+    @Test func deleteFolderDoesNotTakeANoteThatArrivedMeanwhile() async throws {
+        let env = try await WriteEnv()
+        try env.env.write("Gone/One.md", "One\n")
+        let root = env.root
+        env.history.onPreserve { _ in
+            try? Data("New\n".utf8).write(to: root.appendingPathComponent("Gone/Arrived.md"))
+        }
+        let result = await env.call("delete_folder", ["path": "Gone"])
+        #expect(result.isError, "\(result.text)")
+        #expect(env.exists("Gone/Arrived.md") && env.exists("Gone/One.md"))
+    }
+
+    @Test func renameTagProtectsTheVersionsOfEarlierNotes() async throws {
+        let env = try await WriteEnv()
+        try env.env.write("A.md", "#t\n")
+        try env.env.write("B.md", "#t\n")
+        let result = await env.call("rename_tag", ["from": "t", "to": "u"])
+        #expect(!result.isError, "\(result.text)")
+        #expect(env.history.protectedLists.map(\.count) == [0, 1])
+    }
+
     @Test func folderToolsOnlyProposeInProposalMode() async throws {
         let env = try await WriteEnv(proposals: true)
         try env.env.write("Gone/One.md", "One\n")
