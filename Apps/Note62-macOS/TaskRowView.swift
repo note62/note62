@@ -21,6 +21,7 @@ struct TaskRowView: View {
     private var isMuted: Bool { isClosed || task.state == .postponed }
 
     var body: some View {
+        let chrome = chrome.inState(hovering: hovering)
         // One line per task: the marker, the text (it gives way first), the date, tags and repeat, and the note at
         // the right end. The note link is never hidden: when the row is narrow the text gives way, then the folder
         // of the link; the name of the note stays.

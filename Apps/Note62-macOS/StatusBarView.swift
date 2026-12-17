@@ -187,6 +187,7 @@ struct StatusItemButton<Label: View>: View {
     }
 
     var body: some View {
+        let chrome = chrome.inState(hovering: hovering && isEnabled)
         Button(action: action) {
             label()
                 .foregroundStyle(hovering && isEnabled ? chrome.text : chrome.parts.statusBarIcon)

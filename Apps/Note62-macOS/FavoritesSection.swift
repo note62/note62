@@ -131,6 +131,7 @@ private struct FavoriteRow: View {
     private var folder: String { VaultPath.parent(of: path) }
 
     var body: some View {
+        let chrome = chrome.inState(selected: isSelected, hovering: hovering)
         HStack(spacing: 6) {
             // As tall as the two lines of text (name and folder), centered against them.
             AppIconView(item.map(SidebarRow.symbol(for:)) ?? .note, size: 20)

@@ -471,6 +471,7 @@ struct SidebarRow: View {
     }
 
     var body: some View {
+        let chrome = chrome.inState(selected: isSelected, hovering: hovering)
         HStack(spacing: 4) {
             if row.item.isFolder {
                 Button(action: toggle) {

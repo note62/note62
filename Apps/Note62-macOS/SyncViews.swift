@@ -49,6 +49,7 @@ struct SyncPill: View {
     private var indicator: SyncIndicator { service?.indicator ?? .off }
 
     var body: some View {
+        let chrome = chrome.inState(hovering: hovering)
         Button {
             showsPopover.toggle()
         } label: {

@@ -81,6 +81,7 @@ struct SavedViewRow: View {
 
     var body: some View {
         let isOpen = session.openView?.name == item.name
+        let chrome = chrome.inState(selected: isOpen, hovering: hovering)
         HStack(spacing: 8) {
             AppIconView(item.isReadable ? symbol : .alert, size: 13)
                 .foregroundStyle(item.isReadable ? chrome.muted : chrome.dangerText)

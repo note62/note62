@@ -117,6 +117,7 @@ private struct InspectorTabButton: View {
     @State private var hovering = false
 
     var body: some View {
+        let chrome = chrome.inState(selected: isSelected, hovering: hovering)
         Button(action: action) {
             AppIconView(item.symbol, size: 14.5)
                 .foregroundStyle(
@@ -307,6 +308,7 @@ struct PanelRowStyle: ViewModifier {
 
     func body(content: Content) -> some View {
         content
+            .environment(\.chrome, chrome.inState(selected: isSelected, hovering: hovering))
             .padding(.horizontal, 8)
             .frame(maxWidth: .infinity, alignment: .leading)
             .background(

@@ -176,14 +176,18 @@ extension ThemePalette {
     /// the part and on the tile over it. When none does, the tile is dropped (transparent) and the foreground is the
     /// verified one of the part: an unchecked pair is never used.
     static func resolveState(
-        options: [(tile: RGBA, foreground: RGBA)], minimum: Double, on background: RGBA, fallback: RGBA
+        options: [(tile: RGBA, foreground: RGBA)], minimum: Double, on background: RGBA, fallback: RGBA,
+        alsoOnTile: [(color: RGBA, minimum: Double)] = []
     ) -> (tile: RGBA, foreground: RGBA) {
         func holds(_ color: RGBA, _ base: RGBA) -> Bool {
             Contrast.ratio(color.composited(over: base), base) >= minimum
         }
         for option in options {
             let tile = option.tile.composited(over: background)
-            if holds(option.foreground, background) && holds(option.foreground, tile) { return option }
+            let extras = alsoOnTile.allSatisfy {
+                Contrast.ratio($0.color.composited(over: tile), tile) >= $0.minimum
+            }
+            if holds(option.foreground, background) && holds(option.foreground, tile) && extras { return option }
         }
         let foreground = resolveForeground(on: background, candidates: [fallback], minimum: minimum)
         return (RGBA(red: 0, green: 0, blue: 0, alpha: 0), foreground)
@@ -205,18 +209,22 @@ extension ThemePalette {
         func ownTiles(_ amounts: [Double]) -> [RGBA] { amounts.map { foreground.withAlpha($0) } }
         // The state backgrounds (pointer, selection) and the foreground drawn on each are chosen together, by one
         // function: the token of the theme when some foreground holds on it, else a tile derived for the part.
-        let themeHover = defined.contains(.hoverBG) && !part.alwaysOwnHover ? [resolved[.hoverBG]] : []
-        let hoverState = Self.resolveState(
-            options: (themeHover + ownTiles([0.10, 0.06, 0.03])).flatMap { tile in
-                [part.text, foreground].map { (tile: tile, foreground: $0) }
-            }, minimum: Contrast.aaNormalText, on: background, fallback: foreground)
-        let hover = hoverState.tile
-        let text = hoverState.foreground
-        // The muted color must read on the bar (3 : 1); the tile under the pointer is only a faint tint.
+        // The foregrounds that views draw on the tile without being able to change with the state (the muted text of
+        // a row, the red of a failure) must hold on the tile as well.
         let muted =
             [part.muted, faded(0.7), faded(0.85)].first {
                 ratio($0) >= part.mutedMinimum
             } ?? foreground
+        let dangerText = Self.readableDanger(
+            dark: isDark, minimum: Contrast.aaNormalText, over: background, text: true, else: foreground)
+        let themeHover = defined.contains(.hoverBG) && !part.alwaysOwnHover ? [resolved[.hoverBG]] : []
+        let hoverState = Self.resolveState(
+            options: (themeHover + ownTiles([0.10, 0.06, 0.03])).flatMap { tile in
+                [part.text, foreground].map { (tile: tile, foreground: $0) }
+            }, minimum: Contrast.aaNormalText, on: background, fallback: foreground,
+            alsoOnTile: [(muted, Contrast.aaLargeText), (dangerText, Contrast.aaNormalText)])
+        let hover = hoverState.tile
+        let text = hoverState.foreground
         let accent = resolved[.accent]
         let themeSelection = part.alwaysOwnHover ? [] : [(tile: part.selectedTile, foreground: part.selectedText)]
         let selectionState = Self.resolveState(
@@ -231,8 +239,6 @@ extension ThemePalette {
         let danger = Self.readableDanger(
             dark: isDark, minimum: Contrast.aaLargeText, over: background, text: false, else: foreground)
         let status = Self.statusColors(dark: isDark, tokens: resolved, over: background, fallback: text)
-        let dangerText = Self.readableDanger(
-            dark: isDark, minimum: Contrast.aaNormalText, over: background, text: true, else: foreground)
         let hairlineOriginal = part.hairline ?? resolved[.divider]
         func visible(_ line: RGBA) -> RGBA {
             ratio(line) >= Self.lineContrast ? line : foreground.withAlpha(0.25).composited(over: background)
@@ -256,6 +262,8 @@ extension ThemePalette {
         palette.apply(found)
         palette.background = found.background.color
         palette.base = found.background
+        palette.origin = .palette(page)
+        palette = palette.withStates()
         // A surface is derived from the page like a part is: the page palette inside it is the original one.
         palette.origin = .palette(page)
         return palette
@@ -336,7 +344,7 @@ extension ThemePalette {
         palette.background = found.background.color
         palette.base = found.background
         palette.origin = .palette(page)
-        return palette
+        return palette.withStates()
     }
 
     /// The foregrounds on a tint composed over the background of this palette. `background` is the color the
@@ -457,13 +465,27 @@ extension ThemePalette {
     mutating func applyParts(_ adjusted: [PartKey: RGBA]) {
         for (key, color) in adjusted {
             switch key {
-            case .treeFolder: parts.treeFolder = color.color
-            case .treeFile: parts.treeFile = color.color
-            case .treeIcon: parts.treeIcon = color.color
-            case .noteBarText: parts.noteBarText = color.color
-            case .inspectorTabIcon: parts.inspectorTabIcon = color.color
-            case .inspectorTabIconActive: parts.inspectorTabIconActive = color.color
-            case .statusBarIcon: parts.statusBarIcon = color.color
+            case .treeFolder:
+                parts.treeFolder = color.color
+                members.treeFolder = color
+            case .treeFile:
+                parts.treeFile = color.color
+                members.treeFile = color
+            case .treeIcon:
+                parts.treeIcon = color.color
+                members.treeIcon = color
+            case .noteBarText:
+                parts.noteBarText = color.color
+                members.noteBarText = color
+            case .inspectorTabIcon:
+                parts.inspectorTabIcon = color.color
+                members.inspectorTabIcon = color
+            case .inspectorTabIconActive:
+                parts.inspectorTabIconActive = color.color
+                members.inspectorTabIconActive = color
+            case .statusBarIcon:
+                parts.statusBarIcon = color.color
+                members.statusBarIcon = color
             }
         }
     }
@@ -491,6 +513,17 @@ extension ThemePalette {
         success = foregrounds.success.color
         warning = foregrounds.warning.color
         statusRGBA = ["success": foregrounds.success, "warning": foregrounds.warning]
+        members.text = foregrounds.text
+        members.muted = foregrounds.muted
+        members.faint = foregrounds.faint
+        members.accent = foregrounds.accent
+        members.danger = foregrounds.danger
+        members.dangerText = foregrounds.dangerText
+        members.success = foregrounds.success
+        members.warning = foregrounds.warning
+        members.accentText = foregrounds.accentText
+        members.hoverTile = foregrounds.hover
+        members.selectionTile = foregrounds.selection
         faint = foregrounds.faint.color
         border = foregrounds.border.color
         hairline = foregrounds.hairline.color

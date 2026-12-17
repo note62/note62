@@ -258,7 +258,7 @@ import ThemeKit
         // The tokens the views read directly: `adjustedParts`, checked below.
         "parts",
         // The inner state of the palette.
-        "areas", "resolved", "defined", "isDark", "origin", "baseColor", "statusRGBA",
+        "areas", "resolved", "defined", "isDark", "origin", "baseColor", "statusRGBA", "members", "states",
     ]
 
     /// Fails when somebody adds a member to `ThemePalette` and puts it in neither list: it would be drawn in the
@@ -647,6 +647,106 @@ import ThemeKit
             options: [(tile: white, foreground: white), (tile: white.withAlpha(0.1), foreground: white)], minimum: 4.5,
             on: black, fallback: white)
         #expect(kept.tile.alpha == 0.1)
+    }
+
+    // MARK: - The foregrounds drawn in a state
+
+    private static var generalMembers: [WritableKeyPath<ThemePalette.Members, RGBA>] {
+        [
+            \.text, \.muted, \.faint, \.accent, \.danger, \.dangerText, \.success, \.warning,
+        ]
+    }
+
+    /// Every foreground a row draws in a state is one that holds on the tile of the state and on the part itself.
+    private func expectStateReadable(_ palette: ThemePalette, _ name: String) {
+        for (state, tile) in [
+            ("hover", palette.members.hoverTile), ("selected", palette.members.selectionTile),
+        ] {
+            let row = palette.inState(selected: state == "selected", hovering: state == "hover")
+            let bar = palette.base
+            let onTile = tile.composited(over: bar)
+            for entry in ThemePalette.Members.minimums {
+                let color = row.members[keyPath: entry.path]
+                #expect(Self.drawnRatio(color, onTile) >= entry.minimum, "\(entry.path) on \(state) tile \(name)")
+                // Under the pointer the row stays on the part: its foregrounds hold there too (not the ones of another part).
+                if state == "hover" && Self.generalMembers.contains(entry.path) {
+                    #expect(Self.drawnRatio(color, bar) >= entry.minimum, "\(entry.path) on the part \(state) \(name)")
+                }
+            }
+        }
+    }
+
+    /// The table of the foregrounds of a state covers every foreground the palette keeps as a number: a new member
+    /// of `Members` that is not in the table fails here, and so does the palette of a state that does not use it.
+    @Test func theStateTableCoversEveryForegroundOfTheMembers() {
+        let labels = Set(Mirror(reflecting: palette(.note62, .light).members).children.compactMap(\.label))
+        let tiles: Set<String> = ["hoverTile", "selectionTile"]
+        #expect(ThemePalette.Members.minimums.count == labels.subtracting(tiles).count)
+        // And the colors of a state palette are those members.
+        let row = palette(.note62, .light).inState(selected: true)
+        #expect(row.text == row.members.text.color && row.parts.treeFile == row.members.treeFile.color)
+    }
+
+    /// The scenario of the review: a black sidebar with white text, and the name of a file, the muted text and the
+    /// pointer tile all the same gray: the white text holds on the tile, the name and the icons do not.
+    @Test func theNameOfAFileAndTheIconsOfAHeaderReadOnThePointerTile() throws {
+        let json = """
+            {"id": "parts", "name": "Parts", "version": "1.0.0", "appearances": ["light"],
+             "tokens": {"light": {"sidebar": {"bg": "#000000", "fg": "#FFFFFF", "muted": "#757575"},
+               "tree": {"file": "#757575"}, "hover": {"bg": "#757575"}}}}
+            """
+        let base = palette(try Theme(json: Data(json.utf8)), .light).scoped(to: .sidebar)
+        let row = base.inState(hovering: true)
+        let tile = base.members.hoverTile.composited(over: base.base)
+        #expect(Self.drawnRatio(row.members.treeFile, tile) >= 4.5)
+        #expect(Self.drawnRatio(row.members.muted, tile) >= 3)
+        #expect(Self.drawnRatio(row.members.text, tile) >= 4.5)
+        // The tile of the theme (the same gray as the name) would have hidden the name: the base name on it is 1 : 1,
+        // so the part gets a tile derived for it.
+        let themeTile = try #require(RGBA(hex: "#757575"))
+        #expect(Self.drawnRatio(base.members.treeFile, themeTile) < 1.5)
+        #expect(base.members.hoverTile != themeTile)
+        #expect(row.parts.treeFile != base.parts.treeFile)
+    }
+
+    /// A view that draws the tile of a state (`chrome.hover`, `chrome.accentSoft` as a selection) takes the foregrounds
+    /// from the palette of the state (`inState`), not from the base palette: the tile and its foregrounds are chosen
+    /// together. Windows with their own palette and the fields of the page are not rows of a part.
+    @Test func everyViewThatDrawsAStateTileUsesThePaletteOfTheState() throws {
+        let exempt: Set<String> = [
+            "ConflictsWindow.swift", "PropertiesPanel.swift", "SettingsView.swift", "AgentSettingsView.swift",
+            "AgentPanelView.swift", "AgentComposerImages.swift", "IndexingStatus.swift", "ViewTableView.swift",
+        ]
+        let root = URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingLastPathComponent()
+            .deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
+        let folder = root.appendingPathComponent("Apps/Note62-macOS")
+        let files = try FileManager.default.contentsOfDirectory(atPath: folder.path).filter { $0.hasSuffix(".swift") }
+        for file in files where !exempt.contains(file) {
+            let text = try appSource(file)
+            let drawsTile = text.contains("? chrome.hover") || text.contains("chrome.hover : .clear")
+            if drawsTile { #expect(text.contains(".inState("), "\(file) draws a state tile with the base foregrounds") }
+        }
+    }
+
+    /// Every part x both states x hostile global state tokens.
+    @Test(arguments: [
+        (Appearance.light, "#000000", "#FFFFFF", "#757575"), (Appearance.light, "#FFFFFF", "#000000", "#757575"),
+        (Appearance.dark, "#FFFFFF", "#000000", "#FFFFFF"), (Appearance.dark, "#000000", "#FFFFFF", "#000000"),
+        (Appearance.light, "#808080", "#FFFFFF", "#808080"),
+    ])
+    func everyForegroundInEveryStateOfEveryPartHolds(
+        appearance: Appearance, background: String, foreground: String, state: String
+    ) throws {
+        for (area, tokens) in Self.coloredAreas {
+            let hostile =
+                tokens + ", \"hover\": {\"bg\": \"\(state)\"}"
+                + ", \"tree\": {\"file\": \"\(state)\", \"folder\": \"\(state)\", \"icon\": \"\(state)\","
+                + " \"selection\": {\"bg\": \"\(state)\", \"fg\": \"\(state)\"}}"
+            let theme = try coloredTheme(hostile, background: background, foreground: foreground, appearance)
+            expectStateReadable(
+                palette(theme, appearance).scoped(to: area),
+                "\(appearance) \(area) \(background)/\(foreground)/\(state)")
+        }
     }
 
     /// What the card of the external changes drew before: the text of the panel (white) on "removed" at 50 % over the

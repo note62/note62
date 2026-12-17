@@ -125,6 +125,7 @@ private struct TagListRowView: View {
     @State private var hovering = false
 
     var body: some View {
+        let chrome = chrome.inState(hovering: hovering)
         HStack(spacing: 6) {
             Button(action: search) {
                 HStack(spacing: 6) {
@@ -199,6 +200,7 @@ private struct TaskViewListRow: View {
     @State private var hovering = false
 
     var body: some View {
+        let chrome = chrome.inState(selected: isSelected, hovering: hovering)
         HStack(spacing: 8) {
             if let symbol {
                 AppIconView(symbol, size: 13)
@@ -292,6 +294,7 @@ struct SidebarFooterRow<Title: View, Trailing: View>: View {
     @Environment(\.chrome) private var chrome
 
     var body: some View {
+        let chrome = chrome.inState(hovering: hovering)
         HStack(spacing: 6) {
             AppIconView(icon, size: 13)
                 .foregroundStyle(chrome.muted)

@@ -140,6 +140,7 @@ private struct RibbonButton: View {
     @State private var hovering = false
 
     var body: some View {
+        let chrome = chrome.inState(selected: isSelected, hovering: hovering)
         Button(action: action) {
             AppIconView(symbol, size: 16.5)
                 .foregroundStyle(isSelected ? chrome.accentText : (hovering ? chrome.text : chrome.muted))
@@ -183,6 +184,7 @@ struct HeaderIcon: View {
     @State private var hovering = false
 
     var body: some View {
+        let chrome = chrome.inState(hovering: hovering && isEnabled)
         AppIconView(symbol, size: 15)
             .foregroundStyle(chrome.muted.opacity(isEnabled ? 1 : 0.4))
             .frame(width: 20, height: 20)

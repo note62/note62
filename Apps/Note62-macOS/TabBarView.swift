@@ -168,6 +168,7 @@ private struct TabItemView: View {
     static let width: CGFloat = 148
 
     var body: some View {
+        let chrome = chrome.inState(hovering: hovering && !isActive)
         HStack(spacing: 6) {
             if let viewSymbol {
                 AppIconView(viewSymbol, size: 12).accessibilityHidden(true)
