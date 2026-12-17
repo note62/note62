@@ -375,11 +375,12 @@ private func quotedKey(_ line: Substring, quote: Character) -> (key: String, res
     return nil
 }
 
+// swiftlint:disable cyclomatic_complexity function_body_length
 /// Whether a YAML anchor (`&a`) or alias (`*a`) starts a node anywhere in the frontmatter lines. It follows the YAML
 /// tokens instead of searching the text: a `*` or `&` inside a quoted string, a comment, a block scalar or a plain
 /// word (`a*b`) is not one. A node starts at the beginning of a value, after a sequence dash or a mapping key, and
 /// after `[`, `{`, `,` or `:` in a flow collection.
-func frontmatterUsesAnchors(_ lines: [Substring]) -> Bool {  // swiftlint:disable:this cyclomatic_complexity
+func frontmatterUsesAnchors(_ lines: [Substring]) -> Bool {
     func isNameStart(_ character: Character?) -> Bool {
         guard let character else { return false }
         return character.isLetter || character.isNumber || character == "_" || character == "-"
@@ -387,6 +388,9 @@ func frontmatterUsesAnchors(_ lines: [Substring]) -> Bool {  // swiftlint:disabl
     var flowDepth = 0
     var quote: Character?  // the quote of a string that continues from the previous line
     var blockParentIndent: Int?  // the indent of the line that opened a block scalar
+    var expectNode = true
+    var nodeIndent = 0  // the indent of the line where the current block node started
+    var afterQuote = false  // the previous token was a quoted string
     for line in lines {
         let chars = Array(line)
         let indent = chars.prefix(while: { $0 == " " || $0 == "\t" }).count
@@ -394,7 +398,13 @@ func frontmatterUsesAnchors(_ lines: [Substring]) -> Bool {  // swiftlint:disabl
             if indent == chars.count || indent > parent { continue }
             blockParentIndent = nil
         }
-        var expectNode = quote == nil
+        if quote == nil, flowDepth == 0 {
+            // An indented line after a plain value continues it; its first characters are text, not a node start.
+            if expectNode || indent <= nodeIndent {
+                expectNode = true
+                nodeIndent = indent
+            }
+        }
         var index = 0
         while index < chars.count {
             let character = chars[index]
@@ -405,11 +415,18 @@ func frontmatterUsesAnchors(_ lines: [Substring]) -> Bool {  // swiftlint:disabl
                 if open == "\"", character == "\\" {
                     index += 1
                 } else if character == open {
-                    if open == "'", next == "'" { index += 1 } else { quote = nil }
+                    if open == "'", next == "'" {
+                        index += 1
+                    } else {
+                        quote = nil
+                        afterQuote = true
+                    }
                 }
                 continue
             }
             if character == " " || character == "\t" { continue }
+            let wasQuoted = afterQuote
+            afterQuote = false
             if character == "#", previousIsSpace { break }
             let endsIndicator = next == nil || next == " " || next == "\t"
             if expectNode {
@@ -439,7 +456,8 @@ func frontmatterUsesAnchors(_ lines: [Substring]) -> Bool {  // swiftlint:disabl
                 switch character {
                 case ",": expectNode = true
                 case "]", "}": flowDepth = max(0, flowDepth - 1)
-                case ":": if endsIndicator || next == "," || next == "]" || next == "}" { expectNode = true }
+                case ":":
+                    if wasQuoted || endsIndicator || next == "," || next == "]" || next == "}" { expectNode = true }
                 default: break
                 }
             } else if character == ":", endsIndicator {
@@ -449,6 +467,7 @@ func frontmatterUsesAnchors(_ lines: [Substring]) -> Bool {  // swiftlint:disabl
     }
     return false
 }
+// swiftlint:enable cyclomatic_complexity function_body_length
 
 /// A frontmatter this tool does not edit line by line: an indented mapping, or anchors and aliases (`&a`, `*a`), which
 /// a replaced line could leave dangling.

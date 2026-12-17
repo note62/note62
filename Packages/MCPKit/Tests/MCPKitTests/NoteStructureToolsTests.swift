@@ -318,6 +318,10 @@ import VaultKit
             "key: !!str &a value",
             "text: |\n  plain\nalias: *a",
             "title: \"ok\" \nkey: *a",
+            "source: {\"k\":&a value}",
+            "copy: {\"k\":*a}",
+            "title: hello\n  \"world\nsource: &a value\ncopy: *a",
+            "flow: [\n  x,\n  *a\n]",
         ]
         for body in real {
             #expect(frontmatterUsesAnchors(body.split(separator: "\n", omittingEmptySubsequences: false)), "\(body)")
