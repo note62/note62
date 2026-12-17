@@ -8,7 +8,6 @@ import SwiftUI
 /// and the comparison with the text of the note.
 struct NoteHistoryButton: View {
     let session: VaultSession
-    @Environment(\.chrome) private var chrome
     @Environment(\.gitState) private var git
     @State private var shown = false
 
@@ -27,7 +26,7 @@ struct NoteHistoryButton: View {
                     model: NoteHistoryModel(
                         path: path, currentText: note.text, vaultID: session.vault.id, git: git)
                 )
-                .environment(\.chrome, chrome)
+                .solidPopover()
             }
         }
     }
