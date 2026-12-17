@@ -39,6 +39,8 @@ struct CodeLineRun {
     var atKeyStart = true
     /// The mark just scanned (`- `) leaves a key possible after it.
     var keepKeyStart = false
+    /// HTML: inside a tag, from its name up to the `>`.
+    var inTag = false
     /// Where a shell `${` found no `}` up to the end of the line.
     var noBraceFrom = Int.max
 
@@ -60,9 +62,14 @@ struct CodeLineRun {
         case .none: break
         case .blockComment: closeBlockComment(opening: lo, from: lo)
         case .markupComment: closeMarkupComment(opening: lo, from: lo)
-        case .string(let quote, let triple): scanString(opening: lo, quote: quote, triple: triple, from: lo)
+        case .markupTag: inTag = true
+        case .string(let quote, let triple):
+            scanString(opening: lo, quote: quote, triple: triple, from: lo)
+            // An attribute value that went over lines: the tag goes on after it.
+            inTag = language == .html
         }
         while i < hi { step() }
+        if inTag, state == .none { state = .markupTag }
     }
 
     private mutating func step() {
@@ -98,6 +105,11 @@ struct CodeLineRun {
     static func isIdentStart(_ ch: UInt16?) -> Bool {
         guard let ch else { return false }
         return (ch >= 0x41 && ch <= 0x5A) || (ch >= 0x61 && ch <= 0x7A) || ch == 0x5F || ch > 0x7F
+    }
+
+    static func isHexDigit(_ ch: UInt16?, hex: Bool) -> Bool {
+        guard let ch else { return false }
+        return isDigit(ch) || (hex && ((ch >= 0x41 && ch <= 0x46) || (ch >= 0x61 && ch <= 0x66)))
     }
 
     static func isDigit(_ ch: UInt16?) -> Bool { ch.map { $0 >= 0x30 && $0 <= 0x39 } ?? false }
@@ -198,6 +210,7 @@ struct CodeLineRun {
             return at(index + 1) == 0x5C || at(index + 2) == 0x27
         }
         guard language == .yaml || language == .html else { return true }
+        if language == .html, !inTag { return false }
         var j = index - 1
         while j >= lo, units[j] == 0x20 || units[j] == 0x09 { j -= 1 }
         guard j >= lo else { return language == .yaml }
@@ -375,12 +388,17 @@ struct CodeLineRun {
             while isIdent(at(end)) { end += 1 }
             add(.keyword, start, end)
             i = end
+            inTag = true
             return true
+        }
+        if ch == 0x3E {
+            inTag = false
+            return false
         }
         guard isIdent(ch) else { return false }
         var end = i + 1
         while isIdent(at(end)) { end += 1 }
-        if Self.isIdentStart(ch), at(end) == 0x3D { add(.operator, i, end) }
+        if inTag, Self.isIdentStart(ch), at(end) == 0x3D { add(.operator, i, end) }
         i = end
         return true
     }
@@ -409,6 +427,9 @@ struct CodeLineRun {
             let digit = Self.isDigit(unit)
             let hexDigit = hex && ((unit >= 0x41 && unit <= 0x46) || (unit >= 0x61 && unit <= 0x66))
             if digit || hexDigit || unit == 0x5F {
+                j += 1
+            } else if unit == 0x27, language == .clang, Self.isHexDigit(at(j + 1), hex: hex) {
+                // A digit separator of C++ (`1'000`).
                 j += 1
             } else if unit == 0x2E, Self.isDigit(at(j + 1)), !hex {
                 j += 1

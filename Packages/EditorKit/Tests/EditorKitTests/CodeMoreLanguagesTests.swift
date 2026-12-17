@@ -194,6 +194,31 @@ import Testing
         #expect(described("return 5%count;", .clang) == ["keyword:return", "number:5", "operator:%"])
     }
 
+    @Test func aQuoteInHtmlTextOpensNothingAndATagGoesOverLines() {
+        #expect(
+            described("<p>Use x=\" to begin</p>\n<b>ok</b>\n", .html) == [
+                "keyword:p", "keyword:p", "keyword:b", "keyword:b",
+            ])
+        let result = scan("<a\n  href=\"x\"\n  id='y'>t</a>\n", .html)
+        #expect(
+            result.tokens == ["keyword:a", "operator:href", "string:\"x\"", "operator:id", "string:'y'", "keyword:a"])
+        #expect(result.state == .none)
+        #expect(scan("<a href", .html).state == .markupTag)
+    }
+
+    @Test func aRustStringGoesOverLinesAndACppNumberTakesDigitSeparators() {
+        let rust = scan("let s = \"first\nsecond\"; let t = 1\n", .rust)
+        #expect(
+            rust.tokens == [
+                "keyword:let", "operator:=", "string:\"first", "string:second\"", "keyword:let", "operator:=",
+                "number:1",
+            ])
+        #expect(
+            described("int n = 1'000 + 0xFF'FFu; // size", .clang) == [
+                "keyword:int", "operator:=", "number:1'000", "operator:+", "number:0xFF'FFu", "comment:// size",
+            ])
+    }
+
     @Test func anHtmlAttributeValueGoesOverLines() {
         let result = scan("<div title=\"first\n<b>second\">text</div>\n", .html)
         #expect(

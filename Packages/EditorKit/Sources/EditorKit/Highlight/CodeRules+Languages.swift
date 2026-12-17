@@ -7,10 +7,11 @@ extension CodeRules {
     /// A language of the C family: `//` and `/* */` comments, strings in quotes (`"""` blocks where the
     /// language has them), and numbers with suffixes (`10u`, `1.5f`, `5u32`).
     private static func cFamily(
-        _ keywords: String, quotes: String = "\"'", triple: Bool = false, marks: String = ""
+        _ keywords: String, quotes: String = "\"'", triple: Bool = false, marks: String = "",
+        multiline: String = ""
     ) -> CodeRules {
         CodeRules(
-            keywords: words(keywords), quotes: units(quotes), multilineQuotes: [], tripleQuotes: triple,
+            keywords: words(keywords), quotes: units(quotes), multilineQuotes: units(multiline), tripleQuotes: triple,
             noEscapeQuotes: [], slashComment: true, blockComment: true, hashComment: false,
             operators: cOperators, numberSuffix: true, attributeMarks: units(marks))
     }
@@ -37,7 +38,7 @@ extension CodeRules {
         """
         as async await break const continue crate dyn else enum extern false fn for if impl in let loop match \
         mod move mut pub ref return self Self static struct super trait true type unsafe use where while union
-        """)
+        """, multiline: "\"")
 
     static let java = cFamily(
         """
