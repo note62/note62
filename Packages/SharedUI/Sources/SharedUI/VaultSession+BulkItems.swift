@@ -17,6 +17,9 @@ public struct BulkFailure: Equatable, Sendable {
     /// The name as the tree shows it.
     public let name: String
     public let reason: BulkFailureReason
+
+    /// The item could not be handled because it is, or holds, a locked note and the session is locked: unlocking helps.
+    public var needsUnlock: Bool { reason == .item(.lockedNote) || reason == .refactor(.lockedNote) }
 }
 
 /// What an action on a selection did.
@@ -265,8 +268,14 @@ extension VaultSession {
                 outcome.failures.append(BulkFailure(path: path, name: name, reason: .item(reason)))
             }
         }
-        if var first = trashed.first {
-            first.others = Array(trashed.dropFirst())
+        // An item may carry others of its own (the protected attachments of a locked note): one flat list for the undo.
+        let flat = trashed.flatMap { item -> [TrashedItem] in
+            var alone = item
+            alone.others = []
+            return [alone] + item.others
+        }
+        if var first = flat.first {
+            first.others = Array(flat.dropFirst())
             offerUndo(of: first)
             recordPathChange(removed: outcome.done)
             persistWorkspace()

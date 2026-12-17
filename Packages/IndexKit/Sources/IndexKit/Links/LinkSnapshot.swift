@@ -96,6 +96,15 @@ struct LinkSnapshot: LinkCandidateSource {
             notes: notes.map { Note(path: map.apply($0.path), aliases: $0.aliases) }, files: files.map(map.apply))
     }
 
+    /// The vault with its locked items under their plain names: a locked note is a note (without aliases, its front
+    /// matter is not read), and a protected attachment is the file the links mean. The stored files
+    /// (`Note.md.n62lock`) are not what a link points to.
+    func adding(_ overlay: LockedOverlay) -> LinkSnapshot {
+        let stored = files.filter { !LockedOverlay.hasSuffix($0) || !overlay.isStoredLocked(overlay.plain($0)) }
+        return LinkSnapshot(
+            notes: notes + overlay.notes.map { Note(path: $0, aliases: []) }, files: stored + overlay.files)
+    }
+
     func containsNote(at path: String) -> Bool {
         let key = Keys.path(path)
         return notes.contains { Keys.path($0.path) == key }

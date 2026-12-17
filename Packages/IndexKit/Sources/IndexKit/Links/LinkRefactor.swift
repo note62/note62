@@ -25,6 +25,17 @@ public struct PlannedNoteEdit: Sendable, Hashable {
     public var newText: String
     /// The file starts with a BOM; it is kept.
     public var hadBOM: Bool
+    /// The note is locked (docs/16): `path` is its plain name, its text was read in memory and is written encrypted.
+    public var isLocked = false
+}
+
+/// A text that a decision of a plan stands on: the apply checks that it is still the same.
+public struct PlanDependency: Sendable, Hashable {
+    /// The plain name for a locked note, the path otherwise.
+    public var path: String
+    /// SHA-256 of the text as the index hashes notes.
+    public var hash: String
+    public var locked: Bool
 }
 
 /// One move of a file or a folder.
@@ -76,6 +87,21 @@ public struct LinkChangePlan: Sendable, Hashable {
     /// The notes found in a moved folder when the plan was made, by folder: `apply` refuses when there are others
     /// by then (they would be carried along with links nobody checked).
     public var movedFolderNotes: [String: [String]] = [:]
+    /// The plan was made with locked notes in view (an unlocked session, ``LockedNoteAccess``): the paths in it
+    /// that name notes are plain names, and the notes in ``lockedNotes`` are read and written through the same access.
+    public var usesLockedNotes = false
+    /// Plain names (`Folder/Note.md`) of the locked notes whose hash is checked before they move (``movedNoteHashes``).
+    public var lockedNotes: Set<String> = []
+    /// The moves by the plain names the links know (``moves`` are the files on the disk).
+    var logicalMoves: [PlannedMove] = []
+
+    /// What the decisions about the attachments stand on, other than the notes that are moved or rewritten (those have
+    /// their own checks): every note and file read for the use of attachments and for includes, locked ones too.
+    /// The apply refuses the plan when one of them is not what it was (a synchronization added a link, an include).
+    public var dependencies: [PlanDependency] = []
+    /// A fingerprint of the list of files of the vault when the plan decided on the attachments; `nil` when it did not.
+    /// A file that came or went since makes the plan stale (it could be a new user of an attachment).
+    public var inventoryHash: String?
 
     /// Notes whose text changes.
     public var changedNoteCount: Int { edits.count }
@@ -113,10 +139,14 @@ public enum LinkRefactorError: Error, Equatable, Sendable {
 public struct LinkRefactor: Sendable {
     public let vault: Vault
     public let index: VaultIndex
+    /// Locked notes read and written in memory, in an unlocked session. Without it they are not looked at: the links
+    /// in them are not fixed and the links to them are not known.
+    public let locked: (any LockedNoteAccess)?
 
-    public init(vault: Vault, index: VaultIndex) {
+    public init(vault: Vault, index: VaultIndex, locked: (any LockedNoteAccess)? = nil) {
         self.vault = vault
         self.index = index
+        self.locked = locked
     }
 
     /// The plan for renaming a note, an attachment or a folder (`name` is the new last component).
@@ -129,19 +159,31 @@ public struct LinkRefactor: Sendable {
     /// `keepingInPlace` are items (and folders) that are moved on their own as well, in the same step: a moved note
     /// does not take along the attachments that are, or lie in, one of them.
     public func planMove(
-        from source: String, to destination: String, keepingInPlace: Set<String> = []
+        from source: String, to destination: String, keepingInPlace: Set<String> = [],
+        attachmentsMayMove: Bool = true
     ) async throws -> LinkChangePlan {
-        let from = VaultPath.components(source).joined(separator: "/")
-        let to = VaultPath.components(destination).joined(separator: "/")
+        var from = VaultPath.components(source).joined(separator: "/")
+        var to = VaultPath.components(destination).joined(separator: "/")
+        let overlay = try loadOverlay()
+        if let overlay {
+            // A locked item is named by its file (`Note.md.n62lock`), the links know it by `Note.md`.
+            let plainFrom = overlay.plain(from)
+            if plainFrom != from {
+                guard LockedOverlay.hasSuffix(to) else { throw LinkRefactorError.invalidDestination(to) }
+                from = plainFrom
+                to = String(to.dropLast(Vault.lockedSuffix.count))
+            }
+        }
         do {
             _ = try vault.url(for: from)
             _ = try vault.url(for: to)
         } catch {
             throw LinkRefactorError.invalidDestination(to)
         }
-        let before = try await index.linkSnapshot()
+        var before = try await index.linkSnapshot()
+        if let overlay { before = before.adding(overlay) }
         let kind = try itemKind(from, in: before)
-        try validate(from: from, to: to, kind: kind, in: before)
+        try validate(from: from, to: to, kind: kind, in: before, overlay: overlay)
 
         var moves = [PlannedMove(from: from, to: to, kind: kind, reason: .requested)]
         var warnings: [LinkWarning] = []
@@ -155,7 +197,8 @@ public struct LinkRefactor: Sendable {
         // An attachment that only the moved note uses goes with it into `attachments/` of the new folder.
         if kind == .note, Keys.path(VaultPath.parent(of: from)) != Keys.path(VaultPath.parent(of: to)) {
             let relocation = try await exclusiveAttachments(
-                of: from, to: to, in: before, keepingInPlace: keepingInPlace)
+                of: from, to: to, in: before, keepingInPlace: keepingInPlace, overlay: overlay,
+                attachmentsMayMove: attachmentsMayMove)
             moves += relocation.moves
             warnings += relocation.warnings
         }
@@ -163,32 +206,41 @@ public struct LinkRefactor: Sendable {
         let after = before.applying(map)
 
         // Notes that can be affected: the moved ones, and those with a link to a name that is, or becomes, the name
-        // of a moved item (links by alias are found through the names of the aliases).
+        // of a moved item (links by alias are found through the names of the aliases). The index does not know the
+        // links in locked notes, so all of them are looked at.
         let names = Self.affectedNames(moves: moves, map: map, in: before)
         var seen = Set(movedNotes.map(Keys.path))
         var sourcePaths = movedNotes
-        for path in try await index.notesLinking(toNames: names) where seen.insert(Keys.path(path)).inserted {
-            sourcePaths.append(path)
-        }
+        var candidates = try await index.notesLinking(toNames: names)
+        candidates += overlay?.notes ?? []
+        for path in candidates where seen.insert(Keys.path(path)).inserted { sourcePaths.append(path) }
         sourcePaths.sort { Keys.path($0) < Keys.path($1) }
 
-        let edits = try planEdits(of: sourcePaths, map: map, before: before, after: after, warnings: &warnings)
+        let edits = try planEdits(
+            of: sourcePaths, in: PlanView(map: map, before: before, after: after, overlay: overlay),
+            warnings: &warnings)
         let rewritten = Set(edits.map { Keys.path($0.path) })
         let unedited = movedNotes.filter { !rewritten.contains(Keys.path($0)) }
-        let hashes = try await index.noteHashes(of: unedited)
-        var plan = LinkChangePlan(moves: moves, edits: edits, warnings: warnings, movedNoteHashes: hashes)
-        if kind == .folder { plan.movedFolderNotes[from] = try diskNotes(of: from, matching: movedNotes) }
-        return plan
-    }
-
-    /// The notes that are in the folder on the disk. They must be those the index knows (the plan is made from the
-    /// index): a note that is not indexed yet would be moved with its links unchecked.
-    private func diskNotes(of folder: String, matching indexed: [String]) throws -> [String] {
-        let onDisk = try vault.scan(subtree: folder).notes.map(\.path)
-        guard Set(onDisk.map(Keys.path)) == Set(indexed.map(Keys.path)) else {
-            throw LinkRefactorError.planChanged(folder)
+        let lockedUnedited = unedited.filter { overlay?.isLockedNote($0) == true }
+        var hashes = try await index.noteHashes(of: unedited.filter { overlay?.isLockedNote($0) != true })
+        // The hash is of the very read the plan went through (one read of each locked note per plan).
+        if let overlay {
+            for path in lockedUnedited { hashes[path] = noteContentHash(try readLocked(path, overlay: overlay).text) }
         }
-        return onDisk
+        var plan = LinkChangePlan(
+            moves: moves.map { stored($0, overlay: overlay) }, edits: edits, warnings: warnings,
+            movedNoteHashes: hashes)
+        if let overlay {
+            plan.usesLockedNotes = true
+            plan.lockedNotes = Set(lockedUnedited.map(Keys.path))
+            plan.dependencies = overlay.inputs.dependencies
+            plan.inventoryHash = overlay.inputs.usesInventory ? overlay.inventoryHash : nil
+            plan.logicalMoves = moves
+        }
+        if kind == .folder {
+            plan.movedFolderNotes[from] = try diskNotes(of: from, matching: movedNotes, overlay: overlay)
+        }
+        return plan
     }
 
     /// The names (as links store them) of everything that moves, before and after, and of the aliases of the notes.
@@ -208,13 +260,22 @@ public struct LinkRefactor: Sendable {
         return names
     }
 
+    /// The vault before and after the change, for the notes whose links are planned.
+    struct PlanView {
+        let map: PathMap
+        let before: LinkSnapshot
+        let after: LinkSnapshot
+        let overlay: LockedOverlay?
+    }
+
     private func planEdits(
-        of paths: [String], map: PathMap, before: LinkSnapshot, after: LinkSnapshot, warnings: inout [LinkWarning]
+        of paths: [String], in view: PlanView, warnings: inout [LinkWarning]
     ) throws -> [PlannedNoteEdit] {
+        let overlay = view.overlay
         var edits: [PlannedNoteEdit] = []
         for path in paths {
             do {
-                if let edit = try planEdit(path, map: map, before: before, after: after, warnings: &warnings) {
+                if let edit = try planEdit(path, in: view, warnings: &warnings) {
                     edits.append(edit)
                 }
             } catch LinkRefactorError.rewriteFailed(let failed, let line) {
@@ -229,6 +290,10 @@ public struct LinkRefactor: Sendable {
                     LinkWarning(kind: .unreadableNote, path: path, message: "The note is not in the vault any more."))
             } catch VaultError.notUTF8 {
                 warnings.append(LinkWarning(kind: .unreadableNote, path: path, message: "The note is not valid UTF-8."))
+            } catch  where overlay?.isLockedNote(path) == true {
+                // A locked note that cannot be read (damaged, or not for this key): its links are not fixed.
+                warnings.append(
+                    LinkWarning(kind: .unreadableNote, path: path, message: "The locked note cannot be read."))
             }
         }
         return edits
@@ -250,7 +315,9 @@ public struct LinkRefactor: Sendable {
         throw LinkRefactorError.notFound(path)
     }
 
-    private func validate(from: String, to: String, kind: PlannedMove.Kind, in snapshot: LinkSnapshot) throws {
+    private func validate(
+        from: String, to: String, kind: PlannedMove.Kind, in snapshot: LinkSnapshot, overlay: LockedOverlay? = nil
+    ) throws {
         guard Keys.path(from) != Keys.path(to) else { throw LinkRefactorError.invalidDestination(to) }
         switch kind {
         case .note: guard Keys.isNote(to) else { throw LinkRefactorError.invalidDestination(to) }
@@ -259,13 +326,17 @@ public struct LinkRefactor: Sendable {
         }
         if VaultPath.isDescendant(to, of: from) { throw LinkRefactorError.movedIntoItself(to) }
         // An item moved into an ignored place would drop out of the vault, and its links would break.
-        if vault.isExcluded(to, isDirectory: kind == .folder) { throw LinkRefactorError.invalidDestination(to) }
+        // The rules are checked against the file as it is stored (`Note.md.n62lock`), not the name the links know.
+        let storedTo = overlay?.isStoredLocked(from) == true ? LockedOverlay.stored(to) : to
+        if vault.isExcluded(storedTo, isDirectory: kind == .folder) { throw LinkRefactorError.invalidDestination(to) }
         if kind == .folder {
             // The rules may match only what is inside: `Archive/*.md` for the notes of a folder moved to `Archive`.
             let map = PathMap(moves: [PathMap.Move(from: from, to: to)])
             let inside = snapshot.notes.map(\.path) + snapshot.files
             for path in inside where VaultPath.isDescendant(path, of: from) {
-                if vault.isExcluded(map.apply(path), isDirectory: false) {
+                let moved = map.apply(path)
+                let stored = overlay?.isStoredLocked(path) == true ? LockedOverlay.stored(moved) : moved
+                if vault.isExcluded(stored, isDirectory: false) {
                     throw LinkRefactorError.invalidDestination(to)
                 }
             }
@@ -279,85 +350,17 @@ public struct LinkRefactor: Sendable {
             || snapshot.notes.contains { VaultPath.isDescendant(to, of: $0.path) }
             || snapshot.files.contains { VaultPath.isDescendant(to, of: $0) }
             || ((try? vault.url(for: to)).map { FileManager.default.fileExists(atPath: $0.path) } ?? false)
+            || (overlay != nil && Self.exists(LockedOverlay.stored(to), in: vault))
         if exists { throw LinkRefactorError.destinationExists(to) }
-    }
-
-    // MARK: Attachments of a moved note
-
-    private func exclusiveAttachments(
-        of note: String, to destination: String, in snapshot: LinkSnapshot, keepingInPlace: Set<String>
-    ) async throws -> (moves: [PlannedMove], warnings: [LinkWarning]) {
-        let text = try vault.readNote(at: note)
-        var used: [String] = []
-        var seen: Set<String> = []
-        for link in MarkdownDocument(text).links {
-            guard let parsed = ParsedLink(link), !parsed.target.isEmpty else { continue }
-            if case .file(let path) = snapshot.resolve(parsed, from: note), seen.insert(Keys.path(path)).inserted {
-                used.append(path)
-            }
-        }
-        let folder = VaultPath.join(VaultPath.parent(of: destination), "attachments")
-        var moves: [PlannedMove] = []
-        var warnings: [LinkWarning] = []
-        var taken: Set<String> = []
-        for path in used {
-            if keepingInPlace.contains(where: { VaultPath.isDescendant(path, of: $0) }) { continue }
-            let others = try await index.notesLinking(toAttachment: path).filter { Keys.path($0) != Keys.path(note) }
-            guard others.isEmpty else { continue }
-            if Keys.path(VaultPath.parent(of: path)) == Keys.path(folder) { continue }
-            let target = VaultPath.join(folder, VaultPath.name(of: path))
-            if isBlocked(target, in: snapshot) {
-                warnings.append(
-                    LinkWarning(
-                        kind: .attachmentNotMoved, path: path,
-                        message: "A file is where the folder of \(target) should be; the attachment stays where it is.")
-                )
-                continue
-            }
-            if vault.isExcluded(target, isDirectory: false) {
-                warnings.append(
-                    LinkWarning(
-                        kind: .attachmentNotMoved, path: path,
-                        message: "\(target) is in an ignored place; the attachment stays where it is."))
-                continue
-            }
-            let occupied =
-                snapshot.containsFile(at: target) || snapshot.containsNote(at: target)
-                || !taken.insert(Keys.path(target)).inserted
-                || ((try? vault.url(for: target)).map { FileManager.default.fileExists(atPath: $0.path) } ?? false)
-            if occupied {
-                warnings.append(
-                    LinkWarning(
-                        kind: .attachmentNotMoved, path: path,
-                        message: "\(target) exists already; the attachment stays where it is."))
-                continue
-            }
-            moves.append(PlannedMove(from: path, to: target, kind: .attachment, reason: .exclusiveAttachment))
-        }
-        return (moves, warnings)
-    }
-
-    /// A part of the path above the target is a file (a note, an attachment or something on the disk).
-    private func isBlocked(_ target: String, in snapshot: LinkSnapshot) -> Bool {
-        var folder = VaultPath.parent(of: target)
-        while !folder.isEmpty {
-            if snapshot.containsFile(at: folder) || snapshot.containsNote(at: folder) { return true }
-            var isDirectory: ObjCBool = false
-            let url = try? vault.url(for: folder)
-            let present =
-                url.map { FileManager.default.fileExists(atPath: $0.path, isDirectory: &isDirectory) } ?? false
-            if present && !isDirectory.boolValue { return true }
-            folder = VaultPath.parent(of: folder)
-        }
-        return false
     }
 
     // MARK: The links of one note
 
     private func planEdit(
-        _ path: String, map: PathMap, before: LinkSnapshot, after: LinkSnapshot, warnings: inout [LinkWarning]
+        _ path: String, in view: PlanView, warnings: inout [LinkWarning]
     ) throws -> PlannedNoteEdit? {
-        let text = try vault.readNote(at: path)
+        let (map, before, after, overlay) = (view.map, view.before, view.after, view.overlay)
+        let (text, bom) = try readText(path, overlay: overlay)
         let document = MarkdownDocument(text)
         let units = Array(text.utf16)
         let newPath = map.apply(path)
@@ -434,9 +437,9 @@ public struct LinkRefactor: Sendable {
         let newText = String(decoding: newUnits, as: UTF16.self)
         let context = VerificationContext(path: path, newPath: newPath, original: document, after: after)
         try verify(newText, expectations: expectations, literals: literals, in: context)
-        let hadBOM = try vault.startsWithBOM(path)
         return PlannedNoteEdit(
-            path: path, rewrites: rewrites, originalText: text, newText: newText, hadBOM: hadBOM)
+            path: path, rewrites: rewrites, originalText: text, newText: newText, hadBOM: bom,
+            isLocked: overlay?.isLockedNote(path) == true)
     }
 
     private static func text(of link: Link, in units: [UInt16]) -> String {
