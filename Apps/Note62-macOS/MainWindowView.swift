@@ -175,10 +175,10 @@ struct MainWindowView: View {
         .lockDialogs(session: session, flow: $lockFlow)
         .environment(\.lockFlowBinding, $lockFlow)
         .sheet(item: $refactor) { item in
-            RefactorSheet(session: session, model: item) { refactor = nil }
+            RefactorSheet(session: session, model: item) { refactor = nil }.solidPopover()
         }
         .sheet(item: $newItem) { item in
-            NewItemSheet(model: item) { newItem = nil }
+            NewItemSheet(model: item) { newItem = nil }.solidPopover()
         }
         .focusedSceneValue(\.newItem, $newItem)
         .environment(\.newItemBinding, $newItem)

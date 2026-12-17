@@ -161,6 +161,8 @@ private struct IndexProblemsButton: View {
             }
             .padding(12)
             .frame(width: 380)
+            // A window of its own: the palette of the page, not the colors of the status bar it opens from.
+            .solidPopover()
         }
     }
 

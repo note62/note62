@@ -449,11 +449,8 @@ extension ThemePalette {
         case .noteBar:
             return [.noteBarText: holding(tokens[.noteBarFG], Contrast.aaNormalText, over: bar, else: found.text)]
         case .inspector:
-            let tile = found.selection.composited(over: bar)
             return [
-                .inspectorTabIcon: icon(tokens[.inspectorTabIcon]),
-                .inspectorTabIconActive: holding(
-                    tokens[.inspectorTabIconActive], Contrast.aaLargeText, over: tile, else: found.accentText),
+                .inspectorTabIcon: icon(tokens[.inspectorTabIcon])
             ]
         case .statusBar:
             return [.statusBarIcon: icon(tokens[.statusBarIcon])]

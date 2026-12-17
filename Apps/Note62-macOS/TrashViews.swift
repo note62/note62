@@ -19,7 +19,7 @@ private struct TrashBrowser: ViewModifier {
     func body(content: Content) -> some View {
         content
             .sheet(isPresented: $isShown) {
-                TrashHost(session: session) { isShown = false }
+                TrashHost(session: session) { isShown = false }.solidPopover()
             }
             .focusedSceneValue(\.showTrash, $isShown)
             .environment(\.openTrash) { isShown = true }

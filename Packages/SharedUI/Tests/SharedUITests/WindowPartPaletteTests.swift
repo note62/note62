@@ -693,9 +693,59 @@ import ThemeKit
                 let needed = min(entry.minimum, onPart * ThemePalette.tileKeeps)
                 #expect(Self.drawnRatio(color, selected) >= needed, "\(entry.path) on the selection \(name)")
             }
+            // Drawn only on the selection tile, decided against the tile that is really painted.
+            if area == .inspector {
+                #expect(
+                    Self.drawnRatio(palette.members.inspectorTabIconActive, selected) >= 3,
+                    "active tab icon on the selection \(name)")
+                #expect(
+                    palette.parts.inspectorTabIconActive == palette.members.inspectorTabIconActive.color,
+                    Comment(rawValue: name))
+            }
             #expect(palette.accentSoft == palette.members.selectionTile.color, "painted selection \(name)")
             #expect(palette.accentText == palette.members.accentText.color, "painted selected text \(name)")
         }
+    }
+
+    /// The scenario of the review of the order: the tile of the selection is decided first, the icon of the active tab
+    /// (drawn only on it) afterwards. White icon on a light inspector with a gray selection tile and black text.
+    @Test func theIconOfTheActiveTabIsDecidedAgainstThePaintedSelectionTile() throws {
+        let json = """
+            {"id": "parts", "name": "Parts", "version": "1.0.0", "appearances": ["light"],
+             "tokens": {"light": {"inspector": {"bg": "#FFFFFF", "fg": "#000000", "tabIconActive": "#FFFFFF"},
+               "tree": {"selection": {"bg": "#757575", "fg": "#000000"}}}}}
+            """
+        let inspector = palette(try Theme(json: Data(json.utf8)), .light).scoped(to: .inspector)
+        let tile = inspector.members.selectionTile.composited(over: inspector.base)
+        #expect(Self.drawnRatio(inspector.members.inspectorTabIconActive, tile) >= 3)
+        // The icon is decided with the tile that is painted: the color of the final palette, not an earlier guess.
+        #expect(inspector.parts.inspectorTabIconActive == inspector.members.inspectorTabIconActive.color)
+        #expect(inspector.accentSoft == inspector.members.selectionTile.color)
+    }
+
+    /// Every popover and sheet opened from the app has a palette of its own (`solidPopover`): it does not inherit the
+    /// colors of the part it opens from (white text of a colored status bar on the light window of a popover). The
+    /// ones left out are sheets of the settings window, which has no parts.
+    @Test func everyPopoverAndSheetHasAPaletteOfItsOwn() throws {
+        let exempt: [String: String] = [
+            "HomePageSettings.swift": "sheet of the settings window, which has its own palette and no part",
+            "SecuritySettingsView.swift": "sheet of the settings window",
+            "SyncEncryptionViews.swift": "sheets of the settings window",
+        ]
+        let root = URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingLastPathComponent()
+            .deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
+        let folder = root.appendingPathComponent("Apps/Note62-macOS")
+        let files = try FileManager.default.contentsOfDirectory(atPath: folder.path).filter { $0.hasSuffix(".swift") }
+        var found = 0
+        for file in files where exempt[file] == nil {
+            let lines = try appSource(file).components(separatedBy: "\n")
+            for (index, line) in lines.enumerated() where line.contains(".popover(") || line.contains(".sheet(") {
+                found += 1
+                let window = lines[index..<min(index + 30, lines.count)].joined(separator: "\n")
+                #expect(window.contains("solidPopover()"), "\(file):\(index + 1) has no palette of its own")
+            }
+        }
+        #expect(found >= 10, "the check found only \(found) popovers and sheets")
     }
 
     /// Every part x the tokens of the tiles and of the foregrounds that views draw on them, hostile: the pointer, the

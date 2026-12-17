@@ -185,6 +185,7 @@ struct ItemManagement: ViewModifier {
                     model.bulkMove = nil
                     if !failures.isEmpty { model.failure = BulkText.notMoved(failures) }
                 }
+                .solidPopover()
             }
             .alert(
                 "There is no folder for the archive",

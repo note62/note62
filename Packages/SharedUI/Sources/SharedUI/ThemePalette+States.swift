@@ -112,6 +112,13 @@ extension ThemePalette {
             palette.members.accentText = selected.foreground
             palette.accentSoft = selected.tile.color
             palette.accentText = selected.foreground.color
+            // Drawn only on the selection tile: decided last, against the tile that is really painted.
+            let onTile = selected.tile.composited(over: bar)
+            let icon = Self.resolveForeground(
+                on: onTile, candidates: [members.inspectorTabIconActive, selected.foreground],
+                minimum: Contrast.aaLargeText)
+            palette.members.inspectorTabIconActive = icon
+            palette.parts.inspectorTabIconActive = icon.color
         }
         return palette
     }

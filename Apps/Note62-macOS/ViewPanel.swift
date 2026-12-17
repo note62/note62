@@ -236,7 +236,7 @@ struct ViewPanel: View {
         .foregroundStyle(chrome.text)
         .background(chrome.background)
         .onChange(of: model.sourceText) { query.followPanel() }
-        .sheet(isPresented: $saving) { SaveViewSheet(session: session) }
+        .sheet(isPresented: $saving) { SaveViewSheet(session: session).solidPopover() }
     }
 
     /// The kind and the name of the view; what is saved and what is not is on the bar below.

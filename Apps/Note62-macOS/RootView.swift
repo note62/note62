@@ -120,6 +120,7 @@ struct RootView: View {
             .sheet(isPresented: $model.isCreatingVault) {
                 NewVaultSheet(appModel: model)
                     .environment(\.chrome, ChromePalette(appearance.active(colorScheme, contrast)))
+                    .solidPopover()
             }
             .onReceive(NotificationCenter.default.publisher(for: UserDefaults.didChangeNotification)) { _ in
                 model.refreshRecents()
